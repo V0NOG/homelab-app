@@ -451,7 +451,7 @@
           <div style="position:relative;">
             <input x-model="ytSubfolder" type="text" placeholder="e.g. Concerts"
                    @focus="ytShowFolders=true" @keydown.escape="ytShowFolders=false" autocomplete="off" />
-            <div x-show="ytShowFolders && ytFolders.length > 0" style="position:absolute;top:100%;left:0;right:0;z-index:200;background:rgb(18,18,28);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:4px;max-height:200px;overflow-y:auto;">
+            <div x-show="ytShowFolders && ytFolders.length > 0" style="position:absolute;top:100%;left:0;right:0;z-index:200;background:var(--dropdown-bg);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:4px;max-height:200px;overflow-y:auto;">
               <template x-for="f in ytFolders" :key="f.name">
                 <div style="padding:10px 14px;cursor:pointer;font-size:14px;" @click="selectYtFolder(f.name)"
                      @mouseenter="$el.style.background='rgba(10,132,255,.15)'"
