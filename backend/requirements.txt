@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]
+httpx
+pydantic-settings
+py1337x
+python-multipart

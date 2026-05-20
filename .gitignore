@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Environment / secrets
+.env
+.env.*
+*.key
+*.pem
+
+# App runtime state
+backend/app/user_data/
+backend/queue_state.json
+backend/queue_state.tmp
+
+# Music worker runtime
+music-requests/
+
+# Database
+*.sqlite
+*.db
+*.sqlite3
+
+# Claude Code local config
+.claude/
+
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V7
+.Trashes
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

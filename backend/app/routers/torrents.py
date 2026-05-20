@@ -1,0 +1,416 @@
+"""
+/api/v1/torrents/*
+
+Search + browse (Phase 2):
+  GET  /search?q=...&source=all|piratebay|1337x|nyaa&category=...&page=1
+  GET  /trending?source=piratebay&category=...
+  GET  /top?source=piratebay&category=...
+  GET  /sources
+
+Download management (Phase 3):
+  POST   /download
+  GET    /queue
+  POST   /queue/{id}/cancel
+  POST   /queue/{id}/retry
+  DELETE /queue/{id}
+  GET    /prepare/{id}
+  POST   /process
+"""
+import asyncio
+import logging
+import re
+import unicodedata
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+
+from app.auth.deps import require_auth
+from app.config import get_settings
+from app.services.media import tmdb
+from app.services.torrent import queue as dl_queue
+from app.services.torrent.sources import all_sources, get_source
+
+logger = logging.getLogger("routers.torrents")
+router = APIRouter()
+
+_ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
+_ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".opus", ".wma", ".wav"}
+_ALLOWED_SUB_EXT   = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
+_JUNK_EXT = {".nfo", ".txt", ".sfv", ".md5", ".jpg", ".png", ".url", ".torrent"}
+_JUNK_HINTS = {"sample", "rarbg", "eztv", "yify", "ettv", "mkvcage"}
+_FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _safe_title(t: str, max_len: int = 120) -> str:
+    t = unicodedata.normalize("NFKC", (t or "").strip())
+    t = _FORBIDDEN_RE.sub(" ", t)
+    return " ".join(t.split()).rstrip(" .")[:max_len] or "untitled"
+
+
+def _clean_for_search(title: str) -> str:
+    t = re.sub(r"\b(19|20)\d{2}\b", "", title)
+    t = re.sub(r"\b(1080p|720p|2160p|4k|hdr|dv|bluray|web[-\s]?dl|webrip|hdtv|x264|x265|hevc|aac|dts|atmos)\b", "", t, flags=re.I)
+    return " ".join(t.replace(".", " ").replace("_", " ").replace("-", " ").split()).strip() or title
+
+
+def _extract_year(title: str) -> Optional[int]:
+    m = re.search(r"\b(19\d{2}|20\d{2})\b", title or "")
+    return int(m.group(1)) if m else None
+
+
+def _guess_tv_show_season(title: str):
+    t = (title or "").strip()
+    for pat in [r"(.*?)[\s.\-_]+S(\d{1,2})E\d{1,2}\b", r"(.*?)[\s.\-_]+Season[\s.\-_]*(\d{1,2})\b"]:
+        m = re.search(pat, t, re.I)
+        if m:
+            show = re.sub(r"[._\-]", " ", m.group(1)).strip()
+            return show, int(m.group(2))
+    return None, None
+
+
+def _collect_files(staging_dir: Path) -> list[dict]:
+    out = []
+    for p in sorted(staging_dir.rglob("*")):
+        if not p.is_file():
+            continue
+        try:
+            rel = str(p.relative_to(staging_dir))
+        except Exception:
+            continue
+        ext = p.suffix.lower()
+        try:
+            size = p.stat().st_size
+        except Exception:
+            size = 0
+        if ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT:
+            action = "keep"
+        elif ext in _JUNK_EXT or any(h in p.name.lower() for h in _JUNK_HINTS):
+            action = "delete"
+        else:
+            action = "delete"
+        out.append({"rel": rel, "size": size, "ext": ext, "default_action": action})
+    out.sort(key=lambda x: (x["default_action"] != "keep", -x.get("size", 0), x["rel"]))
+    return out
+
+
+def _guess_category(title: str, files: list[dict]) -> str:
+    video = [f for f in files if f["ext"] in _ALLOWED_VIDEO_EXT]
+    audio = [f for f in files if f["ext"] in _ALLOWED_AUDIO_EXT]
+    tv_hits = sum(1 for f in video if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}", f["rel"]))
+    if tv_hits >= 2:
+        return "tv"
+    if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}|Season\s*\d+", title, re.I):
+        return "tv"
+    if audio and not video:
+        return "music"
+    if video:
+        return "movies"
+    return "other"
+
+
+def _resolve_under(base: Path, rel: str) -> Path:
+    clean = (rel or "").lstrip("/").replace("\\", "/")
+    p = (base / clean).resolve()
+    b = base.resolve()
+    if str(p) != str(b) and not str(p).startswith(str(b) + "/"):
+        raise HTTPException(status_code=400, detail=f"Invalid path: {rel!r}")
+    return p
+
+
+@router.get("/sources")
+async def list_sources(_: None = Depends(require_auth)):
+    """List available torrent sources and their supported categories."""
+    return JSONResponse({
+        name: {"categories": list(src.categories.keys())}
+        for name, src in all_sources().items()
+    })
+
+
+@router.get("/search")
+async def search(
+    q: str = Query(..., min_length=1, max_length=200),
+    source: str = Query("all"),
+    category: str = Query("all"),
+    page: int = Query(1, ge=1, le=50),
+    _: None = Depends(require_auth),
+):
+    """Search torrents across one or all sources in parallel."""
+    sources = all_sources()
+
+    if source == "all":
+        tasks = {name: src.search(q, category, page) for name, src in sources.items()}
+    else:
+        src = get_source(source)
+        if not src:
+            raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
+        tasks = {source: src.search(q, category, page)}
+
+    results_by_source = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    combined = []
+    for name, result in zip(tasks.keys(), results_by_source):
+        if isinstance(result, Exception):
+            logger.warning("Source %s search error: %s", name, result)
+            continue
+        combined.extend(r.to_dict() for r in result)
+
+    # Sort by seeders descending
+    combined.sort(key=lambda x: x.get("seeders", 0), reverse=True)
+    return JSONResponse({"results": combined, "total": len(combined)})
+
+
+@router.get("/trending")
+async def trending(
+    source: str = Query("piratebay"),
+    category: str = Query("all"),
+    _: None = Depends(require_auth),
+):
+    src = get_source(source)
+    if not src:
+        raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
+    try:
+        results = await src.trending(category)
+    except NotImplementedError:
+        raise HTTPException(status_code=400, detail=f"Source {source!r} does not support trending")
+    return JSONResponse({"results": [r.to_dict() for r in results]})
+
+
+@router.get("/top")
+async def top(
+    source: str = Query("piratebay"),
+    category: str = Query("all"),
+    _: None = Depends(require_auth),
+):
+    src = get_source(source)
+    if not src:
+        raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
+    try:
+        results = await src.top(category)
+    except NotImplementedError:
+        raise HTTPException(status_code=400, detail=f"Source {source!r} does not support top")
+    return JSONResponse({"results": [r.to_dict() for r in results]})
+
+
+# ── Download management ───────────────────────────────────────────────────────
+
+@router.post("/download")
+async def download(req: Request, claims: dict = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    magnet = (body.get("magnet") or "").strip()
+    title = (body.get("title") or "").strip()
+    category = (body.get("category") or "other").strip()
+
+    if not magnet or not magnet.startswith("magnet:"):
+        raise HTTPException(status_code=400, detail="Valid magnet URI required")
+    if not title:
+        raise HTTPException(status_code=400, detail="title required")
+
+    # Extract info_hash from magnet
+    import urllib.parse
+    parsed = urllib.parse.parse_qs(urllib.parse.urlparse(magnet).query)
+    xt = (parsed.get("xt") or [""])[0]
+    info_hash = xt.split(":")[-1].lower() if xt else ""
+
+    requested_by = claims.get("sub", "")
+
+    entry = await dl_queue.add(title, magnet, info_hash, category, requested_by)
+    return JSONResponse({"success": True, "id": entry["id"], "status": entry["status"]})
+
+
+@router.get("/queue")
+async def get_queue(_: None = Depends(require_auth)):
+    items = dl_queue.all_items()
+    return JSONResponse({"queue": items, "total": len(items)})
+
+
+@router.post("/queue/{qid}/cancel")
+async def cancel_download(qid: str, _: None = Depends(require_auth)):
+    ok = await dl_queue.cancel(qid, delete_data=True)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    return JSONResponse({"success": True})
+
+
+@router.post("/queue/{qid}/retry")
+async def retry_download(qid: str, _: None = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if entry.get("status") not in ("failed", "cancelled", "stopped"):
+        raise HTTPException(status_code=409, detail="Only failed/cancelled items can be retried")
+    new_entry = await dl_queue.add(
+        entry["title"], entry["magnet"], entry["info_hash"],
+        entry.get("category", "other"), entry.get("requested_by", "")
+    )
+    return JSONResponse({"success": True, "id": new_entry["id"]})
+
+
+@router.delete("/queue/{qid}")
+async def delete_download(qid: str, _: None = Depends(require_auth)):
+    ok = await dl_queue.delete(qid)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    return JSONResponse({"success": True})
+
+
+@router.get("/prepare/{qid}")
+async def prepare(qid: str, _: None = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if entry.get("status") not in ("ready", "completed"):
+        raise HTTPException(status_code=409, detail="Torrent not finished downloading yet")
+
+    staging_dir = Path(entry["staging_dir"])
+    if not staging_dir.exists():
+        raise HTTPException(status_code=404, detail="Staging directory missing")
+
+    files = _collect_files(staging_dir)
+    raw_title = entry.get("title") or ""
+    category = _guess_category(raw_title, files)
+    show_guess, season_guess = _guess_tv_show_season(raw_title)
+    suggested: dict = {"kind": category}
+    candidates: list = []
+    tmdb_debug = ""
+
+    if category == "movies":
+        year = _extract_year(raw_title)
+        results, tmdb_debug = await tmdb.search_movie(_clean_for_search(raw_title), year)
+        for m in results:
+            candidates.append({
+                "source": "tmdb", "kind": "movie",
+                "tmdb_id": m.get("id"), "title": m.get("title"),
+                "year": (m.get("release_date") or "")[:4] or None,
+                "label": tmdb.movie_label(m),
+            })
+        if candidates:
+            suggested.update(candidates[0])
+
+    elif category == "tv":
+        results, tmdb_debug = await tmdb.search_tv(_clean_for_search(show_guess or raw_title))
+        for t in results:
+            candidates.append({
+                "source": "tmdb", "kind": "tv",
+                "tmdb_id": t.get("id"), "show": t.get("name"),
+                "year": (t.get("first_air_date") or "")[:4] or None,
+                "label": tmdb.tv_label(t),
+            })
+        if candidates:
+            suggested.update(candidates[0])
+        suggested["season"] = season_guess or 1
+
+    # Build file list with is_sample flag for the frontend
+    file_list = []
+    for f in files:
+        name_lower = f["rel"].lower()
+        is_sample = any(h in name_lower for h in _JUNK_HINTS) or "sample" in name_lower
+        file_list.append({
+            "rel": f["rel"],
+            "name": Path(f["rel"]).name,
+            "size": f["size"],
+            "default_action": f["default_action"],
+            "is_sample": is_sample,
+        })
+
+    return JSONResponse({
+        "success": True,
+        "id": qid,
+        "title": raw_title,
+        "category": category,
+        "files": file_list,
+        "suggested": suggested,
+        "candidates": candidates,
+        # Frontend-expected flat aliases
+        "tmdb_matches": candidates,
+        "suggested_dest": suggested.get("kind", category),
+        "suggested_title": suggested.get("title") or suggested.get("show") or raw_title,
+        "suggested_year": suggested.get("year"),
+        "tmdb_debug": tmdb_debug,
+    })
+
+
+@router.post("/process")
+async def process(req: Request, _: None = Depends(require_auth)):
+    """Move downloaded files from staging to final destination."""
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    qid = (body.get("id") or "").strip()
+    if not qid:
+        raise HTTPException(status_code=400, detail="id required")
+
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if entry.get("status") not in ("ready", "completed"):
+        raise HTTPException(status_code=409, detail="Torrent not finished downloading yet")
+
+    staging_dir = Path(entry["staging_dir"])
+    if not staging_dir.exists():
+        raise HTTPException(status_code=404, detail="Staging directory missing")
+
+    settings = get_settings()
+    dest_type = (body.get("dest_type") or "movies").lower().strip()
+    dest_map = {
+        "movies": settings.final_movies_dir,
+        "tv": settings.final_tv_dir,
+        "music": settings.final_music_dir,
+        "youtube": settings.youtube_base_dir,
+    }
+    dest_base = dest_map.get(dest_type, settings.final_movies_dir)
+
+    # Subfolder name — prefer user-edited title, then custom_subfolder, then entry title
+    user_title = (body.get("title") or "").strip()
+    user_custom = (body.get("custom_subfolder") or "").strip()
+    user_year = body.get("year")
+    subfolder_name = user_custom or user_title or entry.get("title") or "Unknown"
+    if user_year and user_title and not user_custom:
+        subfolder_name = f"{user_title} ({user_year})"
+    subfolder = _safe_title(subfolder_name)
+    dest_dir = dest_base / subfolder
+
+    # TV season subfolder
+    if dest_type == "tv":
+        season = int(body.get("season") or 1)
+        dest_dir = dest_dir / f"Season {season:02d}"
+
+    keep_rels: list = body.get("keep_files") or []
+    del_rels: list = body.get("delete_files") or []
+    files = _collect_files(staging_dir)
+
+    if not keep_rels:
+        keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
+
+    moved: list[str] = []
+    errors: list[str] = []
+
+    for rel in keep_rels:
+        try:
+            src = _resolve_under(staging_dir, rel)
+            if not src.is_file():
+                continue
+            dst = dest_dir / Path(rel).name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            src.rename(dst)
+            moved.append(str(dst))
+        except Exception as e:
+            errors.append(f"{rel}: {e}")
+
+    # Mark as completed
+    entry["status"] = "completed"
+    import time as _time
+    entry["updated_at"] = int(_time.time())
+
+    return JSONResponse({
+        "success": True,
+        "moved": moved,
+        "errors": errors,
+        "dest_dir": str(dest_dir),
+    })

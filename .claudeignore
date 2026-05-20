@@ -1,0 +1,8 @@
+torrent/
+music/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+.git/
+app/static/app.js.bak*
+app/static/app.css.bak*

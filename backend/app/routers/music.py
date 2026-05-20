@@ -1,0 +1,479 @@
+"""
+/api/v1/music/*
+
+GET  /queue         — full queue: processing + waiting + history
+GET  /recent        — last 25 status entries
+GET  /status        — status for one request_id
+GET  /seen          — YouTube IDs already imported
+GET  /health        — disk + worker state
+POST /request       — submit a single URL for download
+POST /requests/csv  — upload CSV playlist for bulk download
+POST /queue/cancel  — cancel a queued request
+POST /queue/reorder — reorder the inbox queue
+POST /retry         — move a retry-later request back to inbox
+GET  /search        — YouTube search via yt-dlp
+GET  /resolve       — resolve a YouTube URL to metadata
+"""
+import asyncio
+import csv
+import io
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import time
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
+
+from app.auth.deps import require_admin, require_auth
+from app.auth.navidrome_store import get_credentials
+from app.services.music import queue as mq
+from app.services.music import ytdlp
+from app.services.music.dedup import duplicate_lookup
+from app.services.music.track_identity import clean_youtube_title
+
+logger = logging.getLogger("routers.music")
+router = APIRouter()
+
+_STOP_WORDS = {"the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "&"}
+_RID_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,64}$')
+
+
+def _validate_rid(rid: str) -> str:
+    """Validate a caller-supplied request_id to prevent path traversal."""
+    rid = (rid or "").strip()
+    if not rid or not _RID_RE.match(rid):
+        raise HTTPException(status_code=400, detail="Invalid request_id format")
+    return rid
+
+
+def _match_confidence(artist: str, title: str, yt_title: str) -> bool:
+    yt_low = yt_title.lower()
+    art_low = artist.strip().lower()
+    if art_low and art_low not in yt_low and art_low.split()[-1] not in yt_low:
+        return False
+    title_words = {w for w in re.sub(r"[^\w\s]", "", title.lower()).split()
+                   if w not in _STOP_WORDS and len(w) > 1}
+    if not title_words:
+        return True
+    return len(title_words & set(re.sub(r"[^\w\s]", "", yt_low).split())) / len(title_words) > 0.5
+
+
+# ── Search / resolve ──────────────────────────────────────────────────────────
+
+@router.get("/search")
+async def music_search(req: Request, q: str = "", limit: int = 10):
+    require_auth(req)
+    q = q.strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="q is required")
+    limit = max(1, min(25, limit))
+    results = await ytdlp.search(q, limit)
+    return JSONResponse({"results": results})
+
+
+@router.get("/resolve")
+async def music_resolve(req: Request, url: str = ""):
+    require_auth(req)
+    url = url.strip()
+    import urllib.parse as _up
+    _p = _up.urlparse(url)
+    if _p.scheme not in ("http", "https") or not _p.netloc:
+        raise HTTPException(status_code=400, detail="url must be an http/https URL")
+    info = await ytdlp.resolve_url(url)
+    if not info:
+        raise HTTPException(status_code=502, detail="Could not resolve URL")
+    return JSONResponse(info)
+
+
+# ── Submit requests ───────────────────────────────────────────────────────────
+
+@router.post("/request")
+async def request_track(req: Request):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    username = claims.get("sub") or ""
+
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    body = body or {}
+    url = (body.get("url") or "").strip()
+    import urllib.parse as _up
+    _parsed = _up.urlparse(url)
+    if _parsed.scheme not in ("http", "https") or not _parsed.netloc:
+        raise HTTPException(status_code=400, detail="url must be an http/https URL")
+
+    custom_title = (body.get("custom_title") or "").strip()
+    filename = (body.get("filename") or "").strip()[:120]
+    force = bool(body.get("force", False))
+
+    clean_ct = clean_youtube_title(custom_title) if custom_title else ""
+    raw_identity = clean_ct or clean_youtube_title(filename)
+
+    dup = duplicate_lookup(raw=raw_identity)
+    if dup["status"] == "exact_duplicate" and not force:
+        raise HTTPException(status_code=409, detail={
+            "message": "Track already exists",
+            "duplicate_status": dup["status"],
+            "reason": dup.get("reason", ""),
+            "matched_path": dup.get("matched_path", ""),
+        })
+    if dup["status"] == "possible_duplicate" and not force:
+        raise HTTPException(status_code=409, detail={
+            "message": "Possible duplicate already exists",
+            "duplicate_status": dup["status"],
+            "reason": dup.get("reason", ""),
+            "matched_path": dup.get("matched_path", ""),
+        })
+
+    request_id, _ = mq.write_request_file(
+        url, filename=filename, custom_title=clean_ct or custom_title, nav_user=username,
+    )
+    logger.info("Track requested: %s by %s (id=%s)", url[:80], username, request_id)
+    return JSONResponse({"request_id": request_id})
+
+
+@router.post("/requests/csv")
+async def upload_csv(
+    req: Request,
+    file: UploadFile = File(...),
+    playlist_name: str = Form("Uploaded CSV Playlist"),
+    make_navidrome_playlist: Optional[str] = Form(None),
+):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    username = claims.get("sub") or ""
+
+    mq.ensure_dirs()
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+
+    nav_user = nav_pass = ""
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+
+    rid = f"csv_{secrets.token_hex(6)}"
+    pl_name = mq.safe_playlist_name(playlist_name)
+    dirs = mq._dirs()
+
+    # Confidence pre-filter
+    tracks: list[tuple[str, str]] = []
+    try:
+        reader = csv.DictReader(io.StringIO(content.decode("utf-8", errors="replace")))
+        for row in reader:
+            a = (row.get("artist") or row.get("Artist") or "").strip()
+            t = (row.get("title") or row.get("Title") or row.get("track") or "").strip()
+            if t:
+                tracks.append((a, t))
+    except Exception:
+        pass
+
+    skipped: list[dict] = []
+    if tracks:
+        async def _top(a: str, t: str) -> Optional[str]:
+            q = f"{a} {t} explicit" if a else f"{t} explicit"
+            try:
+                r = await asyncio.wait_for(ytdlp.search(q, 1), timeout=8.0)
+                return r[0].get("title", "") if r else ""
+            except Exception:
+                return None
+
+        top_titles = await asyncio.gather(*[_top(a, t) for a, t in tracks])
+        confident = []
+        for (a, t), yt_title in zip(tracks, top_titles):
+            if yt_title is None or _match_confidence(a, t, yt_title):
+                confident.append((a, t))
+            else:
+                skipped.append({"artist": a, "title": t, "reason": f"Low confidence: {(yt_title or '')[:60]}"})
+
+        if confident != tracks:
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow(["artist", "title"])
+            for a, t in confident:
+                w.writerow([a, t])
+            content = out.getvalue().encode("utf-8")
+
+    csv_path = dirs["uploads"] / f"{rid}.csv"
+    csv_path.write_bytes(content)
+
+    req_line = f"CSV:{csv_path}:{pl_name}\n"
+    req_file = dirs["inbox"] / f"{rid}.txt"
+    req_file.write_text(req_line, encoding="utf-8")
+
+    if nav_user and nav_pass:
+        want_nd = (make_navidrome_playlist or "").strip() in ("1", "true", "on", "yes", "")
+        if want_nd:
+            cred_fp = dirs["uploads"] / f"{rid}.nav.json"
+            cred_fp.write_text(json.dumps({"nav_user": nav_user, "nav_pass": nav_pass}), encoding="utf-8")
+            os.chmod(str(cred_fp), 0o600)
+
+    mq.write_initial_status(rid, req_line.strip(), nav_user=username)
+    logger.info("CSV uploaded: %s (%d bytes) by %s, skipped=%d", pl_name, len(content), username, len(skipped))
+    queued = len(tracks) - len(skipped)
+    return JSONResponse({
+        "ok": True, "request_id": rid, "playlist_name": pl_name,
+        "nav_user": username, "queued_count": queued, "queued": queued, "skipped": skipped,
+    })
+
+
+# ── Queue management ──────────────────────────────────────────────────────────
+
+@router.get("/queue")
+def music_queue(req: Request):
+    require_auth(req)
+    mq.ensure_dirs()
+    dirs = mq._dirs()
+
+    cur = mq.read_current_processing()
+    cur_rid = (cur.get("request_id") or "").strip()
+
+    priority: list[str] = []
+    try:
+        pf = dirs["inbox"] / "priority.json"
+        if pf.exists():
+            priority = json.loads(pf.read_text())
+    except Exception:
+        pass
+
+    def sort_key(fp: Path):
+        stem = fp.stem
+        try:
+            return (0, priority.index(stem), fp.name)
+        except ValueError:
+            return (1, 0, fp.name)
+
+    queued = []
+    for fp in sorted(dirs["inbox"].glob("*.txt"), key=sort_key):
+        rid = fp.stem
+        if rid == cur_rid:
+            continue
+        queued.append(mq.to_item(rid, "QUEUED", fp.stat().st_mtime, mq.read_status(rid)))
+
+    processing = None
+    if cur_rid:
+        inbox_fp = dirs["inbox"] / f"{cur_rid}.txt"
+        mtime = inbox_fp.stat().st_mtime if inbox_fp.exists() else None
+        processing = mq.to_item(cur_rid, "PROCESSING", mtime, mq.read_status(cur_rid))
+
+    history = []
+    for fp in sorted(dirs["status"].glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
+        try:
+            st = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if (st.get("status") or "") not in ("DONE", "FAILED", "RETRY_LATER"):
+            continue
+        rid = st.get("request_id") or fp.stem
+        history.append(mq.to_item(rid, st["status"], fp.stat().st_mtime, st))
+
+    return JSONResponse({
+        "worker": {"running": bool(cur_rid)},
+        "processing": processing,
+        "queued": queued,
+        "history": history,
+    })
+
+
+@router.get("/recent")
+def music_recent(req: Request):
+    require_auth(req)
+    mq.ensure_dirs()
+    items = []
+    for fp in sorted(mq._dirs()["status"].glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:25]:
+        try:
+            st = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        rid = st.get("request_id") or fp.stem
+        import_path = mq.derive_import_path(st)
+        title = (st.get("title") or "").strip()
+        if not title and import_path:
+            title = re.sub(r'^[0-9]+\s+', '', re.sub(r'\.mp3$', '', Path(import_path).name, flags=re.I)).strip()
+        items.append({
+            "request_id": rid, "status": st.get("status") or "",
+            "message": st.get("message") or "", "import_path": import_path or "",
+            "title": title, "updated_at": st.get("updated_at"),
+            "nav_user": st.get("nav_user") or "", "type": "MUSIC",
+        })
+    return JSONResponse({"items": items})
+
+
+@router.get("/status")
+def music_status(req: Request, request_id: str = ""):
+    require_auth(req)
+    request_id = _validate_rid(request_id)
+
+    dirs = mq._dirs()
+    st_json = mq.read_status(request_id)
+    import_path = mq.derive_import_path(st_json)
+
+    def base(status: str, path: Optional[Path] = None) -> dict:
+        return {
+            "status": status, "path": str(path) if path else None,
+            "import_path": import_path, "worker_status": st_json.get("status"),
+            "worker_message": st_json.get("message"), "title": st_json.get("title") or "",
+        }
+
+    done = dirs["done"] / f"{request_id}.txt"
+    failed = dirs["failed"] / f"{request_id}.txt"
+    retry = dirs["retry"] / f"{request_id}.txt"
+    inbox = dirs["inbox"] / f"{request_id}.txt"
+
+    if done.exists():
+        return JSONResponse(base("DONE", done))
+    if failed.exists():
+        return JSONResponse(base("FAILED", failed))
+    if retry.exists():
+        return JSONResponse(base("RETRY_LATER", retry))
+    if inbox.exists():
+        s = (st_json.get("status") or "") == "PROCESSING"
+        return JSONResponse(base("PROCESSING" if s else "QUEUED", inbox))
+    if st_json:
+        st = st_json.get("status") or "UNKNOWN"
+        if st in ("RETRY_LATER", "DONE", "FAILED"):
+            return JSONResponse(base(st))
+    return JSONResponse(base("UNKNOWN"))
+
+
+@router.get("/seen")
+def music_seen(req: Request):
+    require_auth(req)
+    mq.ensure_dirs()
+    seen: set[str] = set()
+    for fp in mq._dirs()["status"].glob("*.json"):
+        try:
+            st = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if (st.get("status") or "").upper() != "DONE":
+            continue
+        import_path = mq.derive_import_path(st)
+        if not (import_path and Path(import_path).exists()):
+            continue
+        yt_id = (st.get("youtube_id") or "").strip()
+        if not yt_id:
+            yt_id = mq.extract_youtube_id(st.get("url") or "")
+        if yt_id:
+            seen.add(yt_id)
+    return JSONResponse({"seen": sorted(seen)})
+
+
+@router.get("/health")
+def music_health(req: Request):
+    require_auth(req)
+    mq.ensure_dirs()
+    dirs = mq._dirs()
+    settings = __import__("app.config", fromlist=["get_settings"]).get_settings()
+    target = str(settings.final_music_dir) if settings.final_music_dir.exists() else "/"
+    du = shutil.disk_usage(target)
+    used_pct = round((du.used / du.total) * 100, 2) if du.total else 0.0
+    return JSONResponse({
+        "ok": True,
+        "busy": (dirs["base"] / "current.json").exists(),
+        "inbox_count": len(list(dirs["inbox"].glob("*.txt"))),
+        "retry_count": len(list(dirs["retry"].glob("*.txt"))),
+        "disk": {
+            "path": target,
+            "total_gb": round(du.total / 1e9, 1),
+            "used_gb": round(du.used / 1e9, 1),
+            "free_gb": round(du.free / 1e9, 1),
+            "used_pct": used_pct,
+        },
+    })
+
+
+@router.post("/queue/cancel")
+async def cancel_request(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    # Accept both `request_id` (canonical) and `id` (frontend alias)
+    rid = _validate_rid((body or {}).get("request_id") or (body or {}).get("id") or "")
+
+    dirs = mq._dirs()
+    cur = mq.read_current_processing()
+    if (cur.get("request_id") or "").strip() == rid:
+        raise HTTPException(status_code=409, detail="Cannot cancel: currently processing")
+
+    src = dirs["inbox"] / f"{rid}.txt"
+    if not src.exists():
+        raise HTTPException(status_code=404, detail="Request not found in inbox")
+
+    dirs["failed"].mkdir(parents=True, exist_ok=True)
+    src.replace(dirs["failed"] / f"{rid}.txt")
+
+    st = mq.read_status(rid) or {}
+    st.update({"status": "FAILED", "message": "Cancelled by user.", "updated_at": time.time()})
+    mq.write_status(rid, st)
+    return JSONResponse({"ok": True, "request_id": rid})
+
+
+@router.post("/queue/reorder")
+async def reorder_queue(req: Request):
+    require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    request_id = _validate_rid((body or {}).get("request_id") or "")
+    before_id = _validate_rid((body or {}).get("before_id") or "") if (body or {}).get("before_id") else ""
+
+    dirs = mq._dirs()
+    if not (dirs["inbox"] / f"{request_id}.txt").exists():
+        raise HTTPException(status_code=404, detail="Request not found in inbox")
+
+    priority_file = dirs["inbox"] / "priority.json"
+    try:
+        existing = json.loads(priority_file.read_text()) if priority_file.exists() else []
+    except Exception:
+        existing = []
+
+    stems = [fp.stem for fp in sorted(dirs["inbox"].glob("*.txt"), key=lambda p: p.name)]
+    merged = [r for r in existing if r in stems]
+    for s in stems:
+        if s not in merged:
+            merged.append(s)
+
+    merged = [r for r in merged if r != request_id]
+    if before_id and before_id in merged:
+        merged.insert(merged.index(before_id), request_id)
+    else:
+        merged.append(request_id)
+
+    priority_file.write_text(json.dumps(merged))
+    return JSONResponse({"ok": True})
+
+
+@router.post("/retry")
+async def retry_request(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    # Accept both `request_id` (canonical) and `id` (frontend alias)
+    rid = _validate_rid((body or {}).get("request_id") or (body or {}).get("id") or "")
+
+    dirs = mq._dirs()
+    src = dirs["retry"] / f"{rid}.txt"
+    if not src.exists():
+        raise HTTPException(status_code=404, detail="Request not in retry queue")
+
+    dirs["inbox"].mkdir(parents=True, exist_ok=True)
+    src.replace(dirs["inbox"] / f"{rid}.txt")
+    return JSONResponse({"ok": True, "request_id": rid})

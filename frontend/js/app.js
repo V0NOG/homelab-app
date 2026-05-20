@@ -1,0 +1,163 @@
+document.addEventListener('alpine:init', () => {
+  Alpine.store('app', {
+    // Auth
+    token: localStorage.getItem('hl_token') || '',
+    user: null,
+    role: '',
+    get authed() { return !!this.token; },
+
+    // Tab routing
+    activeTab: 'torrents',
+
+    // Toast system
+    _toasts: [],
+
+    // Queue poll interval
+    _pollTimer: null,
+    _queuePollTimer: null,
+
+    init() {
+      const theme = localStorage.getItem('hl_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', theme);
+      if (this.token) this._loadMe();
+      this._startQueuePoll();
+    },
+
+    async _loadMe() {
+      try {
+        const data = await API.me();
+        this.user = data;
+        this.role = data.role || '';
+      } catch {
+        this.logout();
+      }
+    },
+
+    async doLogin(username, password) {
+      const data = await API.login(username, password);
+      this.token = data.access_token || data.token;
+      localStorage.setItem('hl_token', this.token);
+      await this._loadMe();
+      this.showTab('torrents');
+      this.toast('Signed in', 'ok');
+    },
+
+    logout() {
+      this.token = '';
+      this.user = null;
+      this.role = '';
+      localStorage.removeItem('hl_token');
+      this.activeTab = 'torrents';
+    },
+
+    showTab(tab) {
+      this.activeTab = tab;
+    },
+
+    toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('hl_theme', next);
+    },
+
+    get themeIcon() {
+      return document.documentElement.getAttribute('data-theme') === 'light' ? '☀️' : '🌙';
+    },
+
+    toast(msg, type = 'info', duration = 3500) {
+      const id = Date.now() + Math.random();
+      const t = { id, msg, type, show: false };
+      this._toasts.push(t);
+      requestAnimationFrame(() => {
+        const idx = this._toasts.findIndex(x => x.id === id);
+        if (idx !== -1) this._toasts[idx].show = true;
+      });
+      setTimeout(() => this._removeToast(id), duration);
+      return id;
+    },
+
+    _removeToast(id) {
+      const idx = this._toasts.findIndex(t => t.id === id);
+      if (idx !== -1) {
+        this._toasts[idx].show = false;
+        setTimeout(() => {
+          this._toasts = this._toasts.filter(t => t.id !== id);
+        }, 300);
+      }
+    },
+
+    _startQueuePoll() {
+      clearInterval(this._queuePollTimer);
+      this._queuePollTimer = setInterval(() => {
+        if (!this.token) return;
+        Alpine.store('queue').poll();
+      }, 5000);
+    },
+  });
+
+  // Global queue store (shared between queue tab and badge)
+  Alpine.store('queue', {
+    torrentItems: [],
+    musicItems: [],
+    ytItems: [],
+
+    get activeCount() {
+      const tActive = this.torrentItems.filter(i => ['queued','downloading','processing'].includes(i.status)).length;
+      // Music statuses are uppercase from backend
+      const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
+      const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
+      return tActive + mActive + yActive;
+    },
+
+    async poll() {
+      try {
+        const [tq, mq, yq] = await Promise.allSettled([
+          API.torrentQueue(),
+          API.musicQueue(),
+          API.ytQueue(),
+        ]);
+        if (tq.status === 'fulfilled') this.torrentItems = tq.value.queue || tq.value || [];
+        if (mq.status === 'fulfilled') {
+          const v = mq.value;
+          this.musicItems = (v.processing ? [v.processing] : [])
+            .concat(v.queued || []).concat(v.history || []);
+        }
+        if (yq.status === 'fulfilled') this.ytItems = Array.isArray(yq.value) ? yq.value : [];
+      } catch { /* ignore poll errors */ }
+    },
+  });
+});
+
+// Format helpers (global so views can use them)
+function fmtBytes(b) {
+  if (!b) return '–';
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  if (b < 1024 * 1024 * 1024) return (b / 1024 / 1024).toFixed(1) + ' MB';
+  return (b / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+function fmtDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function fmtDuration(secs) {
+  if (!secs) return '';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = Math.floor(secs % 60);
+  if (h) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function statusPillClass(status) {
+  const map = {
+    queued: '', downloading: 'info', processing: 'info',
+    done: 'ok', failed: 'bad', cancelled: 'warn', seeding: 'ok',
+    stalled: 'warn', paused: '',
+  };
+  return 'pill ' + (map[status] || '');
+}

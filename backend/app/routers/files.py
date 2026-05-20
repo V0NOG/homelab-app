@@ -1,0 +1,187 @@
+"""
+/api/v1/files/*
+
+GET    /list?root=<name>&path=<rel>   — list directory
+GET    /search?q=<query>              — search filenames
+GET    /download?path=<rel>           — download file
+POST   /upload                        — upload file (multipart)
+POST   /rename                        — rename file/directory
+DELETE /delete                        — delete file/directory
+POST   /mkdir                         — create directory
+"""
+import asyncio
+import logging
+import shutil
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+
+from app.auth.deps import require_auth
+from app.config import get_settings
+from app.services.files import manager as fm
+
+logger = logging.getLogger("routers.files")
+router = APIRouter()
+
+
+def _get_roots(req: Request) -> list:
+    claims = require_auth(req)
+    return fm.allowed_roots(claims)
+
+
+@router.get("/list")
+async def list_files(req: Request, path: str = ""):
+    roots = _get_roots(req)
+    # For simplicity, list across the first accessible root
+    try:
+        items = await fm.list_dir(roots[0], path)
+        return JSONResponse({
+            "path": path or "/",
+            "root": str(roots[0]),
+            "items": items,
+        })
+    except (ValueError, PermissionError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/search")
+async def search_files(req: Request, q: str = "", limit: int = 100):
+    roots = _get_roots(req)
+    if not q.strip():
+        raise HTTPException(status_code=400, detail="q is required")
+    results = fm.search(roots, q.strip(), max_results=min(limit, 200))
+    return JSONResponse({"results": results, "total": len(results)})
+
+
+@router.get("/download")
+async def download_file(req: Request, path: str = ""):
+    roots = _get_roots(req)
+    if not path.strip():
+        raise HTTPException(status_code=400, detail="path required")
+    try:
+        target = fm.resolve_safe(roots, path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    if not target.is_file():
+        raise HTTPException(status_code=400, detail="Path is a directory")
+    return FileResponse(
+        path=str(target),
+        filename=target.name,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{target.name}"'},
+    )
+
+
+@router.post("/upload")
+async def upload_file(req: Request, path: str = Form(""), file: UploadFile = File(...)):
+    roots = _get_roots(req)
+
+    if path.strip():
+        try:
+            target_dir = fm.resolve_safe(roots, path)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if not target_dir.is_dir():
+            raise HTTPException(status_code=400, detail="Target path is not a directory")
+    else:
+        target_dir = roots[0].resolve()
+
+    try:
+        safe_name = fm.validate_name(file.filename or "upload")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    dest = target_dir / safe_name
+
+    settings = get_settings()
+    du = shutil.disk_usage(str(target_dir))
+    min_free = settings.min_free_gb * 1_000_000_000
+    if du.free < min_free:
+        raise HTTPException(status_code=507, detail=f"Insufficient storage (< {settings.min_free_gb} GB free)")
+
+    content = await file.read()
+
+    if (du.free - len(content)) < min_free:
+        raise HTTPException(status_code=507, detail="Not enough space for this file")
+
+    def _write(data: bytes) -> None:
+        dest.write_bytes(data)
+
+    try:
+        await asyncio.to_thread(_write, content)
+    except Exception as e:
+        logger.error("Upload write failed %s: %s", dest, e)
+        raise HTTPException(status_code=500, detail="Failed to write file")
+
+    logger.info("Uploaded %s (%d bytes) → %s", safe_name, len(content), target_dir)
+
+    for root in roots:
+        try:
+            rel = str(dest.relative_to(root.resolve()))
+            return JSONResponse({"success": True, "path": rel, "name": safe_name, "size": len(content)})
+        except ValueError:
+            continue
+    return JSONResponse({"success": True, "name": safe_name, "size": len(content)})
+
+
+@router.post("/rename")
+async def rename_file(req: Request):
+    roots = _get_roots(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = (body.get("path") or "").strip()
+    new_name = (body.get("new_name") or "").strip()
+    if not path or not new_name:
+        raise HTTPException(status_code=400, detail="path and new_name required")
+    try:
+        new_rel = fm.rename(roots, path, new_name)
+        logger.info("Renamed %s -> %s", path, new_rel)
+        return JSONResponse({"success": True, "new_path": new_rel})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except (FileNotFoundError, FileExistsError) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.delete("/delete")
+async def delete_file(req: Request):
+    roots = _get_roots(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = (body.get("path") or "").strip()
+    if not path:
+        raise HTTPException(status_code=400, detail="path required")
+    try:
+        fm.delete(roots, path)
+        logger.info("Deleted %s", path)
+        return JSONResponse({"success": True})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/mkdir")
+async def make_dir(req: Request):
+    roots = _get_roots(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = (body.get("path") or "").strip()
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name required")
+    try:
+        new_rel = fm.mkdir(roots, path, name)
+        return JSONResponse({"success": True, "path": new_rel})
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

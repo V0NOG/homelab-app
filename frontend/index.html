@@ -1,0 +1,1059 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PiMedia" />
+  <meta name="theme-color" content="#0d0d1a" />
+  <title>PiMedia</title>
+  <link rel="stylesheet" href="/css/app.css" />
+  <style>[x-cloak]{display:none!important}</style>
+</head>
+<body x-data x-init="$store.app.init()">
+
+<!-- ════════════════════════════════════════════════════════
+     LOGIN SCREEN
+════════════════════════════════════════════════════════ -->
+<div class="loginScreen" x-show="!$store.app.authed" x-cloak
+     x-data="{u:'',p:'',err:'',loading:false,
+       async submit(){
+         if(!this.u||!this.p)return;
+         this.err='';this.loading=true;
+         try{ await $store.app.doLogin(this.u,this.p); }
+         catch(e){ this.err=e.message||'Login failed'; }
+         finally{ this.loading=false; }
+       }
+     }">
+  <div class="loginBox">
+    <div class="brand" style="margin-bottom:24px;">
+      <div class="logo"></div>
+      <div>
+        <h1>Homelab</h1>
+        <div class="sub">Sign in to continue</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="mini">Username</label>
+      <input x-model="u" type="text" placeholder="Jellyfin username" autocomplete="username"
+             @keydown.enter="submit()" />
+    </div>
+    <div class="field">
+      <label class="mini">Password</label>
+      <input x-model="p" type="password" placeholder="Password" autocomplete="current-password"
+             @keydown.enter="submit()" />
+    </div>
+    <div class="mini" style="color:var(--red);min-height:18px;margin-bottom:4px;" x-text="err"></div>
+    <button class="btn primary" style="width:100%;padding:14px;font-size:16px;justify-content:center;"
+            @click="submit()" :disabled="loading" x-text="loading ? 'Signing in…' : 'Sign In'"></button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     MAIN APP
+════════════════════════════════════════════════════════ -->
+<div x-show="$store.app.authed" x-cloak>
+
+  <!-- ── Topbar ── -->
+  <div class="topbar">
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo"></div>
+        <div>
+          <h1>Homelab</h1>
+          <div class="sub brandSub">Media &bull; Music &bull; Downloads</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='torrents'}"
+                @click="$store.app.showTab('torrents')">Torrent</button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='music'}"
+                @click="$store.app.showTab('music')">Music</button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='queue'}"
+                @click="$store.app.showTab('queue')">
+          Queue
+          <span class="queueBadge" x-show="$store.queue.activeCount > 0"
+                x-text="$store.queue.activeCount"></span>
+        </button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='files'}"
+                @click="$store.app.showTab('files')">Files</button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='settings'}"
+                @click="$store.app.showTab('settings')">Settings</button>
+        <button class="btn" @click="$store.app.toggleTheme()" title="Toggle theme" style="padding:8px 10px;">
+          <svg x-show="document.documentElement.getAttribute('data-theme')==='dark'"
+               width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
+          </svg>
+          <svg x-show="document.documentElement.getAttribute('data-theme')==='light'"
+               width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/>
+            <line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+        </button>
+        <!-- User dropdown -->
+        <div class="userDropdown" x-data="{open:false}" @click.outside="open=false">
+          <button class="btn userDropdownTrigger" @click="open=!open">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            </svg>
+            <span x-text="$store.app.user?.username || $store.app.user?.sub || 'User'"></span>
+            <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+          <div class="userDropdownMenu" :class="{open}">
+            <button class="userDropdownItem" @click="open=false; $store.app.showTab('settings')">
+              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+              </svg>
+              Settings
+            </button>
+            <button class="userDropdownItem" @click="open=false; $store.app.logout()">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       TORRENT TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="init()"
+       @open-review.window="openReview($event.detail)" class="wrap">
+    <div class="stack">
+
+      <!-- Search card -->
+      <div class="card primary-card">
+        <h2 class="title">Torrent Search</h2>
+        <p class="hint">Search torrents and queue magnets into Transmission.</p>
+
+        <div class="field">
+          <label class="mini">Source</label>
+          <div class="row">
+            <select class="btn" x-model="source" style="flex:1;">
+              <option value="all">All Sources</option>
+              <template x-for="s in sources" :key="s.name">
+                <option :value="s.name" x-text="s.display_name || s.name"></option>
+              </template>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="mini">Category</label>
+          <div class="segControl" style="flex-wrap:wrap;border-radius:14px;">
+            <button class="segBtn" :class="{active:category==='all'}"    @click="category='all'">Any</button>
+            <button class="segBtn" :class="{active:category==='movies'}" @click="category='movies'">Movies</button>
+            <button class="segBtn" :class="{active:category==='tv'}"     @click="category='tv'">TV</button>
+            <button class="segBtn" :class="{active:category==='music'}"  @click="category='music'">Music</button>
+            <button class="segBtn" :class="{active:category==='anime'}"  @click="category='anime'">Anime</button>
+            <button class="segBtn" :class="{active:category==='books'}"  @click="category='books'">Books</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="mini">Search</label>
+          <input x-model="query" placeholder="e.g., The Dark Knight 2008"
+                 @keydown.enter="search()" />
+        </div>
+        <div class="searchButtonRow">
+          <button class="btn primary" @click="search()" :disabled="loading">
+            <span x-show="loading">Searching…</span>
+            <span x-show="!loading">Search</span>
+          </button>
+        </div>
+
+        <div style="margin-top:10px;" class="mini" x-text="status"></div>
+
+        <div class="results" id="torrentResults">
+          <template x-for="item in results" :key="item.info_hash || item.title">
+            <div class="track">
+              <div class="meta">
+                <p class="t" x-text="item.title"></p>
+                <p class="a">
+                  <span x-text="item.source"></span>
+                  &bull;
+                  <span x-text="fmtSize(item.size_bytes)"></span>
+                  &bull;
+                  <span style="color:var(--green)" x-text="(item.seeders||0) + 'S'"></span>
+                  &bull;
+                  <span style="color:var(--red)" x-text="(item.leechers||0) + 'L'"></span>
+                  <span x-show="item.is_trusted" style="color:var(--green);margin-left:6px;">✓ trusted</span>
+                </p>
+              </div>
+              <div class="rightActions">
+                <button class="btn primary" @click="download(item)">Download</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div x-show="results.length > 0 && results.length % 10 === 0" style="margin-top:10px;text-align:center;">
+          <button class="btn sm" @click="loadMore()" :disabled="loading">Load more</button>
+        </div>
+      </div>
+
+      <!-- Recently Added -->
+      <div class="card">
+        <h2 class="title">Recently Added</h2>
+        <div x-show="recentlyAdded.length === 0" class="mini" style="color:var(--muted);">No recent items.</div>
+        <div class="results">
+          <template x-for="item in recentlyAdded" :key="item.Id">
+            <div class="track">
+              <div class="meta">
+                <p class="t" x-text="item.Name"></p>
+                <p class="a" x-text="item.Type + (item.ProductionYear ? ' · ' + item.ProductionYear : '')"></p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Review / Move Modal -->
+    <div class="modal" :class="{show: reviewOpen}" @click.self="reviewOpen=false">
+      <div class="box" role="dialog">
+        <div class="modalHeader">
+          <div style="min-width:0;flex:1;">
+            <div class="title" style="margin:0;">Review &amp; Move</div>
+            <div class="mini" style="color:var(--muted)" x-text="reviewItem?.title || reviewItem?.name || ''"></div>
+          </div>
+          <button class="btn sm" @click="reviewOpen=false">Close</button>
+        </div>
+
+        <div x-show="reviewLoading" style="display:flex;justify-content:center;padding:24px;">
+          <div class="spinner"></div>
+        </div>
+
+        <div x-show="!reviewLoading" class="reviewGrid" style="margin-top:12px;">
+          <!-- Left column: destination options -->
+          <div>
+            <div class="mini" style="color:var(--muted);margin-bottom:6px;">Destination type</div>
+            <div class="segControl" style="width:100%;">
+              <button class="segBtn" :class="{active:destType==='movies'}" @click="setDestType('movies')" style="flex:1;justify-content:center;">Movies</button>
+              <button class="segBtn" :class="{active:destType==='tv'}"     @click="setDestType('tv')"     style="flex:1;justify-content:center;">TV</button>
+              <button class="segBtn" :class="{active:destType==='music'}"  @click="setDestType('music')"  style="flex:1;justify-content:center;">Music</button>
+              <button class="segBtn" :class="{active:destType==='other'}"  @click="setDestType('other')"  style="flex:1;justify-content:center;">Other</button>
+            </div>
+
+            <div x-show="destType==='other'" style="margin-top:10px;">
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;">Custom subfolder (under /mnt/media)</div>
+              <input x-model="customSubfolder" placeholder="e.g., Other/Downloads" />
+            </div>
+
+            <div x-show="destType==='tv'" style="margin-top:10px;">
+              <label class="optRow toggleRow">
+                <span class="toggle">
+                  <input type="checkbox" x-model="tvAutoSplit" />
+                  <span class="knob"></span>
+                </span>
+                <span class="mini">Auto-split seasons into Season folders</span>
+              </label>
+            </div>
+
+            <div style="margin-top:12px;">
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;">Title / folder name</div>
+              <div class="grid3">
+                <div style="grid-column:1/3;">
+                  <div class="mini" style="color:var(--muted);margin-bottom:4px;">Title</div>
+                  <input x-model="titleInput" placeholder="Title" />
+                </div>
+                <div>
+                  <div class="mini" style="color:var(--muted);margin-bottom:4px;">Year</div>
+                  <input x-model="yearInput" placeholder="2025" inputmode="numeric" />
+                </div>
+                <div x-show="destType==='tv'">
+                  <div class="mini" style="color:var(--muted);margin-bottom:4px;">Season</div>
+                  <input type="number" x-model="seasonInput" min="1" />
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:10px;">
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;">Preview destination</div>
+              <div class="mono monoBox" x-text="reviewDest"></div>
+            </div>
+
+            <div x-show="tmdbMatches.length > 0" style="margin-top:12px;">
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;">TMDb Match</div>
+              <div class="tmdbMatchList">
+                <template x-for="m in tmdbMatches" :key="m.id">
+                  <div class="tmdbMatchCard" :class="{active: selectedTmdb?.id === m.id}"
+                       @click="selectedTmdb = m; titleInput = m.title || m.name; yearInput = (m.release_date||m.first_air_date||'').slice(0,4)">
+                    <span x-text="m.title || m.name"></span>
+                    <span class="mini" x-text="' · ' + (m.release_date||m.first_air_date||'').slice(0,4)"></span>
+                  </div>
+                </template>
+                <div class="tmdbMatchCard tmdbMatchNone" @click="selectedTmdb=null"
+                     :class="{active: selectedTmdb===null}">No match / manual entry</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right column: files -->
+          <div>
+            <div class="mini" style="color:var(--muted);margin-bottom:6px;">Files</div>
+            <div class="filesBox">
+              <div class="filesList">
+                <template x-for="f in reviewFiles" :key="f.rel">
+                  <div class="fileRow">
+                    <input type="checkbox" x-model="f.keep" />
+                    <div class="fn">
+                      <div class="fileRowDir" x-text="f.rel.includes('/') ? f.rel.substring(0, f.rel.lastIndexOf('/')) : ''"></div>
+                      <div class="fileRowName" x-text="f.name"></div>
+                      <div class="fileRowMeta">
+                        <span class="fs" x-text="fmtSize(f.size)"></span>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div class="approveRow">
+              <button class="btn primary" @click="approveMove()">Approve &amp; Move</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       MUSIC TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="init()" class="wrap">
+
+    <div class="musicPillNav">
+      <div class="segControl">
+        <button class="segBtn" :class="{active:section==='search'}"   @click="section='search'">Search</button>
+        <button class="segBtn" :class="{active:section==='request'}"  @click="section='request'">Request</button>
+        <button class="segBtn" :class="{active:section==='playlist'}" @click="section='playlist'">Playlist</button>
+        <button class="segBtn" :class="{active:section==='youtube'}"  @click="section='youtube'">Video</button>
+      </div>
+    </div>
+
+    <!-- Search section -->
+    <div x-show="section==='search'" style="margin-top:14px;">
+      <div class="card primary-card">
+        <h2 class="title">YouTube Search</h2>
+        <p class="hint">Search YouTube for music. Duplicates are flagged before requesting.</p>
+        <div class="field">
+          <div class="row">
+            <input x-model="searchQ" placeholder="e.g., Daft Punk – Get Lucky" style="flex:1;"
+                   @keydown.enter="doSearch()" />
+            <select class="btn" x-model.number="searchLimit" style="width:90px;">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="20">20</option>
+            </select>
+          </div>
+        </div>
+        <div class="searchButtonRow">
+          <button class="btn primary" @click="doSearch()" :disabled="searchLoading"
+                  x-text="searchLoading ? 'Searching…' : 'Search YouTube'"></button>
+        </div>
+        <div class="mini" style="margin-top:8px;" x-text="searchStatus"></div>
+        <div class="results">
+          <template x-for="r in searchResults" :key="r.id || r.url">
+            <div class="track">
+              <div class="meta">
+                <p class="t" x-text="r.title"></p>
+                <p class="a" x-text="(r.channel||r.uploader||'') + (r.duration ? ' · ' + fmtDuration(r.duration) : '')"></p>
+              </div>
+              <div class="rightActions">
+                <button class="btn primary" @click="requestFromSearch(r)">Request</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- URL Request section -->
+    <div x-show="section==='request'" style="margin-top:14px;">
+      <div class="card">
+        <h2 class="title">Request by URL</h2>
+        <p class="hint">Paste a YouTube URL to download directly to your music library.</p>
+        <div class="field">
+          <label class="mini">YouTube URL</label>
+          <input x-model="reqUrl" type="url" placeholder="https://youtube.com/watch?v=…"
+                 @change="checkUrl()" />
+        </div>
+        <div class="field">
+          <label class="mini">Custom title <span class="mini" style="font-weight:400">(optional)</span></label>
+          <input x-model="reqTitle" placeholder="Artist – Song Title" />
+        </div>
+        <div x-show="reqDupInfo" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,159,10,.35);background:rgba(255,159,10,.08);">
+          <div class="mini" style="color:var(--orange);" x-text="reqHint"></div>
+          <button class="btn sm" style="margin-top:8px;border-color:rgba(255,159,10,.4);color:var(--orange);"
+                  @click="forceRequest()">Force request anyway</button>
+        </div>
+        <button class="btn primary" style="width:100%;justify-content:center;"
+                @click="submitRequest()" :disabled="reqLoading"
+                x-text="reqLoading ? 'Submitting…' : 'Request Track'"></button>
+        <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);"
+             x-show="reqHint && !reqDupInfo" x-text="reqHint"></div>
+      </div>
+    </div>
+
+    <!-- CSV Playlist section -->
+    <div x-show="section==='playlist'" style="margin-top:14px;">
+      <div class="card">
+        <h2 class="title">CSV Playlist</h2>
+        <p class="hint">Upload a CSV (artist + title columns) to bulk-request tracks.</p>
+        <div class="field">
+          <label class="mini">Playlist name</label>
+          <input x-model="csvPlaylistName" />
+        </div>
+        <div class="field">
+          <label class="mini">CSV file</label>
+          <div class="csvDropZone" :class="{'drag-over': $el._dragover}"
+               @dragover.prevent="$el._dragover=true"
+               @dragleave="$el._dragover=false"
+               @drop.prevent="$el._dragover=false; onCsvDrop($event)">
+            <svg class="csvDropIcon" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <div class="csvDropText">Drop CSV here or click to browse</div>
+            <div class="csvDropName" x-text="csvFileName"></div>
+            <input type="file" accept=".csv,text/csv" @change="onCsvFile($event)" />
+          </div>
+        </div>
+        <button class="btn primary" style="width:100%;justify-content:center;"
+                @click="uploadCsv()" :disabled="csvLoading"
+                x-text="csvLoading ? 'Uploading…' : 'Upload Playlist'"></button>
+        <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);" x-text="csvHint"></div>
+        <div x-show="csvSkipped.length > 0" style="margin-top:12px;">
+          <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="`Skipped ${csvSkipped.length} tracks (likely duplicates):`"></div>
+          <template x-for="s in csvSkipped" :key="s.artist+s.title">
+            <div class="mini" style="padding:4px 8px;" x-text="`${s.artist} – ${s.title}`"></div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- YouTube → Jellyfin section -->
+    <div x-show="section==='youtube'" style="margin-top:14px;">
+      <div class="card">
+        <h2 class="title">YouTube → Jellyfin</h2>
+        <p class="hint">Download a YouTube video as MP4 to your Jellyfin library.</p>
+        <div class="field">
+          <label class="mini">YouTube URL</label>
+          <input x-model="ytUrl" type="url" placeholder="https://youtube.com/watch?v=…" />
+        </div>
+        <div class="field">
+          <label class="mini">Subfolder <span class="mini" style="font-weight:400">(optional)</span></label>
+          <div style="position:relative;">
+            <input x-model="ytSubfolder" type="text" placeholder="e.g. Concerts"
+                   @focus="ytShowFolders=true" @keydown.escape="ytShowFolders=false" autocomplete="off" />
+            <div x-show="ytShowFolders && ytFolders.length > 0" style="position:absolute;top:100%;left:0;right:0;z-index:200;background:rgb(18,18,28);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:4px;max-height:200px;overflow-y:auto;">
+              <template x-for="f in ytFolders" :key="f.name">
+                <div style="padding:10px 14px;cursor:pointer;font-size:14px;" @click="selectYtFolder(f.name)"
+                     @mouseenter="$el.style.background='rgba(10,132,255,.15)'"
+                     @mouseleave="$el.style.background=''" x-text="f.name"></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label class="mini">Custom filename <span class="mini" style="font-weight:400">(optional)</span></label>
+          <input x-model="ytTitle" placeholder="Leave blank to use video title" />
+        </div>
+        <label class="optRow toggleRow" style="margin-bottom:10px;">
+          <span class="toggle">
+            <input type="checkbox" x-model="ytRescan" />
+            <span class="knob"></span>
+          </span>
+          <span class="mini">Trigger Jellyfin rescan after download</span>
+        </label>
+        <button class="btn primary" style="width:100%;justify-content:center;"
+                @click="ytDownload()" :disabled="ytLoading"
+                x-text="ytLoading ? 'Queuing…' : 'Download to Jellyfin'"></button>
+        <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);" x-text="ytHint"></div>
+      </div>
+    </div>
+
+    <!-- Music Recently Added -->
+    <div class="card" style="margin-top:14px;">
+      <h2 class="title">Recently Added</h2>
+      <div x-show="recentlyAdded.length === 0" class="mini" style="color:var(--muted);">No recent items.</div>
+      <div class="results">
+        <template x-for="item in recentlyAdded" :key="item.id || item.title">
+          <div class="track">
+            <div class="meta">
+              <p class="t" x-text="item.title || item.name"></p>
+              <p class="a" x-text="item.artist || item.album || ''"></p>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       QUEUE TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="init()" class="wrap">
+
+    <!-- Filter bar -->
+    <div class="queueFilterBar">
+      <div class="queueFilterControls">
+        <div class="segControl">
+          <button class="segBtn" :class="{active:filterType==='all'}"     @click="filterType='all'">All</button>
+          <button class="segBtn" :class="{active:filterType==='torrent'}" @click="filterType='torrent'">Torrent</button>
+          <button class="segBtn" :class="{active:filterType==='music'}"   @click="filterType='music'">Music</button>
+          <button class="segBtn" :class="{active:filterType==='video'}"   @click="filterType='video'">Video</button>
+        </div>
+        <div class="segControl">
+          <button class="segBtn" :class="{active:filterStatus==='all'}"    @click="filterStatus='all'">All</button>
+          <button class="segBtn" :class="{active:filterStatus==='active'}" @click="filterStatus='active'">Active</button>
+          <button class="segBtn" :class="{active:filterStatus==='done'}"   @click="filterStatus='done'">Done</button>
+          <button class="segBtn" :class="{active:filterStatus==='failed'}" @click="filterStatus='failed'">Failed</button>
+        </div>
+      </div>
+      <input class="queueFilterSearch" x-model="filterText" placeholder="Search…" />
+    </div>
+
+    <div class="stack">
+
+      <!-- Now Playing -->
+      <div class="card" id="nowPlayingWidget" x-show="hasNowPlaying" style="border-left:3px solid var(--accent);">
+        <div class="queueCardHeader">
+          <h2 class="title">Now Playing</h2>
+          <span class="mini" x-text="nowPlayingJf.length + nowPlayingNavi.length + ' session' + (nowPlayingJf.length + nowPlayingNavi.length !== 1 ? 's' : '')"></span>
+        </div>
+        <template x-for="s in nowPlayingJf" :key="s.user + s.title">
+          <div class="nowPlayingItem">
+            <div class="nowPlayingThumbPlaceholder">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <polygon points="5 3 19 12 5 21 5 3"/>
+              </svg>
+            </div>
+            <div class="nowPlayingMeta">
+              <div class="nowPlayingTitle" x-text="s.title || 'Unknown'"></div>
+              <div class="nowPlayingSubtitle" x-text="s.series || ''"></div>
+              <div class="nowPlayingSubtitle" x-text="s.user || ''"></div>
+            </div>
+          </div>
+        </template>
+        <template x-for="s in nowPlayingNavi" :key="s.id">
+          <div class="nowPlayingItem">
+            <div class="nowPlayingThumbPlaceholder">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+              </svg>
+            </div>
+            <div class="nowPlayingMeta">
+              <div class="nowPlayingTitle" x-text="s.title || 'Unknown'"></div>
+              <div class="nowPlayingSubtitle" x-text="s.artist || ''"></div>
+              <div class="nowPlayingSubtitle" x-text="s.username || ''"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Torrent Queue -->
+      <div class="card" x-show="filteredTorrent.length > 0 || filterType === 'all' || filterType === 'torrent'">
+        <div class="queueCardHeader">
+          <h2 class="title">Download Queue</h2>
+          <div class="mini" x-text="filteredTorrent.length + ' item' + (filteredTorrent.length !== 1 ? 's' : '')"></div>
+        </div>
+        <p class="hint">Live status from Transmission. Review only available when download is complete.</p>
+        <div class="queue">
+          <template x-for="item in filteredTorrent" :key="item.id">
+            <div class="queueItem" :class="'status-' + item.status">
+              <div class="queueTop">
+                <div class="queueTitle" x-text="item.title || item.name"></div>
+                <div class="queueMeta">
+                  <span :class="pillClass(item.status)" x-text="item.status"></span>
+                  <span class="mini" x-text="fmtBytes(item.size_bytes)"></span>
+                </div>
+              </div>
+              <div x-show="item.progress != null" class="progressBar">
+                <div :style="'width:' + (item.progress||0) + '%'"></div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="mini" x-text="item.progress != null ? item.progress + '%' : ''"></span>
+                <span class="mini" x-show="item.rate_download_kib" x-text="'↓ ' + fmtBytes((item.rate_download_kib||0)*1024) + '/s'"></span>
+                <span class="mini" x-show="item.eta" x-text="'ETA ' + item.eta"></span>
+                <button x-show="item.status === 'done' || item.status === 'seeding'"
+                        class="btn sm reviewBtn" @click="openReview(item)">Review</button>
+                <button x-show="['queued','downloading','stalled'].includes(item.status)"
+                        class="btn sm" @click="cancelTorrent(item.id)">Cancel</button>
+                <button x-show="item.status === 'failed'"
+                        class="btn sm" @click="retryTorrent(item.id)">Retry</button>
+                <button class="btn sm removeTorrentBtn" @click="removeTorrent(item.id)">Remove</button>
+              </div>
+            </div>
+          </template>
+          <div x-show="filteredTorrent.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No torrent items.</div>
+        </div>
+      </div>
+
+      <!-- Music Queue -->
+      <div class="card" x-show="filteredMusic.length > 0 || filterType === 'all' || filterType === 'music'">
+        <div class="queueCardHeader">
+          <h2 class="title">Music Queue</h2>
+          <div class="mini" x-text="filteredMusic.length + ' item' + (filteredMusic.length !== 1 ? 's' : '')"></div>
+        </div>
+        <p class="hint">Music import worker.</p>
+        <div class="queue">
+          <template x-for="item in filteredMusic" :key="item.request_id || item.id">
+            <div class="queueItem" :class="'status-' + (item.status||'').toLowerCase()">
+              <div class="queueTop">
+                <div style="display:flex;gap:10px;align-items:center;min-width:0;flex:1;">
+                  <div class="mqArtCircle">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+                    </svg>
+                  </div>
+                  <div class="queueTitle" x-text="item.title || item.url || item.request_id || item.id"></div>
+                </div>
+                <div class="queueMeta">
+                  <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
+                  <button x-show="['QUEUED','queued','FAILED','failed'].includes(item.status)"
+                          class="btn sm musicCancelBtn" @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+                  <button x-show="['FAILED','failed','RETRY_LATER'].includes(item.status)"
+                          class="btn sm" @click="retryMusic(item.request_id || item.id)">Retry</button>
+                </div>
+              </div>
+              <div x-show="item.message" class="mini" style="color:var(--muted);word-break:break-all;" x-text="item.message"></div>
+            </div>
+          </template>
+          <div x-show="filteredMusic.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No music items.</div>
+        </div>
+      </div>
+
+      <!-- Video Queue -->
+      <div class="card" x-show="filteredYt.length > 0 || filterType === 'all' || filterType === 'video'">
+        <div class="queueCardHeader">
+          <h2 class="title">Video Queue</h2>
+          <div class="mini" x-text="filteredYt.length + ' item' + (filteredYt.length !== 1 ? 's' : '')"></div>
+        </div>
+        <p class="hint">YouTube → Jellyfin downloads.</p>
+        <div class="queue">
+          <template x-for="item in filteredYt" :key="item.id">
+            <div class="queueItem" :class="'status-' + item.status">
+              <div class="queueTop">
+                <div style="display:flex;gap:10px;align-items:center;min-width:0;flex:1;">
+                  <div class="ytThumbPlaceholder">
+                    <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M21.8 8s-.2-1.4-.8-2c-.8-.8-1.7-.8-2-.9C16.4 5 12 5 12 5s-4.4 0-7 .1c-.3.1-1.2.1-2 .9-.6.6-.8 2-.8 2S2 9.6 2 11.2v1.5c0 1.6.2 3.2.2 3.2s.2 1.4.8 2c.8.8 1.8.8 2.3.9C6.8 19 12 19 12 19s4.4 0 7-.2c.3-.1 1.2-.1 2-.9.6-.6.8-2 .8-2s.2-1.6.2-3.2v-1.5C22 9.6 21.8 8 21.8 8z"/>
+                      <polygon points="10 15 15 12 10 9 10 15" fill="white"/>
+                    </svg>
+                  </div>
+                  <div class="queueItemContent">
+                    <div class="queueTitle" x-text="item.title || item.url"></div>
+                    <div class="queueItemPath" x-show="item.dest" x-text="item.dest"></div>
+                  </div>
+                </div>
+                <div class="queueMeta">
+                  <span :class="pillClass(item.status)" x-text="item.status"></span>
+                </div>
+              </div>
+              <div x-show="item.error" class="mini" style="color:var(--red);word-break:break-all;" x-text="item.error"></div>
+            </div>
+          </template>
+          <div x-show="filteredYt.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No video items.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       FILES TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='files'" x-data="filesView()" x-init="init()" class="wrap">
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+        <div>
+          <h2 class="title" style="margin:0;">File Manager</h2>
+          <div class="mini" style="color:var(--muted);margin-top:4px;" x-text="path ? '/' + path : '/'"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button class="btn sm" @click="loadDir(path)">Refresh</button>
+          <button class="btn sm" @click="openMkdir()">New Folder</button>
+          <button class="btn sm" :disabled="uploading" @click="triggerUpload()" x-text="uploading ? 'Uploading…' : 'Upload'"></button>
+          <input type="file" x-ref="uploadInput" style="display:none;" @change="handleUpload($event)" />
+          <button class="btn sm" :class="{active:selectionMode}" @click="selectionMode=!selectionMode;selected=new Set()">Select</button>
+          <div class="segControl" id="fmViewToggle">
+            <button class="segBtn" :class="{active:viewMode==='list'}" @click="viewMode='list'" title="List view">
+              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+                <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
+                <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
+              </svg>
+            </button>
+            <button class="segBtn" :class="{active:viewMode==='grid'}" @click="viewMode='grid'" title="Grid view">
+              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Breadcrumb -->
+      <div class="fmBreadcrumb" style="margin-bottom:8px;">
+        <span class="fmCrumb" @click="loadDir('')">Root</span>
+        <template x-for="crumb in breadcrumbs" :key="crumb.path">
+          <span>
+            <span class="fmSep">/</span>
+            <span class="fmCrumb" @click="loadDir(crumb.path)" x-text="crumb.name"></span>
+          </span>
+        </template>
+      </div>
+
+      <!-- Sort + filter row -->
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+        <div class="segControl">
+          <button class="segBtn" :class="{active:sortBy==='name'}"     @click="sortBy='name';sortAsc=true">Name</button>
+          <button class="segBtn" :class="{active:sortBy==='modified'}" @click="sortBy='modified';sortAsc=false">Recent</button>
+          <button class="segBtn" :class="{active:sortBy==='size'}"     @click="sortBy='size';sortAsc=false">Size</button>
+        </div>
+        <button class="btn sm" @click="sortAsc=!sortAsc" x-text="sortAsc ? '↑' : '↓'"></button>
+        <input type="text" x-model="filterText" placeholder="Filter files…" style="flex:1;min-width:140px;" />
+      </div>
+
+      <!-- File listing (list view) -->
+      <div x-show="viewMode==='list'" class="fmList">
+        <div x-show="loading" class="mini" style="color:var(--muted);padding:16px 0;text-align:center;">Loading…</div>
+        <template x-for="item in displayItems" :key="item.rel">
+          <div class="fmEntry" :class="[item.is_dir ? 'dir-entry' : 'file-entry', selected.has(item.rel) ? 'fm-selected' : '']"
+               @click="clickEntry(item)">
+            <div class="fmIcon">
+              <svg x-show="item.is_dir" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+              </svg>
+              <svg x-show="!item.is_dir" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/>
+              </svg>
+            </div>
+            <div class="fmName" x-text="item.name"></div>
+            <div class="fmSize" x-text="fmtSize(item.size)"></div>
+            <div class="fmDate" x-text="fmtDate(item.mtime)"></div>
+            <div class="fmActions" @click.stop>
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </button>
+              <button class="btn sm" @click="openRename(item, $event)" title="Rename">✏️</button>
+              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)" title="Delete">🗑</button>
+            </div>
+          </div>
+        </template>
+        <div x-show="!loading && displayItems.length === 0" class="mini" style="color:var(--muted);padding:16px 0;text-align:center;">Empty folder.</div>
+      </div>
+
+      <!-- File listing (grid view) -->
+      <div x-show="viewMode==='grid'" class="fmGrid">
+        <template x-for="item in displayItems" :key="item.rel">
+          <div class="fmGridItem" :class="item.is_dir ? 'dir-item' : ''" @click="clickEntry(item)">
+            <div class="fmGridIcon">
+              <svg x-show="item.is_dir" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+              </svg>
+              <svg x-show="!item.is_dir" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/>
+              </svg>
+            </div>
+            <div class="fmGridName" x-text="item.name"></div>
+            <div class="fmGridMeta" x-text="fmtSize(item.size)"></div>
+            <div class="fmGridActions" @click.stop>
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </button>
+              <button class="btn sm" @click="openRename(item, $event)">✏️</button>
+              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)">🗑</button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Multi-select toolbar -->
+    <div class="fmSelectionToolbar" x-show="selectionMode">
+      <div class="fmSelectionToolbarInner">
+        <span class="mini" style="font-weight:600;color:var(--text);" x-text="selectedCount + ' selected'"></span>
+        <button class="btn sm" @click="selectAll()">Select All</button>
+        <button class="btn sm" style="border-color:rgba(255,69,58,.5);background:rgba(255,69,58,.15);color:var(--red);"
+                :disabled="selectedCount === 0" @click="deleteSelected()">Delete Selected</button>
+        <button class="btn sm" @click="clearSelection()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Rename modal -->
+    <div class="modal" :class="{show: renameOpen}" @click.self="renameOpen=false">
+      <div class="box sm">
+        <div class="modalHeader">
+          <div class="title" style="margin:0;">Rename</div>
+          <button class="btn sm" @click="renameOpen=false">Cancel</button>
+        </div>
+        <div style="margin-top:14px;">
+          <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="renameItem?.name || ''"></div>
+          <input x-model="renameValue" placeholder="New name" @keydown.enter="confirmRename()" />
+          <div class="mini" style="color:var(--red);min-height:18px;margin-top:6px;" x-text="renameError"></div>
+          <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
+            <button class="btn primary" @click="confirmRename()">Rename</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete modal -->
+    <div class="modal" :class="{show: deleteOpen}" @click.self="deleteOpen=false">
+      <div class="box sm" style="max-width:420px;">
+        <div class="modalHeader">
+          <div class="title" style="margin:0;color:var(--red);">Confirm Delete</div>
+          <button class="btn sm" @click="deleteOpen=false">Cancel</button>
+        </div>
+        <div style="margin-top:14px;">
+          <div class="mini" style="color:var(--muted);margin-bottom:10px;" x-text="deleteItem?.name || ''"></div>
+          <p style="margin:0;font-size:14px;">This action cannot be undone.</p>
+          <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
+            <button class="btn" style="border-color:rgba(255,69,58,.5);background:rgba(255,69,58,.15);color:var(--red);"
+                    @click="confirmDelete()">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mkdir modal -->
+    <div class="modal" :class="{show: mkdirOpen}" @click.self="mkdirOpen=false">
+      <div class="box sm" style="max-width:420px;">
+        <div class="modalHeader">
+          <div class="title" style="margin:0;">New Folder</div>
+          <button class="btn sm" @click="mkdirOpen=false">Cancel</button>
+        </div>
+        <div style="margin-top:14px;">
+          <input x-model="mkdirName" placeholder="Folder name" @keydown.enter="confirmMkdir()" />
+          <div class="mini" style="color:var(--red);min-height:18px;margin-top:6px;" x-text="mkdirError"></div>
+          <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
+            <button class="btn primary" @click="confirmMkdir()">Create</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       SETTINGS TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="init()" class="wrap">
+    <div class="card">
+      <div class="settingsLayout">
+        <div class="settingsSidebar">
+          <button class="settingsNavBtn" :class="{active:section==='health'}"  @click="switchSection('health')">Health</button>
+          <button class="settingsNavBtn" :class="{active:section==='storage'}" @click="switchSection('storage')">Storage</button>
+          <button class="settingsNavBtn" :class="{active:section==='library'}" @click="switchSection('library')">Library</button>
+          <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="section='navidrome'">Navidrome</button>
+          <button class="settingsNavBtn" :class="{active:section==='account'}" @click="section='account'">Account</button>
+        </div>
+        <div class="settingsContent">
+
+          <!-- Health -->
+          <div x-show="section==='health'">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <h2 class="title" style="margin:0;">Service Health</h2>
+              <button class="btn sm" @click="loadHealth()" :disabled="healthLoading">Refresh</button>
+            </div>
+            <div x-show="healthLoading" class="mini" style="color:var(--muted);">Checking…</div>
+            <div x-show="!healthLoading && health">
+              <div class="mini" style="color:var(--muted);margin-bottom:10px;"
+                   x-text="'Uptime: ' + (health?.uptime_seconds ? Math.floor(health.uptime_seconds / 60) + 'm' : '–')"></div>
+              <div class="stack">
+                <div class="storageStatRow">
+                  <span class="label">Transmission</span>
+                  <span :class="svcStatusClass(health?.services?.transmission)" x-text="svcStatusText(health?.services?.transmission)"></span>
+                </div>
+                <div class="storageStatRow">
+                  <span class="label">Jellyfin</span>
+                  <span :class="svcStatusClass(health?.services?.jellyfin)" x-text="svcStatusText(health?.services?.jellyfin)"></span>
+                </div>
+                <div class="storageStatRow">
+                  <span class="label">Navidrome</span>
+                  <span :class="svcStatusClass(health?.services?.navidrome)" x-text="svcStatusText(health?.services?.navidrome)"></span>
+                </div>
+              </div>
+            </div>
+            <div x-show="!healthLoading && !health" class="mini" style="color:var(--muted);">Could not fetch service health.</div>
+          </div>
+
+          <!-- Storage -->
+          <div x-show="section==='storage'">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <h2 class="title" style="margin:0;">Storage</h2>
+              <button class="btn sm" @click="loadStorage()" :disabled="storageLoading">Refresh</button>
+            </div>
+            <div x-show="storageLoading" class="mini" style="color:var(--muted);">Loading…</div>
+            <div x-show="!storageLoading && storage" class="stack">
+              <template x-for="[name, s] in Object.entries(storage || {})" :key="name">
+                <div x-show="s">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <span style="font-size:13px;font-weight:600;text-transform:capitalize;" x-text="name"></span>
+                    <span class="mini" x-text="s ? s.used_gb + ' / ' + s.total_gb + ' GB (' + s.used_pct + '%)' : '–'"></span>
+                  </div>
+                  <div class="progressBar" style="height:6px;">
+                    <div :style="'width:' + storageBar(s) + '%'"
+                         :class="storageBarClass(s)"
+                         style="background:var(--blue);"></div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Library -->
+          <div x-show="section==='library'">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <h2 class="title" style="margin:0;">Jellyfin Library</h2>
+              <button class="btn sm primary" @click="refreshLibrary()" :disabled="refreshing"
+                      x-text="refreshing ? 'Refreshing…' : 'Trigger Refresh'"></button>
+            </div>
+            <div x-show="libraryStatus">
+              <div class="mini" style="color:var(--muted);margin-bottom:10px;"
+                   :class="{ok: libraryStatus?.configured}"
+                   x-text="libraryStatus?.configured ? 'Jellyfin configured' : 'Jellyfin not configured'"></div>
+              <div class="stack">
+                <template x-for="f in (libraryStatus?.folders || [])" :key="f.Id">
+                  <div class="storageStatRow">
+                    <span class="label" x-text="f.Name"></span>
+                    <span class="mini" x-text="f.Locations?.join(', ') || ''"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+            <div x-show="!libraryStatus" class="mini" style="color:var(--muted);">Library info not loaded. Click refresh above.</div>
+          </div>
+
+          <!-- Navidrome -->
+          <div x-show="section==='navidrome'">
+            <h2 class="title" style="margin-bottom:14px;">Navidrome Account</h2>
+            <div x-show="navLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
+              <div class="mini" style="color:var(--green);font-weight:600;">Navidrome linked</div>
+              <div class="mini" style="margin-top:4px;" x-text="navUser + ' @ ' + navUrl"></div>
+              <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkNav()">Unlink</button>
+            </div>
+            <div x-show="!navLinked">
+              <p class="hint">Link your Navidrome account to enable playlist creation for music requests.</p>
+              <div class="field">
+                <label class="mini">Navidrome URL</label>
+                <input x-model="navUrl" type="url" placeholder="http://localhost:4533" />
+              </div>
+              <div class="field">
+                <label class="mini">Username</label>
+                <input x-model="navUser" type="text" autocomplete="username" />
+              </div>
+              <div class="field">
+                <label class="mini">Password</label>
+                <input x-model="navPass" type="password" autocomplete="current-password" />
+              </div>
+              <button class="btn primary" @click="saveNavLink()" :disabled="navLinkLoading"
+                      x-text="navLinkLoading ? 'Saving…' : 'Link Account'"></button>
+              <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="navLinkHint"></div>
+            </div>
+          </div>
+
+          <!-- Account -->
+          <div x-show="section==='account'">
+            <h2 class="title" style="margin-bottom:14px;">Account</h2>
+            <div class="storageStatRow">
+              <span class="label">Username</span>
+              <span class="mini" x-text="username"></span>
+            </div>
+            <div class="storageStatRow" style="margin-top:8px;">
+              <span class="label">Role</span>
+              <span class="pill" :class="{info: role==='admin'}" x-text="role || 'user'"></span>
+            </div>
+            <button class="btn" style="margin-top:16px;border-color:rgba(255,69,58,.35);color:var(--red);"
+                    @click="$store.app.logout()">Sign Out</button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Mobile bottom tab bar ── -->
+  <div class="mobileTabBar">
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='torrents'}"
+            @click="$store.app.showTab('torrents')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+      </svg>
+      Torrent
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='music'}"
+            @click="$store.app.showTab('music')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+      </svg>
+      Music
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='queue'}"
+            @click="$store.app.showTab('queue')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+        <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
+        <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
+      </svg>
+      Queue
+      <span class="queueBadge" x-show="$store.queue.activeCount > 0" x-text="$store.queue.activeCount"></span>
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='files'}"
+            @click="$store.app.showTab('files')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+      </svg>
+      Files
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='settings'}"
+            @click="$store.app.showTab('settings')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+      </svg>
+      Settings
+    </button>
+  </div>
+
+</div><!-- /app -->
+
+<!-- ── Toast host ── -->
+<div class="toastHost" x-data>
+  <template x-for="t in $store.app._toasts" :key="t.id">
+    <div class="toast" :class="{show: t.show}" @click="$store.app._removeToast(t.id)">
+      <div class="toastBody">
+        <span class="toastIcon" x-text="t.type==='ok' ? '✓' : t.type==='bad' ? '✕' : t.type==='warn' ? '⚠' : 'ℹ'"></span>
+        <span class="msg" x-text="t.msg"></span>
+      </div>
+      <div class="toastProgress">
+        <div class="toastProgressFill" :class="t.type"></div>
+      </div>
+    </div>
+  </template>
+</div>
+
+<!-- Alpine.js CDN -->
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+
+<!-- App scripts -->
+<script src="/js/api.js"></script>
+<script src="/js/app.js"></script>
+<script src="/js/views/torrents.js"></script>
+<script src="/js/views/queue.js"></script>
+<script src="/js/views/music.js"></script>
+<script src="/js/views/files.js"></script>
+<script src="/js/views/services.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,113 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request as StarletteRequest
+
+from app.config import get_settings
+from app.routers import auth, files, music, services, torrents, youtube
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("main")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    logger.info("Homelab starting — docs=%s", settings.enable_docs)
+
+    # Load persisted queue from disk
+    from app.services.torrent import queue as dl_queue
+    dl_queue.load()
+
+    # Start Transmission status poller
+    poller_task = asyncio.create_task(dl_queue.poll_loop())
+
+    # Music worker (replaces bash download.sh + separate systemd service)
+    from app.services.music import worker as music_worker
+    music_task = await music_worker.start()
+
+    # Prime Jellyfin library cache + hourly refresh loop
+    from app.services.media import jellyfin as jf
+    asyncio.create_task(jf.refresh_library_cache())
+
+    async def _library_refresh_loop():
+        while True:
+            await asyncio.sleep(3600)
+            await jf.refresh_library_cache()
+    library_loop_task = asyncio.create_task(_library_refresh_loop())
+
+    yield
+
+    poller_task.cancel()
+    music_task.cancel()
+    library_loop_task.cancel()
+    logger.info("Homelab shutting down")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title="Homelab",
+        version="2.0.0",
+        docs_url="/docs" if settings.enable_docs else None,
+        redoc_url="/redoc" if settings.enable_docs else None,
+        openapi_url="/openapi.json" if settings.enable_docs else None,
+        lifespan=lifespan,
+    )
+
+    cors_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    if not cors_origins:
+        cors_origins = ["*"]
+        logger.warning("CORS_ORIGINS not set — allowing all origins. Set CORS_ORIGINS in production.")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: StarletteRequest, call_next):
+            response = await call_next(request)
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "style-src 'self' 'unsafe-inline';"
+            )
+            return response
+
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
+    app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
+    app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
+    app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
+    app.include_router(services.router, tags=["services"])
+
+    # Serve frontend (built last so it doesn't shadow API routes)
+    frontend_dir = Path(__file__).parent.parent.parent / "frontend"
+    if frontend_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="static")
+    else:
+        logger.warning("Frontend directory not found at %s", frontend_dir)
+
+    return app
+
+
+app = create_app()

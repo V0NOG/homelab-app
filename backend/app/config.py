@@ -1,0 +1,54 @@
+from functools import lru_cache
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # Auth
+    jwt_secret: str = ""
+    jwt_expire_minutes: int = 480
+    torrent_api_key: str = ""
+
+    # Jellyfin
+    jellyfin_url: str = ""
+    jellyfin_api_key: str = ""
+
+    # Navidrome
+    navidrome_url: str = ""
+    navidrome_user: str = ""
+    navidrome_password: str = ""
+
+    # User data (navidrome credentials, etc.)
+    app_user_data_dir: Path = Path("/home/von/homelab-app/user_data")
+
+    # Media paths
+    staging_base_dir: Path = Path("/mnt/media/Downloads/Torrents/_staging")
+    final_movies_dir: Path = Path("/mnt/media/Movies")
+    final_tv_dir: Path = Path("/mnt/media/TV")
+    final_music_dir: Path = Path("/mnt/media/Music")
+    youtube_base_dir: Path = Path("/mnt/media/YouTube")
+    user_media_root: Path = Path("/mnt/media/Users")
+
+    # Music worker
+    musicreq_base_dir: Path = Path("/home/von/music-requests")
+    musicreq_ytdlp: str = "/usr/local/bin/yt-dlp"
+    musicreq_beets: str = "/usr/local/bin/beet"
+
+    # Transmission
+    transmission_host: str = "localhost"
+    transmission_port: int = 9091
+
+    # TMDB
+    tmdb_api_key: str = ""
+
+    # App
+    cors_origins: str = "*"
+    enable_docs: bool = False
+    min_free_gb: int = 20
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

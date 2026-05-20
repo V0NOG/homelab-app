@@ -1,0 +1,197 @@
+"""
+Path-safe file system manager.
+
+Security guarantees:
+- All paths resolved via Path.resolve() and checked against allowed roots
+- No ../traversal possible
+- Admins get all configured admin roots; users get only their own folder
+- Forbidden characters rejected in new names
+"""
+import asyncio
+import logging
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+from typing import Any, Optional
+
+from app.config import get_settings
+
+logger = logging.getLogger("services.files")
+
+_FORBIDDEN_IN_NAME = re.compile(r'[\/\\:\*\?"<>\|\x00-\x1F\x7F]')
+_BLOCKED_NAMES = {".", "..", ".git", ".env", "passwd", "shadow"}
+
+_DIR_SIZE_CACHE: dict[str, Any] = {}
+_DIR_SIZE_TTL = 600
+
+
+def admin_roots() -> list[Path]:
+    s = get_settings()
+    return [s.final_movies_dir, s.final_tv_dir, s.final_music_dir, s.staging_base_dir]
+
+
+def user_root(username: str) -> Path:
+    settings = get_settings()
+    safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
+    return settings.user_media_root / safe
+
+
+def allowed_roots(claims: dict) -> list[Path]:
+    if claims.get("role") == "admin":
+        return admin_roots()
+    return [user_root(claims.get("sub") or "unknown")]
+
+
+def validate_name(name: str) -> str:
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Name cannot be empty")
+    if len(name) > 255:
+        raise ValueError("Name too long (max 255 chars)")
+    if name in _BLOCKED_NAMES:
+        raise ValueError(f"Name not allowed: {name!r}")
+    if _FORBIDDEN_IN_NAME.search(name):
+        raise ValueError("Name contains forbidden characters")
+    if name.startswith("."):
+        raise ValueError("Name cannot start with a dot")
+    return name
+
+
+def resolve_safe(roots: list[Path], rel: str) -> Path:
+    """Resolve rel path against first matching root that contains it, or raise ValueError."""
+    rel = (rel or "").lstrip("/").replace("\\", "/")
+    if not rel:
+        raise ValueError("Path cannot be empty")
+    for root in roots:
+        candidate = (root / rel).resolve()
+        root_r = root.resolve()
+        if str(candidate).startswith(str(root_r) + os.sep) or candidate == root_r:
+            return candidate
+    raise ValueError(f"Path not accessible: {rel!r}")
+
+
+async def _dir_size_bytes(path: Path) -> Optional[int]:
+    key = str(path)
+    now = time.time()
+    c = _DIR_SIZE_CACHE.get(key)
+    if c and now - c["ts"] < _DIR_SIZE_TTL:
+        return c["size"]
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "du", "-sb", str(path),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
+        size = int(stdout.split()[0])
+        _DIR_SIZE_CACHE[key] = {"size": size, "ts": now}
+        return size
+    except Exception:
+        return None
+
+
+async def list_dir(root: Path, rel: str = "") -> list[dict]:
+    """List directory contents."""
+    if rel:
+        target = (root / rel.lstrip("/").replace("\\", "/")).resolve()
+        root_r = root.resolve()
+        if not (str(target) == str(root_r) or str(target).startswith(str(root_r) + os.sep)):
+            raise ValueError(f"Path not accessible: {rel!r}")
+    else:
+        target = root.resolve()
+
+    if not target.is_dir():
+        raise ValueError(f"Not a directory: {rel or '/'!r}")
+
+    items = []
+    for p in sorted(target.iterdir()):
+        try:
+            stat = p.stat()
+            is_dir = p.is_dir()
+            size = None
+            if is_dir:
+                size = await _dir_size_bytes(p)
+            else:
+                size = stat.st_size
+            items.append({
+                "name": p.name,
+                "rel": str(p.relative_to(root.resolve())),
+                "is_dir": is_dir,
+                "size": size,
+                "mtime": stat.st_mtime,
+            })
+        except Exception:
+            continue
+    return items
+
+
+def rename(roots: list[Path], rel: str, new_name: str) -> str:
+    """Rename a file/directory. Returns new relative path."""
+    new_name = validate_name(new_name)
+    p = resolve_safe(roots, rel)
+    if not p.exists():
+        raise FileNotFoundError(f"Not found: {rel!r}")
+    dest = p.parent / new_name
+    if dest.exists():
+        raise FileExistsError(f"Already exists: {new_name!r}")
+    p.rename(dest)
+    # Find which root it belongs to
+    for root in roots:
+        try:
+            return str(dest.relative_to(root.resolve()))
+        except ValueError:
+            continue
+    return new_name
+
+
+def delete(roots: list[Path], rel: str) -> None:
+    p = resolve_safe(roots, rel)
+    if not p.exists():
+        raise FileNotFoundError(f"Not found: {rel!r}")
+    if p.is_dir():
+        shutil.rmtree(str(p))
+    else:
+        p.unlink()
+    logger.info("Deleted: %s", p)
+
+
+def mkdir(roots: list[Path], rel: str, name: str) -> str:
+    """Create a new directory. Returns new relative path."""
+    name = validate_name(name)
+    parent = resolve_safe(roots, rel) if rel else roots[0].resolve()
+    if not parent.is_dir():
+        raise ValueError(f"Parent is not a directory: {rel!r}")
+    new_dir = parent / name
+    new_dir.mkdir(exist_ok=True)
+    for root in roots:
+        try:
+            return str(new_dir.relative_to(root.resolve()))
+        except ValueError:
+            continue
+    return name
+
+
+def search(roots: list[Path], query: str, max_results: int = 100) -> list[dict]:
+    q = (query or "").strip().lower()
+    if not q:
+        return []
+    results: list[dict] = []
+    for root in roots:
+        if not root.exists():
+            continue
+        for p in root.rglob("*"):
+            if q in p.name.lower():
+                try:
+                    results.append({
+                        "name": p.name,
+                        "rel": str(p.relative_to(root)),
+                        "is_dir": p.is_dir(),
+                        "size": p.stat().st_size if p.is_file() else None,
+                        "root": str(root),
+                    })
+                except Exception:
+                    pass
+            if len(results) >= max_results:
+                return results
+    return results
