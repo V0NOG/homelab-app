@@ -120,6 +120,9 @@ const API = (() => {
     ytPlaylistInfo:(url) => post('/api/v1/youtube/playlist-info', { url }),
     ytFolders:     () => get('/api/v1/youtube/folders'),
 
+    // Books
+    booksSearch: (q, limit) => get(`/api/v1/books/search?${qs({ q, limit })}`),
+
     // Services
     health:                () => fetch('/health').then(r => r.json()),
     servicesHealth:        () => get('/api/services/health'),

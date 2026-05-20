@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import auth, files, music, services, torrents, youtube
+from app.routers import auth, books, files, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -94,6 +94,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(books.router, prefix="/api/v1/books", tags=["books"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])

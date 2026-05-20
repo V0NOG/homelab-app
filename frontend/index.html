@@ -76,6 +76,10 @@
           <span class="queueBadge" x-show="$store.queue.activeCount > 0"
                 x-text="$store.queue.activeCount"></span>
         </button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='books'}"
+                @click="$store.app.showTab('books')">Books</button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='audiobooks'}"
+                @click="$store.app.showTab('audiobooks')">Audiobooks</button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='files'}"
                 @click="$store.app.showTab('files')">Files</button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='settings'}"
@@ -983,6 +987,96 @@
     </div>
   </div>
 
+  <!-- ════════════════════════════════════════════════════════
+       BOOKS TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="init()" class="wrap">
+    <div class="stack">
+      <div class="card primary-card">
+        <h2 class="title">Book Search</h2>
+        <p class="hint">Search Library Genesis for ebooks. Results open Libgen's download page.</p>
+        <div class="field">
+          <input x-model="query" placeholder="e.g., Dune Frank Herbert" @keydown.enter="search()" />
+        </div>
+        <div class="searchButtonRow">
+          <button class="btn primary" @click="search()" :disabled="loading"
+                  x-text="loading ? 'Searching…' : 'Search Libgen'"></button>
+        </div>
+        <div class="mini" style="margin-top:10px;" x-text="status"></div>
+        <div class="results">
+          <template x-for="item in results" :key="item.id || item.md5">
+            <div class="track">
+              <div class="meta">
+                <p class="t" x-text="item.title"></p>
+                <p class="a" x-text="[item.author, item.year, item.publisher].filter(Boolean).join(' · ')"></p>
+                <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+                  <span class="pill" :class="extColor(item.extension)" x-text="(item.extension||'').toUpperCase()"></span>
+                  <span class="mini" x-show="item.language && item.language.toLowerCase() !== 'english'" x-text="item.language"></span>
+                  <span class="mini" x-text="fmtSize(item.size_bytes)"></span>
+                  <span class="mini" x-show="item.pages && item.pages !== '0'" x-text="item.pages + ' pages'"></span>
+                  <span class="mini" x-show="item.series" style="color:var(--blue);" x-text="item.series"></span>
+                </div>
+              </div>
+              <div class="rightActions">
+                <button class="btn sm primary" @click="openDownload(item)" :disabled="!item.download_url">Download</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════
+       AUDIOBOOKS TAB
+  ════════════════════════════════════════════════════════ -->
+  <div x-show="$store.app.activeTab==='audiobooks'" x-data="audiobooksView()" x-init="init()" class="wrap">
+    <div class="stack">
+      <div class="card primary-card">
+        <h2 class="title">Audiobook Search</h2>
+        <p class="hint">Search PirateBay and 1337x for audiobooks. Downloads go straight to Transmission.</p>
+        <div class="field">
+          <label class="mini">Source</label>
+          <select class="btn" x-model="source" style="width:auto;">
+            <option value="all">All Sources</option>
+            <option value="piratebay">PirateBay</option>
+            <option value="1337x">1337x</option>
+          </select>
+        </div>
+        <div class="field">
+          <input x-model="query" placeholder="e.g., Harry Potter Jim Dale" @keydown.enter="search()" />
+        </div>
+        <div class="searchButtonRow">
+          <button class="btn primary" @click="search()" :disabled="loading"
+                  x-text="loading ? 'Searching…' : 'Search'"></button>
+        </div>
+        <div class="mini" style="margin-top:10px;" x-text="status"></div>
+        <div class="results">
+          <template x-for="item in results" :key="item.info_hash || item.title">
+            <div class="track">
+              <div class="meta">
+                <p class="t" x-text="item.title"></p>
+                <p class="a">
+                  <span x-text="item.source"></span>
+                  &bull;
+                  <span x-text="fmtSize(item.size_bytes)"></span>
+                  &bull;
+                  <span style="color:var(--green)" x-text="(item.seeders||0) + 'S'"></span>
+                  &bull;
+                  <span style="color:var(--red)" x-text="(item.leechers||0) + 'L'"></span>
+                  <span x-show="item.is_trusted" style="color:var(--green);margin-left:6px;">✓ trusted</span>
+                </p>
+              </div>
+              <div class="rightActions">
+                <button class="btn primary" @click="download(item)">Download</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Mobile bottom tab bar ── -->
   <div class="mobileTabBar">
     <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='torrents'}"
@@ -1008,6 +1102,22 @@
       </svg>
       Queue
       <span class="queueBadge" x-show="$store.queue.activeCount > 0" x-text="$store.queue.activeCount"></span>
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='books'}"
+            @click="$store.app.showTab('books')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
+      </svg>
+      Books
+    </button>
+    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='audiobooks'}"
+            @click="$store.app.showTab('audiobooks')">
+      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M3 18v-6a9 9 0 0118 0v6"/>
+        <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/>
+        <path d="M3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
+      </svg>
+      Audio
     </button>
     <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='files'}"
             @click="$store.app.showTab('files')">
@@ -1054,6 +1164,8 @@
 <script src="/js/views/music.js"></script>
 <script src="/js/views/files.js"></script>
 <script src="/js/views/services.js"></script>
+<script src="/js/views/books.js"></script>
+<script src="/js/views/audiobooks.js"></script>
 
 </body>
 </html>
