@@ -60,16 +60,23 @@ def validate_name(name: str) -> str:
 
 
 def resolve_safe(roots: list[Path], rel: str) -> Path:
-    """Resolve rel path against first matching root that contains it, or raise ValueError."""
+    """Resolve rel path against allowed roots. Prefers a root where the path exists."""
     rel = (rel or "").lstrip("/").replace("\\", "/")
     if not rel:
         raise ValueError("Path cannot be empty")
+    matches: list[Path] = []
     for root in roots:
         candidate = (root / rel).resolve()
         root_r = root.resolve()
         if str(candidate).startswith(str(root_r) + os.sep) or candidate == root_r:
+            matches.append(candidate)
+    if not matches:
+        raise ValueError(f"Path not accessible: {rel!r}")
+    # Prefer the match where the path actually exists (handles same rel in multiple roots)
+    for candidate in matches:
+        if candidate.exists():
             return candidate
-    raise ValueError(f"Path not accessible: {rel!r}")
+    return matches[0]  # Fall back to first structural match (e.g. for mkdir)
 
 
 async def _dir_size_bytes(path: Path) -> Optional[int]:

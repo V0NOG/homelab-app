@@ -234,24 +234,28 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
     beets_ok, imported_paths = await asyncio.to_thread(_beets_import, staging_dir)
 
     if not beets_ok:
-        # Fallback: move mp3s to music dir manually
+        # Fallback: move mp3s to music dir manually (shutil.move works cross-device)
         dest = settings.final_music_dir / request_id
         dest.mkdir(parents=True, exist_ok=True)
         imported_paths = []
         for f in staging_dir.rglob("*.mp3"):
             try:
                 target = dest / f.name
-                f.rename(target)
+                shutil.move(str(f), str(target))
                 _fix_permissions(target)
                 imported_paths.append(str(target))
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning("Worker: fallback move failed %s: %s", f.name, e)
 
     for p in imported_paths:
         _fix_permissions(Path(p))
         title = Path(p).stem
         dedup.add_track("", custom_title or title, p, "import")
 
+    if not imported_paths:
+        _update_status(request_id, "FAILED", "No files imported — beets and fallback both failed")
+        logger.warning("Worker: no files imported for %s", request_id)
+        return False
     _update_status(request_id, "DONE", "Import complete", imported_paths=imported_paths)
     logger.info("Worker: completed %s", request_id)
     return True

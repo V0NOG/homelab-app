@@ -1,6 +1,8 @@
 function filesView() {
   return {
     path: '',
+    root: '',
+    roots: [],
     items: [],
     loading: false,
     breadcrumbs: [],
@@ -36,6 +38,16 @@ function filesView() {
     uploadError: '',
 
     async init() {
+      try {
+        const data = await API.filesRoots();
+        this.roots = data.roots || [];
+        this.root = this.roots[0]?.name || '';
+      } catch { this.roots = []; }
+      await this.loadDir('');
+    },
+
+    async switchRoot(name) {
+      this.root = name;
       await this.loadDir('');
     },
 
@@ -48,7 +60,7 @@ function filesView() {
       this.selectionMode = false;
       this.selected = new Set();
       try {
-        const data = await API.filesList(rel);
+        const data = await API.filesList(rel, this.root);
         this.items = data.items || [];
         this._buildBreadcrumbs(rel);
       } catch (e) {
@@ -89,6 +101,7 @@ function filesView() {
       const q = this.searchQ.trim();
       if (!q) { this.searchResults = []; return; }
       this.searching = true;
+      this.filterText = '';
       try {
         const data = await API.filesSearch(q);
         this.searchResults = data.results || [];
@@ -97,6 +110,20 @@ function filesView() {
       } finally {
         this.searching = false;
       }
+    },
+
+    clearSearch() {
+      this.searchQ = '';
+      this.searchResults = [];
+    },
+
+    clickSearchResult(item) {
+      this.clearSearch();
+      // Navigate to the parent directory of the result
+      const rel = item.rel || '';
+      const parts = rel.split('/').filter(Boolean);
+      const parentRel = item.is_dir ? rel : parts.slice(0, -1).join('/');
+      this.loadDir(parentRel);
     },
 
     clickEntry(item) {

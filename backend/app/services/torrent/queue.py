@@ -90,11 +90,15 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
     async with _lock:
         settings = get_settings()
 
-        # Check for duplicates
+        # Block duplicates only for active entries; allow re-queue of failed/done/cancelled
         if info_hash and info_hash in _btih_index:
             existing_id = _btih_index[info_hash]
             if existing_id in _queue:
-                return _queue[existing_id]
+                existing = _queue[existing_id]
+                if existing.get("status") not in ("failed", "done", "cancelled"):
+                    return existing
+                # Stale entry — remove it so we can create a fresh one
+                _btih_index.pop(info_hash, None)
 
         qid = secrets.token_hex(8)
         staging_dir = settings.staging_base_dir / f"{qid}_{_safe_title(title)}"
@@ -156,9 +160,26 @@ async def _start_download(qid: str) -> None:
 
         staging_dir.mkdir(parents=True, exist_ok=True)
         out = await transmission.add_magnet(entry["magnet"], str(staging_dir))
+        out_lower = (out or "").lower()
 
-        if "duplicate" in (out or "").lower():
-            await _update(qid, "failed", error="Duplicate torrent (already in Transmission)")
+        if "duplicate" in out_lower:
+            # Already in Transmission — find the existing entry and link it
+            if entry.get("info_hash"):
+                tid = await transmission.find_id_by_hash(entry["info_hash"])
+                if tid is not None:
+                    async with _lock:
+                        if qid in _queue:
+                            _queue[qid]["transmission_id"] = tid
+                            _save_sync()
+                    await _update(qid, "downloading", progress=0.0)
+                    return
+            await _update(qid, "failed", error="Duplicate torrent (already in Transmission — re-add manually)")
+            return
+
+        if out.strip() and "success" not in out_lower:
+            err_msg = out.strip()[:200]
+            logger.warning("Transmission rejected torrent %s: %s", qid, err_msg)
+            await _update(qid, "failed", error=f"Transmission: {err_msg}")
             return
 
         # Find Transmission ID

@@ -119,20 +119,19 @@ async def request_track(req: Request):
     raw_identity = clean_ct or clean_youtube_title(filename)
 
     dup = duplicate_lookup(raw=raw_identity)
-    if dup["status"] == "exact_duplicate" and not force:
-        raise HTTPException(status_code=409, detail={
-            "message": "Track already exists",
-            "duplicate_status": dup["status"],
-            "reason": dup.get("reason", ""),
-            "matched_path": dup.get("matched_path", ""),
-        })
-    if dup["status"] == "possible_duplicate" and not force:
-        raise HTTPException(status_code=409, detail={
-            "message": "Possible duplicate already exists",
-            "duplicate_status": dup["status"],
-            "reason": dup.get("reason", ""),
-            "matched_path": dup.get("matched_path", ""),
-        })
+    if dup["status"] in ("exact_duplicate", "possible_duplicate") and not force:
+        matched = dup.get("matched_path", "")
+        if matched and not Path(matched).exists():
+            # File was recorded but is no longer on disk — allow re-download
+            dup = {"status": "no_match"}
+        else:
+            msg = "Track already exists" if dup["status"] == "exact_duplicate" else "Possible duplicate already exists"
+            raise HTTPException(status_code=409, detail={
+                "message": msg,
+                "duplicate_status": dup["status"],
+                "reason": dup.get("reason", ""),
+                "matched_path": matched,
+            })
 
     request_id, _ = mq.write_request_file(
         url, filename=filename, custom_title=clean_ct or custom_title, nav_user=username,

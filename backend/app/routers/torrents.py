@@ -19,6 +19,7 @@ Download management (Phase 3):
 import asyncio
 import logging
 import re
+import shutil
 import unicodedata
 from pathlib import Path
 from typing import Optional
@@ -28,7 +29,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services.media import tmdb
+from app.services.media import jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
 
@@ -49,7 +50,31 @@ def _safe_title(t: str, max_len: int = 120) -> str:
     return " ".join(t.split()).rstrip(" .")[:max_len] or "untitled"
 
 
+def _clean_title(title: str) -> str:
+    """Strip torrent release artifacts: group tags, season markers, quality markers."""
+    t = (title or "").strip()
+    # Remove bracket/paren groups first: [Fansub Group], [English Dub], (2022), etc.
+    t = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', t)
+    # Normalise separators to spaces BEFORE regex cuts (dots are common in torrent names)
+    t = t.replace('.', ' ').replace('_', ' ')
+    t = ' '.join(t.split())  # collapse whitespace
+    # Cut everything from season/episode marker onwards: S01, S01E01, Season 1
+    t = re.sub(r'\s+[Ss]\d{1,2}([Ee]\d{1,2})?\b.*', '', t)
+    t = re.sub(r'\s+Season\s*\d+.*', '', t, flags=re.I)
+    # Cut from quality/codec markers onwards
+    t = re.sub(
+        r'\s+(1080p|720p|480p|2160p|4k|hdr|dv|dolby|bluray|blu-ray|bdrip|web[-\s]?dl|webrip|'
+        r'hdtv|x264|x265|h264|h265|hevc|avc|aac|dts|ac3|mp3|flac|remux|proper|repack|'
+        r'extended|theatrical|unrated|dual\s*audio|multi)\b.*',
+        '', t, flags=re.I,
+    )
+    # Strip release group suffix (e.g. "Title - GROUP" after everything else removed)
+    t = re.sub(r'\s*-\s*\S+$', '', t)
+    return ' '.join(t.split()).strip()
+
+
 def _clean_for_search(title: str) -> str:
+    """Light cleaner used as search query — also strips years for broader matching."""
     t = re.sub(r"\b(19|20)\d{2}\b", "", title)
     t = re.sub(r"\b(1080p|720p|2160p|4k|hdr|dv|bluray|web[-\s]?dl|webrip|hdtv|x264|x265|hevc|aac|dts|atmos)\b", "", t, flags=re.I)
     return " ".join(t.replace(".", " ").replace("_", " ").replace("-", " ").split()).strip() or title
@@ -62,10 +87,17 @@ def _extract_year(title: str) -> Optional[int]:
 
 def _guess_tv_show_season(title: str):
     t = (title or "").strip()
-    for pat in [r"(.*?)[\s.\-_]+S(\d{1,2})E\d{1,2}\b", r"(.*?)[\s.\-_]+Season[\s.\-_]*(\d{1,2})\b"]:
+    # Try SxxExx, Season x, then bare Sxx (season pack)
+    for pat in [
+        r"(.*?)[\s.\-_\[]+S(\d{1,2})E\d{1,2}\b",
+        r"(.*?)[\s.\-_\[]+Season[\s.\-_]*(\d{1,2})\b",
+        r"(.*?)[\s.\-_\[]+S(\d{1,2})\b",
+    ]:
         m = re.search(pat, t, re.I)
         if m:
             show = re.sub(r"[._\-]", " ", m.group(1)).strip()
+            # Strip any remaining bracket content from show name
+            show = re.sub(r'\[[^\]]*\]|\([^)]*\)', '', show).strip()
             return show, int(m.group(2))
     return None, None
 
@@ -101,7 +133,8 @@ def _guess_category(title: str, files: list[dict]) -> str:
     tv_hits = sum(1 for f in video if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}", f["rel"]))
     if tv_hits >= 2:
         return "tv"
-    if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}|Season\s*\d+", title, re.I):
+    # Match SxxExx, bare Sxx season packs, and Season x
+    if re.search(r"[Ss]\d{1,2}([Ee]\d{1,2})?\b|Season\s*\d+", title, re.I):
         return "tv"
     if audio and not video:
         return "music"
@@ -139,20 +172,28 @@ async def search(
     """Search torrents across one or all sources in parallel."""
     sources = all_sources()
 
+    async def _search_with_timeout(name: str, src, timeout: float):
+        try:
+            return await asyncio.wait_for(src.search(q, category, page), timeout=timeout)
+        except asyncio.TimeoutError:
+            logger.warning("Source %s timed out after %.0fs", name, timeout)
+            return []
+        except Exception as e:
+            logger.warning("Source %s search error: %s", name, e)
+            return []
+
     if source == "all":
-        tasks = {name: src.search(q, category, page) for name, src in sources.items()}
+        # Cap each source so slow ones (1337x, AudioBookBay) don't block fast ones (PirateBay)
+        task_map = {name: _search_with_timeout(name, src, timeout=10.0) for name, src in sources.items()}
     else:
         src = get_source(source)
         if not src:
             raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
-        tasks = {source: src.search(q, category, page)}
+        task_map = {source: _search_with_timeout(source, src, timeout=20.0)}
 
-    results_by_source = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    results_by_source = await asyncio.gather(*task_map.values())
     combined = []
-    for name, result in zip(tasks.keys(), results_by_source):
-        if isinstance(result, Exception):
-            logger.warning("Source %s search error: %s", name, result)
-            continue
+    for name, result in zip(task_map.keys(), results_by_source):
         combined.extend(r.to_dict() for r in result)
 
     # Sort by seeders descending
@@ -272,15 +313,19 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
 
     files = _collect_files(staging_dir)
     raw_title = entry.get("title") or ""
+    clean_title = _clean_title(raw_title)   # strip brackets, season markers, quality markers
     category = _guess_category(raw_title, files)
     show_guess, season_guess = _guess_tv_show_season(raw_title)
     suggested: dict = {"kind": category}
     candidates: list = []
     tmdb_debug = ""
 
+    # Use the clean show name for TV search, clean title for movies
+    tmdb_query = show_guess or clean_title
+
     if category == "movies":
         year = _extract_year(raw_title)
-        results, tmdb_debug = await tmdb.search_movie(_clean_for_search(raw_title), year)
+        results, tmdb_debug = await tmdb.search_movie(clean_title, year)
         for m in results:
             candidates.append({
                 "source": "tmdb", "kind": "movie",
@@ -292,7 +337,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             suggested.update(candidates[0])
 
     elif category == "tv":
-        results, tmdb_debug = await tmdb.search_tv(_clean_for_search(show_guess or raw_title))
+        results, tmdb_debug = await tmdb.search_tv(tmdb_query)
         for t in results:
             candidates.append({
                 "source": "tmdb", "kind": "tv",
@@ -317,6 +362,9 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             "is_sample": is_sample,
         })
 
+    # Prefer TMDB title → _clean_title fallback (strips brackets/season markers/codecs)
+    final_title = suggested.get("title") or suggested.get("show") or clean_title
+
     return JSONResponse({
         "success": True,
         "id": qid,
@@ -328,7 +376,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         # Frontend-expected flat aliases
         "tmdb_matches": candidates,
         "suggested_dest": suggested.get("kind", category),
-        "suggested_title": suggested.get("title") or suggested.get("show") or raw_title,
+        "suggested_title": final_title,
         "suggested_year": suggested.get("year"),
         "tmdb_debug": tmdb_debug,
     })
@@ -402,6 +450,18 @@ async def process(req: Request, _: None = Depends(require_auth)):
             moved.append(str(dst))
         except Exception as e:
             errors.append(f"{rel}: {e}")
+
+    # Remove staging directory (kept files already moved, rest is junk)
+    try:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+    except Exception as e:
+        logger.warning("Failed to remove staging dir %s: %s", staging_dir, e)
+
+    # Trigger library rescan in the background — don't make the user wait
+    if dest_type in ("movies", "tv"):
+        asyncio.create_task(jellyfin.refresh_library())
+    elif dest_type == "music":
+        asyncio.create_task(navidrome.start_scan())
 
     # Mark as completed
     entry["status"] = "completed"

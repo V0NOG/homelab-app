@@ -86,7 +86,7 @@ def create_app() -> FastAPI:
             response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline';"
             )
             return response
@@ -102,7 +102,7 @@ def create_app() -> FastAPI:
     app.include_router(services.router, tags=["services"])
 
     # Serve frontend (built last so it doesn't shadow API routes)
-    frontend_dir = Path(__file__).parent.parent.parent / "frontend"
+    frontend_dir = Path(__file__).parent.parent / "frontend"
     if frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="static")
     else:

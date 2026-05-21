@@ -1,3 +1,4 @@
+from .audiobookbay import AudioBookBaySource
 from .base import TorrentResult, TorrentSource
 from .nyaa import NyaaSource
 from .piratebay import PirateBaySource
@@ -7,6 +8,7 @@ _SOURCES: dict[str, TorrentSource] = {
     "piratebay": PirateBaySource(),
     "1337x": X1337Source(),
     "nyaa": NyaaSource(),
+    "audiobookbay": AudioBookBaySource(),
 }
 
 

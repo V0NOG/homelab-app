@@ -26,6 +26,7 @@ function torrentsView() {
 
     // Recently added
     recentlyAdded: [],
+    _dl: {},
 
     async init() {
       await this._loadSources();
@@ -83,12 +84,19 @@ function torrentsView() {
     },
 
     async download(item) {
+      const key = this.dlKey(item);
+      if (this._dl[key]) return;
+      this._dl = { ...this._dl, [key]: true };
       try {
         await API.torrentDownload(item.magnet, item.title, item.category);
         Alpine.store('app').toast(`Queued: ${item.title}`, 'ok');
         Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
       }
     },
 
@@ -106,7 +114,7 @@ function torrentsView() {
       this.customSubfolder = '';
       try {
         const data = await API.torrentPrepare(queueItem.id);
-        this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: !f.is_sample }));
+        this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: f.default_action === 'keep' && !f.is_sample }));
         // Backend provides both canonical `candidates`/`suggested` and flat aliases
         this.tmdbMatches = data.tmdb_matches || data.candidates || [];
         const sug = data.suggested || {};
@@ -152,8 +160,10 @@ function torrentsView() {
       };
       try {
         await API.torrentProcess(body);
-        Alpine.store('app').toast('Moved successfully!', 'ok');
         this.reviewOpen = false;
+        // Remove queue entry now that it's been moved — also cleans it from Transmission
+        try { await API.torrentDelete(this.reviewItem.id); } catch (_) {}
+        Alpine.store('app').toast('Moved successfully!', 'ok');
         Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
@@ -162,6 +172,10 @@ function torrentsView() {
 
     setDestType(t) {
       this.destType = t;
+    },
+
+    dlKey(item) {
+      return item.info_hash || item.title;
     },
 
     fmtSize: fmtBytes,

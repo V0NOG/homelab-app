@@ -11,7 +11,9 @@ POST   /mkdir                         — create directory
 """
 import asyncio
 import logging
+import re
 import shutil
+from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -29,15 +31,49 @@ def _get_roots(req: Request) -> list:
     return fm.allowed_roots(claims)
 
 
+def _named_roots(claims: dict) -> dict[str, Path]:
+    """Return named roots the user can access."""
+    s = get_settings()
+    if claims.get("role") == "admin":
+        return {
+            "movies":   s.final_movies_dir,
+            "tv":       s.final_tv_dir,
+            "music":    s.final_music_dir,
+            "downloads": s.staging_base_dir,
+        }
+    username = claims.get("sub") or "unknown"
+    safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
+    return {"my-files": s.user_media_root / safe}
+
+
+@router.get("/roots")
+async def list_roots(req: Request):
+    """List available named roots for the current user."""
+    claims = require_auth(req)
+    named = _named_roots(claims)
+    return JSONResponse({
+        "roots": [
+            {"name": k, "path": str(v), "exists": v.exists()}
+            for k, v in named.items()
+        ]
+    })
+
+
 @router.get("/list")
-async def list_files(req: Request, path: str = ""):
-    roots = _get_roots(req)
-    # For simplicity, list across the first accessible root
+async def list_files(req: Request, path: str = "", root: str = ""):
+    claims = require_auth(req)
+    named = _named_roots(claims)
+    if root and root in named:
+        chosen = named[root]
+    else:
+        chosen = next(iter(named.values()))
+        root = next(iter(named.keys()))
     try:
-        items = await fm.list_dir(roots[0], path)
+        items = await fm.list_dir(chosen, path)
         return JSONResponse({
             "path": path or "/",
-            "root": str(roots[0]),
+            "root": root,
+            "root_path": str(chosen),
             "items": items,
         })
     except (ValueError, PermissionError) as e:

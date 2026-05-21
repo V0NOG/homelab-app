@@ -61,10 +61,6 @@ document.addEventListener('alpine:init', () => {
       localStorage.setItem('hl_theme', next);
     },
 
-    get themeIcon() {
-      return document.documentElement.getAttribute('data-theme') === 'light' ? '☀️' : '🌙';
-    },
-
     toast(msg, type = 'info', duration = 3500) {
       const id = Date.now() + Math.random();
       const t = { id, msg, type, show: false };

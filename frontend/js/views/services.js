@@ -131,6 +131,7 @@ function servicesView() {
       if (s === 'health') await this.loadHealth();
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
+      if (s === 'navidrome') await this._checkNavLink();
     },
 
     get username() { return Alpine.store('app').user?.username || Alpine.store('app').user?.sub || ''; },

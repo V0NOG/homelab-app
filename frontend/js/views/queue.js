@@ -109,9 +109,8 @@ function queueView() {
 
     async openReview(item) {
       Alpine.store('app').showTab('torrents');
-      // Let the torrent view handle it
       await Alpine.nextTick();
-      document.dispatchEvent(new CustomEvent('open-review', { detail: item }));
+      window.dispatchEvent(new CustomEvent('open-review', { detail: item }));
     },
 
     pillClass: statusPillClass,

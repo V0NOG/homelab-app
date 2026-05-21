@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     final_tv_dir: Path = Path("/mnt/media/TV")
     final_music_dir: Path = Path("/mnt/media/Music")
     youtube_base_dir: Path = Path("/mnt/media/YouTube")
-    user_media_root: Path = Path("/mnt/media/Users")
+    user_media_root: Path = Path("/mnt/media/Music/Users")
 
     # Music worker
     musicreq_base_dir: Path = Path("/home/von/music-requests")

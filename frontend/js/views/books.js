@@ -1,9 +1,11 @@
 function booksView() {
   return {
     query: '',
+    source: 'libgen',
     results: [],
     loading: false,
     status: '',
+    _dl: {},
 
     async init() {},
 
@@ -11,11 +13,16 @@ function booksView() {
       const q = this.query.trim();
       if (!q) return;
       this.loading = true;
-      this.status = 'Searching Libgen…';
+      this.status = 'Searching…';
       this.results = [];
       try {
-        const data = await API.booksSearch(q);
-        this.results = data.results || [];
+        if (this.source === 'libgen') {
+          const data = await API.booksSearch(q);
+          this.results = (data.results || []).map(r => ({ ...r, _src: 'libgen' }));
+        } else {
+          const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 1);
+          this.results = (data.results || []).map(r => ({ ...r, _src: 'piratebay' }));
+        }
         this.status = this.results.length
           ? `${this.results.length} result${this.results.length !== 1 ? 's' : ''}`
           : 'No results found';
@@ -33,6 +40,27 @@ function booksView() {
         return;
       }
       window.open(item.download_url, '_blank', 'noopener,noreferrer');
+    },
+
+    async queueTorrent(item) {
+      const key = item.info_hash || item.magnet || item.title;
+      if (this._dl[key]) return;
+      this._dl = { ...this._dl, [key]: true };
+      try {
+        await API.torrentDownload(item.magnet, item.title, 'ebooks');
+        Alpine.store('app').toast(`Queued: ${item.title}`, 'ok');
+        Alpine.store('queue').poll();
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
+      }
+    },
+
+    dlKey(item) {
+      return item.info_hash || item.magnet || item.title;
     },
 
     extColor(ext) {

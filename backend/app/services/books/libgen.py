@@ -1,7 +1,9 @@
 """
 Library Genesis search client.
 Two-step: scrape search page for book IDs → call JSON API for metadata.
+Tries all mirrors in parallel to avoid long serial timeouts.
 """
+import asyncio
 import html as _html
 import logging
 import re
@@ -11,12 +13,16 @@ import httpx
 
 logger = logging.getLogger("services.books.libgen")
 
-_SEARCH_URL = "https://libgen.is/search.php"
-_JSON_URL = "https://libgen.is/json.php"
+_MIRRORS = [
+    "https://libgen.is",
+    "https://libgen.rs",
+    "https://libgen.st",
+    "https://libgen.fun",
+]
+_TOR_PROXY = "socks5://127.0.0.1:9050"
 _DOWNLOAD_BASE = "https://libgen.li/ads.php"
 _FIELDS = "title,author,md5,extension,filesize,year,language,pages,publisher,series"
 
-# IDs appear in title links: <a href="book/index.php?id=12345">
 _ID_RE = re.compile(r'book/index\.php\?id=(\d+)', re.IGNORECASE)
 
 
@@ -36,6 +42,38 @@ class BookResult:
     download_url: str
 
 
+async def _try_search(base: str, params: dict, proxy: str | None = None) -> tuple[list[str], str, str | None] | None:
+    """Try one mirror. Returns (unique_ids, base, proxy) or None on failure."""
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=8.0, proxy=proxy) as client:
+            r = await client.get(f"{base}/search.php", params=params)
+            r.raise_for_status()
+        seen: set[str] = set()
+        unique_ids: list[str] = []
+        for book_id in _ID_RE.findall(r.text):
+            if book_id not in seen:
+                seen.add(book_id)
+                unique_ids.append(book_id)
+        return unique_ids, base, proxy
+    except Exception as e:
+        logger.warning("Libgen mirror %s (proxy=%s) failed: %s", base, proxy, e)
+        return None
+
+
+async def _search_parallel(params: dict, proxy: str | None) -> tuple[list[str], str, str | None] | None:
+    """Try all mirrors in parallel. Returns first successful result with results, or None."""
+    tasks = [asyncio.create_task(_try_search(mirror, params, proxy)) for mirror in _MIRRORS]
+    for coro in asyncio.as_completed(tasks):
+        result = await coro
+        if result is not None:
+            unique_ids, base, prx = result
+            if unique_ids:
+                for t in tasks:
+                    t.cancel()
+                return unique_ids, base, prx
+    return None
+
+
 async def search(query: str, limit: int = 25) -> list[BookResult]:
     params = {
         "req": query,
@@ -45,29 +83,23 @@ async def search(query: str, limit: int = 25) -> list[BookResult]:
         "sort": "def",
         "sortmode": "ASC",
     }
-    try:
-        async with httpx.AsyncClient(trust_env=False, timeout=15.0) as client:
-            r = await client.get(_SEARCH_URL, params=params)
-            r.raise_for_status()
-    except Exception as e:
-        logger.warning("Libgen search page failed: %s", e)
+
+    result = None
+    # Try all mirrors in parallel directly first, then via Tor
+    for proxy in (None, _TOR_PROXY):
+        result = await _search_parallel(params, proxy)
+        if result is not None:
+            break
+
+    if result is None:
         return []
 
-    # Deduplicate IDs while preserving order
-    seen: set[str] = set()
-    unique_ids: list[str] = []
-    for book_id in _ID_RE.findall(r.text):
-        if book_id not in seen:
-            seen.add(book_id)
-            unique_ids.append(book_id)
-
-    if not unique_ids:
-        return []
+    unique_ids, working_base, working_proxy = result
 
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=15.0) as client:
+        async with httpx.AsyncClient(trust_env=False, timeout=10.0, proxy=working_proxy) as client:
             jr = await client.get(
-                _JSON_URL,
+                f"{working_base}/json.php",
                 params={"ids": ",".join(unique_ids), "fields": _FIELDS},
             )
             jr.raise_for_status()

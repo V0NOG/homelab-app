@@ -54,7 +54,8 @@ const API = (() => {
     torrentProcess:  (body) => post('/api/v1/torrents/process', body),
 
     // Files
-    filesList:   (path)           => get(`/api/v1/files/list?${qs({ path })}`),
+    filesRoots:  ()               => get('/api/v1/files/roots'),
+    filesList:   (path, root)     => get(`/api/v1/files/list?${qs({ path, root })}`),
     filesSearch: (q, limit)       => get(`/api/v1/files/search?${qs({ q, limit })}`),
     filesRename: (path, new_name) => post('/api/v1/files/rename', { path, new_name }),
     filesDelete: (path)           => del('/api/v1/files/delete', { path }),

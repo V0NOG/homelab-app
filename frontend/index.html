@@ -70,18 +70,18 @@
                 @click="$store.app.showTab('torrents')">Torrent</button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='music'}"
                 @click="$store.app.showTab('music')">Music</button>
-        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='queue'}"
-                @click="$store.app.showTab('queue')">
-          Queue
-          <span class="queueBadge" x-show="$store.queue.activeCount > 0"
-                x-text="$store.queue.activeCount"></span>
-        </button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='books'}"
                 @click="$store.app.showTab('books')">Books</button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='audiobooks'}"
                 @click="$store.app.showTab('audiobooks')">Audiobooks</button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='files'}"
                 @click="$store.app.showTab('files')">Files</button>
+        <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='queue'}"
+                @click="$store.app.showTab('queue')">
+          Queue
+          <span class="queueBadge" x-show="$store.queue.activeCount > 0"
+                x-text="$store.queue.activeCount"></span>
+        </button>
         <button class="btn topbar-tab-btn" :class="{active: $store.app.activeTab==='settings'}"
                 @click="$store.app.showTab('settings')">Settings</button>
         <button class="btn" @click="$store.app.toggleTheme()" title="Toggle theme" style="padding:8px 10px;">
@@ -191,7 +191,11 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button class="btn primary" @click="download(item)">Download</button>
+                <button class="btn primary"
+                        @click="download(item)"
+                        :disabled="!!_dl[dlKey(item)]"
+                        x-text="_dl[dlKey(item)] ? 'Queuing...' : 'Download'">
+                </button>
               </div>
             </div>
           </template>
@@ -585,7 +589,7 @@
                 <span class="mini" x-text="item.progress != null ? item.progress + '%' : ''"></span>
                 <span class="mini" x-show="item.rate_download_kib" x-text="'↓ ' + fmtBytes((item.rate_download_kib||0)*1024) + '/s'"></span>
                 <span class="mini" x-show="item.eta" x-text="'ETA ' + item.eta"></span>
-                <button x-show="item.status === 'done' || item.status === 'seeding'"
+                <button x-show="['done','seeding','ready'].includes(item.status)"
                         class="btn sm reviewBtn" @click="openReview(item)">Review</button>
                 <button x-show="['queued','downloading','stalled'].includes(item.status)"
                         class="btn sm" @click="cancelTorrent(item.id)">Cancel</button>
@@ -703,6 +707,17 @@
         </div>
       </div>
 
+      <!-- Root selector -->
+      <div x-show="roots.length > 1" class="segControl" style="margin-bottom:10px;flex-wrap:wrap;">
+        <template x-for="r in roots" :key="r.name">
+          <button class="segBtn"
+                  :class="{active: root === r.name}"
+                  @click="switchRoot(r.name)"
+                  x-text="r.name.charAt(0).toUpperCase() + r.name.slice(1)">
+          </button>
+        </template>
+      </div>
+
       <!-- Breadcrumb -->
       <div class="fmBreadcrumb" style="margin-bottom:8px;">
         <span class="fmCrumb" @click="loadDir('')">Root</span>
@@ -714,19 +729,61 @@
         </template>
       </div>
 
-      <!-- Sort + filter row -->
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+      <!-- Global search row -->
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+        <input type="text" x-model="searchQ" placeholder="Search all files…" style="flex:1;min-width:140px;"
+               @keydown.enter="doSearch()" />
+        <button class="btn sm" @click="doSearch()" :disabled="searching" x-text="searching ? 'Searching…' : 'Search'"></button>
+        <button class="btn sm" x-show="searchResults.length > 0 || searchQ" @click="clearSearch()">Clear</button>
+      </div>
+
+      <!-- Sort + filter row (hidden while showing search results) -->
+      <div x-show="searchResults.length === 0" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
         <div class="segControl">
           <button class="segBtn" :class="{active:sortBy==='name'}"     @click="sortBy='name';sortAsc=true">Name</button>
           <button class="segBtn" :class="{active:sortBy==='modified'}" @click="sortBy='modified';sortAsc=false">Recent</button>
           <button class="segBtn" :class="{active:sortBy==='size'}"     @click="sortBy='size';sortAsc=false">Size</button>
         </div>
         <button class="btn sm" @click="sortAsc=!sortAsc" x-text="sortAsc ? '↑' : '↓'"></button>
-        <input type="text" x-model="filterText" placeholder="Filter files…" style="flex:1;min-width:140px;" />
+        <input type="text" x-model="filterText" placeholder="Filter current folder…" style="flex:1;min-width:140px;" />
+      </div>
+
+      <!-- Search results -->
+      <div x-show="searchResults.length > 0" class="fmList">
+        <div class="mini" style="color:var(--muted);padding:4px 0 10px;font-weight:600;" x-text="searchResults.length + ' result' + (searchResults.length !== 1 ? 's' : '')"></div>
+        <template x-for="item in searchResults" :key="item.root + '/' + item.rel">
+          <div class="fmEntry" :class="item.is_dir ? 'dir-entry' : 'file-entry'" @click="clickSearchResult(item)">
+            <div class="fmIcon">
+              <svg x-show="item.is_dir" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+              </svg>
+              <svg x-show="!item.is_dir" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/>
+              </svg>
+            </div>
+            <div class="fmName">
+              <div x-text="item.name"></div>
+              <div class="mini" style="color:var(--muted);" x-text="item.rel"></div>
+            </div>
+            <div class="fmSize" x-text="item.is_dir ? '' : fmtSize(item.size)"></div>
+            <div class="fmActions" @click.stop>
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                </svg>
+              </button>
+              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)" title="Delete">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
 
       <!-- File listing (list view) -->
-      <div x-show="viewMode==='list'" class="fmList">
+      <div x-show="viewMode==='list' && searchResults.length === 0" class="fmList">
         <div x-show="loading" class="mini" style="color:var(--muted);padding:16px 0;text-align:center;">Loading…</div>
         <template x-for="item in displayItems" :key="item.rel">
           <div class="fmEntry" :class="[item.is_dir ? 'dir-entry' : 'file-entry', selected.has(item.rel) ? 'fm-selected' : '']"
@@ -748,8 +805,16 @@
                   <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
               </button>
-              <button class="btn sm" @click="openRename(item, $event)" title="Rename">✏️</button>
-              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)" title="Delete">🗑</button>
+              <button class="btn sm" @click="openRename(item, $event)" title="Rename">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                </svg>
+              </button>
+              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)" title="Delete">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
+                </svg>
+              </button>
             </div>
           </div>
         </template>
@@ -757,7 +822,7 @@
       </div>
 
       <!-- File listing (grid view) -->
-      <div x-show="viewMode==='grid'" class="fmGrid">
+      <div x-show="viewMode==='grid' && searchResults.length === 0" class="fmGrid">
         <template x-for="item in displayItems" :key="item.rel">
           <div class="fmGridItem" :class="item.is_dir ? 'dir-item' : ''" @click="clickEntry(item)">
             <div class="fmGridIcon">
@@ -776,8 +841,16 @@
                   <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
               </button>
-              <button class="btn sm" @click="openRename(item, $event)">✏️</button>
-              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)">🗑</button>
+              <button class="btn sm" @click="openRename(item, $event)" title="Rename">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                </svg>
+              </button>
+              <button class="btn sm" style="color:var(--red);" @click="openDelete(item, $event)" title="Delete">
+                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
+                </svg>
+              </button>
             </div>
           </div>
         </template>
@@ -994,31 +1067,65 @@
     <div class="stack">
       <div class="card primary-card">
         <h2 class="title">Book Search</h2>
-        <p class="hint">Search Library Genesis for ebooks. Results open Libgen's download page.</p>
+        <div class="field">
+          <label class="mini">Source</label>
+          <select class="btn" x-model="source" style="width:auto;">
+            <option value="libgen">Library Genesis</option>
+            <option value="piratebay">PirateBay Ebooks</option>
+          </select>
+        </div>
+        <p class="hint" x-show="source === 'libgen'">Search Libgen for ebooks — opens the Libgen download page.</p>
+        <p class="hint" x-show="source === 'piratebay'">Search PirateBay for ebook torrents — queues directly to Transmission.</p>
         <div class="field">
           <input x-model="query" placeholder="e.g., Dune Frank Herbert" @keydown.enter="search()" />
         </div>
         <div class="searchButtonRow">
           <button class="btn primary" @click="search()" :disabled="loading"
-                  x-text="loading ? 'Searching…' : 'Search Libgen'"></button>
+                  x-text="loading ? 'Searching…' : 'Search'"></button>
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
         <div class="results">
-          <template x-for="item in results" :key="item.id || item.md5">
+          <template x-for="item in results" :key="item.id || item.md5 || item.info_hash || item.title">
             <div class="track">
               <div class="meta">
                 <p class="t" x-text="item.title"></p>
-                <p class="a" x-text="[item.author, item.year, item.publisher].filter(Boolean).join(' · ')"></p>
-                <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
-                  <span class="pill" :class="extColor(item.extension)" x-text="(item.extension||'').toUpperCase()"></span>
-                  <span class="mini" x-show="item.language && item.language.toLowerCase() !== 'english'" x-text="item.language"></span>
-                  <span class="mini" x-text="fmtSize(item.size_bytes)"></span>
-                  <span class="mini" x-show="item.pages && item.pages !== '0'" x-text="item.pages + ' pages'"></span>
-                  <span class="mini" x-show="item.series" style="color:var(--blue);" x-text="item.series"></span>
-                </div>
+                <!-- Libgen metadata -->
+                <template x-if="item._src === 'libgen'">
+                  <div>
+                    <p class="a" x-text="[item.author, item.year, item.publisher].filter(Boolean).join(' · ')"></p>
+                    <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
+                      <span class="pill" :class="extColor(item.extension)" x-text="(item.extension||'').toUpperCase()"></span>
+                      <span class="mini" x-show="item.language && item.language.toLowerCase() !== 'english'" x-text="item.language"></span>
+                      <span class="mini" x-text="fmtSize(item.size_bytes)"></span>
+                      <span class="mini" x-show="item.pages && item.pages !== '0'" x-text="item.pages + ' pages'"></span>
+                      <span class="mini" x-show="item.series" style="color:var(--blue);" x-text="item.series"></span>
+                    </div>
+                  </div>
+                </template>
+                <!-- PirateBay metadata -->
+                <template x-if="item._src === 'piratebay'">
+                  <p class="a">
+                    <span x-text="fmtSize(item.size_bytes)"></span>
+                    &bull;
+                    <span style="color:var(--green)" x-text="(item.seeders||0) + 'S'"></span>
+                    &bull;
+                    <span style="color:var(--red)" x-text="(item.leechers||0) + 'L'"></span>
+                    <span x-show="item.is_trusted" style="color:var(--green);margin-left:6px;">✓ trusted</span>
+                  </p>
+                </template>
               </div>
               <div class="rightActions">
-                <button class="btn sm primary" @click="openDownload(item)" :disabled="!item.download_url">Download</button>
+                <!-- Libgen: open download page -->
+                <button x-show="item._src === 'libgen'"
+                        class="btn sm primary"
+                        @click="openDownload(item)"
+                        :disabled="!item.download_url">Download</button>
+                <!-- PirateBay: queue torrent -->
+                <button x-show="item._src === 'piratebay'"
+                        class="btn primary"
+                        @click="queueTorrent(item)"
+                        :disabled="_dl[dlKey(item)]"
+                        x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></button>
               </div>
             </div>
           </template>
@@ -1034,13 +1141,14 @@
     <div class="stack">
       <div class="card primary-card">
         <h2 class="title">Audiobook Search</h2>
-        <p class="hint">Search PirateBay and 1337x for audiobooks. Downloads go straight to Transmission.</p>
+        <p class="hint">Search AudioBookBay and other sources. Downloads go straight to Transmission.</p>
         <div class="field">
           <label class="mini">Source</label>
           <select class="btn" x-model="source" style="width:auto;">
-            <option value="all">All Sources</option>
+            <option value="audiobookbay">AudioBookBay</option>
             <option value="piratebay">PirateBay</option>
             <option value="1337x">1337x</option>
+            <option value="all">All Sources</option>
           </select>
         </div>
         <div class="field">
@@ -1068,7 +1176,11 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button class="btn primary" @click="download(item)">Download</button>
+                <button class="btn primary"
+                        @click="download(item)"
+                        :disabled="!!_dl[dlKey(item)]"
+                        x-text="_dl[dlKey(item)] ? 'Queuing...' : 'Download'">
+                </button>
               </div>
             </div>
           </template>
