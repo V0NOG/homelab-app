@@ -8,7 +8,7 @@
 /* ── Dark tokens (default) ── */
 :root {
   /* Core surface hierarchy */
-  --bg:               #000000;
+  --bg:               #080810;
   --bg-elevated:      #1c1c1e;
   --surface-grouped:  #2c2c2e;
   --separator:        rgba(84,84,88,0.65);
@@ -454,6 +454,20 @@ select.btn { padding: 0 12px; }
 
 .card.primary-card {
   border-top: 2px solid var(--blue);
+}
+
+/* Glass card modifier — frosted glass surface, shows blurred bg/orbs through */
+.glass-card {
+  background: rgba(255,255,255,0.05) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid rgba(255,255,255,0.10) !important;
+  box-shadow: 0 20px 40px -8px rgba(0,0,0,0.42), 0 0 0 0.5px rgba(255,255,255,0.06) !important;
+}
+[data-theme="light"] .glass-card {
+  background: rgba(255,255,255,0.72) !important;
+  border-color: rgba(0,0,0,0.08) !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.04) !important;
 }
 
 /* ══════════════════════════════════════════════════════
@@ -1445,6 +1459,228 @@ select.btn {
 .lgs-pill.dark { transform: translateX(100%); }
 
 /* ══════════════════════════════════════════════════════
+   CATEGORY SWITCHER — 6-option sliding glass pill
+══════════════════════════════════════════════════════ */
+
+.catSwitcher {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 3px;
+  background: rgba(120,120,128,0.15);
+  border: 1px solid rgba(120,120,128,0.22);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border-radius: 999px;
+  width: 100%;
+}
+
+[data-theme="light"] .catSwitcher {
+  background: rgba(120,120,128,0.10);
+  border-color: rgba(120,120,128,0.18);
+}
+
+.catPill {
+  position: absolute;
+  top: 3px; left: 3px;
+  width: calc((100% - 6px) / 6);
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  background: rgba(44,44,46,0.88);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 0.5px solid rgba(255,255,255,0.13);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.10);
+  transform: translateX(calc(var(--idx, 0) * 100%));
+  transition: transform 0.28s cubic-bezier(0.34,1.25,0.64,1);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.catPill::before {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 55%);
+}
+
+[data-theme="light"] .catPill {
+  background: rgba(255,255,255,0.92);
+  border-color: rgba(0,0,0,0.06);
+  box-shadow: 0 1px 5px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.85);
+}
+
+.catOpt {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  height: 32px; padding: 0 4px;
+  border: none; background: transparent;
+  color: var(--text-3);
+  font-family: inherit; font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap;
+  transition: color 0.22s ease;
+  -webkit-user-select: none; user-select: none;
+  touch-action: manipulation;
+}
+
+.catOpt.active { color: var(--text); font-weight: 600; }
+
+/* ══════════════════════════════════════════════════════
+   GLASS BUTTON — full-width frosted blue CTA
+══════════════════════════════════════════════════════ */
+
+.glass-button-wrap { display: flex; width: 100%; }
+
+.glass-button {
+  position: relative;
+  width: 100%; height: 50px; padding: 0 24px;
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 999px;
+  cursor: pointer;
+  font-family: inherit; font-size: 16px; font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(10,132,255,0.88) 0%, rgba(30,90,255,0.82) 100%);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 8px 24px rgba(10,132,255,0.28),
+    0 2px 6px rgba(0,0,0,0.20),
+    inset 0 1px 0 rgba(255,255,255,0.28);
+  transition:
+    transform 0.18s cubic-bezier(0.34,1.25,0.64,1),
+    box-shadow 0.18s ease,
+    opacity 0.15s ease;
+  overflow: hidden;
+}
+
+.glass-button::before {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0) 55%);
+  pointer-events: none;
+}
+
+.glass-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 32px rgba(10,132,255,0.36),
+    0 4px 12px rgba(0,0,0,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.32);
+}
+
+.glass-button:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow:
+    0 4px 12px rgba(10,132,255,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.18);
+}
+
+.glass-button:disabled { opacity: 0.42; cursor: not-allowed; }
+
+.glass-button-text { position: relative; z-index: 1; pointer-events: none; }
+
+.glass-button-shadow {
+  position: absolute;
+  bottom: -16px; left: 50%;
+  transform: translateX(-50%);
+  width: 55%; height: 28px;
+  background: rgba(10,132,255,0.38);
+  filter: blur(14px);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+[data-theme="light"] .glass-button {
+  background: linear-gradient(135deg, rgba(0,122,255,0.92) 0%, rgba(20,80,255,0.88) 100%);
+  box-shadow:
+    0 6px 20px rgba(0,122,255,0.32),
+    0 2px 6px rgba(0,0,0,0.14),
+    inset 0 1px 0 rgba(255,255,255,0.28);
+}
+
+/* ══════════════════════════════════════════════════════
+   GLASS DROPDOWN — cross-browser custom select
+══════════════════════════════════════════════════════ */
+
+.glassDropdown { position: relative; }
+
+.glassDropdownTrigger {
+  position: relative;
+  width: 100%; height: 44px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 0 14px;
+  border-radius: var(--r);
+  border: 1px solid rgba(120,120,128,0.26);
+  background: rgba(120,120,128,0.12);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  color: var(--text);
+  font-family: inherit; font-size: 13px;
+  cursor: pointer; text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  overflow: hidden;
+}
+
+.glassDropdownTrigger::before {
+  content: '';
+  position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 55%);
+  pointer-events: none;
+}
+
+.glassDropdownTrigger:hover { border-color: rgba(120,120,128,0.38); }
+.glassDropdownTrigger:focus { outline: none; box-shadow: 0 0 0 4px var(--blue-dim); border-color: var(--blue); }
+
+[data-theme="light"] .glassDropdownTrigger {
+  background: rgba(255,255,255,0.86);
+  border-color: rgba(60,60,67,0.20);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+[data-theme="light"] .glassDropdownTrigger::before {
+  background: linear-gradient(160deg, rgba(255,255,255,0.60) 0%, rgba(255,255,255,0) 55%);
+}
+
+.glassDropdownChevron {
+  flex-shrink: 0; color: var(--text-3);
+  transition: transform 0.22s cubic-bezier(0.34,1.2,0.64,1);
+}
+
+.glassDropdownChevron.open { transform: rotate(180deg); }
+
+.glassDropdownMenu {
+  position: absolute; top: calc(100% + 6px);
+  left: 0; right: 0; z-index: 300;
+  background: rgba(28,28,30,0.93);
+  backdrop-filter: blur(40px) saturate(200%);
+  -webkit-backdrop-filter: blur(40px) saturate(200%);
+  border: 0.5px solid rgba(255,255,255,0.12);
+  border-radius: var(--r-lg); padding: 5px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.38), 0 2px 8px rgba(0,0,0,0.20);
+  overflow: hidden;
+}
+
+[data-theme="light"] .glassDropdownMenu {
+  background: rgba(255,255,255,0.97);
+  border-color: rgba(0,0,0,0.07);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06);
+}
+
+.glassDropdownItem {
+  display: flex; align-items: center;
+  width: 100%; height: 36px; padding: 0 12px;
+  border: none; border-radius: var(--r-sm);
+  background: transparent; color: var(--text);
+  font-family: inherit; font-size: 13px; font-weight: 500;
+  cursor: pointer; text-align: left;
+  transition: background 0.10s ease;
+}
+
+.glassDropdownItem:hover { background: rgba(128,128,128,0.12); }
+.glassDropdownItem.active { color: var(--blue); background: var(--blue-dim); font-weight: 600; }
+
+[data-theme="light"] .glassDropdownItem:hover { background: rgba(0,0,0,0.05); }
+
+/* ══════════════════════════════════════════════════════
    RESPONSIVE
 ══════════════════════════════════════════════════════ */
 
@@ -1518,4 +1754,6 @@ select.btn {
   .btn    { padding: 0 10px; font-size: 12px; }
   .segBtn { padding: 0 8px; font-size: 11px; }
   .ytThumbPlaceholder { display: none; }
+  .catOpt { font-size: 10px; padding: 0 2px; }
+  .glass-button { height: 46px; font-size: 15px; }
 }

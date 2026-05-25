@@ -91,6 +91,7 @@ function torrentsView() {
     // Search state
     query: '',
     source: 'all',
+    sourceDdOpen: false,
     category: 'all',
     page: 1,
     results: [],

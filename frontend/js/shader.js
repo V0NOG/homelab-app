@@ -35,11 +35,11 @@
     var dark = isDark();
 
     /* Base background */
-    ctx.fillStyle = dark ? '#000000' : '#f2f2f7';
+    ctx.fillStyle = dark ? '#080810' : '#f2f2f7';
     ctx.fillRect(0, 0, w, h);
 
     /* Ambient orbs */
-    var baseA = dark ? 0.20 : 0.07;
+    var baseA = dark ? 0.26 : 0.07;
     for (var i = 0; i < orbs.length; i++) {
       var o = orbs[i];
       var x = (o.cx + o.xAmp * Math.sin(t * o.xFreq + o.xPh)) * w;

@@ -241,31 +241,44 @@
     <div class="stack">
 
       <!-- Search card -->
-      <div class="card primary-card">
+      <div class="card glass-card">
         <h2 class="title">Torrent Search</h2>
         <p class="hint">Search torrents and queue magnets into Transmission.</p>
 
         <div class="field">
           <label class="mini">Source</label>
-          <div class="row">
-            <select class="btn" x-model="source" style="flex:1;">
-              <option value="all">All Sources</option>
+          <div class="glassDropdown" @click.outside="sourceDdOpen=false" @keydown.escape="sourceDdOpen=false">
+            <button class="glassDropdownTrigger" type="button" @click="sourceDdOpen=!sourceDdOpen"
+                    :aria-expanded="sourceDdOpen">
+              <span x-text="source === 'all' ? 'All Sources' : (sources.find(s => s.name === source)?.display_name || source)"></span>
+              <svg class="glassDropdownChevron" :class="{open: sourceDdOpen}" width="12" height="12"
+                   viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M1 1l5 5 5-5"/>
+              </svg>
+            </button>
+            <div class="glassDropdownMenu" x-show="sourceDdOpen" role="listbox">
+              <button class="glassDropdownItem" :class="{active: source==='all'}"
+                      @click="source='all'; sourceDdOpen=false" role="option" type="button">All Sources</button>
               <template x-for="s in sources" :key="s.name">
-                <option :value="s.name" x-text="s.display_name || s.name"></option>
+                <button class="glassDropdownItem" :class="{active: source===s.name}"
+                        @click="source=s.name; sourceDdOpen=false" role="option" type="button"
+                        x-text="s.display_name || s.name"></button>
               </template>
-            </select>
+            </div>
           </div>
         </div>
 
         <div class="field">
           <label class="mini">Category</label>
-          <div class="segControl" style="flex-wrap:wrap;border-radius:14px;">
-            <button class="segBtn" :class="{active:category==='all'}"    @click="category='all'">Any</button>
-            <button class="segBtn" :class="{active:category==='movies'}" @click="category='movies'">Movies</button>
-            <button class="segBtn" :class="{active:category==='tv'}"     @click="category='tv'">TV</button>
-            <button class="segBtn" :class="{active:category==='music'}"  @click="category='music'">Music</button>
-            <button class="segBtn" :class="{active:category==='anime'}"  @click="category='anime'">Anime</button>
-            <button class="segBtn" :class="{active:category==='books'}"  @click="category='books'">Books</button>
+          <div class="catSwitcher"
+               :style="'--idx:' + ['all','movies','tv','music','anime','books'].indexOf(category)">
+            <div class="catPill"></div>
+            <button class="catOpt" :class="{active:category==='all'}"    @click="category='all'">Any</button>
+            <button class="catOpt" :class="{active:category==='movies'}" @click="category='movies'">Movies</button>
+            <button class="catOpt" :class="{active:category==='tv'}"     @click="category='tv'">TV</button>
+            <button class="catOpt" :class="{active:category==='music'}"  @click="category='music'">Music</button>
+            <button class="catOpt" :class="{active:category==='anime'}"  @click="category='anime'">Anime</button>
+            <button class="catOpt" :class="{active:category==='books'}"  @click="category='books'">Books</button>
           </div>
         </div>
 
@@ -275,10 +288,12 @@
                  @keydown.enter="search()" />
         </div>
         <div class="searchButtonRow">
-          <button class="btn primary" @click="search()" :disabled="loading">
-            <span x-show="loading">Searching…</span>
-            <span x-show="!loading">Search</span>
-          </button>
+          <div class="glass-button-wrap">
+            <button class="glass-button" @click="search()" :disabled="loading">
+              <span class="glass-button-text" x-text="loading ? 'Searching…' : 'Search Torrents'"></span>
+              <div class="glass-button-shadow"></div>
+            </button>
+          </div>
         </div>
 
         <div style="margin-top:10px;" class="mini" x-text="status"></div>
