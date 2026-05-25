@@ -6,3 +6,5 @@ music/
 .git/
 app/static/app.js.bak*
 app/static/app.css.bak*
+scripts/
+screenshots/
