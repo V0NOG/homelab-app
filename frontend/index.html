@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PiMedia" />
-  <meta name="theme-color" content="#0d0d1a" />
+  <meta name="theme-color" content="#000000" />
   <title>PiMedia</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/app.css" />
@@ -131,17 +131,12 @@
 
     <!-- Footer: theme toggle + user -->
     <div class="sidebar-footer">
-      <!-- Liquid Glass Theme Switcher -->
-      <div class="lgs-wrap" x-data="{
-        get t() { return document.documentElement.getAttribute('data-theme') || 'dark'; },
-        sw(theme) {
-          document.documentElement.setAttribute('data-theme', theme);
-          localStorage.setItem('hl_theme', theme);
-        }
-      }">
+      <!-- Liquid Glass Theme Switcher — bound to $store.app.theme for reactivity -->
+      <div class="lgs-wrap">
         <div class="lgs-track">
-          <div class="lgs-pill" :class="t === 'dark' ? 'dark' : ''"></div>
-          <button class="lgs-opt" :class="{active: t === 'light'}" @click="sw('light')" title="Light mode">
+          <div class="lgs-pill" :class="$store.app.theme === 'dark' ? 'dark' : ''"></div>
+          <button class="lgs-opt" :class="{active: $store.app.theme === 'light'}"
+                  @click="$store.app.setTheme('light')" title="Light mode">
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="5"/>
               <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
@@ -151,7 +146,8 @@
             </svg>
             Light
           </button>
-          <button class="lgs-opt" :class="{active: t === 'dark'}" @click="sw('dark')" title="Dark mode">
+          <button class="lgs-opt" :class="{active: $store.app.theme === 'dark'}"
+                  @click="$store.app.setTheme('dark')" title="Dark mode">
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
             </svg>
@@ -199,11 +195,11 @@
       </div>
       <div class="actions">
         <button class="btn" @click="$store.app.toggleTheme()" title="Toggle theme" style="padding:7px 9px;">
-          <svg x-show="document.documentElement.getAttribute('data-theme')==='dark'"
+          <svg x-show="$store.app.theme==='dark'"
                width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
           </svg>
-          <svg x-show="document.documentElement.getAttribute('data-theme')==='light'"
+          <svg x-show="$store.app.theme==='light'"
                width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
             <line x1="12" y1="21" x2="12" y2="23"/>
@@ -230,6 +226,10 @@
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="init()"
        class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Torrents</h1>
+      <p class="pageHdrSub">Search and download to Transmission</p>
+    </div>
     <div class="stack">
 
       <!-- Search card -->
@@ -330,6 +330,10 @@
        MUSIC TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Music</h1>
+      <p class="pageHdrSub">Download from YouTube · Import to library</p>
+    </div>
 
     <div class="musicPillNav">
       <div class="segControl">
@@ -502,6 +506,10 @@
        QUEUE TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Queue</h1>
+      <p class="pageHdrSub">Live download and import status</p>
+    </div>
 
     <!-- Filter bar -->
     <div class="queueFilterBar">
@@ -672,6 +680,10 @@
        FILES TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='files'" x-data="filesView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Files</h1>
+      <p class="pageHdrSub">Browse, manage and transfer media files</p>
+    </div>
     <div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
         <div>
@@ -921,6 +933,10 @@
        SETTINGS TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Settings</h1>
+      <p class="pageHdrSub">Service health · Storage · Account</p>
+    </div>
     <div class="card">
       <div class="settingsLayout">
         <div class="settingsSidebar">
@@ -1062,6 +1078,10 @@
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Books</h1>
+      <p class="pageHdrSub">Search Libgen and PirateBay for ebooks</p>
+    </div>
     <div class="stack">
       <div class="card primary-card">
         <h2 class="title">Book Search</h2>
@@ -1136,6 +1156,10 @@
        AUDIOBOOKS TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='audiobooks'" x-data="audiobooksView()" x-init="init()" class="wrap">
+    <div class="pageHdr">
+      <h1 class="pageHdrTitle">Audiobooks</h1>
+      <p class="pageHdrSub">AudioBookBay · PirateBay · 1337x</p>
+    </div>
     <div class="stack">
       <div class="card primary-card">
         <h2 class="title">Audiobook Search</h2>

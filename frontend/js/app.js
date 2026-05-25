@@ -9,6 +9,9 @@ document.addEventListener('alpine:init', () => {
     // Tab routing
     activeTab: 'torrents',
 
+    // Theme — reactive so glass switcher + bindings update
+    theme: localStorage.getItem('hl_theme') || 'dark',
+
     // Toast system
     _toasts: [],
 
@@ -18,6 +21,7 @@ document.addEventListener('alpine:init', () => {
 
     init() {
       const theme = localStorage.getItem('hl_theme') || 'dark';
+      this.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
       if (this.token) this._loadMe();
       this._startQueuePoll();
@@ -54,11 +58,14 @@ document.addEventListener('alpine:init', () => {
       this.activeTab = tab;
     },
 
+    setTheme(t) {
+      this.theme = t;
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('hl_theme', t);
+    },
+
     toggleTheme() {
-      const cur = document.documentElement.getAttribute('data-theme');
-      const next = cur === 'light' ? 'dark' : 'light';
-      document.documentElement.setAttribute('data-theme', next);
-      localStorage.setItem('hl_theme', next);
+      this.setTheme(this.theme === 'light' ? 'dark' : 'light');
     },
 
     toast(msg, type = 'info', duration = 3500) {

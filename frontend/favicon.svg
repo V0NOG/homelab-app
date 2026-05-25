@@ -1,11 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2563eb"/>
-      <stop offset="100%" stop-color="#4f46e5"/>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a73e8"/>
+      <stop offset="100%" stop-color="#7c4dff"/>
     </linearGradient>
   </defs>
-  <rect width="32" height="32" rx="7" ry="7" fill="url(#bg)"/>
-  <text x="16" y="23" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif"
-        font-size="18" font-weight="700" fill="white">π</text>
+  <rect width="32" height="32" rx="7" ry="7" fill="url(#g)"/>
+  <ellipse cx="16" cy="0" rx="14" ry="8" fill="rgba(255,255,255,0.16)"/>
+  <text x="16" y="23"
+        text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+        font-size="20"
+        font-weight="800"
+        fill="white"
+        opacity="0.96">π</text>
+  <!-- accent dots -->
+  <circle cx="5"  cy="5"  r="1.8" fill="#34a853" opacity="0.9"/>
+  <circle cx="27" cy="5"  r="1.8" fill="#ea4335" opacity="0.9"/>
+  <circle cx="5"  cy="27" r="1.8" fill="#fbbc05" opacity="0.9"/>
+  <circle cx="27" cy="27" r="1.8" fill="#4285f4" opacity="0.9"/>
 </svg>
