@@ -77,25 +77,26 @@
 [data-theme="light"] {
   --bg:               #f2f2f7;
   --bg-elevated:      #ffffff;
-  --surface-grouped:  #f2f2f7;
-  --separator:        rgba(60,60,67,0.18);
+  --surface-grouped:  #ebebf0;
+  --separator:        rgba(60,60,67,0.22);
 
   --text:             #1d1d1f;
-  --text-2:           rgba(60,60,67,0.78);
-  --text-3:           rgba(60,60,67,0.55);
+  --text-2:           rgba(60,60,67,0.72);
+  --text-3:           rgba(60,60,67,0.46);
 
-  --muted:            rgba(60,60,67,0.55);
+  --muted:            rgba(60,60,67,0.46);
   --accent:           #007aff;
-  --line:             rgba(60,60,67,0.18);
+  --line:             rgba(60,60,67,0.20);
   --dropdown-bg:      rgba(255,255,255,0.98);
 
-  --mat-thin:         rgba(255,255,255,0.60);
-  --mat-reg:          rgba(255,255,255,0.82);
+  /* Vibrancy: cool-tinted glass — matches Apple's frosted-glass effect */
+  --mat-thin:         rgba(238,238,246,0.82);
+  --mat-reg:          rgba(248,248,252,0.90);
   --mat-thick:        rgba(255,255,255,0.97);
 
   --blue:             #007aff;
   --blue-dim:         rgba(0,122,255,0.10);
-  --blue-mid:         rgba(0,122,255,0.20);
+  --blue-mid:         rgba(0,122,255,0.22);
   --blue-bright:      #0040dd;
   --green:            #34c759;
   --red:              #ff3b30;
@@ -104,10 +105,10 @@
   --purple:           #af52de;
   --pink:             #ff2d55;
 
-  --glow-blue:        rgba(0,122,255,0.18);
+  --glow-blue:        rgba(0,122,255,0.16);
 
-  /* Light mode card: subtle elevation shadow */
-  --card-ring: 0 1px 4px rgba(0,0,0,0.07), 0 0 0 0.5px rgba(0,0,0,0.04);
+  /* Light mode card: crisp elevation shadow */
+  --card-ring: 0 2px 10px rgba(0,0,0,0.09), 0 0 0 0.5px rgba(0,0,0,0.06);
 }
 
 /* ══════════════════════════════════════════════════════
@@ -167,6 +168,17 @@ body {
   backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur);
   border-right: 1px solid var(--separator);
+}
+
+[data-theme="light"] .sidebar {
+  background: rgba(238,238,246,0.84);
+  border-right-color: rgba(0,0,0,0.09);
+  box-shadow: 1px 0 0 rgba(0,0,0,0.04);
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(238,238,246,0.84);
+  border-bottom-color: rgba(0,0,0,0.09);
 }
 
 .sidebar-brand {
@@ -730,9 +742,9 @@ select.btn {
 }
 
 /* ══════════════════════════════════════════════════════
-   TOGGLE SWITCHES — Material Design 3 style
-   Track: 52×32 — OFF: grey/transparent, ON: blue
-   Thumb morphs: 16×16 grey → 24×24 white with spring
+   TOGGLE SWITCHES — Apple Liquid Glass style
+   Track: frosted glass pill, 50×30
+   Thumb: crisp white circle with glass specular
 ══════════════════════════════════════════════════════ */
 
 .optStack { display: flex; flex-direction: column; }
@@ -741,41 +753,65 @@ select.btn {
 .toggle input { position: absolute; left: -9999px; opacity: 0; }
 
 .toggle .knob {
-  width: 52px; height: 32px; border-radius: 999px;
-  background: rgba(120,120,128,0.22);
-  border: 2px solid rgba(120,120,128,0.48);
-  transition: background 0.22s ease, border-color 0.22s ease;
+  width: 50px; height: 30px; border-radius: 999px;
+  background: rgba(120,120,128,0.18);
+  border: 1px solid rgba(120,120,128,0.28);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.14);
+  transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   position: relative; cursor: pointer; flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* Glass specular sheen */
+.toggle .knob::before {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0) 55%);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .toggle .knob::after {
   content: '';
   position: absolute;
-  top: 50%; left: 6px;
+  top: 50%; left: 4px;
   transform: translateY(-50%);
-  width: 16px; height: 16px;
+  width: 22px; height: 22px;
   border-radius: 50%;
-  background: rgba(100,100,108,0.80);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+  background: #ffffff;
+  box-shadow:
+    0 1px 4px rgba(0,0,0,0.26),
+    0 0.5px 1px rgba(0,0,0,0.14),
+    inset 0 1px 0 rgba(255,255,255,0.88);
   transition:
-    left 0.28s cubic-bezier(0.34,1.2,0.64,1),
-    width 0.22s cubic-bezier(0.34,1.2,0.64,1),
-    height 0.22s cubic-bezier(0.34,1.2,0.64,1),
-    background 0.22s ease,
-    box-shadow 0.22s ease;
+    left 0.26s cubic-bezier(0.34,1.25,0.64,1),
+    box-shadow 0.20s ease;
+  z-index: 2;
 }
 
 .toggle input:checked + .knob {
   background: var(--blue);
   border-color: var(--blue);
+  box-shadow: 0 0 0 2.5px var(--glow-blue), inset 0 1px 2px rgba(0,0,0,0.08);
+}
+
+.toggle input:checked + .knob::before {
+  background: linear-gradient(160deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 55%);
 }
 
 .toggle input:checked + .knob::after {
-  /* right side: 52 - 2*2 - 6 - 24 = 18px from inner left */
-  left: calc(100% - 6px - 24px);
-  width: 24px; height: 24px;
-  background: #ffffff;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+  left: calc(100% - 4px - 22px);
+  box-shadow:
+    0 2px 6px rgba(0,0,0,0.28),
+    inset 0 1px 0 rgba(255,255,255,0.92);
+}
+
+[data-theme="light"] .toggle .knob {
+  background: rgba(120,120,128,0.14);
+  border-color: rgba(120,120,128,0.24);
 }
 
 /* Suppress height fix for toggle inputs inside optRow */
@@ -952,7 +988,7 @@ select.btn {
 .loginScreen {
   position: fixed; inset: 0; z-index: 100;
   display: flex; align-items: center; justify-content: center;
-  background: var(--bg);
+  background: transparent; /* canvas handles page background */
   padding: 20px;
 }
 
@@ -1245,39 +1281,94 @@ select.btn {
 }
 
 /* ══════════════════════════════════════════════════════
-   MOBILE BOTTOM TAB BAR
+   MOBILE FLOATING DOCK — macOS-style glass pill
 ══════════════════════════════════════════════════════ */
 
-.mobileTabBar {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
-  display: none; align-items: stretch;
-  background: var(--mat-thin);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  border-top: 1px solid var(--separator);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+.mobileDock {
+  display: none;
+  position: fixed;
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px;
+
+  background: rgba(28,28,30,0.80);
+  backdrop-filter: blur(40px) saturate(200%);
+  -webkit-backdrop-filter: blur(40px) saturate(200%);
+  border: 0.5px solid rgba(255,255,255,0.11);
+  border-radius: 999px;
+  box-shadow:
+    0 8px 28px rgba(0,0,0,0.42),
+    0 2px 8px rgba(0,0,0,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.07);
 }
 
-.mobileTabBtn {
-  flex: 1; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 3px;
-  padding: 8px 4px 10px;
-  background: none; border: none; color: var(--text-3);
-  font-family: inherit; font-size: 10px; font-weight: 500;
-  cursor: pointer; touch-action: manipulation;
-  transition: color 0.12s ease; white-space: nowrap;
+[data-theme="light"] .mobileDock {
+  background: rgba(248,248,252,0.88);
+  border-color: rgba(0,0,0,0.09);
+  box-shadow:
+    0 8px 28px rgba(0,0,0,0.12),
+    0 2px 8px rgba(0,0,0,0.07),
+    inset 0 1px 0 rgba(255,255,255,0.70);
+}
+
+.dockItem {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px; height: 42px;
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.12s ease, background 0.12s ease, transform 0.18s cubic-bezier(0.34,1.4,0.64,1);
 }
-.mobileTabBtn.active { color: var(--blue); }
-.mobileTabBtn svg { display: block; }
 
-/* Active mobile tab dot indicator */
-.mobileTabBtn.active::after {
+.dockItem svg { display: block; }
+
+.dockItem:active { transform: scale(0.86); }
+
+.dockItem.active {
+  color: var(--blue);
+  background: var(--blue-dim);
+}
+
+/* Active indicator dot */
+.dockItem.active::after {
   content: '';
   position: absolute;
-  bottom: 5px;
-  width: 4px; height: 4px; border-radius: 50%;
+  bottom: 3px;
+  left: 50%; transform: translateX(-50%);
+  width: 4px; height: 4px;
+  border-radius: 50%;
   background: var(--blue);
+}
+
+/* Badge on queue icon */
+.dockItem .dockBadge {
+  position: absolute;
+  top: 4px; right: 4px;
+  min-width: 14px; height: 14px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 9px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 3px;
+  border: 1.5px solid rgba(28,28,30,0.8);
+  line-height: 1;
+}
+
+[data-theme="light"] .dockItem .dockBadge {
+  border-color: rgba(248,248,252,0.88);
 }
 
 /* ══════════════════════════════════════════════════════
@@ -1294,8 +1385,15 @@ select.btn {
   align-items: center;
   padding: 3px;
   border-radius: 999px;
-  background: var(--surface-grouped);
-  border: 1px solid var(--separator);
+  background: rgba(120,120,128,0.16);
+  border: 1px solid rgba(120,120,128,0.24);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+[data-theme="light"] .lgs-track {
+  background: rgba(120,120,128,0.12);
+  border-color: rgba(120,120,128,0.20);
 }
 
 .lgs-pill {
@@ -1304,11 +1402,11 @@ select.btn {
   width: calc(50% - 3px);
   height: calc(100% - 6px);
   border-radius: 999px;
-  background: var(--mat-reg);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  border: 1px solid rgba(255,255,255,0.18);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.12);
+  background: rgba(44,44,46,0.85);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 0.5px solid rgba(255,255,255,0.14);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.10);
   transition: transform 0.32s cubic-bezier(0.34,1.35,0.64,1);
   pointer-events: none;
   overflow: hidden;
@@ -1318,13 +1416,13 @@ select.btn {
   content: '';
   position: absolute; inset: 0;
   border-radius: inherit;
-  background: linear-gradient(160deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 55%, transparent 100%);
+  background: linear-gradient(160deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.04) 55%, transparent 100%);
 }
 
 [data-theme="light"] .lgs-pill {
-  background: rgba(255,255,255,0.88);
-  border-color: rgba(255,255,255,0.60);
-  box-shadow: 0 1px 4px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.80);
+  background: rgba(255,255,255,0.92);
+  border-color: rgba(0,0,0,0.07);
+  box-shadow: 0 1px 6px rgba(0,0,0,0.13), inset 0 1px 0 rgba(255,255,255,0.90);
 }
 
 .lgs-opt {
@@ -1378,8 +1476,8 @@ select.btn {
 }
 
 @media (max-width: 768px) {
-  .mobileTabBar { display: flex; }
-  .wrap { padding-bottom: 82px; }
+  .mobileDock { display: flex; }
+  .wrap { padding-bottom: 88px; }
   .topbar-tab-btn { display: none !important; }
   .segControl { width: 100%; display: flex; }
   .segControl .segBtn { flex: 1; text-align: center; justify-content: center; min-width: 0; }
@@ -1388,6 +1486,7 @@ select.btn {
   .fmSearchRow { margin-bottom: 14px; }
   .fmSortRow { row-gap: 14px; }
   .fmSortRow .fmFilterInput { flex: 1 1 100%; min-width: 0; }
+  .toastHost { bottom: max(88px, calc(72px + env(safe-area-inset-bottom))); }
 }
 
 @media (max-width: 600px) {
@@ -1408,7 +1507,7 @@ select.btn {
   }
   .settingsNavBtn { flex: 0 0 auto; white-space: nowrap; text-align: center; font-size: 12px; padding: 7px 8px; }
   .settingsContent { padding: 14px; }
-  .toastHost { right: 10px; left: 10px; align-items: stretch; bottom: max(72px, calc(60px + env(safe-area-inset-bottom))); }
+  .toastHost { right: 10px; left: 10px; align-items: stretch; bottom: max(92px, calc(80px + env(safe-area-inset-bottom))); }
   .toast { transform: translateY(16px); min-width: 0; max-width: none; }
   .toast.show { transform: translateY(0); }
 }

@@ -194,19 +194,27 @@
         </div>
       </div>
       <div class="actions">
-        <button class="btn" @click="$store.app.toggleTheme()" title="Toggle theme" style="padding:7px 9px;">
-          <svg x-show="$store.app.theme==='dark'"
-               width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
-          </svg>
-          <svg x-show="$store.app.theme==='light'"
-               width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/>
-            <line x1="12" y1="21" x2="12" y2="23"/>
-          </svg>
-        </button>
+        <!-- Compact glass theme toggle for topbar -->
+        <div class="lgs-track" style="height:32px;min-width:76px;">
+          <div class="lgs-pill" :class="$store.app.theme === 'dark' ? 'dark' : ''"></div>
+          <button class="lgs-opt" :class="{active: $store.app.theme === 'light'}"
+                  @click="$store.app.setTheme('light')" title="Light" style="height:26px;padding:0 8px;font-size:11px;">
+            <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+            </svg>
+          </button>
+          <button class="lgs-opt" :class="{active: $store.app.theme === 'dark'}"
+                  @click="$store.app.setTheme('dark')" title="Dark" style="height:26px;padding:0 8px;font-size:11px;">
+            <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
+            </svg>
+          </button>
+        </div>
         <div class="userDropdown" x-data="{open:false}" @click.outside="open=false">
-          <button class="btn userDropdownTrigger" @click="open=!open">
+          <button class="btn userDropdownTrigger" @click="open=!open" style="padding:0 9px;">
             <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
             </svg>
@@ -1322,64 +1330,58 @@
     </div>
   </div>
 
-  <!-- ── Mobile bottom tab bar ── -->
-  <div class="mobileTabBar">
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='torrents'}"
-            @click="$store.app.showTab('torrents')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+  <!-- ── Mobile floating dock ── -->
+  <nav class="mobileDock" aria-label="Navigation">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='torrents'}"
+            @click="$store.app.showTab('torrents')" title="Torrents">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
       </svg>
-      Torrent
     </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='music'}"
-            @click="$store.app.showTab('music')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='music'}"
+            @click="$store.app.showTab('music')" title="Music">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
       </svg>
-      Music
     </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='queue'}"
-            @click="$store.app.showTab('queue')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
-        <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
-        <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
-      </svg>
-      Queue
-      <span class="queueBadge" x-show="$store.queue.activeCount > 0" x-text="$store.queue.activeCount"></span>
-    </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='books'}"
-            @click="$store.app.showTab('books')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='books'}"
+            @click="$store.app.showTab('books')" title="Books">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
       </svg>
-      Books
     </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='audiobooks'}"
-            @click="$store.app.showTab('audiobooks')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='audiobooks'}"
+            @click="$store.app.showTab('audiobooks')" title="Audiobooks">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <path d="M3 18v-6a9 9 0 0118 0v6"/>
         <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/>
         <path d="M3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
       </svg>
-      Audio
     </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='files'}"
-            @click="$store.app.showTab('files')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='queue'}"
+            @click="$store.app.showTab('queue')" title="Queue" style="position:relative;">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+        <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
+        <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
+      </svg>
+      <span class="dockBadge" x-show="$store.queue.activeCount > 0"
+            x-text="$store.queue.activeCount"></span>
+    </button>
+    <button class="dockItem" :class="{active: $store.app.activeTab==='files'}"
+            @click="$store.app.showTab('files')" title="Files">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
       </svg>
-      Files
     </button>
-    <button class="mobileTabBtn" :class="{active: $store.app.activeTab==='settings'}"
-            @click="$store.app.showTab('settings')">
-      <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+    <button class="dockItem" :class="{active: $store.app.activeTab==='settings'}"
+            @click="$store.app.showTab('settings')" title="Settings">
+      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="3"/>
         <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
       </svg>
-      Settings
     </button>
-  </div>
+  </nav>
 
   </div><!-- /app-main -->
 </div><!-- /app-shell -->
@@ -1398,6 +1400,9 @@
     </div>
   </template>
 </div>
+
+<!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
+<script src="/js/shader.js"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
