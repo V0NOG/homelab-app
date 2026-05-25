@@ -108,8 +108,6 @@ function queueView() {
     },
 
     async openReview(item) {
-      Alpine.store('app').showTab('torrents');
-      await Alpine.nextTick();
       window.dispatchEvent(new CustomEvent('open-review', { detail: item }));
     },
 

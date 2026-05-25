@@ -37,7 +37,7 @@ logger = logging.getLogger("routers.torrents")
 router = APIRouter()
 
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
-_ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".opus", ".wma", ".wav"}
+_ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav"}
 _ALLOWED_SUB_EXT   = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
 _JUNK_EXT = {".nfo", ".txt", ".sfv", ".md5", ".jpg", ".png", ".url", ".torrent"}
 _JUNK_HINTS = {"sample", "rarbg", "eztv", "yify", "ettv", "mkvcage"}
@@ -127,13 +127,24 @@ def _collect_files(staging_dir: Path) -> list[dict]:
     return out
 
 
+_AUDIOBOOK_FILE_EXT = {".m4b", ".aax"}
+_AUDIOBOOK_TITLE_HINTS = re.compile(
+    r'\b(unabridged|audiobook|audio\s+book|narrated\s+by|read\s+by)\b', re.IGNORECASE
+)
+
+
 def _guess_category(title: str, files: list[dict]) -> str:
     video = [f for f in files if f["ext"] in _ALLOWED_VIDEO_EXT]
     audio = [f for f in files if f["ext"] in _ALLOWED_AUDIO_EXT]
+    # Audiobook: .m4b/.aax files, or audio-only with title hints
+    ab_files = [f for f in audio if f["ext"] in _AUDIOBOOK_FILE_EXT]
+    if ab_files and not video:
+        return "audiobooks"
+    if audio and not video and _AUDIOBOOK_TITLE_HINTS.search(title):
+        return "audiobooks"
     tv_hits = sum(1 for f in video if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}", f["rel"]))
     if tv_hits >= 2:
         return "tv"
-    # Match SxxExx, bare Sxx season packs, and Season x
     if re.search(r"[Ss]\d{1,2}([Ee]\d{1,2})?\b|Season\s*\d+", title, re.I):
         return "tv"
     if audio and not video:
@@ -314,7 +325,12 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     files = _collect_files(staging_dir)
     raw_title = entry.get("title") or ""
     clean_title = _clean_title(raw_title)   # strip brackets, season markers, quality markers
-    category = _guess_category(raw_title, files)
+    stored_cat = entry.get("category", "")
+    # Trust stored category for audiobooks (no TMDB, no ambiguity)
+    if stored_cat == "audiobooks":
+        category = "audiobooks"
+    else:
+        category = _guess_category(raw_title, files)
     show_guess, season_guess = _guess_tv_show_season(raw_title)
     suggested: dict = {"kind": category}
     candidates: list = []
@@ -410,6 +426,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "movies": settings.final_movies_dir,
         "tv": settings.final_tv_dir,
         "music": settings.final_music_dir,
+        "audiobooks": settings.final_audiobooks_dir,
         "youtube": settings.youtube_base_dir,
     }
     dest_base = dest_map.get(dest_type, settings.final_movies_dir)
@@ -458,7 +475,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         logger.warning("Failed to remove staging dir %s: %s", staging_dir, e)
 
     # Trigger library rescan in the background — don't make the user wait
-    if dest_type in ("movies", "tv"):
+    if dest_type in ("movies", "tv", "audiobooks"):
         asyncio.create_task(jellyfin.refresh_library())
     elif dest_type == "music":
         asyncio.create_task(navidrome.start_scan())

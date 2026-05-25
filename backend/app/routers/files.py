@@ -14,6 +14,7 @@ import logging
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import quote as _urlquote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -36,10 +37,11 @@ def _named_roots(claims: dict) -> dict[str, Path]:
     s = get_settings()
     if claims.get("role") == "admin":
         return {
-            "movies":   s.final_movies_dir,
-            "tv":       s.final_tv_dir,
-            "music":    s.final_music_dir,
-            "downloads": s.staging_base_dir,
+            "movies":     s.final_movies_dir,
+            "tv":         s.final_tv_dir,
+            "music":      s.final_music_dir,
+            "audiobooks": s.final_audiobooks_dir,
+            "downloads":  s.staging_base_dir,
         }
     username = claims.get("sub") or "unknown"
     safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
@@ -104,11 +106,12 @@ async def download_file(req: Request, path: str = ""):
         raise HTTPException(status_code=404, detail="File not found")
     if not target.is_file():
         raise HTTPException(status_code=400, detail="Path is a directory")
+    encoded_name = _urlquote(target.name, safe='')
     return FileResponse(
         path=str(target),
         filename=target.name,
         media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{target.name}"'},
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
     )
 
 

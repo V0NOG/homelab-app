@@ -10,6 +10,7 @@
 /api/v1/navidrome/recently-added
 /api/v1/navidrome/now-playing
 """
+import os
 import shutil
 import time
 from math import ceil
@@ -80,24 +81,39 @@ async def services_health(_: None = Depends(require_auth)):
 @router.get("/api/services/storage")
 async def storage_info(_: None = Depends(require_auth)):
     settings = get_settings()
-    paths = {
+    named_paths = {
         "media": settings.staging_base_dir.parent if settings.staging_base_dir.exists() else settings.staging_base_dir,
         "music": settings.final_music_dir,
         "movies": settings.final_movies_dir,
         "tv": settings.final_tv_dir,
     }
-    result = {}
-    for name, path in paths.items():
+    # Group by device so paths on the same disk aren't shown as duplicates
+    devices: dict[int, dict] = {}
+    for name, path in named_paths.items():
+        actual = path if path.exists() else None
         try:
-            du = shutil.disk_usage(str(path if path.exists() else "/"))
-            result[name] = {
+            dev = os.stat(str(actual)).st_dev if actual else None
+        except Exception:
+            dev = None
+        if dev not in devices:
+            devices[dev] = {"names": [], "path": actual}
+        devices[dev]["names"].append(name)
+
+    result = {}
+    for dev_id, info in devices.items():
+        label = info["names"][0]
+        try:
+            probe = str(info["path"]) if info["path"] else "/"
+            du = shutil.disk_usage(probe)
+            result[label] = {
                 "total_gb": round(du.total / 1e9, 1),
                 "used_gb": round(du.used / 1e9, 1),
                 "free_gb": round(du.free / 1e9, 1),
                 "used_pct": round(du.used / du.total * 100, 1) if du.total else 0,
+                "paths": info["names"],
             }
         except Exception:
-            result[name] = None
+            result[label] = None
     return JSONResponse(result)
 
 

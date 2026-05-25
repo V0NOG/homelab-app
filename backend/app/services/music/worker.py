@@ -16,6 +16,7 @@ from typing import Optional
 
 from app.config import get_settings
 from app.services.music import dedup, queue as mq, ytdlp
+from app.services.music.tagger import tag_audio_file
 from app.services.music.track_identity import clean_youtube_title
 
 logger = logging.getLogger("music.worker")
@@ -220,6 +221,8 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
                 dedup.add_track("", clean_name, str(dest), "user_import")
             except Exception as e:
                 logger.warning("Worker: copy to user folder failed: %s", e)
+                continue
+            await tag_audio_file(dest)
 
         if imported_paths:
             _update_status(request_id, "DONE", "Imported to user folder", imported_paths=imported_paths)
@@ -244,6 +247,7 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
                 shutil.move(str(f), str(target))
                 _fix_permissions(target)
                 imported_paths.append(str(target))
+                await tag_audio_file(target)
             except Exception as e:
                 logger.warning("Worker: fallback move failed %s: %s", f.name, e)
 

@@ -1,16 +1,5 @@
-function torrentsView() {
+function reviewModal() {
   return {
-    // Search state
-    query: '',
-    source: 'all',
-    category: 'all',
-    page: 1,
-    results: [],
-    loading: false,
-    status: '',
-    sources: [],
-
-    // Review modal
     reviewOpen: false,
     reviewItem: null,
     reviewFiles: [],
@@ -23,6 +12,91 @@ function torrentsView() {
     customSubfolder: '',
     tmdbMatches: [],
     selectedTmdb: null,
+
+    async openReview(queueItem) {
+      this.reviewOpen = true;
+      this.reviewLoading = true;
+      this.reviewItem = queueItem;
+      this.reviewFiles = [];
+      this.tmdbMatches = [];
+      this.selectedTmdb = null;
+      this.destType = 'movies';
+      this.titleInput = '';
+      this.yearInput = '';
+      this.seasonInput = '1';
+      this.customSubfolder = '';
+      try {
+        const data = await API.torrentPrepare(queueItem.id);
+        this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: f.default_action === 'keep' && !f.is_sample }));
+        this.tmdbMatches = data.tmdb_matches || data.candidates || [];
+        const sug = data.suggested || {};
+        this.destType = data.suggested_dest || sug.kind || 'movies';
+        this.titleInput = data.suggested_title || sug.title || sug.show || queueItem.title || queueItem.name || '';
+        this.yearInput = data.suggested_year || sug.year ? String(data.suggested_year || sug.year) : '';
+        if (this.destType === 'tv') this.seasonInput = String(sug.season || 1);
+        if (this.tmdbMatches.length) this.selectedTmdb = this.tmdbMatches[0];
+      } catch (e) {
+        Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');
+        this.reviewOpen = false;
+      } finally {
+        this.reviewLoading = false;
+      }
+    },
+
+    get reviewDest() {
+      if (this.destType === 'other') return `/mnt/media/${this.customSubfolder || '…'}`;
+      const base = { movies: '/mnt/media/Movies', tv: '/mnt/media/TV', music: '/mnt/media/Music' }[this.destType] || '/mnt/media/Other';
+      const title = this.titleInput || '…';
+      const year = this.yearInput ? ` (${this.yearInput})` : '';
+      if (this.destType === 'tv') {
+        const s = String(this.seasonInput || 1).padStart(2, '0');
+        return `${base}/${title}${year}/Season ${s}/`;
+      }
+      return `${base}/${title}${year}/`;
+    },
+
+    async approveMove() {
+      if (!this.reviewItem) return;
+      const keepFiles = this.reviewFiles.filter(f => f.keep).map(f => f.rel);
+      const body = {
+        id: this.reviewItem.id,
+        dest_type: this.destType,
+        title: this.titleInput.trim(),
+        year: this.yearInput ? parseInt(this.yearInput) : null,
+        season: this.destType === 'tv' ? parseInt(this.seasonInput) : null,
+        tv_auto_split: this.tvAutoSplit,
+        custom_subfolder: this.destType === 'other' ? this.customSubfolder : null,
+        keep_files: keepFiles,
+        tmdb_id: this.selectedTmdb?.id || null,
+        tmdb_type: this.selectedTmdb?.type || null,
+      };
+      try {
+        await API.torrentProcess(body);
+        this.reviewOpen = false;
+        try { await API.torrentDelete(this.reviewItem.id); } catch (_) {}
+        Alpine.store('app').toast('Moved successfully!', 'ok');
+        Alpine.store('queue').poll();
+      } catch (e) {
+        Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
+      }
+    },
+
+    setDestType(t) { this.destType = t; },
+    fmtSize: fmtBytes,
+  };
+}
+
+function torrentsView() {
+  return {
+    // Search state
+    query: '',
+    source: 'all',
+    category: 'all',
+    page: 1,
+    results: [],
+    loading: false,
+    status: '',
+    sources: [],
 
     // Recently added
     recentlyAdded: [],
@@ -98,80 +172,6 @@ function torrentsView() {
         delete d[key];
         this._dl = d;
       }
-    },
-
-    async openReview(queueItem) {
-      this.reviewOpen = true;
-      this.reviewLoading = true;
-      this.reviewItem = queueItem;
-      this.reviewFiles = [];
-      this.tmdbMatches = [];
-      this.selectedTmdb = null;
-      this.destType = 'movies';
-      this.titleInput = '';
-      this.yearInput = '';
-      this.seasonInput = '1';
-      this.customSubfolder = '';
-      try {
-        const data = await API.torrentPrepare(queueItem.id);
-        this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: f.default_action === 'keep' && !f.is_sample }));
-        // Backend provides both canonical `candidates`/`suggested` and flat aliases
-        this.tmdbMatches = data.tmdb_matches || data.candidates || [];
-        const sug = data.suggested || {};
-        this.destType = data.suggested_dest || sug.kind || 'movies';
-        this.titleInput = data.suggested_title || sug.title || sug.show || queueItem.title || queueItem.name || '';
-        this.yearInput = data.suggested_year || sug.year ? String(data.suggested_year || sug.year) : '';
-        if (this.destType === 'tv') this.seasonInput = String(sug.season || 1);
-        if (this.tmdbMatches.length) this.selectedTmdb = this.tmdbMatches[0];
-      } catch (e) {
-        Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');
-        this.reviewOpen = false;
-      } finally {
-        this.reviewLoading = false;
-      }
-    },
-
-    get reviewDest() {
-      if (this.destType === 'other') return `/mnt/media/${this.customSubfolder || '…'}`;
-      const base = { movies: '/mnt/media/Movies', tv: '/mnt/media/TV', music: '/mnt/media/Music' }[this.destType] || '/mnt/media/Other';
-      const title = this.titleInput || '…';
-      const year = this.yearInput ? ` (${this.yearInput})` : '';
-      if (this.destType === 'tv') {
-        const s = String(this.seasonInput || 1).padStart(2, '0');
-        return `${base}/${title}${year}/Season ${s}/`;
-      }
-      return `${base}/${title}${year}/`;
-    },
-
-    async approveMove() {
-      if (!this.reviewItem) return;
-      const keepFiles = this.reviewFiles.filter(f => f.keep).map(f => f.rel);
-      const body = {
-        id: this.reviewItem.id,
-        dest_type: this.destType,
-        title: this.titleInput.trim(),
-        year: this.yearInput ? parseInt(this.yearInput) : null,
-        season: this.destType === 'tv' ? parseInt(this.seasonInput) : null,
-        tv_auto_split: this.tvAutoSplit,
-        custom_subfolder: this.destType === 'other' ? this.customSubfolder : null,
-        keep_files: keepFiles,
-        tmdb_id: this.selectedTmdb?.id || null,
-        tmdb_type: this.selectedTmdb?.type || null,
-      };
-      try {
-        await API.torrentProcess(body);
-        this.reviewOpen = false;
-        // Remove queue entry now that it's been moved — also cleans it from Transmission
-        try { await API.torrentDelete(this.reviewItem.id); } catch (_) {}
-        Alpine.store('app').toast('Moved successfully!', 'ok');
-        Alpine.store('queue').poll();
-      } catch (e) {
-        Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
-      }
-    },
-
-    setDestType(t) {
-      this.destType = t;
     },
 
     dlKey(item) {

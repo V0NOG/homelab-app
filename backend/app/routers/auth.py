@@ -32,9 +32,12 @@ _login_lock = threading.Lock()
 def _check_login_rate(ip: str) -> bool:
     now = time.time()
     with _login_lock:
-        # Prevent unbounded memory growth from many unique IPs
-        if len(_login_attempts) > 10000:
-            _login_attempts.clear()
+        # Prune expired entries for all IPs to prevent unbounded growth
+        if len(_login_attempts) > 5000:
+            expired = [k for k, v in _login_attempts.items()
+                       if not any(now - t < _LOGIN_WINDOW_SEC for t in v)]
+            for k in expired:
+                del _login_attempts[k]
         times = [t for t in _login_attempts.get(ip, []) if now - t < _LOGIN_WINDOW_SEC]
         if len(times) >= _LOGIN_MAX_ATTEMPTS:
             _login_attempts[ip] = times
