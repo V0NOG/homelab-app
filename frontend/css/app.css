@@ -1177,3 +1177,116 @@ select.btn {
   .segBtn { padding: 0 8px; font-size: 11px; }
   .ytThumbPlaceholder { display: none; }
 }
+
+/* ══════════════════════════════════════════════════════
+   LIQUID GLASS THEME SWITCHER
+   Inspired by Apple's visionOS / liquid glass aesthetic
+══════════════════════════════════════════════════════ */
+
+.lgs-wrap {
+  padding: 4px 6px 6px;
+}
+
+.lgs-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-grouped);
+  border: 1px solid var(--separator);
+  overflow: visible;
+}
+
+.lgs-pill {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  /* Width is computed by JS: set via --pill-w var or calc */
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  border-radius: 999px;
+  /* Liquid glass fill */
+  background: var(--mat-reg);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid rgba(255,255,255,0.18);
+  box-shadow:
+    0 1px 3px rgba(0,0,0,0.18),
+    inset 0 1px 0 rgba(255,255,255,0.12);
+  transition: transform 0.32s cubic-bezier(0.34,1.35,0.64,1),
+              width 0.32s cubic-bezier(0.34,1.35,0.64,1);
+  pointer-events: none;
+  /* Shine overlay via pseudo-element */
+  overflow: hidden;
+}
+
+.lgs-pill::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    160deg,
+    rgba(255,255,255,0.20) 0%,
+    rgba(255,255,255,0.04) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+[data-theme="light"] .lgs-pill {
+  background: rgba(255,255,255,0.85);
+  border-color: rgba(255,255,255,0.60);
+  box-shadow:
+    0 1px 4px rgba(0,0,0,0.10),
+    inset 0 1px 0 rgba(255,255,255,0.80);
+}
+
+.lgs-opt {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.22s ease;
+  white-space: nowrap;
+}
+
+.lgs-opt.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lgs-opt svg {
+  flex-shrink: 0;
+  transition: opacity 0.22s ease;
+}
+
+/* Pill shifts right when dark is active */
+.lgs-pill.dark { transform: translateX(100%); }
+
+/* Logo image in sidebar/login */
+.logo-img {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  flex-shrink: 0;
+  display: block;
+}
+
+.loginBox .brand .logo-img {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-lg);
+}

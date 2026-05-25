@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.32)"/>
+      <stop offset="50%" stop-color="rgba(255,255,255,0.04)"/>
+    </linearGradient>
+    <clipPath id="rr">
+      <rect width="100" height="100" rx="22" ry="22"/>
+    </clipPath>
+  </defs>
+  <!-- App icon background -->
+  <rect width="100" height="100" rx="22" ry="22" fill="url(#bg)"/>
+  <!-- Glass shine overlay top half -->
+  <rect width="100" height="50" rx="0" fill="url(#shine)" clip-path="url(#rr)"/>
+  <!-- Pi symbol -->
+  <text x="50" y="68" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif"
+        font-size="52" font-weight="700" fill="white" opacity="0.95" letter-spacing="-2">π</text>
+</svg>
