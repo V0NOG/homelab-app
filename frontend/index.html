@@ -3,12 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="application-name" content="PiMedia" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="PiMedia" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#070A10" />
   <title>PiMedia</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="alternate icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/app.css" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -337,6 +343,18 @@
             </div>
           </template>
         </div>
+        <div class="emptyState compact"
+             :class="{error: status.startsWith('Error')}"
+             x-show="!loading && query && results.length === 0 && status">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <rect x="10" y="10" width="44" height="26" rx="7"/>
+            <path class="accent" d="M22 23h20M32 13v20"/>
+            <circle cx="18" cy="18" r="2"/><circle cx="46" cy="28" r="2"/>
+          </svg>
+          <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No torrents found'"></div>
+          <div class="emptyStateText">Try a shorter title, remove the year, or switch source/category.</div>
+          <div class="emptyStateTips"><span>Shorter title</span><span>All Sources</span><span>Any category</span></div>
+        </div>
 
         <div x-show="results.length > 0 && results.length % 10 === 0" style="margin-top:10px;text-align:center;">
           <button class="btn sm" @click="loadMore()" :disabled="loading">Load more</button>
@@ -346,7 +364,14 @@
       <!-- Recently Added -->
       <div class="card">
         <h2 class="title">Recently Added</h2>
-        <div x-show="recentlyAdded.length === 0" class="mini" style="color:var(--muted);">No recent items.</div>
+        <div x-show="recentlyAdded.length === 0" class="emptyState compact">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <rect x="12" y="9" width="40" height="26" rx="4"/>
+            <path class="accent" d="M22 9v26M42 9v26M12 22h40"/>
+          </svg>
+          <div class="emptyStateTitle">Nothing recent yet</div>
+          <div class="emptyStateText">New Jellyfin library items will appear here after scans complete.</div>
+        </div>
         <div class="results">
           <template x-for="item in recentlyAdded" :key="item.Id">
             <div class="track">
@@ -427,6 +452,17 @@
               </div>
             </div>
           </template>
+        </div>
+        <div class="emptyState compact"
+             :class="{error: searchStatus.startsWith('Error')}"
+             x-show="!searchLoading && searchQ && searchResults.length === 0 && searchStatus">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M20 32V13l27-4v19"/>
+            <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
+          </svg>
+          <div class="emptyStateTitle" x-text="searchStatus.startsWith('Error') ? 'Search could not complete' : 'No tracks found'"></div>
+          <div class="emptyStateText">Try artist plus title, fewer words, or paste the YouTube URL directly.</div>
+          <div class="emptyStateTips"><span>Artist + title</span><span>Fewer words</span><span>Request by URL</span></div>
         </div>
       </div>
     </div>
@@ -538,7 +574,14 @@
     <!-- Music Recently Added -->
     <div class="card" style="margin-top:14px;">
       <h2 class="title">Recently Added</h2>
-      <div x-show="recentlyAdded.length === 0" class="mini" style="color:var(--muted);">No recent items.</div>
+      <div x-show="recentlyAdded.length === 0" class="emptyState compact">
+        <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+          <path d="M19 33V13l26-4v20"/>
+          <circle class="accent" cx="15" cy="33" r="5"/><circle class="accent" cx="41" cy="29" r="5"/>
+        </svg>
+        <div class="emptyStateTitle">No recent music yet</div>
+        <div class="emptyStateText">Requested tracks will show here once Navidrome sees the import.</div>
+      </div>
       <div class="results">
         <template x-for="item in recentlyAdded" :key="item.id || item.title">
           <div class="track">
@@ -659,7 +702,14 @@
               </div>
             </div>
           </template>
-          <div x-show="filteredTorrent.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No torrent items.</div>
+          <div x-show="filteredTorrent.length === 0" class="emptyState compact flush">
+            <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+              <rect x="12" y="12" width="40" height="20" rx="6"/>
+              <path class="accent" d="M24 22h16M32 15v14"/>
+            </svg>
+            <div class="emptyStateTitle">No torrent items</div>
+            <div class="emptyStateText">Queued downloads, active transfers, and completed reviews appear here.</div>
+          </div>
         </div>
       </div>
 
@@ -696,7 +746,14 @@
               <div x-show="item.message" class="mini" style="color:var(--muted);word-break:break-all;" x-text="item.message"></div>
             </div>
           </template>
-          <div x-show="filteredMusic.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No music items.</div>
+          <div x-show="filteredMusic.length === 0" class="emptyState compact flush">
+            <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+              <path d="M20 32V13l27-4v19"/>
+              <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
+            </svg>
+            <div class="emptyStateTitle">No music jobs</div>
+            <div class="emptyStateText">Search or paste a YouTube URL from Music to start an import.</div>
+          </div>
         </div>
       </div>
 
@@ -730,7 +787,14 @@
               <div x-show="item.error" class="mini" style="color:var(--red);word-break:break-all;" x-text="item.error"></div>
             </div>
           </template>
-          <div x-show="filteredYt.length === 0" class="mini" style="color:var(--muted);padding:8px 0;">No video items.</div>
+          <div x-show="filteredYt.length === 0" class="emptyState compact flush">
+            <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+              <rect x="13" y="10" width="38" height="24" rx="7"/>
+              <path class="accent" fill="currentColor" stroke="none" d="M29 18l10 5-10 5z"/>
+            </svg>
+            <div class="emptyStateTitle">No video jobs</div>
+            <div class="emptyStateText">Video downloads queued from Music appear here until Jellyfin picks them up.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -876,6 +940,15 @@
           </div>
         </template>
       </div>
+      <div x-show="!searching && searchQ && searchResults.length === 0" class="emptyState compact" style="margin-bottom:12px;">
+        <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+          <rect x="14" y="10" width="26" height="22" rx="5"/>
+          <path class="accent" d="M39 30l10 8M21 18h12M21 24h8"/>
+          <circle cx="38" cy="29" r="7"/>
+        </svg>
+        <div class="emptyStateTitle">No matching files</div>
+        <div class="emptyStateText">Try part of the filename, clear filters, or search from a broader root.</div>
+      </div>
 
       <!-- File listing (list view) -->
       <div x-show="viewMode==='list' && searchResults.length === 0" class="fmList">
@@ -946,11 +1019,14 @@
             </div>
           </div>
         </template>
-        <div x-show="!loading && displayItems.length === 0" class="fmEmpty">
-          <svg width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 24 24" style="margin-bottom:10px;">
-            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+        <div x-show="!loading && displayItems.length === 0" class="fmEmpty emptyState flush">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M8 16a5 5 0 015-5h11l5 6h22a5 5 0 015 5v11a5 5 0 01-5 5H13a5 5 0 01-5-5z"/>
+            <path class="accent" d="M23 27h18"/>
           </svg>
-          <div class="mini" style="color:var(--muted);">This folder is empty</div>
+          <div class="emptyStateTitle">This folder is empty</div>
+          <div class="emptyStateText">Upload a file, create a folder, or switch to another root.</div>
+          <div class="emptyStateTips"><span>Upload</span><span>New Folder</span><span>Switch root</span></div>
         </div>
       </div>
 
@@ -1017,6 +1093,15 @@
             </div>
           </div>
         </template>
+        <div x-show="!loading && displayItems.length === 0" class="emptyState flush" style="grid-column:1/-1;">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M8 16a5 5 0 015-5h11l5 6h22a5 5 0 015 5v11a5 5 0 01-5 5H13a5 5 0 01-5-5z"/>
+            <path class="accent" d="M23 27h18"/>
+          </svg>
+          <div class="emptyStateTitle">This folder is empty</div>
+          <div class="emptyStateText">Upload a file, create a folder, or switch to another root.</div>
+          <div class="emptyStateTips"><span>Upload</span><span>New Folder</span><span>Switch root</span></div>
+        </div>
       </div>
     </div>
 
@@ -1220,7 +1305,14 @@
                 </div>
               </div>
             </div>
-            <div x-show="!healthLoading && !health" class="mini" style="color:var(--muted);padding:12px 0;">Could not fetch service health.</div>
+            <div x-show="!healthLoading && !health" class="emptyState compact error">
+              <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+                <path d="M14 29h10l5-16 7 24 5-14h9"/>
+                <circle class="accent" cx="32" cy="22" r="19"/>
+              </svg>
+              <div class="emptyStateTitle">Health check unavailable</div>
+              <div class="emptyStateText">Refresh again, then check that the API service can reach Transmission, Jellyfin, and Navidrome.</div>
+            </div>
           </div>
 
           <!-- Storage -->
@@ -1261,6 +1353,14 @@
                   </div>
                 </div>
               </template>
+            </div>
+            <div x-show="!storageLoading && !storage" class="emptyState compact error">
+              <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+                <rect x="12" y="11" width="40" height="24" rx="7"/>
+                <path class="accent" d="M22 23h20M22 29h13"/>
+              </svg>
+              <div class="emptyStateTitle">Storage unavailable</div>
+              <div class="emptyStateText">Refresh after confirming the media mount is available on the Pi.</div>
             </div>
 
             <!-- Category breakdown -->
@@ -1303,6 +1403,14 @@
                   </div>
                 </template>
               </div>
+              <div x-show="(storageCategories?.categories || []).length === 0" class="emptyState compact flush">
+                <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+                  <rect x="13" y="11" width="38" height="24" rx="7"/>
+                  <path class="accent" d="M24 23h16M32 15v16"/>
+                </svg>
+                <div class="emptyStateTitle">No storage categories found</div>
+                <div class="emptyStateText">Check the configured media folders, then refresh storage.</div>
+              </div>
             </div>
             <!-- Category skeleton cards (6 static placeholders) -->
             <div x-show="categoriesLoading && !storageCategories" style="margin-top:20px;" aria-hidden="true">
@@ -1337,8 +1445,23 @@
                   </div>
                 </template>
               </div>
+              <div x-show="(libraryStatus?.folders || []).length === 0" class="emptyState compact flush">
+                <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+                  <rect x="12" y="9" width="40" height="26" rx="4"/>
+                  <path class="accent" d="M22 9v26M42 9v26M12 22h40"/>
+                </svg>
+                <div class="emptyStateTitle">No library folders reported</div>
+                <div class="emptyStateText">Trigger a refresh after confirming Jellyfin library folders are configured.</div>
+              </div>
             </div>
-            <div x-show="!libraryStatus" class="mini" style="color:var(--muted);">Library info not loaded. Click refresh above.</div>
+            <div x-show="!libraryStatus" class="emptyState compact error">
+              <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+                <path d="M15 9h25a7 7 0 017 7v21H22a7 7 0 00-7 7z"/>
+                <path class="accent" d="M24 20h14M24 26h10"/>
+              </svg>
+              <div class="emptyStateTitle">Library status unavailable</div>
+              <div class="emptyStateText">Trigger a refresh, then check that Jellyfin is reachable from the API.</div>
+            </div>
           </div>
 
           <!-- Navidrome -->
@@ -1476,6 +1599,18 @@
             </div>
           </template>
         </div>
+        <div class="emptyState compact"
+             :class="{error: status.startsWith('Error')}"
+             x-show="!loading && query && results.length === 0 && status">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M15 9h25a7 7 0 017 7v21H22a7 7 0 00-7 7z"/>
+            <path d="M49 9h-9a7 7 0 017 7v21h2z"/>
+            <path class="accent" d="M23 18h15M23 24h11"/>
+          </svg>
+          <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No books found'"></div>
+          <div class="emptyStateText">Try author plus title, fewer words, or switch between Libgen and PirateBay.</div>
+          <div class="emptyStateTips"><span>Author + title</span><span>Fewer words</span><span>Switch source</span></div>
+        </div>
       </div>
     </div>
   </div>
@@ -1549,6 +1684,19 @@
               </div>
             </div>
           </template>
+        </div>
+        <div class="emptyState compact"
+             :class="{error: status.startsWith('Error')}"
+             x-show="!loading && query && results.length === 0 && status">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M16 32v-8a16 16 0 0132 0v8"/>
+            <rect x="9" y="27" width="13" height="12" rx="4"/>
+            <rect x="42" y="27" width="13" height="12" rx="4"/>
+            <path class="accent" d="M28 13h8"/>
+          </svg>
+          <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No audiobooks found'"></div>
+          <div class="emptyStateText">Try narrator, author, or series name, or search across all sources.</div>
+          <div class="emptyStateTips"><span>Author</span><span>Narrator</span><span>All Sources</span></div>
         </div>
       </div>
     </div>
@@ -1793,8 +1941,13 @@
     </div>
 
     <!-- Empty state -->
-    <div class="paletteEmpty" x-show="$store.palette.filtered.length === 0">
-      No results for "<span x-text="$store.palette.query"></span>"
+    <div class="paletteEmpty emptyState compact flush" x-show="$store.palette.filtered.length === 0">
+      <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+        <circle cx="28" cy="20" r="12"/>
+        <path class="accent" d="M38 30l10 9M22 20h12"/>
+      </svg>
+      <div class="emptyStateTitle">No command found</div>
+      <div class="emptyStateText">Try a tab name like Files, Queue, Music, or an action like refresh.</div>
     </div>
 
     <!-- Keyboard hints footer -->

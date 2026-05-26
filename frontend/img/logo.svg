@@ -1,15 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- PiMedia — flat Apple blue, clean broadcast/signal mark. No gradient, no sheen. -->
-  <rect width="64" height="64" rx="14" fill="#007AFF"/>
-  <!-- Signal arcs emanating upward from center dot, centered at (32, 43) -->
-  <g transform="translate(32,43)" stroke="white" fill="none" stroke-linecap="round">
-    <!-- Inner arc -->
-    <path d="M -9,-7 A 11 11 0 0 1 9,-7" stroke-width="3.6"/>
-    <!-- Mid arc -->
-    <path d="M -15,-13 A 19 19 0 0 1 15,-13" stroke-width="2.8"/>
-    <!-- Outer arc -->
-    <path d="M -21,-19 A 27 27 0 0 1 21,-19" stroke-width="2.2"/>
-    <!-- Origin dot -->
-    <circle cy="0" r="4" fill="white" stroke="none"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="PiMedia">
+  <defs>
+    <linearGradient id="tile" x1="12" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#151B26"/>
+      <stop offset=".58" stop-color="#0A0E15"/>
+      <stop offset="1" stop-color="#05070B"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="18" y1="13" x2="45" y2="51" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8"/>
+      <stop offset=".55" stop-color="#0A84FF"/>
+      <stop offset="1" stop-color="#0066D6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tile)"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#2B3648" stroke-opacity=".9" stroke-width="1.5"/>
+  <path fill="url(#mark)" d="M17 48.5V16.7c0-2.4 1.7-4.1 4.1-4.1h15.2c10.6 0 17.9 6.5 17.9 15.8 0 9.8-7.6 16.2-18.5 16.2h-7v3.9c0 2.4-1.7 4.1-4.1 4.1h-3.5c-2.4 0-4.1-1.7-4.1-4.1Zm11.7-14.8h7c4.4 0 7.2-2.1 7.2-5.5 0-3.3-2.7-5.4-7.2-5.4h-7v10.9Z"/>
+  <path fill="#F7FBFF" d="M35.9 24.2 46 30.1l-10.1 5.9V24.2Z"/>
+  <path d="M21 53.4h14.8" stroke="#38BDF8" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
 </svg>

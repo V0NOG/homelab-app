@@ -1,0 +1,79 @@
+const CACHE_NAME = 'pimedia-shell-v3';
+const STATIC_ASSETS = [
+  '/',
+  '/index.html',
+  '/css/app.css',
+  '/favicon.svg',
+  '/favicon.ico',
+  '/manifest.webmanifest',
+  '/img/logo.svg',
+  '/icons/app-icon.svg',
+  '/icons/maskable-icon.svg',
+  '/icons/apple-touch-icon.png',
+  '/icons/pwa-192.png',
+  '/icons/pwa-512.png',
+  '/icons/maskable-192.png',
+  '/icons/maskable-512.png',
+  '/js/api.js',
+  '/js/app.js',
+  '/js/shader.js',
+  '/js/views/torrents.js',
+  '/js/views/queue.js',
+  '/js/views/music.js',
+  '/js/views/files.js',
+  '/js/views/services.js',
+  '/js/views/books.js',
+  '/js/views/audiobooks.js',
+  '/js/palette.js'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.map(key => key === CACHE_NAME ? null : caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/health') {
+    return;
+  }
+
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put('/index.html', copy));
+          return response;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(request).then(cached => {
+      const network = fetch(request).then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+        }
+        return response;
+      });
+      return cached || network;
+    })
+  );
+});

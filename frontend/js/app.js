@@ -1,3 +1,11 @@
+function syncStandaloneModeClass() {
+  const media = window.matchMedia?.('(display-mode: standalone)');
+  const standalone = Boolean(media?.matches || window.navigator.standalone);
+  document.documentElement.classList.toggle('is-standalone', standalone);
+}
+
+syncStandaloneModeClass();
+
 document.addEventListener('alpine:init', () => {
   Alpine.store('app', {
     // Auth
@@ -24,7 +32,7 @@ document.addEventListener('alpine:init', () => {
       this.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = theme === 'dark' ? '#000000' : '#f2f2f7';
+      if (meta) meta.content = theme === 'dark' ? '#070A10' : '#f2f2f7';
       if (this.token) {
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
@@ -68,7 +76,7 @@ document.addEventListener('alpine:init', () => {
       document.documentElement.setAttribute('data-theme', t);
       localStorage.setItem('hl_theme', t);
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = t === 'dark' ? '#000000' : '#f2f2f7';
+      if (meta) meta.content = t === 'dark' ? '#070A10' : '#f2f2f7';
     },
 
     toggleTheme() {
@@ -189,6 +197,21 @@ document.addEventListener('alpine:init', () => {
     },
   });
 });
+
+const standaloneMedia = window.matchMedia?.('(display-mode: standalone)');
+if (standaloneMedia?.addEventListener) {
+  standaloneMedia.addEventListener('change', syncStandaloneModeClass);
+} else if (standaloneMedia?.addListener) {
+  standaloneMedia.addListener(syncStandaloneModeClass);
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Install support is optional; the app should keep working without it.
+    });
+  });
+}
 
 // Format helpers (global so views can use them)
 function fmtBytes(b) {
