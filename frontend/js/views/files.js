@@ -164,6 +164,11 @@ function filesView() {
       if (s.has(item.rel)) s.delete(item.rel);
       else s.add(item.rel);
       this.selected = s;
+      // Auto-exit selection mode when nothing remains selected — otherwise
+      // mobile users would have no way to leave selection mode (no Escape key)
+      // and every subsequent tap would just toggle selection instead of
+      // opening folders.
+      if (s.size === 0) this.selectionMode = false;
     },
 
     get selectedCount() { return this.selected.size; },
@@ -284,9 +289,39 @@ function filesView() {
 
     // ── Phase 4: Smart interactions ──────────────────────────
 
-    // Enhanced click: handles shift-click range, cmd/ctrl toggle, normal nav
+    _isCoarsePointer() {
+      try { return window.matchMedia('(pointer: coarse)').matches; }
+      catch { return false; }
+    },
+
+    // Enhanced click: handles shift-click range, cmd/ctrl toggle, normal nav.
+    // Touch devices skip all selection-modifier logic — that's mouse/keyboard
+    // territory and previously caused stuck selection mode on iPhone.
     clickEntryAdvanced(item, idx, e) {
       this.closeCtxMenu();
+
+      // Defensive: if the event came from inside the action chip area
+      // (kebab button), the action chip's own @click already handled it —
+      // don't double-fire.
+      const t = e?.target;
+      if (t && typeof t.closest === 'function' && t.closest('.fmActions, .fmGridActions')) {
+        return;
+      }
+
+      // Touch path: simple tap = open / preview. Never enters selection mode
+      // from a tap. Long-press on the row still fires `contextmenu`, which
+      // opens the full action menu via openCtxMenu().
+      if (this._isCoarsePointer()) {
+        this.lastClickedIndex = idx;
+        this.focusedIndex = idx;
+        if (this.selectionMode) {
+          this.toggleSelect(item);
+          return;
+        }
+        if (item.is_dir) this.loadDir(item.rel);
+        else this.openPreview(item);
+        return;
+      }
 
       if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
@@ -312,8 +347,15 @@ function filesView() {
       this.clickEntry(item);
     },
 
-    // Double-click: folders navigate (same as single), files open preview
+    // Double-click: folders navigate (same as single), files open preview.
+    // On touch devices the single-tap path already opens the item, so a
+    // synthetic dblclick from a quick double-tap would double-navigate or
+    // re-open the preview — skip it.
     dblClickEntry(item, e) {
+      if (this._isCoarsePointer()) {
+        e.preventDefault();
+        return;
+      }
       e.preventDefault();
       this.closeCtxMenu();
       if (item.is_dir) this.loadDir(item.rel);

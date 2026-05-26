@@ -120,14 +120,37 @@ async def storage_info(_: None = Depends(require_auth)):
 
 _CATS_CACHE: dict | None = None
 _CATS_CACHE_TIME: float = 0.0
-_CATS_TTL = 300  # 5 minutes
+_CATS_TTL = 300  # 5 minutes — recursive size walks are expensive on a Pi
+
+
+def _dir_size_bytes(p) -> int:
+    """Recursively sum file sizes under `p`. Skips errors silently."""
+    if not p:
+        return 0
+    total = 0
+    stack = [str(p)]
+    while stack:
+        cur = stack.pop()
+        try:
+            with os.scandir(cur) as it:
+                for entry in it:
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            stack.append(entry.path)
+                        elif entry.is_file(follow_symlinks=False):
+                            total += entry.stat(follow_symlinks=False).st_size
+                    except (OSError, PermissionError):
+                        continue
+        except (OSError, PermissionError):
+            continue
+    return total
 
 
 @router.get("/api/services/storage/categories")
-async def storage_categories(_: None = Depends(require_auth)):
+async def storage_categories(refresh: bool = False, _: None = Depends(require_auth)):
     global _CATS_CACHE, _CATS_CACHE_TIME
     now = time.time()
-    if _CATS_CACHE and (now - _CATS_CACHE_TIME) < _CATS_TTL:
+    if not refresh and _CATS_CACHE and (now - _CATS_CACHE_TIME) < _CATS_TTL:
         return JSONResponse(_CATS_CACHE)
 
     settings = get_settings()
@@ -136,28 +159,73 @@ async def storage_categories(_: None = Depends(require_auth)):
         ("tv",         "TV Shows",   settings.final_tv_dir),
         ("music",      "Music",      settings.final_music_dir),
         ("audiobooks", "Audiobooks", settings.final_audiobooks_dir),
-        ("youtube",    "YouTube",    settings.youtube_base_dir),
+        ("books",      "Books",      settings.final_books_dir),
         ("downloads",  "Downloads",  settings.staging_base_dir),
     ]
 
     async def scan_one(cat_id: str, name: str, path) -> dict:
         if not path or not path.exists():
-            return {"id": cat_id, "name": name, "count": 0, "dirs": 0, "files": 0, "exists": False}
+            return {
+                "id": cat_id, "name": name,
+                "size_bytes": 0, "count": 0, "dirs": 0, "files": 0,
+                "exists": False, "path": str(path) if path else None,
+            }
 
         def _do():
             try:
-                entries = list(os.scandir(str(path)))
+                with os.scandir(str(path)) as it:
+                    entries = list(it)
                 dirs  = sum(1 for e in entries if e.is_dir(follow_symlinks=False))
                 files = sum(1 for e in entries if not e.is_dir(follow_symlinks=False))
-                return len(entries), dirs, files
+                size  = _dir_size_bytes(path)
+                return len(entries), dirs, files, size
             except Exception:
-                return 0, 0, 0
+                return 0, 0, 0, 0
 
-        total, dirs, files = await asyncio.to_thread(_do)
-        return {"id": cat_id, "name": name, "count": total, "dirs": dirs, "files": files, "exists": True}
+        total, dirs, files, size = await asyncio.to_thread(_do)
+        return {
+            "id": cat_id, "name": name,
+            "size_bytes": size,
+            "count": total, "dirs": dirs, "files": files,
+            "exists": True, "path": str(path),
+        }
 
-    cats = await asyncio.gather(*[scan_one(c, n, p) for c, n, p in specs])
-    result = {"categories": list(cats), "cached_at": int(now)}
+    cats = list(await asyncio.gather(*[scan_one(c, n, p) for c, n, p in specs]))
+
+    # Probe the canonical media volume for disk-level totals.
+    probe = None
+    for p in (settings.final_movies_dir, settings.final_music_dir, settings.staging_base_dir):
+        if p and p.exists():
+            probe = p
+            break
+
+    disk_info = None
+    other_size = 0
+    other_exists = False
+    try:
+        if probe:
+            du = shutil.disk_usage(str(probe))
+            disk_info = {
+                "total_bytes": du.total,
+                "used_bytes":  du.used,
+                "free_bytes":  du.free,
+                "used_pct":    round(du.used / du.total * 100, 1) if du.total else 0,
+            }
+            cat_sum = sum(c.get("size_bytes", 0) for c in cats)
+            other_size = max(0, du.used - cat_sum)
+            other_exists = True
+    except Exception:
+        pass
+
+    cats.append({
+        "id": "other", "name": "Other",
+        "size_bytes": other_size,
+        "count": 0, "dirs": 0, "files": 0,
+        "exists": other_exists,
+        "path": None,
+    })
+
+    result = {"categories": cats, "disk": disk_info, "cached_at": int(now)}
     _CATS_CACHE = result
     _CATS_CACHE_TIME = now
     return JSONResponse(result)

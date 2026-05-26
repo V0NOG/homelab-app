@@ -137,6 +137,23 @@ function servicesView() {
       return 'ok';
     },
 
+    // Category breakdown helpers
+    catPct(cat) {
+      const disk = this.storageCategories?.disk;
+      if (!cat || !disk?.used_bytes) return 0;
+      return Math.max(0, Math.min(100,
+        (cat.size_bytes || 0) / disk.used_bytes * 100
+      ));
+    },
+
+    async refreshStorageCategories() {
+      this.categoriesLoading = true;
+      try {
+        this.storageCategories = await API.storageCategoriesRefresh();
+      } catch { /* keep prior data on failure */ }
+      finally { this.categoriesLoading = false; }
+    },
+
     async switchSection(s) {
       this.section = s;
       if (s === 'health') await this.loadHealth();

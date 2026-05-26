@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     final_tv_dir: Path = Path("/mnt/media/TV")
     final_music_dir: Path = Path("/mnt/media/Music")
     final_audiobooks_dir: Path = Path("/mnt/media/Audiobooks")
+    final_books_dir: Path = Path("/mnt/media/Books")
     youtube_base_dir: Path = Path("/mnt/media/YouTube")
     user_media_root: Path = Path("/mnt/media/Music/Users")
 

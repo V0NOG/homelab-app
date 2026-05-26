@@ -27,6 +27,12 @@ document.addEventListener('alpine:init', () => {
     _pollTimer: null,
     _queuePollTimer: null,
 
+    // Per-tab scroll memory — kept so switching tabs never snaps the
+    // document scrollTop back to a now-invalid value (which is what
+    // causes Safari's URL bar to re-expand and the fixed mobile dock
+    // to appear to jump between pages).
+    _tabScroll: Object.create(null),
+
     init() {
       const theme = localStorage.getItem('hl_theme') || 'dark';
       this.theme = theme;
@@ -68,7 +74,18 @@ document.addEventListener('alpine:init', () => {
     },
 
     showTab(tab) {
+      if (this.activeTab === tab) return;
+      // Remember where the user was on the outgoing tab.
+      this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
       this.activeTab = tab;
+      // Restore the saved scroll position for the incoming tab (or 0).
+      // `instant` avoids a visible scroll animation, and running on the
+      // next tick lets Alpine `x-show` swap visibility first.
+      const target = this._tabScroll[tab] || 0;
+      Alpine.nextTick(() => {
+        try { window.scrollTo({ top: target, left: 0, behavior: 'instant' }); }
+        catch { window.scrollTo(0, target); }
+      });
     },
 
     setTheme(t) {

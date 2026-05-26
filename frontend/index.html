@@ -18,7 +18,8 @@
   <link rel="stylesheet" href="/css/app.css" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
-<body x-data x-init="$store.app.init()">
+<body x-data x-init="$store.app.init()"
+      :class="{ 'has-mini-player': $store.nowPlaying?.active }">
 
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
@@ -629,40 +630,56 @@
 
     <div class="stack">
 
-      <!-- Now Playing -->
-      <div class="card" id="nowPlayingWidget" x-show="hasNowPlaying" style="border-left:3px solid var(--accent);">
-        <div class="queueCardHeader">
-          <h2 class="title">Now Playing</h2>
-          <span class="mini" x-text="nowPlayingJf.length + nowPlayingNavi.length + ' session' + (nowPlayingJf.length + nowPlayingNavi.length !== 1 ? 's' : '')"></span>
+      <!-- Now Playing — compact status strip.
+           Mobile: hidden entirely; the global .miniPlayer at the bottom of
+           the document handles the primary now-playing surface.
+           Desktop: calm one-row-per-session strip with source badge, title,
+           sub, and (when known) progress. Navidrome rows are clickable and
+           jump to Music. -->
+      <div class="card npStrip"
+           id="nowPlayingWidget"
+           x-show="hasNowPlaying">
+        <div class="npStripHeader">
+          <span class="npStripLabel">
+            <span class="npStripDot" aria-hidden="true"></span>
+            Now Playing
+          </span>
+          <span class="npStripCount"
+                x-text="(nowPlayingJf.length + nowPlayingNavi.length) + ' session' + ((nowPlayingJf.length + nowPlayingNavi.length) !== 1 ? 's' : '')"></span>
         </div>
-        <template x-for="s in nowPlayingJf" :key="s.user + s.title">
-          <div class="nowPlayingItem">
-            <div class="nowPlayingThumbPlaceholder">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <polygon points="5 3 19 12 5 21 5 3"/>
-              </svg>
+        <div class="npStripRows">
+          <template x-for="s in nowPlayingJf" :key="'jf-' + (s.user || '') + '-' + (s.title || '')">
+            <div class="npStripRow"
+                 :class="{ 'npStripRow--clickable': false }">
+              <span class="npStripBadge npStripBadge--jf">Jellyfin</span>
+              <div class="npStripMeta">
+                <div class="npStripTitle" x-text="s.title || 'Unknown'"></div>
+                <div class="npStripSub"
+                     x-text="[s.series, s.user].filter(Boolean).join(' — ')"></div>
+              </div>
+              <div class="npStripProgress"
+                   x-show="typeof s.progress_pct === 'number'"
+                   :title="(s.progress_pct || 0) + '%'">
+                <div class="npStripProgressFill"
+                     :style="'width:' + (s.progress_pct || 0) + '%'"></div>
+              </div>
             </div>
-            <div class="nowPlayingMeta">
-              <div class="nowPlayingTitle" x-text="s.title || 'Unknown'"></div>
-              <div class="nowPlayingSubtitle" x-text="s.series || ''"></div>
-              <div class="nowPlayingSubtitle" x-text="s.user || ''"></div>
+          </template>
+          <template x-for="s in nowPlayingNavi" :key="'nv-' + (s.id || s.title)">
+            <div class="npStripRow npStripRow--clickable"
+                 role="link" tabindex="0"
+                 @click="$store.app.showTab('music')"
+                 @keydown.enter="$store.app.showTab('music')"
+                 @keydown.space.prevent="$store.app.showTab('music')">
+              <span class="npStripBadge npStripBadge--nv">Navidrome</span>
+              <div class="npStripMeta">
+                <div class="npStripTitle" x-text="s.title || 'Unknown'"></div>
+                <div class="npStripSub"
+                     x-text="[s.artist, s.username].filter(Boolean).join(' — ')"></div>
+              </div>
             </div>
-          </div>
-        </template>
-        <template x-for="s in nowPlayingNavi" :key="s.id">
-          <div class="nowPlayingItem">
-            <div class="nowPlayingThumbPlaceholder">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-              </svg>
-            </div>
-            <div class="nowPlayingMeta">
-              <div class="nowPlayingTitle" x-text="s.title || 'Unknown'"></div>
-              <div class="nowPlayingSubtitle" x-text="s.artist || ''"></div>
-              <div class="nowPlayingSubtitle" x-text="s.username || ''"></div>
-            </div>
-          </div>
-        </template>
+          </template>
+        </div>
       </div>
 
       <!-- Torrent Queue -->
@@ -713,47 +730,158 @@
         </div>
       </div>
 
-      <!-- Music Queue -->
-      <div class="card" x-show="filteredMusic.length > 0 || filterType === 'all' || filterType === 'music'">
+      <!-- Music Queue — import pipeline view -->
+      <div class="card mqCard"
+           x-show="filteredMusic.length > 0 || filterType === 'all' || filterType === 'music'">
         <div class="queueCardHeader">
           <h2 class="title">Music Queue</h2>
           <div style="display:flex;align-items:center;gap:8px;">
-            <span class="statusDot live" x-show="musicItems.some(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status))"></span>
-            <div class="mini" x-text="filteredMusic.length + ' item' + (filteredMusic.length !== 1 ? 's' : '')"></div>
+            <span class="statusDot live" x-show="musicSummary.active > 0 || musicSummary.queued > 0"></span>
+            <span class="mini" x-text="filteredMusic.length + ' item' + (filteredMusic.length !== 1 ? 's' : '')"></span>
           </div>
         </div>
-        <p class="hint">Music import worker.</p>
-        <div class="queue">
-          <template x-for="item in filteredMusic" :key="item.request_id || item.id">
-            <div class="queueItem" :class="'status-' + (item.status||'').toLowerCase()">
-              <div class="queueTop">
-                <div style="display:flex;gap:10px;align-items:center;min-width:0;flex:1;">
-                  <div class="mqArtCircle">
-                    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-                    </svg>
-                  </div>
-                  <div class="queueTitle" x-text="item.title || item.url || item.request_id || item.id"></div>
-                </div>
-                <div class="queueMeta">
-                  <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
-                  <button x-show="['QUEUED','queued','FAILED','failed'].includes(item.status)"
-                          class="btn sm musicCancelBtn" @click="cancelMusic(item.request_id || item.id)">Cancel</button>
-                  <button x-show="['FAILED','failed','RETRY_LATER'].includes(item.status)"
-                          class="btn sm" @click="retryMusic(item.request_id || item.id)">Retry</button>
-                </div>
+
+        <!-- Summary chips -->
+        <div class="mqSummary" x-show="musicSummary.total > 0">
+          <div class="mqSummaryChip mqSummaryChip--active"
+               :class="{ on: musicSummary.active > 0 }">
+            <span class="mqSummaryDot"></span>
+            <span class="mqSummaryLabel">Active</span>
+            <span class="mqSummaryNum" x-text="musicSummary.active"></span>
+          </div>
+          <div class="mqSummaryChip">
+            <span class="mqSummaryLabel">Queued</span>
+            <span class="mqSummaryNum" x-text="musicSummary.queued"></span>
+          </div>
+          <div class="mqSummaryChip">
+            <span class="mqSummaryLabel">Done</span>
+            <span class="mqSummaryNum" x-text="musicSummary.done"></span>
+          </div>
+          <div class="mqSummaryChip mqSummaryChip--failed"
+               :class="{ on: musicSummary.failed > 0 }">
+            <span class="mqSummaryLabel">Failed</span>
+            <span class="mqSummaryNum" x-text="musicSummary.failed"></span>
+          </div>
+        </div>
+
+        <!-- Group: Processing -->
+        <div class="mqGroup" x-show="groupedMusic.processing.length > 0">
+          <div class="mqGroupHeader">
+            <span class="mqGroupTitle">Processing</span>
+            <span class="mqGroupCount" x-text="groupedMusic.processing.length"></span>
+          </div>
+          <template x-for="item in groupedMusic.processing" :key="item.request_id || item.id">
+            <div class="mqRow mqRow--active">
+              <div class="mqRowArt mqRowArt--active">
+                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+                </svg>
+                <span class="mqRowSpinner" aria-hidden="true"></span>
               </div>
-              <div x-show="item.message" class="mini" style="color:var(--muted);word-break:break-all;" x-text="item.message"></div>
+              <div class="mqRowMeta">
+                <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
+                <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+                <div class="mqRowMsg" x-show="item.message" x-text="item.message"></div>
+              </div>
+              <div class="mqRowSide">
+                <span class="pill warn">Processing</span>
+              </div>
             </div>
           </template>
-          <div x-show="filteredMusic.length === 0" class="emptyState compact flush">
-            <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
-              <path d="M20 32V13l27-4v19"/>
-              <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
-            </svg>
-            <div class="emptyStateTitle">No music jobs</div>
-            <div class="emptyStateText">Search or paste a YouTube URL from Music to start an import.</div>
+        </div>
+
+        <!-- Group: Queued -->
+        <div class="mqGroup" x-show="groupedMusic.queued.length > 0">
+          <div class="mqGroupHeader">
+            <span class="mqGroupTitle">Queued</span>
+            <span class="mqGroupCount" x-text="groupedMusic.queued.length"></span>
           </div>
+          <template x-for="item in groupedMusic.queued" :key="item.request_id || item.id">
+            <div class="mqRow">
+              <div class="mqRowArt">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </div>
+              <div class="mqRowMeta">
+                <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
+                <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+              </div>
+              <div class="mqRowSide">
+                <span class="pill" x-text="item.status"></span>
+                <button class="btn sm musicCancelBtn"
+                        @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Group: Failed -->
+        <div class="mqGroup mqGroup--failed" x-show="groupedMusic.failed.length > 0">
+          <div class="mqGroupHeader">
+            <span class="mqGroupTitle">Failed</span>
+            <span class="mqGroupCount" x-text="groupedMusic.failed.length"></span>
+          </div>
+          <template x-for="item in groupedMusic.failed" :key="item.request_id || item.id">
+            <div class="mqRow mqRow--failed">
+              <div class="mqRowArt mqRowArt--failed">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                </svg>
+              </div>
+              <div class="mqRowMeta">
+                <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
+                <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+                <div class="mqRowMsg mqRowMsg--err" x-show="item.message" x-text="item.message"></div>
+              </div>
+              <div class="mqRowSide">
+                <span class="pill bad" x-text="item.status"></span>
+                <button class="btn sm" x-show="musicRetryable(item.status)"
+                        @click="retryMusic(item.request_id || item.id)">Retry</button>
+                <button class="btn sm musicCancelBtn"
+                        @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Group: History -->
+        <div class="mqGroup mqGroup--history" x-show="groupedMusic.history.length > 0">
+          <div class="mqGroupHeader">
+            <span class="mqGroupTitle">Recent</span>
+            <span class="mqGroupCount" x-text="groupedMusic.history.length"></span>
+          </div>
+          <template x-for="item in groupedMusic.history" :key="item.request_id || item.id">
+            <div class="mqRow mqRow--history">
+              <div class="mqRowArt mqRowArt--history">
+                <svg x-show="['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
+                     width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                <svg x-show="!['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
+                     width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+              <div class="mqRowMeta">
+                <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
+                <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+              </div>
+              <div class="mqRowSide">
+                <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <!-- Empty state -->
+        <div x-show="filteredMusic.length === 0" class="emptyState compact flush">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M20 32V13l27-4v19"/>
+            <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
+          </svg>
+          <div class="emptyStateTitle">No music jobs</div>
+          <div class="emptyStateText">Search or paste a YouTube URL from Music to start an import.</div>
         </div>
       </div>
 
@@ -1365,41 +1493,55 @@
 
             <!-- Category breakdown -->
             <div x-show="!storageLoading && storageCategories" style="margin-top:20px;">
-              <div style="font-size:12px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:2px;">By Category</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:12px;">
+                <div style="font-size:12px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:0.06em;">By Category</div>
+                <button class="btn sm" @click="refreshStorageCategories()" :disabled="categoriesLoading"
+                        style="display:inline-flex;align-items:center;gap:6px;">
+                  <div class="spinner sm" x-show="categoriesLoading"></div>
+                  <svg x-show="!categoriesLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/>
+                  </svg>
+                  <span x-text="categoriesLoading ? 'Scanning…' : 'Rescan'"></span>
+                </button>
+              </div>
               <div class="storageCatGrid">
                 <template x-for="(cat, idx) in (storageCategories?.categories || [])" :key="cat.id">
                   <div class="storageCatCard" :class="'exists-' + cat.exists" :style="`animation-delay:${idx*0.04}s`">
                     <div class="storageCatCardHeader">
                       <span class="storageCatIcon">
-                        <!-- Movies -->
                         <template x-if="cat.id==='movies'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="17" y1="7" x2="22" y2="7"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="2" y1="17" x2="7" y2="17"/></svg>
                         </template>
-                        <!-- TV -->
                         <template x-if="cat.id==='tv'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
                         </template>
-                        <!-- Music -->
                         <template x-if="cat.id==='music'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
                         </template>
-                        <!-- Audiobooks -->
                         <template x-if="cat.id==='audiobooks'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0118 0v6"/><path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/></svg>
                         </template>
-                        <!-- YouTube -->
+                        <template x-if="cat.id==='books'">
+                          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
+                        </template>
                         <template x-if="cat.id==='youtube'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M22.54 6.42a2.78 2.78 0 00-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46A2.78 2.78 0 001.46 6.42 29 29 0 001 12a29 29 0 00.46 5.58A2.78 2.78 0 003.41 19.54C5.12 20 12 20 12 20s6.88 0 8.59-.46a2.78 2.78 0 001.95-1.96A29 29 0 0023 12a29 29 0 00-.46-5.58z"/><polygon fill="currentColor" stroke="none" points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"/></svg>
                         </template>
-                        <!-- Downloads -->
                         <template x-if="cat.id==='downloads'">
                           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        </template>
+                        <template x-if="cat.id==='other'">
+                          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                         </template>
                       </span>
                       <span class="storageCatName" x-text="cat.name"></span>
                     </div>
-                    <div class="storageCatCount" x-text="cat.count"></div>
-                    <div class="storageCatSub" x-text="!cat.exists ? 'not found' : (cat.dirs > 0 && cat.files > 0 ? cat.dirs + ' folder' + (cat.dirs!==1?'s':'') + ', ' + cat.files + ' file' + (cat.files!==1?'s':'') : cat.dirs > 0 ? cat.dirs + ' folder' + (cat.dirs!==1?'s':'') : cat.files + ' file' + (cat.files!==1?'s':''))"></div>
+                    <div class="storageCatSize" x-text="cat.exists ? fmtBytes(cat.size_bytes) : '—'"></div>
+                    <div class="storageCatBar" x-show="cat.exists && storageCategories?.disk?.used_bytes">
+                      <div class="storageCatBarFill" :style="'width:' + catPct(cat).toFixed(1) + '%'"></div>
+                    </div>
+                    <div class="storageCatSub"
+                         x-text="!cat.exists ? 'Not configured' : (cat.id === 'other' ? (storageCategories?.disk?.used_bytes ? Math.round(catPct(cat)) + '% of disk used' : '') : (cat.count > 0 ? (cat.dirs > 0 && cat.files > 0 ? cat.dirs + ' folder' + (cat.dirs!==1?'s':'') + ', ' + cat.files + ' file' + (cat.files!==1?'s':'') : cat.dirs > 0 ? cat.dirs + ' folder' + (cat.dirs!==1?'s':'') : cat.files + ' file' + (cat.files!==1?'s':'')) : 'Empty'))"></div>
                   </div>
                 </template>
               </div>
@@ -1815,61 +1957,66 @@
     </div>
   </div>
 
-  <!-- ── Mobile floating dock ── -->
-  <nav class="mobileDock" aria-label="Navigation">
-    <button class="dockItem" :class="{active: $store.app.activeTab==='torrents'}"
-            @click="$store.app.showTab('torrents')" title="Torrents">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
-      </svg>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='music'}"
-            @click="$store.app.showTab('music')" title="Music">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-      </svg>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='books'}"
-            @click="$store.app.showTab('books')" title="Books">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
-      </svg>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='audiobooks'}"
-            @click="$store.app.showTab('audiobooks')" title="Audiobooks">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <path d="M3 18v-6a9 9 0 0118 0v6"/>
-        <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/>
-        <path d="M3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
-      </svg>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='queue'}"
-            @click="$store.app.showTab('queue')" title="Queue" style="position:relative;">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
-        <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
-        <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
-      </svg>
-      <span class="dockBadge" x-show="$store.queue.activeCount > 0"
-            x-text="$store.queue.activeCount"></span>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='files'}"
-            @click="$store.app.showTab('files')" title="Files">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
-      </svg>
-    </button>
-    <button class="dockItem" :class="{active: $store.app.activeTab==='settings'}"
-            @click="$store.app.showTab('settings')" title="Settings">
-      <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="3"/>
-        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
-      </svg>
-    </button>
-  </nav>
-
   </div><!-- /app-main -->
 </div><!-- /app-shell -->
+
+<!-- ════════════════════════════════════════════════════════
+     MOBILE DOCK — kept OUTSIDE .app-shell so no ancestor
+     transform/filter/contain ever creates a containing block
+     for this fixed element. Its vertical position is driven
+     ONLY by `--mobile-dock-bottom` (safe-area-aware).
+════════════════════════════════════════════════════════ -->
+<nav class="mobileDock" aria-label="Navigation" x-show="$store.app.authed" x-cloak>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='torrents'}"
+          @click="$store.app.showTab('torrents')" title="Torrents">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+    </svg>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='music'}"
+          @click="$store.app.showTab('music')" title="Music">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+    </svg>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='books'}"
+          @click="$store.app.showTab('books')" title="Books">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/>
+    </svg>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='audiobooks'}"
+          @click="$store.app.showTab('audiobooks')" title="Audiobooks">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path d="M3 18v-6a9 9 0 0118 0v6"/>
+      <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/>
+      <path d="M3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/>
+    </svg>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='queue'}"
+          @click="$store.app.showTab('queue')" title="Queue" style="position:relative;">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+      <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
+      <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
+    </svg>
+    <span class="dockBadge" x-show="$store.queue.activeCount > 0"
+          x-text="$store.queue.activeCount"></span>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='files'}"
+          @click="$store.app.showTab('files')" title="Files">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
+    </svg>
+  </button>
+  <button class="dockItem" :class="{active: $store.app.activeTab==='settings'}"
+          @click="$store.app.showTab('settings')" title="Settings">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+    </svg>
+  </button>
+</nav>
 
 <!-- ════════════════════════════════════════════════════════
      COMMAND PALETTE

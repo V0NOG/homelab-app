@@ -38,6 +38,60 @@ function queueView() {
     get filteredMusic() {
       return this._filter(this.musicItems, 'music');
     },
+
+    // Group music items by lifecycle state for the redesigned queue card.
+    // Buckets are: processing → queued → failed → history.
+    get groupedMusic() {
+      const buckets = { processing: [], queued: [], failed: [], history: [] };
+      for (const item of this.filteredMusic) {
+        const s = (item.status || '').toUpperCase();
+        if (s === 'PROCESSING') buckets.processing.push(item);
+        else if (s === 'QUEUED') buckets.queued.push(item);
+        else if (s === 'FAILED' || s === 'RETRY_LATER') buckets.failed.push(item);
+        else buckets.history.push(item);
+      }
+      return buckets;
+    },
+
+    get musicSummary() {
+      const all = this.musicItems;
+      const has = (...statuses) => all.filter(i => statuses.includes((i.status || '').toUpperCase()));
+      return {
+        active: has('PROCESSING').length,
+        queued: has('QUEUED').length,
+        done:   has('DONE', 'IMPORTED').length,
+        failed: has('FAILED', 'RETRY_LATER').length,
+        total:  all.length,
+      };
+    },
+
+    musicCancelable(status) {
+      const s = (status || '').toUpperCase();
+      return s === 'QUEUED' || s === 'FAILED' || s === 'RETRY_LATER';
+    },
+    musicRetryable(status) {
+      const s = (status || '').toUpperCase();
+      return s === 'FAILED' || s === 'RETRY_LATER';
+    },
+
+    fmtMusicWhen(ts) {
+      if (!ts) return '';
+      const now = Date.now() / 1000;
+      const diff = Math.max(0, now - ts);
+      if (diff < 60)        return `${Math.round(diff)}s ago`;
+      if (diff < 3600)      return `${Math.round(diff / 60)}m ago`;
+      if (diff < 86400)     return `${Math.round(diff / 3600)}h ago`;
+      return `${Math.round(diff / 86400)}d ago`;
+    },
+
+    musicSubLine(item) {
+      const parts = [];
+      if (item.url)      parts.push(item.url.replace(/^https?:\/\//, '').slice(0, 48));
+      if (item.nav_user) parts.push(item.nav_user);
+      const when = this.fmtMusicWhen(item.updated_at);
+      if (when) parts.push(when);
+      return parts.join(' · ');
+    },
     get filteredYt() {
       return this._filter(this.ytItems, 'video');
     },
