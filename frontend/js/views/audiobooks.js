@@ -2,6 +2,7 @@ function audiobooksView() {
   return {
     query: '',
     source: 'audiobookbay',
+    sourceDdOpen: false,
     results: [],
     loading: false,
     status: '',

@@ -14,9 +14,27 @@ function filesView() {
     searchResults: [],
     searching: false,
 
+    // Skeleton placeholder count for loading states
+    skeletonItems: Array.from({ length: 18 }, (_, i) => i),
+
     // Selection mode
     selectionMode: false,
     selected: new Set(),
+
+    // Context menu
+    ctxMenu: { open: false, x: 0, y: 0, item: null },
+
+    // Quick preview
+    preview: { open: false, item: null },
+
+    // Inline rename (replaces modal for direct editing)
+    inlineRenameItem: null,
+    inlineRenameValue: '',
+    inlineRenaming: false,
+
+    // Keyboard nav + shift-select
+    focusedIndex: -1,
+    lastClickedIndex: -1,
 
     // Rename modal
     renameOpen: false,
@@ -59,6 +77,11 @@ function filesView() {
       this.searchResults = [];
       this.selectionMode = false;
       this.selected = new Set();
+      this.focusedIndex = -1;
+      this.lastClickedIndex = -1;
+      this.closeCtxMenu();
+      this.closePreview();
+      this.cancelInlineRename();
       try {
         const data = await API.filesList(rel, this.root);
         this.items = data.items || [];
@@ -253,6 +276,238 @@ function filesView() {
       } finally {
         this.uploading = false;
       }
+    },
+
+    get folderCount() { return this.displayItems.filter(i => i.is_dir).length; },
+    get fileCount()   { return this.displayItems.filter(i => !i.is_dir).length; },
+    get totalSize()   { return fmtBytes(this.displayItems.reduce((acc, i) => acc + (i.size || 0), 0)); },
+
+    // ── Phase 4: Smart interactions ──────────────────────────
+
+    // Enhanced click: handles shift-click range, cmd/ctrl toggle, normal nav
+    clickEntryAdvanced(item, idx, e) {
+      this.closeCtxMenu();
+
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        this._shiftSelect(idx);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        this.selectionMode = true;
+        this.toggleSelect(item);
+        this.lastClickedIndex = idx;
+        this.focusedIndex = idx;
+        return;
+      }
+
+      this.lastClickedIndex = idx;
+      this.focusedIndex = idx;
+
+      if (this.selectionMode) {
+        this.toggleSelect(item);
+        return;
+      }
+      this.clickEntry(item);
+    },
+
+    // Double-click: folders navigate (same as single), files open preview
+    dblClickEntry(item, e) {
+      e.preventDefault();
+      this.closeCtxMenu();
+      if (item.is_dir) this.loadDir(item.rel);
+      else this.openPreview(item);
+    },
+
+    _shiftSelect(idx) {
+      const anchor = this.lastClickedIndex >= 0 ? this.lastClickedIndex : idx;
+      const start  = Math.min(anchor, idx);
+      const end    = Math.max(anchor, idx);
+      const items  = this.displayItems;
+      const next   = new Set(this.selected);
+      for (let i = start; i <= end; i++) { if (items[i]) next.add(items[i].rel); }
+      this.selectionMode = true;
+      this.selected = next;
+      this.focusedIndex = idx;
+    },
+
+    // Context menu
+    openCtxMenu(item, idx, e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const margin = 8, menuW = 204, menuH = 300;
+      let x = e.clientX || 0, y = e.clientY || 0;
+      if ((!x || !y) && e.currentTarget?.getBoundingClientRect) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        x = rect.right;
+        y = rect.top + rect.height;
+      }
+      if (x + menuW > window.innerWidth  - margin) x = Math.max(margin, x - menuW);
+      if (y + menuH > window.innerHeight - margin) y = Math.max(margin, y - menuH);
+      this.ctxMenu.open = true;
+      this.ctxMenu.x    = x;
+      this.ctxMenu.y    = y;
+      this.ctxMenu.item = item;
+      this.focusedIndex = idx;
+    },
+
+    closeCtxMenu() {
+      this.ctxMenu.open = false;
+    },
+
+    ctxOpen(item) {
+      this.closeCtxMenu();
+      if (item.is_dir) this.loadDir(item.rel);
+      else this.downloadFile(item, null);
+    },
+
+    ctxSelect(item) {
+      this.closeCtxMenu();
+      this.selectionMode = true;
+      const next = new Set(this.selected);
+      next.add(item.rel);
+      this.selected = next;
+    },
+
+    ctxCopyPath(item) {
+      this.closeCtxMenu();
+      const path = '/' + (item.rel || '');
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(path)
+          .then(() => Alpine.store('app').toast('Path copied', 'ok'))
+          .catch(() => Alpine.store('app').toast(path, 'info', 6000));
+      } else {
+        Alpine.store('app').toast(path, 'info', 6000);
+      }
+    },
+
+    // Preview modal
+    openPreview(item) {
+      this.closeCtxMenu();
+      this.preview.item = item;
+      this.preview.open = true;
+    },
+
+    closePreview() {
+      this.preview.open = false;
+      this.preview.item = null;
+    },
+
+    get previewLabel() {
+      if (!this.preview.item) return 'File';
+      if (this.preview.item.is_dir) return 'Folder';
+      const ext = (this.preview.item.name || '').split('.').pop().toLowerCase();
+      const map = {
+        mkv:'MKV Video', mp4:'MP4 Video', avi:'AVI Video', mov:'MOV Video',
+        mp3:'MP3 Audio', flac:'FLAC Audio', aac:'AAC Audio', wav:'WAV Audio',
+        jpg:'JPEG Image', jpeg:'JPEG Image', png:'PNG Image', webp:'WebP Image',
+        pdf:'PDF Document', txt:'Text File', md:'Markdown', json:'JSON', nfo:'NFO',
+        srt:'Subtitle', ass:'Subtitle', zip:'Archive', rar:'Archive',
+      };
+      return map[ext] || (ext ? ext.toUpperCase() + ' File' : 'File');
+    },
+
+    // Inline rename
+    startInlineRename(item, e) {
+      e?.stopPropagation();
+      this.closeCtxMenu();
+      this.cancelInlineRename();
+      this.inlineRenameItem  = item;
+      this.inlineRenameValue = item.name;
+      this.renameError       = '';
+    },
+
+    async commitInlineRename() {
+      if (!this.inlineRenameItem || this.inlineRenaming) return;
+      const val = this.inlineRenameValue.trim();
+      if (!val || val === this.inlineRenameItem.name) { this.cancelInlineRename(); return; }
+      this.inlineRenaming = true;
+      try {
+        await API.filesRename(this.inlineRenameItem.rel, val);
+        Alpine.store('app').toast('Renamed', 'ok');
+        await this.loadDir(this.path);
+      } catch (err) {
+        Alpine.store('app').toast(err.message, 'bad');
+      } finally {
+        this.inlineRenameItem  = null;
+        this.inlineRenameValue = '';
+        this.inlineRenaming    = false;
+      }
+    },
+
+    cancelInlineRename() {
+      if (this.inlineRenaming) return;
+      this.inlineRenameItem  = null;
+      this.inlineRenameValue = '';
+    },
+
+    // Keyboard navigation (wired via @keydown.window on the files tab div)
+    handleKeyDown(e) {
+      if (this._isTypingTarget(e.target)) return;
+      if (e.key === 'Escape') {
+        if (this.preview.open)     { this.closePreview();       return; }
+        if (this.ctxMenu.open)     { this.closeCtxMenu();       return; }
+        if (this.inlineRenameItem) { this.cancelInlineRename(); return; }
+        if (this.selectionMode)    { this.clearSelection();     return; }
+        return;
+      }
+      const items = this.displayItems;
+      if (!items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.focusedIndex = this.focusedIndex < 0 ? 0 : Math.min(this.focusedIndex + 1, items.length - 1);
+        this._scrollFocusedIntoView();
+        return;
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.focusedIndex = this.focusedIndex < 0 ? 0 : Math.max(0, this.focusedIndex - 1);
+        this._scrollFocusedIntoView();
+        return;
+      }
+      if (e.key === 'Enter') {
+        const item = items[this.focusedIndex]; if (!item) return;
+        e.preventDefault();
+        if (item.is_dir) this.loadDir(item.rel); else this.downloadFile(item, null);
+        return;
+      }
+      if (e.key === ' ') {
+        const item = items[this.focusedIndex]; if (!item) return;
+        e.preventDefault();
+        this.openPreview(item);
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const item = items[this.focusedIndex]; if (!item) return;
+        e.preventDefault();
+        this.openDelete(item, null);
+        return;
+      }
+      if (e.key === 'F2') {
+        const item = items[this.focusedIndex]; if (!item) return;
+        e.preventDefault();
+        this.startInlineRename(item, null);
+        return;
+      }
+      if ((e.key === 'a' || e.key === 'A') && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        this.selectionMode = true;
+        this.selectAll();
+        return;
+      }
+    },
+
+    _isTypingTarget(target) {
+      const tag = target?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+    },
+
+    _scrollFocusedIntoView() {
+      this.$nextTick(() => {
+        const el = document.querySelector(`[data-file-idx="${this.focusedIndex}"]`);
+        el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
     },
 
     fmtSize: fmtBytes,

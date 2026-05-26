@@ -9,6 +9,8 @@ function servicesView() {
     // Storage
     storage: null,
     storageLoading: false,
+    storageCategories: null,
+    categoriesLoading: false,
 
     // Navidrome link
     navLinked: false,
@@ -41,6 +43,15 @@ function servicesView() {
         this.storage = await API.servicesStorage();
       } catch { this.storage = null; }
       finally { this.storageLoading = false; }
+      await this.loadStorageCategories();
+    },
+
+    async loadStorageCategories() {
+      this.categoriesLoading = true;
+      try {
+        this.storageCategories = await API.storageCategories();
+      } catch { this.storageCategories = null; }
+      finally { this.categoriesLoading = false; }
     },
 
     async loadLibrary() {

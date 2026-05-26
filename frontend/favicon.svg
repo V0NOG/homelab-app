@@ -1,21 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1870EF"/>
-      <stop offset="100%" stop-color="#7C4DFF"/>
-    </linearGradient>
-    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.24)"/>
-      <stop offset="60%" stop-color="rgba(255,255,255,0)"/>
-    </linearGradient>
-    <clipPath id="c"><rect width="32" height="32" rx="7"/></clipPath>
-  </defs>
-  <rect width="32" height="32" rx="7" fill="url(#bg)"/>
-  <rect width="32" height="32" rx="7" fill="url(#sh)" clip-path="url(#c)"/>
+  <!-- PiMedia favicon — flat Apple blue, clean broadcast/signal mark -->
+  <rect width="32" height="32" rx="7" fill="#007AFF"/>
   <g transform="translate(16,21)" stroke="white" fill="none" stroke-linecap="round">
-    <path d="M -5,-4 A 6 6 0 0 1 5,-4"   stroke-width="2"   opacity="1"/>
-    <path d="M -8.5,-7 A 10 10 0 0 1 8.5,-7" stroke-width="1.7" opacity="0.55"/>
-    <path d="M -12,-10 A 14 14 0 0 1 12,-10" stroke-width="1.4" opacity="0.25"/>
-    <circle cy="0" r="2" fill="white" stroke="none"/>
+    <path d="M -4.5,-3.5 A 5.5 5.5 0 0 1 4.5,-3.5" stroke-width="2.4"/>
+    <path d="M -7.5,-6.5 A 9.5 9.5 0 0 1 7.5,-6.5" stroke-width="1.9"/>
+    <path d="M -10.5,-9.5 A 13.5 13.5 0 0 1 10.5,-9.5" stroke-width="1.5"/>
+    <circle cy="0" r="2.4" fill="white" stroke="none"/>
   </g>
 </svg>

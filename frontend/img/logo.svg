@@ -1,22 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1870EF"/>
-      <stop offset="100%" stop-color="#7C4DFF"/>
-    </linearGradient>
-    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
-      <stop offset="60%" stop-color="rgba(255,255,255,0)"/>
-    </linearGradient>
-    <clipPath id="clip"><rect width="64" height="64" rx="14"/></clipPath>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
-  <rect width="64" height="64" rx="14" fill="url(#sh)" clip-path="url(#clip)"/>
-  <!-- Broadcast / signal arcs emanating upward from center dot -->
-  <g transform="translate(32,43)" stroke="white" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M -8,-7 A 10 10 0 0 1 8,-7"   stroke-width="3"   opacity="1"/>
-    <path d="M -14,-13 A 17 17 0 0 1 14,-13" stroke-width="2.4" opacity="0.55"/>
-    <path d="M -20,-18 A 24 24 0 0 1 20,-18" stroke-width="2"   opacity="0.25"/>
-    <circle cy="0" r="3.5" fill="white" stroke="none"/>
+  <!-- PiMedia — flat Apple blue, clean broadcast/signal mark. No gradient, no sheen. -->
+  <rect width="64" height="64" rx="14" fill="#007AFF"/>
+  <!-- Signal arcs emanating upward from center dot, centered at (32, 43) -->
+  <g transform="translate(32,43)" stroke="white" fill="none" stroke-linecap="round">
+    <!-- Inner arc -->
+    <path d="M -9,-7 A 11 11 0 0 1 9,-7" stroke-width="3.6"/>
+    <!-- Mid arc -->
+    <path d="M -15,-13 A 19 19 0 0 1 15,-13" stroke-width="2.8"/>
+    <!-- Outer arc -->
+    <path d="M -21,-19 A 27 27 0 0 1 21,-19" stroke-width="2.2"/>
+    <!-- Origin dot -->
+    <circle cy="0" r="4" fill="white" stroke="none"/>
   </g>
 </svg>

@@ -5,6 +5,7 @@ function musicView() {
     // Search
     searchQ: '',
     searchLimit: 10,
+    limitDdOpen: false,
     searchResults: [],
     searchLoading: false,
     searchStatus: '',

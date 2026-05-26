@@ -2,6 +2,7 @@ function booksView() {
   return {
     query: '',
     source: 'libgen',
+    sourceDdOpen: false,
     results: [],
     loading: false,
     status: '',

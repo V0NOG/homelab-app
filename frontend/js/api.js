@@ -128,6 +128,7 @@ const API = (() => {
     health:                () => fetch('/health').then(r => r.json()),
     servicesHealth:        () => get('/api/services/health'),
     servicesStorage:       () => get('/api/services/storage'),
+    storageCategories:     () => get('/api/services/storage/categories'),
     jellyfinRecentlyAdded: () => get('/api/v1/jellyfin/recently-added'),
     jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing'),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),

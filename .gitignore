@@ -33,6 +33,11 @@ music-requests/
 # Claude Code local config
 .claude/
 
+# Local UI verification artifacts
+screenshots/
+design-sandbox/
+scripts/
+
 # macOS
 .DS_Store
 .DS_Store?

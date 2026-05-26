@@ -23,7 +23,12 @@ document.addEventListener('alpine:init', () => {
       const theme = localStorage.getItem('hl_theme') || 'dark';
       this.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
-      if (this.token) this._loadMe();
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme === 'dark' ? '#000000' : '#f2f2f7';
+      if (this.token) {
+        this._loadMe();
+        Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
+      }
       this._startQueuePoll();
     },
 
@@ -62,6 +67,8 @@ document.addEventListener('alpine:init', () => {
       this.theme = t;
       document.documentElement.setAttribute('data-theme', t);
       localStorage.setItem('hl_theme', t);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = t === 'dark' ? '#000000' : '#f2f2f7';
     },
 
     toggleTheme() {
@@ -95,7 +102,8 @@ document.addEventListener('alpine:init', () => {
       this._queuePollTimer = setInterval(() => {
         if (!this.token) return;
         Alpine.store('queue').poll();
-      }, 5000);
+        Alpine.store('nowPlaying')._poll();
+      }, 30000);
     },
   });
 
@@ -128,6 +136,56 @@ document.addEventListener('alpine:init', () => {
         }
         if (yq.status === 'fulfilled') this.ytItems = Array.isArray(yq.value) ? yq.value : [];
       } catch { /* ignore poll errors */ }
+    },
+  });
+
+  // Now Playing — polled every 30s via _startQueuePoll, and once on auth
+  Alpine.store('nowPlaying', {
+    jfItem: null,   // first active Jellyfin session
+    navItem: null,  // first active Navidrome entry
+
+    get active() {
+      return this.navItem || this.jfItem;
+    },
+
+    // Normalised view for the template
+    get display() {
+      if (this.navItem) {
+        return {
+          source: 'Navidrome',
+          title: this.navItem.title || 'Unknown',
+          sub: this.navItem.artist || '',
+          progress: null,
+          isAudio: true,
+        };
+      }
+      if (this.jfItem) {
+        const sub = this.jfItem.series
+          ? this.jfItem.series
+          : (this.jfItem.user || '');
+        return {
+          source: 'Jellyfin',
+          title: this.jfItem.title || 'Unknown',
+          sub,
+          progress: typeof this.jfItem.progress_pct === 'number'
+            ? this.jfItem.progress_pct
+            : null,
+          isAudio: this.jfItem.type === 'Audio',
+        };
+      }
+      return null;
+    },
+
+    async _poll() {
+      if (!Alpine.store('app').authed) return;
+      try {
+        const [jf, nav] = await Promise.allSettled([
+          API.jellyfinNowPlaying(),
+          API.naviNowPlaying(),
+        ]);
+        this.jfItem  = jf.status  === 'fulfilled' ? (jf.value.sessions?.[0]  ?? null) : this.jfItem;
+        this.navItem = nav.status === 'fulfilled' ? (nav.value.items?.[0]    ?? null) : this.navItem;
+      } catch { /* silent — display whatever was last known */ }
     },
   });
 });

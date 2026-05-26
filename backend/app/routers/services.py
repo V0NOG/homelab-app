@@ -10,6 +10,7 @@
 /api/v1/navidrome/recently-added
 /api/v1/navidrome/now-playing
 """
+import asyncio
 import os
 import shutil
 import time
@@ -114,6 +115,51 @@ async def storage_info(_: None = Depends(require_auth)):
             }
         except Exception:
             result[label] = None
+    return JSONResponse(result)
+
+
+_CATS_CACHE: dict | None = None
+_CATS_CACHE_TIME: float = 0.0
+_CATS_TTL = 300  # 5 minutes
+
+
+@router.get("/api/services/storage/categories")
+async def storage_categories(_: None = Depends(require_auth)):
+    global _CATS_CACHE, _CATS_CACHE_TIME
+    now = time.time()
+    if _CATS_CACHE and (now - _CATS_CACHE_TIME) < _CATS_TTL:
+        return JSONResponse(_CATS_CACHE)
+
+    settings = get_settings()
+    specs = [
+        ("movies",     "Movies",     settings.final_movies_dir),
+        ("tv",         "TV Shows",   settings.final_tv_dir),
+        ("music",      "Music",      settings.final_music_dir),
+        ("audiobooks", "Audiobooks", settings.final_audiobooks_dir),
+        ("youtube",    "YouTube",    settings.youtube_base_dir),
+        ("downloads",  "Downloads",  settings.staging_base_dir),
+    ]
+
+    async def scan_one(cat_id: str, name: str, path) -> dict:
+        if not path or not path.exists():
+            return {"id": cat_id, "name": name, "count": 0, "dirs": 0, "files": 0, "exists": False}
+
+        def _do():
+            try:
+                entries = list(os.scandir(str(path)))
+                dirs  = sum(1 for e in entries if e.is_dir(follow_symlinks=False))
+                files = sum(1 for e in entries if not e.is_dir(follow_symlinks=False))
+                return len(entries), dirs, files
+            except Exception:
+                return 0, 0, 0
+
+        total, dirs, files = await asyncio.to_thread(_do)
+        return {"id": cat_id, "name": name, "count": total, "dirs": dirs, "files": files, "exists": True}
+
+    cats = await asyncio.gather(*[scan_one(c, n, p) for c, n, p in specs])
+    result = {"categories": list(cats), "cached_at": int(now)}
+    _CATS_CACHE = result
+    _CATS_CACHE_TIME = now
     return JSONResponse(result)
 
 
