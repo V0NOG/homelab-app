@@ -5,6 +5,7 @@ function queueView() {
     filterText: '',
     nowPlayingJf: [],
     nowPlayingNavi: [],
+    musicPreviewOpen: {},
 
     async init() {
       await Alpine.store('queue').poll();
@@ -86,11 +87,48 @@ function queueView() {
 
     musicSubLine(item) {
       const parts = [];
-      if (item.url)      parts.push(item.url.replace(/^https?:\/\//, '').slice(0, 48));
+      if (item.sourceFilename) parts.push(item.sourceFilename.slice(0, 64));
+      else if (item.url) parts.push(item.url.replace(/^https?:\/\//, '').slice(0, 48));
       if (item.nav_user) parts.push(item.nav_user);
       const when = this.fmtMusicWhen(item.updated_at);
       if (when) parts.push(when);
       return parts.join(' · ');
+    },
+    musicTransferLabel(item) {
+      const status = item.downloadStatus || '';
+      if (!status) return '';
+      const pct = item.downloadPercent;
+      if (pct !== undefined && pct !== null && pct !== '') return `${status} ${Math.round(Number(pct))}%`;
+      if (item.downloadBytes && item.downloadSize) return `${status} ${fmtBytes(item.downloadBytes)} / ${fmtBytes(item.downloadSize)}`;
+      return status;
+    },
+    musicProviderLabel(item) {
+      return item.providerDisplayName || item.provider || 'Music';
+    },
+    musicPreviewSrc(item) {
+      const id = item.request_id || item.id;
+      return id ? API.musicPreviewUrl(id) : '';
+    },
+    musicPreviewKey(item) {
+      return item.request_id || item.id || '';
+    },
+    isMusicPreviewOpen(item) {
+      const key = this.musicPreviewKey(item);
+      return !!(key && this.musicPreviewOpen[key]);
+    },
+    toggleMusicPreview(item) {
+      const key = this.musicPreviewKey(item);
+      if (!key || !item.previewAvailable) return;
+      this.musicPreviewOpen = { ...this.musicPreviewOpen, [key]: !this.musicPreviewOpen[key] };
+    },
+    musicPreviewButtonLabel(item) {
+      return this.isMusicPreviewOpen(item) ? 'Hide preview' : 'Preview';
+    },
+    musicPreviewUnavailable(item) {
+      const s = (item.status || '').toUpperCase();
+      if (item.previewAvailable) return '';
+      if (s === 'FAILED' || s === 'RETRY_LATER') return 'Preview unavailable';
+      return 'Preview available after download';
     },
     get filteredYt() {
       return this._filter(this.ytItems, 'video');

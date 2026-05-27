@@ -1,7 +1,7 @@
 function booksView() {
   return {
     query: '',
-    source: 'libgen',
+    source: 'anna',
     sourceDdOpen: false,
     results: [],
     loading: false,
@@ -10,6 +10,14 @@ function booksView() {
 
     async init() {},
 
+    sourceLabel() {
+      return {
+        anna: "Anna's Archive",
+        libgen: 'Library Genesis',
+        piratebay: 'PirateBay Ebooks',
+      }[this.source] || this.source;
+    },
+
     async search() {
       const q = this.query.trim();
       if (!q) return;
@@ -17,12 +25,12 @@ function booksView() {
       this.status = 'Searching…';
       this.results = [];
       try {
-        if (this.source === 'libgen') {
-          const data = await API.booksSearch(q);
-          this.results = (data.results || []).map(r => ({ ...r, _src: 'libgen' }));
-        } else {
+        if (this.source === 'piratebay') {
           const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 1);
           this.results = (data.results || []).map(r => ({ ...r, _src: 'piratebay' }));
+        } else {
+          const data = await API.booksSearch(q, this.source);
+          this.results = (data.results || []).map(r => ({ ...r, _src: this.source }));
         }
         this.status = this.results.length
           ? `${this.results.length} result${this.results.length !== 1 ? 's' : ''}`

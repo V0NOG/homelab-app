@@ -92,10 +92,18 @@ const API = (() => {
     },
 
     // Music
-    musicSearch:  (q, limit)        => get(`/api/v1/music/search?${qs({ q, limit })}`),
+    musicProviders: ()              => get('/api/v1/music/providers'),
+    musicSearch:  (q, limit, provider) => get(`/api/v1/music/search?${qs({ q, limit, provider })}`),
     musicResolve: (url)             => get(`/api/v1/music/resolve?${qs({ url })}`),
-    musicRequest: (url, custom_title, force) =>
-      post('/api/v1/music/request', { url, custom_title, force }),
+    musicRequest: (url, custom_title, force, provider, extra = {}) =>
+      post('/api/v1/music/request', { url, custom_title, force, provider, ...extra }),
+    musicPreviewUrl: (id) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/preview`;
+      }
+      return `/api/v1/music/preview/${encodeURIComponent(id)}`;
+    },
     musicCsvUpload: (formData)       => {
       return fetch('/api/v1/music/requests/csv', {
         method: 'POST',
@@ -122,7 +130,7 @@ const API = (() => {
     ytFolders:     () => get('/api/v1/youtube/folders'),
 
     // Books
-    booksSearch: (q, limit) => get(`/api/v1/books/search?${qs({ q, limit })}`),
+    booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
 
     // Services
     health:                () => fetch('/health').then(r => r.json()),

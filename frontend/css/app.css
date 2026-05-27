@@ -645,6 +645,10 @@ select.btn {
   transition: border-color 0.13s, box-shadow 0.13s;
 }
 .glassDropdownTrigger:hover { border-color: var(--gb-strong); }
+.glassDropdownTrigger:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
 .glassDropdownTrigger:focus {
   outline:none; box-shadow: 0 0 0 3px var(--blue-dim);
   border-color: rgba(0,122,255,0.44);
@@ -682,6 +686,7 @@ select.btn {
   cursor: pointer; text-align: left; transition: background 0.09s;
 }
 .glassDropdownItem:hover { background: rgba(255,255,255,0.08); }
+.glassDropdownItem:disabled:hover { background: transparent; }
 .glassDropdownItem.active { color: var(--blue); background: var(--blue-dim); font-weight: 600; }
 [data-theme="light"] .glassDropdownItem:hover { background: rgba(0,0,0,0.04); }
 
@@ -1481,6 +1486,75 @@ select.btn {
 ══════════════════════════════════════════════════════ */
 .musicPillNav { display: flex; padding-top: 10px; }
 .musicPillNav .segControl { width: 100%; }
+.musicSearchInlineRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 10px;
+  align-items: end;
+}
+.musicSearchInlineRow .field { min-width: 0; }
+.musicResultsField .glassDropdownTrigger { min-height: 38px; }
+.musicSearchOptions { width: 100%; }
+.musicProviderMenu { min-width: min(360px, calc(100vw - 48px)); }
+.musicProviderItem {
+  height: auto;
+  min-height: 38px;
+  gap: 10px;
+  justify-content: space-between;
+}
+.musicProviderItem.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.musicProviderItemName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.musicProviderItemState {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.musicProviderItemState.ok { color: var(--green); }
+.musicProviderItemState.warn { color: var(--orange); }
+.musicProviderStates {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.musicProviderStateChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 0.5px solid var(--gb);
+  background: rgba(255,255,255,0.035);
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+.musicProviderStateChip.ok {
+  color: var(--green);
+  background: var(--green-dim);
+  border-color: rgba(48,209,88,0.18);
+}
+.musicProviderStateChip.warn {
+  color: var(--orange);
+  background: var(--orange-dim);
+  border-color: rgba(255,159,10,0.18);
+}
+.musicProviderNote {
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+  margin-top: 1px;
+}
 
 .mqArtCircle {
   flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
@@ -1569,7 +1643,9 @@ select.btn {
   border: 0.5px solid var(--gb);
   display: flex; align-items: center; justify-content: center;
   color: var(--text-3);
+  overflow: hidden;
 }
+.mqCoverImg { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
 .mqRowArt--active     { background: rgba(0,122,255,0.12);  border-color: rgba(0,122,255,0.35); color: var(--blue); }
 .mqRowArt--failed     { background: rgba(255,69,58,0.10);  border-color: rgba(255,69,58,0.30); color: var(--red); }
 .mqRowArt--history    { color: var(--green, #30d158); }
@@ -1603,15 +1679,60 @@ select.btn {
   line-height: 1.35;
 }
 .mqRowMsg--err { color: var(--red); }
+.mqRowBadges {
+  display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+  margin-top: 5px;
+}
+.musicProviderBadge {
+  display: inline-flex; align-items: center;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(10,132,255,0.22);
+  background: rgba(10,132,255,0.08);
+  color: var(--blue);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.musicProviderBadge.muted {
+  color: var(--text-3);
+  background: rgba(255,255,255,0.035);
+  border-color: var(--gb);
+}
 .mqRowSide {
   display: flex; align-items: center; gap: 6px;
   justify-content: flex-end;
   flex-shrink: 0;
 }
+.mqPreview {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.mqPreviewBtn { min-width: 76px; justify-content: center; }
+.mqPreview audio {
+  display: block;
+  width: min(520px, 100%);
+  max-width: 100%;
+  height: 34px;
+}
 
 @media (max-width: 600px) {
+  .musicSearchInlineRow { grid-template-columns: 1fr; }
+  .musicSearchOptions { width: 100%; }
+  .musicProviderMenu { min-width: 0; }
   .mqRow { grid-template-columns: 28px minmax(0,1fr); padding: 8px 0; gap: 10px; }
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }
+  .mqPreview { grid-column: 1 / -1; padding-left: 38px; }
+  .mqPreview audio { width: 100%; }
   .mqRowTitle { white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.35; }
   .mqRowSub   { white-space: normal; overflow: visible; text-overflow: unset; }
   .mqSummary  { gap: 5px; }

@@ -2,6 +2,11 @@ function musicView() {
   return {
     section: 'search',
 
+    providers: [],
+    selectedProviderId: 'youtube',
+    providersLoading: false,
+    providerDdOpen: false,
+
     // Search
     searchQ: '',
     searchLimit: 10,
@@ -25,7 +30,7 @@ function musicView() {
     csvHint: '',
     csvSkipped: [],
 
-    // YouTube → Jellyfin
+    // Video → Jellyfin
     ytUrl: '',
     ytTitle: '',
     ytSubfolder: '',
@@ -39,8 +44,70 @@ function musicView() {
     recentlyAdded: [],
 
     async init() {
+      await this._loadProviders();
       await this._loadRecentlyAdded();
       await this._loadYtFolders();
+    },
+
+    async _loadProviders() {
+      this.providersLoading = true;
+      try {
+        const data = await API.musicProviders();
+        this.providers = data.providers || [];
+        const youtube = this.providers.find(p => p.id === 'youtube');
+        const firstEnabled = this.providers.find(p => p.enabled && p.supportsDownload);
+        this.selectedProviderId = (youtube && youtube.enabled) ? youtube.id : (firstEnabled?.id || 'youtube');
+      } catch {
+        this.providers = [{
+          id: 'youtube',
+          displayName: 'YouTube',
+          enabled: true,
+          requiresConfig: false,
+          supportsSearch: true,
+          supportsDownload: true,
+          supportsPreview: false,
+          supportsAlbum: false,
+          supportsPlaylist: true,
+          notes: 'Current provider',
+        }];
+        this.selectedProviderId = 'youtube';
+      } finally {
+        this.providersLoading = false;
+      }
+    },
+
+    providerOptionDisabled(p) {
+      return !p.enabled || !p.supportsDownload;
+    },
+
+    providerOptionLabel(p) {
+      if (!p.enabled) return `${p.displayName} - ${this.providerStateText(p)}`;
+      if (!p.supportsDownload) return `${p.displayName} - Planned`;
+      return p.displayName;
+    },
+
+    get selectedProvider() {
+      return this.providers.find(p => p.id === this.selectedProviderId) || this.providers.find(p => p.id === 'youtube') || null;
+    },
+
+    selectProvider(p) {
+      if (this.providerOptionDisabled(p)) return;
+      this.selectedProviderId = p.id;
+      this.providerDdOpen = false;
+    },
+
+    providerStateText(p) {
+      if (p.id === 'youtube' && p.enabled) return 'Available';
+      if (p.id === 'lucida_candidate') return 'Disabled / requires review';
+      if (!p.enabled) return 'Not configured';
+      if (!p.supportsDownload) return 'Planned';
+      return 'Available';
+    },
+
+    providerStateClass(p) {
+      if (p.enabled && p.supportsDownload) return 'ok';
+      if (p.id === 'lucida_candidate') return 'warn';
+      return '';
     },
 
     async _loadRecentlyAdded() {
@@ -62,10 +129,10 @@ function musicView() {
       const q = this.searchQ.trim();
       if (!q) return;
       this.searchLoading = true;
-      this.searchStatus = 'Searching YouTube…';
+      this.searchStatus = 'Searching music…';
       this.searchResults = [];
       try {
-        const data = await API.musicSearch(q, this.searchLimit);
+        const data = await API.musicSearch(q, this.searchLimit, this.selectedProviderId);
         this.searchResults = data.results || [];
         this.searchStatus = this.searchResults.length
           ? `${this.searchResults.length} result${this.searchResults.length !== 1 ? 's' : ''}`
@@ -79,7 +146,10 @@ function musicView() {
 
     async requestFromSearch(result) {
       try {
-        await API.musicRequest(result.url || result.webpage_url, result.title);
+        const extra = result.provider === 'soulseek_slskd'
+          ? { sourceRef: result.sourceRef, filename: result.filename || result.title || '' }
+          : {};
+        await API.musicRequest(result.url || result.webpage_url || '', result.title, false, this.selectedProviderId, extra);
         Alpine.store('app').toast('Track queued!', 'ok');
         Alpine.store('queue').poll();
       } catch (e) {
@@ -109,7 +179,7 @@ function musicView() {
       this.reqLoading = true;
       this.reqHint = 'Submitting…';
       try {
-        await API.musicRequest(url, this.reqTitle.trim());
+        await API.musicRequest(url, this.reqTitle.trim(), false, this.selectedProviderId);
         this.reqUrl = '';
         this.reqTitle = '';
         this.reqHint = 'Queued!';
@@ -136,7 +206,7 @@ function musicView() {
       if (!url.startsWith('http')) return;
       this.reqLoading = true;
       try {
-        await API.musicRequest(url, this.reqTitle.trim(), true);
+        await API.musicRequest(url, this.reqTitle.trim(), true, this.selectedProviderId);
         this.reqUrl = '';
         this.reqTitle = '';
         this.reqDupInfo = null;
@@ -186,7 +256,7 @@ function musicView() {
       }
     },
 
-    // ── YouTube → Jellyfin ──
+    // ── Video → Jellyfin ──
     async ytDownload() {
       const url = this.ytUrl.trim();
       if (!url.startsWith('http')) { Alpine.store('app').toast('Enter a valid URL', 'warn'); return; }
@@ -208,6 +278,24 @@ function musicView() {
     selectYtFolder(name) {
       this.ytSubfolder = name;
       this.ytShowFolders = false;
+    },
+
+    searchResultMeta(r) {
+      if (r.provider !== 'soulseek_slskd') {
+        return (r.channel || r.uploader || '') + (r.duration ? ' · ' + fmtDuration(r.duration) : '');
+      }
+      const parts = [];
+      if (r.username) parts.push(r.username);
+      if (r.size) parts.push(fmtBytes(r.size));
+      if (r.bitrate) parts.push(`${r.bitrate} kbps`);
+      if (r.duration) parts.push(fmtDuration(r.duration));
+      if (r.freeSlot) parts.push('free slot');
+      else if (r.queueLength !== undefined && r.queueLength !== null && r.queueLength !== '') parts.push(`queue ${r.queueLength}`);
+      return parts.join(' · ');
+    },
+
+    searchResultTitle(r) {
+      return r.provider === 'soulseek_slskd' ? (r.filename || r.title) : r.title;
     },
 
     fmtDuration,

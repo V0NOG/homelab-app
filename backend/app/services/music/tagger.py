@@ -7,6 +7,7 @@ Used for files that bypass beets (user-folder downloads and beets fallback).
 """
 import asyncio
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -23,6 +24,13 @@ _HEADERS = {
     "Accept": "application/json",
 }
 _TIMEOUT = 15.0
+_ARTWORK_TIMEOUT = 10.0
+_ITUNES_SEARCH = "https://itunes.apple.com/search"
+_SIDECAR_NAMES = {
+    "cover.jpg", "cover.jpeg", "cover.png",
+    "folder.jpg", "folder.jpeg", "folder.png",
+    "front.jpg", "front.jpeg", "front.png",
+}
 
 
 def _read_artist_title(path: Path) -> tuple[str, str]:
@@ -59,6 +67,74 @@ def _read_artist_title(path: Path) -> tuple[str, str]:
     # Strip trailing "- Topic" from yt-dlp channel names
     artist = artist.removesuffix(" - Topic").strip()
     return artist, title
+
+
+def _read_audio_metadata(path: Path) -> dict[str, str]:
+    """Read common artist/title/album tags from imported audio files."""
+    metadata = {"artist": "", "title": "", "album": ""}
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".mp3":
+            from mutagen.id3 import ID3
+            tags = ID3(str(path))
+            metadata["artist"] = str(tags.get("TPE1") or "").strip()
+            metadata["title"] = str(tags.get("TIT2") or "").strip()
+            metadata["album"] = str(tags.get("TALB") or "").strip()
+        elif suffix == ".flac":
+            from mutagen.flac import FLAC
+            audio = FLAC(str(path))
+            metadata["artist"] = (audio.get("artist") or [""])[0].strip()
+            metadata["title"] = (audio.get("title") or [""])[0].strip()
+            metadata["album"] = (audio.get("album") or [""])[0].strip()
+        elif suffix == ".m4a":
+            from mutagen.mp4 import MP4
+            audio = MP4(str(path))
+            metadata["artist"] = (audio.get("\xa9ART") or [""])[0].strip()
+            metadata["title"] = (audio.get("\xa9nam") or [""])[0].strip()
+            metadata["album"] = (audio.get("\xa9alb") or [""])[0].strip()
+    except Exception:
+        pass
+
+    if not metadata["title"] or not metadata["artist"]:
+        artist, title = _read_artist_title(path)
+        metadata["artist"] = metadata["artist"] or artist
+        metadata["title"] = metadata["title"] or title
+    return metadata
+
+
+def has_embedded_cover(path: Path) -> bool:
+    """Detect embedded cover art in common audio containers."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".mp3":
+            from mutagen.id3 import ID3
+            tags = ID3(str(path))
+            return bool(tags.getall("APIC"))
+        if suffix == ".flac":
+            from mutagen.flac import FLAC
+            return bool(FLAC(str(path)).pictures)
+        if suffix == ".m4a":
+            from mutagen.mp4 import MP4
+            return bool(MP4(str(path)).get("covr"))
+    except Exception as e:
+        logger.debug("cover detection failed for %s: %s", path.name, e)
+    return False
+
+
+def has_sidecar_cover(path: Path) -> bool:
+    """Detect common cover-art sidecar files next to the imported track."""
+    try:
+        parent = path.parent
+        if not parent.exists():
+            return False
+        existing = {p.name.lower() for p in parent.iterdir() if p.is_file()}
+        return bool(existing & _SIDECAR_NAMES)
+    except Exception:
+        return False
+
+
+def has_cover_art(path: Path) -> bool:
+    return has_embedded_cover(path) or has_sidecar_cover(path)
 
 
 async def _mb_lookup(artist: str, title: str) -> Optional[str]:
@@ -137,6 +213,108 @@ def _embed(path: Path, data: bytes) -> bool:
     except Exception as e:
         logger.warning("embed failed for %s: %s", path.name, e)
         return False
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def _looks_like_match(result: dict, metadata: dict[str, str], *, album_query: bool) -> bool:
+    artist = _norm(metadata.get("artist", ""))
+    title = _norm(metadata.get("title", ""))
+    album = _norm(metadata.get("album", ""))
+    result_artist = _norm(result.get("artistName", ""))
+    result_title = _norm(result.get("trackName", ""))
+    result_album = _norm(result.get("collectionName", ""))
+
+    if artist and result_artist and artist not in result_artist and result_artist not in artist:
+        return False
+    if album_query and album:
+        return bool(result_album and (album in result_album or result_album in album))
+    if title:
+        return bool(result_title and (title in result_title or result_title in title))
+    return bool(result.get("artworkUrl100"))
+
+
+def _hires_itunes_art_url(url: str) -> str:
+    return re.sub(r"/\d+x\d+bb\.(jpg|png)$", r"/1200x1200bb.\1", url or "")
+
+
+async def _itunes_lookup_artwork(metadata: dict[str, str]) -> tuple[Optional[bytes], str]:
+    """Fetch non-YouTube artwork from iTunes Search using tight timeouts."""
+    artist = metadata.get("artist", "").strip()
+    title = metadata.get("title", "").strip()
+    album = metadata.get("album", "").strip()
+    queries: list[tuple[str, bool]] = []
+    if artist and album:
+        queries.append((f"{artist} {album}", True))
+    if artist and title:
+        queries.append((f"{artist} {title}", False))
+    if title:
+        queries.append((title, False))
+
+    if not queries:
+        return None, ""
+
+    timeout = httpx.Timeout(_ARTWORK_TIMEOUT, connect=3.0)
+
+    async def _lookup() -> tuple[Optional[bytes], str]:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            for term, album_query in queries:
+                try:
+                    r = await client.get(
+                        _ITUNES_SEARCH,
+                        params={"term": term, "media": "music", "entity": "song", "limit": "8"},
+                    )
+                    r.raise_for_status()
+                    for result in (r.json().get("results") or []):
+                        if not isinstance(result, dict) or not _looks_like_match(result, metadata, album_query=album_query):
+                            continue
+                        art_url = _hires_itunes_art_url(result.get("artworkUrl100") or "")
+                        if not art_url:
+                            continue
+                        art = await client.get(art_url)
+                        art.raise_for_status()
+                        content_type = (art.headers.get("content-type") or "").lower()
+                        if art.content and content_type.startswith("image/"):
+                            return art.content, art_url
+                except Exception as e:
+                    logger.debug("iTunes artwork lookup failed for %r: %s", term, e)
+        return None, ""
+
+    try:
+        return await asyncio.wait_for(_lookup(), timeout=_ARTWORK_TIMEOUT)
+    except asyncio.TimeoutError:
+        logger.warning("iTunes artwork lookup timed out for %s - %s", artist or "?", title or "?")
+    except Exception as e:
+        logger.warning("iTunes artwork lookup failed for %s - %s: %s", artist or "?", title or "?", e)
+    return None, ""
+
+
+async def ensure_cover_art(path: Path) -> bool:
+    """
+    Ensure an imported track has usable cover art.
+    Returns True when embedded or sidecar artwork exists after the attempt.
+    """
+    if not path.exists() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
+        return False
+    if has_cover_art(path):
+        return True
+
+    metadata = _read_audio_metadata(path)
+    art, art_url = await _itunes_lookup_artwork(metadata)
+    if not art:
+        logger.warning(
+            "cover art unavailable after beets import for %s artist=%r title=%r album=%r",
+            path.name, metadata.get("artist", ""), metadata.get("title", ""), metadata.get("album", ""),
+        )
+        return False
+
+    ok = await asyncio.to_thread(_embed, path, art)
+    if ok:
+        logger.info("embedded fallback iTunes cover art for %s url=%s", path.name, art_url)
+        return has_cover_art(path)
+    return False
 
 
 async def tag_audio_file(path: Path) -> bool:

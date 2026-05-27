@@ -11,17 +11,28 @@ import re
 import shutil
 import subprocess
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
 from app.config import get_settings
-from app.services.music import dedup, queue as mq, ytdlp
-from app.services.music.tagger import tag_audio_file
+from app.services.music import dedup, queue as mq, slskd, ytdlp
+from app.services.music.providers import get_provider_display_name
+from app.services.music.tagger import ensure_cover_art, tag_audio_file
 from app.services.music.track_identity import clean_youtube_title
 
 logger = logging.getLogger("music.worker")
 
 _POLL_INTERVAL = 5  # seconds between inbox checks
+
+
+@dataclass
+class BeetsImportResult:
+    ok: bool
+    imported_paths: list[str]
+    mode: str
+    skipped: bool = False
+    message: str = ""
 
 
 async def start() -> asyncio.Task:
@@ -50,7 +61,9 @@ def _clear_current() -> None:
 
 
 def _update_status(request_id: str, status: str, message: str = '',
-                   imported_paths: Optional[list] = None) -> None:
+                   imported_paths: Optional[list] = None,
+                   beets_status: Optional[str] = None,
+                   extra: Optional[dict] = None) -> None:
     data = mq.read_status(request_id) or {}
     data.update({
         "request_id": request_id,
@@ -60,7 +73,23 @@ def _update_status(request_id: str, status: str, message: str = '',
     })
     if imported_paths is not None:
         data["imported_paths"] = imported_paths
+    if extra:
+        data.update(extra)
+    provider = (data.get("provider") or "youtube").strip() or "youtube"
+    data.setdefault("provider", provider)
+    data.setdefault("providerDisplayName", get_provider_display_name(provider))
+    source_url = data.get("url") or ""
+    data.setdefault("sourceType", "csv" if source_url.startswith("CSV:") else ("url" if source_url else ""))
+    data.setdefault("sourceUrl", data.get("url") or "")
+    data.setdefault("coverArtAvailable", False)
+    data.setdefault("coverArtUrl", "")
+    if beets_status is not None:
+        data["beetsStatus"] = beets_status
+    else:
+        data.setdefault("beetsStatus", "")
+    data["previewAvailable"] = bool(mq.preview_audio_path(request_id, data))
     mq.write_status(request_id, data)
+    logger.info("Worker: status metadata updated id=%s provider=%s preview=%s", request_id, provider, data["previewAvailable"])
 
 
 def _fix_permissions(path: Path) -> None:
@@ -87,7 +116,10 @@ def _parse_request_fields(inbox_file: Path) -> dict:
     fields: dict[str, str] = {}
     try:
         for line in inbox_file.read_text(encoding="utf-8").splitlines()[1:]:
-            for key in ("TITLE", "USER_FOLDER", "NAV_USER", "FILENAME"):
+            for key in (
+                "TITLE", "USER_FOLDER", "NAV_USER", "FILENAME", "PROVIDER",
+                "SLSKD_SOURCE_REF", "SLSKD_USERNAME", "SLSKD_FILENAME",
+            ):
                 if line.startswith(f"{key}:"):
                     fields[key] = line[len(key) + 1:].strip()
     except Exception:
@@ -103,20 +135,81 @@ def _safe_username(s: str) -> str:
     return s[:32]
 
 
-def _beets_import(path: Path) -> tuple[bool, list[str]]:
+def _beets_mode() -> str:
+    settings = get_settings()
+    return "autotag" if settings.music_beets_autotag else "no_autotag"
+
+
+def _beets_status_for_mode() -> str:
+    return "importing_autotag" if _beets_mode() == "autotag" else "importing_no_autotag"
+
+
+def _resolve_beet_bin() -> str:
+    settings = get_settings()
+    candidates = [
+        settings.music_beet_bin,
+        settings.musicreq_beets,
+        shutil.which("beet") or "",
+        "/home/von/.venvs/beets/bin/beet",
+        "/usr/bin/beet",
+        "/usr/local/bin/beet",
+    ]
+    for candidate in candidates:
+        candidate = str(candidate or "").strip()
+        if candidate and Path(candidate).is_file():
+            return candidate
+    raise FileNotFoundError("beet executable not found. Set MUSIC_BEET_BIN, MUSICREQ_BEETS, or install beets.")
+
+
+def _build_beets_import_command(path: Path, *, singleton: bool = False) -> tuple[list[str], str]:
+    settings = get_settings()
+    mode = _beets_mode()
+    cmd = [_resolve_beet_bin(), "import"]
+    if settings.music_beets_quiet:
+        cmd.append("-q")
+    if not settings.music_beets_autotag:
+        cmd.append("-A")
+    if singleton:
+        cmd.append("-s")
+    cmd.append(str(path))
+    return cmd, mode
+
+
+def _beets_import(path: Path, *, singleton: bool = False) -> BeetsImportResult:
     """
     Run beets import on the given path. Detects newly-imported files using
-    a mtime marker. Returns (success, list_of_imported_paths).
+    a mtime marker.
     """
     settings = get_settings()
-    cmd = [settings.musicreq_beets, "import", "-q", "-A", str(path)]
+    cmd, mode = _build_beets_import_command(path, singleton=singleton)
+
+    if settings.music_beets_dry_run:
+        logger.info(
+            "beets import skipped: dry_run=true mode=%s quiet=%s autotag=%s singleton=%s path=%s",
+            mode, settings.music_beets_quiet, settings.music_beets_autotag, singleton, path,
+        )
+        return BeetsImportResult(
+            ok=False,
+            imported_paths=[],
+            mode=mode,
+            skipped=True,
+            message="Beets dry-run mode is enabled; no import was run.",
+        )
+
     marker_time = time.time() - 1  # 1s buffer before import starts
+    logger.info(
+        "beets import starting mode=%s quiet=%s autotag=%s singleton=%s cmd=%s",
+        mode, settings.music_beets_quiet, settings.music_beets_autotag, singleton,
+        " ".join(["beet", "import"] + cmd[2:-1] + ["<staging_dir>"]),
+    )
 
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+        p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False)
         if p.returncode != 0:
-            logger.warning("beets import failed: %s", (p.stderr or p.stdout or "")[:300])
-            return False, []
+            details = (p.stderr or p.stdout or "").strip()
+            logger.warning("beets import failed mode=%s singleton=%s exit=%s: %s", mode, singleton, p.returncode, details[:300])
+            message = f"Beets import failed: {details[:200]}" if details else "Beets import failed: non-zero exit"
+            return BeetsImportResult(False, [], mode, message=message)
 
         # Find files created/modified after marker_time in the music library
         imported: list[str] = []
@@ -130,14 +223,15 @@ def _beets_import(path: Path) -> tuple[bool, list[str]]:
                 except Exception:
                     pass
 
-        return True, imported
+        logger.info("beets import done mode=%s singleton=%s imported=%d", mode, singleton, len(imported))
+        return BeetsImportResult(True, imported, mode)
 
     except subprocess.TimeoutExpired:
         logger.warning("beets import timed out for %s", path)
-        return False, []
+        return BeetsImportResult(False, [], mode, message="beets import timed out")
     except Exception as e:
         logger.warning("beets import error: %s", e)
-        return False, []
+        return BeetsImportResult(False, [], mode, message=str(e))
 
 
 def _pick_next_request() -> Optional[tuple[str, Path]]:
@@ -170,30 +264,41 @@ def _pick_next_request() -> Optional[tuple[str, Path]]:
     return fp.stem, fp
 
 
-async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
-    """Download a single URL request. Returns True on success."""
-    lines = inbox_file.read_text(encoding="utf-8").splitlines()
-    url = lines[0].strip() if lines else ""
-    if not url or not url.startswith("http"):
-        _update_status(request_id, "FAILED", "No URL in request file")
-        return False
+def _slskd_progress_complete(progress: dict) -> bool:
+    try:
+        percent = progress.get("downloadPercent")
+        if percent not in (None, "") and float(percent) >= 100:
+            return True
+    except Exception:
+        pass
+    for key in ("bytesRemaining", "remainingBytes", "bytes_left", "remaining"):
+        try:
+            value = progress.get(key)
+            if value not in (None, "") and int(value) == 0:
+                return True
+        except Exception:
+            pass
+    try:
+        done = progress.get("downloadBytes")
+        size = progress.get("downloadSize")
+        if done not in (None, "") and size not in (None, "") and int(done) >= int(size) > 0:
+            return True
+    except Exception:
+        pass
+    return False
 
-    fields = _parse_request_fields(inbox_file)
+
+async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict) -> bool:
     custom_title = fields.get("TITLE", "")
+    provider = (fields.get("PROVIDER") or "youtube").strip() or "youtube"
+    is_slskd = provider == slskd.PROVIDER_ID
+    is_youtube = provider == "youtube"
     nav_user = fields.get("NAV_USER", "")
     user_folder_raw = fields.get("USER_FOLDER", "")
-
-    staging_dir = mq._dirs()["staging"] / request_id
+    if is_slskd or is_youtube:
+        nav_user = ""
+        user_folder_raw = ""
     settings = get_settings()
-
-    _update_status(request_id, "PROCESSING", f"Downloading: {url[:80]}")
-    logger.info("Worker: downloading %s", url[:80])
-
-    ok, err = await ytdlp.download(url, staging_dir)
-    if not ok:
-        _update_status(request_id, "FAILED", f"Download failed: {err[:200]}")
-        logger.warning("Worker: download failed for %s: %s", request_id, err[:100])
-        return False
 
     # Resolve destination: explicit folder > nav_user folder > beets library
     use_user_folder: Optional[Path] = None
@@ -233,10 +338,37 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
             return False
 
     # Standard beets import
-    _update_status(request_id, "PROCESSING", "Importing to library")
-    beets_ok, imported_paths = await asyncio.to_thread(_beets_import, staging_dir)
+    _update_status(request_id, "PROCESSING", "Importing to library", beets_status=_beets_status_for_mode())
+    if is_youtube:
+        logger.info("Worker: YouTube beets import starting id=%s staging=%s", request_id, staging_dir)
+    beets_result = await asyncio.to_thread(_beets_import, staging_dir, singleton=is_youtube)
+    if is_youtube and beets_result.ok:
+        logger.info("Worker: YouTube beets import done id=%s imported=%d", request_id, len(beets_result.imported_paths))
+    beets_ok, imported_paths = beets_result.ok, beets_result.imported_paths
 
+    if beets_result.skipped:
+        _update_status(request_id, "FAILED", beets_result.message or "Beets import skipped", beets_status="failed")
+        logger.warning("Worker: beets import skipped for %s mode=%s provider=%s", request_id, beets_result.mode, provider)
+        return False
+
+    fallback_used = False
     if not beets_ok:
+        if is_slskd or (is_youtube and not settings.music_youtube_allow_fallback_import):
+            _update_status(
+                request_id,
+                "FAILED",
+                beets_result.message or "Beets import failed",
+                beets_status="failed",
+            )
+            if is_youtube:
+                logger.warning("Worker: YouTube beets import failed id=%s: %s", request_id, beets_result.message or "beets import failed")
+            else:
+                logger.warning("Worker: beets import failed for Soulseek request %s; fallback disabled", request_id)
+            return False
+        if is_youtube:
+            logger.warning("Worker: YouTube beets import failed id=%s; explicit fallback enabled", request_id)
+        fallback_used = True
+        _update_status(request_id, "PROCESSING", "Beets import failed; using fallback", beets_status="fallback")
         # Fallback: move mp3s to music dir manually (shutil.move works cross-device)
         dest = settings.final_music_dir / request_id
         dest.mkdir(parents=True, exist_ok=True)
@@ -252,17 +384,206 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
                 logger.warning("Worker: fallback move failed %s: %s", f.name, e)
 
     for p in imported_paths:
-        _fix_permissions(Path(p))
-        title = Path(p).stem
+        imported_path = Path(p)
+        _fix_permissions(imported_path)
+        title = imported_path.stem
         dedup.add_track("", custom_title or title, p, "import")
 
     if not imported_paths:
-        _update_status(request_id, "FAILED", "No files imported — beets and fallback both failed")
+        _update_status(request_id, "FAILED", "No files imported — beets and fallback both failed", beets_status="failed")
         logger.warning("Worker: no files imported for %s", request_id)
         return False
-    _update_status(request_id, "DONE", "Import complete", imported_paths=imported_paths)
+    cover_art_available = None
+    if is_youtube and not fallback_used:
+        cover_art_available = False
+        for p in imported_paths:
+            try:
+                if await ensure_cover_art(Path(p)):
+                    _fix_permissions(Path(p))
+                    cover_art_available = True
+            except Exception as e:
+                logger.warning("Worker: cover art ensure failed for %s: %s", p, e)
+    final_beets_status = "fallback" if fallback_used else "done"
+    final_message = "Import complete (fallback)" if fallback_used else "Import complete"
+    extra = {"coverArtAvailable": cover_art_available} if cover_art_available is not None else None
+    _update_status(request_id, "DONE", final_message, imported_paths=imported_paths, beets_status=final_beets_status, extra=extra)
     logger.info("Worker: completed %s", request_id)
     return True
+
+
+async def _stage_slskd_download(request_id: str, fields: dict) -> bool:
+    source_ref = fields.get("SLSKD_SOURCE_REF", "")
+    try:
+        ref = slskd.parse_source_ref(source_ref)
+    except ValueError as e:
+        _update_status(request_id, "FAILED", str(e))
+        return False
+
+    username = ref["username"]
+    file = ref["file"]
+    filename = file.get("filename") or fields.get("SLSKD_FILENAME", "")
+    expected_size = file.get("size")
+    expected_basename = slskd.basename_from_remote_path(filename)
+    if not slskd.is_audio_filename(filename):
+        _update_status(request_id, "FAILED", "Soulseek result is not a supported audio file")
+        return False
+
+    client = slskd.SlskdClient()
+    staging_dir = mq._dirs()["staging"] / request_id
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    _update_status(
+        request_id,
+        "PROCESSING",
+        "Starting Soulseek download",
+        extra={
+            "downloadStatus": "starting",
+            "sourceFilename": expected_basename,
+            "sourceUsername": username,
+        },
+    )
+    try:
+        await client.enqueue_download(username, file)
+        _update_status(request_id, "PROCESSING", "Waiting for Soulseek download", extra={"downloadStatus": "queued"})
+
+        start = time.time()
+        transfer = {}
+        transfer_name = ""
+        transfer_basename = ""
+        last_disk_seen: tuple[str, int] | None = None
+        stable_disk_checks = 0
+        disk_completed = False
+        while time.time() - start < 1800:
+            transfer = await client.find_download(username, filename)
+            state = ""
+            if transfer:
+                progress = slskd.transfer_progress(transfer)
+                state = progress.get("downloadStatus") or ""
+                transfer_name = slskd.transfer_filename(transfer) or transfer_name
+                transfer_basename = slskd.basename_from_remote_path(transfer_name) if transfer_name else transfer_basename
+                _update_status(request_id, "PROCESSING", "Downloading from Soulseek", extra=progress)
+                progress_complete = _slskd_progress_complete(progress)
+                if slskd.is_complete_state(state) or progress_complete:
+                    logger.info(
+                        "Worker: slskd transfer complete id=%s user=%s selected=%s transfer=%s size=%s state=%s",
+                        request_id, username, expected_basename, transfer_basename or "-", expected_size or "-", state,
+                    )
+                    disk_candidate = client.locate_completed_file(
+                        filename,
+                        expected_size=expected_size,
+                        alternate_filenames=[transfer_name],
+                    )
+                    if disk_candidate:
+                        disk_completed = progress_complete and not slskd.is_complete_state(state)
+                        break
+                    logger.info(
+                        "Worker: slskd complete but unmatched id=%s user=%s selected=%s transfer=%s size=%s found=false",
+                        request_id, username, expected_basename, transfer_basename or "-", expected_size or "-",
+                    )
+                if slskd.is_failed_state(state):
+                    raise RuntimeError(f"Soulseek transfer failed: {state}")
+
+            expected_match = False
+            alternates = [transfer_name] if transfer_name else []
+            disk_candidate = client.locate_completed_file(filename, expected_size=expected_size, alternate_filenames=alternates)
+            if disk_candidate:
+                expected_match = bool(expected_size)
+            else:
+                disk_candidate = client.locate_completed_file(filename, alternate_filenames=alternates)
+            if disk_candidate:
+                try:
+                    disk_key = (disk_candidate.name, disk_candidate.stat().st_size)
+                    if expected_match or disk_key == last_disk_seen:
+                        stable_disk_checks += 1
+                    else:
+                        stable_disk_checks = 1
+                    last_disk_seen = disk_key
+                    logger.info(
+                        "Worker: slskd disk check id=%s user=%s selected=%s transfer=%s size=%s state=%s found=%s stable=%d",
+                        request_id, username, expected_basename, transfer_basename or "-", expected_size or "-",
+                        state or "unknown", disk_candidate.name, stable_disk_checks,
+                    )
+                    if expected_match or stable_disk_checks >= 2:
+                        disk_completed = True
+                        break
+                except Exception:
+                    pass
+            else:
+                logger.info(
+                    "Worker: slskd poll id=%s user=%s selected=%s transfer=%s size=%s state=%s found=false",
+                    request_id, username, expected_basename, transfer_basename or "-", expected_size or "-", state or "unknown",
+                )
+            await asyncio.sleep(5)
+        else:
+            raise TimeoutError("Soulseek transfer timed out")
+
+        alternates = [transfer_name] if transfer_name else []
+        src = (
+            client.locate_completed_file(filename, expected_size=expected_size, alternate_filenames=alternates)
+            or client.locate_completed_file(filename, alternate_filenames=alternates)
+        )
+        if not src:
+            raise RuntimeError("Downloaded according to slskd, but completed file could not be matched in SLSKD_DOWNLOAD_DIR")
+        if not slskd.is_audio_filename(src.name):
+            raise RuntimeError("Completed Soulseek file is not a supported audio file")
+        logger.info(
+            "Worker: slskd staging id=%s user=%s selected=%s transfer=%s found=%s disk_fallback=%s",
+            request_id, username, expected_basename, transfer_basename or "-", src.name, disk_completed,
+        )
+
+        target = staging_dir / Path(src.name).name
+        if target.exists():
+            target = staging_dir / f"{int(time.time())}_{target.name}"
+        shutil.copy2(str(src), str(target))
+        _fix_permissions(target)
+        _update_status(
+            request_id,
+            "PROCESSING",
+            "Soulseek download staged",
+            extra={
+                "downloadStatus": "staged",
+                "downloadPercent": 100,
+                "downloadBytes": target.stat().st_size,
+                "downloadSize": target.stat().st_size,
+            },
+        )
+        return True
+    except Exception as e:
+        _update_status(request_id, "FAILED", f"Soulseek download failed: {str(e)[:180]}", extra={"downloadStatus": "failed"})
+        logger.warning("Worker: slskd download failed for %s: %s", request_id, str(e)[:160])
+        return False
+
+
+async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
+    """Download a single URL request. Returns True on success."""
+    lines = inbox_file.read_text(encoding="utf-8").splitlines()
+    url = lines[0].strip() if lines else ""
+
+    fields = _parse_request_fields(inbox_file)
+    provider = fields.get("PROVIDER", "youtube")
+    staging_dir = mq._dirs()["staging"] / request_id
+
+    if provider == slskd.PROVIDER_ID:
+        ok = await _stage_slskd_download(request_id, fields)
+        if not ok:
+            return False
+        return await _import_staged_audio(request_id, staging_dir, fields)
+
+    if not url or not url.startswith("http"):
+        _update_status(request_id, "FAILED", "No URL in request file")
+        return False
+
+    _update_status(request_id, "PROCESSING", f"Downloading: {url[:80]}")
+    logger.info("Worker: downloading %s provider=%s", url[:80], provider)
+
+    ok, err = await ytdlp.download(url, staging_dir)
+    if not ok:
+        _update_status(request_id, "FAILED", f"Download failed: {err[:200]}")
+        logger.warning("Worker: download failed for %s: %s", request_id, err[:100])
+        return False
+
+    logger.info("Worker: YouTube yt-dlp download complete id=%s staging=%s", request_id, staging_dir)
+    return await _import_staged_audio(request_id, staging_dir, fields)
 
 
 async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
@@ -317,7 +638,17 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
 
         ok, err = await ytdlp.download(url, track_staging)
         if ok:
-            await asyncio.to_thread(_beets_import, track_staging)
+            logger.info("Worker: CSV YouTube yt-dlp download complete id=%s staging=%s", request_id, track_staging)
+            logger.info("Worker: CSV YouTube beets import starting id=%s staging=%s", request_id, track_staging)
+            beets_result = await asyncio.to_thread(_beets_import, track_staging, singleton=True)
+            if beets_result.skipped:
+                failed_tracks.append(f"{artist} - {title}")
+                continue
+            if not beets_result.ok:
+                logger.warning("Worker: CSV YouTube beets import failed id=%s track=%s - %s: %s", request_id, artist, title, beets_result.message or "beets import failed")
+                failed_tracks.append(f"{artist} - {title}")
+                continue
+            logger.info("Worker: CSV YouTube beets import done id=%s staging=%s imported=%d", request_id, track_staging, len(beets_result.imported_paths))
             # Record in dedup index
             for mp3 in track_staging.rglob("*.mp3"):
                 dedup.add_track(artist, title, str(mp3), "csv_import")

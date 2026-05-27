@@ -1,0 +1,22 @@
+services:
+  slskd:
+    image: slskd/slskd:latest
+    container_name: slskd
+    restart: unless-stopped
+    env_file:
+      - ./slskd.env
+    ports:
+      # Prefer localhost-only access. Use "5030:5030" only if you intentionally
+      # want the slskd web UI reachable from the LAN.
+      - "127.0.0.1:5030:5030"
+      # Soulseek network listen port. This may need LAN/router forwarding if
+      # you want better peer connectivity.
+      - "50300:50300"
+    volumes:
+      - /home/von/slskd/config:/app
+      - /home/von/slskd/downloads:/downloads
+      - /home/von/slskd/incomplete:/incomplete
+    environment:
+      SLSKD_REMOTE_CONFIGURATION: "false"
+      SLSKD_DOWNLOADS_DIR: "/downloads"
+      SLSKD_INCOMPLETE_DIR: "/incomplete"

@@ -34,7 +34,18 @@ class Settings(BaseSettings):
     # Music worker
     musicreq_base_dir: Path = Path("/home/von/music-requests")
     musicreq_ytdlp: str = "/usr/local/bin/yt-dlp"
+    music_beet_bin: str = ""
     musicreq_beets: str = "/usr/local/bin/beet"
+    music_beets_autotag: bool = False
+    music_beets_quiet: bool = True
+    music_beets_dry_run: bool = False
+    music_youtube_allow_fallback_import: bool = False
+
+    # Optional music providers
+    slskd_url: str = ""
+    slskd_api_key: str = ""
+    slskd_username: str = ""
+    slskd_download_dir: str = ""
 
     # Transmission
     transmission_host: str = "localhost"

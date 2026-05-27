@@ -394,7 +394,7 @@
   <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="init()" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Music</h1>
-      <p class="pageHdrSub">Download from YouTube · Import to library</p>
+      <p class="pageHdrSub">Request music · Import to library</p>
     </div>
 
     <div class="musicPillNav">
@@ -410,32 +410,74 @@
 
     <!-- Search section -->
     <div x-show="section==='search'" style="margin-top:14px;">
-      <div class="card primary-card">
-        <h2 class="title">YouTube Search</h2>
-        <p class="hint">Search YouTube for music. Duplicates are flagged before requesting.</p>
+      <div class="card glass-card" :class="{'dd-lifted': providerDdOpen || limitDdOpen}">
+        <h2 class="title">Music Search</h2>
+        <p class="hint">Search music and queue tracks into your library.</p>
+
         <div class="field">
-          <div class="row">
-            <input x-model="searchQ" placeholder="e.g., Daft Punk – Get Lucky" style="flex:1;"
+          <label class="mini">Provider</label>
+          <div class="glassDropdown" @click.outside="providerDdOpen=false" @keydown.escape="providerDdOpen=false">
+            <button class="glassDropdownTrigger" type="button" @click="providerDdOpen=!providerDdOpen"
+                    :aria-expanded="providerDdOpen" :disabled="providersLoading">
+              <span x-text="selectedProvider?.displayName || 'Provider'"></span>
+              <svg class="glassDropdownChevron" :class="{open:providerDdOpen}" width="12" height="12"
+                   viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M1 1l5 5 5-5"/>
+              </svg>
+            </button>
+            <div class="glassDropdownMenu musicProviderMenu" x-show="providerDdOpen" role="listbox">
+              <template x-for="p in providers" :key="p.id">
+                <button class="glassDropdownItem musicProviderItem"
+                        :class="{active:selectedProviderId===p.id, disabled:providerOptionDisabled(p)}"
+                        :disabled="providerOptionDisabled(p)"
+                        @click="selectProvider(p)" role="option" type="button">
+                  <span class="musicProviderItemName" x-text="p.displayName"></span>
+                  <span class="musicProviderItemState" :class="providerStateClass(p)" x-text="providerStateText(p)"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+          <div class="musicProviderStates">
+            <template x-for="p in providers" :key="'state-' + p.id">
+              <span class="musicProviderStateChip" :class="providerStateClass(p)">
+                <span x-text="p.displayName"></span>
+                <span x-text="providerStateText(p)"></span>
+              </span>
+            </template>
+          </div>
+          <div class="musicProviderNote" x-text="selectedProvider?.notes || ''"></div>
+        </div>
+
+        <div class="musicSearchInlineRow">
+          <div class="field">
+            <label class="mini">Search</label>
+            <input x-model="searchQ" placeholder="e.g., Daft Punk - Get Lucky"
                    data-main-search @keydown.enter="doSearch()" />
-            <div class="glassDropdown" @click.outside="limitDdOpen=false">
-              <button class="glassDropdownTrigger" style="min-width:80px;" @click="limitDdOpen=!limitDdOpen">
-                <span x-text="searchLimit + ' results'"></span>
-                <svg class="glassDropdownChevron" :class="{open:limitDdOpen}" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-              </button>
-              <div class="glassDropdownMenu" x-show="limitDdOpen" x-transition>
-                <button class="glassDropdownItem" :class="{active:searchLimit===5}"  @click="searchLimit=5;  limitDdOpen=false">5 results</button>
-                <button class="glassDropdownItem" :class="{active:searchLimit===10}" @click="searchLimit=10; limitDdOpen=false">10 results</button>
-                <button class="glassDropdownItem" :class="{active:searchLimit===20}" @click="searchLimit=20; limitDdOpen=false">20 results</button>
+          </div>
+
+          <div class="field musicResultsField">
+            <label class="mini">Results</label>
+            <div class="musicSearchOptions">
+              <div class="glassDropdown" @click.outside="limitDdOpen=false">
+                <button class="glassDropdownTrigger" type="button" @click="limitDdOpen=!limitDdOpen">
+                  <span x-text="searchLimit + ' results'"></span>
+                  <svg class="glassDropdownChevron" :class="{open:limitDdOpen}" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="glassDropdownMenu" x-show="limitDdOpen" x-transition>
+                  <button class="glassDropdownItem" :class="{active:searchLimit===5}"  @click="searchLimit=5;  limitDdOpen=false">5 results</button>
+                  <button class="glassDropdownItem" :class="{active:searchLimit===10}" @click="searchLimit=10; limitDdOpen=false">10 results</button>
+                  <button class="glassDropdownItem" :class="{active:searchLimit===20}" @click="searchLimit=20; limitDdOpen=false">20 results</button>
+                </div>
               </div>
             </div>
           </div>
         </div>
         <div class="searchButtonRow">
-          <button class="btn primary" @click="doSearch()" :disabled="searchLoading"
-                  x-text="searchLoading ? 'Searching…' : 'Search YouTube'"></button>
+          <button class="btn primary" style="width:100%;justify-content:center;"
+                  @click="doSearch()" :disabled="searchLoading"
+                  x-text="searchLoading ? 'Searching…' : 'Search music'"></button>
         </div>
         <div class="mini" style="margin-top:8px;" x-text="searchStatus"></div>
-        <!-- Music skeleton while searching (3 static track placeholders) -->
         <div x-show="searchLoading" class="results" aria-hidden="true">
           <div class="track"><div class="meta"><div class="skel skel-line lg" style="width:72%;margin-bottom:6px;"></div><div class="skel skel-line sm" style="width:38%"></div></div><div class="skel" style="width:68px;height:30px;border-radius:var(--r-md);flex-shrink:0;"></div></div>
           <div class="track"><div class="meta"><div class="skel skel-line lg" style="width:58%;margin-bottom:6px;"></div><div class="skel skel-line sm" style="width:45%"></div></div><div class="skel" style="width:68px;height:30px;border-radius:var(--r-md);flex-shrink:0;"></div></div>
@@ -445,8 +487,8 @@
           <template x-for="r in searchResults" :key="r.id || r.url">
             <div class="track">
               <div class="meta">
-                <p class="t" x-text="r.title"></p>
-                <p class="a" x-text="(r.channel||r.uploader||'') + (r.duration ? ' · ' + fmtDuration(r.duration) : '')"></p>
+                <p class="t" x-text="searchResultTitle(r)"></p>
+                <p class="a" x-text="searchResultMeta(r)"></p>
               </div>
               <div class="rightActions">
                 <button class="btn primary" @click="requestFromSearch(r)">Request</button>
@@ -462,7 +504,7 @@
             <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
           </svg>
           <div class="emptyStateTitle" x-text="searchStatus.startsWith('Error') ? 'Search could not complete' : 'No tracks found'"></div>
-          <div class="emptyStateText">Try artist plus title, fewer words, or paste the YouTube URL directly.</div>
+          <div class="emptyStateText">Try artist plus title, fewer words, or paste a music URL directly.</div>
           <div class="emptyStateTips"><span>Artist + title</span><span>Fewer words</span><span>Request by URL</span></div>
         </div>
       </div>
@@ -470,12 +512,37 @@
 
     <!-- URL Request section -->
     <div x-show="section==='request'" style="margin-top:14px;">
-      <div class="card">
+      <div class="card glass-card" :class="{'dd-lifted': providerDdOpen}">
         <h2 class="title">Request by URL</h2>
-        <p class="hint">Paste a YouTube URL to download directly to your music library.</p>
+        <p class="hint">Paste a music URL to queue it for import into your library.</p>
         <div class="field">
-          <label class="mini">YouTube URL</label>
-          <input x-model="reqUrl" type="url" placeholder="https://youtube.com/watch?v=…"
+          <label class="mini">Provider</label>
+          <div class="glassDropdown" @click.outside="providerDdOpen=false" @keydown.escape="providerDdOpen=false">
+            <button class="glassDropdownTrigger" type="button" @click="providerDdOpen=!providerDdOpen"
+                    :aria-expanded="providerDdOpen" :disabled="providersLoading">
+              <span x-text="selectedProvider?.displayName || 'Provider'"></span>
+              <svg class="glassDropdownChevron" :class="{open:providerDdOpen}" width="12" height="12"
+                   viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M1 1l5 5 5-5"/>
+              </svg>
+            </button>
+            <div class="glassDropdownMenu musicProviderMenu" x-show="providerDdOpen" role="listbox">
+              <template x-for="p in providers" :key="'req-' + p.id">
+                <button class="glassDropdownItem musicProviderItem"
+                        :class="{active:selectedProviderId===p.id, disabled:providerOptionDisabled(p)}"
+                        :disabled="providerOptionDisabled(p)"
+                        @click="selectProvider(p)" role="option" type="button">
+                  <span class="musicProviderItemName" x-text="p.displayName"></span>
+                  <span class="musicProviderItemState" :class="providerStateClass(p)" x-text="providerStateText(p)"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+          <div class="musicProviderNote" x-text="selectedProvider?.notes || ''"></div>
+        </div>
+        <div class="field">
+          <label class="mini">Music URL</label>
+          <input x-model="reqUrl" type="url" placeholder="https://..."
                  @change="checkUrl()" />
         </div>
         <div class="field">
@@ -497,7 +564,7 @@
 
     <!-- CSV Playlist section -->
     <div x-show="section==='playlist'" style="margin-top:14px;">
-      <div class="card">
+      <div class="card glass-card">
         <h2 class="title">CSV Playlist</h2>
         <p class="hint">Upload a CSV (artist + title columns) to bulk-request tracks.</p>
         <div class="field">
@@ -531,14 +598,14 @@
       </div>
     </div>
 
-    <!-- YouTube → Jellyfin section -->
+    <!-- Video → Jellyfin section -->
     <div x-show="section==='youtube'" style="margin-top:14px;">
-      <div class="card">
-        <h2 class="title">YouTube → Jellyfin</h2>
-        <p class="hint">Download a YouTube video as MP4 to your Jellyfin library.</p>
+      <div class="card glass-card">
+        <h2 class="title">Video → Jellyfin</h2>
+        <p class="hint">Download a video as MP4 to your Jellyfin library.</p>
         <div class="field">
-          <label class="mini">YouTube URL</label>
-          <input x-model="ytUrl" type="url" placeholder="https://youtube.com/watch?v=…" />
+          <label class="mini">Video URL</label>
+          <input x-model="ytUrl" type="url" placeholder="https://..." />
         </div>
         <div class="field">
           <label class="mini">Subfolder <span class="mini" style="font-weight:400">(optional)</span></label>
@@ -773,7 +840,8 @@
           <template x-for="item in groupedMusic.processing" :key="item.request_id || item.id">
             <div class="mqRow mqRow--active">
               <div class="mqRowArt mqRowArt--active">
-                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <img class="mqCoverImg" x-show="item.coverArtUrl" :src="item.coverArtUrl" alt="" />
+                <svg x-show="!item.coverArtUrl" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
                 </svg>
                 <span class="mqRowSpinner" aria-hidden="true"></span>
@@ -782,9 +850,23 @@
                 <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
                 <div class="mqRowSub" x-text="musicSubLine(item)"></div>
                 <div class="mqRowMsg" x-show="item.message" x-text="item.message"></div>
+                <div class="mqRowBadges">
+                  <span class="musicProviderBadge" x-text="musicProviderLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="musicTransferLabel(item)" x-text="musicTransferLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="item.beetsStatus" x-text="'Beets: ' + item.beetsStatus"></span>
+                </div>
               </div>
               <div class="mqRowSide">
                 <span class="pill warn">Processing</span>
+              </div>
+              <div class="mqPreview">
+                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
+                        @click="toggleMusicPreview(item)"
+                        x-text="musicPreviewButtonLabel(item)"></button>
+                <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
+                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                </template>
+                <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
             </div>
           </template>
@@ -799,18 +881,32 @@
           <template x-for="item in groupedMusic.queued" :key="item.request_id || item.id">
             <div class="mqRow">
               <div class="mqRowArt">
-                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <img class="mqCoverImg" x-show="item.coverArtUrl" :src="item.coverArtUrl" alt="" />
+                <svg x-show="!item.coverArtUrl" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
                 </svg>
               </div>
               <div class="mqRowMeta">
                 <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
                 <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+                <div class="mqRowBadges">
+                  <span class="musicProviderBadge" x-text="musicProviderLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="musicTransferLabel(item)" x-text="musicTransferLabel(item)"></span>
+                </div>
               </div>
               <div class="mqRowSide">
                 <span class="pill" x-text="item.status"></span>
                 <button class="btn sm musicCancelBtn"
                         @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+              </div>
+              <div class="mqPreview">
+                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
+                        @click="toggleMusicPreview(item)"
+                        x-text="musicPreviewButtonLabel(item)"></button>
+                <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
+                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                </template>
+                <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
             </div>
           </template>
@@ -825,7 +921,8 @@
           <template x-for="item in groupedMusic.failed" :key="item.request_id || item.id">
             <div class="mqRow mqRow--failed">
               <div class="mqRowArt mqRowArt--failed">
-                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <img class="mqCoverImg" x-show="item.coverArtUrl" :src="item.coverArtUrl" alt="" />
+                <svg x-show="!item.coverArtUrl" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
               </div>
@@ -833,6 +930,11 @@
                 <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
                 <div class="mqRowSub" x-text="musicSubLine(item)"></div>
                 <div class="mqRowMsg mqRowMsg--err" x-show="item.message" x-text="item.message"></div>
+                <div class="mqRowBadges">
+                  <span class="musicProviderBadge" x-text="musicProviderLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="musicTransferLabel(item)" x-text="musicTransferLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="item.beetsStatus" x-text="'Beets: ' + item.beetsStatus"></span>
+                </div>
               </div>
               <div class="mqRowSide">
                 <span class="pill bad" x-text="item.status"></span>
@@ -840,6 +942,15 @@
                         @click="retryMusic(item.request_id || item.id)">Retry</button>
                 <button class="btn sm musicCancelBtn"
                         @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+              </div>
+              <div class="mqPreview">
+                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
+                        @click="toggleMusicPreview(item)"
+                        x-text="musicPreviewButtonLabel(item)"></button>
+                <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
+                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                </template>
+                <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
             </div>
           </template>
@@ -854,11 +965,12 @@
           <template x-for="item in groupedMusic.history" :key="item.request_id || item.id">
             <div class="mqRow mqRow--history">
               <div class="mqRowArt mqRowArt--history">
-                <svg x-show="['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
+                <img class="mqCoverImg" x-show="item.coverArtUrl" :src="item.coverArtUrl" alt="" />
+                <svg x-show="!item.coverArtUrl && ['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
                      width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                   <polyline points="20 6 9 17 4 12"/>
                 </svg>
-                <svg x-show="!['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
+                <svg x-show="!item.coverArtUrl && !['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
                      width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="9"/>
                 </svg>
@@ -866,9 +978,23 @@
               <div class="mqRowMeta">
                 <div class="mqRowTitle" x-text="item.title || item.url || item.request_id"></div>
                 <div class="mqRowSub" x-text="musicSubLine(item)"></div>
+                <div class="mqRowBadges">
+                  <span class="musicProviderBadge" x-text="musicProviderLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="musicTransferLabel(item)" x-text="musicTransferLabel(item)"></span>
+                  <span class="musicProviderBadge muted" x-show="item.beetsStatus" x-text="'Beets: ' + item.beetsStatus"></span>
+                </div>
               </div>
               <div class="mqRowSide">
                 <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
+              </div>
+              <div class="mqPreview">
+                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
+                        @click="toggleMusicPreview(item)"
+                        x-text="musicPreviewButtonLabel(item)"></button>
+                <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
+                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                </template>
+                <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
             </div>
           </template>
@@ -881,7 +1007,7 @@
             <circle class="accent" cx="16" cy="32" r="5"/><circle class="accent" cx="43" cy="28" r="5"/>
           </svg>
           <div class="emptyStateTitle">No music jobs</div>
-          <div class="emptyStateText">Search or paste a YouTube URL from Music to start an import.</div>
+          <div class="emptyStateText">Search or paste a music URL from Music to start an import.</div>
         </div>
       </div>
 
@@ -891,7 +1017,7 @@
           <h2 class="title">Video Queue</h2>
           <div class="mini" x-text="filteredYt.length + ' item' + (filteredYt.length !== 1 ? 's' : '')"></div>
         </div>
-        <p class="hint">YouTube → Jellyfin downloads.</p>
+        <p class="hint">Video downloads queued from Music.</p>
         <div class="queue">
           <template x-for="item in filteredYt" :key="item.id">
             <div class="queueItem" :class="'status-' + item.status">
@@ -1660,7 +1786,7 @@
   <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="init()" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Books</h1>
-      <p class="pageHdrSub">Search Libgen and PirateBay for ebooks</p>
+      <p class="pageHdrSub">Search Anna's Archive, Libgen, and PirateBay for ebooks</p>
     </div>
     <div class="stack">
       <div class="card primary-card" :class="{'dd-lifted': sourceDdOpen}">
@@ -1670,13 +1796,15 @@
           <div class="glassDropdown" @click.outside="sourceDdOpen=false" @keydown.escape="sourceDdOpen=false">
             <button class="glassDropdownTrigger" type="button" @click="sourceDdOpen=!sourceDdOpen"
                     :aria-expanded="sourceDdOpen">
-              <span x-text="source === 'libgen' ? 'Library Genesis' : 'PirateBay Ebooks'"></span>
+              <span x-text="sourceLabel()"></span>
               <svg class="glassDropdownChevron" :class="{open: sourceDdOpen}" width="12" height="12"
                    viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M1 1l5 5 5-5"/>
               </svg>
             </button>
             <div class="glassDropdownMenu" x-show="sourceDdOpen" role="listbox">
+              <button class="glassDropdownItem" :class="{active: source==='anna'}"
+                      @click="source='anna'; sourceDdOpen=false" role="option" type="button">Anna's Archive</button>
               <button class="glassDropdownItem" :class="{active: source==='libgen'}"
                       @click="source='libgen'; sourceDdOpen=false" role="option" type="button">Library Genesis</button>
               <button class="glassDropdownItem" :class="{active: source==='piratebay'}"
@@ -1684,7 +1812,8 @@
             </div>
           </div>
         </div>
-        <p class="hint" x-show="source === 'libgen'">Search Libgen for ebooks — opens the Libgen download page.</p>
+        <p class="hint" x-show="source === 'anna'">Search Anna's Archive — opens their page with multiple download mirrors.</p>
+        <p class="hint" x-show="source === 'libgen'">Search Library Genesis — opens the Libgen download page (may be unreliable).</p>
         <p class="hint" x-show="source === 'piratebay'">Search PirateBay for ebook torrents — queues directly to Transmission.</p>
         <div class="field">
           <input x-model="query" data-main-search placeholder="e.g., Dune Frank Herbert" @keydown.enter="search()" />
@@ -1699,8 +1828,8 @@
             <div class="track">
               <div class="meta">
                 <p class="t" x-text="item.title"></p>
-                <!-- Libgen metadata -->
-                <template x-if="item._src === 'libgen'">
+                <!-- Anna's Archive / Libgen metadata -->
+                <template x-if="item._src !== 'piratebay'">
                   <div>
                     <p class="a" x-text="[item.author, item.year, item.publisher].filter(Boolean).join(' · ')"></p>
                     <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
@@ -1726,8 +1855,8 @@
                 </template>
               </div>
               <div class="rightActions">
-                <!-- Libgen: open download page -->
-                <button x-show="item._src === 'libgen'"
+                <!-- Anna's Archive / Libgen: open download page -->
+                <button x-show="item._src !== 'piratebay'"
                         class="btn sm primary"
                         @click="openDownload(item)"
                         :disabled="!item.download_url">Download</button>
@@ -1750,7 +1879,7 @@
             <path class="accent" d="M23 18h15M23 24h11"/>
           </svg>
           <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No books found'"></div>
-          <div class="emptyStateText">Try author plus title, fewer words, or switch between Libgen and PirateBay.</div>
+          <div class="emptyStateText">Try author plus title, fewer words, or switch between Anna's Archive, Libgen, and PirateBay.</div>
           <div class="emptyStateTips"><span>Author + title</span><span>Fewer words</span><span>Switch source</span></div>
         </div>
       </div>

@@ -116,7 +116,6 @@ def _download_sync(url: str, output_dir: Path, filename_template: str = "%(title
         "-x",
         "--audio-format", "mp3",
         "--audio-quality", "0",
-        "--embed-thumbnail",
         "--add-metadata",
         "--no-playlist",
         "-o", str(output_dir / filename_template),

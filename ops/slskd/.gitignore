@@ -1,0 +1,10 @@
+# Local slskd setup files with secrets.
+*.env
+*.env.local
+slskd.env
+docker-compose.yml
+config/
+downloads/
+incomplete/
+*.key
+*.secret

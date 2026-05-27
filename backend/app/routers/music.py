@@ -28,13 +28,16 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
+from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
+from app.config import get_settings
 from app.services.music import queue as mq
-from app.services.music import ytdlp
+from app.services.music import slskd, ytdlp
 from app.services.music.dedup import duplicate_lookup
+from app.services.music.providers import provider_public_list
 from app.services.music.track_identity import clean_youtube_title
 
 logger = logging.getLogger("routers.music")
@@ -42,6 +45,16 @@ router = APIRouter()
 
 _STOP_WORDS = {"the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "&"}
 _RID_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,64}$')
+_AUDIO_CONTENT_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".aiff": "audio/aiff",
+}
 
 
 def _validate_rid(rid: str) -> str:
@@ -50,6 +63,89 @@ def _validate_rid(rid: str) -> str:
     if not rid or not _RID_RE.match(rid):
         raise HTTPException(status_code=400, detail="Invalid request_id format")
     return rid
+
+
+def _require_preview_auth(req: Request) -> dict:
+    try:
+        return require_auth(req)
+    except HTTPException as e:
+        if e.status_code != 401:
+            raise
+    token = (req.cookies.get("hl_preview_token") or "").strip()
+    claims = verify_token(token) if token else None
+    if not claims:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return claims
+
+
+def _is_under(path: Path, root: Path) -> bool:
+    try:
+        p = path.resolve()
+        r = root.resolve()
+        return p == r or str(p).startswith(str(r) + os.sep)
+    except Exception:
+        return False
+
+
+def _preview_safe_roots() -> list[Path]:
+    settings = get_settings()
+    return [
+        settings.musicreq_base_dir / "staging",
+        settings.final_music_dir,
+        settings.user_media_root,
+    ]
+
+
+def _stream_file_range(path: Path, range_header: str = "") -> StreamingResponse:
+    size = path.stat().st_size
+    if size <= 0:
+        raise HTTPException(status_code=404, detail="Preview is not available yet")
+    media_type = _AUDIO_CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
+    headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, max-age=60",
+        "Content-Type": media_type,
+    }
+
+    start = 0
+    end = size - 1
+    status_code = 200
+
+    if range_header:
+        m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+        if not m:
+            raise HTTPException(status_code=416, detail="Invalid range")
+        start_s, end_s = m.groups()
+        if start_s:
+            start = int(start_s)
+            end = int(end_s) if end_s else size - 1
+        else:
+            suffix_len = int(end_s or "0")
+            if suffix_len <= 0:
+                raise HTTPException(status_code=416, detail="Invalid range")
+            start = max(0, size - suffix_len)
+            end = size - 1
+        if start >= size or end < start:
+            raise HTTPException(status_code=416, detail="Range not satisfiable")
+        end = min(end, size - 1)
+        status_code = 206
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+
+    length = end - start + 1
+    headers["Content-Length"] = str(length)
+
+    def _iter_file():
+        with path.open("rb") as f:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = f.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    return StreamingResponse(_iter_file(), status_code=status_code, media_type=media_type, headers=headers)
 
 
 def _match_confidence(artist: str, title: str, yt_title: str) -> bool:
@@ -66,14 +162,32 @@ def _match_confidence(artist: str, title: str, yt_title: str) -> bool:
 
 # ── Search / resolve ──────────────────────────────────────────────────────────
 
+@router.get("/providers")
+async def music_providers(req: Request):
+    require_auth(req)
+    return JSONResponse({"providers": provider_public_list()})
+
+
 @router.get("/search")
-async def music_search(req: Request, q: str = "", limit: int = 10):
+async def music_search(req: Request, q: str = "", limit: int = 10, provider: str = "youtube"):
     require_auth(req)
     q = q.strip()
     if not q:
         raise HTTPException(status_code=400, detail="q is required")
     limit = max(1, min(25, limit))
-    results = await ytdlp.search(q, limit)
+    provider = (provider or "youtube").strip() or "youtube"
+    if provider == "youtube":
+        results = await ytdlp.search(q, limit)
+    elif provider == slskd.PROVIDER_ID:
+        if not slskd.is_enabled():
+            raise HTTPException(status_code=400, detail="Soulseek/slskd provider is not configured")
+        try:
+            results = await slskd.SlskdClient().search(q, limit)
+        except Exception as e:
+            logger.warning("slskd search failed: %s", str(e)[:160])
+            raise HTTPException(status_code=502, detail="Soulseek search failed")
+    else:
+        raise HTTPException(status_code=400, detail="Provider is not available")
     return JSONResponse({"results": results})
 
 
@@ -105,15 +219,48 @@ async def request_track(req: Request):
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
     body = body or {}
-    url = (body.get("url") or "").strip()
-    import urllib.parse as _up
-    _parsed = _up.urlparse(url)
-    if _parsed.scheme not in ("http", "https") or not _parsed.netloc:
-        raise HTTPException(status_code=400, detail="url must be an http/https URL")
-
     custom_title = (body.get("custom_title") or "").strip()
     filename = (body.get("filename") or "").strip()[:120]
     force = bool(body.get("force", False))
+    provider = (body.get("provider") or "youtube").strip() or "youtube"
+    provider_fields: dict[str, str] = {}
+    status_extra: dict = {}
+    url = (body.get("url") or "").strip()
+
+    if provider == slskd.PROVIDER_ID:
+        if not slskd.is_enabled():
+            raise HTTPException(status_code=400, detail="Soulseek/slskd provider is not configured")
+        source_ref = (body.get("sourceRef") or body.get("source_ref") or "").strip()
+        try:
+            ref = slskd.parse_source_ref(source_ref)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        source_username = ref["username"]
+        source_file = ref["file"]
+        source_filename = source_file.get("filename") or filename
+        source_basename = Path(str(source_filename).replace("\\", "/")).name[:180]
+        filename = filename or source_basename[:120]
+        custom_title = custom_title or Path(source_basename).stem
+        url = f"slskd://{source_username}/{source_basename}"
+        provider_fields = {
+            "SLSKD_SOURCE_REF": source_ref,
+            "SLSKD_USERNAME": source_username,
+            "SLSKD_FILENAME": source_basename,
+        }
+        status_extra = {
+            "sourceType": "soulseek",
+            "sourceFilename": source_basename,
+            "sourceUsername": source_username,
+            "downloadStatus": "queued",
+            "downloadSize": source_file.get("size"),
+        }
+    elif provider == "youtube":
+        import urllib.parse as _up
+        _parsed = _up.urlparse(url)
+        if _parsed.scheme not in ("http", "https") or not _parsed.netloc:
+            raise HTTPException(status_code=400, detail="url must be an http/https URL")
+    else:
+        raise HTTPException(status_code=400, detail="Provider is not available")
 
     clean_ct = clean_youtube_title(custom_title) if custom_title else ""
     raw_identity = clean_ct or clean_youtube_title(filename)
@@ -130,13 +277,14 @@ async def request_track(req: Request):
                 "message": msg,
                 "duplicate_status": dup["status"],
                 "reason": dup.get("reason", ""),
-                "matched_path": matched,
+                "matched_path": "" if provider == slskd.PROVIDER_ID else matched,
             })
 
     request_id, _ = mq.write_request_file(
         url, filename=filename, custom_title=clean_ct or custom_title, nav_user=username,
+        provider=provider, provider_fields=provider_fields, status_extra=status_extra,
     )
-    logger.info("Track requested: %s by %s (id=%s)", url[:80], username, request_id)
+    logger.info("Track requested: %s by %s (id=%s provider=%s)", url[:80], username, request_id, provider)
     return JSONResponse({"request_id": request_id})
 
 
@@ -283,6 +431,45 @@ def music_queue(req: Request):
         "queued": queued,
         "history": history,
     })
+
+
+@router.get("/preview/{request_id}")
+def music_preview(req: Request, request_id: str):
+    _require_preview_auth(req)
+    request_id = _validate_rid(request_id)
+    dirs = mq._dirs()
+    st = mq.read_status(request_id)
+    request_exists = bool(st)
+    if not request_exists:
+        for folder in ("inbox", "done", "failed", "retry"):
+            if (dirs[folder] / f"{request_id}.txt").exists():
+                request_exists = True
+                break
+    if not request_exists:
+        logger.info("music preview unavailable: request not found id=%s", request_id)
+        raise HTTPException(status_code=404, detail="Request not found")
+
+    candidate = mq.preview_audio_path(request_id, st or {})
+    if not candidate:
+        logger.info("music preview unavailable: no local audio id=%s", request_id)
+        return JSONResponse({"detail": "Preview is not available yet"}, status_code=404)
+
+    try:
+        resolved = candidate.resolve()
+    except Exception:
+        logger.warning("music preview rejected: path resolve failed id=%s", request_id)
+        raise HTTPException(status_code=404, detail="Preview is not available yet")
+
+    if not any(_is_under(resolved, root) for root in _preview_safe_roots()):
+        logger.warning("music preview rejected: unsafe path id=%s", request_id)
+        raise HTTPException(status_code=403, detail="Preview path is not allowed")
+
+    if resolved.suffix.lower() not in _AUDIO_CONTENT_TYPES:
+        logger.info("music preview unavailable: unsupported type id=%s suffix=%s", request_id, resolved.suffix.lower())
+        return JSONResponse({"detail": "Preview is not available yet"}, status_code=404)
+
+    logger.info("music preview streaming id=%s range=%s", request_id, bool(req.headers.get("range")))
+    return _stream_file_range(resolved, req.headers.get("range") or "")
 
 
 @router.get("/recent")
