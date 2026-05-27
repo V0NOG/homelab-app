@@ -13,7 +13,7 @@ document.addEventListener('alpine:init', () => {
   const NAV = [
     { id: 'nav-torrents',   label: 'Torrents',    hint: 'Search & download torrents',   icon: 'torrents',   tab: 'torrents'   },
     { id: 'nav-music',      label: 'Music',       hint: 'Request music from YouTube',    icon: 'music',      tab: 'music'      },
-    { id: 'nav-books',      label: 'Books',       hint: 'Search books via Libgen',       icon: 'books',      tab: 'books'      },
+    { id: 'nav-books',      label: 'Books',       hint: 'Search ebooks on OceanofPDF and PirateBay', icon: 'books',      tab: 'books'      },
     { id: 'nav-audiobooks', label: 'Audiobooks',  hint: 'Search audiobook torrents',     icon: 'audiobooks', tab: 'audiobooks' },
     { id: 'nav-files',      label: 'Files',       hint: 'Browse and manage media files', icon: 'files',      tab: 'files'      },
     { id: 'nav-queue',      label: 'Queue',       hint: 'Active downloads and requests', icon: 'queue',      tab: 'queue'      },

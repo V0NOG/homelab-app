@@ -36,6 +36,11 @@ from app.services.torrent.sources import all_sources, get_source
 logger = logging.getLogger("routers.torrents")
 router = APIRouter()
 
+_SOURCE_TIMEOUTS = {
+    "audiobookbay": 120.0,
+    "1337x": 30.0,
+}
+
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
 _ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav"}
 _ALLOWED_SUB_EXT   = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
@@ -195,12 +200,15 @@ async def search(
 
     if source == "all":
         # Cap each source so slow ones (1337x, AudioBookBay) don't block fast ones (PirateBay)
-        task_map = {name: _search_with_timeout(name, src, timeout=10.0) for name, src in sources.items()}
+        task_map = {
+            name: _search_with_timeout(name, src, timeout=min(_SOURCE_TIMEOUTS.get(name, 10.0), 30.0))
+            for name, src in sources.items()
+        }
     else:
         src = get_source(source)
         if not src:
             raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
-        task_map = {source: _search_with_timeout(source, src, timeout=20.0)}
+        task_map = {source: _search_with_timeout(source, src, timeout=_SOURCE_TIMEOUTS.get(source, 20.0))}
 
     results_by_source = await asyncio.gather(*task_map.values())
     combined = []

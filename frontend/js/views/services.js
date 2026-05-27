@@ -20,13 +20,28 @@ function servicesView() {
     navLinkLoading: false,
     navLinkHint: '',
 
+    // Kindle link
+    kindleLinked: false,
+    kindleEmail: '',
+    kindleEmailInput: '',
+    kindleSenderEmail: '',
+    kindleConfigured: false,
+    kindleLinkLoading: false,
+    kindleLinkHint: '',
+
     // Library status
     libraryStatus: null,
     refreshing: false,
 
     async init() {
-      await this.loadHealth();
-      await this._checkNavLink();
+      const pending = Alpine.store('app').pendingSettingsSection;
+      if (pending) {
+        Alpine.store('app').pendingSettingsSection = '';
+        await this.switchSection(pending);
+      } else {
+        await this.loadHealth();
+        await this._checkNavLink();
+      }
     },
 
     async loadHealth() {
@@ -115,6 +130,55 @@ function servicesView() {
       }
     },
 
+    async _checkKindleLink() {
+      try {
+        const data = await API.kindleLinkGet();
+        this.kindleLinked = data.linked || false;
+        this.kindleEmail = data.kindle_email || '';
+        this.kindleSenderEmail = data.sender_email || '';
+        this.kindleConfigured = data.configured || false;
+      } catch {
+        this.kindleLinked = false;
+        this.kindleConfigured = false;
+      }
+    },
+
+    async saveKindleLink() {
+      const addr = (this.kindleEmailInput || '').trim().toLowerCase();
+      if (!addr) {
+        Alpine.store('app').toast('Enter your Kindle address', 'warn');
+        return;
+      }
+      this.kindleLinkLoading = true;
+      this.kindleLinkHint = 'Saving…';
+      try {
+        const res = await API.kindleLinkSet(addr);
+        this.kindleLinked = true;
+        this.kindleEmail = res.kindle_email || addr;
+        this.kindleEmailInput = '';
+        this.kindleLinkHint = 'Linked successfully';
+        Alpine.store('app').toast('Kindle linked', 'ok');
+      } catch (e) {
+        this.kindleLinkHint = 'Error: ' + e.message;
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this.kindleLinkLoading = false;
+      }
+    },
+
+    async unlinkKindle() {
+      try {
+        await API.kindleLinkDel();
+        this.kindleLinked = false;
+        this.kindleEmail = '';
+        this.kindleEmailInput = '';
+        this.kindleLinkHint = '';
+        Alpine.store('app').toast('Kindle unlinked', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+
     svcStatusClass(svc) {
       if (!svc) return 'pill bad';
       return svc.ok ? 'pill ok' : 'pill bad';
@@ -160,6 +224,7 @@ function servicesView() {
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
       if (s === 'navidrome') await this._checkNavLink();
+      if (s === 'kindle') await this._checkKindleLink();
     },
 
     get username() { return Alpine.store('app').user?.username || Alpine.store('app').user?.sub || ''; },

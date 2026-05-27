@@ -41,6 +41,7 @@ def _named_roots(claims: dict) -> dict[str, Path]:
             "tv":         s.final_tv_dir,
             "music":      s.final_music_dir,
             "audiobooks": s.final_audiobooks_dir,
+            "books":      s.final_books_dir,
             "downloads":  s.staging_base_dir,
         }
     username = claims.get("sub") or "unknown"

@@ -54,12 +54,19 @@ Optional:
   Environment="TMDB_API_KEY=<from themoviedb.org>"
   Environment="CORS_ORIGINS=http://pimedia.local:8009"
   Environment="ENABLE_DOCS=1"   # enables /docs (disabled by default)
+Send to Kindle (optional — required to enable the Books → Kindle feature):
+  Environment="KINDLE_SMTP_HOST=smtp.gmail.com"
+  Environment="KINDLE_SMTP_PORT=587"          # 587 = STARTTLS, 465 = SMTPS
+  Environment="KINDLE_SMTP_USER=homelab.sender@gmail.com"
+  Environment="KINDLE_SMTP_PASS=<app password — NOT the account password>"
+  Environment="KINDLE_SENDER_EMAIL=homelab.sender@gmail.com"  # what users approve at Amazon
 
 ## Auth
 - Primary: Jellyfin JWT (Authorization: Bearer <token>)
 - API key header: X-API-Key or Authorization: Bearer for service-to-service routes
 - Navidrome creds: stored per-user at <user_data_dir>/<jellyfin_id>/navidrome.json
 - Token auth (MD5+salt) for Navidrome — never plaintext passwords in URLs
+- Kindle address: stored per-user at <user_data_dir>/<jellyfin_id>/kindle.json (the SMTP sender is admin-configured via env vars, NOT per-user)
 
 ## Structure
 ```
@@ -106,3 +113,84 @@ homelab/
 - OpenAPI docs disabled by default (ENABLE_DOCS=1 to enable)
 - Path traversal protection in file manager (Path.resolve() + startswith check)
 - Regular users only see their own media folder; admins see all roots
+
+## Books / OceanofPDF integration (caveats for future AIs)
+Located in `backend/app/services/books/oceanofpdf.py`. PirateBay is the other
+ebook source — search lives in the existing torrent flow. There is no longer
+an Open Library or Project Gutenberg integration.
+
+- **Cloudflare bypass via `curl_cffi`, NOT `cloudscraper`** — oceanofpdf.com
+  serves Cloudflare Turnstile (interactive captcha). `cloudscraper` spoofs
+  HTTP headers but not the TLS handshake and gets 403'd on Turnstile — we
+  tried it first and it failed on the Pi even when the cloudscraper version
+  was current. `curl_cffi` impersonates a real Chrome TLS+HTTP/2
+  fingerprint, which usually causes Cloudflare to skip Turnstile entirely.
+  Do not switch back to cloudscraper or plain `requests`/`httpx` here.
+- **Impersonation profile**: `chrome124`. If curl_cffi gets blocked in the
+  future, try a newer chrome profile (e.g. `chrome131`) before assuming
+  curl_cffi itself is broken.
+- **`curl_cffi` is sync** — wrapped via `asyncio.to_thread`. Per-thread
+  Sessions are cached in `threading.local()`. Note: `curl_cffi.Response`
+  does NOT support the `with` context manager — always use try/finally +
+  `r.close()` for streamed responses.
+- **Download flow is a 3-hop POST chain** —
+  `oceanofpdf.com/Fetching_Resource.php` → an auto-submitting form on
+  `editingfree.com` → another on `dscz.online` → the response body contains
+  a signed `https://fs<N>.oceanofpdf.com/...?md5=...&expires=...` URL.
+  `_follow_form_chain()` walks this with a hop cap. The intermediate domains
+  look sketchy but are part of OceanofPDF's own ad-revenue redirect; we
+  never render content from them, only post-and-parse.
+- **The download HOST is locked to `fs<N>.oceanofpdf.com`** by `_CDN_HOST_RE`
+  before we stream the file. Do not relax this — it's the only thing
+  preventing arbitrary URL fetches via the chain.
+- **Detail-page URL pattern** — book pages live under
+  `https://oceanofpdf.com/authors/<author-slug>/<book-slug>/`. The router
+  enforces `oceanofpdf.com` host + `/authors/` in path before calling into
+  the service. If OceanofPDF changes URL structure, update both this check
+  and `_is_book_link()` in the service.
+- **Signed URLs expire** (~5 months out, but treat as short-lived). Always
+  resolve at download time, never store/cache the signed URL.
+- **Page selectors WILL drift** — current logic: `<article>` for search
+  results; `<form action=".../Fetching_Resource.php">` with hidden `id` and
+  `filename` inputs (one per format) on the detail page. The original
+  `opdf-scraper` GitHub repo (Krishna-Sivakumar/opdf-scraper) used
+  `forms[1]` + `please-wait-for-few-moments-3` — that's stale, do not copy
+  it back in.
+- **Two deps for this feature**: `curl_cffi`, `beautifulsoup4`. Both are
+  required on the Pi venv; they are in `requirements.txt`. If 403s start
+  appearing, first try bumping the `_IMPERSONATE` constant to a newer
+  Chrome profile (e.g. `chrome131`); if that fails, last resort is a
+  self-hosted FlareSolverr instance.
+- **Size unknown until download** — `BookResult.size_bytes` is always 0
+  for OceanofPDF. The result template hides the size pill when 0.
+
+## Send to Kindle (caveats for future AIs)
+
+- **Email-only delivery** — Amazon does not offer a public REST API for
+  Send to Kindle. We email the file as an attachment to the user's
+  `<name>@kindle.com` address. Implementation in
+  `backend/app/services/kindle.py` (SMTP) + `backend/app/auth/kindle_store.py`
+  (per-user address persistence).
+- **Admin-configured shared sender** — SMTP host/user/pass/sender live in
+  env vars (`KINDLE_SMTP_*`, `KINDLE_SENDER_EMAIL`) and are read via
+  `get_settings()`. There is intentionally no per-user SMTP — every user
+  sends through the same address, and each user must approve that
+  address once at amazon.com → Manage Your Content and Devices →
+  Preferences → Personal Document Settings → Approved Personal Document
+  E-mail List. Without that one-time approval, Amazon silently drops the
+  email; we surface this expectation in the Settings → Kindle UI.
+- **`Subject: "Convert"` for PDFs** — Amazon reflows PDFs into native
+  Kindle format only when the subject is exactly `Convert`. EPUB/MOBI use
+  the book title as subject (Amazon ignores it for native formats).
+- **Limits**: 50 MB per attachment (Amazon-enforced); format whitelist in
+  `_ALLOWED_EXTS` (pdf/epub/mobi/azw/azw3/doc/docx/txt/rtf/htm/html plus
+  common image types).
+- **Path resolution**: `/api/v1/books/send-to-kindle` resolves the
+  requested path inside the caller's `allowed_roots()` from
+  `services/files/manager.py` — same set the Files page uses. Do not
+  relax this to accept arbitrary file paths.
+- **SMTP is sync** — `smtplib` blocks; we wrap the send in
+  `asyncio.to_thread`. If you swap to `aiosmtplib`, just remove the
+  thread wrapper.
+- **Gmail / Outlook / iCloud all require app passwords**, not the account
+  password. Document this when onboarding new admins.

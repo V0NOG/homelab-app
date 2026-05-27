@@ -16,6 +16,10 @@ document.addEventListener('alpine:init', () => {
 
     // Tab routing
     activeTab: 'torrents',
+    // Cross-tab deep-link: set before showTab('settings') to open a
+    // specific Settings sub-section (e.g. 'kindle'). Settings view reads
+    // and clears it on tab activation.
+    pendingSettingsSection: '',
 
     // Theme — reactive so glass switcher + bindings update
     theme: localStorage.getItem('hl_theme') || 'dark',

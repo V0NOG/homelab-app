@@ -6,6 +6,9 @@
   POST   /navidrome/link      -> validate + store Navidrome credentials
   GET    /navidrome/status    -> whether this user has linked Navidrome credentials
   DELETE /navidrome/link      -> remove stored Navidrome credentials
+  POST   /kindle/link         -> store user's @kindle.com address
+  GET    /kindle/status       -> linked state + admin sender email
+  DELETE /kindle/link         -> remove stored Kindle address
 """
 import logging
 import threading
@@ -18,6 +21,8 @@ from app.auth.deps import require_auth
 from app.auth.jellyfin import authenticate_jellyfin
 from app.auth.jwt import create_token
 from app.auth.navidrome_store import is_linked, link as nav_link, unlink as nav_unlink
+from app.auth import kindle_store
+from app.services import kindle as kindle_service
 
 logger = logging.getLogger("routers.auth")
 router = APIRouter()
@@ -164,4 +169,53 @@ async def navidrome_unlink(req: Request):
         raise HTTPException(status_code=400, detail="JWT missing jellyfin_id claim")
     nav_unlink(jellyfin_id)
     logger.info("Navidrome unlinked for jellyfin_id=%s", jellyfin_id)
+    return JSONResponse({"success": True})
+
+
+def _require_jellyfin_id(req: Request) -> str:
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if not jellyfin_id:
+        raise HTTPException(status_code=400, detail="JWT missing jellyfin_id claim")
+    return jellyfin_id
+
+
+@router.post("/kindle/link")
+async def kindle_link(req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    addr = (body.get("kindle_email") or body.get("email") or "").strip()
+    if not addr:
+        raise HTTPException(status_code=400, detail="kindle_email required")
+    if len(addr) > 200:
+        raise HTTPException(status_code=400, detail="kindle_email too long")
+    try:
+        ok = kindle_store.link(jellyfin_id, addr)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not ok:
+        raise HTTPException(status_code=400, detail="Address must end in @kindle.com")
+    logger.info("Kindle linked for jellyfin_id=%s", jellyfin_id)
+    return JSONResponse({"success": True, "kindle_email": kindle_store.get_email(jellyfin_id)})
+
+
+@router.get("/kindle/status")
+async def kindle_status(req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    return JSONResponse({
+        "linked": kindle_store.is_linked(jellyfin_id),
+        "kindle_email": kindle_store.get_email(jellyfin_id) or "",
+        "sender_email": kindle_service.sender_email(),
+        "configured": kindle_service.is_configured(),
+    })
+
+
+@router.delete("/kindle/link")
+async def kindle_unlink(req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    kindle_store.unlink(jellyfin_id)
+    logger.info("Kindle unlinked for jellyfin_id=%s", jellyfin_id)
     return JSONResponse({"success": True})

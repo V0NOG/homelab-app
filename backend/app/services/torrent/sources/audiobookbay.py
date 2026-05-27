@@ -9,8 +9,10 @@ import asyncio
 import base64
 import binascii
 import logging
+import os
 import re
 from urllib.parse import quote_plus, urlparse
+from urllib.parse import unquote
 
 import httpx
 
@@ -19,13 +21,29 @@ from .base import TorrentResult, TorrentSource, build_magnet
 logger = logging.getLogger("services.torrent.sources.audiobookbay")
 
 _BASES = [
+    "https://audiobookbay.lu",
+    "https://audiobookbay.fi",
     "https://audiobookbay.is",
     "https://audiobookbay.la",
     "https://audiobookbay.se",
     "https://audiobookbay.me",
     "https://audiobookbay.net",
 ]
-_TOR_PROXY = "socks5://127.0.0.1:9050"
+_TOR_PROXY = os.getenv("AUDIOBOOKBAY_PROXY", "").strip()
+_DOMAIN_RACE_TIMEOUT = float(os.getenv("AUDIOBOOKBAY_DOMAIN_TIMEOUT", "90"))
+_POST_FETCH_TIMEOUT = float(os.getenv("AUDIOBOOKBAY_POST_TIMEOUT", "20"))
+
+
+def _configured_bases() -> list[str]:
+    raw = os.getenv("AUDIOBOOKBAY_BASES", "").strip()
+    if not raw:
+        return _BASES
+    bases = []
+    for item in raw.split(","):
+        base = item.strip().rstrip("/")
+        if base:
+            bases.append(base if base.startswith(("http://", "https://")) else f"https://{base}")
+    return bases or _BASES
 
 _HEADERS = {
     "User-Agent": (
@@ -35,7 +53,8 @@ _HEADERS = {
     ),
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
-    "Accept-Encoding": "gzip, deflate, br",
+    # Do not advertise brotli unless brotli/brotlicffi is installed in the runtime.
+    "Accept-Encoding": "gzip, deflate",
     "Sec-Ch-Ua": '"Chromium";v="124", "Google Chrome";v="124", "Not-A.Brand";v="99"',
     "Sec-Ch-Ua-Mobile": "?0",
     "Sec-Ch-Ua-Platform": '"Windows"',
@@ -59,6 +78,7 @@ _HEADING_LINK_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _LINK_RE = re.compile(r'<a[^>]+href="([^"#?][^"]*)"[^>]*>([^<]{4,200})</a>', re.IGNORECASE)
+_HREF_RE = re.compile(r'<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
 _NAV_PATH_RE = re.compile(
     r'/(?:page|tag|category|author|feed|wp-|cdn-cgi|login|register|search|cart|shop|comment)/',
     re.IGNORECASE,
@@ -66,6 +86,7 @@ _NAV_PATH_RE = re.compile(
 
 _SIZE_RE = re.compile(r'(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)\b', re.IGNORECASE)
 _SEEDS_RE = re.compile(r'[Ss]eeds?[:\s]+(\d+)')
+_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
 def _strip_html(s: str) -> str:
@@ -73,6 +94,15 @@ def _strip_html(s: str) -> str:
     s = s.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>') \
         .replace('&quot;', '"').replace('&#039;', "'").replace('&nbsp;', ' ')
     return re.sub(r'\s+', ' ', s).strip()
+
+
+def _title_from_url(url: str) -> str:
+    path_parts = [p for p in urlparse(url).path.split("/") if p]
+    if not path_parts:
+        return ""
+    slug = unquote(path_parts[-1])
+    slug = re.sub(r"[-_]+", " ", slug)
+    return " ".join(slug.split()).strip()
 
 
 def _parse_size(text: str) -> int:
@@ -121,24 +151,27 @@ def _extract_hash(html: str, stripped: str) -> str | None:
 def _extract_posts(html: str, base: str) -> list[tuple[str, str]]:
     """Return (url, title) pairs from a search results page."""
     base_host = urlparse(base).netloc
+    allowed_hosts = {urlparse(b).netloc for b in _configured_bases()}
+    allowed_hosts.add(base_host)
     seen: set[str] = set()
     posts: list[tuple[str, str]] = []
 
     def _add(href: str, raw_text: str) -> None:
         href = href.strip()
         text = _strip_html(raw_text).strip()
-        if not text or len(text) < 4:
-            return
         if href.startswith('/'):
             href = f"{base}{href}"
         elif not href.startswith('http'):
             return
         parsed = urlparse(href)
-        if parsed.netloc and parsed.netloc != base_host:
+        if parsed.netloc and parsed.netloc not in allowed_hosts:
             return
         if _NAV_PATH_RE.search(parsed.path):
             return
         if not [p for p in parsed.path.split('/') if p]:
+            return
+        text = text or _title_from_url(href)
+        if len(text) < 4:
             return
         if href not in seen:
             seen.add(href)
@@ -153,12 +186,18 @@ def _extract_posts(html: str, base: str) -> list[tuple[str, str]]:
         for href, text in _LINK_RE.findall(html):
             _add(href, text)
 
+    # Last resort: accept any internal AudioBookBay content link, including links
+    # whose anchor text is nested markup or empty in the search result HTML.
+    if not posts:
+        for href, text in _HREF_RE.findall(html):
+            _add(href, text)
+
     return posts[:12]
 
 
 async def _fetch_post(client: httpx.AsyncClient, url: str, title: str) -> TorrentResult | None:
     try:
-        r = await client.get(url)
+        r = await client.get(url, timeout=_POST_FETCH_TIMEOUT)
         r.raise_for_status()
         html = r.text
         stripped = _strip_html(html)
@@ -191,10 +230,27 @@ async def _fetch_post(client: httpx.AsyncClient, url: str, title: str) -> Torren
 async def _try_base(client: httpx.AsyncClient, base: str, query: str, page: int) -> tuple[str, list[tuple[str, str]]] | None:
     url = f"{base}/?s={quote_plus(query)}&paged={page}"
     try:
-        r = await client.get(url)
+        r = await client.get(url, timeout=_DOMAIN_RACE_TIMEOUT)
         r.raise_for_status()
         posts = _extract_posts(r.text, base)
-        logger.debug("ABB %s: %d posts for %r", base, len(posts), query)
+        if posts:
+            logger.info("AudioBookBay: %d candidate posts from %s for %r", len(posts), base, query)
+        else:
+            title_match = _TITLE_RE.search(r.text)
+            title = _strip_html(title_match.group(1)) if title_match else ""
+            sample = _strip_html(r.text[:500])
+            logger.warning(
+                "AudioBookBay: zero posts from %s status=%s final=%s len=%d title=%r links=%d abss=%d cloudflare=%s sample=%r",
+                base,
+                r.status_code,
+                str(r.url),
+                len(r.text),
+                title,
+                r.text.lower().count("<a "),
+                r.text.lower().count("/abss/"),
+                "cloudflare" in r.text.lower(),
+                sample[:240],
+            )
         return base, posts
     except Exception as e:
         logger.debug("ABB base %s failed: %s", base, e)
@@ -203,10 +259,15 @@ async def _try_base(client: httpx.AsyncClient, base: str, query: str, page: int)
 
 async def _try_domains(client: httpx.AsyncClient, query: str, page: int) -> tuple[str, list[tuple[str, str]]] | None:
     """Race all domains; return the first one that has posts."""
-    tasks = [asyncio.create_task(_try_base(client, base, query, page)) for base in _BASES]
+    bases = _configured_bases()
+    tasks = [asyncio.create_task(_try_base(client, base, query, page)) for base in bases]
     best: tuple[str, list] | None = None
+    deadline = asyncio.get_running_loop().time() + _DOMAIN_RACE_TIMEOUT
     try:
-        for coro in asyncio.as_completed(tasks):
+        for coro in asyncio.as_completed(tasks, timeout=_DOMAIN_RACE_TIMEOUT):
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                break
             result = await coro
             if result is None:
                 continue
@@ -215,6 +276,9 @@ async def _try_domains(client: httpx.AsyncClient, query: str, page: int) -> tupl
                 return base, posts
             if best is None:
                 best = result  # reachable but empty — keep as fallback
+    except asyncio.TimeoutError:
+        pending = sum(1 for t in tasks if not t.done())
+        logger.warning("AudioBookBay: domain race timed out after %.1fs with %d pending domains", _DOMAIN_RACE_TIMEOUT, pending)
     finally:
         for t in tasks:
             t.cancel()
@@ -225,8 +289,19 @@ class AudioBookBaySource(TorrentSource):
     categories = {"all": "all", "audiobooks": "audiobooks"}
 
     async def search(self, query: str, category: str = "all", page: int = 1) -> list[TorrentResult]:
-        for proxy in (None, _TOR_PROXY):
+        proxies = [None]
+        if _TOR_PROXY:
+            proxies.append(_TOR_PROXY)
+
+        for proxy in proxies:
             try:
+                logger.info(
+                    "AudioBookBay search start query=%r page=%s proxy=%s bases=%s",
+                    query,
+                    page,
+                    "yes" if proxy else "no",
+                    ",".join(_configured_bases()),
+                )
                 async with httpx.AsyncClient(
                     trust_env=False,
                     timeout=20.0,
@@ -236,19 +311,22 @@ class AudioBookBaySource(TorrentSource):
                 ) as client:
                     result = await _try_domains(client, query, page)
                     if result is None:
-                        logger.debug("ABB: all domains failed (proxy=%s)", proxy)
+                        logger.warning("AudioBookBay: all configured domains failed (proxy=%s)", "yes" if proxy else "no")
                         continue
                     base, posts = result
                     if not posts:
+                        logger.info("AudioBookBay: reachable but no posts from %s for %r", base, query)
                         continue
                     results = await asyncio.gather(
                         *[_fetch_post(client, url, title) for url, title in posts]
                     )
                     found = [r for r in results if r is not None]
                     if found:
+                        logger.info("AudioBookBay: %d results from %s for %r", len(found), base, query)
                         return found
+                    logger.warning("AudioBookBay: found %d posts from %s but no hashes parsed", len(posts), base)
             except Exception as e:
-                logger.debug("ABB outer error (proxy=%s): %s", proxy, e)
+                logger.warning("AudioBookBay outer error (proxy=%s): %s", "yes" if proxy else "no", e)
 
-        logger.warning("AudioBookBay: all domains unreachable (direct and Tor)")
+        logger.warning("AudioBookBay: no results from configured domains")
         return []

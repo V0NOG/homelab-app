@@ -1389,6 +1389,11 @@
               @click="downloadFile(ctxMenu.item, $event); closeCtxMenu()" :disabled="!ctxMenu.item">
         <span>Download</span>
       </button>
+      <button class="fmContextItem" x-show="ctxMenu.item && isEbook(ctxMenu.item)"
+              @click="sendItemToKindle(ctxMenu.item); closeCtxMenu()"
+              :disabled="!ctxMenu.item || _kindleSending[sendKindleKey(ctxMenu.item)]">
+        <span x-text="_kindleSending[sendKindleKey(ctxMenu.item)] ? 'Sending…' : 'Send to Kindle'"></span>
+      </button>
     </div>
 
     <!-- Quick preview modal -->
@@ -1426,6 +1431,10 @@
             <button class="btn sm" @click="ctxSelect(preview.item); closePreview()">Select</button>
             <button class="btn sm" @click="startInlineRename(preview.item, $event); closePreview()">Rename</button>
             <button class="btn sm" x-show="preview.item && !preview.item.is_dir" @click="downloadFile(preview.item, $event)">Download</button>
+            <button class="btn sm" x-show="preview.item && isEbook(preview.item)"
+                    @click="sendItemToKindle(preview.item)"
+                    :disabled="_kindleSending[sendKindleKey(preview.item)]"
+                    x-text="_kindleSending[sendKindleKey(preview.item)] ? 'Sending…' : 'Send to Kindle'"></button>
           </div>
         </div>
       </div>
@@ -1510,7 +1519,8 @@
           <button class="settingsNavBtn" :class="{active:section==='health'}"  @click="switchSection('health')">Health</button>
           <button class="settingsNavBtn" :class="{active:section==='storage'}" @click="switchSection('storage')">Storage</button>
           <button class="settingsNavBtn" :class="{active:section==='library'}" @click="switchSection('library')">Library</button>
-          <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="section='navidrome'">Navidrome</button>
+          <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')">Navidrome</button>
+          <button class="settingsNavBtn" :class="{active:section==='kindle'}" @click="switchSection('kindle')">Kindle</button>
           <button class="settingsNavBtn" :class="{active:section==='account'}" @click="section='account'">Account</button>
         </div>
         <div class="settingsContent">
@@ -1760,6 +1770,52 @@
             </div>
           </div>
 
+          <!-- Kindle -->
+          <div x-show="section==='kindle'">
+            <h2 class="title" style="margin-bottom:14px;">Send to Kindle</h2>
+
+            <div x-show="!kindleConfigured" class="emptyState compact" style="margin-bottom:14px;">
+              <div class="emptyStateTitle">Send to Kindle isn't configured on this server</div>
+              <div class="emptyStateText">Ask the admin to set the KINDLE_SMTP_HOST, KINDLE_SMTP_USER, KINDLE_SMTP_PASS, and KINDLE_SENDER_EMAIL environment variables on the API service.</div>
+            </div>
+
+            <template x-if="kindleConfigured">
+              <div>
+                <div x-show="kindleLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
+                  <div class="mini" style="color:var(--green);font-weight:600;">Kindle linked</div>
+                  <div class="mini" style="margin-top:4px;" x-text="kindleEmail"></div>
+                  <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkKindle()">Unlink</button>
+                </div>
+
+                <div x-show="!kindleLinked">
+                  <p class="hint">Enter the <strong>@kindle.com</strong> address for your device (find it under Manage Your Content and Devices → Devices on amazon.com).</p>
+                  <div class="field">
+                    <label class="mini">Kindle email</label>
+                    <input x-model="kindleEmailInput" type="email" autocomplete="off"
+                           placeholder="yourname@kindle.com"
+                           @keydown.enter="saveKindleLink()" />
+                  </div>
+                  <button class="btn primary" @click="saveKindleLink()" :disabled="kindleLinkLoading"
+                          x-text="kindleLinkLoading ? 'Saving…' : 'Link Kindle'"></button>
+                  <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="kindleLinkHint"></div>
+                </div>
+
+                <div style="margin-top:18px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);">
+                  <div class="mini" style="font-weight:600;margin-bottom:4px;">One-time Amazon setup</div>
+                  <div class="mini" style="color:var(--muted);">
+                    Add <strong x-text="kindleSenderEmail"></strong> to your Approved Personal Document E-mail List at
+                    amazon.com → Manage Your Content and Devices → Preferences → Personal Document Settings.
+                    Without this, Amazon will silently drop messages.
+                  </div>
+                  <div class="mini" style="color:var(--muted);margin-top:6px;">
+                    Limits: 50 MB per file · PDF / EPUB / MOBI / AZW3 / DOC / DOCX / TXT / RTF / HTML / images.
+                    PDFs are sent with subject "Convert" so Amazon reflows them for your Kindle.
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+
           <!-- Account -->
           <div x-show="section==='account'">
             <h2 class="title" style="margin-bottom:14px;">Account</h2>
@@ -1786,7 +1842,7 @@
   <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="init()" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Books</h1>
-      <p class="pageHdrSub">Search Anna's Archive, Libgen, and PirateBay for ebooks</p>
+      <p class="pageHdrSub">Search OceanofPDF and PirateBay for ebooks</p>
     </div>
     <div class="stack">
       <div class="card primary-card" :class="{'dd-lifted': sourceDdOpen}">
@@ -1803,17 +1859,14 @@
               </svg>
             </button>
             <div class="glassDropdownMenu" x-show="sourceDdOpen" role="listbox">
-              <button class="glassDropdownItem" :class="{active: source==='anna'}"
-                      @click="source='anna'; sourceDdOpen=false" role="option" type="button">Anna's Archive</button>
-              <button class="glassDropdownItem" :class="{active: source==='libgen'}"
-                      @click="source='libgen'; sourceDdOpen=false" role="option" type="button">Library Genesis</button>
+              <button class="glassDropdownItem" :class="{active: source==='oceanofpdf'}"
+                      @click="source='oceanofpdf'; sourceDdOpen=false" role="option" type="button">OceanofPDF</button>
               <button class="glassDropdownItem" :class="{active: source==='piratebay'}"
                       @click="source='piratebay'; sourceDdOpen=false" role="option" type="button">PirateBay Ebooks</button>
             </div>
           </div>
         </div>
-        <p class="hint" x-show="source === 'anna'">Search Anna's Archive — opens their page with multiple download mirrors.</p>
-        <p class="hint" x-show="source === 'libgen'">Search Library Genesis — opens the Libgen download page (may be unreliable).</p>
+        <p class="hint" x-show="source === 'oceanofpdf'">Search OceanofPDF — PDF or EPUB downloads save directly to your Books library.</p>
         <p class="hint" x-show="source === 'piratebay'">Search PirateBay for ebook torrents — queues directly to Transmission.</p>
         <div class="field">
           <input x-model="query" data-main-search placeholder="e.g., Dune Frank Herbert" @keydown.enter="search()" />
@@ -1828,14 +1881,14 @@
             <div class="track">
               <div class="meta">
                 <p class="t" x-text="item.title"></p>
-                <!-- Anna's Archive / Libgen metadata -->
+                <!-- Direct-download book metadata -->
                 <template x-if="item._src !== 'piratebay'">
                   <div>
                     <p class="a" x-text="[item.author, item.year, item.publisher].filter(Boolean).join(' · ')"></p>
                     <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center;">
                       <span class="pill" :class="extColor(item.extension)" x-text="(item.extension||'').toUpperCase()"></span>
                       <span class="mini" x-show="item.language && item.language.toLowerCase() !== 'english'" x-text="item.language"></span>
-                      <span class="mini" x-text="fmtSize(item.size_bytes)"></span>
+                      <span class="mini" x-show="item.size_bytes" x-text="fmtSize(item.size_bytes)"></span>
                       <span class="mini" x-show="item.pages && item.pages !== '0'" x-text="item.pages + ' pages'"></span>
                       <span class="mini" x-show="item.series" style="color:var(--blue);" x-text="item.series"></span>
                     </div>
@@ -1855,11 +1908,18 @@
                 </template>
               </div>
               <div class="rightActions">
-                <!-- Anna's Archive / Libgen: open download page -->
+                <!-- Direct download: save to Books library -->
                 <button x-show="item._src !== 'piratebay'"
                         class="btn sm primary"
-                        @click="openDownload(item)"
-                        :disabled="!item.download_url">Download</button>
+                        @click="downloadBook(item)"
+                        :disabled="_dl[dlKey(item)]"
+                        x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></button>
+                <!-- Send to Kindle (direct sources only) -->
+                <button x-show="item._src !== 'piratebay' && item.direct_download"
+                        class="btn sm"
+                        @click="sendToKindle(item)"
+                        :disabled="_dl[sendKey(item)]"
+                        x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></button>
                 <!-- PirateBay: queue torrent -->
                 <button x-show="item._src === 'piratebay'"
                         class="btn primary"
@@ -1879,7 +1939,7 @@
             <path class="accent" d="M23 18h15M23 24h11"/>
           </svg>
           <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No books found'"></div>
-          <div class="emptyStateText">Try author plus title, fewer words, or switch between Anna's Archive, Libgen, and PirateBay.</div>
+          <div class="emptyStateText">Try author plus title, fewer words, or switch between OceanofPDF and PirateBay.</div>
           <div class="emptyStateTips"><span>Author + title</span><span>Fewer words</span><span>Switch source</span></div>
         </div>
       </div>

@@ -35,6 +35,9 @@ const API = (() => {
     navLinkGet: ()                     => get('/api/v1/auth/navidrome/status'),
     navLinkSet: (username, password)   => post('/api/v1/auth/navidrome/link', { username, password }),
     navLinkDel: ()                     => del('/api/v1/auth/navidrome/link'),
+    kindleLinkGet: ()                  => get('/api/v1/auth/kindle/status'),
+    kindleLinkSet: (kindle_email)      => post('/api/v1/auth/kindle/link', { kindle_email }),
+    kindleLinkDel: ()                  => del('/api/v1/auth/kindle/link'),
 
     // Torrents
     torrentSources:  ()                          => get('/api/v1/torrents/sources'),
@@ -131,6 +134,8 @@ const API = (() => {
 
     // Books
     booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
+    booksDownload: (item) => post('/api/v1/books/download', item),
+    bookSendToKindle: (path, title) => post('/api/v1/books/send-to-kindle', { path, title }),
 
     // Services
     health:                () => fetch('/health').then(r => r.json()),

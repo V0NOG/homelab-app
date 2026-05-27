@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # TMDB
     tmdb_api_key: str = ""
 
+    # Send to Kindle (admin-configured shared SMTP sender)
+    kindle_smtp_host: str = ""
+    kindle_smtp_port: int = 587
+    kindle_smtp_user: str = ""
+    kindle_smtp_pass: str = ""
+    kindle_sender_email: str = ""
+
     # App
     cors_origins: str = "*"
     enable_docs: bool = False

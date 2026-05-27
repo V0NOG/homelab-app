@@ -2,9 +2,11 @@ function filesView() {
   return {
     path: '',
     root: '',
+    rootPath: '',
     roots: [],
     items: [],
     loading: false,
+    _kindleSending: {},
     breadcrumbs: [],
     viewMode: 'list',
     sortBy: 'name',
@@ -85,6 +87,7 @@ function filesView() {
       try {
         const data = await API.filesList(rel, this.root);
         this.items = data.items || [];
+        this.rootPath = data.root_path || '';
         this._buildBreadcrumbs(rel);
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -550,6 +553,53 @@ function filesView() {
         const el = document.querySelector(`[data-file-idx="${this.focusedIndex}"]`);
         el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
+    },
+
+    isEbook(item) {
+      if (!item || item.is_dir) return false;
+      const ext = (item.name || '').toLowerCase().split('.').pop();
+      return ['epub','pdf','mobi','azw','azw3','doc','docx','txt','rtf','htm','html'].includes(ext);
+    },
+
+    sendKindleKey(item) {
+      return item?.rel || item?.name || '';
+    },
+
+    async sendItemToKindle(item) {
+      if (!item || item.is_dir) return;
+      const key = this.sendKindleKey(item);
+      if (this._kindleSending[key]) return;
+
+      const status = await API.kindleLinkGet().catch(() => ({}));
+      if (!status.configured) {
+        Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
+        return;
+      }
+      if (!status.linked) {
+        Alpine.store('app').toast('Link your Kindle address first', 'info');
+        Alpine.store('app').pendingSettingsSection = 'kindle';
+        Alpine.store('app').showTab('settings');
+        return;
+      }
+
+      if (!this.rootPath) {
+        Alpine.store('app').toast('Cannot resolve file path', 'bad');
+        return;
+      }
+      const abs = this.rootPath.replace(/\/$/, '') + '/' + item.rel;
+      const title = item.name.replace(/\.[^.]+$/, '');
+
+      this._kindleSending = { ...this._kindleSending, [key]: true };
+      try {
+        await API.bookSendToKindle(abs, title);
+        Alpine.store('app').toast(`Sent to Kindle: ${item.name}`, 'ok', 5000);
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._kindleSending };
+        delete d[key];
+        this._kindleSending = d;
+      }
     },
 
     fmtSize: fmtBytes,
