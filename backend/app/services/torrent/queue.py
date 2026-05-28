@@ -65,41 +65,16 @@ def load() -> None:
         data = json.loads(f.read_text())
         _queue = data.get("queue", {})
         _order = data.get("order", [])
-        restart_orphans: list[tuple[str, int]] = []
         for entry in _queue.values():
-            if entry.get("status") in ("downloading", "queued", "processing"):
-                entry["status"] = "failed"
-                entry["error"] = "Service restarted — please re-queue"
-                tid = entry.get("transmission_id")
-                if isinstance(tid, int):
-                    restart_orphans.append((entry["id"], tid))
+            if entry.get("status") == "processing":
+                entry["status"] = "downloading"
         for entry in _queue.values():
             btih = entry.get("info_hash")
             if btih:
                 _btih_index[btih] = entry["id"]
         logger.info("Loaded %d queue entries from disk", len(_queue))
-        # Schedule async Transmission cleanup so old torrents don't reappear
-        # as "duplicate" on the next re-queue attempt.
-        if restart_orphans:
-            try:
-                loop = asyncio.get_event_loop()
-                if loop.is_running():
-                    asyncio.create_task(_cleanup_restart_orphans(restart_orphans))
-            except RuntimeError:
-                pass
     except Exception as e:
         logger.warning("Queue load failed: %s", e)
-
-
-async def _cleanup_restart_orphans(orphans: list[tuple[str, int]]) -> None:
-    """Remove Transmission torrents whose queue entries we just marked failed.
-    Keeps any data on disk in case the user wants to recover it manually."""
-    for qid, tid in orphans:
-        try:
-            await transmission.remove(tid, delete_data=False)
-            logger.info("Cleaned up restart orphan qid=%s tid=%s", qid, tid)
-        except Exception as e:
-            logger.debug("restart orphan cleanup failed qid=%s tid=%s: %s", qid, tid, e)
 
 
 def all_items() -> list[dict[str, Any]]:
@@ -257,6 +232,21 @@ def _staging_has_files(staging_dir: Path) -> bool:
     return False
 
 
+def _managed_staging_dir(path: str) -> Optional[Path]:
+    """Return path if it is inside the managed staging base, else None."""
+    if not path:
+        return None
+    settings = get_settings()
+    try:
+        candidate = Path(path).resolve()
+        base = settings.staging_base_dir.resolve()
+    except Exception:
+        return None
+    if candidate == base or str(candidate).startswith(str(base) + "/"):
+        return candidate
+    return None
+
+
 async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
     """Handle Transmission's 'duplicate torrent' response intelligently.
 
@@ -395,7 +385,7 @@ async def poll_loop() -> None:
         try:
             async with _lock:
                 active = [(qid, entry.copy()) for qid, entry in _queue.items()
-                          if entry.get("status") in ("downloading", "queued")]
+                          if entry.get("status") in ("downloading", "queued", "stopped")]
 
             for qid, entry in active:
                 try:
@@ -417,29 +407,37 @@ async def poll_loop() -> None:
                     pct = info.get("percent")
 
                     new_status = entry["status"]
-                    if state in ("seeding", "finished", "idle") and pct is not None and pct >= 100.0:
+                    extra = {
+                        "rate_download_kib": info.get("rate_download_kib"),
+                        "rate_upload_kib": info.get("rate_upload_kib"),
+                        "eta": info.get("eta"),
+                        "transmission_state": state,
+                    }
+
+                    if pct is not None and pct >= 100.0:
                         # Defence-in-depth: only flip to "ready" once the
                         # staging dir actually contains files. Stops the UI
                         # from offering Review on an empty/orphaned entry.
                         staging_dir = Path(entry.get("staging_dir") or "")
+                        download_dir = _managed_staging_dir(info.get("download_dir") or "")
+                        if not (staging_dir.exists() and _staging_has_files(staging_dir)):
+                            if download_dir and download_dir.exists() and _staging_has_files(download_dir):
+                                staging_dir = download_dir
+                                extra["staging_dir"] = str(download_dir)
+
                         if staging_dir.exists() and _staging_has_files(staging_dir):
                             new_status = "ready"
                         else:
                             logger.warning(
-                                "Skipping ready flip for %s — staging dir empty (dir=%s state=%s pct=%s)",
-                                qid, staging_dir, state, pct,
+                                "Skipping ready flip for %s — staging dir empty (dir=%s tx_dir=%s state=%s pct=%s)",
+                                qid, staging_dir, info.get("download_dir"), state, pct,
                             )
                     elif state == "stopped":
                         new_status = "stopped"
                     elif state in ("downloading", "check waiting", "checking"):
                         new_status = "downloading"
 
-                    await _update(qid, new_status, progress=pct, extra={
-                        "rate_download_kib": info.get("rate_download_kib"),
-                        "rate_upload_kib": info.get("rate_upload_kib"),
-                        "eta": info.get("eta"),
-                        "transmission_state": state,
-                    })
+                    await _update(qid, new_status, progress=pct, extra=extra)
 
                     # Auto-send-to-Kindle hook: if this transition just made
                     # the torrent ready AND it carries a per-user Kindle flag,

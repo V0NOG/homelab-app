@@ -946,10 +946,13 @@ select.btn {
 /* Status left-edge — restrained glow */
 .queueItem.status-downloading { border-left: 2px solid var(--blue);   box-shadow: -3px 0 10px rgba(0,122,255,0.10), var(--shadow-sm); }
 .queueItem.status-processing  { border-left: 2px solid var(--blue);   box-shadow: -3px 0 10px rgba(0,122,255,0.10), var(--shadow-sm); }
+.queueItem.status-ready       { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-done        { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
+.queueItem.status-completed   { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-seeding     { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-failed      { border-left: 2px solid var(--red);    box-shadow: -3px 0 10px rgba(255,69,58,0.12),  var(--shadow-sm); }
 .queueItem.status-stalled     { border-left: 2px solid var(--orange); box-shadow: -3px 0 10px rgba(255,159,10,0.10), var(--shadow-sm); }
+.queueItem.status-stopped     { border-left: 2px solid var(--orange); box-shadow: -3px 0 10px rgba(255,159,10,0.10), var(--shadow-sm); }
 .queueItem.status-queued      { border-left: 2px solid var(--text-3); }
 
 .queueTop   { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; min-width: 0; }

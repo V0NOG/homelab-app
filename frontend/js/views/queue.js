@@ -166,7 +166,7 @@ function queueView() {
         if (this.filterStatus === 'active') {
           result = result.filter(i => ['queued','downloading','processing'].includes(i.status));
         } else if (this.filterStatus === 'done') {
-          result = result.filter(i => i.status === 'done' || i.status === 'seeding');
+          result = result.filter(i => ['ready','done','completed','seeding'].includes(i.status));
         } else if (this.filterStatus === 'failed') {
           result = result.filter(i => i.status === 'failed');
         }

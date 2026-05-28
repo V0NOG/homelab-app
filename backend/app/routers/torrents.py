@@ -183,6 +183,8 @@ def _guess_category(title: str, files: list[dict]) -> str:
     tv_hits = sum(1 for f in video if re.search(r"[Ss]\d{1,2}[Ee]\d{1,2}", f["rel"]))
     if tv_hits >= 2:
         return "tv"
+    if video and any(_season_from_rel(f.get("rel") or "") is not None for f in video):
+        return "tv"
     if re.search(r"[Ss]\d{1,2}([Ee]\d{1,2})?\b|Season\s*\d+", title, re.I):
         return "tv"
     if audio and not video:
@@ -383,6 +385,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Staging directory missing")
 
     files = _collect_files(staging_dir)
+    detected_seasons = _detect_seasons(files)
     raw_title = entry.get("title") or ""
     clean_title = _clean_title(raw_title)   # strip brackets, season markers, quality markers
     stored_cat = entry.get("category", "")
@@ -423,7 +426,12 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             })
         if candidates:
             suggested.update(candidates[0])
-        suggested["season"] = season_guess or 1
+        season_default = season_guess
+        if len(detected_seasons) == 1 and season_default not in detected_seasons:
+            season_default = detected_seasons[0]
+        elif season_default is None and detected_seasons:
+            season_default = detected_seasons[0]
+        suggested["season"] = season_default or 1
 
     # Build file list with is_sample flag for the frontend
     file_list = []
@@ -457,7 +465,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "tmdb_debug": tmdb_debug,
         # Seasons detected across the staged files — lets the UI show
         # "N seasons detected" and decide whether auto-split is useful.
-        "seasons": _detect_seasons(files),
+        "seasons": detected_seasons,
     })
 
 

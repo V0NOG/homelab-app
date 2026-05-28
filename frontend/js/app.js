@@ -262,8 +262,8 @@ function fmtDuration(secs) {
 function statusPillClass(status) {
   const map = {
     queued: '', downloading: 'info', processing: 'info',
-    done: 'ok', failed: 'bad', cancelled: 'warn', seeding: 'ok',
-    stalled: 'warn', paused: '',
+    ready: 'ok', done: 'ok', completed: 'ok', failed: 'bad', cancelled: 'warn', seeding: 'ok',
+    stalled: 'warn', stopped: 'warn', paused: '',
   };
   return 'pill ' + (map[status] || '');
 }
