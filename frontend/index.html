@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=14" />
+  <link rel="stylesheet" href="/css/app.css?v=21" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -364,7 +364,14 @@
 
       <!-- Recently Added -->
       <div class="card">
-        <h2 class="title">Recently Added</h2>
+        <div class="recentCardHeader">
+          <h2 class="title">Recently Added</h2>
+          <button class="btn sm" @click="_loadRecentlyAdded()" title="Refresh">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
         <div x-show="recentlyAdded.length === 0" class="emptyState compact">
           <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
             <rect x="12" y="9" width="40" height="26" rx="4"/>
@@ -373,12 +380,15 @@
           <div class="emptyStateTitle">Nothing recent yet</div>
           <div class="emptyStateText">New Jellyfin library items will appear here after scans complete.</div>
         </div>
-        <div class="results">
+        <div class="recentList" x-show="recentlyAdded.length > 0">
           <template x-for="item in recentlyAdded" :key="item.Id">
-            <div class="track">
-              <div class="meta">
-                <p class="t" x-text="item.Name"></p>
-                <p class="a" x-text="item.Type + (item.ProductionYear ? ' · ' + item.ProductionYear : '')"></p>
+            <div class="recentItem">
+              <div class="recentItemMeta">
+                <div class="recentItemTitle" x-text="item.Name"></div>
+                <div class="recentItemSub">
+                  <span x-text="item.Type"></span>
+                  <span x-show="item.ProductionYear" x-text="item.ProductionYear"></span>
+                </div>
               </div>
             </div>
           </template>
@@ -414,7 +424,7 @@
         <h2 class="title">Music Search</h2>
         <p class="hint">Search music and queue tracks into your library.</p>
 
-        <div class="field">
+        <div class="field musicProviderField">
           <label class="mini">Provider</label>
           <div class="glassDropdown" @click.outside="providerDdOpen=false" @keydown.escape="providerDdOpen=false">
             <button class="glassDropdownTrigger" type="button" @click="providerDdOpen=!providerDdOpen"
@@ -492,40 +502,51 @@
                   <p class="a" x-text="searchResultMeta(r)"></p>
                 </div>
                 <div class="rightActions">
-                  <button class="btn sm iconBtn musicPreviewSearchBtn"
+                  <button class="musicPreviewToggle"
+                          type="button"
                           x-show="canPreview(r)"
-                          @click="togglePreview(r)"
-                          :class="{active: isPreviewOpen(r)}"
-                          :aria-label="isPreviewOpen(r) ? 'Hide preview' : 'Preview'"
-                          :title="isPreviewOpen(r) ? 'Hide preview' : 'Preview'">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
-                      <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
-                    </svg>
+                          :class="{ active: isPreviewOpen(r), playing: previewState(r)==='playing', loading: previewState(r)==='loading' }"
+                          @click="onPlayButton(r)"
+                          :aria-label="previewState(r)==='playing' ? 'Pause preview' : (previewState(r)==='loading' ? 'Loading preview' : 'Preview track')">
+                    <span class="musicPreviewToggleIcon" aria-hidden="true">
+                      <span></span><span></span><span></span>
+                    </span>
+                    <span class="musicPreviewToggleText"
+                          x-text="previewState(r)==='loading' ? 'Loading' : (previewState(r)==='playing' ? 'Playing' : (isPreviewOpen(r) ? 'Pause' : 'Preview'))"></span>
                   </button>
                   <button class="btn primary" @click="requestFromSearch(r)">Request</button>
                 </div>
               </div>
               <template x-if="isPreviewOpen(r)">
-                <div class="musicMiniPlayer" x-cloak>
-                  <div class="musicPreviewLoading" x-show="previewLoading">
-                    <span class="musicPreviewSpinner" aria-hidden="true"></span>
-                    <span>Loading…</span>
-                  </div>
-                  <div class="musicMiniControls" x-show="!previewLoading">
-                    <!-- reuno-ui style equalizer "now playing" indicator, left of play/pause -->
-                    <span class="eqBars" :class="{playing: previewPlaying}" aria-hidden="true">
-                      <span></span><span></span><span></span><span></span>
-                    </span>
-                    <button class="musicPlayBtn" @click="togglePlayPause()"
-                            :aria-label="previewPlaying ? 'Pause' : 'Play'">
-                      <svg x-show="!previewPlaying" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>
-                      <svg x-show="previewPlaying" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5h3v11H4zm5 0h3v11H9z"/></svg>
+                <div class="musicPreviewPanel">
+                  <div class="musicPreviewPlayer">
+                    <button class="musicPreviewPlay"
+                            type="button"
+                            :class="{ playing: previewState(r)==='playing', loading: previewState(r)==='loading' }"
+                            @click="togglePlayPause()"
+                            :disabled="previewState(r)==='loading'"
+                            :aria-label="previewState(r)==='playing' ? 'Pause preview' : 'Play preview'">
+                      <span class="btnSpinner" x-show="previewState(r)==='loading'" aria-hidden="true"></span>
+                      <svg x-show="previewState(r)!=='loading' && previewState(r)!=='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.62.68-1 1.2-.66l6.7 5.3a.8.8 0 0 1 0 1.32l-6.7 5.3c-.52.34-1.2-.04-1.2-.66z"/></svg>
+                      <svg x-show="previewState(r)==='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="2.5" width="3" height="11" rx="1.2"/><rect x="9" y="2.5" width="3" height="11" rx="1.2"/></svg>
                     </button>
-                    <input class="musicSeek" type="range" min="0" :max="previewDuration || 1" step="0.1"
-                           :value="previewTime" @input="seekPreview($event)"
-                           :style="`--seek-pct:${previewDuration ? (previewTime / previewDuration * 100) : 0}%`" />
-                    <span class="musicTime" x-text="fmtPreviewTime(previewTime) + ' / ' + fmtPreviewTime(previewDuration)"></span>
+                    <div class="musicPreviewMain">
+                      <div class="musicPreviewTop">
+                        <span class="musicPreviewStatus" x-text="previewStatusText(r)"></span>
+                        <span class="musicPreviewTime" x-text="previewClock()"></span>
+                      </div>
+                      <div class="musicPreviewWave"
+                           :class="{ loading: previewState(r)==='loading' }"
+                           @click="seekFromCanvas($event)">
+                        <div class="musicPreviewWaveLoading" x-show="previewState(r)==='loading'" aria-hidden="true">
+                          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+                        <canvas class="waveCanvas" x-show="previewState(r)!=='loading'" aria-hidden="true"></canvas>
+                      </div>
+                    </div>
+                    <button class="musicPreviewClose" type="button" @click="_closePreview()" aria-label="Close preview">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                    </button>
                   </div>
                   <audio class="musicPreviewAudioHidden"
                          :src="previewAudioUrl"
@@ -687,7 +708,14 @@
 
     <!-- Music Recently Added -->
     <div class="card" style="margin-top:14px;">
-      <h2 class="title">Recently Added</h2>
+      <div class="recentCardHeader">
+        <h2 class="title">Recently Added</h2>
+        <button class="btn sm" @click="_loadRecentlyAdded()" title="Refresh">
+          <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+          </svg>
+        </button>
+      </div>
       <div x-show="recentlyAdded.length === 0" class="emptyState compact">
         <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
           <path d="M19 33V13l26-4v20"/>
@@ -696,12 +724,14 @@
         <div class="emptyStateTitle">No recent music yet</div>
         <div class="emptyStateText">Requested tracks will show here once Navidrome sees the import.</div>
       </div>
-      <div class="results">
+      <div class="recentList" x-show="recentlyAdded.length > 0">
         <template x-for="item in recentlyAdded" :key="item.id || item.title">
-          <div class="track">
-            <div class="meta">
-              <p class="t" x-text="item.title || item.name"></p>
-              <p class="a" x-text="item.artist || item.album || ''"></p>
+          <div class="recentItem">
+            <div class="recentItemMeta">
+              <div class="recentItemTitle" x-text="item.title || item.name"></div>
+              <div class="recentItemSub">
+                <span x-text="item.artist || item.album || 'Music'"></span>
+              </div>
             </div>
           </div>
         </template>
@@ -1178,11 +1208,11 @@
       </div>
 
       <!-- Root selector -->
-      <div x-show="roots.length > 1" class="segControl" style="margin-bottom:10px;"
-           :style="`--seg-n:${roots.length};--seg-idx:${roots.findIndex(r => r.name === root)}`">
-        <div class="segPill"></div>
+      <div x-show="roots.length > 1" class="catSwitcher fmRootSwitcher"
+           :style="`--cat-n:${roots.length};--idx:${roots.findIndex(r => r.name === root)}`">
+        <div class="catPill"></div>
         <template x-for="r in roots" :key="r.name">
-          <button class="segBtn"
+          <button class="catOpt"
                   :class="{active: root === r.name}"
                   @click="switchRoot(r.name)"
                   x-text="r.name.charAt(0).toUpperCase() + r.name.slice(1)">
@@ -1228,7 +1258,7 @@
 
       <!-- Sort + filter row (hidden while showing search results) -->
       <div x-show="searchResults.length === 0" class="fmSortRow">
-        <div class="segControl"
+        <div class="segControl fmSortControl"
              :style="'--seg-n:3;--seg-idx:' + ['name','modified','size'].indexOf(sortBy)">
           <div class="segPill"></div>
           <button class="segBtn" :class="{active:sortBy==='name'}"     @click="sortBy='name';sortAsc=true">Name</button>
@@ -2563,23 +2593,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=14"></script>
+<script src="/js/shader.js?v=21"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=14"></script>
-<script src="/js/app.js?v=14"></script>
-<script src="/js/views/torrents.js?v=14"></script>
-<script src="/js/views/queue.js?v=14"></script>
-<script src="/js/views/music.js?v=14"></script>
-<script src="/js/views/files.js?v=14"></script>
-<script src="/js/views/services.js?v=14"></script>
-<script src="/js/views/books.js?v=14"></script>
-<script src="/js/views/audiobooks.js?v=14"></script>
-<script src="/js/palette.js?v=14"></script>
+<script src="/js/api.js?v=21"></script>
+<script src="/js/app.js?v=21"></script>
+<script src="/js/views/torrents.js?v=21"></script>
+<script src="/js/views/queue.js?v=21"></script>
+<script src="/js/views/music.js?v=21"></script>
+<script src="/js/views/files.js?v=21"></script>
+<script src="/js/views/services.js?v=21"></script>
+<script src="/js/views/books.js?v=21"></script>
+<script src="/js/views/audiobooks.js?v=21"></script>
+<script src="/js/palette.js?v=21"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

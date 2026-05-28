@@ -24,6 +24,14 @@ function musicView() {
     previewTime: 0,
     previewDuration: 0,
     _previewAudioEl: null,
+    // Web Audio visualizer state — draws a real-time frequency waveform of
+    // the playing song on a canvas. One shared context/analyser since only
+    // one preview plays at a time.
+    _audioCtx: null,
+    _analyser: null,
+    _vizSource: null,
+    _vizSourceEl: null,
+    _vizRaf: 0,
 
     // Request (URL)
     reqUrl: '',
@@ -329,14 +337,29 @@ function musicView() {
       const k = this.previewKey(r);
       return !!k && this.previewOpenKey === k;
     },
+    // Drives the button's visual state: idle | loading | playing | paused.
+    previewState(r) {
+      if (!this.isPreviewOpen(r)) return 'idle';
+      if (this.previewLoading) return 'loading';
+      return this.previewPlaying ? 'playing' : 'paused';
+    },
+    previewStatusText(r) {
+      const state = this.previewState(r);
+      if (state === 'loading') return 'Resolving preview stream';
+      if (state === 'playing') return 'Preview playing';
+      if (state === 'paused') return 'Preview paused';
+      return this.canPreview(r) ? 'Preview available' : '';
+    },
+    previewClock() {
+      const elapsed = fmtDuration(Math.max(0, Math.floor(this.previewTime || 0)));
+      const duration = this.previewDuration ? fmtDuration(Math.floor(this.previewDuration)) : '--:--';
+      return `${elapsed} / ${duration}`;
+    },
+
     togglePreview(r) {
       const k = this.previewKey(r);
       if (!k) return;
-      // Toggle off if already open.
-      if (this.previewOpenKey === k) {
-        this._closePreview();
-        return;
-      }
+      if (this.previewOpenKey === k) { this._closePreview(); return; }
       this.previewOpenKey = k;
       this.previewLoading = true;
       this.previewPlaying = false;
@@ -346,6 +369,7 @@ function musicView() {
       this.previewAudioUrl = API.musicPreviewStreamUrl(r.url || r.webpage_url || '');
     },
     _closePreview() {
+      this._stopViz();
       const a = this._previewAudioEl;
       if (a) { try { a.pause(); } catch { /* noop */ } }
       this._previewAudioEl = null;
@@ -358,19 +382,21 @@ function musicView() {
     onPreviewReady(e) {
       this.previewLoading = false;
       if (e && e.target) this._previewAudioEl = e.target;
-      // Fall back to the element's duration only if the search result
-      // didn't carry one (rare). Otherwise trust r.duration.
       if (!this.previewDuration && e && e.target && isFinite(e.target.duration)) {
         this.previewDuration = e.target.duration;
       }
+      this._renderIdle();
     },
     onPreviewPlaying(e) {
       this.previewLoading = false;
       this.previewPlaying = true;
       this._previewAudioEl = e.target;
+      this._startViz(e.target);
     },
     onPreviewPause() {
       this.previewPlaying = false;
+      this._stopViz();
+      this._renderIdle();
     },
     onPreviewTimeUpdate(e) {
       const a = e.target;
@@ -383,26 +409,143 @@ function musicView() {
         this.previewTime = 0;
       }
     },
+    // Single play button per row: opens + autoplays the first time, then
+    // toggles play/pause. The click is a real user gesture, so we
+    // create/resume the AudioContext here — that keeps the visualizer +
+    // routed audio from being blocked by the autoplay policy.
+    onPlayButton(r) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx && !this._audioCtx) this._audioCtx = new Ctx();
+        if (this._audioCtx && this._audioCtx.state === 'suspended') this._audioCtx.resume();
+      } catch { /* viz optional */ }
+      if (!this.isPreviewOpen(r)) { this.togglePreview(r); return; }
+      this.togglePlayPause();
+    },
     togglePlayPause() {
       const a = this._previewAudioEl;
       if (!a) return;
       if (a.paused) { a.play().catch(() => {}); } else { a.pause(); }
     },
-    seekPreview(e) {
-      const a = this._previewAudioEl;
-      const t = Number(e.target.value) || 0;
+    seekFromCanvas(e) {
+      const canvas = e.currentTarget;
+      const rect = canvas.getBoundingClientRect();
+      const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const t = frac * (this.previewDuration || 0);
       this.previewTime = t;
+      const a = this._previewAudioEl;
       if (a) { try { a.currentTime = t; } catch { /* noop */ } }
-    },
-    fmtPreviewTime(s) {
-      s = Math.max(0, Math.floor(Number(s) || 0));
-      const m = Math.floor(s / 60);
-      return `${m}:${String(s % 60).padStart(2, '0')}`;
     },
     onPreviewError() {
       if (!this.previewLoading && !this.previewAudioUrl) return;
       this._closePreview();
       Alpine.store('app').toast('Preview failed to load', 'bad');
+    },
+
+    // ── Web Audio visualizer ──
+    _startViz(audioEl) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx || !audioEl) return;
+        if (!this._audioCtx) this._audioCtx = new Ctx();
+        if (this._audioCtx.state === 'suspended') this._audioCtx.resume();
+        if (!this._analyser) {
+          this._analyser = this._audioCtx.createAnalyser();
+          this._analyser.fftSize = 128;
+          this._analyser.smoothingTimeConstant = 0.78;
+          this._analyser.connect(this._audioCtx.destination);
+        }
+        if (this._vizSourceEl !== audioEl) {
+          if (this._vizSource) { try { this._vizSource.disconnect(); } catch { /* noop */ } }
+          this._vizSource = this._audioCtx.createMediaElementSource(audioEl);
+          this._vizSource.connect(this._analyser);
+          this._vizSourceEl = audioEl;
+        }
+        this._drawViz(audioEl);
+      } catch { /* audio still plays without the visualizer */ }
+    },
+    _drawViz(audioEl) {
+      const canvas = audioEl.closest('.musicSearchResult')?.querySelector('.musicPreviewPanel canvas');
+      if (!canvas || !this._analyser) return;
+      const ctx = canvas.getContext('2d');
+      const analyser = this._analyser;
+      const bins = analyser.frequencyBinCount;
+      const data = new Uint8Array(bins);
+      const dpr = window.devicePixelRatio || 1;
+      const accent = (getComputedStyle(document.documentElement).getPropertyValue('--blue') || '#007aff').trim();
+      const N = 26;
+      const step = Math.max(1, Math.floor((bins * 0.72) / N));
+      const rounded = typeof ctx.roundRect === 'function';
+
+      const render = () => {
+        if (this._vizSourceEl !== audioEl || audioEl.paused || audioEl.ended) {
+          this._vizRaf = 0;
+          return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width));
+        const h = Math.max(1, Math.round(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr; canvas.height = h * dpr;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        analyser.getByteFrequencyData(data);
+        const frac = this.previewDuration ? Math.min(1, this.previewTime / this.previewDuration) : 0;
+        const gap = 2.5;
+        const barW = Math.max(1.5, (w - gap * (N - 1)) / N);
+        const cy = h / 2;
+        const r = Math.min(barW / 2, 2.5);
+        for (let i = 0; i < N; i++) {
+          const mag = data[i * step] / 255;
+          const barH = Math.max(3, Math.pow(mag, 0.85) * h * 0.94);
+          const x = i * (barW + gap);
+          const y = cy - barH / 2;
+          ctx.globalAlpha = ((i + 0.5) / N <= frac) ? 1 : 0.30;
+          ctx.fillStyle = accent;
+          if (rounded) { ctx.beginPath(); ctx.roundRect(x, y, barW, barH, r); ctx.fill(); }
+          else { ctx.fillRect(x, y, barW, barH); }
+        }
+        ctx.globalAlpha = 1;
+        this._vizRaf = requestAnimationFrame(render);
+      };
+      cancelAnimationFrame(this._vizRaf);
+      this._vizRaf = requestAnimationFrame(render);
+    },
+    _stopViz() {
+      if (this._vizRaf) { cancelAnimationFrame(this._vizRaf); this._vizRaf = 0; }
+    },
+    // Draw a calm, dim idle waveform so the canvas never looks empty when
+    // paused / before autoplay kicks in. Delayed so the canvas is laid out.
+    _renderIdle() {
+      setTimeout(() => {
+        if (this.previewPlaying || this.previewLoading) return;
+        const a = this._previewAudioEl;
+        const canvas = a && a.closest && a.closest('.musicSearchResult') && a.closest('.musicSearchResult').querySelector('.musicPreviewPanel canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.round(rect.width));
+        const h = Math.max(1, Math.round(rect.height));
+        canvas.width = w * dpr; canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const accent = (getComputedStyle(document.documentElement).getPropertyValue('--blue') || '#007aff').trim();
+        const pattern = [0.30, 0.5, 0.4, 0.6, 0.45, 0.55, 0.35, 0.5, 0.42];
+        const N = 26, gap = 2.5;
+        const barW = Math.max(1.5, (w - gap * (N - 1)) / N);
+        const cy = h / 2, r = Math.min(barW / 2, 2.5);
+        ctx.globalAlpha = 0.30; ctx.fillStyle = accent;
+        for (let i = 0; i < N; i++) {
+          const bh = Math.max(3, pattern[i % pattern.length] * h * 0.5);
+          const x = i * (barW + gap), y = cy - bh / 2;
+          if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, barW, bh, r); ctx.fill(); }
+          else ctx.fillRect(x, y, barW, bh);
+        }
+        ctx.globalAlpha = 1;
+      }, 60);
     },
 
     fmtDuration,
