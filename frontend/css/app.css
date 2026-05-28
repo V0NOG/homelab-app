@@ -1606,15 +1606,213 @@ select.btn {
   animation: npPulse 2.2s ease-out infinite;
 }
 
-.mqGroup { display: flex; flex-direction: column; }
-.mqGroup + .mqGroup { margin-top: 12px; }
-.mqGroupHeader {
+/* Review modal — season auto-split card */
+.seasonSplitCard {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--glass-item);
+}
+.seasonSplitInfo {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding-left: 2px;
+}
+
+/* Recently Added — compact list shared by Books / Audiobooks (and any
+   future media root). Tight rows, monospace-ish meta. */
+.recentList {
+  display: flex; flex-direction: column;
+}
+.recentItem {
+  display: flex; align-items: center;
+  padding: 8px 0;
+  border-top: 0.5px solid var(--separator);
+}
+.recentItem:first-child { border-top: 0; }
+.recentItemMeta {
+  min-width: 0;
+  flex: 1;
+}
+.recentItemTitle {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.recentItemSub {
   display: flex; align-items: center; gap: 8px;
-  padding: 4px 0 6px;
-  font-size: 10.5px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.08em;
+  margin-top: 3px;
+  font-size: 11.5px;
   color: var(--text-3);
 }
+
+/* Music search — per-result preview button + inline iframe player.
+   Sits below the row when active, separated by a thin divider. */
+.musicSearchResult {
+  display: block;
+}
+.musicSearchResult + .musicSearchResult {
+  margin-top: 4px;
+}
+/* Icon-only preview trigger (headphones). No label. */
+.musicPreviewSearchBtn.iconBtn {
+  width: var(--control-h-sm); padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.musicPreviewSearchBtn.active {
+  background: rgba(0,122,255,0.14);
+  border-color: rgba(0,122,255,0.40);
+  color: var(--blue, #007aff);
+}
+
+/* Compact inline mini-player — no card chrome, sits in the row flow. */
+.musicMiniPlayer {
+  margin: 4px 0 8px;
+}
+.musicMiniControls {
+  display: flex; align-items: center; gap: 10px;
+}
+.musicPreviewAudioHidden { display: none; }
+
+/* reuno-ui style "now playing" equalizer bars, left of play/pause */
+.eqBars {
+  display: inline-flex; align-items: flex-end; gap: 2px;
+  height: 16px; width: 18px; flex-shrink: 0;
+}
+.eqBars > span {
+  flex: 1; min-width: 0;
+  height: 28%;
+  border-radius: 2px;
+  background: var(--blue, #007aff);
+  opacity: 0.85;
+}
+.eqBars.playing > span { animation: eqBounce 0.9s ease-in-out infinite; }
+.eqBars.playing > span:nth-child(1) { animation-delay: 0s; }
+.eqBars.playing > span:nth-child(2) { animation-delay: 0.18s; }
+.eqBars.playing > span:nth-child(3) { animation-delay: 0.36s; }
+.eqBars.playing > span:nth-child(4) { animation-delay: 0.12s; }
+@keyframes eqBounce { 0%,100% { height: 22%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .eqBars.playing > span { animation: none; height: 55%; } }
+
+.musicPlayBtn {
+  flex-shrink: 0;
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 0;
+  background: var(--blue, #007aff);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.1s cubic-bezier(0.34,1.2,0.64,1), opacity 0.12s;
+}
+.musicPlayBtn:hover { opacity: 0.92; }
+.musicPlayBtn:active { transform: scale(0.94); }
+.musicSeek {
+  -webkit-appearance: none; appearance: none;
+  flex: 1; min-width: 0; height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(to right,
+    var(--blue, #007aff) 0%, var(--blue, #007aff) var(--seek-pct, 0%),
+    var(--gb) var(--seek-pct, 0%), var(--gb) 100%);
+  cursor: pointer;
+}
+.musicSeek::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #fff; border: 1px solid rgba(0,0,0,0.15);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  cursor: pointer;
+}
+.musicSeek::-moz-range-thumb {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: #fff; border: 1px solid rgba(0,0,0,0.15);
+  cursor: pointer;
+}
+.musicTime {
+  flex-shrink: 0;
+  font-size: 11.5px; font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  min-width: 78px; text-align: right;
+}
+.musicPreviewLoading {
+  display: flex; align-items: center; gap: 9px;
+  font-size: 12.5px; color: var(--text-3);
+  padding: 6px 2px;
+}
+.musicPreviewSpinner {
+  width: 15px; height: 15px; flex-shrink: 0;
+  border: 2px solid rgba(0,122,255,0.20);
+  border-top-color: var(--blue, #007aff);
+  border-radius: 50%;
+  animation: svcTileSpin 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .musicPreviewSpinner { animation: none; } }
+
+/* Music queue — collapsible section cards.
+   Each section is a self-contained card with a colored tinted background per
+   lifecycle state. The header bar IS the toggle; clicking anywhere on it
+   animates the body open/closed via the grid-template-rows 0fr→1fr trick. */
+.mqGroup {
+  display: block;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.mqGroup + .mqGroup { margin-top: 10px; }
+.mqGroup--processing { background: rgba(0,122,255,0.06); border-color: rgba(0,122,255,0.22); }
+.mqGroup--queued     { background: rgba(255,159,10,0.06); border-color: rgba(255,159,10,0.22); }
+.mqGroup--failed     { background: rgba(255,69,58,0.06);  border-color: rgba(255,69,58,0.22); }
+.mqGroup--history    { background: rgba(48,209,88,0.05);  border-color: rgba(48,209,88,0.20); }
+[data-theme="light"] .mqGroup--processing { background: rgba(0,122,255,0.05); }
+[data-theme="light"] .mqGroup--queued     { background: rgba(255,159,10,0.06); }
+[data-theme="light"] .mqGroup--failed     { background: rgba(255,69,58,0.05); }
+[data-theme="light"] .mqGroup--history    { background: rgba(48,209,88,0.05); }
+
+.mqGroupHeader {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; padding: 11px 14px;
+  background: transparent; border: 0;
+  text-align: left;
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text-2);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease;
+}
+.mqGroupHeader:hover { background: rgba(255,255,255,0.04); }
+[data-theme="light"] .mqGroupHeader:hover { background: rgba(0,0,0,0.03); }
+.mqGroupHeader:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+
+/* Colored dot indicator next to title — picks up the section's accent. */
+.mqGroupDot {
+  width: 8px; height: 8px; border-radius: 999px;
+  flex-shrink: 0;
+}
+.mqGroup--processing .mqGroupDot { background: var(--blue, #007aff); box-shadow: 0 0 0 3px rgba(0,122,255,0.18); }
+.mqGroup--queued     .mqGroupDot { background: #ff9f0a; box-shadow: 0 0 0 3px rgba(255,159,10,0.18); }
+.mqGroup--failed     .mqGroupDot { background: var(--red, #ff453a); box-shadow: 0 0 0 3px rgba(255,69,58,0.18); }
+.mqGroup--history    .mqGroupDot { background: var(--green, #30d158); box-shadow: 0 0 0 3px rgba(48,209,88,0.18); }
+
+.mqGroupTitle { flex: 1; }
+
+.mqGroupChevron {
+  flex-shrink: 0; color: var(--text-3);
+  transform: rotate(-90deg);
+  transition: transform 0.25s cubic-bezier(0.34,1.2,0.64,1);
+}
+.mqGroupChevron.open { transform: rotate(0deg); }
+
+/* Body visibility is driven by Alpine x-show (display:none when collapsed) —
+   the most reliable cross-browser mechanism. The inner wrapper just carries
+   padding + a divider from the header. */
+.mqGroupBody > .mqGroupInner {
+  padding: 2px 14px 12px;
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+[data-theme="light"] .mqGroupBody > .mqGroupInner { border-top-color: rgba(0,0,0,0.04); }
 .mqGroupCount {
   font-size: 10px; font-weight: 700;
   color: var(--text-3);
@@ -1818,11 +2016,43 @@ select.btn {
   border: 0.5px solid var(--gb);
   display: flex; flex-direction: column; gap: 10px;
   transition: box-shadow 0.14s;
+  position: relative;
 }
 [data-theme="light"] .svcTile { background: rgba(255,255,255,0.80); }
 .svcTile:hover { box-shadow: var(--shadow-sm); }
 .svcTileName   { font-size: 10.5px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.6px; }
 .svcTileStatus { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+
+/* Per-service icon button (rescan etc.) — sits in the top-right corner of
+   the tile. Only visible to admins. */
+.svcTileAction {
+  position: absolute; top: 10px; right: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px;
+  padding: 0;
+  background: rgba(255,255,255,0.04);
+  border: 0.5px solid var(--gb);
+  border-radius: 7px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background 0.13s, color 0.13s, transform 0.10s cubic-bezier(0.34,1.2,0.64,1);
+}
+.svcTileAction:hover:not(:disabled) {
+  background: rgba(0,122,255,0.12);
+  color: var(--blue, #007aff);
+}
+.svcTileAction:active { transform: scale(0.94); }
+.svcTileAction:disabled { opacity: 0.45; cursor: wait; }
+[data-theme="light"] .svcTileAction { background: rgba(0,0,0,0.03); }
+.svcTileSpinner {
+  position: absolute; inset: 4px;
+  border: 2px solid rgba(0,122,255,0.18);
+  border-top-color: var(--blue, #007aff);
+  border-radius: 50%;
+  animation: svcTileSpin 0.8s linear infinite;
+}
+@keyframes svcTileSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .svcTileSpinner { animation: none; } }
 
 /* Storage */
 .storageStatRow {
@@ -2384,6 +2614,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .brand h1 { font-size: 14px; }
   .topbar .wrap { padding: 10px 12px; }
   .btn.primary  { height: 38px; font-size: 13.5px; }
+  /* Small primary stays small even on mobile — keeps it matched in height
+     and line-up with sibling .btn.sm actions on result rows. */
+  .btn.sm.primary { height: var(--control-h-sm); font-size: 12px; padding: 0 11px; }
   .grid2, .reviewGrid, .grid3 { grid-template-columns: 1fr; }
   .filesList { max-height: 240px; }
   .fmActions { opacity: 1; }

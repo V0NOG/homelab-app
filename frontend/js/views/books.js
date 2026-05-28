@@ -8,7 +8,30 @@ function booksView() {
     status: '',
     _dl: {},
 
-    async init() {},
+    recentlyAdded: [],
+    recentLoading: false,
+
+    async init() {
+      await this._loadRecentlyAdded();
+    },
+
+    async _loadRecentlyAdded() {
+      this.recentLoading = true;
+      try {
+        const data = await API.booksRecentlyAdded();
+        this.recentlyAdded = (data.items || []).slice(0, 12);
+      } catch { this.recentlyAdded = []; }
+      finally { this.recentLoading = false; }
+    },
+
+    fmtRecentWhen(ts) {
+      if (!ts) return '';
+      const diff = Math.max(0, Date.now() / 1000 - ts);
+      if (diff < 3600)   return `${Math.round(diff / 60)}m ago`;
+      if (diff < 86400)  return `${Math.round(diff / 3600)}h ago`;
+      if (diff < 604800) return `${Math.round(diff / 86400)}d ago`;
+      return new Date(ts * 1000).toLocaleDateString();
+    },
 
     sourceLabel() {
       return {
@@ -144,6 +167,52 @@ function booksView() {
         delete d[key];
         this._dl = d;
       }
+    },
+
+    // Title heuristic: hide Send-to-Kindle on torrents that obviously aren't
+    // ebooks (video bundles tagged under ebooks). Conservative — defaults to
+    // true if no negative signals so unusual but valid titles still get it.
+    isEbookLikeTitle(title) {
+      const t = (title || '').toLowerCase();
+      const videoHints = ['1080p','720p','480p','2160p','bluray','blu-ray','webrip','web-dl','webdl','hdrip','x264','x265','h264','h265','hevc','xvid','divx','dvdrip','.mkv','.mp4','.avi','remux','brrip'];
+      if (videoHints.some(h => t.includes(h))) return false;
+      const audioHints = ['flac','320kbps','mp3 album','discography'];
+      if (audioHints.some(h => t.includes(h))) return false;
+      return true;
+    },
+
+    async pirateBaySendToKindle(item) {
+      const key = `kindle:${item.info_hash || item.magnet || item.title}`;
+      if (this._dl[key]) return;
+
+      const status = await API.kindleLinkGet().catch(() => ({}));
+      if (!status.configured) {
+        Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
+        return;
+      }
+      if (!status.linked) {
+        Alpine.store('app').toast('Link your Kindle address first', 'info');
+        Alpine.store('app').pendingSettingsSection = 'kindle';
+        Alpine.store('app').showTab('settings');
+        return;
+      }
+
+      this._dl = { ...this._dl, [key]: true };
+      try {
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true });
+        Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
+        Alpine.store('queue').poll();
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
+      }
+    },
+
+    pbKindleKey(item) {
+      return `kindle:${item.info_hash || item.magnet || item.title}`;
     },
 
     dlKey(item) {

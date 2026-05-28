@@ -58,6 +58,55 @@ async def refresh_library(library_id: Optional[str] = None) -> bool:
         return False
 
 
+async def _scan_running() -> Optional[bool]:
+    """Return True if the library-scan scheduled task is running, False if
+    idle, or None if it can't be determined."""
+    data = await _get("/ScheduledTasks")
+    tasks = data if isinstance(data, list) else (data.get("Items") if isinstance(data, dict) else None)
+    if not isinstance(tasks, list):
+        return None
+    for t in tasks:
+        key = (t.get("Key") or "")
+        name = (t.get("Name") or "").lower()
+        if key == "RefreshLibrary" or "scan media library" in name or "scan all libraries" in name:
+            state = (t.get("State") or "").lower()
+            return state in ("running", "cancelling")
+    return None
+
+
+async def refresh_library_twice(initial_delay: float = 5.0,
+                                poll_interval: float = 5.0,
+                                max_wait: float = 900.0) -> bool:
+    """Trigger a library scan, wait for it to finish, then scan again.
+
+    Works around a Jellyfin quirk where freshly-moved media is detected by
+    the first scan but seasons/playback info don't fully resolve until a
+    second scan. Runs in the background (callers fire-and-forget)."""
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        return False
+
+    if not await refresh_library():
+        logger.warning("double-rescan: first scan failed to start")
+        return False
+
+    # Give the scan a moment to register as Running, then poll until Idle.
+    await asyncio.sleep(initial_delay)
+    waited = 0.0
+    while waited < max_wait:
+        running = await _scan_running()
+        if running is False:
+            break          # idle — first scan done
+        if running is None:
+            break          # can't tell — proceed to second scan anyway
+        await asyncio.sleep(poll_interval)
+        waited += poll_interval
+
+    ok = await refresh_library()
+    logger.info("double-rescan: second scan triggered (waited %.0fs for first)", waited)
+    return ok
+
+
 async def get_virtual_folders() -> list:
     data = await _get("/Library/VirtualFolders")
     if isinstance(data, list):
@@ -66,12 +115,24 @@ async def get_virtual_folders() -> list:
 
 
 async def recently_added(parent_id: Optional[str] = None, limit: int = 20) -> list:
-    params = {"Limit": limit, "Fields": "Overview,Genres", "IncludeItemTypes": "Movie,Series,Episode"}
+    # The legacy /Items/Latest endpoint requires a UserId in modern Jellyfin
+    # and returns 400 without one. Use /Items with explicit sort instead —
+    # works with just the admin API key, no per-user resolution needed.
+    params = {
+        "Limit": limit,
+        "Recursive": "true",
+        "SortBy": "DateCreated",
+        "SortOrder": "Descending",
+        "IncludeItemTypes": "Movie,Series",
+        "Fields": "Overview,Genres,PrimaryImageAspectRatio,ProductionYear",
+        "ImageTypeLimit": 1,
+        "EnableImageTypes": "Primary",
+    }
     if parent_id:
         params["ParentId"] = parent_id
-    data = await _get("/Items/Latest", **params)
+    data = await _get("/Items", **params)
     if isinstance(data, list):
-        return data
+        return data[:limit]
     return (data.get("Items") or [])[:limit]
 
 

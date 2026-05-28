@@ -79,11 +79,39 @@ function servicesView() {
       this.refreshing = true;
       try {
         await API.jellyfinRefresh();
-        Alpine.store('app').toast('Library refresh triggered', 'ok');
+        Alpine.store('app').toast('Jellyfin library refresh triggered', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
         this.refreshing = false;
+      }
+    },
+
+    // Per-service rescan state — keyed so each icon button can show its own spinner.
+    _rescanLoading: {},
+    isRescanLoading(key) { return !!this._rescanLoading[key]; },
+    async rescanNavidrome() {
+      if (this._rescanLoading.navidrome) return;
+      this._rescanLoading = { ...this._rescanLoading, navidrome: true };
+      try {
+        await API.naviRefresh();
+        Alpine.store('app').toast('Navidrome scan started', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const m = { ...this._rescanLoading }; delete m.navidrome; this._rescanLoading = m;
+      }
+    },
+    async rescanJellyfin() {
+      if (this._rescanLoading.jellyfin) return;
+      this._rescanLoading = { ...this._rescanLoading, jellyfin: true };
+      try {
+        await API.jellyfinRefresh();
+        Alpine.store('app').toast('Jellyfin library refresh triggered', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const m = { ...this._rescanLoading }; delete m.jellyfin; this._rescanLoading = m;
       }
     },
 

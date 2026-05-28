@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
@@ -203,6 +204,95 @@ async def music_resolve(req: Request, url: str = ""):
     if not info:
         raise HTTPException(status_code=502, detail="Could not resolve URL")
     return JSONResponse(info)
+
+
+_PREVIEW_HOSTS = ("youtube.com", "youtu.be", "music.youtube.com", "www.youtube.com")
+_GOOGLEVIDEO_RE = re.compile(r"\.googlevideo\.com$", re.IGNORECASE)
+
+
+def _is_youtube_url(url: str) -> bool:
+    import urllib.parse as _up
+    _p = _up.urlparse(url)
+    host = (_p.hostname or "").lower()
+    return _p.scheme in ("http", "https") and any(
+        host == h or host.endswith("." + h) for h in _PREVIEW_HOSTS
+    )
+
+
+@router.get("/preview-stream")
+async def music_preview_stream(req: Request, url: str = ""):
+    """Proxy-stream a YouTube result's audio so it can be previewed in an
+    <audio> element. We resolve the signed googlevideo URL with yt-dlp and
+    pipe its bytes through the backend — this sidesteps the IP-lock on the
+    stream URL (it's bound to the server's IP) and any CORS restrictions,
+    so playback works on LAN and over Tailscale alike.
+
+    Auth via cookie token (set by the frontend) since <audio> can't send
+    an Authorization header. Host-locked to YouTube to prevent SSRF.
+    """
+    _require_preview_auth(req)
+    url = (url or "").strip()
+    if not _is_youtube_url(url):
+        raise HTTPException(status_code=400, detail="Only YouTube URLs can be previewed")
+
+    info = await ytdlp.resolve_audio_url(url)
+    audio_url = info.get("audio_url") or ""
+    if not audio_url:
+        logger.warning("preview-stream: resolve produced no URL url=%s", url)
+        raise HTTPException(status_code=502, detail="Could not resolve preview audio")
+
+    # Safety: the resolved URL must be a googlevideo host.
+    import urllib.parse as _up
+    if not _GOOGLEVIDEO_RE.search((_up.urlparse(audio_url).hostname or "")):
+        raise HTTPException(status_code=502, detail="Unexpected upstream host")
+
+    upstream_headers = {}
+    range_header = req.headers.get("range")
+    if range_header:
+        upstream_headers["Range"] = range_header
+
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=10.0, read=60.0, write=10.0, pool=10.0),
+        trust_env=False,
+        follow_redirects=True,
+    )
+    try:
+        upstream_req = client.build_request("GET", audio_url, headers=upstream_headers)
+        upstream = await client.send(upstream_req, stream=True)
+    except Exception as e:
+        await client.aclose()
+        logger.warning("preview-stream: upstream connect failed: %s", e)
+        raise HTTPException(status_code=502, detail="Upstream audio fetch failed")
+
+    if upstream.status_code >= 400:
+        sc = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        logger.warning("preview-stream: upstream status=%s url=%s", sc, url)
+        raise HTTPException(status_code=502, detail="Upstream audio fetch failed")
+
+    passthrough = {"Accept-Ranges": "bytes"}
+    if "content-type" in upstream.headers:
+        passthrough["Content-Type"] = upstream.headers["content-type"]
+    if "content-length" in upstream.headers:
+        passthrough["Content-Length"] = upstream.headers["content-length"]
+    if "content-range" in upstream.headers:
+        passthrough["Content-Range"] = upstream.headers["content-range"]
+
+    async def _body():
+        try:
+            async for chunk in upstream.aiter_bytes(chunk_size=65536):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        _body(),
+        status_code=upstream.status_code,
+        headers=passthrough,
+        media_type=passthrough.get("Content-Type", "audio/mp4"),
+    )
 
 
 # ── Submit requests ───────────────────────────────────────────────────────────
@@ -595,17 +685,38 @@ async def cancel_request(req: Request):
     if (cur.get("request_id") or "").strip() == rid:
         raise HTTPException(status_code=409, detail="Cannot cancel: currently processing")
 
-    src = dirs["inbox"] / f"{rid}.txt"
-    if not src.exists():
-        raise HTTPException(status_code=404, detail="Request not found in inbox")
+    # Find which lifecycle folder owns this request.
+    location = None
+    for folder in ("inbox", "failed", "retry", "done"):
+        candidate = dirs[folder] / f"{rid}.txt"
+        if candidate.exists():
+            location = (folder, candidate)
+            break
+    if location is None:
+        raise HTTPException(status_code=404, detail="Request not found")
 
-    dirs["failed"].mkdir(parents=True, exist_ok=True)
-    src.replace(dirs["failed"] / f"{rid}.txt")
+    folder, src = location
+    if folder == "inbox":
+        # Active cancel — move to failed and mark status.
+        dirs["failed"].mkdir(parents=True, exist_ok=True)
+        src.replace(dirs["failed"] / f"{rid}.txt")
+        st = mq.read_status(rid) or {}
+        st.update({"status": "FAILED", "message": "Cancelled by user.", "updated_at": time.time()})
+        mq.write_status(rid, st)
+        return JSONResponse({"ok": True, "request_id": rid, "action": "cancelled"})
 
-    st = mq.read_status(rid) or {}
-    st.update({"status": "FAILED", "message": "Cancelled by user.", "updated_at": time.time()})
-    mq.write_status(rid, st)
-    return JSONResponse({"ok": True, "request_id": rid})
+    # Terminal state (failed / retry / done) — dismiss it entirely.
+    try:
+        src.unlink()
+    except FileNotFoundError:
+        pass
+    status_fp = dirs["status"] / f"{rid}.json"
+    if status_fp.exists():
+        try:
+            status_fp.unlink()
+        except Exception:
+            pass
+    return JSONResponse({"ok": True, "request_id": rid, "action": "removed"})
 
 
 @router.post("/queue/reorder")

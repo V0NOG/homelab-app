@@ -115,7 +115,7 @@ async def youtube_download(req: Request):
                     entry["status"] = "done"
                 if jellyfin_rescan:
                     from app.services.media import jellyfin
-                    asyncio.create_task(jellyfin.refresh_library())
+                    asyncio.create_task(jellyfin.refresh_library_twice())
             else:
                 err = (stderr.decode(errors="replace") or "")[-400:].strip()
                 async with _YT_QUEUE_LOCK:

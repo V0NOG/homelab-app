@@ -4,11 +4,14 @@ All blocking operations are run via asyncio.to_thread.
 """
 import asyncio
 import json
+import logging
 import re
 import subprocess
 import time
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("services.music.ytdlp")
 
 _RETRYABLE_RE = re.compile(
     r"timed out|timeout|temporar|connection|network|TLS|SSL|"
@@ -152,6 +155,62 @@ async def search(query: str, limit: int = 10) -> list[dict[str, Any]]:
 
 async def resolve_url(url: str) -> dict[str, Any]:
     return await asyncio.to_thread(_resolve_url_sync, url)
+
+
+def _audio_url_sync(url: str) -> dict[str, Any]:
+    """Resolve a direct, browser-playable audio stream URL for previewing.
+    Uses -g (get-url) which prints the resolved media URL directly — more
+    reliable than parsing -j output, whose top-level `url` is version
+    dependent. Prefers m4a/AAC (Safari-compatible), falls back to any audio."""
+    # Force itag 140 (m4a/AAC) first: it carries a proper moov-atom duration
+    # so the browser reports the correct length. Falling back to webm/opus
+    # streams (no reliable duration header) makes <audio> show ~2x the real
+    # time. m4a variants only, never webm, for the preview.
+    cmd = [
+        _ytdlp(),
+        "-f", "140/bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]",
+        "-g", "--no-playlist", url,
+    ]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=25, check=False)
+    except subprocess.TimeoutExpired:
+        logger.warning("preview resolve timed out url=%s", url)
+        return {}
+    if p.returncode != 0:
+        logger.warning("preview resolve failed url=%s rc=%s err=%s",
+                       url, p.returncode, (p.stderr or "").strip()[-200:])
+        return {}
+    audio_url = ""
+    for line in (p.stdout or "").splitlines():
+        line = line.strip()
+        if line.startswith("http"):
+            audio_url = line
+            break
+    if not audio_url:
+        logger.warning("preview resolve produced no URL url=%s out=%r", url, (p.stdout or "")[:200])
+        return {}
+    return {"audio_url": audio_url}
+
+
+# Resolved preview URLs are signed + expire (~hours); cache briefly so the
+# browser's range/seek requests don't trigger a fresh yt-dlp call each time.
+_PREVIEW_CACHE: dict[str, tuple[float, str]] = {}
+_PREVIEW_CACHE_TTL = 240.0
+
+
+async def resolve_audio_url(url: str) -> dict[str, Any]:
+    now = time.time()
+    cached = _PREVIEW_CACHE.get(url)
+    if cached and (now - cached[0]) < _PREVIEW_CACHE_TTL:
+        return {"audio_url": cached[1]}
+    info = await asyncio.to_thread(_audio_url_sync, url)
+    if info.get("audio_url"):
+        _PREVIEW_CACHE[url] = (now, info["audio_url"])
+        # Bound cache size
+        if len(_PREVIEW_CACHE) > 64:
+            oldest = min(_PREVIEW_CACHE.items(), key=lambda kv: kv[1][0])[0]
+            _PREVIEW_CACHE.pop(oldest, None)
+    return info
 
 
 async def download(url: str, output_dir: Path, filename_template: str = "%(title)s.%(ext)s") -> tuple[bool, str]:

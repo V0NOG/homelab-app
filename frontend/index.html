@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/app.css?v=14" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -485,14 +485,60 @@
         </div>
         <div class="results">
           <template x-for="r in searchResults" :key="r.id || r.url">
-            <div class="track">
-              <div class="meta">
-                <p class="t" x-text="searchResultTitle(r)"></p>
-                <p class="a" x-text="searchResultMeta(r)"></p>
+            <div class="musicSearchResult" :class="{'is-previewing': isPreviewOpen(r)}">
+              <div class="track">
+                <div class="meta">
+                  <p class="t" x-text="searchResultTitle(r)"></p>
+                  <p class="a" x-text="searchResultMeta(r)"></p>
+                </div>
+                <div class="rightActions">
+                  <button class="btn sm iconBtn musicPreviewSearchBtn"
+                          x-show="canPreview(r)"
+                          @click="togglePreview(r)"
+                          :class="{active: isPreviewOpen(r)}"
+                          :aria-label="isPreviewOpen(r) ? 'Hide preview' : 'Preview'"
+                          :title="isPreviewOpen(r) ? 'Hide preview' : 'Preview'">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
+                      <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>
+                    </svg>
+                  </button>
+                  <button class="btn primary" @click="requestFromSearch(r)">Request</button>
+                </div>
               </div>
-              <div class="rightActions">
-                <button class="btn primary" @click="requestFromSearch(r)">Request</button>
-              </div>
+              <template x-if="isPreviewOpen(r)">
+                <div class="musicMiniPlayer" x-cloak>
+                  <div class="musicPreviewLoading" x-show="previewLoading">
+                    <span class="musicPreviewSpinner" aria-hidden="true"></span>
+                    <span>Loading…</span>
+                  </div>
+                  <div class="musicMiniControls" x-show="!previewLoading">
+                    <!-- reuno-ui style equalizer "now playing" indicator, left of play/pause -->
+                    <span class="eqBars" :class="{playing: previewPlaying}" aria-hidden="true">
+                      <span></span><span></span><span></span><span></span>
+                    </span>
+                    <button class="musicPlayBtn" @click="togglePlayPause()"
+                            :aria-label="previewPlaying ? 'Pause' : 'Play'">
+                      <svg x-show="!previewPlaying" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>
+                      <svg x-show="previewPlaying" width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5h3v11H4zm5 0h3v11H9z"/></svg>
+                    </button>
+                    <input class="musicSeek" type="range" min="0" :max="previewDuration || 1" step="0.1"
+                           :value="previewTime" @input="seekPreview($event)"
+                           :style="`--seek-pct:${previewDuration ? (previewTime / previewDuration * 100) : 0}%`" />
+                    <span class="musicTime" x-text="fmtPreviewTime(previewTime) + ' / ' + fmtPreviewTime(previewDuration)"></span>
+                  </div>
+                  <audio class="musicPreviewAudioHidden"
+                         :src="previewAudioUrl"
+                         @loadedmetadata="onPreviewReady($event)"
+                         @canplay="onPreviewReady($event)"
+                         @playing="onPreviewPlaying($event)"
+                         @pause="onPreviewPause()"
+                         @timeupdate="onPreviewTimeUpdate($event)"
+                         @ended="onPreviewPause()"
+                         @error="onPreviewError()"
+                         autoplay preload="auto"></audio>
+                </div>
+              </template>
             </div>
           </template>
         </div>
@@ -769,11 +815,11 @@
                   <span class="mini" x-text="fmtBytes(item.size_bytes)"></span>
                 </div>
               </div>
-              <div x-show="item.progress != null" class="progressBar">
+              <div x-show="item.progress != null && ['downloading','ready','done','seeding'].includes(item.status)" class="progressBar">
                 <div :style="'width:' + (item.progress||0) + '%'"></div>
               </div>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                <span class="mini" x-text="item.progress != null ? item.progress + '%' : ''"></span>
+                <span class="mini" x-text="(item.progress != null && ['downloading','ready','done','seeding'].includes(item.status)) ? Math.round(item.progress) + '%' : ''"></span>
                 <span class="mini" x-show="item.rate_download_kib" x-text="'↓ ' + fmtBytes((item.rate_download_kib||0)*1024) + '/s'"></span>
                 <span class="mini" x-show="item.eta" x-text="'ETA ' + item.eta"></span>
                 <button x-show="['done','seeding','ready'].includes(item.status)"
@@ -832,11 +878,16 @@
         </div>
 
         <!-- Group: Processing -->
-        <div class="mqGroup" x-show="groupedMusic.processing.length > 0">
-          <div class="mqGroupHeader">
+        <div class="mqGroup mqGroup--processing" :class="{'is-collapsed': mqCollapsed.processing}" x-show="groupedMusic.processing.length > 0">
+          <button type="button" class="mqGroupHeader" @click="toggleMqSection('processing')" :aria-expanded="!mqCollapsed.processing">
+            <span class="mqGroupDot"></span>
             <span class="mqGroupTitle">Processing</span>
             <span class="mqGroupCount" x-text="groupedMusic.processing.length"></span>
-          </div>
+            <svg class="mqGroupChevron" :class="{open: !mqCollapsed.processing}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M2.5 4l2.5 2.5L7.5 4"/>
+            </svg>
+          </button>
+          <div class="mqGroupBody" x-show="!mqCollapsed.processing" x-cloak style="overflow:hidden"><div class="mqGroupInner">
           <template x-for="item in groupedMusic.processing" :key="item.request_id || item.id">
             <div class="mqRow mqRow--active">
               <div class="mqRowArt mqRowArt--active">
@@ -870,14 +921,20 @@
               </div>
             </div>
           </template>
+          </div></div>
         </div>
 
         <!-- Group: Queued -->
-        <div class="mqGroup" x-show="groupedMusic.queued.length > 0">
-          <div class="mqGroupHeader">
+        <div class="mqGroup mqGroup--queued" :class="{'is-collapsed': mqCollapsed.queued}" x-show="groupedMusic.queued.length > 0">
+          <button type="button" class="mqGroupHeader" @click="toggleMqSection('queued')" :aria-expanded="!mqCollapsed.queued">
+            <span class="mqGroupDot"></span>
             <span class="mqGroupTitle">Queued</span>
             <span class="mqGroupCount" x-text="groupedMusic.queued.length"></span>
-          </div>
+            <svg class="mqGroupChevron" :class="{open: !mqCollapsed.queued}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M2.5 4l2.5 2.5L7.5 4"/>
+            </svg>
+          </button>
+          <div class="mqGroupBody" x-show="!mqCollapsed.queued" x-cloak style="overflow:hidden"><div class="mqGroupInner">
           <template x-for="item in groupedMusic.queued" :key="item.request_id || item.id">
             <div class="mqRow">
               <div class="mqRowArt">
@@ -897,7 +954,9 @@
               <div class="mqRowSide">
                 <span class="pill" x-text="item.status"></span>
                 <button class="btn sm musicCancelBtn"
-                        @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+                        x-show="musicCancelable(item.status)"
+                        @click="cancelMusic(item.request_id || item.id)"
+                        x-text="musicDismissLabel(item.status)"></button>
               </div>
               <div class="mqPreview">
                 <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
@@ -910,14 +969,20 @@
               </div>
             </div>
           </template>
+          </div></div>
         </div>
 
         <!-- Group: Failed -->
-        <div class="mqGroup mqGroup--failed" x-show="groupedMusic.failed.length > 0">
-          <div class="mqGroupHeader">
+        <div class="mqGroup mqGroup--failed" :class="{'is-collapsed': mqCollapsed.failed}" x-show="groupedMusic.failed.length > 0">
+          <button type="button" class="mqGroupHeader" @click="toggleMqSection('failed')" :aria-expanded="!mqCollapsed.failed">
+            <span class="mqGroupDot"></span>
             <span class="mqGroupTitle">Failed</span>
             <span class="mqGroupCount" x-text="groupedMusic.failed.length"></span>
-          </div>
+            <svg class="mqGroupChevron" :class="{open: !mqCollapsed.failed}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M2.5 4l2.5 2.5L7.5 4"/>
+            </svg>
+          </button>
+          <div class="mqGroupBody" x-show="!mqCollapsed.failed" x-cloak style="overflow:hidden"><div class="mqGroupInner">
           <template x-for="item in groupedMusic.failed" :key="item.request_id || item.id">
             <div class="mqRow mqRow--failed">
               <div class="mqRowArt mqRowArt--failed">
@@ -941,7 +1006,9 @@
                 <button class="btn sm" x-show="musicRetryable(item.status)"
                         @click="retryMusic(item.request_id || item.id)">Retry</button>
                 <button class="btn sm musicCancelBtn"
-                        @click="cancelMusic(item.request_id || item.id)">Cancel</button>
+                        x-show="musicCancelable(item.status)"
+                        @click="cancelMusic(item.request_id || item.id)"
+                        x-text="musicDismissLabel(item.status)"></button>
               </div>
               <div class="mqPreview">
                 <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
@@ -954,14 +1021,20 @@
               </div>
             </div>
           </template>
+          </div></div>
         </div>
 
         <!-- Group: History -->
-        <div class="mqGroup mqGroup--history" x-show="groupedMusic.history.length > 0">
-          <div class="mqGroupHeader">
+        <div class="mqGroup mqGroup--history" :class="{'is-collapsed': mqCollapsed.history}" x-show="groupedMusic.history.length > 0">
+          <button type="button" class="mqGroupHeader" @click="toggleMqSection('history')" :aria-expanded="!mqCollapsed.history">
+            <span class="mqGroupDot"></span>
             <span class="mqGroupTitle">Recent</span>
             <span class="mqGroupCount" x-text="groupedMusic.history.length"></span>
-          </div>
+            <svg class="mqGroupChevron" :class="{open: !mqCollapsed.history}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M2.5 4l2.5 2.5L7.5 4"/>
+            </svg>
+          </button>
+          <div class="mqGroupBody" x-show="!mqCollapsed.history" x-cloak style="overflow:hidden"><div class="mqGroupInner">
           <template x-for="item in groupedMusic.history" :key="item.request_id || item.id">
             <div class="mqRow mqRow--history">
               <div class="mqRowArt mqRowArt--history">
@@ -986,6 +1059,10 @@
               </div>
               <div class="mqRowSide">
                 <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
+                <button class="btn sm musicCancelBtn"
+                        x-show="musicCancelable(item.status)"
+                        @click="cancelMusic(item.request_id || item.id)"
+                        x-text="musicDismissLabel(item.status)"></button>
               </div>
               <div class="mqPreview">
                 <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
@@ -998,6 +1075,7 @@
               </div>
             </div>
           </template>
+          </div></div>
         </div>
 
         <!-- Empty state -->
@@ -1560,6 +1638,13 @@
                   <span class="statusDot" :class="health?.services?.jellyfin?.ok ? 'live' : 'err'"></span>
                   <span :class="svcStatusClass(health?.services?.jellyfin)" x-text="svcStatusText(health?.services?.jellyfin)"></span>
                 </div>
+                <button class="svcTileAction" @click="rescanJellyfin()" :disabled="isRescanLoading('jellyfin')"
+                        x-show="role === 'admin'" title="Trigger library scan">
+                  <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+                  </svg>
+                  <span x-show="isRescanLoading('jellyfin')" class="svcTileSpinner" aria-hidden="true"></span>
+                </button>
               </div>
               <div class="svcTile">
                 <div class="svcTileName">Navidrome</div>
@@ -1567,6 +1652,13 @@
                   <span class="statusDot" :class="health?.services?.navidrome?.ok ? 'live' : 'err'"></span>
                   <span :class="svcStatusClass(health?.services?.navidrome)" x-text="svcStatusText(health?.services?.navidrome)"></span>
                 </div>
+                <button class="svcTileAction" @click="rescanNavidrome()" :disabled="isRescanLoading('navidrome')"
+                        x-show="role === 'admin'" title="Trigger library scan">
+                  <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+                  </svg>
+                  <span x-show="isRescanLoading('navidrome')" class="svcTileSpinner" aria-hidden="true"></span>
+                </button>
               </div>
             </div>
             <div x-show="!healthLoading && !health" class="emptyState compact error">
@@ -1744,7 +1836,12 @@
 
           <!-- Navidrome -->
           <div x-show="section==='navidrome'">
-            <h2 class="title" style="margin-bottom:14px;">Navidrome Account</h2>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <h2 class="title" style="margin:0;">Navidrome Account</h2>
+              <button class="btn sm primary" @click="rescanNavidrome()" :disabled="isRescanLoading('navidrome')"
+                      x-show="role === 'admin'"
+                      x-text="isRescanLoading('navidrome') ? 'Scanning…' : 'Trigger Rescan'"></button>
+            </div>
             <div x-show="navLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
               <div class="mini" style="color:var(--green);font-weight:600;">Navidrome linked</div>
               <div class="mini" style="margin-top:4px;" x-text="navUser + ' @ ' + navUrl"></div>
@@ -1932,6 +2029,13 @@
                         @click="queueTorrent(item)"
                         :disabled="_dl[dlKey(item)]"
                         x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></button>
+                <!-- PirateBay: queue torrent AND auto-send when complete.
+                     Hidden for titles that obviously aren't ebooks (video bundles etc). -->
+                <button x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title)"
+                        class="btn sm"
+                        @click="pirateBaySendToKindle(item)"
+                        :disabled="_dl[pbKindleKey(item)]"
+                        x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></button>
               </div>
             </div>
           </template>
@@ -1947,6 +2051,41 @@
           <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No books found'"></div>
           <div class="emptyStateText">Try author plus title, fewer words, or switch between OceanofPDF and PirateBay.</div>
           <div class="emptyStateTips"><span>Author + title</span><span>Fewer words</span><span>Switch source</span></div>
+        </div>
+      </div>
+
+      <!-- Books Recently Added -->
+      <div class="card" style="margin-top:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <h2 class="title" style="margin:0;">Recently Added</h2>
+          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+        <div x-show="!recentLoading && recentlyAdded.length === 0" class="emptyState compact flush">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M15 9h25a7 7 0 017 7v21H22a7 7 0 00-7 7z"/>
+            <path d="M49 9h-9a7 7 0 017 7v21h2z"/>
+            <path class="accent" d="M23 18h15M23 24h11"/>
+          </svg>
+          <div class="emptyStateTitle">Nothing in your Books library yet</div>
+          <div class="emptyStateText">Books you download via OceanofPDF or PirateBay will show here.</div>
+        </div>
+        <div class="recentList" x-show="recentlyAdded.length > 0">
+          <template x-for="item in recentlyAdded" :key="item.rel">
+            <div class="recentItem">
+              <div class="recentItemMeta">
+                <div class="recentItemTitle" x-text="item.name"></div>
+                <div class="recentItemSub">
+                  <span class="pill" x-text="(item.ext || '').toUpperCase()"></span>
+                  <span class="mini" x-show="item.size" x-text="fmtSize(item.size)"></span>
+                  <span class="mini" x-text="fmtRecentWhen(item.mtime)"></span>
+                </div>
+              </div>
+            </div>
+          </template>
         </div>
       </div>
     </div>
@@ -2036,6 +2175,42 @@
           <div class="emptyStateTips"><span>Author</span><span>Narrator</span><span>All Sources</span></div>
         </div>
       </div>
+
+      <!-- Audiobooks Recently Added -->
+      <div class="card" style="margin-top:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+          <h2 class="title" style="margin:0;">Recently Added</h2>
+          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh">
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+        <div x-show="!recentLoading && recentlyAdded.length === 0" class="emptyState compact flush">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M16 32v-8a16 16 0 0132 0v8"/>
+            <rect x="9" y="27" width="13" height="12" rx="4"/>
+            <rect x="42" y="27" width="13" height="12" rx="4"/>
+            <path class="accent" d="M28 13h8"/>
+          </svg>
+          <div class="emptyStateTitle">Nothing in your Audiobooks library yet</div>
+          <div class="emptyStateText">Audiobooks you download will show here once they finish.</div>
+        </div>
+        <div class="recentList" x-show="recentlyAdded.length > 0">
+          <template x-for="item in recentlyAdded" :key="item.rel">
+            <div class="recentItem">
+              <div class="recentItemMeta">
+                <div class="recentItemTitle" x-text="item.name"></div>
+                <div class="recentItemSub">
+                  <span class="pill" x-text="(item.ext || '').toUpperCase()"></span>
+                  <span class="mini" x-show="item.size" x-text="fmtSize(item.size)"></span>
+                  <span class="mini" x-text="fmtRecentWhen(item.mtime)"></span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2076,13 +2251,28 @@
             </div>
 
             <div x-show="destType==='tv'" style="margin-top:10px;">
-              <label class="optRow toggleRow">
-                <span class="toggle">
-                  <input type="checkbox" x-model="tvAutoSplit" />
-                  <span class="knob"></span>
-                </span>
-                <span class="mini">Auto-split seasons into Season folders</span>
-              </label>
+              <div class="seasonSplitCard">
+                <label class="optRow toggleRow" style="margin:0;">
+                  <span class="toggle">
+                    <input type="checkbox" x-model="tvAutoSplit" />
+                    <span class="knob"></span>
+                  </span>
+                  <span class="mini" style="font-weight:600;">Auto-split into Season folders</span>
+                </label>
+                <div class="seasonSplitInfo">
+                  <template x-if="detectedSeasons.length > 1">
+                    <span class="pill info" x-text="detectedSeasons.length + ' seasons detected'"></span>
+                  </template>
+                  <template x-if="detectedSeasons.length === 1">
+                    <span class="pill" x-text="'Season ' + detectedSeasons[0] + ' detected'"></span>
+                  </template>
+                  <template x-if="detectedSeasons.length === 0">
+                    <span class="mini" style="color:var(--muted);">No season markers found — files use the season below</span>
+                  </template>
+                  <span class="mini" x-show="detectedSeasons.length > 1" style="color:var(--muted);"
+                        x-text="'→ Seasons ' + detectedSeasons.join(', ')"></span>
+                </div>
+              </div>
             </div>
 
             <div style="margin-top:12px;">
@@ -2373,22 +2563,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js"></script>
+<script src="/js/shader.js?v=14"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
-<!-- App scripts -->
-<script src="/js/api.js"></script>
-<script src="/js/app.js"></script>
-<script src="/js/views/torrents.js"></script>
-<script src="/js/views/queue.js"></script>
-<script src="/js/views/music.js"></script>
-<script src="/js/views/files.js"></script>
-<script src="/js/views/services.js"></script>
-<script src="/js/views/books.js"></script>
-<script src="/js/views/audiobooks.js"></script>
-<script src="/js/palette.js"></script>
+<!-- App scripts. The ?v= query string is bumped on each release so the
+     service worker (and browser cache) always fetch fresh code. -->
+<script src="/js/api.js?v=14"></script>
+<script src="/js/app.js?v=14"></script>
+<script src="/js/views/torrents.js?v=14"></script>
+<script src="/js/views/queue.js?v=14"></script>
+<script src="/js/views/music.js?v=14"></script>
+<script src="/js/views/files.js?v=14"></script>
+<script src="/js/views/services.js?v=14"></script>
+<script src="/js/views/books.js?v=14"></script>
+<script src="/js/views/audiobooks.js?v=14"></script>
+<script src="/js/palette.js?v=14"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

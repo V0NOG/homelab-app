@@ -65,17 +65,41 @@ def load() -> None:
         data = json.loads(f.read_text())
         _queue = data.get("queue", {})
         _order = data.get("order", [])
+        restart_orphans: list[tuple[str, int]] = []
         for entry in _queue.values():
             if entry.get("status") in ("downloading", "queued", "processing"):
                 entry["status"] = "failed"
                 entry["error"] = "Service restarted — please re-queue"
+                tid = entry.get("transmission_id")
+                if isinstance(tid, int):
+                    restart_orphans.append((entry["id"], tid))
         for entry in _queue.values():
             btih = entry.get("info_hash")
             if btih:
                 _btih_index[btih] = entry["id"]
         logger.info("Loaded %d queue entries from disk", len(_queue))
+        # Schedule async Transmission cleanup so old torrents don't reappear
+        # as "duplicate" on the next re-queue attempt.
+        if restart_orphans:
+            try:
+                loop = asyncio.get_event_loop()
+                if loop.is_running():
+                    asyncio.create_task(_cleanup_restart_orphans(restart_orphans))
+            except RuntimeError:
+                pass
     except Exception as e:
         logger.warning("Queue load failed: %s", e)
+
+
+async def _cleanup_restart_orphans(orphans: list[tuple[str, int]]) -> None:
+    """Remove Transmission torrents whose queue entries we just marked failed.
+    Keeps any data on disk in case the user wants to recover it manually."""
+    for qid, tid in orphans:
+        try:
+            await transmission.remove(tid, delete_data=False)
+            logger.info("Cleaned up restart orphan qid=%s tid=%s", qid, tid)
+        except Exception as e:
+            logger.debug("restart orphan cleanup failed qid=%s tid=%s: %s", qid, tid, e)
 
 
 def all_items() -> list[dict[str, Any]]:
@@ -86,7 +110,29 @@ def get_item(qid: str) -> Optional[dict[str, Any]]:
     return _queue.get(qid)
 
 
-async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "") -> dict[str, Any]:
+_EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
+
+
+def _all_ebook_files(staging_dir: Path) -> list[Path]:
+    """Return every regular file in staging_dir if and only if EVERY file
+    is a known ebook extension. Otherwise returns an empty list — that
+    signals the caller to fall back to manual review (safety guard so we
+    never auto-move a video pack labelled as ebooks)."""
+    files: list[Path] = []
+    try:
+        for p in staging_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            if p.suffix.lower() not in _EBOOK_EXTS:
+                return []
+            files.append(p)
+    except Exception:
+        return []
+    return files
+
+
+async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
+              kindle_user_id: str = "") -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -118,6 +164,10 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "eta": None,
             "error": None,
             "requested_by": requested_by,
+            # Per-user Kindle auto-send flag. Set to a Jellyfin user id when
+            # the request came from the Books page PirateBay row with
+            # "Send to Kindle" toggled. Poll loop consumes + clears it.
+            "kindle_user_id": kindle_user_id or "",
             "created_at": int(time.time()),
             "updated_at": int(time.time()),
         }
@@ -163,18 +213,15 @@ async def _start_download(qid: str) -> None:
         out_lower = (out or "").lower()
 
         if "duplicate" in out_lower:
-            # Already in Transmission — find the existing entry and link it
-            if entry.get("info_hash"):
-                tid = await transmission.find_id_by_hash(entry["info_hash"])
-                if tid is not None:
-                    async with _lock:
-                        if qid in _queue:
-                            _queue[qid]["transmission_id"] = tid
-                            _save_sync()
-                    await _update(qid, "downloading", progress=0.0)
-                    return
-            await _update(qid, "failed", error="Duplicate torrent (already in Transmission — re-add manually)")
-            return
+            handled = await _handle_duplicate(qid, entry, staging_dir)
+            if handled:
+                return
+            # Fall through: orphan was cleaned up, retry the add once
+            out = await transmission.add_magnet(entry["magnet"], str(staging_dir))
+            out_lower = (out or "").lower()
+            if "duplicate" in out_lower:
+                await _update(qid, "failed", error="Transmission still reports duplicate after cleanup")
+                return
 
         if out.strip() and "success" not in out_lower:
             err_msg = out.strip()[:200]
@@ -195,6 +242,93 @@ async def _start_download(qid: str) -> None:
     except Exception as e:
         logger.exception("Failed to start download %s", qid)
         await _update(qid, "failed", error=str(e))
+
+
+def _staging_has_files(staging_dir: Path) -> bool:
+    """True if staging_dir contains at least one regular file. Used as a
+    sanity gate before we mark a torrent ready — Transmission can report
+    100%/seeding for a torrent whose data lives elsewhere."""
+    try:
+        for p in staging_dir.rglob("*"):
+            if p.is_file():
+                return True
+    except Exception:
+        pass
+    return False
+
+
+async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
+    """Handle Transmission's 'duplicate torrent' response intelligently.
+
+    Returns True if the caller is done (we attached/adopted), False if the
+    caller should retry the add after we removed an orphan.
+    """
+    info_hash = entry.get("info_hash") or ""
+    if not info_hash:
+        await _update(qid, "failed", error="Duplicate torrent (no info_hash to disambiguate)")
+        return True
+
+    tid = await transmission.find_id_by_hash(info_hash)
+    if tid is None:
+        await _update(qid, "failed", error="Duplicate reported but no matching torrent found in Transmission")
+        return True
+
+    info = await transmission.get_info(tid)
+    existing_dir = (info.get("download_dir") or "").rstrip("/")
+    our_dir = str(staging_dir).rstrip("/")
+
+    # Case 1: same staging dir — this IS our previous download, attach.
+    if existing_dir == our_dir:
+        async with _lock:
+            if qid in _queue:
+                _queue[qid]["transmission_id"] = tid
+                _save_sync()
+        pct = info.get("percent") or 0.0
+        state = (info.get("state") or "").lower()
+        if state in ("seeding", "finished", "idle") and pct >= 100.0 and _staging_has_files(staging_dir):
+            await _update(qid, "ready", progress=pct)
+        else:
+            await _update(qid, "downloading", progress=pct)
+        logger.info("Attached to existing Transmission torrent qid=%s tid=%s", qid, tid)
+        return True
+
+    # Case 2: different dir but data exists there — adopt the existing files
+    # by repointing our staging_dir at them. Saves a re-download.
+    settings = get_settings()
+    base = str(settings.staging_base_dir.resolve()).rstrip("/")
+    if existing_dir:
+        try:
+            resolved = str(Path(existing_dir).resolve()).rstrip("/")
+        except Exception:
+            resolved = existing_dir
+        # Only adopt if the orphan lives under our staging base — refuse to
+        # follow arbitrary paths outside our managed area.
+        if resolved.startswith(base + "/") or resolved == base:
+            orphan_path = Path(resolved)
+            if orphan_path.exists() and _staging_has_files(orphan_path):
+                async with _lock:
+                    if qid in _queue:
+                        _queue[qid]["transmission_id"] = tid
+                        _queue[qid]["staging_dir"] = resolved
+                        _save_sync()
+                pct = info.get("percent") or 0.0
+                state = (info.get("state") or "").lower()
+                if state in ("seeding", "finished", "idle") and pct >= 100.0:
+                    await _update(qid, "ready", progress=pct)
+                else:
+                    await _update(qid, "downloading", progress=pct)
+                logger.info("Adopted orphan torrent qid=%s tid=%s dir=%s", qid, tid, resolved)
+                return True
+
+    # Case 3: orphan with no usable data — remove it so we can re-add cleanly.
+    logger.info("Removing orphan Transmission torrent tid=%s existing_dir=%r", tid, existing_dir)
+    try:
+        await transmission.remove(tid, delete_data=False)
+    except Exception as e:
+        logger.warning("Failed to remove orphan tid=%s: %s", tid, e)
+        await _update(qid, "failed", error="Could not clean up duplicate torrent in Transmission")
+        return True
+    return False  # caller should retry the add
 
 
 async def _update(qid: str, status: str, progress: Optional[float] = None,
@@ -284,7 +418,17 @@ async def poll_loop() -> None:
 
                     new_status = entry["status"]
                     if state in ("seeding", "finished", "idle") and pct is not None and pct >= 100.0:
-                        new_status = "ready"
+                        # Defence-in-depth: only flip to "ready" once the
+                        # staging dir actually contains files. Stops the UI
+                        # from offering Review on an empty/orphaned entry.
+                        staging_dir = Path(entry.get("staging_dir") or "")
+                        if staging_dir.exists() and _staging_has_files(staging_dir):
+                            new_status = "ready"
+                        else:
+                            logger.warning(
+                                "Skipping ready flip for %s — staging dir empty (dir=%s state=%s pct=%s)",
+                                qid, staging_dir, state, pct,
+                            )
                     elif state == "stopped":
                         new_status = "stopped"
                     elif state in ("downloading", "check waiting", "checking"):
@@ -296,9 +440,99 @@ async def poll_loop() -> None:
                         "eta": info.get("eta"),
                         "transmission_state": state,
                     })
+
+                    # Auto-send-to-Kindle hook: if this transition just made
+                    # the torrent ready AND it carries a per-user Kindle flag,
+                    # try the safe auto-process path. Wrapped so any failure
+                    # never breaks the poll loop.
+                    if new_status == "ready" and entry.get("status") != "ready" and (entry.get("kindle_user_id") or ""):
+                        try:
+                            asyncio.create_task(_auto_kindle_dispatch(qid))
+                        except Exception as e:
+                            logger.warning("auto-kindle dispatch schedule failed qid=%s: %s", qid, e)
                 except Exception as e:
                     logger.debug("Poll error for %s: %s", qid, e)
         except Exception as e:
             logger.warning("poll_loop error: %s", e)
 
         await asyncio.sleep(_POLL_INTERVAL)
+
+
+async def _auto_kindle_dispatch(qid: str) -> None:
+    """Background task: when a torrent flagged for Kindle auto-send becomes
+    ready, move every ebook file from staging into final_books_dir and send
+    each to the requesting user's Kindle. SAFE-MODE: bails out unless the
+    staging dir contains only known ebook extensions — avoids auto-moving
+    video packs that ended up in the ebooks category by mistake.
+    Always clears kindle_user_id when done so we never re-fire."""
+    entry = _queue.get(qid)
+    if not entry:
+        return
+    jellyfin_id = (entry.get("kindle_user_id") or "").strip()
+    if not jellyfin_id:
+        return
+
+    # Late imports keep this module free of cross-package side effects.
+    from app.auth import kindle_store
+    from app.services import kindle as kindle_service
+
+    try:
+        kindle_email = kindle_store.get_email(jellyfin_id)
+        if not kindle_email:
+            logger.info("auto-kindle: user %s no longer has Kindle linked qid=%s", jellyfin_id, qid)
+            return
+        if not kindle_service.is_configured():
+            logger.warning("auto-kindle: SMTP not configured; leaving qid=%s for manual review", qid)
+            return
+
+        staging_dir = Path(entry.get("staging_dir") or "")
+        ebooks = _all_ebook_files(staging_dir) if staging_dir.exists() else []
+        if not ebooks:
+            logger.info("auto-kindle: staging not ebook-only — leaving qid=%s for manual review", qid)
+            return
+
+        settings = get_settings()
+        dest_dir = settings.final_books_dir
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        moved_paths: list[Path] = []
+        for src in ebooks:
+            dest = dest_dir / src.name
+            stem, suffix, i = dest.stem, dest.suffix, 2
+            while dest.exists() and i <= 99:
+                dest = dest_dir / f"{stem} ({i}){suffix}"
+                i += 1
+            try:
+                shutil.move(str(src), str(dest))
+                try:
+                    dest.chmod(0o644)
+                except Exception:
+                    pass
+                moved_paths.append(dest)
+            except Exception as e:
+                logger.warning("auto-kindle: move failed src=%s: %s", src, e)
+
+        if not moved_paths:
+            logger.warning("auto-kindle: nothing moved qid=%s", qid)
+            return
+
+        sent_ok, sent_fail = 0, 0
+        for path in moved_paths:
+            try:
+                await kindle_service.send_book(kindle_email, path, path.stem)
+                sent_ok += 1
+            except Exception as e:
+                logger.warning("auto-kindle: send failed file=%s: %s", path.name, e)
+                sent_fail += 1
+
+        logger.info(
+            "auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d -> %s",
+            qid, len(moved_paths), sent_ok, sent_fail, kindle_email,
+        )
+    finally:
+        # Always clear so we never re-fire even if part of the flow failed.
+        async with _lock:
+            cur = _queue.get(qid)
+            if cur:
+                cur["kindle_user_id"] = ""
+                _save_sync()

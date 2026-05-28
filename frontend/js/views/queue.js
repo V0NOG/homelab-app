@@ -6,10 +6,27 @@ function queueView() {
     nowPlayingJf: [],
     nowPlayingNavi: [],
     musicPreviewOpen: {},
+    // Per-section collapse state (music queue groups). Persisted to
+    // localStorage so the user's choice survives page reloads.
+    mqCollapsed: {
+      processing: false,
+      queued: false,
+      failed: false,
+      history: true,
+    },
 
     async init() {
+      try {
+        const saved = localStorage.getItem('hl_mq_collapsed');
+        if (saved) this.mqCollapsed = { ...this.mqCollapsed, ...JSON.parse(saved) };
+      } catch { /* ignore */ }
       await Alpine.store('queue').poll();
       await this._loadNowPlaying();
+    },
+
+    toggleMqSection(name) {
+      this.mqCollapsed = { ...this.mqCollapsed, [name]: !this.mqCollapsed[name] };
+      try { localStorage.setItem('hl_mq_collapsed', JSON.stringify(this.mqCollapsed)); } catch {}
     },
 
     async _loadNowPlaying() {
@@ -68,11 +85,15 @@ function queueView() {
 
     musicCancelable(status) {
       const s = (status || '').toUpperCase();
-      return s === 'QUEUED' || s === 'FAILED' || s === 'RETRY_LATER';
+      return s === 'QUEUED' || s === 'FAILED' || s === 'RETRY_LATER' || s === 'DONE' || s === 'IMPORTED';
     },
     musicRetryable(status) {
       const s = (status || '').toUpperCase();
       return s === 'FAILED' || s === 'RETRY_LATER';
+    },
+    musicDismissLabel(status) {
+      const s = (status || '').toUpperCase();
+      return s === 'QUEUED' ? 'Cancel' : 'Remove';
     },
 
     fmtMusicWhen(ts) {

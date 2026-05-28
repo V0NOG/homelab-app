@@ -90,6 +90,39 @@ def _extract_year(title: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
+_SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E\d{1,2}\b", re.I)
+_SEASON_WORD_RE = re.compile(r"\bSeason[\s._\-]*(\d{1,2})\b", re.I)
+_SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})(?:[^0-9A-Za-z]|$)", re.I)
+
+
+def _season_from_rel(rel: str) -> Optional[int]:
+    """Detect the season number for a single episode from its relative path
+    (checks parent folders + filename). Tries SxxExx, then 'Season N', then
+    a bare Sxx. Returns None if nothing matches."""
+    text = (rel or "").replace("\\", "/")
+    for pat in (_SEASON_EP_RE, _SEASON_WORD_RE, _SEASON_BARE_RE):
+        m = pat.search(text)
+        if m:
+            try:
+                return int(m.group(1))
+            except Exception:
+                continue
+    return None
+
+
+def _detect_seasons(files: list[dict]) -> list[int]:
+    """Distinct season numbers present across the staged video files."""
+    seasons: set[int] = set()
+    for f in files:
+        rel = f.get("rel") or ""
+        if Path(rel).suffix.lower() not in _ALLOWED_VIDEO_EXT:
+            continue
+        s = _season_from_rel(rel)
+        if s is not None:
+            seasons.add(s)
+    return sorted(seasons)
+
+
 def _guess_tv_show_season(title: str):
     t = (title or "").strip()
     # Try SxxExx, Season x, then bare Sxx (season pack)
@@ -264,6 +297,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     magnet = (body.get("magnet") or "").strip()
     title = (body.get("title") or "").strip()
     category = (body.get("category") or "other").strip()
+    kindle_send = bool(body.get("kindle_send", False))
 
     if not magnet or not magnet.startswith("magnet:"):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")
@@ -278,8 +312,26 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
 
     requested_by = claims.get("sub", "")
 
-    entry = await dl_queue.add(title, magnet, info_hash, category, requested_by)
-    return JSONResponse({"success": True, "id": entry["id"], "status": entry["status"]})
+    # Per-user Kindle auto-send only attaches if the user actually has a
+    # Kindle linked. Silently ignored otherwise so the request still queues.
+    kindle_user_id = ""
+    if kindle_send:
+        jid = claims.get("jellyfin_id") or ""
+        if jid:
+            from app.auth import kindle_store as _ks
+            if _ks.is_linked(jid):
+                kindle_user_id = jid
+
+    entry = await dl_queue.add(
+        title, magnet, info_hash, category, requested_by,
+        kindle_user_id=kindle_user_id,
+    )
+    return JSONResponse({
+        "success": True,
+        "id": entry["id"],
+        "status": entry["status"],
+        "kindle_send_scheduled": bool(kindle_user_id),
+    })
 
 
 @router.get("/queue")
@@ -403,6 +455,9 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "suggested_title": final_title,
         "suggested_year": suggested.get("year"),
         "tmdb_debug": tmdb_debug,
+        # Seasons detected across the staged files — lets the UI show
+        # "N seasons detected" and decide whether auto-split is useful.
+        "seasons": _detect_seasons(files),
     })
 
 
@@ -447,12 +502,15 @@ async def process(req: Request, _: None = Depends(require_auth)):
     if user_year and user_title and not user_custom:
         subfolder_name = f"{user_title} ({user_year})"
     subfolder = _safe_title(subfolder_name)
-    dest_dir = dest_base / subfolder
+    show_dir = dest_base / subfolder
 
-    # TV season subfolder
-    if dest_type == "tv":
-        season = int(body.get("season") or 1)
-        dest_dir = dest_dir / f"Season {season:02d}"
+    # TV destination: optionally auto-split each episode into its own
+    # Season XX folder based on the season detected in its path. When
+    # auto-split is off (or a file has no detectable season), everything
+    # falls back to the single user-chosen season.
+    is_tv = dest_type == "tv"
+    default_season = int(body.get("season") or 1) if is_tv else 0
+    auto_split = bool(body.get("tv_auto_split")) and is_tv
 
     keep_rels: list = body.get("keep_files") or []
     del_rels: list = body.get("delete_files") or []
@@ -460,6 +518,16 @@ async def process(req: Request, _: None = Depends(require_auth)):
 
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
+
+    def _dest_dir_for(rel: str) -> Path:
+        if not is_tv:
+            return show_dir
+        season = default_season
+        if auto_split:
+            detected = _season_from_rel(rel)
+            if detected is not None:
+                season = detected
+        return show_dir / f"Season {season:02d}"
 
     moved: list[str] = []
     errors: list[str] = []
@@ -469,7 +537,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
             src = _resolve_under(staging_dir, rel)
             if not src.is_file():
                 continue
-            dst = dest_dir / Path(rel).name
+            dst = _dest_dir_for(rel) / Path(rel).name
             dst.parent.mkdir(parents=True, exist_ok=True)
             src.rename(dst)
             moved.append(str(dst))
@@ -482,9 +550,12 @@ async def process(req: Request, _: None = Depends(require_auth)):
     except Exception as e:
         logger.warning("Failed to remove staging dir %s: %s", staging_dir, e)
 
-    # Trigger library rescan in the background — don't make the user wait
+    # Trigger library rescan in the background — don't make the user wait.
+    # Jellyfin gets a double-scan (scan, wait for completion, scan again):
+    # freshly-moved shows often need a second pass before seasons/playback
+    # resolve correctly.
     if dest_type in ("movies", "tv", "audiobooks"):
-        asyncio.create_task(jellyfin.refresh_library())
+        asyncio.create_task(jellyfin.refresh_library_twice())
     elif dest_type == "music":
         asyncio.create_task(navidrome.start_scan())
 
@@ -497,5 +568,5 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "success": True,
         "moved": moved,
         "errors": errors,
-        "dest_dir": str(dest_dir),
+        "dest_dir": str(show_dir),
     })

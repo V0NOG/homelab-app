@@ -557,8 +557,11 @@ function filesView() {
 
     isEbook(item) {
       if (!item || item.is_dir) return false;
-      const ext = (item.name || '').toLowerCase().split('.').pop();
-      return ['epub','pdf','mobi','azw','azw3','doc','docx','txt','rtf','htm','html'].includes(ext);
+      const name = (item.name || '').toLowerCase();
+      const ext = name.split('.').pop();
+      // Tightly scope to actual ebook containers — keeps the Send-to-Kindle
+      // action off random .txt/.html files that happen to live in Books/.
+      return ['epub', 'pdf', 'mobi', 'azw', 'azw3'].includes(ext);
     },
 
     sendKindleKey(item) {

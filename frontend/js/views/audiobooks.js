@@ -8,7 +8,30 @@ function audiobooksView() {
     status: '',
     _dl: {},
 
-    async init() {},
+    recentlyAdded: [],
+    recentLoading: false,
+
+    async init() {
+      await this._loadRecentlyAdded();
+    },
+
+    async _loadRecentlyAdded() {
+      this.recentLoading = true;
+      try {
+        const data = await API.audiobooksRecentlyAdded();
+        this.recentlyAdded = (data.items || []).slice(0, 12);
+      } catch { this.recentlyAdded = []; }
+      finally { this.recentLoading = false; }
+    },
+
+    fmtRecentWhen(ts) {
+      if (!ts) return '';
+      const diff = Math.max(0, Date.now() / 1000 - ts);
+      if (diff < 3600)   return `${Math.round(diff / 60)}m ago`;
+      if (diff < 86400)  return `${Math.round(diff / 3600)}h ago`;
+      if (diff < 604800) return `${Math.round(diff / 86400)}d ago`;
+      return new Date(ts * 1000).toLocaleDateString();
+    },
 
     async search() {
       const q = this.query.trim();

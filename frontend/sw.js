@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v7';
+const CACHE_NAME = 'pimedia-shell-v14';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -64,6 +64,29 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Network-first for code assets (JS/CSS): never serve a stale code file
+  // on a homelab where the network is fast and reliable. Cache is only the
+  // offline fallback.
+  const isCode = url.pathname.startsWith('/js/') || url.pathname.endsWith('.css');
+  if (isCode) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+        }
+        return response;
+      } catch {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        throw new Error('Offline and no cached copy');
+      }
+    })());
+    return;
+  }
+
+  // Cache-first for everything else (images, fonts, icons).
   event.respondWith(
     caches.match(request).then(cached => {
       const network = fetch(request).then(response => {

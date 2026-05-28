@@ -87,6 +87,9 @@ async def storage_info(_: None = Depends(require_auth)):
         "music": settings.final_music_dir,
         "movies": settings.final_movies_dir,
         "tv": settings.final_tv_dir,
+        "audiobooks": settings.final_audiobooks_dir,
+        "books": settings.final_books_dir,
+        "youtube": settings.youtube_base_dir,
     }
     # Group by device so paths on the same disk aren't shown as duplicates
     devices: dict[int, dict] = {}
@@ -278,8 +281,17 @@ async def jellyfin_library_status(_: None = Depends(require_auth)):
 
 @router.get("/api/v1/navidrome/recently-added")
 async def navidrome_recently_added(req: Request):
-    require_auth(req)
-    items = await nav.recently_added()
+    claims = require_auth(req)
+    # Prefer the caller's linked Navidrome credentials so the list reflects
+    # what they'd see in Navidrome itself; fall back to admin creds.
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    user, password = None, None
+    if jellyfin_id:
+        from app.auth.navidrome_store import get_credentials
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            user, password = creds
+    items = await nav.recently_added(user=user, password=password)
     return JSONResponse({"items": items})
 
 
@@ -287,4 +299,33 @@ async def navidrome_recently_added(req: Request):
 async def navidrome_now_playing(req: Request):
     require_auth(req)
     items = await nav.now_playing()
+    return JSONResponse({"items": items})
+
+
+@router.post("/api/v1/navidrome/refresh")
+async def navidrome_refresh(req: Request):
+    require_admin(req)
+    ok = await nav.start_scan()
+    return JSONResponse({"ok": ok})
+
+
+# ── Books / Audiobooks recently-added ─────────────────────────────────────────
+
+@router.get("/api/v1/books/recently-added")
+async def books_recently_added(req: Request):
+    require_auth(req)
+    import asyncio
+    from app.services.media import library_scan
+    settings = get_settings()
+    items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 12)
+    return JSONResponse({"items": items})
+
+
+@router.get("/api/v1/audiobooks/recently-added")
+async def audiobooks_recently_added(req: Request):
+    require_auth(req)
+    import asyncio
+    from app.services.media import library_scan
+    settings = get_settings()
+    items = await asyncio.to_thread(library_scan.recent_audiobooks, settings.final_audiobooks_dir, 12)
     return JSONResponse({"items": items})

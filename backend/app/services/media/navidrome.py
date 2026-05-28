@@ -53,8 +53,10 @@ async def start_scan() -> bool:
     return resp.get("status") == "ok"
 
 
-async def recently_added(limit: int = 20) -> list:
-    resp = await _get("/rest/getAlbumList2.view", {"type": "newest", "size": str(limit)})
+async def recently_added(limit: int = 20,
+                          user: Optional[str] = None, password: Optional[str] = None) -> list:
+    resp = await _get("/rest/getAlbumList2.view", {"type": "newest", "size": str(limit)},
+                       user=user, password=password)
     albums = (resp.get("albumList2") or {}).get("album") or []
     if isinstance(albums, dict):
         albums = [albums]

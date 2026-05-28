@@ -9,6 +9,7 @@ function reviewModal() {
     yearInput: '',
     seasonInput: '1',
     tvAutoSplit: true,
+    detectedSeasons: [],
     customSubfolder: '',
     tmdbMatches: [],
     selectedTmdb: null,
@@ -24,16 +25,21 @@ function reviewModal() {
       this.titleInput = '';
       this.yearInput = '';
       this.seasonInput = '1';
+      this.detectedSeasons = [];
+      this.tvAutoSplit = true;
       this.customSubfolder = '';
       try {
         const data = await API.torrentPrepare(queueItem.id);
         this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: f.default_action === 'keep' && !f.is_sample }));
         this.tmdbMatches = data.tmdb_matches || data.candidates || [];
+        this.detectedSeasons = data.seasons || [];
         const sug = data.suggested || {};
         this.destType = data.suggested_dest || sug.kind || 'movies';
         this.titleInput = data.suggested_title || sug.title || sug.show || queueItem.title || queueItem.name || '';
         this.yearInput = data.suggested_year || sug.year ? String(data.suggested_year || sug.year) : '';
-        if (this.destType === 'tv') this.seasonInput = String(sug.season || 1);
+        if (this.destType === 'tv') this.seasonInput = String(sug.season || (this.detectedSeasons[0] ?? 1));
+        // Auto-split only makes sense when more than one season is present.
+        this.tvAutoSplit = this.detectedSeasons.length > 1;
         if (this.tmdbMatches.length) this.selectedTmdb = this.tmdbMatches[0];
       } catch (e) {
         Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');

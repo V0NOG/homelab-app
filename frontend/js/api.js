@@ -47,8 +47,8 @@ const API = (() => {
       get(`/api/v1/torrents/trending?${qs({ source, category })}`),
     torrentTop:      (source, category)          =>
       get(`/api/v1/torrents/top?${qs({ source, category })}`),
-    torrentDownload: (magnet, title, category)   =>
-      post('/api/v1/torrents/download', { magnet, title, category }),
+    torrentDownload: (magnet, title, category, opts = {}) =>
+      post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
@@ -98,6 +98,16 @@ const API = (() => {
     musicProviders: ()              => get('/api/v1/music/providers'),
     musicSearch:  (q, limit, provider) => get(`/api/v1/music/search?${qs({ q, limit, provider })}`),
     musicResolve: (url)             => get(`/api/v1/music/resolve?${qs({ url })}`),
+    // Proxy-streamed preview. Sets a short-lived cookie token because the
+    // <audio> element can't send an Authorization header, then returns the
+    // streaming URL to use as the audio src.
+    musicPreviewStreamUrl: (url) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music`;
+      }
+      return `/api/v1/music/preview-stream?${qs({ url })}`;
+    },
     musicRequest: (url, custom_title, force, provider, extra = {}) =>
       post('/api/v1/music/request', { url, custom_title, force, provider, ...extra }),
     musicPreviewUrl: (id) => {
@@ -149,5 +159,8 @@ const API = (() => {
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing'),
+    naviRefresh:           () => post('/api/v1/navidrome/refresh'),
+    booksRecentlyAdded:    () => get('/api/v1/books/recently-added'),
+    audiobooksRecentlyAdded: () => get('/api/v1/audiobooks/recently-added'),
   };
 })();

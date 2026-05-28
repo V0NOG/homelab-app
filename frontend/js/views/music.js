@@ -14,6 +14,16 @@ function musicView() {
     searchResults: [],
     searchLoading: false,
     searchStatus: '',
+    previewOpenKey: '',
+    previewAudioUrl: '',
+    previewLoading: false,
+    // Custom player state. We drive duration from the search result's real
+    // duration (r.duration) because YouTube's DASH audio reports an
+    // unreliable (often ~2x) length to the <audio> element.
+    previewPlaying: false,
+    previewTime: 0,
+    previewDuration: 0,
+    _previewAudioEl: null,
 
     // Request (URL)
     reqUrl: '',
@@ -296,6 +306,103 @@ function musicView() {
 
     searchResultTitle(r) {
       return r.provider === 'soulseek_slskd' ? (r.filename || r.title) : r.title;
+    },
+
+    // ── Preview ──
+    // Resolves a direct audio stream via the backend (yt-dlp) and plays it
+    // in a native <audio> element — gives a real scrubber + play/pause,
+    // no video iframe / white box.
+    _ytVideoId(url) {
+      if (!url) return '';
+      const m = String(url).match(/(?:v=|youtu\.be\/|\/embed\/)([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : '';
+    },
+    canPreview(r) {
+      // Soulseek has no public stream URL — we'd need to download a chunk first.
+      if (!r || r.provider === 'soulseek_slskd') return false;
+      return !!this._ytVideoId(r.url || r.webpage_url);
+    },
+    previewKey(r) {
+      return r?.id || r?.url || r?.title || '';
+    },
+    isPreviewOpen(r) {
+      const k = this.previewKey(r);
+      return !!k && this.previewOpenKey === k;
+    },
+    togglePreview(r) {
+      const k = this.previewKey(r);
+      if (!k) return;
+      // Toggle off if already open.
+      if (this.previewOpenKey === k) {
+        this._closePreview();
+        return;
+      }
+      this.previewOpenKey = k;
+      this.previewLoading = true;
+      this.previewPlaying = false;
+      this.previewTime = 0;
+      this.previewDuration = Number(r.duration) || 0;
+      this._previewAudioEl = null;
+      this.previewAudioUrl = API.musicPreviewStreamUrl(r.url || r.webpage_url || '');
+    },
+    _closePreview() {
+      const a = this._previewAudioEl;
+      if (a) { try { a.pause(); } catch { /* noop */ } }
+      this._previewAudioEl = null;
+      this.previewOpenKey = '';
+      this.previewAudioUrl = '';
+      this.previewLoading = false;
+      this.previewPlaying = false;
+      this.previewTime = 0;
+    },
+    onPreviewReady(e) {
+      this.previewLoading = false;
+      if (e && e.target) this._previewAudioEl = e.target;
+      // Fall back to the element's duration only if the search result
+      // didn't carry one (rare). Otherwise trust r.duration.
+      if (!this.previewDuration && e && e.target && isFinite(e.target.duration)) {
+        this.previewDuration = e.target.duration;
+      }
+    },
+    onPreviewPlaying(e) {
+      this.previewLoading = false;
+      this.previewPlaying = true;
+      this._previewAudioEl = e.target;
+    },
+    onPreviewPause() {
+      this.previewPlaying = false;
+    },
+    onPreviewTimeUpdate(e) {
+      const a = e.target;
+      this.previewTime = a.currentTime || 0;
+      // Stop at the real song length to avoid trailing silence from the
+      // inaccurate stream duration.
+      if (this.previewDuration && a.currentTime >= this.previewDuration - 0.25) {
+        try { a.pause(); a.currentTime = 0; } catch { /* noop */ }
+        this.previewPlaying = false;
+        this.previewTime = 0;
+      }
+    },
+    togglePlayPause() {
+      const a = this._previewAudioEl;
+      if (!a) return;
+      if (a.paused) { a.play().catch(() => {}); } else { a.pause(); }
+    },
+    seekPreview(e) {
+      const a = this._previewAudioEl;
+      const t = Number(e.target.value) || 0;
+      this.previewTime = t;
+      if (a) { try { a.currentTime = t; } catch { /* noop */ } }
+    },
+    fmtPreviewTime(s) {
+      s = Math.max(0, Math.floor(Number(s) || 0));
+      const m = Math.floor(s / 60);
+      return `${m}:${String(s % 60).padStart(2, '0')}`;
+    },
+    onPreviewError() {
+      if (!this.previewLoading && !this.previewAudioUrl) return;
+      this._closePreview();
+      Alpine.store('app').toast('Preview failed to load', 'bad');
     },
 
     fmtDuration,

@@ -89,6 +89,7 @@ def get_info_sync(tid: int) -> dict[str, Any]:
     rate_dl: Optional[float] = None
     rate_ul: Optional[float] = None
     eta: Optional[str] = None
+    download_dir: Optional[str] = None
 
     for line in out.splitlines():
         s = line.strip()
@@ -110,6 +111,8 @@ def get_info_sync(tid: int) -> dict[str, Any]:
             rate_ul = _parse_rate_kib(s.split(":", 1)[1].strip())
         elif lo.startswith("eta:"):
             eta = s.split(":", 1)[1].strip()
+        elif lo.startswith("location:"):
+            download_dir = s.split(":", 1)[1].strip()
 
     return {
         "percent": pct,
@@ -117,6 +120,7 @@ def get_info_sync(tid: int) -> dict[str, Any]:
         "rate_download_kib": rate_dl,
         "rate_upload_kib": rate_ul,
         "eta": eta,
+        "download_dir": download_dir,
     }
 
 

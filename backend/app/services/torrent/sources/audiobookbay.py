@@ -22,12 +22,6 @@ logger = logging.getLogger("services.torrent.sources.audiobookbay")
 
 _BASES = [
     "https://audiobookbay.lu",
-    "https://audiobookbay.fi",
-    "https://audiobookbay.is",
-    "https://audiobookbay.la",
-    "https://audiobookbay.se",
-    "https://audiobookbay.me",
-    "https://audiobookbay.net",
 ]
 _TOR_PROXY = os.getenv("AUDIOBOOKBAY_PROXY", "").strip()
 _DOMAIN_RACE_TIMEOUT = float(os.getenv("AUDIOBOOKBAY_DOMAIN_TIMEOUT", "90"))
@@ -66,6 +60,17 @@ _HEADERS = {
     "Cache-Control": "no-cache",
 }
 
+
+def _headers() -> dict[str, str]:
+    headers = dict(_HEADERS)
+    cookie = os.getenv("AUDIOBOOKBAY_COOKIE", "").strip()
+    referer = os.getenv("AUDIOBOOKBAY_REFERER", "").strip()
+    if cookie:
+        headers["Cookie"] = cookie
+    if referer:
+        headers["Referer"] = referer
+    return headers
+
 # Hash extraction — three patterns tried in order
 _MAGNET_HEX_RE = re.compile(r'magnet:\?xt=urn:btih:([A-Fa-f0-9]{40})', re.IGNORECASE)
 _MAGNET_B32_RE = re.compile(r'magnet:\?xt=urn:btih:([A-Z2-7]{32})', re.IGNORECASE)
@@ -87,6 +92,17 @@ _NAV_PATH_RE = re.compile(
 _SIZE_RE = re.compile(r'(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)\b', re.IGNORECASE)
 _SEEDS_RE = re.compile(r'[Ss]eeds?[:\s]+(\d+)')
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_BLOCK_PAGE_MARKERS = (
+    "window.cheqrequestid",
+    "__resolvecheq",
+    "sale_link",
+    "domain for sale",
+    "buy this domain",
+)
+_QUERY_STOPWORDS = {
+    "the", "and", "for", "with", "audiobook", "audio", "book", "unabridged",
+    "by", "read", "narrated", "narrator",
+}
 
 
 def _strip_html(s: str) -> str:
@@ -103,6 +119,30 @@ def _title_from_url(url: str) -> str:
     slug = unquote(path_parts[-1])
     slug = re.sub(r"[-_]+", " ", slug)
     return " ".join(slug.split()).strip()
+
+
+def _query_tokens(query: str) -> set[str]:
+    tokens = re.findall(r"[a-z0-9]{3,}", (query or "").lower())
+    return {token for token in tokens if token not in _QUERY_STOPWORDS}
+
+
+def _is_block_or_parking_page(html: str) -> bool:
+    lower = html.lower()
+    return any(marker in lower for marker in _BLOCK_PAGE_MARKERS)
+
+
+def _filter_posts_for_query(posts: list[tuple[str, str]], query: str) -> list[tuple[str, str]]:
+    tokens = _query_tokens(query)
+    if not tokens:
+        return posts
+    filtered = []
+    for href, title in posts:
+        haystack = f"{title} {_title_from_url(href)}".lower()
+        hits = sum(1 for token in tokens if token in haystack)
+        required = 1 if len(tokens) <= 2 else 2
+        if hits >= required:
+            filtered.append((href, title))
+    return filtered
 
 
 def _parse_size(text: str) -> int:
@@ -232,7 +272,20 @@ async def _try_base(client: httpx.AsyncClient, base: str, query: str, page: int)
     try:
         r = await client.get(url, timeout=_DOMAIN_RACE_TIMEOUT)
         r.raise_for_status()
+        if _is_block_or_parking_page(r.text):
+            title_match = _TITLE_RE.search(r.text)
+            title = _strip_html(title_match.group(1)) if title_match else ""
+            logger.warning(
+                "AudioBookBay: ignored block/parking page from %s status=%s final=%s len=%d title=%r",
+                base,
+                r.status_code,
+                str(r.url),
+                len(r.text),
+                title,
+            )
+            return None
         posts = _extract_posts(r.text, base)
+        posts = _filter_posts_for_query(posts, query)
         if posts:
             logger.info("AudioBookBay: %d candidate posts from %s for %r", len(posts), base, query)
         else:
@@ -289,9 +342,7 @@ class AudioBookBaySource(TorrentSource):
     categories = {"all": "all", "audiobooks": "audiobooks"}
 
     async def search(self, query: str, category: str = "all", page: int = 1) -> list[TorrentResult]:
-        proxies = [None]
-        if _TOR_PROXY:
-            proxies.append(_TOR_PROXY)
+        proxies = [_TOR_PROXY] if _TOR_PROXY else [None]
 
         for proxy in proxies:
             try:
@@ -307,7 +358,7 @@ class AudioBookBaySource(TorrentSource):
                     timeout=20.0,
                     follow_redirects=True,
                     proxy=proxy,
-                    headers=_HEADERS,
+                    headers=_headers(),
                 ) as client:
                     result = await _try_domains(client, query, page)
                     if result is None:
