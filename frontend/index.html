@@ -1803,11 +1803,17 @@
                 <div style="margin-top:18px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);">
                   <div class="mini" style="font-weight:600;margin-bottom:4px;">One-time Amazon setup</div>
                   <div class="mini" style="color:var(--muted);">
-                    Add <strong x-text="kindleSenderEmail"></strong> to your Approved Personal Document E-mail List at
-                    amazon.com → Manage Your Content and Devices → Preferences → Personal Document Settings.
-                    Without this, Amazon will silently drop messages.
+                    Add <strong x-text="kindleSenderEmail"></strong> to your Approved Personal Document E-mail List on Amazon.
+                    Without this, Amazon silently drops every message.
                   </div>
-                  <div class="mini" style="color:var(--muted);margin-top:6px;">
+                  <a class="btn sm" href="https://www.amazon.com/hz/mycd/myx#/home/settings/pdoc" target="_blank" rel="noopener noreferrer"
+                     style="margin-top:10px;display:inline-flex;align-items:center;gap:6px;">
+                    Open Amazon Approved Senders
+                    <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M7 17L17 7M7 7h10v10"/>
+                    </svg>
+                  </a>
+                  <div class="mini" style="color:var(--muted);margin-top:10px;">
                     Limits: 50 MB per file · PDF / EPUB / MOBI / AZW3 / DOC / DOCX / TXT / RTF / HTML / images.
                     PDFs are sent with subject "Convert" so Amazon reflows them for your Kindle.
                   </div>

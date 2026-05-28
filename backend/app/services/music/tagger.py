@@ -137,8 +137,9 @@ def has_cover_art(path: Path) -> bool:
     return has_embedded_cover(path) or has_sidecar_cover(path)
 
 
-async def _mb_lookup(artist: str, title: str) -> Optional[str]:
-    """Return a release MBID for the best MusicBrainz match."""
+async def _mb_lookup(artist: str, title: str) -> Optional[dict]:
+    """Best MusicBrainz match as {recording_title, artist, album, release_mbid},
+    or None if MB returned no usable recording with a release."""
     if not title:
         return None
 
@@ -157,11 +158,71 @@ async def _mb_lookup(artist: str, title: str) -> Optional[str]:
         return None
 
     for rec in data.get("recordings") or []:
+        rec_title = (rec.get("title") or "").strip()
+        # artist-credit is a list of {name, joinphrase, artist}; concatenate
+        # names + joinphrases so collabs render correctly ("A feat. B").
+        ac = rec.get("artist-credit") or []
+        rec_artist = "".join(
+            (item.get("name") or "") + (item.get("joinphrase") or "")
+            for item in ac
+        ).strip()
         for release in rec.get("releases") or []:
-            mbid = release.get("id")
-            if mbid:
-                return mbid
+            release_mbid = release.get("id")
+            if not release_mbid:
+                continue
+            return {
+                "recording_title": rec_title or title,
+                "artist": rec_artist or artist,
+                "album": (release.get("title") or "").strip(),
+                "release_mbid": release_mbid,
+            }
     return None
+
+
+def _write_tags(path: Path, artist: str, title: str, album: str) -> bool:
+    """Write artist/title/album into the file's container tags. Existing
+    tags are replaced for the fields supplied (empty strings are skipped)."""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".mp3":
+            from mutagen.id3 import ID3, TIT2, TPE1, TALB, ID3NoHeaderError
+            try:
+                tags = ID3(str(path))
+            except ID3NoHeaderError:
+                tags = ID3()
+            if title:
+                tags["TIT2"] = TIT2(encoding=3, text=title)
+            if artist:
+                tags["TPE1"] = TPE1(encoding=3, text=artist)
+            if album:
+                tags["TALB"] = TALB(encoding=3, text=album)
+            tags.save(str(path))
+        elif suffix == ".m4a":
+            from mutagen.mp4 import MP4
+            audio = MP4(str(path))
+            if title:
+                audio["\xa9nam"] = [title]
+            if artist:
+                audio["\xa9ART"] = [artist]
+            if album:
+                audio["\xa9alb"] = [album]
+            audio.save()
+        elif suffix == ".flac":
+            from mutagen.flac import FLAC
+            audio = FLAC(str(path))
+            if title:
+                audio["title"] = title
+            if artist:
+                audio["artist"] = artist
+            if album:
+                audio["album"] = album
+            audio.save()
+        else:
+            return False
+        return True
+    except Exception as e:
+        logger.warning("write_tags failed for %s: %s", path.name, e)
+        return False
 
 
 async def _fetch_art(mbid: str) -> Optional[bytes]:
@@ -319,8 +380,10 @@ async def ensure_cover_art(path: Path) -> bool:
 
 async def tag_audio_file(path: Path) -> bool:
     """
-    Full pipeline: read tags → MusicBrainz lookup → Cover Art Archive fetch → embed.
-    Returns True if cover art was successfully embedded.
+    Full pipeline: parse current tags → MusicBrainz lookup → rewrite
+    title/artist/album from the MB match + embed Cover Art Archive cover.
+    Falls back to iTunes for cover art if MB has no match.
+    Returns True when cover art ends up embedded.
     """
     if not path.exists() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
         return False
@@ -331,17 +394,29 @@ async def tag_audio_file(path: Path) -> bool:
         return False
 
     logger.info("tagger: looking up '%s' – '%s'", artist or "?", title)
-    mbid = await _mb_lookup(artist, title)
-    if not mbid:
+    match = await _mb_lookup(artist, title)
+
+    if match:
+        wrote = await asyncio.to_thread(
+            _write_tags, path,
+            match["artist"], match["recording_title"], match["album"],
+        )
+        if wrote:
+            logger.info(
+                "tagger: rewrote tags for %s -> %r by %r on %r",
+                path.name, match["recording_title"], match["artist"], match["album"],
+            )
+        art = await _fetch_art(match["release_mbid"])
+        if art and await asyncio.to_thread(_embed, path, art):
+            logger.info("tagger: embedded MB cover art for %s (mbid=%s)", path.name, match["release_mbid"])
+            return True
+        logger.debug("tagger: no CAA art for mbid=%s; trying iTunes", match["release_mbid"])
+    else:
         logger.info("tagger: no MB match for '%s'", title)
-        return False
 
-    art = await _fetch_art(mbid)
-    if not art:
-        logger.info("tagger: no cover art in CAA for mbid=%s", mbid)
-        return False
-
-    ok = await asyncio.to_thread(_embed, path, art)
-    if ok:
-        logger.info("tagger: embedded cover art for '%s' (mbid=%s)", title, mbid)
-    return ok
+    metadata = _read_audio_metadata(path)
+    art_itunes, art_url = await _itunes_lookup_artwork(metadata)
+    if art_itunes and await asyncio.to_thread(_embed, path, art_itunes):
+        logger.info("tagger: embedded iTunes cover art for %s url=%s", path.name, art_url)
+        return True
+    return False

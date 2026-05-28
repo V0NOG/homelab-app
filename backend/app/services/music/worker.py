@@ -295,7 +295,10 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
     is_youtube = provider == "youtube"
     nav_user = fields.get("NAV_USER", "")
     user_folder_raw = fields.get("USER_FOLDER", "")
-    if is_slskd or is_youtube:
+    # Soulseek keeps going through beets (already well-tagged at the source).
+    # YouTube routes to the requester's user folder when nav_user is set,
+    # where tag_audio_file cleans the title + embeds cover art.
+    if is_slskd:
         nav_user = ""
         user_folder_raw = ""
     settings = get_settings()

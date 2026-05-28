@@ -27,9 +27,15 @@ _DIR_SIZE_CACHE: dict[str, Any] = {}
 _DIR_SIZE_TTL = 600
 
 
+def shared_media_roots() -> list[Path]:
+    """Media folders every authenticated user can browse."""
+    s = get_settings()
+    return [s.final_movies_dir, s.final_tv_dir, s.final_music_dir, s.final_audiobooks_dir, s.final_books_dir]
+
+
 def admin_roots() -> list[Path]:
     s = get_settings()
-    return [s.final_movies_dir, s.final_tv_dir, s.final_music_dir, s.final_audiobooks_dir, s.final_books_dir, s.staging_base_dir]
+    return [*shared_media_roots(), s.staging_base_dir]
 
 
 def user_root(username: str) -> Path:
@@ -41,7 +47,7 @@ def user_root(username: str) -> Path:
 def allowed_roots(claims: dict) -> list[Path]:
     if claims.get("role") == "admin":
         return admin_roots()
-    return [user_root(claims.get("sub") or "unknown")]
+    return [*shared_media_roots(), user_root(claims.get("sub") or "unknown")]
 
 
 def validate_name(name: str) -> str:

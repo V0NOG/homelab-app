@@ -33,20 +33,22 @@ def _get_roots(req: Request) -> list:
 
 
 def _named_roots(claims: dict) -> dict[str, Path]:
-    """Return named roots the user can access."""
+    """Return named roots the user can access. All users see the shared
+    media folders; only admins see the torrent staging area. Non-admins
+    also get a private my-files root under user_media_root."""
     s = get_settings()
+    shared = {
+        "movies":     s.final_movies_dir,
+        "tv":         s.final_tv_dir,
+        "music":      s.final_music_dir,
+        "audiobooks": s.final_audiobooks_dir,
+        "books":      s.final_books_dir,
+    }
     if claims.get("role") == "admin":
-        return {
-            "movies":     s.final_movies_dir,
-            "tv":         s.final_tv_dir,
-            "music":      s.final_music_dir,
-            "audiobooks": s.final_audiobooks_dir,
-            "books":      s.final_books_dir,
-            "downloads":  s.staging_base_dir,
-        }
+        return {**shared, "downloads": s.staging_base_dir}
     username = claims.get("sub") or "unknown"
     safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
-    return {"my-files": s.user_media_root / safe}
+    return {**shared, "my-files": s.user_media_root / safe}
 
 
 @router.get("/roots")

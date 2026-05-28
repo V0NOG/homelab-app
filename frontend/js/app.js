@@ -104,7 +104,8 @@ document.addEventListener('alpine:init', () => {
       this.setTheme(this.theme === 'light' ? 'dark' : 'light');
     },
 
-    toast(msg, type = 'info', duration = 3500) {
+    toast(msg, type = 'info', duration) {
+      if (duration == null) duration = type === 'bad' ? 8000 : 3500;
       const id = Date.now() + Math.random();
       const t = { id, msg, type, show: false };
       this._toasts.push(t);
