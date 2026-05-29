@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=22" />
+  <link rel="stylesheet" href="/css/app.css?v=24" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -24,7 +24,8 @@
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
 ════════════════════════════════════════════════════════ -->
-<div class="loginScreen" x-show="!$store.app.authed" x-cloak
+<template x-if="!$store.app.authed">
+<div class="loginScreen"
      x-data="{u:'',p:'',err:'',loading:false,
        async submit(){
          if(!this.u||!this.p)return;
@@ -54,9 +55,13 @@
     </div>
     <div class="mini" style="color:var(--red);min-height:18px;margin-bottom:4px;" x-text="err"></div>
     <button class="btn primary" style="width:100%;padding:14px;font-size:16px;justify-content:center;"
-            @click="submit()" :disabled="loading" x-text="loading ? 'Signing in…' : 'Sign In'"></button>
+            @click="submit()" :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
+      <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+      <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
+    </button>
   </div>
 </div>
+</template>
 
 <!-- ════════════════════════════════════════════════════════
      MAIN APP
@@ -272,7 +277,7 @@
           <div class="glassDropdown" @click.outside="sourceDdOpen=false" @keydown.escape="sourceDdOpen=false">
             <button class="glassDropdownTrigger" type="button" @click="sourceDdOpen=!sourceDdOpen"
                     :aria-expanded="sourceDdOpen">
-              <span x-text="source === 'all' ? 'All Sources' : (sources.find(s => s.name === source)?.display_name || source)"></span>
+              <span x-text="source === 'all' ? 'Fast Sources' : sourceLabel(source)"></span>
               <svg class="glassDropdownChevron" :class="{open: sourceDdOpen}" width="12" height="12"
                    viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M1 1l5 5 5-5"/>
@@ -280,11 +285,11 @@
             </button>
             <div class="glassDropdownMenu" x-show="sourceDdOpen" role="listbox">
               <button class="glassDropdownItem" :class="{active: source==='all'}"
-                      @click="source='all'; sourceDdOpen=false" role="option" type="button">All Sources</button>
+                      @click="source='all'; sourceDdOpen=false" role="option" type="button">Fast Sources</button>
               <template x-for="s in sources" :key="s.name">
                 <button class="glassDropdownItem" :class="{active: source===s.name}"
                         @click="source=s.name; sourceDdOpen=false" role="option" type="button"
-                        x-text="s.display_name || s.name"></button>
+                        x-text="sourceLabel(s.name)"></button>
               </template>
             </div>
           </div>
@@ -311,8 +316,10 @@
         </div>
         <div class="searchButtonRow">
           <button class="btn primary" style="width:100%;justify-content:center;"
-                  @click="search()" :disabled="loading"
-                  x-text="loading ? 'Searching…' : 'Search Torrents'"></button>
+                  @click="search()" :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
+            <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+            <span x-text="loading ? 'Searching…' : 'Search Torrents'"></span>
+          </button>
         </div>
 
         <div style="margin-top:10px;" class="mini" x-text="status"></div>
@@ -338,7 +345,9 @@
                 <button class="btn primary"
                         @click="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
-                        x-text="_dl[dlKey(item)] ? 'Queuing...' : 'Download'">
+                        :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
+                  <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></span>
                 </button>
               </div>
             </div>
@@ -354,11 +363,14 @@
           </svg>
           <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No torrents found'"></div>
           <div class="emptyStateText">Try a shorter title, remove the year, or switch source/category.</div>
-          <div class="emptyStateTips"><span>Shorter title</span><span>All Sources</span><span>Any category</span></div>
+          <div class="emptyStateTips"><span>Shorter title</span><span>Fast Sources</span><span>Any category</span></div>
         </div>
 
         <div x-show="results.length > 0 && results.length % 10 === 0" style="margin-top:10px;text-align:center;">
-          <button class="btn sm" @click="loadMore()" :disabled="loading">Load more</button>
+          <button class="btn sm" @click="loadMore()" :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
+            <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+            <span x-text="loading ? 'Loading…' : 'Load more'"></span>
+          </button>
         </div>
       </div>
 
@@ -484,8 +496,10 @@
         </div>
         <div class="searchButtonRow">
           <button class="btn primary" style="width:100%;justify-content:center;"
-                  @click="doSearch()" :disabled="searchLoading"
-                  x-text="searchLoading ? 'Searching…' : 'Search music'"></button>
+                  @click="doSearch()" :disabled="searchLoading" :class="{'is-loading': searchLoading}" :aria-busy="searchLoading">
+            <span class="spinner sm" x-show="searchLoading" aria-hidden="true"></span>
+            <span x-text="searchLoading ? 'Searching…' : 'Search music'"></span>
+          </button>
         </div>
         <div class="mini" style="margin-top:8px;" x-text="searchStatus"></div>
         <div x-show="searchLoading" class="results" aria-hidden="true">
@@ -514,7 +528,13 @@
                     <span class="musicPreviewToggleText"
                           x-text="previewState(r)==='loading' ? 'Loading' : (previewState(r)==='playing' ? 'Playing' : (isPreviewOpen(r) ? 'Pause' : 'Preview'))"></span>
                   </button>
-                  <button class="btn primary" @click="requestFromSearch(r)">Request</button>
+                  <button class="btn primary"
+                          @click="requestFromSearch(r)"
+                          :disabled="!!_requesting[requestKey(r)]"
+                          :class="{'is-loading': !!_requesting[requestKey(r)]}" :aria-busy="!!_requesting[requestKey(r)]">
+                    <span class="spinner sm" x-show="_requesting[requestKey(r)]" aria-hidden="true"></span>
+                    <span x-text="_requesting[requestKey(r)] ? 'Queuing…' : 'Request'"></span>
+                  </button>
                 </div>
               </div>
               <template x-if="isPreviewOpen(r)">
@@ -619,11 +639,16 @@
         <div x-show="reqDupInfo" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,159,10,.35);background:rgba(255,159,10,.08);">
           <div class="mini" style="color:var(--orange);" x-text="reqHint"></div>
           <button class="btn sm" style="margin-top:8px;border-color:rgba(255,159,10,.4);color:var(--orange);"
-                  @click="forceRequest()">Force request anyway</button>
+                  @click="forceRequest()" :disabled="reqLoading" :class="{'is-loading': reqLoading}" :aria-busy="reqLoading">
+            <span class="spinner sm" x-show="reqLoading" aria-hidden="true"></span>
+            <span x-text="reqLoading ? 'Submitting…' : 'Force request anyway'"></span>
+          </button>
         </div>
         <button class="btn primary" style="width:100%;justify-content:center;"
-                @click="submitRequest()" :disabled="reqLoading"
-                x-text="reqLoading ? 'Submitting…' : 'Request Track'"></button>
+                @click="submitRequest()" :disabled="reqLoading" :class="{'is-loading': reqLoading}" :aria-busy="reqLoading">
+          <span class="spinner sm" x-show="reqLoading" aria-hidden="true"></span>
+          <span x-text="reqLoading ? 'Submitting…' : 'Request Track'"></span>
+        </button>
         <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);"
              x-show="reqHint && !reqDupInfo" x-text="reqHint"></div>
       </div>
@@ -653,8 +678,10 @@
           </div>
         </div>
         <button class="btn primary" style="width:100%;justify-content:center;"
-                @click="uploadCsv()" :disabled="csvLoading"
-                x-text="csvLoading ? 'Uploading…' : 'Upload Playlist'"></button>
+                @click="uploadCsv()" :disabled="csvLoading" :class="{'is-loading': csvLoading}" :aria-busy="csvLoading">
+          <span class="spinner sm" x-show="csvLoading" aria-hidden="true"></span>
+          <span x-text="csvLoading ? 'Uploading…' : 'Upload Playlist'"></span>
+        </button>
         <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);" x-text="csvHint"></div>
         <div x-show="csvSkipped.length > 0" style="margin-top:12px;">
           <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="`Skipped ${csvSkipped.length} tracks (likely duplicates):`"></div>
@@ -700,8 +727,10 @@
           <span class="mini">Trigger Jellyfin rescan after download</span>
         </label>
         <button class="btn primary" style="width:100%;justify-content:center;"
-                @click="ytDownload()" :disabled="ytLoading"
-                x-text="ytLoading ? 'Queuing…' : 'Download to Jellyfin'"></button>
+                @click="ytDownload()" :disabled="ytLoading" :class="{'is-loading': ytLoading}" :aria-busy="ytLoading">
+          <span class="spinner sm" x-show="ytLoading" aria-hidden="true"></span>
+          <span x-text="ytLoading ? 'Queuing…' : 'Download to Jellyfin'"></span>
+        </button>
         <div class="mini" style="margin-top:8px;min-height:16px;color:var(--muted);" x-text="ytHint"></div>
       </div>
     </div>
@@ -855,10 +884,31 @@
                 <button x-show="['done','seeding','ready'].includes(item.status)"
                         class="btn sm reviewBtn" @click="openReview(item)">Review</button>
                 <button x-show="['queued','downloading','stalled'].includes(item.status)"
-                        class="btn sm" @click="cancelTorrent(item.id)">Cancel</button>
+                        class="btn sm"
+                        @click="cancelTorrent(item.id)"
+                        :disabled="isBusy('torrent-cancel:' + item.id)"
+                        :class="{'is-loading': isBusy('torrent-cancel:' + item.id)}"
+                        :aria-busy="isBusy('torrent-cancel:' + item.id)">
+                  <span class="spinner sm" x-show="isBusy('torrent-cancel:' + item.id)" aria-hidden="true"></span>
+                  <span x-text="isBusy('torrent-cancel:' + item.id) ? 'Cancelling…' : 'Cancel'"></span>
+                </button>
                 <button x-show="item.status === 'failed'"
-                        class="btn sm" @click="retryTorrent(item.id)">Retry</button>
-                <button class="btn sm removeTorrentBtn" @click="removeTorrent(item.id)">Remove</button>
+                        class="btn sm"
+                        @click="retryTorrent(item.id)"
+                        :disabled="isBusy('torrent-retry:' + item.id)"
+                        :class="{'is-loading': isBusy('torrent-retry:' + item.id)}"
+                        :aria-busy="isBusy('torrent-retry:' + item.id)">
+                  <span class="spinner sm" x-show="isBusy('torrent-retry:' + item.id)" aria-hidden="true"></span>
+                  <span x-text="isBusy('torrent-retry:' + item.id) ? 'Retrying…' : 'Retry'"></span>
+                </button>
+                <button class="btn sm removeTorrentBtn"
+                        @click="removeTorrent(item.id)"
+                        :disabled="isBusy('torrent-remove:' + item.id)"
+                        :class="{'is-loading': isBusy('torrent-remove:' + item.id)}"
+                        :aria-busy="isBusy('torrent-remove:' + item.id)">
+                  <span class="spinner sm" x-show="isBusy('torrent-remove:' + item.id)" aria-hidden="true"></span>
+                  <span x-text="isBusy('torrent-remove:' + item.id) ? 'Removing…' : 'Remove'"></span>
+                </button>
               </div>
             </div>
           </template>
@@ -941,11 +991,59 @@
                 <span class="pill warn">Processing</span>
               </div>
               <div class="mqPreview">
-                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
-                        @click="toggleMusicPreview(item)"
-                        x-text="musicPreviewButtonLabel(item)"></button>
+                <button class="musicPreviewToggle mqPreviewToggle"
+                        type="button"
+                        x-show="item.previewAvailable"
+                        :class="{ active: isMusicPreviewOpen(item), playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                        @click="onMusicPreviewButton(item)"
+                        :aria-label="previewState(item)==='playing' ? 'Pause preview' : (previewState(item)==='loading' ? 'Loading preview' : 'Preview track')">
+                  <span class="musicPreviewToggleIcon" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span class="musicPreviewToggleText" x-text="musicPreviewButtonLabel(item)"></span>
+                </button>
                 <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
-                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                  <div class="musicPreviewPanel mqPreviewPanel">
+                    <div class="musicPreviewPlayer">
+                      <button class="musicPreviewPlay"
+                              type="button"
+                              :class="{ playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                              @click="toggleMusicPlayPause()"
+                              :disabled="previewState(item)==='loading'"
+                              :aria-label="previewState(item)==='playing' ? 'Pause preview' : 'Play preview'">
+                        <span class="btnSpinner" x-show="previewState(item)==='loading'" aria-hidden="true"></span>
+                        <svg x-show="previewState(item)!=='loading' && previewState(item)!=='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.62.68-1 1.2-.66l6.7 5.3a.8.8 0 0 1 0 1.32l-6.7 5.3c-.52.34-1.2-.04-1.2-.66z"/></svg>
+                        <svg x-show="previewState(item)==='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="2.5" width="3" height="11" rx="1.2"/><rect x="9" y="2.5" width="3" height="11" rx="1.2"/></svg>
+                      </button>
+                      <div class="musicPreviewMain">
+                        <div class="musicPreviewTop">
+                          <span class="musicPreviewStatus" x-text="musicPreviewStatusText(item)"></span>
+                          <span class="musicPreviewTime" x-text="musicPreviewClock()"></span>
+                        </div>
+                        <div class="musicPreviewWave"
+                             :class="{ loading: previewState(item)==='loading' }"
+                             @click="seekMusicPreview($event)">
+                          <div class="musicPreviewWaveLoading" x-show="previewState(item)==='loading'" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                          </div>
+                          <canvas class="waveCanvas" x-show="previewState(item)!=='loading'" aria-hidden="true"></canvas>
+                        </div>
+                      </div>
+                      <button class="musicPreviewClose" type="button" @click="_closeMusicPreview()" aria-label="Close preview">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <audio class="musicPreviewAudioHidden"
+                           :src="previewAudioUrl"
+                           @loadedmetadata="onMusicPreviewReady($event)"
+                           @canplay="onMusicPreviewReady($event)"
+                           @playing="onMusicPreviewPlaying($event)"
+                           @pause="onMusicPreviewPause()"
+                           @timeupdate="onMusicPreviewTimeUpdate($event)"
+                           @ended="onMusicPreviewPause()"
+                           @error="onMusicPreviewError()"
+                           autoplay preload="auto"></audio>
+                  </div>
                 </template>
                 <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
@@ -985,15 +1083,69 @@
                 <span class="pill" x-text="item.status"></span>
                 <button class="btn sm musicCancelBtn"
                         x-show="musicCancelable(item.status)"
+                        :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
+                        :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
+                        :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
                         @click="cancelMusic(item.request_id || item.id)"
-                        x-text="musicDismissLabel(item.status)"></button>
+                        >
+                  <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
+                  <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
+                </button>
               </div>
               <div class="mqPreview">
-                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
-                        @click="toggleMusicPreview(item)"
-                        x-text="musicPreviewButtonLabel(item)"></button>
+                <button class="musicPreviewToggle mqPreviewToggle"
+                        type="button"
+                        x-show="item.previewAvailable"
+                        :class="{ active: isMusicPreviewOpen(item), playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                        @click="onMusicPreviewButton(item)"
+                        :aria-label="previewState(item)==='playing' ? 'Pause preview' : (previewState(item)==='loading' ? 'Loading preview' : 'Preview track')">
+                  <span class="musicPreviewToggleIcon" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span class="musicPreviewToggleText" x-text="musicPreviewButtonLabel(item)"></span>
+                </button>
                 <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
-                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                  <div class="musicPreviewPanel mqPreviewPanel">
+                    <div class="musicPreviewPlayer">
+                      <button class="musicPreviewPlay"
+                              type="button"
+                              :class="{ playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                              @click="toggleMusicPlayPause()"
+                              :disabled="previewState(item)==='loading'"
+                              :aria-label="previewState(item)==='playing' ? 'Pause preview' : 'Play preview'">
+                        <span class="btnSpinner" x-show="previewState(item)==='loading'" aria-hidden="true"></span>
+                        <svg x-show="previewState(item)!=='loading' && previewState(item)!=='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.62.68-1 1.2-.66l6.7 5.3a.8.8 0 0 1 0 1.32l-6.7 5.3c-.52.34-1.2-.04-1.2-.66z"/></svg>
+                        <svg x-show="previewState(item)==='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="2.5" width="3" height="11" rx="1.2"/><rect x="9" y="2.5" width="3" height="11" rx="1.2"/></svg>
+                      </button>
+                      <div class="musicPreviewMain">
+                        <div class="musicPreviewTop">
+                          <span class="musicPreviewStatus" x-text="musicPreviewStatusText(item)"></span>
+                          <span class="musicPreviewTime" x-text="musicPreviewClock()"></span>
+                        </div>
+                        <div class="musicPreviewWave"
+                             :class="{ loading: previewState(item)==='loading' }"
+                             @click="seekMusicPreview($event)">
+                          <div class="musicPreviewWaveLoading" x-show="previewState(item)==='loading'" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                          </div>
+                          <canvas class="waveCanvas" x-show="previewState(item)!=='loading'" aria-hidden="true"></canvas>
+                        </div>
+                      </div>
+                      <button class="musicPreviewClose" type="button" @click="_closeMusicPreview()" aria-label="Close preview">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <audio class="musicPreviewAudioHidden"
+                           :src="previewAudioUrl"
+                           @loadedmetadata="onMusicPreviewReady($event)"
+                           @canplay="onMusicPreviewReady($event)"
+                           @playing="onMusicPreviewPlaying($event)"
+                           @pause="onMusicPreviewPause()"
+                           @timeupdate="onMusicPreviewTimeUpdate($event)"
+                           @ended="onMusicPreviewPause()"
+                           @error="onMusicPreviewError()"
+                           autoplay preload="auto"></audio>
+                  </div>
                 </template>
                 <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
@@ -1034,18 +1186,78 @@
               <div class="mqRowSide">
                 <span class="pill bad" x-text="item.status"></span>
                 <button class="btn sm" x-show="musicRetryable(item.status)"
-                        @click="retryMusic(item.request_id || item.id)">Retry</button>
+                        @click="retryMusic(item.request_id || item.id)"
+                        :disabled="isBusy('music-retry:' + (item.request_id || item.id))"
+                        :class="{'is-loading': isBusy('music-retry:' + (item.request_id || item.id))}"
+                        :aria-busy="isBusy('music-retry:' + (item.request_id || item.id))">
+                  <span class="spinner sm" x-show="isBusy('music-retry:' + (item.request_id || item.id))" aria-hidden="true"></span>
+                  <span x-text="isBusy('music-retry:' + (item.request_id || item.id)) ? 'Retrying…' : 'Retry'"></span>
+                </button>
                 <button class="btn sm musicCancelBtn"
                         x-show="musicCancelable(item.status)"
+                        :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
+                        :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
+                        :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
                         @click="cancelMusic(item.request_id || item.id)"
-                        x-text="musicDismissLabel(item.status)"></button>
+                        >
+                  <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
+                  <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
+                </button>
               </div>
               <div class="mqPreview">
-                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
-                        @click="toggleMusicPreview(item)"
-                        x-text="musicPreviewButtonLabel(item)"></button>
+                <button class="musicPreviewToggle mqPreviewToggle"
+                        type="button"
+                        x-show="item.previewAvailable"
+                        :class="{ active: isMusicPreviewOpen(item), playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                        @click="onMusicPreviewButton(item)"
+                        :aria-label="previewState(item)==='playing' ? 'Pause preview' : (previewState(item)==='loading' ? 'Loading preview' : 'Preview track')">
+                  <span class="musicPreviewToggleIcon" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span class="musicPreviewToggleText" x-text="musicPreviewButtonLabel(item)"></span>
+                </button>
                 <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
-                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                  <div class="musicPreviewPanel mqPreviewPanel">
+                    <div class="musicPreviewPlayer">
+                      <button class="musicPreviewPlay"
+                              type="button"
+                              :class="{ playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                              @click="toggleMusicPlayPause()"
+                              :disabled="previewState(item)==='loading'"
+                              :aria-label="previewState(item)==='playing' ? 'Pause preview' : 'Play preview'">
+                        <span class="btnSpinner" x-show="previewState(item)==='loading'" aria-hidden="true"></span>
+                        <svg x-show="previewState(item)!=='loading' && previewState(item)!=='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.62.68-1 1.2-.66l6.7 5.3a.8.8 0 0 1 0 1.32l-6.7 5.3c-.52.34-1.2-.04-1.2-.66z"/></svg>
+                        <svg x-show="previewState(item)==='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="2.5" width="3" height="11" rx="1.2"/><rect x="9" y="2.5" width="3" height="11" rx="1.2"/></svg>
+                      </button>
+                      <div class="musicPreviewMain">
+                        <div class="musicPreviewTop">
+                          <span class="musicPreviewStatus" x-text="musicPreviewStatusText(item)"></span>
+                          <span class="musicPreviewTime" x-text="musicPreviewClock()"></span>
+                        </div>
+                        <div class="musicPreviewWave"
+                             :class="{ loading: previewState(item)==='loading' }"
+                             @click="seekMusicPreview($event)">
+                          <div class="musicPreviewWaveLoading" x-show="previewState(item)==='loading'" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                          </div>
+                          <canvas class="waveCanvas" x-show="previewState(item)!=='loading'" aria-hidden="true"></canvas>
+                        </div>
+                      </div>
+                      <button class="musicPreviewClose" type="button" @click="_closeMusicPreview()" aria-label="Close preview">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <audio class="musicPreviewAudioHidden"
+                           :src="previewAudioUrl"
+                           @loadedmetadata="onMusicPreviewReady($event)"
+                           @canplay="onMusicPreviewReady($event)"
+                           @playing="onMusicPreviewPlaying($event)"
+                           @pause="onMusicPreviewPause()"
+                           @timeupdate="onMusicPreviewTimeUpdate($event)"
+                           @ended="onMusicPreviewPause()"
+                           @error="onMusicPreviewError()"
+                           autoplay preload="auto"></audio>
+                  </div>
                 </template>
                 <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
@@ -1091,15 +1303,69 @@
                 <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
                 <button class="btn sm musicCancelBtn"
                         x-show="musicCancelable(item.status)"
+                        :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
+                        :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
+                        :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
                         @click="cancelMusic(item.request_id || item.id)"
-                        x-text="musicDismissLabel(item.status)"></button>
+                        >
+                  <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
+                  <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
+                </button>
               </div>
               <div class="mqPreview">
-                <button class="btn sm mqPreviewBtn" x-show="item.previewAvailable"
-                        @click="toggleMusicPreview(item)"
-                        x-text="musicPreviewButtonLabel(item)"></button>
+                <button class="musicPreviewToggle mqPreviewToggle"
+                        type="button"
+                        x-show="item.previewAvailable"
+                        :class="{ active: isMusicPreviewOpen(item), playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                        @click="onMusicPreviewButton(item)"
+                        :aria-label="previewState(item)==='playing' ? 'Pause preview' : (previewState(item)==='loading' ? 'Loading preview' : 'Preview track')">
+                  <span class="musicPreviewToggleIcon" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </span>
+                  <span class="musicPreviewToggleText" x-text="musicPreviewButtonLabel(item)"></span>
+                </button>
                 <template x-if="item.previewAvailable && isMusicPreviewOpen(item)">
-                  <audio controls preload="metadata" :src="musicPreviewSrc(item)"></audio>
+                  <div class="musicPreviewPanel mqPreviewPanel">
+                    <div class="musicPreviewPlayer">
+                      <button class="musicPreviewPlay"
+                              type="button"
+                              :class="{ playing: previewState(item)==='playing', loading: previewState(item)==='loading' }"
+                              @click="toggleMusicPlayPause()"
+                              :disabled="previewState(item)==='loading'"
+                              :aria-label="previewState(item)==='playing' ? 'Pause preview' : 'Play preview'">
+                        <span class="btnSpinner" x-show="previewState(item)==='loading'" aria-hidden="true"></span>
+                        <svg x-show="previewState(item)!=='loading' && previewState(item)!=='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.7c0-.62.68-1 1.2-.66l6.7 5.3a.8.8 0 0 1 0 1.32l-6.7 5.3c-.52.34-1.2-.04-1.2-.66z"/></svg>
+                        <svg x-show="previewState(item)==='playing'" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="2.5" width="3" height="11" rx="1.2"/><rect x="9" y="2.5" width="3" height="11" rx="1.2"/></svg>
+                      </button>
+                      <div class="musicPreviewMain">
+                        <div class="musicPreviewTop">
+                          <span class="musicPreviewStatus" x-text="musicPreviewStatusText(item)"></span>
+                          <span class="musicPreviewTime" x-text="musicPreviewClock()"></span>
+                        </div>
+                        <div class="musicPreviewWave"
+                             :class="{ loading: previewState(item)==='loading' }"
+                             @click="seekMusicPreview($event)">
+                          <div class="musicPreviewWaveLoading" x-show="previewState(item)==='loading'" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                          </div>
+                          <canvas class="waveCanvas" x-show="previewState(item)!=='loading'" aria-hidden="true"></canvas>
+                        </div>
+                      </div>
+                      <button class="musicPreviewClose" type="button" @click="_closeMusicPreview()" aria-label="Close preview">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                      </button>
+                    </div>
+                    <audio class="musicPreviewAudioHidden"
+                           :src="previewAudioUrl"
+                           @loadedmetadata="onMusicPreviewReady($event)"
+                           @canplay="onMusicPreviewReady($event)"
+                           @playing="onMusicPreviewPlaying($event)"
+                           @pause="onMusicPreviewPause()"
+                           @timeupdate="onMusicPreviewTimeUpdate($event)"
+                           @ended="onMusicPreviewPause()"
+                           @error="onMusicPreviewError()"
+                           autoplay preload="auto"></audio>
+                  </div>
                 </template>
                 <span x-show="!item.previewAvailable" x-text="musicPreviewUnavailable(item)"></span>
               </div>
@@ -1181,9 +1447,17 @@
             <div class="mini" style="color:var(--muted);margin-top:2px;" x-text="path ? '/' + path : '/'"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button class="btn sm" @click="loadDir(path)">Refresh</button>
+            <button class="btn sm" @click="refreshCurrentDir()" :disabled="refreshing || loading"
+                    :class="{'is-loading': refreshing}" :aria-busy="refreshing">
+              <span class="spinner sm" x-show="refreshing" aria-hidden="true"></span>
+              <span x-text="refreshing ? 'Refreshing…' : 'Refresh'"></span>
+            </button>
             <button class="btn sm" @click="openMkdir()">New Folder</button>
-            <button class="btn sm" :disabled="uploading" @click="triggerUpload()" x-text="uploading ? 'Uploading…' : 'Upload'"></button>
+            <button class="btn sm" :disabled="uploading" @click="triggerUpload()"
+                    :class="{'is-loading': uploading}" :aria-busy="uploading">
+              <span class="spinner sm" x-show="uploading" aria-hidden="true"></span>
+              <span x-text="uploading ? 'Uploading…' : 'Upload'"></span>
+            </button>
             <input type="file" x-ref="uploadInput" style="display:none;" @change="handleUpload($event)" />
             <button class="btn sm" :class="{active:selectionMode}" @click="selectionMode=!selectionMode;selected=new Set()">Select</button>
             <div class="segControl" id="fmViewToggle"
@@ -1208,17 +1482,18 @@
       </div>
 
       <!-- Root selector -->
-      <div x-show="roots.length > 1" class="catSwitcher fmRootSwitcher"
-           :style="`--cat-n:${roots.length};--idx:${roots.findIndex(r => r.name === root)}`">
-        <div class="catPill"></div>
-        <template x-for="r in roots" :key="r.name">
-          <button class="catOpt"
-                  :class="{active: root === r.name}"
-                  @click="switchRoot(r.name)"
-                  x-text="r.name.charAt(0).toUpperCase() + r.name.slice(1)">
-          </button>
-        </template>
-      </div>
+      <template x-if="rootOptions.length > 1">
+        <div class="catSwitcher fmRootSwitcher" :style="rootSwitcherStyle()">
+          <div class="catPill"></div>
+          <template x-for="r in rootOptions" :key="r._key">
+            <button class="catOpt"
+                    :class="{active: root === r.name}"
+                    @click="switchRoot(r.name)"
+                    x-text="r.name.charAt(0).toUpperCase() + r.name.slice(1)">
+            </button>
+          </template>
+        </div>
+      </template>
 
       <!-- Breadcrumb -->
       <div class="fmBreadcrumb" style="margin-bottom:0;">
@@ -1252,7 +1527,11 @@
           </svg>
           <input type="text" x-model="searchQ" data-main-search placeholder="Search all files…" @keydown.enter="doSearch()" />
         </div>
-        <button class="btn sm" @click="doSearch()" :disabled="searching" x-text="searching ? 'Searching…' : 'Search'"></button>
+        <button class="btn sm" @click="doSearch()" :disabled="searching"
+                :class="{'is-loading': searching}" :aria-busy="searching">
+          <span class="spinner sm" x-show="searching" aria-hidden="true"></span>
+          <span x-text="searching ? 'Searching…' : 'Search'"></span>
+        </button>
         <button class="btn sm" x-show="searchResults.length > 0 || searchQ" @click="clearSearch()">Clear</button>
       </div>
 
@@ -1288,8 +1567,11 @@
             </div>
             <div class="fmSize" x-text="item.is_dir ? '' : fmtSize(item.size)"></div>
             <div class="fmActions" @click.stop>
-              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
-                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download"
+                      :disabled="_downloading[downloadKey(item)]"
+                      :class="{'is-loading': _downloading[downloadKey(item)]}" :aria-busy="_downloading[downloadKey(item)]">
+                <span class="spinner sm" x-show="_downloading[downloadKey(item)]" aria-hidden="true"></span>
+                <svg x-show="!_downloading[downloadKey(item)]" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
               </button>
@@ -1363,8 +1645,11 @@
                   <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
                 </svg>
               </button>
-              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
-                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download"
+                      :disabled="_downloading[downloadKey(item)]"
+                      :class="{'is-loading': _downloading[downloadKey(item)]}" :aria-busy="_downloading[downloadKey(item)]">
+                <span class="spinner sm" x-show="_downloading[downloadKey(item)]" aria-hidden="true"></span>
+                <svg x-show="!_downloading[downloadKey(item)]" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
               </button>
@@ -1437,8 +1722,11 @@
                   <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
                 </svg>
               </button>
-              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download">
-                <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <button class="btn sm" x-show="!item.is_dir" @click="downloadFile(item, $event)" title="Download"
+                      :disabled="_downloading[downloadKey(item)]"
+                      :class="{'is-loading': _downloading[downloadKey(item)]}" :aria-busy="_downloading[downloadKey(item)]">
+                <span class="spinner sm" x-show="_downloading[downloadKey(item)]" aria-hidden="true"></span>
+                <svg x-show="!_downloading[downloadKey(item)]" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                   <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
               </button>
@@ -1494,12 +1782,15 @@
         <span>Copy path</span>
       </button>
       <button class="fmContextItem" x-show="ctxMenu.item && !ctxMenu.item.is_dir"
-              @click="downloadFile(ctxMenu.item, $event); closeCtxMenu()" :disabled="!ctxMenu.item">
-        <span>Download</span>
+              @click="downloadFile(ctxMenu.item, $event); closeCtxMenu()"
+              :disabled="!ctxMenu.item || _downloading[downloadKey(ctxMenu.item)]">
+        <span class="spinner sm" x-show="ctxMenu.item && _downloading[downloadKey(ctxMenu.item)]" aria-hidden="true"></span>
+        <span x-text="ctxMenu.item && _downloading[downloadKey(ctxMenu.item)] ? 'Downloading…' : 'Download'"></span>
       </button>
       <button class="fmContextItem" x-show="ctxMenu.item && isEbook(ctxMenu.item)"
               @click="sendItemToKindle(ctxMenu.item); closeCtxMenu()"
               :disabled="!ctxMenu.item || _kindleSending[sendKindleKey(ctxMenu.item)]">
+        <span class="spinner sm" x-show="ctxMenu.item && _kindleSending[sendKindleKey(ctxMenu.item)]" aria-hidden="true"></span>
         <span x-text="_kindleSending[sendKindleKey(ctxMenu.item)] ? 'Sending…' : 'Send to Kindle'"></span>
       </button>
     </div>
@@ -1538,11 +1829,20 @@
           <div class="fmPreviewActions">
             <button class="btn sm" @click="ctxSelect(preview.item); closePreview()">Select</button>
             <button class="btn sm" @click="startInlineRename(preview.item, $event); closePreview()">Rename</button>
-            <button class="btn sm" x-show="preview.item && !preview.item.is_dir" @click="downloadFile(preview.item, $event)">Download</button>
+            <button class="btn sm" x-show="preview.item && !preview.item.is_dir"
+                    @click="downloadFile(preview.item, $event)"
+                    :disabled="_downloading[downloadKey(preview.item)]"
+                    :class="{'is-loading': _downloading[downloadKey(preview.item)]}" :aria-busy="_downloading[downloadKey(preview.item)]">
+              <span class="spinner sm" x-show="_downloading[downloadKey(preview.item)]" aria-hidden="true"></span>
+              <span x-text="_downloading[downloadKey(preview.item)] ? 'Downloading…' : 'Download'"></span>
+            </button>
             <button class="btn sm" x-show="preview.item && isEbook(preview.item)"
                     @click="sendItemToKindle(preview.item)"
                     :disabled="_kindleSending[sendKindleKey(preview.item)]"
-                    x-text="_kindleSending[sendKindleKey(preview.item)] ? 'Sending…' : 'Send to Kindle'"></button>
+                    :class="{'is-loading': _kindleSending[sendKindleKey(preview.item)]}" :aria-busy="_kindleSending[sendKindleKey(preview.item)]">
+              <span class="spinner sm" x-show="_kindleSending[sendKindleKey(preview.item)]" aria-hidden="true"></span>
+              <span x-text="_kindleSending[sendKindleKey(preview.item)] ? 'Sending…' : 'Send to Kindle'"></span>
+            </button>
           </div>
         </div>
       </div>
@@ -1554,7 +1854,11 @@
         <span class="mini" style="font-weight:600;color:var(--text);" x-text="selectedCount + ' selected'"></span>
         <button class="btn sm" @click="selectAll()">Select All</button>
         <button class="btn sm" style="border-color:rgba(255,69,58,.5);background:rgba(255,69,58,.15);color:var(--red);"
-                :disabled="selectedCount === 0" @click="deleteSelected()">Delete Selected</button>
+                :disabled="selectedCount === 0 || deletingSelected" @click="deleteSelected()"
+                :class="{'is-loading': deletingSelected}" :aria-busy="deletingSelected">
+          <span class="spinner sm" x-show="deletingSelected" aria-hidden="true"></span>
+          <span x-text="deletingSelected ? 'Deleting…' : 'Delete Selected'"></span>
+        </button>
         <button class="btn sm" @click="clearSelection()">Cancel</button>
       </div>
     </div>
@@ -1571,7 +1875,11 @@
           <input x-model="renameValue" placeholder="New name" @keydown.enter="confirmRename()" />
           <div class="mini" style="color:var(--red);min-height:18px;margin-top:6px;" x-text="renameError"></div>
           <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
-            <button class="btn primary" @click="confirmRename()">Rename</button>
+            <button class="btn primary" @click="confirmRename()" :disabled="renameLoading"
+                    :class="{'is-loading': renameLoading}" :aria-busy="renameLoading">
+              <span class="spinner sm" x-show="renameLoading" aria-hidden="true"></span>
+              <span x-text="renameLoading ? 'Renaming…' : 'Rename'"></span>
+            </button>
           </div>
         </div>
       </div>
@@ -1589,7 +1897,11 @@
           <p style="margin:0;font-size:14px;">This action cannot be undone.</p>
           <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
             <button class="btn" style="border-color:rgba(255,69,58,.5);background:rgba(255,69,58,.15);color:var(--red);"
-                    @click="confirmDelete()">Delete</button>
+                    @click="confirmDelete()" :disabled="deleteLoading"
+                    :class="{'is-loading': deleteLoading}" :aria-busy="deleteLoading">
+              <span class="spinner sm" x-show="deleteLoading" aria-hidden="true"></span>
+              <span x-text="deleteLoading ? 'Deleting…' : 'Delete'"></span>
+            </button>
           </div>
         </div>
       </div>
@@ -1606,7 +1918,11 @@
           <input x-model="mkdirName" placeholder="Folder name" @keydown.enter="confirmMkdir()" />
           <div class="mini" style="color:var(--red);min-height:18px;margin-top:6px;" x-text="mkdirError"></div>
           <div style="margin-top:14px;display:flex;justify-content:flex-end;gap:10px;">
-            <button class="btn primary" @click="confirmMkdir()">Create</button>
+            <button class="btn primary" @click="confirmMkdir()" :disabled="mkdirLoading"
+                    :class="{'is-loading': mkdirLoading}" :aria-busy="mkdirLoading">
+              <span class="spinner sm" x-show="mkdirLoading" aria-hidden="true"></span>
+              <span x-text="mkdirLoading ? 'Creating…' : 'Create'"></span>
+            </button>
           </div>
         </div>
       </div>
@@ -1831,21 +2147,24 @@
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
               <h2 class="title" style="margin:0;">Jellyfin Library</h2>
               <button class="btn sm primary" @click="refreshLibrary()" :disabled="refreshing"
-                      x-text="refreshing ? 'Refreshing…' : 'Trigger Refresh'"></button>
+                      :class="{'is-loading': refreshing}" :aria-busy="refreshing">
+                <span class="spinner sm" x-show="refreshing" aria-hidden="true"></span>
+                <span x-text="refreshing ? 'Refreshing…' : 'Trigger Refresh'"></span>
+              </button>
             </div>
             <div x-show="libraryStatus">
               <div class="mini" style="color:var(--muted);margin-bottom:10px;"
                    :class="{ok: libraryStatus?.configured}"
                    x-text="libraryStatus?.configured ? 'Jellyfin configured' : 'Jellyfin not configured'"></div>
               <div class="stack">
-                <template x-for="f in (libraryStatus?.folders || [])" :key="f.Id">
+                <template x-for="f in libraryFolders" :key="f._key">
                   <div class="storageStatRow">
                     <span class="label" x-text="f.Name"></span>
                     <span class="mini" x-text="f.Locations?.join(', ') || ''"></span>
                   </div>
                 </template>
               </div>
-              <div x-show="(libraryStatus?.folders || []).length === 0" class="emptyState compact flush">
+              <div x-show="libraryFolders.length === 0" class="emptyState compact flush">
                 <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
                   <rect x="12" y="9" width="40" height="26" rx="4"/>
                   <path class="accent" d="M22 9v26M42 9v26M12 22h40"/>
@@ -1865,17 +2184,25 @@
           </div>
 
           <!-- Navidrome -->
-          <div x-show="section==='navidrome'">
+          <template x-if="section==='navidrome'">
+          <div>
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
               <h2 class="title" style="margin:0;">Navidrome Account</h2>
               <button class="btn sm primary" @click="rescanNavidrome()" :disabled="isRescanLoading('navidrome')"
                       x-show="role === 'admin'"
-                      x-text="isRescanLoading('navidrome') ? 'Scanning…' : 'Trigger Rescan'"></button>
+                      :class="{'is-loading': isRescanLoading('navidrome')}" :aria-busy="isRescanLoading('navidrome')">
+                <span class="spinner sm" x-show="isRescanLoading('navidrome')" aria-hidden="true"></span>
+                <span x-text="isRescanLoading('navidrome') ? 'Scanning…' : 'Trigger Rescan'"></span>
+              </button>
             </div>
             <div x-show="navLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
               <div class="mini" style="color:var(--green);font-weight:600;">Navidrome linked</div>
               <div class="mini" style="margin-top:4px;" x-text="navUser + ' @ ' + navUrl"></div>
-              <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkNav()">Unlink</button>
+              <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkNav()"
+                      :disabled="navUnlinkLoading" :class="{'is-loading': navUnlinkLoading}" :aria-busy="navUnlinkLoading">
+                <span class="spinner sm" x-show="navUnlinkLoading" aria-hidden="true"></span>
+                <span x-text="navUnlinkLoading ? 'Unlinking…' : 'Unlink'"></span>
+              </button>
             </div>
             <div x-show="!navLinked">
               <p class="hint">Link your Navidrome account to enable playlist creation for music requests.</p>
@@ -1892,10 +2219,14 @@
                 <input x-model="navPass" type="password" autocomplete="current-password" />
               </div>
               <button class="btn primary" @click="saveNavLink()" :disabled="navLinkLoading"
-                      x-text="navLinkLoading ? 'Saving…' : 'Link Account'"></button>
+                      :class="{'is-loading': navLinkLoading}" :aria-busy="navLinkLoading">
+                <span class="spinner sm" x-show="navLinkLoading" aria-hidden="true"></span>
+                <span x-text="navLinkLoading ? 'Saving…' : 'Link Account'"></span>
+              </button>
               <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="navLinkHint"></div>
             </div>
           </div>
+          </template>
 
           <!-- Kindle -->
           <div x-show="section==='kindle'">
@@ -1911,7 +2242,11 @@
                 <div x-show="kindleLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
                   <div class="mini" style="color:var(--green);font-weight:600;">Kindle linked</div>
                   <div class="mini" style="margin-top:4px;" x-text="kindleEmail"></div>
-                  <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkKindle()">Unlink</button>
+                  <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkKindle()"
+                          :disabled="kindleUnlinkLoading" :class="{'is-loading': kindleUnlinkLoading}" :aria-busy="kindleUnlinkLoading">
+                    <span class="spinner sm" x-show="kindleUnlinkLoading" aria-hidden="true"></span>
+                    <span x-text="kindleUnlinkLoading ? 'Unlinking…' : 'Unlink'"></span>
+                  </button>
                 </div>
 
                 <div x-show="!kindleLinked">
@@ -1923,7 +2258,10 @@
                            @keydown.enter="saveKindleLink()" />
                   </div>
                   <button class="btn primary" @click="saveKindleLink()" :disabled="kindleLinkLoading"
-                          x-text="kindleLinkLoading ? 'Saving…' : 'Link Kindle'"></button>
+                          :class="{'is-loading': kindleLinkLoading}" :aria-busy="kindleLinkLoading">
+                    <span class="spinner sm" x-show="kindleLinkLoading" aria-hidden="true"></span>
+                    <span x-text="kindleLinkLoading ? 'Saving…' : 'Link Kindle'"></span>
+                  </button>
                   <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="kindleLinkHint"></div>
                 </div>
 
@@ -2006,7 +2344,10 @@
         </div>
         <div class="searchButtonRow">
           <button class="btn primary" @click="search()" :disabled="loading"
-                  x-text="loading ? 'Searching…' : 'Search'"></button>
+                  :class="{'is-loading': loading}" :aria-busy="loading">
+            <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+            <span x-text="loading ? 'Searching…' : 'Search'"></span>
+          </button>
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
         <div class="results">
@@ -2046,26 +2387,38 @@
                         class="btn sm primary"
                         @click="downloadBook(item)"
                         :disabled="_dl[dlKey(item)]"
-                        x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></button>
+                        :class="{'is-loading': _dl[dlKey(item)]}" :aria-busy="_dl[dlKey(item)]">
+                  <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></span>
+                </button>
                 <!-- Send to Kindle (direct sources only) -->
                 <button x-show="item._src !== 'piratebay' && item.direct_download"
                         class="btn sm"
                         @click="sendToKindle(item)"
                         :disabled="_dl[sendKey(item)]"
-                        x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></button>
+                        :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]">
+                  <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
+                </button>
                 <!-- PirateBay: queue torrent -->
                 <button x-show="item._src === 'piratebay'"
                         class="btn primary"
                         @click="queueTorrent(item)"
                         :disabled="_dl[dlKey(item)]"
-                        x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></button>
+                        :class="{'is-loading': _dl[dlKey(item)]}" :aria-busy="_dl[dlKey(item)]">
+                  <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></span>
+                </button>
                 <!-- PirateBay: queue torrent AND auto-send when complete.
                      Hidden for titles that obviously aren't ebooks (video bundles etc). -->
                 <button x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title)"
                         class="btn sm"
                         @click="pirateBaySendToKindle(item)"
                         :disabled="_dl[pbKindleKey(item)]"
-                        x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></button>
+                        :class="{'is-loading': _dl[pbKindleKey(item)]}" :aria-busy="_dl[pbKindleKey(item)]">
+                  <span class="spinner sm" x-show="_dl[pbKindleKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></span>
+                </button>
               </div>
             </div>
           </template>
@@ -2088,8 +2441,10 @@
       <div class="card" style="margin-top:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <h2 class="title" style="margin:0;">Recently Added</h2>
-          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh">
-            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh"
+                  :class="{'is-loading': recentLoading}" :aria-busy="recentLoading">
+            <span class="spinner sm" x-show="recentLoading" aria-hidden="true"></span>
+            <svg x-show="!recentLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
             </svg>
           </button>
@@ -2161,7 +2516,10 @@
         </div>
         <div class="searchButtonRow">
           <button class="btn primary" @click="search()" :disabled="loading"
-                  x-text="loading ? 'Searching…' : 'Search'"></button>
+                  :class="{'is-loading': loading}" :aria-busy="loading">
+            <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+            <span x-text="loading ? 'Searching…' : 'Search'"></span>
+          </button>
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
         <div class="results">
@@ -2185,7 +2543,9 @@
                 <button class="btn primary"
                         @click="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
-                        x-text="_dl[dlKey(item)] ? 'Queuing...' : 'Download'">
+                        :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
+                  <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
+                  <span x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></span>
                 </button>
               </div>
             </div>
@@ -2210,8 +2570,10 @@
       <div class="card" style="margin-top:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <h2 class="title" style="margin:0;">Recently Added</h2>
-          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh">
-            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh"
+                  :class="{'is-loading': recentLoading}" :aria-busy="recentLoading">
+            <span class="spinner sm" x-show="recentLoading" aria-hidden="true"></span>
+            <svg x-show="!recentLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
             </svg>
           </button>
@@ -2364,7 +2726,11 @@
               </div>
             </div>
             <div class="approveRow">
-              <button class="btn primary" @click="approveMove()">Approve &amp; Move</button>
+              <button class="btn primary" @click="approveMove()" :disabled="approveLoading"
+                      :class="{'is-loading': approveLoading}" :aria-busy="approveLoading">
+                <span class="spinner sm" x-show="approveLoading" aria-hidden="true"></span>
+                <span x-text="approveLoading ? 'Moving…' : 'Approve & Move'"></span>
+              </button>
             </div>
           </div>
         </div>
@@ -2593,23 +2959,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=22"></script>
+<script src="/js/shader.js?v=24"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=22"></script>
-<script src="/js/app.js?v=22"></script>
-<script src="/js/views/torrents.js?v=22"></script>
-<script src="/js/views/queue.js?v=22"></script>
-<script src="/js/views/music.js?v=22"></script>
-<script src="/js/views/files.js?v=22"></script>
-<script src="/js/views/services.js?v=22"></script>
-<script src="/js/views/books.js?v=22"></script>
-<script src="/js/views/audiobooks.js?v=22"></script>
-<script src="/js/palette.js?v=22"></script>
+<script src="/js/api.js?v=24"></script>
+<script src="/js/app.js?v=24"></script>
+<script src="/js/views/torrents.js?v=24"></script>
+<script src="/js/views/queue.js?v=24"></script>
+<script src="/js/views/music.js?v=24"></script>
+<script src="/js/views/files.js?v=24"></script>
+<script src="/js/views/services.js?v=24"></script>
+<script src="/js/views/books.js?v=24"></script>
+<script src="/js/views/audiobooks.js?v=24"></script>
+<script src="/js/palette.js?v=24"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

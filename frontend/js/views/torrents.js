@@ -4,6 +4,7 @@ function reviewModal() {
     reviewItem: null,
     reviewFiles: [],
     reviewLoading: false,
+    approveLoading: false,
     destType: 'movies',
     titleInput: '',
     yearInput: '',
@@ -19,6 +20,7 @@ function reviewModal() {
       this.reviewLoading = true;
       this.reviewItem = queueItem;
       this.reviewFiles = [];
+      this.approveLoading = false;
       this.tmdbMatches = [];
       this.selectedTmdb = null;
       this.destType = 'movies';
@@ -62,7 +64,7 @@ function reviewModal() {
     },
 
     async approveMove() {
-      if (!this.reviewItem) return;
+      if (!this.reviewItem || this.approveLoading) return;
       const keepFiles = this.reviewFiles.filter(f => f.keep).map(f => f.rel);
       const body = {
         id: this.reviewItem.id,
@@ -76,6 +78,7 @@ function reviewModal() {
         tmdb_id: this.selectedTmdb?.id || null,
         tmdb_type: this.selectedTmdb?.type || null,
       };
+      this.approveLoading = true;
       try {
         await API.torrentProcess(body);
         this.reviewOpen = false;
@@ -84,6 +87,8 @@ function reviewModal() {
         Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
+      } finally {
+        this.approveLoading = false;
       }
     },
 
@@ -142,7 +147,7 @@ function torrentsView() {
       try {
         const data = await API.torrentSearch(q, this.source, this.category, this.page);
         this.results = data.results || [];
-        this.status = this.results.length ? `${this.results.length} result${this.results.length !== 1 ? 's' : ''}` : 'No results';
+        this.status = this.resultStatus(data);
       } catch (e) {
         this.status = 'Error: ' + e.message;
         Alpine.store('app').toast(e.message, 'bad');
@@ -157,6 +162,7 @@ function torrentsView() {
       try {
         const data = await API.torrentSearch(this.query.trim(), this.source, this.category, this.page);
         this.results = this.results.concat(data.results || []);
+        this.status = this.resultStatus({ ...data, results: this.results });
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
@@ -183,6 +189,27 @@ function torrentsView() {
 
     dlKey(item) {
       return item.info_hash || item.title;
+    },
+
+    sourceLabel(name) {
+      return {
+        all: 'Fast Sources',
+        piratebay: 'PirateBay',
+        nyaa: 'Nyaa',
+        '1337x': '1337x',
+        audiobookbay: 'AudioBookBay',
+      }[name] || name;
+    },
+
+    resultStatus(data) {
+      const results = data.results || [];
+      const count = results.length;
+      const sourceNames = (data.sources || [])
+        .map(name => this.sourceLabel(name))
+        .filter(Boolean)
+        .join(', ');
+      const suffix = sourceNames ? ` from ${sourceNames}` : '';
+      return count ? `${count} result${count !== 1 ? 's' : ''}${suffix}` : `No results${suffix}`;
     },
 
     fmtSize: fmtBytes,

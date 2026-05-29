@@ -18,6 +18,7 @@ function servicesView() {
     navUser: '',
     navPass: '',
     navLinkLoading: false,
+    navUnlinkLoading: false,
     navLinkHint: '',
 
     // Kindle link
@@ -27,6 +28,7 @@ function servicesView() {
     kindleSenderEmail: '',
     kindleConfigured: false,
     kindleLinkLoading: false,
+    kindleUnlinkLoading: false,
     kindleLinkHint: '',
 
     // Library status
@@ -71,8 +73,34 @@ function servicesView() {
 
     async loadLibrary() {
       try {
-        this.libraryStatus = await API.jellyfinLibraryStatus();
+        this.libraryStatus = this.normalizeLibraryStatus(await API.jellyfinLibraryStatus());
       } catch { this.libraryStatus = null; }
+    },
+
+    normalizeLibraryStatus(data) {
+      const folders = Array.isArray(data?.folders) ? data.folders : [];
+      return {
+        ...(data || {}),
+        folders: folders.map((folder, idx) => {
+          const locations = Array.isArray(folder?.Locations) ? folder.Locations : [];
+          const name = folder?.Name || folder?.name || 'Library';
+          return {
+            ...folder,
+            Name: name,
+            Locations: locations,
+            _key: [
+              folder?.Id || folder?.ItemId || folder?.Guid || '',
+              name,
+              locations.join('|'),
+              idx,
+            ].filter(Boolean).join(':') || `library-folder-${idx}`,
+          };
+        }),
+      };
+    },
+
+    get libraryFolders() {
+      return this.libraryStatus?.folders || [];
     },
 
     async refreshLibrary() {
@@ -145,6 +173,8 @@ function servicesView() {
     },
 
     async unlinkNav() {
+      if (this.navUnlinkLoading) return;
+      this.navUnlinkLoading = true;
       try {
         await API.navLinkDel();
         this.navLinked = false;
@@ -155,6 +185,8 @@ function servicesView() {
         Alpine.store('app').toast('Navidrome unlinked', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this.navUnlinkLoading = false;
       }
     },
 
@@ -195,6 +227,8 @@ function servicesView() {
     },
 
     async unlinkKindle() {
+      if (this.kindleUnlinkLoading) return;
+      this.kindleUnlinkLoading = true;
       try {
         await API.kindleLinkDel();
         this.kindleLinked = false;
@@ -204,6 +238,8 @@ function servicesView() {
         Alpine.store('app').toast('Kindle unlinked', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this.kindleUnlinkLoading = false;
       }
     },
 

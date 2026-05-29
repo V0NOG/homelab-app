@@ -82,6 +82,7 @@ document.addEventListener('alpine:init', () => {
       // Remember where the user was on the outgoing tab.
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
       this.activeTab = tab;
+      window.dispatchEvent(new CustomEvent('app-tab-change', { detail: tab }));
       // Restore the saved scroll position for the incoming tab (or 0).
       // `instant` avoids a visible scroll animation, and running on the
       // next tick lets Alpine `x-show` swap visibility first.

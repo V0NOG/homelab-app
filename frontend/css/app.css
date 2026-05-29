@@ -434,6 +434,15 @@ a:hover { text-decoration: underline; }
 [data-theme="light"] .btn:hover { background: rgba(0,0,0,0.06); }
 .btn:active { transform: scale(0.96); opacity: 0.82; }
 .btn:disabled { opacity: 0.28; cursor: not-allowed; transform: none; }
+.btn.is-loading,
+.btn[aria-busy="true"] {
+  cursor: wait;
+  opacity: 0.78;
+}
+.btn.is-loading:disabled,
+.btn[aria-busy="true"]:disabled {
+  opacity: 0.78;
+}
 
 /* Primary — Apple system blue, solid */
 .btn.primary {
@@ -740,13 +749,49 @@ select.btn {
    SPINNER
 ══════════════════════════════════════════════════════ */
 .spinner {
-  width: 20px; height: 20px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.09);
-  border-top-color: var(--blue);
-  animation: spin 0.72s linear infinite; flex-shrink: 0;
+  --spinner-size: 20px;
+  --spinner-ring: 3px;
+  --spinner-c1: var(--blue, #007aff);
+  --spinner-c2: #64d2ff;
+  --spinner-glow: rgba(0,122,255,0.36);
+  position: relative;
+  display: inline-block;
+  width: var(--spinner-size);
+  height: var(--spinner-size);
+  border: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: spin 0.82s cubic-bezier(0.52, 0.08, 0.22, 0.92) infinite;
 }
-[data-theme="light"] .spinner { border-color: rgba(0,0,0,0.09); border-top-color: var(--blue); }
-.spinner.sm { width: 13px; height: 13px; border-width: 1.5px; }
+.spinner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(from 20deg, transparent 0 16%, var(--spinner-c2) 35%, var(--spinner-c1) 58%, transparent 86% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  filter: drop-shadow(0 0 6px var(--spinner-glow));
+}
+.spinner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--spinner-ring) + 1px);
+  height: calc(var(--spinner-ring) + 1px);
+  border-radius: 50%;
+  background: var(--spinner-c1);
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px var(--spinner-glow);
+}
+[data-theme="light"] .spinner { --spinner-c2: #3aa6ff; --spinner-glow: rgba(0,122,255,0.28); }
+.spinner.sm { --spinner-size: 13px; --spinner-ring: 2px; }
+.btn.primary .spinner {
+  --spinner-c1: #fff;
+  --spinner-c2: rgba(255,255,255,0.62);
+  --spinner-glow: rgba(255,255,255,0.42);
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ══════════════════════════════════════════════════════
@@ -814,6 +859,7 @@ select.btn {
 
 /* Suppress animations when user prefers reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
   .skel { animation: none; }
   .skelCard { animation: none; }
   .queueItem.status-downloading { animation: none; }
@@ -1781,12 +1827,36 @@ select.btn {
 .musicPreviewPlay:disabled { opacity: 0.88; cursor: progress; transform: none; }
 .musicPreviewPlay.playing { box-shadow: 0 0 0 5px rgba(0,122,255,0.16), 0 4px 14px rgba(0,122,255,0.30); }
 .musicPreviewPlay .btnSpinner {
+  --spinner-ring: 3px;
   grid-area: 1 / 1;
-  width: 18px; height: 18px;
-  border: 2px solid rgba(255,255,255,0.35);
-  border-top-color: #fff;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border: 0;
   border-radius: 50%;
-  animation: svcTileSpin 0.7s linear infinite;
+  animation: spin 0.82s cubic-bezier(0.52, 0.08, 0.22, 0.92) infinite;
+}
+.musicPreviewPlay .btnSpinner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(from 20deg, transparent 0 16%, rgba(255,255,255,0.62) 35%, #fff 58%, transparent 86% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  filter: drop-shadow(0 0 7px rgba(255,255,255,0.38));
+}
+.musicPreviewPlay .btnSpinner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px rgba(255,255,255,0.42);
 }
 .musicPreviewMain {
   flex: 1 1 auto;
@@ -2048,11 +2118,15 @@ select.btn {
 .mqRowArt--failed     { background: rgba(255,69,58,0.10);  border-color: rgba(255,69,58,0.30); color: var(--red); }
 .mqRowArt--history    { color: var(--green, #30d158); }
 .mqRowSpinner {
+  --spinner-ring: 2px;
   position: absolute; inset: -3px;
   border-radius: 50%;
-  border: 1.5px solid transparent;
-  border-top-color: var(--blue);
-  animation: spin 1.1s linear infinite;
+  border: 0;
+  background: conic-gradient(from 20deg, transparent 0 20%, #64d2ff 42%, var(--blue, #007aff) 66%, transparent 90% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  filter: drop-shadow(0 0 5px rgba(0,122,255,0.34));
+  animation: spin 0.92s cubic-bezier(0.52, 0.08, 0.22, 0.92) infinite;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) { .mqRowSpinner { animation: none; } }
@@ -2106,22 +2180,17 @@ select.btn {
 }
 .mqPreview {
   grid-column: 2 / -1;
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   gap: 8px;
-  flex-wrap: wrap;
   min-width: 0;
   color: var(--text-3);
   font-size: 11.5px;
   line-height: 1.3;
 }
-.mqPreviewBtn { min-width: 76px; justify-content: center; }
-.mqPreview audio {
-  display: block;
-  width: min(520px, 100%);
-  max-width: 100%;
-  height: 34px;
-}
+.mqPreviewToggle { width: fit-content; min-height: 30px; }
+.mqPreviewPanel { width: min(620px, 100%); margin-top: 0; }
 
 @media (max-width: 600px) {
   .musicSearchInlineRow { grid-template-columns: 1fr; }
@@ -2130,7 +2199,7 @@ select.btn {
   .mqRow { grid-template-columns: 28px minmax(0,1fr); padding: 8px 0; gap: 10px; }
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }
   .mqPreview { grid-column: 1 / -1; padding-left: 38px; }
-  .mqPreview audio { width: 100%; }
+  .mqPreviewPanel { width: 100%; }
   .mqRowTitle { white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.35; }
   .mqRowSub   { white-space: normal; overflow: visible; text-overflow: unset; }
   .mqSummary  { gap: 5px; }
@@ -2245,13 +2314,16 @@ select.btn {
 .svcTileAction:disabled { opacity: 0.45; cursor: wait; }
 [data-theme="light"] .svcTileAction { background: rgba(0,0,0,0.03); }
 .svcTileSpinner {
+  --spinner-ring: 2px;
   position: absolute; inset: 4px;
-  border: 2px solid rgba(0,122,255,0.18);
-  border-top-color: var(--blue, #007aff);
+  border: 0;
   border-radius: 50%;
-  animation: svcTileSpin 0.8s linear infinite;
+  background: conic-gradient(from 20deg, transparent 0 16%, #64d2ff 35%, var(--blue, #007aff) 58%, transparent 86% 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--spinner-ring)), #000 calc(100% - var(--spinner-ring)));
+  filter: drop-shadow(0 0 6px rgba(0,122,255,0.34));
+  animation: spin 0.82s cubic-bezier(0.52, 0.08, 0.22, 0.92) infinite;
 }
-@keyframes svcTileSpin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .svcTileSpinner { animation: none; } }
 
 /* Storage */

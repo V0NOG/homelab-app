@@ -14,6 +14,7 @@ function musicView() {
     searchResults: [],
     searchLoading: false,
     searchStatus: '',
+    _requesting: {},
     previewOpenKey: '',
     previewAudioUrl: '',
     previewLoading: false,
@@ -163,6 +164,9 @@ function musicView() {
     },
 
     async requestFromSearch(result) {
+      const key = this.requestKey(result);
+      if (this._requesting[key]) return;
+      this._requesting = { ...this._requesting, [key]: true };
       try {
         const extra = result.provider === 'soulseek_slskd'
           ? { sourceRef: result.sourceRef, filename: result.filename || result.title || '' }
@@ -177,6 +181,15 @@ function musicView() {
           Alpine.store('app').toast(e.message, 'bad');
         }
       }
+      finally {
+        const next = { ...this._requesting };
+        delete next[key];
+        this._requesting = next;
+      }
+    },
+
+    requestKey(result) {
+      return result?.id || result?.url || result?.webpage_url || result?.sourceRef || result?.title || '';
     },
 
     // ── URL request ──

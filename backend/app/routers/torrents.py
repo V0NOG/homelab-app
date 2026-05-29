@@ -40,6 +40,16 @@ _SOURCE_TIMEOUTS = {
     "audiobookbay": 120.0,
     "1337x": 30.0,
 }
+_FAST_ALL_SOURCES_BY_CATEGORY = {
+    "all": ("piratebay", "nyaa"),
+    "anime": ("nyaa", "piratebay"),
+    "movies": ("piratebay",),
+    "tv": ("piratebay",),
+    "music": ("piratebay",),
+    "books": ("piratebay",),
+    "ebooks": ("piratebay",),
+    "audiobooks": ("piratebay",),
+}
 
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
 _ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav"}
@@ -220,7 +230,12 @@ async def search(
     page: int = Query(1, ge=1, le=50),
     _: None = Depends(require_auth),
 ):
-    """Search torrents across one or all sources in parallel."""
+    """Search torrents.
+
+    source=all intentionally means "fast broad search": API/RSS-backed
+    providers only. Scraper-heavy sources stay available when selected
+    explicitly, but do not hold up the default search path.
+    """
     sources = all_sources()
 
     async def _search_with_timeout(name: str, src, timeout: float):
@@ -234,10 +249,11 @@ async def search(
             return []
 
     if source == "all":
-        # Cap each source so slow ones (1337x, AudioBookBay) don't block fast ones (PirateBay)
+        selected_names = _FAST_ALL_SOURCES_BY_CATEGORY.get(category, _FAST_ALL_SOURCES_BY_CATEGORY["all"])
         task_map = {
-            name: _search_with_timeout(name, src, timeout=min(_SOURCE_TIMEOUTS.get(name, 10.0), 30.0))
-            for name, src in sources.items()
+            name: _search_with_timeout(name, sources[name], timeout=8.0)
+            for name in selected_names
+            if name in sources
         }
     else:
         src = get_source(source)
@@ -252,7 +268,12 @@ async def search(
 
     # Sort by seeders descending
     combined.sort(key=lambda x: x.get("seeders", 0), reverse=True)
-    return JSONResponse({"results": combined, "total": len(combined)})
+    return JSONResponse({
+        "results": combined,
+        "total": len(combined),
+        "sources": list(task_map.keys()),
+        "mode": "fast" if source == "all" else "source",
+    })
 
 
 @router.get("/trending")

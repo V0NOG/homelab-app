@@ -4,8 +4,16 @@ function filesView() {
     root: '',
     rootPath: '',
     roots: [],
+    rootsLoaded: false,
+    rootsLoading: false,
     items: [],
     loading: false,
+    refreshing: false,
+    deletingSelected: false,
+    deleteLoading: false,
+    renameLoading: false,
+    mkdirLoading: false,
+    _downloading: {},
     _kindleSending: {},
     breadcrumbs: [],
     viewMode: 'list',
@@ -58,15 +66,51 @@ function filesView() {
     uploadError: '',
 
     async init() {
+      window.addEventListener('app-tab-change', (event) => {
+        if (event.detail === 'files') this.ensureLoaded();
+      });
+      await this.ensureLoaded();
+    },
+
+    async ensureLoaded() {
+      if (this.rootsLoaded || this.rootsLoading || !Alpine.store('app').authed) return;
+      this.rootsLoading = true;
       try {
         const data = await API.filesRoots();
-        this.roots = data.roots || [];
-        this.root = this.roots[0]?.name || '';
-      } catch { this.roots = []; }
-      await this.loadDir('');
+        this.roots = this.normalizeRoots(data.roots || []);
+        this.root = this.rootOptions.find(r => r.name === this.root)?.name || this.rootOptions[0]?.name || '';
+        this.rootsLoaded = true;
+        await this.loadDir('');
+      } catch {
+        this.roots = [];
+        this.rootsLoaded = false;
+      } finally {
+        this.rootsLoading = false;
+      }
+    },
+
+    normalizeRoots(roots) {
+      return roots
+        .filter(r => r && r.name)
+        .map((r, idx) => ({
+          ...r,
+          name: String(r.name),
+          _key: `${r.name}:${r.path || idx}`,
+        }));
+    },
+
+    get rootOptions() {
+      return this.roots.filter(r => r && r.name);
+    },
+
+    rootSwitcherStyle() {
+      const options = this.rootOptions;
+      const idx = Math.max(0, options.findIndex(r => r.name === this.root));
+      return `--cat-n:${Math.max(1, options.length)};--idx:${idx}`;
     },
 
     async switchRoot(name) {
+      if (!this.rootOptions.some(r => r.name === name)) return;
       this.root = name;
       await this.loadDir('');
     },
@@ -94,6 +138,16 @@ function filesView() {
         this.items = [];
       } finally {
         this.loading = false;
+      }
+    },
+
+    async refreshCurrentDir() {
+      if (this.refreshing || this.loading) return;
+      this.refreshing = true;
+      try {
+        await this.loadDir(this.path);
+      } finally {
+        this.refreshing = false;
       }
     },
 
@@ -186,18 +240,24 @@ function filesView() {
     },
 
     async deleteSelected() {
+      if (this.deletingSelected || this.selectedCount === 0) return;
+      this.deletingSelected = true;
       const rels = [...this.selected];
       let ok = 0, fail = 0;
-      for (const rel of rels) {
-        try {
-          await API.filesDelete(rel);
-          ok++;
-        } catch { fail++; }
+      try {
+        for (const rel of rels) {
+          try {
+            await API.filesDelete(rel);
+            ok++;
+          } catch { fail++; }
+        }
+        if (ok) Alpine.store('app').toast(`Deleted ${ok} item${ok !== 1 ? 's' : ''}`, 'ok');
+        if (fail) Alpine.store('app').toast(`Failed to delete ${fail}`, 'bad');
+        this.clearSelection();
+        await this.loadDir(this.path);
+      } finally {
+        this.deletingSelected = false;
       }
-      if (ok) Alpine.store('app').toast(`Deleted ${ok} item${ok !== 1 ? 's' : ''}`, 'ok');
-      if (fail) Alpine.store('app').toast(`Failed to delete ${fail}`, 'bad');
-      this.clearSelection();
-      await this.loadDir(this.path);
     },
 
     openRename(item, e) {
@@ -210,6 +270,8 @@ function filesView() {
 
     async confirmRename() {
       if (!this.renameValue.trim()) { this.renameError = 'Name cannot be empty'; return; }
+      if (this.renameLoading) return;
+      this.renameLoading = true;
       try {
         await API.filesRename(this.renameItem.rel, this.renameValue.trim());
         this.renameOpen = false;
@@ -217,6 +279,8 @@ function filesView() {
         await this.loadDir(this.path);
       } catch (e) {
         this.renameError = e.message;
+      } finally {
+        this.renameLoading = false;
       }
     },
 
@@ -227,6 +291,8 @@ function filesView() {
     },
 
     async confirmDelete() {
+      if (this.deleteLoading || !this.deleteItem) return;
+      this.deleteLoading = true;
       try {
         await API.filesDelete(this.deleteItem.rel);
         this.deleteOpen = false;
@@ -234,6 +300,8 @@ function filesView() {
         await this.loadDir(this.path);
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this.deleteLoading = false;
       }
     },
 
@@ -245,6 +313,8 @@ function filesView() {
 
     async confirmMkdir() {
       if (!this.mkdirName.trim()) { this.mkdirError = 'Name cannot be empty'; return; }
+      if (this.mkdirLoading) return;
+      this.mkdirLoading = true;
       try {
         await API.filesMkdir(this.path, this.mkdirName.trim());
         this.mkdirOpen = false;
@@ -252,16 +322,30 @@ function filesView() {
         await this.loadDir(this.path);
       } catch (e) {
         this.mkdirError = e.message;
+      } finally {
+        this.mkdirLoading = false;
       }
     },
 
     async downloadFile(item, e) {
       e?.stopPropagation();
+      if (!item || item.is_dir) return;
+      const key = this.downloadKey(item);
+      if (this._downloading[key]) return;
+      this._downloading = { ...this._downloading, [key]: true };
       try {
         await API.filesDownload(item.rel);
       } catch (err) {
         Alpine.store('app').toast(err.message, 'bad');
+      } finally {
+        const d = { ...this._downloading };
+        delete d[key];
+        this._downloading = d;
       }
+    },
+
+    downloadKey(item) {
+      return item?.root ? `${item.root}:${item.rel}` : (item?.rel || item?.name || '');
     },
 
     triggerUpload() {
