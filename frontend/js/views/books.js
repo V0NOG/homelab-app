@@ -7,12 +7,17 @@ function booksView() {
     loading: false,
     status: '',
     _dl: {},
+    _kindleStatus: null,
+    _kindleDd: {},
 
     recentlyAdded: [],
     recentLoading: false,
 
     async init() {
-      await this._loadRecentlyAdded();
+      await Promise.all([
+        this._loadRecentlyAdded(),
+        this._loadKindleStatus(),
+      ]);
     },
 
     async _loadRecentlyAdded() {
@@ -103,21 +108,68 @@ function booksView() {
       this.openDownload(item);
     },
 
-    async sendToKindle(item) {
-      const key = `kindle:${this.dlKey(item)}`;
-      if (this._dl[key]) return;
-
+    async _loadKindleStatus() {
       const status = await API.kindleLinkGet().catch(() => ({}));
+      const emails = Array.isArray(status.kindle_emails) ? status.kindle_emails : [];
+      if (!emails.length && status.kindle_email) emails.push({ email: status.kindle_email });
+      status.kindle_emails = emails;
+      status.linked = emails.length > 0;
+      this._kindleStatus = status;
+      return status;
+    },
+
+    async _kindleStatusReady() {
+      const status = await this._loadKindleStatus();
       if (!status.configured) {
         Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
-        return;
+        return null;
       }
       if (!status.linked) {
         Alpine.store('app').toast('Link your Kindle address first', 'info');
         Alpine.store('app').pendingSettingsSection = 'kindle';
         Alpine.store('app').showTab('settings');
+        return null;
+      }
+      return status;
+    },
+
+    kindleAccounts() {
+      return Array.isArray(this._kindleStatus?.kindle_emails) ? this._kindleStatus.kindle_emails : [];
+    },
+
+    hasMultipleKindles() {
+      return this.kindleAccounts().length > 1;
+    },
+
+    async toggleKindleDropdown(item) {
+      const key = this.sendKey(item);
+      if (this._dl[key]) return;
+      const status = await this._kindleStatusReady();
+      if (!status) return;
+      if (this.kindleAccounts().length <= 1) {
+        await this.sendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
         return;
       }
+      this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
+    },
+
+    closeKindleDropdown(item) {
+      const key = this.sendKey(item);
+      if (!this._kindleDd[key]) return;
+      const next = { ...this._kindleDd };
+      delete next[key];
+      this._kindleDd = next;
+    },
+
+    isKindleDropdownOpen(item) {
+      return !!this._kindleDd[this.sendKey(item)];
+    },
+
+    async sendToKindle(item, opts = {}) {
+      const key = `kindle:${this.dlKey(item)}`;
+      if (this._dl[key]) return;
+
+      if (!await this._kindleStatusReady()) return;
 
       if (!(item.direct_download && item._src === 'oceanofpdf')) {
         Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
@@ -137,14 +189,21 @@ function booksView() {
           savedPath = dl.path;
           item._savedPath = savedPath;
         }
-        await API.bookSendToKindle(savedPath, item.title);
-        Alpine.store('app').toast(`Sent to Kindle: ${item.title}`, 'ok', 5000);
+        const res = await API.bookSendToKindle(savedPath, item.title, opts);
+        const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
+        const failed = Array.isArray(res.failed) ? res.failed.length : 0;
+        if (failed) {
+          Alpine.store('app').toast(`Sent to ${count} Kindle account${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
+        } else {
+          Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
+        }
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
         const d = { ...this._dl };
         delete d[key];
         this._dl = d;
+        this.closeKindleDropdown(item);
       }
     },
 
@@ -181,25 +240,27 @@ function booksView() {
       return true;
     },
 
-    async pirateBaySendToKindle(item) {
+    async togglePirateBayKindleDropdown(item) {
+      const key = this.pbKindleKey(item);
+      if (this._dl[key]) return;
+      const status = await this._kindleStatusReady();
+      if (!status) return;
+      if (this.kindleAccounts().length <= 1) {
+        await this.pirateBaySendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
+        return;
+      }
+      this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
+    },
+
+    async pirateBaySendToKindle(item, opts = {}) {
       const key = `kindle:${item.info_hash || item.magnet || item.title}`;
       if (this._dl[key]) return;
 
-      const status = await API.kindleLinkGet().catch(() => ({}));
-      if (!status.configured) {
-        Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
-        return;
-      }
-      if (!status.linked) {
-        Alpine.store('app').toast('Link your Kindle address first', 'info');
-        Alpine.store('app').pendingSettingsSection = 'kindle';
-        Alpine.store('app').showTab('settings');
-        return;
-      }
+      if (!await this._kindleStatusReady()) return;
 
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true });
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true, ...opts });
         Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
         Alpine.store('queue').poll();
       } catch (e) {
@@ -208,6 +269,7 @@ function booksView() {
         const d = { ...this._dl };
         delete d[key];
         this._dl = d;
+        this.closeKindleDropdown(item);
       }
     },
 

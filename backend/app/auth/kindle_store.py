@@ -2,7 +2,10 @@
 Per-user Kindle email storage.
 
 Persisted to: <app_user_data_dir>/<jellyfin_id>/kindle.json
-File contains: { "kindle_email": str, "linked_at": float }
+File contains: { "kindle_emails": [{ "email": str, "linked_at": float }] }
+
+Legacy single-address files with { "kindle_email": str, "linked_at": float }
+are migrated in memory and overwritten on the next link/unlink operation.
 
 The SMTP sender (and credentials) are admin-configured via KINDLE_* env
 vars — see config.py. Only the user's @kindle.com address lives here.
@@ -13,7 +16,7 @@ import json
 import re
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from app.config import get_settings
 
@@ -39,40 +42,94 @@ def normalize_email(addr: str) -> Optional[str]:
     return addr if _KINDLE_EMAIL_RE.match(addr) else None
 
 
+def _read_data(jellyfin_id: str) -> dict[str, Any]:
+    path = _cred_path(jellyfin_id)
+    if not path.exists():
+        return {"kindle_emails": []}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    links = []
+    if isinstance(data.get("kindle_emails"), list):
+        for item in data["kindle_emails"]:
+            if isinstance(item, str):
+                email = normalize_email(item)
+                linked_at = 0
+            elif isinstance(item, dict):
+                email = normalize_email(item.get("email") or item.get("kindle_email") or "")
+                linked_at = item.get("linked_at") or 0
+            else:
+                email = None
+                linked_at = 0
+            if email:
+                links.append({"email": email, "linked_at": float(linked_at or 0)})
+    else:
+        email = normalize_email(data.get("kindle_email") or "")
+        if email:
+            links.append({"email": email, "linked_at": float(data.get("linked_at") or 0)})
+
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for link in links:
+        email = link["email"]
+        if email in seen:
+            continue
+        seen.add(email)
+        deduped.append(link)
+    return {"kindle_emails": deduped}
+
+
+def _write_data(jellyfin_id: str, links: list[dict[str, Any]]) -> None:
+    path = _cred_path(jellyfin_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"kindle_emails": links}), encoding="utf-8")
+    path.chmod(0o600)
+
+
 def link(jellyfin_id: str, kindle_email: str) -> bool:
     """Validate the address shape and persist to disk."""
     addr = normalize_email(kindle_email)
     if not addr:
         return False
-    path = _cred_path(jellyfin_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"kindle_email": addr, "linked_at": time.time()}),
-        encoding="utf-8",
-    )
-    path.chmod(0o600)
+    data = _read_data(jellyfin_id)
+    links = data["kindle_emails"]
+    if not any(link["email"] == addr for link in links):
+        links.append({"email": addr, "linked_at": time.time()})
+    _write_data(jellyfin_id, links)
     return True
 
 
-def get_email(jellyfin_id: str) -> Optional[str]:
-    """Return the user's stored kindle email or None."""
+def get_links(jellyfin_id: str) -> list[dict[str, Any]]:
+    """Return linked Kindle accounts as stable JSON-safe dicts."""
     try:
-        path = _cred_path(jellyfin_id)
-        if not path.exists():
-            return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return normalize_email(data.get("kindle_email") or "")
+        return _read_data(jellyfin_id)["kindle_emails"]
     except Exception:
-        return None
+        return []
+
+
+def get_emails(jellyfin_id: str) -> list[str]:
+    return [link["email"] for link in get_links(jellyfin_id)]
+
+
+def get_email(jellyfin_id: str) -> Optional[str]:
+    """Return the user's first stored Kindle email or None."""
+    emails = get_emails(jellyfin_id)
+    return emails[0] if emails else None
 
 
 def is_linked(jellyfin_id: str) -> bool:
     return get_email(jellyfin_id) is not None
 
 
-def unlink(jellyfin_id: str) -> None:
+def unlink(jellyfin_id: str, kindle_email: str = "") -> None:
     try:
         path = _cred_path(jellyfin_id)
+        addr = normalize_email(kindle_email)
+        if addr:
+            links = [link for link in get_links(jellyfin_id) if link["email"] != addr]
+            if links:
+                _write_data(jellyfin_id, links)
+            elif path.exists():
+                path.unlink()
+            return
         if path.exists():
             path.unlink()
     except Exception:

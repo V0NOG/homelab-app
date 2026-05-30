@@ -940,6 +940,7 @@ select.btn {
 
 .track {
   min-width: 0;
+  position: relative;
   background: var(--glass-item);
   border: 0.5px solid var(--gb);
   border-radius: var(--r-md);
@@ -952,6 +953,7 @@ select.btn {
 [data-theme="light"] .track { background: rgba(255,255,255,0.50); border-color: rgba(0,0,0,0.06); }
 .track:hover { background: rgba(255,255,255,0.08); border-color: var(--gb-strong); }
 [data-theme="light"] .track:hover { background: rgba(255,255,255,0.78); }
+.track.dd-lifted { z-index: var(--z-dropdown); }
 
 .track .meta      { flex: 1 1 auto; min-width: 0; }
 .track .t         { margin: 0; font-weight: 600; font-size: 13px; word-break: break-word; line-height: 1.35; }
@@ -961,6 +963,23 @@ select.btn {
 .track .url       { margin-top: 4px; color: var(--text-3); font-family: ui-monospace,'SF Mono',Menlo,monospace; font-size: 11px; word-break: break-all; }
 .track.already-downloaded { opacity: 0.32; }
 .track.possible-duplicate { background: var(--blue-dim); border-color: rgba(0,122,255,0.18); }
+
+.kindleSendDropdown { min-width: 142px; z-index: calc(var(--z-dropdown) + 1); }
+.kindleDropdownTrigger { justify-content: center; gap: 7px; width: 100%; }
+.kindleDropdownTrigger .glassDropdownChevron { margin-left: 2px; }
+.kindleSendMenu {
+  left: auto;
+  right: 0;
+  z-index: calc(var(--z-dropdown) + 2);
+  min-width: 250px;
+}
+.kindleSendMenu .glassDropdownItem {
+  height: auto;
+  min-height: 34px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  word-break: break-word;
+}
 
 .seeders { color: var(--green); font-weight: 600; }
 .leechers { color: var(--red); font-weight: 600; }
@@ -2273,6 +2292,24 @@ select.btn {
 }
 
 .settingsContent { flex: 1 1 auto; padding: 20px; min-width: 0; overflow-x: hidden; }
+.kindleAccountList {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(48,209,88,.35);
+  background: rgba(48,209,88,.08);
+}
+.kindleAccountRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.kindleAccountRow .mini {
+  min-width: 0;
+  word-break: break-word;
+}
 
 /* Service health tiles */
 .svcGrid {

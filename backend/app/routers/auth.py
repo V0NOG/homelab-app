@@ -199,15 +199,22 @@ async def kindle_link(req: Request):
     if not ok:
         raise HTTPException(status_code=400, detail="Address must end in @kindle.com")
     logger.info("Kindle linked for jellyfin_id=%s", jellyfin_id)
-    return JSONResponse({"success": True, "kindle_email": kindle_store.get_email(jellyfin_id)})
+    links = kindle_store.get_links(jellyfin_id)
+    return JSONResponse({
+        "success": True,
+        "kindle_email": kindle_store.get_email(jellyfin_id) or "",
+        "kindle_emails": links,
+    })
 
 
 @router.get("/kindle/status")
 async def kindle_status(req: Request):
     jellyfin_id = _require_jellyfin_id(req)
+    links = kindle_store.get_links(jellyfin_id)
     return JSONResponse({
-        "linked": kindle_store.is_linked(jellyfin_id),
+        "linked": bool(links),
         "kindle_email": kindle_store.get_email(jellyfin_id) or "",
+        "kindle_emails": links,
         "sender_email": kindle_service.sender_email(),
         "configured": kindle_service.is_configured(),
     })
@@ -216,6 +223,16 @@ async def kindle_status(req: Request):
 @router.delete("/kindle/link")
 async def kindle_unlink(req: Request):
     jellyfin_id = _require_jellyfin_id(req)
-    kindle_store.unlink(jellyfin_id)
+    addr = ""
+    try:
+        body = await req.json()
+        addr = (body.get("kindle_email") or body.get("email") or "").strip()
+    except Exception:
+        addr = ""
+    kindle_store.unlink(jellyfin_id, addr)
     logger.info("Kindle unlinked for jellyfin_id=%s", jellyfin_id)
-    return JSONResponse({"success": True})
+    return JSONResponse({
+        "success": True,
+        "kindle_email": kindle_store.get_email(jellyfin_id) or "",
+        "kindle_emails": kindle_store.get_links(jellyfin_id),
+    })

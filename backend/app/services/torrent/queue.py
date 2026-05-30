@@ -107,7 +107,7 @@ def _all_ebook_files(staging_dir: Path) -> list[Path]:
 
 
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
-              kindle_user_id: str = "") -> dict[str, Any]:
+              kindle_user_id: str = "", kindle_email: str = "") -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -143,6 +143,9 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             # the request came from the Books page PirateBay row with
             # "Send to Kindle" toggled. Poll loop consumes + clears it.
             "kindle_user_id": kindle_user_id or "",
+            # Optional target selector for auto-send. Empty preserves legacy
+            # first-linked-address behavior; "__all__" sends to all linked.
+            "kindle_email": kindle_email or "",
             "created_at": int(time.time()),
             "updated_at": int(time.time()),
         }
@@ -475,10 +478,17 @@ async def _auto_kindle_dispatch(qid: str) -> None:
     from app.services import kindle as kindle_service
 
     try:
-        kindle_email = kindle_store.get_email(jellyfin_id)
-        if not kindle_email:
+        linked_emails = kindle_store.get_emails(jellyfin_id)
+        if not linked_emails:
             logger.info("auto-kindle: user %s no longer has Kindle linked qid=%s", jellyfin_id, qid)
             return
+        selected = (entry.get("kindle_email") or "").strip().lower()
+        if selected == "__all__":
+            kindle_emails = linked_emails
+        elif selected and selected in linked_emails:
+            kindle_emails = [selected]
+        else:
+            kindle_emails = [linked_emails[0]]
         if not kindle_service.is_configured():
             logger.warning("auto-kindle: SMTP not configured; leaving qid=%s for manual review", qid)
             return
@@ -516,16 +526,17 @@ async def _auto_kindle_dispatch(qid: str) -> None:
 
         sent_ok, sent_fail = 0, 0
         for path in moved_paths:
-            try:
-                await kindle_service.send_book(kindle_email, path, path.stem)
-                sent_ok += 1
-            except Exception as e:
-                logger.warning("auto-kindle: send failed file=%s: %s", path.name, e)
-                sent_fail += 1
+            for kindle_email in kindle_emails:
+                try:
+                    await kindle_service.send_book(kindle_email, path, path.stem)
+                    sent_ok += 1
+                except Exception as e:
+                    logger.warning("auto-kindle: send failed file=%s to=%s: %s", path.name, kindle_email, e)
+                    sent_fail += 1
 
         logger.info(
             "auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d -> %s",
-            qid, len(moved_paths), sent_ok, sent_fail, kindle_email,
+            qid, len(moved_paths), sent_ok, sent_fail, ",".join(kindle_emails),
         )
     finally:
         # Always clear so we never re-fire even if part of the flow failed.
@@ -533,4 +544,5 @@ async def _auto_kindle_dispatch(qid: str) -> None:
             cur = _queue.get(qid)
             if cur:
                 cur["kindle_user_id"] = ""
+                cur["kindle_email"] = ""
                 _save_sync()

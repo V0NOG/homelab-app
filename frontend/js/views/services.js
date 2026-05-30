@@ -24,6 +24,7 @@ function servicesView() {
     // Kindle link
     kindleLinked: false,
     kindleEmail: '',
+    kindleEmails: [],
     kindleEmailInput: '',
     kindleSenderEmail: '',
     kindleConfigured: false,
@@ -193,12 +194,18 @@ function servicesView() {
     async _checkKindleLink() {
       try {
         const data = await API.kindleLinkGet();
-        this.kindleLinked = data.linked || false;
-        this.kindleEmail = data.kindle_email || '';
+        this.kindleEmails = Array.isArray(data.kindle_emails) ? data.kindle_emails : [];
+        if (!this.kindleEmails.length && data.kindle_email) {
+          this.kindleEmails = [{ email: data.kindle_email }];
+        }
+        this.kindleLinked = this.kindleEmails.length > 0;
+        this.kindleEmail = data.kindle_email || this.kindleEmails[0]?.email || '';
         this.kindleSenderEmail = data.sender_email || '';
         this.kindleConfigured = data.configured || false;
       } catch {
         this.kindleLinked = false;
+        this.kindleEmails = [];
+        this.kindleEmail = '';
         this.kindleConfigured = false;
       }
     },
@@ -213,8 +220,9 @@ function servicesView() {
       this.kindleLinkHint = 'Saving…';
       try {
         const res = await API.kindleLinkSet(addr);
-        this.kindleLinked = true;
-        this.kindleEmail = res.kindle_email || addr;
+        this.kindleEmails = Array.isArray(res.kindle_emails) ? res.kindle_emails : [{ email: res.kindle_email || addr }];
+        this.kindleLinked = this.kindleEmails.length > 0;
+        this.kindleEmail = res.kindle_email || this.kindleEmails[0]?.email || addr;
         this.kindleEmailInput = '';
         this.kindleLinkHint = 'Linked successfully';
         Alpine.store('app').toast('Kindle linked', 'ok');
@@ -226,16 +234,17 @@ function servicesView() {
       }
     },
 
-    async unlinkKindle() {
+    async unlinkKindle(email = '') {
       if (this.kindleUnlinkLoading) return;
       this.kindleUnlinkLoading = true;
       try {
-        await API.kindleLinkDel();
-        this.kindleLinked = false;
-        this.kindleEmail = '';
+        const res = await API.kindleLinkDel(email);
+        this.kindleEmails = Array.isArray(res.kindle_emails) ? res.kindle_emails : [];
+        this.kindleLinked = this.kindleEmails.length > 0;
+        this.kindleEmail = res.kindle_email || this.kindleEmails[0]?.email || '';
         this.kindleEmailInput = '';
         this.kindleLinkHint = '';
-        Alpine.store('app').toast('Kindle unlinked', 'ok');
+        Alpine.store('app').toast(email ? 'Kindle address removed' : 'Kindle unlinked', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {

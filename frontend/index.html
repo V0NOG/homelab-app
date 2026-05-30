@@ -2239,17 +2239,21 @@
 
             <template x-if="kindleConfigured">
               <div>
-                <div x-show="kindleLinked" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid rgba(48,209,88,.35);background:rgba(48,209,88,.08);">
+                <div x-show="kindleLinked" class="kindleAccountList">
                   <div class="mini" style="color:var(--green);font-weight:600;">Kindle linked</div>
-                  <div class="mini" style="margin-top:4px;" x-text="kindleEmail"></div>
-                  <button class="btn sm musicCancelBtn" style="margin-top:10px;" @click="unlinkKindle()"
-                          :disabled="kindleUnlinkLoading" :class="{'is-loading': kindleUnlinkLoading}" :aria-busy="kindleUnlinkLoading">
-                    <span class="spinner sm" x-show="kindleUnlinkLoading" aria-hidden="true"></span>
-                    <span x-text="kindleUnlinkLoading ? 'Unlinking…' : 'Unlink'"></span>
-                  </button>
+                  <template x-for="acct in kindleEmails" :key="acct.email">
+                    <div class="kindleAccountRow">
+                      <span class="mini" x-text="acct.email"></span>
+                      <button class="btn sm musicCancelBtn" @click="unlinkKindle(acct.email)"
+                              :disabled="kindleUnlinkLoading" :class="{'is-loading': kindleUnlinkLoading}" :aria-busy="kindleUnlinkLoading">
+                        <span class="spinner sm" x-show="kindleUnlinkLoading" aria-hidden="true"></span>
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  </template>
                 </div>
 
-                <div x-show="!kindleLinked">
+                <div>
                   <p class="hint">Enter the <strong>@kindle.com</strong> address for your device (find it under Manage Your Content and Devices → Devices on amazon.com).</p>
                   <div class="field">
                     <label class="mini">Kindle email</label>
@@ -2260,7 +2264,7 @@
                   <button class="btn primary" @click="saveKindleLink()" :disabled="kindleLinkLoading"
                           :class="{'is-loading': kindleLinkLoading}" :aria-busy="kindleLinkLoading">
                     <span class="spinner sm" x-show="kindleLinkLoading" aria-hidden="true"></span>
-                    <span x-text="kindleLinkLoading ? 'Saving…' : 'Link Kindle'"></span>
+                    <span x-text="kindleLinkLoading ? 'Saving…' : (kindleLinked ? 'Add Kindle' : 'Link Kindle')"></span>
                   </button>
                   <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="kindleLinkHint"></div>
                 </div>
@@ -2352,7 +2356,7 @@
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
         <div class="results">
           <template x-for="item in results" :key="item.id || item.md5 || item.info_hash || item.title">
-            <div class="track">
+            <div class="track" :class="{'dd-lifted': isKindleDropdownOpen(item)}">
               <div class="meta">
                 <p class="t" x-text="item.title"></p>
                 <!-- Direct-download book metadata -->
@@ -2392,14 +2396,32 @@
                   <span x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></span>
                 </button>
                 <!-- Send to Kindle (direct sources only) -->
-                <button x-show="item._src !== 'piratebay' && item.direct_download"
-                        class="btn sm"
-                        @click="sendToKindle(item)"
-                        :disabled="_dl[sendKey(item)]"
-                        :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]">
-                  <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
-                  <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
-                </button>
+                <div x-show="item._src !== 'piratebay' && item.direct_download"
+                     class="glassDropdown kindleSendDropdown"
+                     @click.outside="closeKindleDropdown(item)"
+                     @keydown.escape="closeKindleDropdown(item)">
+                  <button class="btn sm kindleDropdownTrigger"
+                          @click="toggleKindleDropdown(item)"
+                          :disabled="_dl[sendKey(item)]"
+                          :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]"
+                          :aria-expanded="isKindleDropdownOpen(item)">
+                    <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
+                    <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
+                    <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <path d="M1 1l5 5 5-5"/>
+                    </svg>
+                  </button>
+                  <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
+                    <button class="glassDropdownItem" type="button" role="menuitem"
+                            @click="sendToKindle(item, {send_all: true})">Send to all</button>
+                    <template x-for="acct in kindleAccounts()" :key="acct.email">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              @click="sendToKindle(item, {kindle_email: acct.email})"
+                              x-text="acct.email"></button>
+                    </template>
+                  </div>
+                </div>
                 <!-- PirateBay: queue torrent -->
                 <button x-show="item._src === 'piratebay'"
                         class="btn primary"
@@ -2411,14 +2433,32 @@
                 </button>
                 <!-- PirateBay: queue torrent AND auto-send when complete.
                      Hidden for titles that obviously aren't ebooks (video bundles etc). -->
-                <button x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title)"
-                        class="btn sm"
-                        @click="pirateBaySendToKindle(item)"
-                        :disabled="_dl[pbKindleKey(item)]"
-                        :class="{'is-loading': _dl[pbKindleKey(item)]}" :aria-busy="_dl[pbKindleKey(item)]">
-                  <span class="spinner sm" x-show="_dl[pbKindleKey(item)]" aria-hidden="true"></span>
-                  <span x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></span>
-                </button>
+                <div x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title)"
+                     class="glassDropdown kindleSendDropdown"
+                     @click.outside="closeKindleDropdown(item)"
+                     @keydown.escape="closeKindleDropdown(item)">
+                  <button class="btn sm kindleDropdownTrigger"
+                          @click="togglePirateBayKindleDropdown(item)"
+                          :disabled="_dl[pbKindleKey(item)]"
+                          :class="{'is-loading': _dl[pbKindleKey(item)]}" :aria-busy="_dl[pbKindleKey(item)]"
+                          :aria-expanded="isKindleDropdownOpen(item)">
+                    <span class="spinner sm" x-show="_dl[pbKindleKey(item)]" aria-hidden="true"></span>
+                    <span x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></span>
+                    <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <path d="M1 1l5 5 5-5"/>
+                    </svg>
+                  </button>
+                  <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
+                    <button class="glassDropdownItem" type="button" role="menuitem"
+                            @click="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all</button>
+                    <template x-for="acct in kindleAccounts()" :key="acct.email">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              @click="pirateBaySendToKindle(item, {kindle_email: acct.email})"
+                              x-text="acct.email"></button>
+                    </template>
+                  </div>
+                </div>
               </div>
             </div>
           </template>

@@ -321,6 +321,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     title = (body.get("title") or "").strip()
     category = (body.get("category") or "other").strip()
     kindle_send = bool(body.get("kindle_send", False))
+    kindle_send_all = bool(body.get("kindle_send_all", False))
 
     if not magnet or not magnet.startswith("magnet:"):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")
@@ -338,16 +339,29 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     # Per-user Kindle auto-send only attaches if the user actually has a
     # Kindle linked. Silently ignored otherwise so the request still queues.
     kindle_user_id = ""
+    kindle_email = ""
     if kindle_send:
         jid = claims.get("jellyfin_id") or ""
         if jid:
             from app.auth import kindle_store as _ks
-            if _ks.is_linked(jid):
+            linked = _ks.get_emails(jid)
+            requested_raw = (body.get("kindle_email") or "").strip()
+            requested = _ks.normalize_email(requested_raw)
+            if linked and kindle_send_all:
+                kindle_user_id = jid
+                kindle_email = "__all__"
+            elif linked and requested and requested in linked:
+                kindle_user_id = jid
+                kindle_email = requested
+            elif linked and requested_raw:
+                raise HTTPException(status_code=400, detail="Kindle address is not linked to your account")
+            elif linked and not requested:
                 kindle_user_id = jid
 
     entry = await dl_queue.add(
         title, magnet, info_hash, category, requested_by,
         kindle_user_id=kindle_user_id,
+        kindle_email=kindle_email,
     )
     return JSONResponse({
         "success": True,

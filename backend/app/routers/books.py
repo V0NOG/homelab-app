@@ -170,25 +170,41 @@ async def books_send_to_kindle(req: Request):
     if not kindle_service.is_configured():
         raise HTTPException(status_code=503, detail="Send to Kindle not configured by admin")
 
-    kindle_email = kindle_store.get_email(jellyfin_id)
-    if not kindle_email:
+    linked_emails = kindle_store.get_emails(jellyfin_id)
+    if not linked_emails:
         raise HTTPException(status_code=400, detail="Kindle not linked — set your address in Settings")
 
     file_path = _resolve_path_in_roots((body.get("path") or "").strip(), claims)
     title = (body.get("title") or file_path.stem).strip()
+    requested_email = kindle_store.normalize_email((body.get("kindle_email") or "").strip())
+    send_all = bool(body.get("send_all", False))
+    if requested_email and requested_email not in linked_emails:
+        raise HTTPException(status_code=400, detail="Kindle address is not linked to your account")
+    targets = linked_emails if send_all else [requested_email or linked_emails[0]]
 
+    sent: list[str] = []
+    failed: list[dict[str, str]] = []
     try:
-        await kindle_service.send_book(kindle_email, file_path, title)
+        for kindle_email in targets:
+            try:
+                await kindle_service.send_book(kindle_email, file_path, title)
+                sent.append(kindle_email)
+            except kindle_service.KindleSendError as e:
+                failed.append({"kindle_email": kindle_email, "error": str(e)})
     except kindle_service.KindleConfigError:
         raise HTTPException(status_code=503, detail="Send to Kindle not configured by admin")
-    except kindle_service.KindleSendError as e:
-        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.warning("Kindle send failed jellyfin_id=%s file=%s: %s", jellyfin_id, file_path.name, e)
         raise HTTPException(status_code=502, detail="Kindle send failed")
+    if failed and not sent:
+        raise HTTPException(status_code=400, detail=failed[0]["error"] or "Kindle send failed")
+    if failed:
+        logger.warning("Kindle partial send jellyfin_id=%s file=%s failures=%s", jellyfin_id, file_path.name, failed)
 
     return JSONResponse({
-        "success": True,
+        "success": not failed,
         "filename": file_path.name,
-        "kindle_email": kindle_email,
+        "kindle_email": sent[0] if len(sent) == 1 else "",
+        "kindle_emails": sent,
+        "failed": failed,
     })
