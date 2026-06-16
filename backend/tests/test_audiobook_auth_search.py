@@ -1,4 +1,5 @@
 from pathlib import Path
+import time
 
 import pytest
 
@@ -76,6 +77,43 @@ def test_authenticated_audiobook_search_reaches_provider(app):
     assert body["mode"] == "source"
     assert body["sources"] == ["audiobookbay"]
     assert body["results"][0]["title"] == "dune Audiobook"
+
+
+def test_authenticated_audiobook_search_job_is_owned_and_pollable(app):
+    torrents._SEARCH_JOBS.clear()
+    torrents._SEARCH_JOB_CREATES.clear()
+    app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "jellyfin_id": "user-a", "role": "user"}
+    client = TestClient(app)
+    res = client.post("/api/v1/torrents/search-jobs", json={
+        "q": "dune", "source": "audiobookbay", "category": "audiobooks", "page": 1,
+    })
+    assert res.status_code == 200, res.text
+    job_id = res.json()["job_id"]
+    poll = client.get(f"/api/v1/torrents/search-jobs/{job_id}")
+    assert poll.status_code == 200, poll.text
+    assert poll.json()["status"] in {"pending", "done"}
+    assert "expires_in" in poll.json()
+
+    app.dependency_overrides[require_auth] = lambda: {"sub": "tester2", "jellyfin_id": "user-b", "role": "user"}
+    denied = client.get(f"/api/v1/torrents/search-jobs/{job_id}")
+    assert denied.status_code == 403
+
+
+def test_search_job_limits_per_user(app):
+    torrents._SEARCH_JOBS.clear()
+    torrents._SEARCH_JOB_CREATES.clear()
+    owner = "user-a"
+    app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "jellyfin_id": owner, "role": "user"}
+    now = time.time()
+    for idx in range(torrents._JOB_MAX_PER_USER):
+        torrents._SEARCH_JOBS[f"job{idx}"] = {"status": "pending", "owner": owner, "created": now}
+    res = TestClient(app).post("/api/v1/torrents/search-jobs", json={"q": "dune", "source": "audiobookbay"})
+    assert res.status_code == 429
+
+    torrents._SEARCH_JOBS.clear()
+    torrents._SEARCH_JOB_CREATES[owner] = [now] * torrents._JOB_CREATE_MAX
+    res = TestClient(app).post("/api/v1/torrents/search-jobs", json={"q": "dune", "source": "audiobookbay"})
+    assert res.status_code == 429
 
 
 def test_explicit_audiobook_provider_failure_is_not_empty_results(app, monkeypatch):

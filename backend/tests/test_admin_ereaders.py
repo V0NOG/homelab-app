@@ -1,0 +1,230 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.auth import jwt, kindle_store, kobo_store
+from app.routers import admin, auth, books, kobo
+from app.services.media import kepubify, kobo_receiver
+
+
+def repo_root() -> Path:
+    current = Path(__file__).resolve()
+    for parent in current.parents:
+        if (parent / "backend" / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+        if (parent / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+    raise RuntimeError("Could not locate project root")
+
+
+def _settings(tmp_path: Path):
+    books_dir = tmp_path / "Books"
+    books_dir.mkdir(parents=True, exist_ok=True)
+    return SimpleNamespace(
+        app_user_data_dir=tmp_path / "userdata",
+        jwt_secret="test-secret",
+        jwt_expire_minutes=60,
+        final_books_dir=books_dir,
+        final_movies_dir=tmp_path / "Movies",
+        final_tv_dir=tmp_path / "TV",
+        final_music_dir=tmp_path / "Music",
+        final_audiobooks_dir=tmp_path / "Audiobooks",
+        youtube_base_dir=tmp_path / "YouTube",
+        user_media_root=tmp_path / "Users",
+        kindle_smtp_host="smtp.example",
+        kindle_smtp_port=587,
+        kindle_smtp_user="sender@example.com",
+        kindle_smtp_pass="secret",
+        kindle_sender_email="sender@example.com",
+        kobo_transfer_ttl_seconds=1800,
+        kobo_receiver_code_ttl_seconds=1800,
+        kobo_max_transfer_bytes=10 * 1024 * 1024,
+        kepubify_path="",
+    )
+
+
+def _token(jellyfin_id="12345678", role="user"):
+    return jwt.create_token({"sub": "tester", "jellyfin_id": jellyfin_id, "role": role, "display_name": "Tester"})
+
+
+def _app():
+    app = FastAPI()
+    app.include_router(auth.router, prefix="/api/v1/auth")
+    app.include_router(admin.router, prefix="/api/v1/admin")
+    app.include_router(books.router, prefix="/api/v1/books")
+    app.include_router(kobo.router, prefix="/api/v1/kobo")
+    app.include_router(kobo.receiver_router)
+    return app
+
+
+def _patch_settings(monkeypatch, settings):
+    for mod in (jwt, kindle_store, kobo_store, books, kobo, kobo_receiver, kepubify):
+        monkeypatch.setattr(mod, "get_settings", lambda: settings)
+
+
+def _reset_kobo_memory():
+    kobo_receiver._sessions.clear()
+    kobo_receiver._code_index.clear()
+    kobo_receiver._transfers.clear()
+    kobo_receiver._pair_attempts.clear()
+
+
+def test_admin_user_routes_require_live_jellyfin_admin(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    calls = []
+
+    async def fake_is_admin(jellyfin_id):
+        calls.append(jellyfin_id)
+        return False
+
+    monkeypatch.setattr(admin, "is_jellyfin_admin", fake_is_admin)
+    res = TestClient(_app()).get("/api/v1/admin/users", headers={"Authorization": f"Bearer {_token(role='admin')}"})
+    assert res.status_code == 403
+    assert calls == ["12345678"]
+
+
+def test_admin_can_list_users_and_tokens_are_not_returned(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+
+    async def fake_is_admin(_):
+        return True
+
+    async def fake_list():
+        return {"users": [{"username": "alice", "services": {"audiobookshelf": {"token": "secret-token"}}}], "capabilities": {}}
+
+    monkeypatch.setattr(admin, "is_jellyfin_admin", fake_is_admin)
+    monkeypatch.setattr(admin.user_management, "list_users", fake_list)
+    res = TestClient(_app()).get("/api/v1/admin/users", headers={"Authorization": f"Bearer {_token(role='admin')}"})
+    assert res.status_code == 200
+    assert "secret-token" not in res.text
+
+
+def test_admin_create_reports_partial_failure(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+
+    async def fake_is_admin(_):
+        return True
+
+    async def fake_create(username, password, admin=False):
+        assert password == "MixedCase123"
+        return {"success": False, "results": {"jellyfin": {"ok": True}, "navidrome": {"ok": False}, "audiobookshelf": {"ok": True}}}
+
+    monkeypatch.setattr(admin, "is_jellyfin_admin", fake_is_admin)
+    monkeypatch.setattr(admin.user_management, "create_user", fake_create)
+    res = TestClient(_app()).post(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {_token(role='admin')}"},
+        json={"username": "alice", "password": "MixedCase123"},
+    )
+    assert res.status_code == 200
+    assert res.json()["success"] is False
+
+
+def test_kindle_store_preserves_multiple_kindles_and_back_migrates(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    user_dir = settings.app_user_data_dir / "12345678"
+    user_dir.mkdir(parents=True)
+    (user_dir / "kindle.json").write_text('{"kindle_email":"first@kindle.com","linked_at":12}', encoding="utf-8")
+    (user_dir / "reading_destinations.json").write_text(
+        '{"destinations":[{"platform":"kindle","delivery_method":"email","destination_address":"second@kindle.com","created_at":13}]}',
+        encoding="utf-8",
+    )
+
+    assert kindle_store.get_emails("12345678") == ["first@kindle.com", "second@kindle.com"]
+    assert kindle_store.link("12345678", "third@kindle.com") is True
+    assert kindle_store.link("12345678", "third@kindle.com") is True
+    assert kindle_store.get_emails("12345678") == ["first@kindle.com", "second@kindle.com", "third@kindle.com"]
+    kindle_store.unlink("12345678", "second@kindle.com")
+    assert kindle_store.get_emails("12345678") == ["first@kindle.com", "third@kindle.com"]
+    assert kindle_store.link("12345678", "bad@example.com") is False
+
+
+def test_kobo_receiver_pairing_multiple_devices_and_transfer(monkeypatch, tmp_path):
+    _reset_kobo_memory()
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    session = kobo_receiver.create_session()
+    token = kobo_receiver.claim_code(session["code"], "127.0.0.1")
+    first = kobo_store.add_device("12345678", "Connor Kobo", kepubify=False)
+    second = kobo_store.add_device("12345678", "Travel Kobo", kepubify=False)
+    kobo_receiver.bind_session(token, "12345678", first["id"])
+    assert len(kobo_store.list_devices("12345678")) == 2
+    assert kobo_receiver.device_online("12345678", first["id"]) is True
+    assert kobo_receiver.device_online("12345678", second["id"]) is False
+
+    book = settings.final_books_dir / "Book.epub"
+    book.write_bytes(b"epub")
+    res = TestClient(_app()).post(
+        "/api/v1/books/send-to-kobo",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"path": str(book), "title": "Book", "device_ids": [first["id"]]},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["delivered"][0]["state"] == "ready"
+    pending = kobo_receiver.pending_for_session(token)
+    assert pending and pending[0]["filename"] == "Book.epub"
+    assert "file_path" not in pending[0]
+
+
+def test_kobo_cross_user_and_send_all_online_only(monkeypatch, tmp_path):
+    _reset_kobo_memory()
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    a = kobo_store.add_device("12345678", "Online Kobo")
+    b = kobo_store.add_device("12345678", "Offline Kobo")
+    other = kobo_store.add_device("87654321", "Other Kobo")
+    kobo_receiver.ensure_session_for_device("12345678", a["id"])
+    book = settings.final_books_dir / "Book.epub"
+    book.write_bytes(b"epub")
+    client = TestClient(_app())
+    denied = client.post(
+        "/api/v1/books/send-to-kobo",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"path": str(book), "title": "Book", "device_ids": [other["id"]]},
+    )
+    assert denied.status_code == 400
+    res = client.post(
+        "/api/v1/books/send-to-kobo",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"path": str(book), "title": "Book", "send_all": True, "online_only": True},
+    )
+    assert res.status_code == 200, res.text
+    labels = [d["label"] for d in res.json()["delivered"]]
+    assert labels == ["Online Kobo"]
+    assert b["id"] not in [d["device_id"] for d in res.json()["delivered"]]
+
+
+def test_frontend_admin_ereader_and_mobile_search_guards():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    api = (root / "frontend/js/api.js").read_text()
+    books_js = (root / "frontend/js/views/books.js").read_text()
+    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
+    services_js = (root / "frontend/js/views/services.js").read_text()
+    sw = (root / "frontend/sw.js").read_text()
+
+    assert "x-show=\"isAdmin\"" in html
+    assert "adminUsers" in api
+    assert "section==='ereaders'" in html
+    assert "E-Readers" in html
+    assert "Reading Destinations" not in html
+    assert "Send to all Kindles" in html
+    assert "kindle_email" in html and "kindle_send_all" in html
+    assert "Send to E-Reader" not in html
+    assert "Send to all destinations" not in html
+    assert "Dropbox" not in html and "DROPBOX" not in api
+    assert "koboDevices" in api and "koboPair" in api and "bookSendToKobo" in api
+    assert "torrentSearchJobCreate" in api and "torrentSearchJobGet" in api
+    assert "Audiobook search timed out" in audio_js
+    assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
+    assert "addUserOpen" in services_js and "toggleAddUser" in services_js
+    assert 'class="btn sm primary" @click="toggleAddUser()"' in html
+    assert "pimedia-shell-v32" in sw
+    assert "http://192.168" not in api and "pimedia.local" not in api and "localhost" not in api

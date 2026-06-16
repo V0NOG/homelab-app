@@ -19,7 +19,9 @@ Download management (Phase 3):
 import asyncio
 import logging
 import re
+import secrets
 import shutil
+import time
 import unicodedata
 from pathlib import Path
 from typing import Optional
@@ -237,20 +239,13 @@ async def list_sources(_: None = Depends(require_auth)):
     })
 
 
-@router.get("/search")
-async def search(
-    q: str = Query(..., min_length=1, max_length=200),
-    source: str = Query("all"),
-    category: str = Query("all"),
-    page: int = Query(1, ge=1, le=50),
-    _: None = Depends(require_auth),
-):
-    """Search torrents.
+async def _perform_search(q: str, source: str, category: str, page: int) -> dict:
+    """Run a torrent search and return a JSON-able result dict.
 
     source=all intentionally means "fast broad search": API/RSS-backed
     providers only. Scraper-heavy sources stay available when selected
-    explicitly, but do not hold up the default search path.
-    """
+    explicitly, but do not hold up the default search path. Raises
+    HTTPException for an explicitly-selected source that fails/times out."""
     sources = all_sources()
 
     async def _search_with_timeout(name: str, src, timeout: float, strict: bool = False):
@@ -261,6 +256,8 @@ async def search(
             if strict:
                 raise HTTPException(status_code=504, detail=f"{name} search timed out")
             return []
+        except HTTPException:
+            raise
         except Exception as e:
             logger.warning("Source %s search error: %s", name, e)
             if strict:
@@ -285,14 +282,133 @@ async def search(
     for name, result in zip(task_map.keys(), results_by_source):
         combined.extend(r.to_dict() for r in result)
 
-    # Sort by seeders descending
     combined.sort(key=lambda x: x.get("seeders", 0), reverse=True)
-    return JSONResponse({
+    return {
         "results": combined,
         "total": len(combined),
         "sources": list(task_map.keys()),
         "mode": "fast" if source == "all" else "source",
-    })
+    }
+
+
+@router.get("/search")
+async def search(
+    q: str = Query(..., min_length=1, max_length=200),
+    source: str = Query("all"),
+    category: str = Query("all"),
+    page: int = Query(1, ge=1, le=50),
+    _: None = Depends(require_auth),
+):
+    """Synchronous search (used by desktop / fast sources)."""
+    return JSONResponse(await _perform_search(q, source, category, page))
+
+
+# ── Async search jobs ────────────────────────────────────────────────────────
+# Slow scraper sources (AudioBookBay) can take 30–90s. Holding one fetch open
+# that long is unreliable on iOS Safari / installed PWAs, which abort long
+# requests when the page is backgrounded or the system reclaims the socket.
+# A job is submitted in a quick request; the client then polls fast endpoints
+# that iOS never kills. Jobs are in-memory, per-user, and expire.
+_SEARCH_JOBS: dict[str, dict] = {}
+_SEARCH_JOBS_LOCK = asyncio.Lock()
+_SEARCH_JOB_CREATES: dict[str, list[float]] = {}
+_JOB_TTL = 180
+_JOB_MAX_PER_USER = 3
+_JOB_CREATE_WINDOW = 300
+_JOB_CREATE_MAX = 10
+
+
+def _prune_jobs() -> None:
+    now = time.time()
+    for jid in [j for j, v in _SEARCH_JOBS.items() if now - v["created"] > _JOB_TTL]:
+        _SEARCH_JOBS.pop(jid, None)
+    for owner in list(_SEARCH_JOB_CREATES):
+        hits = [t for t in _SEARCH_JOB_CREATES.get(owner, []) if now - t < _JOB_CREATE_WINDOW]
+        if hits:
+            _SEARCH_JOB_CREATES[owner] = hits
+        else:
+            _SEARCH_JOB_CREATES.pop(owner, None)
+
+
+async def _run_search_job(job_id: str, q: str, source: str, category: str, page: int) -> None:
+    started = time.time()
+    try:
+        data = await _perform_search(q, source, category, page)
+        job = _SEARCH_JOBS.get(job_id)
+        if job:
+            job.update(status="done", result=data, elapsed=round(time.time() - started, 2))
+    except HTTPException as e:
+        job = _SEARCH_JOBS.get(job_id)
+        if job:
+            job.update(status="error", error=str(e.detail), http_status=e.status_code,
+                       elapsed=round(time.time() - started, 2))
+    except Exception as e:
+        logger.warning("search job %s failed: %s", job_id, e)
+        job = _SEARCH_JOBS.get(job_id)
+        if job:
+            job.update(status="error", error="Search failed", http_status=500,
+                       elapsed=round(time.time() - started, 2))
+
+
+@router.post("/search-jobs")
+async def create_search_job(req: Request, claims: dict = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    q = (body.get("q") or "").strip()
+    if not q or len(q) > 200:
+        raise HTTPException(status_code=400, detail="Query required")
+    source = (body.get("source") or "all").strip()[:40]
+    category = (body.get("category") or "all").strip()[:40]
+    try:
+        page = int(body.get("page") or 1)
+    except Exception:
+        page = 1
+    page = min(max(page, 1), 50)
+
+    job_id = secrets.token_urlsafe(12)
+    owner = claims.get("jellyfin_id") or claims.get("sub") or ""
+    async with _SEARCH_JOBS_LOCK:
+        _prune_jobs()
+        active = [
+            j for j in _SEARCH_JOBS.values()
+            if j.get("owner") == owner and j.get("status") == "pending"
+        ]
+        if len(active) >= _JOB_MAX_PER_USER:
+            raise HTTPException(status_code=429, detail="Too many active searches. Wait for one to finish.")
+        now = time.time()
+        hits = [t for t in _SEARCH_JOB_CREATES.get(owner, []) if now - t < _JOB_CREATE_WINDOW]
+        if len(hits) >= _JOB_CREATE_MAX:
+            raise HTTPException(status_code=429, detail="Too many searches. Try again in a few minutes.")
+        hits.append(now)
+        _SEARCH_JOB_CREATES[owner] = hits
+        _SEARCH_JOBS[job_id] = {"status": "pending", "owner": owner, "created": time.time()}
+    asyncio.create_task(_run_search_job(job_id, q, source, category, page))
+    return JSONResponse({"job_id": job_id, "status": "pending"})
+
+
+@router.get("/search-jobs/{job_id}")
+async def get_search_job(job_id: str, claims: dict = Depends(require_auth)):
+    async with _SEARCH_JOBS_LOCK:
+        _prune_jobs()
+        job = _SEARCH_JOBS.get(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Search job not found or expired")
+        owner = claims.get("jellyfin_id") or claims.get("sub") or ""
+        if job.get("owner") and job["owner"] != owner:
+            raise HTTPException(status_code=403, detail="Not your search job")
+        payload = {
+            "status": job["status"],
+            "elapsed": job.get("elapsed", 0),
+            "expires_in": max(0, int(_JOB_TTL - (time.time() - job["created"]))),
+        }
+        if job["status"] == "done":
+            payload.update(job["result"])
+        elif job["status"] == "error":
+            payload["error"] = job.get("error", "Search failed")
+            payload["http_status"] = job.get("http_status", 500)
+    return JSONResponse(payload)
 
 
 @router.get("/trending")
@@ -378,37 +494,35 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
                 kindle_user_id = jid
 
     # Per-user Kobo auto-send: validate that requested Kobo device ids belong
-    # to the caller and are connected Dropbox devices. Silently dropped
-    # otherwise so the download still queues.
+    # to the caller (paired Send2Ereader receivers). Silently dropped otherwise
+    # so the download still queues. The receiver may be offline at queue time —
+    # delivery is attempted when the download finishes.
     auto_user_id = kindle_user_id
-    kobo_dest_ids = ""
-    kobo_req = body.get("kobo_destination_ids") or []
+    kobo_device_ids = ""
+    kobo_req = body.get("kobo_device_ids") or []
     if kobo_req:
         jid = claims.get("jellyfin_id") or ""
         if jid:
-            from app.auth import reading_destinations as _rd
-            owned = {
-                d["id"] for d in _rd.list_destinations(jid, include_disabled=False)
-                if d.get("platform") == "kobo" and d.get("delivery_method") == "dropbox" and d.get("connected")
-            }
+            from app.auth import kobo_store as _ks
+            owned = {d["id"] for d in _ks.list_devices(jid)}
             valid = [d for d in kobo_req if isinstance(d, str) and d in owned]
             if valid:
                 auto_user_id = jid
-                kobo_dest_ids = ",".join(valid)
+                kobo_device_ids = ",".join(valid)
 
     entry = await dl_queue.add(
         title, magnet, info_hash, category, requested_by,
         kindle_user_id=auto_user_id,
         kindle_email=kindle_email,
         kindle_requested=bool(kindle_user_id),
-        kobo_dest_ids=kobo_dest_ids,
+        kobo_device_ids=kobo_device_ids,
     )
     return JSONResponse({
         "success": True,
         "id": entry["id"],
         "status": entry["status"],
         "kindle_send_scheduled": bool(kindle_user_id),
-        "kobo_send_scheduled": bool(kobo_dest_ids),
+        "kobo_send_scheduled": bool(kobo_device_ids),
     })
 
 

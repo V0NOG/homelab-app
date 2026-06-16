@@ -299,7 +299,7 @@ def _all_ebook_files(staging_dir: Path) -> list[Path]:
 
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
               kindle_user_id: str = "", kindle_email: str = "",
-              kindle_requested: bool = False, kobo_dest_ids: str = "") -> dict[str, Any]:
+              kindle_requested: bool = False, kobo_device_ids: str = "") -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -349,9 +349,9 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "kindle_email": kindle_email or "",
             # Whether a Kindle send was actually requested (distinguishes a
             # Kobo-only auto-send, which still needs the user id above).
-            "kindle_requested": bool(kindle_requested or (kindle_user_id and not kobo_dest_ids)),
-            # Comma-separated Kobo (Dropbox) device ids to deliver to on ready.
-            "kobo_dest_ids": kobo_dest_ids or "",
+            "kindle_requested": bool(kindle_requested or (kindle_user_id and not kobo_device_ids)),
+            # Comma-separated Kobo receiver device ids to deliver to on ready.
+            "kobo_device_ids": kobo_device_ids or "",
             "created_at": _now(),
             "updated_at": _now(),
             "completed_at": None,
@@ -750,7 +750,7 @@ async def _recover_orphaned_transmission(info: dict[str, Any]) -> bool:
         "kindle_user_id": "",
         "kindle_email": "",
         "kindle_requested": False,
-        "kobo_dest_ids": "",
+        "kobo_device_ids": "",
         "created_at": now,
         "updated_at": now,
         "completed_at": now,
@@ -1038,12 +1038,12 @@ async def _auto_kindle_dispatch(qid: str) -> None:
         return
 
     # Late imports keep this module free of cross-package side effects.
-    from app.auth import kindle_store, reading_destinations
+    from app.auth import kindle_store, kobo_store
     from app.services import kindle as kindle_service
-    from app.services.media import kobo_delivery
+    from app.services.media import kobo_receiver
 
     kindle_requested = bool(entry.get("kindle_requested"))
-    kobo_ids = [d for d in (entry.get("kobo_dest_ids") or "").split(",") if d]
+    kobo_ids = [d for d in (entry.get("kobo_device_ids") or "").split(",") if d]
 
     try:
         staging_dir = Path(entry.get("staging_dir") or "")
@@ -1103,26 +1103,34 @@ async def _auto_kindle_dispatch(qid: str) -> None:
                             sent_fail += 1
                 logger.info("auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d", qid, len(moved_paths), sent_ok, sent_fail)
 
-        # ── Kobo delivery (Dropbox upload) ───────────────────────────────
-        for dest_id in kobo_ids:
-            dest = reading_destinations.get_destination(jellyfin_id, dest_id)
-            if not dest or dest.get("platform") != "kobo" or dest.get("delivery_method") != "dropbox":
+        # ── Kobo delivery (Send2Ereader browser receiver) ────────────────
+        # Publish each moved ebook to the selected paired receivers. If the
+        # receiver page is offline the transfer is held for its TTL so the
+        # user can open it and download; we never silently drop the target.
+        for dev_id in kobo_ids:
+            dev = kobo_store.get_device(jellyfin_id, dev_id)
+            if not dev:
                 continue
-            up_ok, up_fail = 0, 0
+            pub_ok, pub_off, pub_fail = 0, 0, 0
             for path in moved_paths:
                 try:
-                    await kobo_delivery.upload(jellyfin_id, dest, path, path.stem)
-                    up_ok += 1
+                    await kobo_receiver.publish_to_device(
+                        jellyfin_id, dev, path, path.stem, kepubify=bool(dev.get("kepubify")),
+                    )
+                    pub_ok += 1
+                except kobo_receiver.KoboReceiverOffline:
+                    pub_off += 1
                 except Exception as e:
-                    logger.warning("auto-kobo: upload failed file=%s dest=%s: %s", path.name, dest_id, type(e).__name__)
-                    up_fail += 1
-            status = "Uploaded to Dropbox for Kobo" if up_ok and not up_fail else (
-                "Partially delivered" if up_ok else "Failed")
+                    logger.warning("auto-kobo: publish failed file=%s dev=%s: %s", path.name, dev_id, type(e).__name__)
+                    pub_fail += 1
+            status = ("Ready on Kobo receiver" if pub_ok and not (pub_off or pub_fail)
+                      else "Waiting for receiver" if pub_off and not pub_fail
+                      else "Partially delivered" if pub_ok else "Failed")
             try:
-                reading_destinations.record_delivery(jellyfin_id, dest_id, status)
+                kobo_store.record_transfer(jellyfin_id, dev_id, status)
             except Exception:
                 pass
-            logger.info("auto-kobo qid=%s dest=%s ok=%d fail=%d", qid, dest_id, up_ok, up_fail)
+            logger.info("auto-kobo qid=%s dev=%s ready=%d offline=%d fail=%d", qid, dev_id, pub_ok, pub_off, pub_fail)
     finally:
         # Always clear so we never re-fire even if part of the flow failed.
         async with _lock:
@@ -1131,5 +1139,5 @@ async def _auto_kindle_dispatch(qid: str) -> None:
                 cur["kindle_user_id"] = ""
                 cur["kindle_email"] = ""
                 cur["kindle_requested"] = False
-                cur["kobo_dest_ids"] = ""
+                cur["kobo_device_ids"] = ""
                 _save_sync()

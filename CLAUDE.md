@@ -197,31 +197,27 @@ an Open Library or Project Gutenberg integration.
 
 ## E-Readers + Send to Kobo (caveats for future AIs)
 
-- **Backend model** — `backend/app/auth/reading_destinations.py` stores both
-  Kindle and Kobo devices ("destinations"). One default **per platform**.
-  Kobo methods: `dropbox` (real) or `manual` (clearly-labelled fallback, never
-  presented as "Send to Kobo"). The old fake `direct_download` method is
-  migrated to `dropbox` on read. No KEPUB — there is no real converter.
-- **Kobo delivery = Dropbox sideload** (`backend/app/services/media/kobo_delivery.py`).
-  Kobo has **no email gateway**. We upload the book into the user's Dropbox
-  via the Dropbox HTTP API (`httpx` only); the Kobo imports it on next sync.
-  OAuth is authorization-code **+ PKCE** (no app secret needed); we request an
-  **offline** refresh token. State is in-memory + CSRF-checked. The callback
-  `GET /api/v1/auth/ereaders/kobo/callback` is intentionally **unauthenticated**
-  (browser redirect) and trusts the signed state, not a session.
-- **Token encryption** — refresh tokens are encrypted at rest with Fernet via
-  `backend/app/auth/ereader_credentials.py` (`cryptography` dep, imported
-  lazily). Key from `EREADER_CREDENTIAL_ENCRYPTION_KEY` or derived from
-  `JWT_SECRET`. Never returned to the frontend, never logged. `reading_destinations`
-  recursively scrubs secret keys before returning.
-- **Not configured = honest** — if `DROPBOX_APP_KEY` is unset, every Kobo entry
-  point returns a clear "provider not configured" state and the UI shows setup
-  help. Do not reintroduce a fake "download ready" Kobo path.
+- **Kindle remains standalone** — Kindle addresses live in
+  `backend/app/auth/kindle_store.py` and use the existing SMTP Send to Kindle
+  path. Do not force Kindle into a generic e-reader model.
+- **Kobo delivery = PiMedia receiver** — `backend/app/routers/kobo.py`,
+  `backend/app/auth/kobo_store.py`, and
+  `backend/app/services/media/kobo_receiver.py` implement a native
+  Send2Ereader-style flow. The Kobo opens `/kobo` in its built-in browser,
+  gets a high-entropy receiver session and a short pairing code, then PiMedia
+  publishes temporary transfers to that paired receiver. PiMedia does **not**
+  use the public send.djazz.se service.
+- **No Dropbox/OAuth** — there are no `DROPBOX_*` settings, no Dropbox upload
+  service, no refresh tokens, and no `cryptography` dependency. Do not
+  reintroduce cloud-token storage unless a future change explicitly designs it.
+- **Kepubify is optional and real** — `backend/app/services/media/kepubify.py`
+  invokes an actual `kepubify` binary when available. Never fake KEPUB by
+  renaming EPUB files.
 - **Navidrome provisioning is unsupported** — Subsonic has no user admin API.
   `user_management.py` shows a compact per-user linked/not-linked badge and the
   long explanation only once. Do not add per-row long messages.
 - **Async delivery** — `queue.py:_auto_kindle_dispatch` (kept name) delivers to
-  both Kindle (SMTP) and Kobo (`kobo_dest_ids`) after a queued ebook download.
+  both Kindle (SMTP) and Kobo (`kobo_device_ids`) after a queued ebook download.
 - **Frontend** — Settings → **E-Readers** (`section==='ereaders'`) replaced the
   old Reading tab. Bump `frontend/sw.js` `CACHE_NAME` on any asset change (the
   test asserts the version).

@@ -9,6 +9,8 @@ function booksView() {
     _dl: {},
     _kindleStatus: null,
     _kindleDd: {},
+    _koboStatus: null,
+    _koboDd: {},
 
     recentlyAdded: [],
     recentLoading: false,
@@ -17,6 +19,7 @@ function booksView() {
       await Promise.all([
         this._loadRecentlyAdded(),
         this._loadKindleStatus(),
+        this._loadKoboStatus(),
       ]);
     },
 
@@ -108,27 +111,25 @@ function booksView() {
       this.openDownload(item);
     },
 
+    // ── Kindle (email delivery) ─────────────────────────────────────────
     async _loadKindleStatus() {
       const status = await API.kindleLinkGet().catch(() => ({}));
       const emails = Array.isArray(status.kindle_emails) ? status.kindle_emails : [];
       if (!emails.length && status.kindle_email) emails.push({ email: status.kindle_email });
       status.kindle_emails = emails;
-      status.destinations = Array.isArray(status.destinations) ? status.destinations : emails.map(e => ({
-        id: e.id || e.email,
-        platform: 'kindle',
-        label: e.label || e.email,
-        delivery_method: 'email',
-        destination_address: e.email,
-      }));
-      status.linked = status.destinations.length > 0;
+      status.linked = emails.length > 0;
       this._kindleStatus = status;
       return status;
     },
 
     async _kindleStatusReady() {
       const status = await this._loadKindleStatus();
+      if (!status.configured) {
+        Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
+        return null;
+      }
       if (!status.linked) {
-        Alpine.store('app').toast('Add an e-reader in Settings first', 'info');
+        Alpine.store('app').toast('Link your Kindle address first', 'info');
         Alpine.store('app').pendingSettingsSection = 'ereaders';
         Alpine.store('app').showTab('settings');
         return null;
@@ -136,44 +137,11 @@ function booksView() {
       return status;
     },
 
-    // Label adapts to which platforms the user has configured.
-    sendLabel() {
-      const dests = this.readingDestinations();
-      const hasKindle = dests.some(d => d.platform === 'kindle');
-      const hasKobo = dests.some(d => d.platform === 'kobo');
-      if (hasKindle && hasKobo) return 'Send to E-Reader';
-      if (hasKobo && !hasKindle) return 'Send to Kobo';
-      return 'Send to Kindle';
-    },
-
     kindleAccounts() {
       return Array.isArray(this._kindleStatus?.kindle_emails) ? this._kindleStatus.kindle_emails : [];
     },
-    readingDestinations() {
-      return Array.isArray(this._kindleStatus?.destinations) ? this._kindleStatus.destinations.filter(d => d.enabled !== false) : [];
-    },
-    destinationGroups() {
-      const groups = [];
-      const all = this.readingDestinations();
-      for (const platform of ['kindle', 'kobo']) {
-        const items = all.filter(d => d.platform === platform);
-        if (items.length) groups.push({ platform, label: platform === 'kindle' ? 'Kindle' : 'Kobo', items });
-      }
-      return groups;
-    },
-    destinationLabel(dest) {
-      if (dest.platform === 'kindle') return `${dest.label || 'Kindle'} — ${dest.destination_address || ''}`;
-      if (dest.platform === 'kobo') {
-        const via = dest.delivery_method === 'dropbox'
-          ? (dest.connected ? 'Dropbox' : 'Dropbox — connect first')
-          : 'Manual download';
-        return `${dest.label || 'Kobo'} — ${via}`;
-      }
-      return dest.label || dest.platform;
-    },
-
     hasMultipleKindles() {
-      return this.readingDestinations().length > 1;
+      return this.kindleAccounts().length > 1;
     },
 
     async toggleKindleDropdown(item) {
@@ -181,13 +149,12 @@ function booksView() {
       if (this._dl[key]) return;
       const status = await this._kindleStatusReady();
       if (!status) return;
-      if (this.readingDestinations().length <= 1) {
-        await this.sendToKindle(item, { destination_id: this.readingDestinations()[0]?.id || '' });
+      if (this.kindleAccounts().length <= 1) {
+        await this.sendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
     },
-
     closeKindleDropdown(item) {
       const key = this.sendKey(item);
       if (!this._kindleDd[key]) return;
@@ -195,7 +162,6 @@ function booksView() {
       delete next[key];
       this._kindleDd = next;
     },
-
     isKindleDropdownOpen(item) {
       return !!this._kindleDd[this.sendKey(item)];
     },
@@ -203,37 +169,21 @@ function booksView() {
     async sendToKindle(item, opts = {}) {
       const key = `kindle:${this.dlKey(item)}`;
       if (this._dl[key]) return;
-
       if (!await this._kindleStatusReady()) return;
-
       if (!(item.direct_download && item._src === 'oceanofpdf')) {
         Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
         return;
       }
-
       this._dl = { ...this._dl, [key]: true };
       try {
-        let savedPath = item._savedPath;
-        if (!savedPath) {
-          const dl = await API.booksDownload({
-            source: item._src,
-            title: item.title,
-            extension: item.extension,
-            download_url: item.download_url,
-          });
-          savedPath = dl.path;
-          item._savedPath = savedPath;
-        }
-        const useDevice = opts.destination_id || opts.send_all;
-        const res = useDevice
-          ? await API.bookSendToDevice(savedPath, item.title, opts)
-          : await API.bookSendToKindle(savedPath, item.title, opts);
-        const count = Array.isArray(res.delivered) ? res.delivered.length : (Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1);
+        const savedPath = await this._ensureDownloaded(item);
+        const res = await API.bookSendToKindle(savedPath, item.title, opts);
+        const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
         const failed = Array.isArray(res.failed) ? res.failed.length : 0;
         if (failed) {
-          Alpine.store('app').toast(`Delivered to ${count} destination${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
+          Alpine.store('app').toast(`Sent to ${count} Kindle account${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
         } else {
-          Alpine.store('app').toast(count > 1 ? `Delivered to ${count} destinations: ${item.title}` : `Delivered: ${item.title}`, 'ok', 5000);
+          Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
         }
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -249,6 +199,115 @@ function booksView() {
       return `kindle:${this.dlKey(item)}`;
     },
 
+    // ── Kobo (browser receiver delivery) ────────────────────────────────
+    async _loadKoboStatus() {
+      const status = await API.koboDevices().catch(() => ({ devices: [] }));
+      status.devices = Array.isArray(status.devices) ? status.devices : [];
+      this._koboStatus = status;
+      return status;
+    },
+    koboDevices() {
+      return Array.isArray(this._koboStatus?.devices) ? this._koboStatus.devices : [];
+    },
+    onlineKoboDevices() {
+      return this.koboDevices().filter(d => d.online);
+    },
+    hasKobo() {
+      return this.koboDevices().length > 0;
+    },
+    hasMultipleKobos() {
+      return this.koboDevices().length > 1;
+    },
+    koboLabel(d) {
+      return `${d.label || 'Kobo'}${d.online ? '' : ' (offline)'}`;
+    },
+
+    async _koboReady() {
+      const status = await this._loadKoboStatus();
+      if (!status.devices.length) {
+        Alpine.store('app').toast('Pair a Kobo first', 'info');
+        Alpine.store('app').pendingSettingsSection = 'ereaders';
+        Alpine.store('app').showTab('settings');
+        return null;
+      }
+      return status;
+    },
+
+    koboKey(item) {
+      return `kobo:${this.dlKey(item)}`;
+    },
+    isKoboDropdownOpen(item) {
+      return !!this._koboDd[this.koboKey(item)];
+    },
+    closeKoboDropdown(item) {
+      const key = this.koboKey(item);
+      if (!this._koboDd[key]) return;
+      const next = { ...this._koboDd };
+      delete next[key];
+      this._koboDd = next;
+    },
+
+    async toggleKoboDropdown(item) {
+      const key = this.koboKey(item);
+      if (this._dl[key]) return;
+      const status = await this._koboReady();
+      if (!status) return;
+      if (this.koboDevices().length <= 1) {
+        await this.sendToKobo(item, { device_id: this.koboDevices()[0]?.id || '' });
+        return;
+      }
+      this._koboDd = { ...this._koboDd, [key]: !this._koboDd[key] };
+    },
+
+    _koboToast(res) {
+      const delivered = Array.isArray(res.delivered) ? res.delivered : [];
+      const failed = Array.isArray(res.failed) ? res.failed : [];
+      const ready = delivered.filter(d => d.state === 'ready').length;
+      const waiting = delivered.filter(d => d.state === 'waiting').length;
+      let msg = [];
+      if (ready) msg.push(`${ready} ready on Kobo`);
+      if (waiting) msg.push(`${waiting} waiting for receiver`);
+      if (failed.length) msg.push(`${failed.length} failed`);
+      const tone = failed.length ? 'warn' : (waiting && !ready ? 'info' : 'ok');
+      Alpine.store('app').toast(msg.join(' · ') || 'Sent to Kobo', tone, 6000);
+    },
+
+    async sendToKobo(item, opts = {}) {
+      const key = `kobo:${this.dlKey(item)}`;
+      if (this._dl[key]) return;
+      if (!await this._koboReady()) return;
+      if (!(item.direct_download && item._src === 'oceanofpdf')) {
+        Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
+        return;
+      }
+      this._dl = { ...this._dl, [key]: true };
+      try {
+        const savedPath = await this._ensureDownloaded(item);
+        const res = await API.bookSendToKobo(savedPath, item.title, opts);
+        this._koboToast(res);
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
+        this.closeKoboDropdown(item);
+      }
+    },
+
+    async _ensureDownloaded(item) {
+      if (item._savedPath) return item._savedPath;
+      const dl = await API.booksDownload({
+        source: item._src,
+        title: item.title,
+        extension: item.extension,
+        download_url: item.download_url,
+      });
+      item._savedPath = dl.path;
+      return dl.path;
+    },
+
+    // ── PirateBay queue + auto-deliver ──────────────────────────────────
     async queueTorrent(item) {
       const key = item.info_hash || item.magnet || item.title;
       if (this._dl[key]) return;
@@ -266,9 +325,6 @@ function booksView() {
       }
     },
 
-    // Title heuristic: hide Send-to-Kindle on torrents that obviously aren't
-    // ebooks (video bundles tagged under ebooks). Conservative — defaults to
-    // true if no negative signals so unusual but valid titles still get it.
     isEbookLikeTitle(title) {
       const t = (title || '').toLowerCase();
       const videoHints = ['1080p','720p','480p','2160p','bluray','blu-ray','webrip','web-dl','webdl','hdrip','x264','x265','h264','h265','hevc','xvid','divx','dvdrip','.mkv','.mp4','.avi','remux','brrip'];
@@ -278,46 +334,26 @@ function booksView() {
       return true;
     },
 
+    // PirateBay → Kindle (queue + auto-send when complete)
     async togglePirateBayKindleDropdown(item) {
       const key = this.pbKindleKey(item);
       if (this._dl[key]) return;
       const status = await this._kindleStatusReady();
       if (!status) return;
-      const dests = this.readingDestinations();
-      if (dests.length <= 1) {
-        await this.pirateBaySendToKindle(item, { destination_id: dests[0]?.id || '' });
+      if (this.kindleAccounts().length <= 1) {
+        await this.pirateBaySendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
     },
-
-    // Queue a PirateBay ebook and auto-deliver to the chosen e-reader(s) on
-    // completion. Routes Kindle via SMTP and Kobo via the Dropbox provider.
     async pirateBaySendToKindle(item, opts = {}) {
-      const key = `kindle:${item.info_hash || item.magnet || item.title}`;
+      const key = this.pbKindleKey(item);
       if (this._dl[key]) return;
       if (!await this._kindleStatusReady()) return;
-
-      const dests = this.readingDestinations();
-      const payload = {};
-      if (opts.send_all_kindle) {
-        payload.kindle_send = true; payload.kindle_send_all = true;
-      } else if (opts.send_all_kobo) {
-        payload.kobo_destination_ids = dests.filter(d => d.platform === 'kobo' && d.connected).map(d => d.id);
-      } else {
-        const dest = opts.destination_id ? dests.find(d => d.id === opts.destination_id) : dests[0];
-        if (dest?.platform === 'kindle') { payload.kindle_send = true; payload.kindle_email = dest.destination_address; }
-        else if (dest?.platform === 'kobo') { payload.kobo_destination_ids = [dest.id]; }
-      }
-      if (payload.kobo_destination_ids && payload.kobo_destination_ids.length === 0) {
-        Alpine.store('app').toast('Connect that Kobo to Dropbox first', 'warn');
-        return;
-      }
-
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'ebooks', payload);
-        Alpine.store('app').toast('Queued — will auto-deliver when the download completes', 'ok', 5000);
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true, ...opts });
+        Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
         Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -328,9 +364,47 @@ function booksView() {
         this.closeKindleDropdown(item);
       }
     },
-
     pbKindleKey(item) {
       return `kindle:${item.info_hash || item.magnet || item.title}`;
+    },
+
+    // PirateBay → Kobo (queue + auto-deliver to receiver when complete)
+    async togglePirateBayKoboDropdown(item) {
+      const key = this.pbKoboKey(item);
+      if (this._dl[key]) return;
+      const status = await this._koboReady();
+      if (!status) return;
+      if (this.koboDevices().length <= 1) {
+        await this.pirateBaySendToKobo(item, { device_id: this.koboDevices()[0]?.id || '' });
+        return;
+      }
+      this._koboDd = { ...this._koboDd, [key]: !this._koboDd[key] };
+    },
+    async pirateBaySendToKobo(item, opts = {}) {
+      const key = this.pbKoboKey(item);
+      if (this._dl[key]) return;
+      if (!await this._koboReady()) return;
+      const ids = opts.send_all ? this.onlineKoboDevices().map(d => d.id) : (opts.device_id ? [opts.device_id] : [this.koboDevices()[0]?.id]);
+      if (!ids.filter(Boolean).length) {
+        Alpine.store('app').toast('No online Kobo receivers. Open the receiver page on your Kobo and try again.', 'warn', 6000);
+        return;
+      }
+      this._dl = { ...this._dl, [key]: true };
+      try {
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kobo_device_ids: ids.filter(Boolean) });
+        Alpine.store('app').toast('Queued — will deliver to your Kobo when the download completes', 'ok', 5000);
+        Alpine.store('queue').poll();
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
+        this.closeKoboDropdown(item);
+      }
+    },
+    pbKoboKey(item) {
+      return `kobo:${item.info_hash || item.magnet || item.title}`;
     },
 
     dlKey(item) {

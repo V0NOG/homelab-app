@@ -67,20 +67,14 @@ class Settings(BaseSettings):
     kindle_smtp_pass: str = ""
     kindle_sender_email: str = ""
 
-    # Send to Kobo (Dropbox provider — official Kobo cloud-storage sideload path)
-    # Configure a Dropbox "scoped" app (Full Dropbox access, offline token).
-    # The PKCE flow does not require the app secret; it is optional for
-    # confidential apps. Leave DROPBOX_APP_KEY empty to disable Kobo delivery —
-    # the UI then shows a clear "provider not configured" state with setup help.
-    dropbox_app_key: str = ""
-    dropbox_app_secret: str = ""
-    dropbox_redirect_uri: str = ""
-
-    # Fernet key (44-char urlsafe base64) used to encrypt stored e-reader
-    # provider tokens at rest. If blank, a key is derived from JWT_SECRET so
-    # tokens are never stored unencrypted; set a dedicated key to rotate
-    # JWT_SECRET without invalidating saved Dropbox connections.
-    ereader_credential_encryption_key: str = ""
+    # Send to Kobo (Send2Ereader-style browser receiver — no Kobo account,
+    # no Dropbox, no email). The Kobo's built-in browser is the receiver.
+    kobo_transfer_ttl_seconds: int = 1800        # how long a published book stays downloadable
+    kobo_receiver_code_ttl_seconds: int = 1800   # how long a pairing code / receiver session lasts
+    kobo_max_transfer_bytes: int = 200 * 1024 * 1024
+    # Path to the kepubify binary for optional EPUB→KEPUB conversion. Leave
+    # blank to auto-detect on PATH; Kobo delivery works without it.
+    kepubify_path: str = ""
 
     # App
     cors_origins: str = "*"

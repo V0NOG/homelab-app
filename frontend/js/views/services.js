@@ -32,19 +32,15 @@ function servicesView() {
     kindleUnlinkLoading: false,
     kindleLinkHint: '',
 
-    // E-Readers (Kindle + Kobo devices)
-    ereader: null,
+    // E-Readers — Kobo (Send2Ereader browser receiver) state
     ereaderLoading: false,
-    koboProvider: null,
-    addPlatform: '',          // '' | 'kindle' | 'kobo' — which add form is open
-    newKindleLabel: '',
-    newKindleAddress: '',
-    newKindleFormat: 'epub',
-    newKoboLabel: '',
-    newKoboModel: '',
-    newKoboFolder: '',
-    newKoboFormat: 'epub',
-    ereaderHint: '',
+    koboList: [],
+    koboReceiverUrl: '',
+    koboKepubify: false,
+    addKoboOpen: false,
+    koboCodeInput: '',
+    koboNewLabel: '',
+    koboNewKepubify: false,
     _busy: {},                // per-device action spinners
 
     // Admin users
@@ -52,6 +48,7 @@ function servicesView() {
     adminUsersLoading: false,
     adminUserForm: { username: '', password: '', admin: false },
     adminUserHint: '',
+    addUserOpen: false,
 
     // Library status
     libraryStatus: null,
@@ -339,151 +336,95 @@ function servicesView() {
     get role() { return Alpine.store('app').role || ''; },
     get isAdmin() { return !!Alpine.store('app').isAdmin; },
 
-    // ── E-Readers ──────────────────────────────────────────────────────
+    // ── E-Readers (Kindle email + Kobo browser receiver) ────────────────
     async loadEReaders() {
       this.ereaderLoading = true;
       try {
-        this.ereader = await API.readingDestinations();
-        this.koboProvider = this.ereader?.kobo_provider || null;
-        // Reconnect listener for the Kobo OAuth popup.
-        if (!this._koboMsgBound) {
-          this._koboMsgBound = true;
-          window.addEventListener('message', (e) => {
-            if (e?.data === 'kobo-connected') this.loadEReaders();
-          });
-        }
-      } catch (e) {
-        this.ereaderHint = e.message || 'Could not load e-readers';
+        await Promise.all([this._checkKindleLink(), this.loadKobo()]);
       } finally {
         this.ereaderLoading = false;
       }
     },
-    get ereaderDevices() {
-      return Array.isArray(this.ereader?.destinations) ? this.ereader.destinations : [];
+
+    // Kobo (Send2Ereader browser receiver)
+    async loadKobo() {
+      try {
+        const data = await API.koboDevices();
+        this.koboList = Array.isArray(data.devices) ? data.devices : [];
+        this.koboReceiverUrl = data.receiver_url || '';
+        this.koboKepubify = !!data.kepubify_available;
+      } catch {
+        this.koboList = [];
+      }
     },
-    get kindleConfiguredOnServer() { return !!this.ereader?.kindle_configured; },
-    get kindleSender() { return this.ereader?.kindle_sender_email || ''; },
-    get koboProviderReady() { return !!this.koboProvider?.ready; },
-    get koboProviderReason() { return this.koboProvider?.reason || ''; },
-    kindleDevices() { return this.ereaderDevices.filter(d => d.platform === 'kindle'); },
-    koboDevices() { return this.ereaderDevices.filter(d => d.platform === 'kobo'); },
     deviceBusy(d) { return !!this._busy[d.id]; },
     _setBusy(id, on) {
       const m = { ...this._busy };
       if (on) m[id] = true; else delete m[id];
       this._busy = m;
     },
-    koboStateLabel(d) {
-      if (d.delivery_method === 'manual') return 'Manual download';
-      const map = { connected: 'Connected', disconnected: 'Not connected', expired: 'Reconnect needed', unavailable: 'Unavailable' };
-      return map[d.connection_state] || 'Not connected';
-    },
-    koboStateClass(d) {
-      if (d.connection_state === 'connected') return 'ok';
-      if (d.connection_state === 'expired') return 'warn';
-      return '';
+    koboStateLabel(d) { return d.online ? 'Online' : 'Offline'; },
+    koboStateClass(d) { return d.online ? 'ok' : ''; },
+    fmtDeliveryWhen(ts) {
+      if (!ts) return '';
+      return new Date(ts * 1000).toLocaleString();
     },
 
-    openAdd(platform) { this.addPlatform = (this.addPlatform === platform) ? '' : platform; this.ereaderHint = ''; },
-
-    async addKindleDevice() {
-      const addr = (this.newKindleAddress || '').trim().toLowerCase();
-      if (!addr) { Alpine.store('app').toast('Enter the Kindle email address', 'warn'); return; }
-      this.ereaderHint = 'Saving…';
+    toggleAddKobo() { this.addKoboOpen = !this.addKoboOpen; },
+    async pairKobo() {
+      const code = (this.koboCodeInput || '').trim().toUpperCase();
+      if (!code) { Alpine.store('app').toast('Enter the code shown on your Kobo', 'warn'); return; }
       try {
-        const res = await API.readingDestinationAdd({
-          platform: 'kindle', delivery_method: 'email',
-          destination_address: addr, label: this.newKindleLabel,
-          preferred_format: this.newKindleFormat || 'epub', enabled: true,
-        });
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-        this.newKindleLabel = ''; this.newKindleAddress = ''; this.addPlatform = '';
-        this.ereaderHint = '';
-        Alpine.store('app').toast('Kindle added', 'ok');
-      } catch (e) {
-        this.ereaderHint = 'Error: ' + e.message;
-        Alpine.store('app').toast(e.message, 'bad');
-      }
-    },
-    async addKoboDevice() {
-      this.ereaderHint = 'Saving…';
-      try {
-        const res = await API.readingDestinationAdd({
-          platform: 'kobo', delivery_method: 'dropbox',
-          label: this.newKoboLabel, device_model: this.newKoboModel,
-          remote_path: this.newKoboFolder, preferred_format: this.newKoboFormat || 'epub', enabled: true,
-        });
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-        this.newKoboLabel = ''; this.newKoboModel = ''; this.newKoboFolder = ''; this.addPlatform = '';
-        this.ereaderHint = '';
-        Alpine.store('app').toast('Kobo added — connect Dropbox to deliver', 'ok');
-      } catch (e) {
-        this.ereaderHint = 'Error: ' + e.message;
-        Alpine.store('app').toast(e.message, 'bad');
-      }
-    },
-    async connectKobo(d) {
-      this._setBusy(d.id, true);
-      try {
-        const res = await API.koboConnect(d.id);
-        if (res.authorize_url) {
-          window.open(res.authorize_url, 'pimedia-kobo', 'width=560,height=720');
-          Alpine.store('app').toast('Authorise Dropbox in the new window', 'info', 6000);
-        }
+        const res = await API.koboPair({ code, label: this.koboNewLabel || 'Kobo', kepubify: this.koboNewKepubify });
+        this.koboList = res.devices || this.koboList;
+        this.koboCodeInput = ''; this.koboNewLabel = ''; this.koboNewKepubify = false; this.addKoboOpen = false;
+        Alpine.store('app').toast('Kobo paired', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad', 6000);
-      } finally {
-        this._setBusy(d.id, false);
       }
+    },
+    async renameKobo(d) {
+      const label = prompt('Rename this Kobo', d.label || 'Kobo');
+      if (!label) return;
+      try {
+        const res = await API.koboDeviceUpdate(d.id, { label });
+        this.koboList = res.devices || this.koboList;
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async toggleKoboKepubify(d) {
+      try {
+        const res = await API.koboDeviceUpdate(d.id, { kepubify: !d.kepubify });
+        this.koboList = res.devices || this.koboList;
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
     async testKobo(d) {
       this._setBusy(d.id, true);
       try {
-        const res = await API.koboTest(d.id);
-        Alpine.store('app').toast(`Kobo connection OK${res.account_name ? ' — ' + res.account_name : ''}`, 'ok');
-        await this.loadEReaders();
-      } catch (e) {
-        Alpine.store('app').toast(e.message, 'bad', 6000);
-      } finally {
-        this._setBusy(d.id, false);
-      }
-    },
-    async disconnectKobo(d) {
-      if (!confirm(`Disconnect Dropbox from ${d.label || 'this Kobo'}?`)) return;
-      this._setBusy(d.id, true);
-      try {
-        const res = await API.koboDisconnect(d.id);
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-        Alpine.store('app').toast('Dropbox disconnected', 'ok');
+        const res = await API.koboDeviceTest(d.id);
+        Alpine.store('app').toast(res.message, res.online ? 'ok' : 'warn', 6000);
+        await this.loadKobo();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
         this._setBusy(d.id, false);
       }
     },
-    async setDefaultDevice(d) {
+    async removeKobo(d) {
+      if (!confirm(`Remove ${d.label || 'this Kobo'}? You can re-pair it later.`)) return;
+      this._setBusy(d.id, true);
       try {
-        const res = await API.readingDestinationUpdate(d.id, { is_default: true });
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+        const res = await API.koboDeviceRemove(d.id);
+        this.koboList = res.devices || [];
+        Alpine.store('app').toast('Kobo removed', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this._setBusy(d.id, false);
+      }
     },
-    async toggleDevice(d) {
-      try {
-        const res = await API.readingDestinationUpdate(d.id, { enabled: !d.enabled });
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
-    },
-    async removeDevice(d) {
-      if (!confirm(`Remove ${d.label || d.platform}? This does not delete any books.`)) return;
-      try {
-        const res = await API.readingDestinationDelete(d.id);
-        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
-        Alpine.store('app').toast('Device removed', 'ok');
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
-    },
-    fmtDeliveryWhen(ts) {
-      if (!ts) return '';
-      return new Date(ts * 1000).toLocaleString();
+    copyReceiverUrl() {
+      try { navigator.clipboard?.writeText(this.koboReceiverUrl); Alpine.store('app').toast('Receiver URL copied', 'ok'); }
+      catch { /* clipboard unavailable */ }
     },
     async loadAdminUsers() {
       if (!this.isAdmin) return;
@@ -542,6 +483,7 @@ function servicesView() {
     toggleMenu(row) { this._menuOpen = this._menuOpen === row.username ? '' : row.username; },
     isMenuOpen(row) { return this._menuOpen === row.username; },
     closeMenus() { this._menuOpen = ''; },
+    toggleAddUser() { this.addUserOpen = !this.addUserOpen; this.adminUserHint = ''; },
     async createAdminUser() {
       if (!this.isAdmin) return;
       this.adminUserHint = 'Creating…';
@@ -549,6 +491,7 @@ function servicesView() {
         const res = await API.adminUserCreate(this.adminUserForm);
         this.adminUserHint = res.success ? 'Created in all supported services' : 'Created with service warnings';
         this.adminUserForm = { username: '', password: '', admin: false };
+        this.addUserOpen = false;
         await this.loadAdminUsers();
         Alpine.store('app').toast(this.adminUserHint, res.success ? 'ok' : 'warn');
       } catch (e) {

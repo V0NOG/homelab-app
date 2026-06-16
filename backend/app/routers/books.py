@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -14,7 +15,7 @@ from fastapi.responses import JSONResponse
 from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import kindle as kindle_service
-from app.auth import kindle_store, reading_destinations
+from app.auth import kindle_store
 from app.services.books import oceanofpdf
 from app.services.files import manager as fm
 
@@ -210,8 +211,17 @@ async def books_send_to_kindle(req: Request):
     })
 
 
-@router.post("/send-to-device")
-async def books_send_to_device(req: Request):
+@router.post("/send-to-kobo")
+async def books_send_to_kobo(req: Request):
+    """Publish a local book file to one or more of the caller's paired Kobo
+    receivers (Send2Ereader-style). The book is made available to the live
+    Kobo browser session; it is NOT a permanent URL and expires on a TTL.
+
+    Body: { path, title?, device_ids?: [..], send_all?: bool, kepubify?: bool }
+    """
+    from app.services.media import kobo_receiver
+    from app.auth import kobo_store
+
     claims = require_auth(req)
     jellyfin_id = claims.get("jellyfin_id") or ""
     if not jellyfin_id:
@@ -223,48 +233,48 @@ async def books_send_to_device(req: Request):
 
     file_path = _resolve_path_in_roots((body.get("path") or "").strip(), claims)
     title = (body.get("title") or file_path.stem).strip()
-    dest_id = (body.get("destination_id") or "").strip()
-    send_all = bool(body.get("send_all", False))
-    destinations = reading_destinations.list_destinations(jellyfin_id, include_disabled=False)
-    if not destinations:
-        raise HTTPException(status_code=400, detail="No reading destinations configured")
-    targets = destinations if send_all else [reading_destinations.get_destination(jellyfin_id, dest_id) if dest_id else destinations[0]]
-    targets = [t for t in targets if t and t.get("enabled", True)]
-    if not targets:
-        raise HTTPException(status_code=400, detail="Selected destination is not available")
 
-    delivered: list[dict[str, str]] = []
-    failed: list[dict[str, str]] = []
-    for dest in targets:
-        platform = dest.get("platform")
-        method = dest.get("delivery_method")
+    devices = kobo_store.list_devices(jellyfin_id)
+    if not devices:
+        raise HTTPException(status_code=400, detail="No Kobo devices paired — pair one in Settings")
+    requested_ids = [str(d) for d in (body.get("device_ids") or []) if d]
+    send_all = bool(body.get("send_all", False))
+    if send_all:
+        targets = devices
+        if bool(body.get("online_only", False)):
+            targets = [d for d in targets if kobo_receiver.device_online(jellyfin_id, d["id"])]
+    elif requested_ids:
+        owned = {d["id"] for d in devices}
+        bad = [d for d in requested_ids if d not in owned]
+        if bad:
+            raise HTTPException(status_code=400, detail="Unknown Kobo device")
+        targets = [d for d in devices if d["id"] in requested_ids]
+    else:
+        targets = [devices[0]]
+    if not targets:
+        raise HTTPException(status_code=400, detail="No online Kobo receivers. Open the receiver page on your Kobo and try again.")
+
+    delivered: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    for dev in targets:
+        want_kepubify = body.get("kepubify")
+        if want_kepubify is None:
+            want_kepubify = bool(dev.get("kepubify"))
         try:
-            if platform == "kindle":
-                if not kindle_service.is_configured():
-                    raise kindle_service.KindleConfigError("Send to Kindle not configured by admin")
-                await kindle_service.send_book(dest.get("destination_address") or "", file_path, title)
-                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Delivered")
-                delivered.append({"destination_id": dest["id"], "platform": "kindle", "label": dest.get("label") or ""})
-            elif platform == "kobo" and method == "dropbox":
-                from app.services.media import kobo_delivery
-                await kobo_delivery.upload(jellyfin_id, dest, file_path, title)
-                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Uploaded to Dropbox for Kobo")
-                delivered.append({"destination_id": dest["id"], "platform": "kobo", "label": dest.get("label") or "", "delivery_method": "dropbox"})
-            elif platform == "kobo" and method == "manual":
-                # Explicit, clearly-labelled fallback — NOT presented as "Send to Kobo".
-                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Ready for manual download")
-                delivered.append({
-                    "destination_id": dest["id"], "platform": "kobo", "label": dest.get("label") or "",
-                    "delivery_method": "manual", "download_path": str(file_path),
-                })
-            else:
-                raise ValueError("Unsupported destination method")
+            result = await kobo_receiver.publish_to_device(
+                jellyfin_id, dev, file_path, title, kepubify=bool(want_kepubify),
+            )
+            state = result["state"]
+            status = "Ready on Kobo receiver" if state == "ready" else "Waiting for receiver"
+            kobo_store.record_transfer(jellyfin_id, dev["id"], status)
+            delivered.append({"device_id": dev["id"], "label": dev.get("label") or "", "state": state})
         except Exception as e:
-            reconnect = bool(getattr(e, "__class__", None) and e.__class__.__name__ in ("KoboCredentialsExpired", "KoboNotConnected"))
-            reading_destinations.record_delivery(jellyfin_id, dest.get("id") or "", f"Failed: {type(e).__name__}")
-            failed.append({"destination_id": dest.get("id") or "", "platform": platform or "", "error": str(e), "reconnect": reconnect})
+            logger.warning("Kobo publish failed jellyfin_id=%s dev=%s: %s", jellyfin_id, dev.get("id"), type(e).__name__)
+            kobo_store.record_transfer(jellyfin_id, dev["id"], f"Failed: {type(e).__name__}")
+            failed.append({"device_id": dev["id"], "label": dev.get("label") or "", "error": str(e), "state": "failed"})
+
     if failed and not delivered:
-        raise HTTPException(status_code=400, detail=failed[0]["error"] or "Delivery failed")
+        raise HTTPException(status_code=400, detail=failed[0]["error"] or "Send to Kobo failed")
     return JSONResponse({
         "success": not failed,
         "filename": file_path.name,

@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=30" />
+  <link rel="stylesheet" href="/css/app.css?v=32" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -2319,172 +2319,144 @@
           <div x-show="section==='ereaders'">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;">
               <h2 class="title" style="margin:0;">E-Readers</h2>
-              <button class="btn sm" @click="loadEReaders()" :disabled="ereaderLoading">
+              <button type="button" class="btn sm" @click="loadEReaders()" :disabled="ereaderLoading">
                 <span x-text="ereaderLoading ? 'Loading…' : 'Refresh'"></span>
               </button>
             </div>
-            <div class="mini" style="color:var(--muted);margin-bottom:14px;">Send books straight to your Kindle (by email) or Kobo (through Dropbox sync). Add as many devices as you like and choose a default for each.</div>
+            <div class="mini" style="color:var(--muted);margin-bottom:14px;">Send books to a <strong>Kindle</strong> by email, or to a <strong>Kobo</strong> through its built-in browser. The two work independently.</div>
 
-            <!-- Empty state -->
-            <div x-show="!ereaderLoading && ereaderDevices.length === 0" class="emptyState compact" style="margin-bottom:16px;">
-              <div class="emptyStateTitle">No e-readers yet</div>
-              <div class="emptyStateText">Add a Kindle to deliver by email, or a Kobo to deliver through Dropbox cloud sync.</div>
-              <div style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;">
-                <button class="btn sm primary" @click="openAdd('kindle')">Add Kindle</button>
-                <button class="btn sm" @click="openAdd('kobo')" :disabled="!koboProviderReady">Add Kobo</button>
-              </div>
-            </div>
-
-            <!-- ── KINDLE ─────────────────────────────────────────── -->
+            <!-- ── KINDLE (email delivery) ─────────────────────────── -->
             <div class="ereaderGroup">
               <div class="ereaderGroupHdr">
                 <span class="ereaderBadge kindle">Kindle</span>
-                <button class="btn sm" @click="openAdd('kindle')" x-text="addPlatform==='kindle' ? 'Cancel' : 'Add Kindle'"></button>
               </div>
-              <div x-show="!kindleConfiguredOnServer" class="noticeRow">Send to Kindle isn't configured on the server yet — an admin must set the <code>KINDLE_SMTP_*</code> environment variables.</div>
 
-              <template x-for="d in kindleDevices()" :key="d.id">
-                <div class="deviceCard" :class="{disabled: !d.enabled}">
-                  <div class="deviceMain">
-                    <div class="deviceLabel">
-                      <span x-text="d.label || 'Kindle'"></span>
-                      <span class="pill ok sm" x-show="d.is_default">Default</span>
-                      <span class="pill sm" x-show="!d.enabled">Disabled</span>
+              <div x-show="!kindleConfigured" class="noticeRow">Send to Kindle isn't configured on the server yet — an admin must set the <code>KINDLE_SMTP_*</code> environment variables.</div>
+
+              <template x-if="kindleConfigured">
+                <div>
+                  <div class="kindleAccountList" x-show="kindleEmails.length">
+                    <div class="mini" style="color:var(--green);font-weight:600;">Kindle linked</div>
+                    <template x-for="acct in kindleEmails" :key="acct.email">
+                      <div class="kindleAccountRow">
+                        <span class="mini" x-text="acct.email"></span>
+                        <button type="button" class="btn sm musicCancelBtn" @click="unlinkKindle(acct.email)" :disabled="kindleUnlinkLoading">Remove</button>
+                      </div>
+                    </template>
+                  </div>
+
+                  <div class="field" style="margin-top:10px;">
+                    <label class="mini">Kindle email</label>
+                    <input x-model="kindleEmailInput" type="email" autocomplete="off"
+                           placeholder="yourname@kindle.com" @keydown.enter="saveKindleLink()" />
+                  </div>
+                  <button type="button" class="btn primary" @click="saveKindleLink()" :disabled="kindleLinkLoading"
+                          :class="{'is-loading': kindleLinkLoading}" :aria-busy="kindleLinkLoading">
+                    <span class="spinner sm" x-show="kindleLinkLoading" aria-hidden="true"></span>
+                    <span x-text="kindleLinkLoading ? 'Saving…' : (kindleEmails.length ? 'Add Kindle' : 'Link Kindle')"></span>
+                  </button>
+                  <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="kindleLinkHint"></div>
+
+                  <details class="setupHelp">
+                    <summary>How to set up Send to Kindle</summary>
+                    <ol class="setupSteps">
+                      <li>On amazon.com open <strong>Manage Your Content and Devices → Devices</strong> and copy your Kindle's <strong>@kindle.com</strong> email.</li>
+                      <li>Add PiMedia's sender <strong x-text="kindleSenderEmail || '(set by admin)'"></strong> to your <strong>Approved Personal Document E-mail List</strong>, or Amazon silently drops every delivery.</li>
+                      <li>Paste the @kindle.com address above and save it. Add as many Kindles as you like.</li>
+                      <li>From the Books page choose <strong>Send to Kindle</strong>, then look under <strong>Library → Docs</strong> on your Kindle.</li>
+                    </ol>
+                    <div class="setupLinks">
+                      <a href="https://www.amazon.com/hz/mycd/myx#/home/settings/pdoc" target="_blank" rel="noopener noreferrer">Open Amazon Personal Document Settings ↗</a>
+                      <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">View Amazon Send to Kindle help ↗</a>
                     </div>
-                    <div class="deviceSub" x-text="d.destination_address"></div>
-                    <div class="deviceSub" x-text="'Format: ' + (d.preferred_format || 'epub').toUpperCase() + (d.last_delivery_status ? ' · Last: ' + d.last_delivery_status : '')"></div>
-                  </div>
-                  <div class="deviceActions">
-                    <button class="btn sm" x-show="!d.is_default" @click="setDefaultDevice(d)">Make default</button>
-                    <button class="btn sm" @click="toggleDevice(d)" x-text="d.enabled ? 'Disable' : 'Enable'"></button>
-                    <button class="btn sm musicCancelBtn" @click="removeDevice(d)">Remove</button>
-                  </div>
+                    <div class="mini" style="color:var(--muted);margin-top:8px;">Limits: 50 MB per file · PDF / EPUB / MOBI / AZW3. PDFs are sent with subject "Convert" so Amazon reflows them.</div>
+                  </details>
                 </div>
               </template>
-
-              <div x-show="addPlatform==='kindle'" class="addDeviceForm">
-                <div class="field">
-                  <label class="mini">Device name</label>
-                  <input x-model="newKindleLabel" placeholder="Connor's Kindle Paperwhite" autocomplete="off" />
-                </div>
-                <div class="field">
-                  <label class="mini">Send-to-Kindle email</label>
-                  <input x-model="newKindleAddress" type="email" placeholder="yourname@kindle.com" autocomplete="off" @keydown.enter="addKindleDevice()" />
-                </div>
-                <div class="field">
-                  <label class="mini">Preferred format</label>
-                  <select x-model="newKindleFormat">
-                    <option value="epub">EPUB</option>
-                    <option value="pdf">PDF</option>
-                    <option value="original">Original</option>
-                  </select>
-                </div>
-                <button class="btn primary" @click="addKindleDevice()">Save Kindle</button>
-              </div>
-
-              <details class="setupHelp">
-                <summary>How to set up Send to Kindle</summary>
-                <ol class="setupSteps">
-                  <li>On amazon.com open <strong>Manage Your Content and Devices → Devices</strong>, pick your Kindle, and copy its <strong>@kindle.com</strong> email.</li>
-                  <li>Add PiMedia's sender <strong x-text="kindleSender || '(set by admin)'"></strong> to your <strong>Approved Personal Document E-mail List</strong>, or Amazon silently drops every delivery.</li>
-                  <li>Paste the @kindle.com address above and save the device.</li>
-                  <li>From the Books page choose <strong>Send to Kindle</strong>, then look under <strong>Library → Docs</strong> on your Kindle.</li>
-                  <li>Nothing arrived? Re-check the approved-senders list and that Wi-Fi is on.</li>
-                </ol>
-                <div class="setupLinks">
-                  <a href="https://www.amazon.com/hz/mycd/myx#/home/settings/pdoc" target="_blank" rel="noopener noreferrer">Open Amazon Personal Document Settings ↗</a>
-                  <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">View Amazon Send to Kindle help ↗</a>
-                </div>
-                <div class="mini" style="color:var(--muted);margin-top:8px;">Limits: 50 MB per file · PDF / EPUB / MOBI / AZW3 / DOC / DOCX / TXT / RTF / HTML / images. PDFs are sent with subject "Convert" so Amazon reflows them.</div>
-              </details>
             </div>
 
-            <!-- ── KOBO ───────────────────────────────────────────── -->
+            <!-- ── KOBO (Send2Ereader browser receiver) ─────────────── -->
             <div class="ereaderGroup">
               <div class="ereaderGroupHdr">
                 <span class="ereaderBadge kobo">Kobo</span>
-                <button class="btn sm" @click="openAdd('kobo')" :disabled="!koboProviderReady" x-text="addPlatform==='kobo' ? 'Cancel' : 'Add Kobo'"></button>
+                <button type="button" class="btn sm primary" @click="toggleAddKobo()" x-text="addKoboOpen ? 'Cancel' : 'Pair Kobo'"></button>
               </div>
-              <div x-show="koboProvider && !koboProviderReady" class="noticeRow">Send to Kobo isn't ready: <span x-text="koboProviderReason"></span>. An admin configures the Dropbox app key, app secret (optional) and redirect URI.</div>
+              <div class="mini" style="color:var(--muted);margin-bottom:10px;">Your Kobo's web browser receives books directly — no Kobo account, email or cloud storage.
+                <span x-show="koboKepubify" class="pill ok sm">KEPUB available</span>
+                <span x-show="!koboKepubify" class="pill sm">KEPUB off</span>
+              </div>
 
-              <template x-for="d in koboDevices()" :key="d.id">
-                <div class="deviceCard" :class="{disabled: !d.enabled}">
+              <template x-for="d in koboList" :key="d.id">
+                <div class="deviceCard">
                   <div class="deviceMain">
                     <div class="deviceLabel">
                       <span x-text="d.label || 'Kobo'"></span>
-                      <span class="pill ok sm" x-show="d.is_default">Default</span>
-                      <span class="pill sm" x-show="!d.enabled">Disabled</span>
                       <span class="pill sm" :class="koboStateClass(d)" x-text="koboStateLabel(d)"></span>
+                      <span class="pill sm" x-show="d.kepubify">KEPUB</span>
                     </div>
-                    <div class="deviceSub" x-text="(d.device_model ? d.device_model + ' · ' : '') + 'Dropbox' + (d.account_name ? ' (' + d.account_name + ')' : '')"></div>
-                    <div class="deviceSub" x-text="'Folder: ' + (d.remote_path || '/') + ' · Format: ' + (d.preferred_format || 'epub').toUpperCase()"></div>
-                    <div class="deviceSub" x-show="d.last_delivery_status" x-text="'Last delivery: ' + d.last_delivery_status"></div>
-                    <div class="deviceSub" style="color:var(--red);" x-show="d.last_connection_error" x-text="d.last_connection_error"></div>
+                    <div class="deviceSub" x-text="'Last seen: ' + (d.last_seen ? fmtDeliveryWhen(d.last_seen) : 'never') + (d.last_status ? ' · ' + d.last_status : '')"></div>
                   </div>
                   <div class="deviceActions">
-                    <button class="btn sm primary" x-show="!d.connected" @click="connectKobo(d)" :disabled="deviceBusy(d)" x-text="d.connection_state==='expired' ? 'Reconnect' : 'Connect Dropbox'"></button>
-                    <button class="btn sm" x-show="d.connected" @click="testKobo(d)" :disabled="deviceBusy(d)">Test</button>
-                    <button class="btn sm" x-show="d.connected" @click="disconnectKobo(d)" :disabled="deviceBusy(d)">Disconnect</button>
-                    <button class="btn sm" x-show="!d.is_default" @click="setDefaultDevice(d)">Make default</button>
-                    <button class="btn sm" @click="toggleDevice(d)" x-text="d.enabled ? 'Disable' : 'Enable'"></button>
-                    <button class="btn sm musicCancelBtn" @click="removeDevice(d)">Remove</button>
+                    <button type="button" class="btn sm" @click="testKobo(d)" :disabled="deviceBusy(d)">Test</button>
+                    <button type="button" class="btn sm" @click="toggleKoboKepubify(d)" x-text="d.kepubify ? 'KEPUB on' : 'KEPUB off'" :disabled="!koboKepubify"></button>
+                    <button type="button" class="btn sm" @click="renameKobo(d)">Rename</button>
+                    <button type="button" class="btn sm musicCancelBtn" @click="removeKobo(d)" :disabled="deviceBusy(d)">Remove</button>
                   </div>
                 </div>
               </template>
+              <div x-show="koboList.length === 0 && !addKoboOpen" class="mini" style="color:var(--muted);">No Kobo paired yet. Tap <strong>Pair Kobo</strong> to add one.</div>
 
-              <div x-show="addPlatform==='kobo'" class="addDeviceForm">
+              <div x-show="addKoboOpen" class="addDeviceForm">
+                <ol class="setupSteps" style="margin-top:0;">
+                  <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
+                  <li>Go to <strong x-text="koboReceiverUrl || '(loading…)'"></strong> <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button></li>
+                  <li>Keep that page open on Wi-Fi and note the code it shows.</li>
+                  <li>Enter the code below and name this Kobo.</li>
+                </ol>
+                <div class="field">
+                  <label class="mini">Code from your Kobo</label>
+                  <input x-model="koboCodeInput" placeholder="e.g. ABC234" autocomplete="off" style="text-transform:uppercase;letter-spacing:2px;" @keydown.enter="pairKobo()" />
+                </div>
                 <div class="field">
                   <label class="mini">Device name</label>
-                  <input x-model="newKoboLabel" placeholder="Connor's Kobo Libra" autocomplete="off" />
+                  <input x-model="koboNewLabel" placeholder="Connor's Kobo Libra" autocomplete="off" />
                 </div>
-                <div class="field">
-                  <label class="mini">Kobo model (optional)</label>
-                  <input x-model="newKoboModel" placeholder="Libra Colour" autocomplete="off" />
-                </div>
-                <div class="field">
-                  <label class="mini">Dropbox folder</label>
-                  <input x-model="newKoboFolder" placeholder="/ (the folder your Kobo syncs)" autocomplete="off" />
-                </div>
-                <div class="field">
-                  <label class="mini">Preferred format</label>
-                  <select x-model="newKoboFormat">
-                    <option value="epub">EPUB</option>
-                    <option value="pdf">PDF</option>
-                    <option value="original">Original</option>
-                  </select>
-                </div>
-                <button class="btn primary" @click="addKoboDevice()">Save Kobo</button>
-                <div class="mini" style="color:var(--muted);margin-top:6px;">After saving, choose <strong>Connect Dropbox</strong> on the device to authorise delivery.</div>
+                <label class="mini" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;" :style="koboKepubify ? '' : 'opacity:.5'">
+                  <input type="checkbox" x-model="koboNewKepubify" :disabled="!koboKepubify" />
+                  Convert EPUB to KEPUB for this Kobo <span x-show="!koboKepubify">(kepubify not installed)</span>
+                </label>
+                <button type="button" class="btn primary" @click="pairKobo()">Pair this Kobo</button>
               </div>
 
               <details class="setupHelp">
                 <summary>How Send to Kobo works</summary>
-                <div class="mini" style="color:var(--muted);margin-bottom:8px;">Kobo has no email gateway, so PiMedia uploads each book to your Dropbox and your Kobo imports it on its next sync. Supported on Clara 2E / Clara Colour / Clara BW, Libra 2 / Libra Colour, Sage and Elipsa 2E (and newer).</div>
+                <div class="mini" style="color:var(--muted);margin-bottom:8px;">PiMedia hands books to your Kobo's built-in browser (the same idea as Send2Ereader). The browser page must be open and on Wi-Fi to receive a book; transfers are temporary and expire after a short while. EPUB works everywhere; KEPUB is optional and only when kepubify is installed on the server.</div>
                 <ol class="setupSteps">
-                  <li>On your Kobo open <strong>More → Settings → Accounts</strong> and connect <strong>Dropbox</strong>.</li>
-                  <li>Add a Kobo device above and set the Dropbox folder your Kobo reads (leave <code>/</code> for the whole account).</li>
-                  <li>Choose <strong>Connect Dropbox</strong> and authorise PiMedia in the popup.</li>
-                  <li>From the Books page choose <strong>Send to Kobo</strong>; sync your Kobo (Wi-Fi) to import it.</li>
-                  <li>Use <strong>Test</strong> any time to confirm the connection, or <strong>Reconnect</strong> if authorisation expires.</li>
+                  <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
+                  <li>Open the PiMedia Kobo receiver URL and keep it on screen.</li>
+                  <li>In PiMedia choose <strong>Pair Kobo</strong> and enter the code shown on the Kobo.</li>
+                  <li>Search a book and choose <strong>Send to Kobo</strong>; tap the download link that appears on the Kobo.</li>
+                  <li>If the code/session expires, just re-open the page — your paired Kobo reconnects automatically.</li>
                 </ol>
                 <div class="setupLinks">
-                  <a href="https://help.kobo.com/hc/en-us/articles/4408836685975" target="_blank" rel="noopener noreferrer">Open Kobo cloud storage setup help ↗</a>
-                  <a href="https://www.dropbox.com/" target="_blank" rel="noopener noreferrer">Open Dropbox ↗</a>
-                  <a href="https://help.kobo.com/hc/en-us/sections/360000167947" target="_blank" rel="noopener noreferrer">Check supported Kobo models ↗</a>
+                  <a href="https://github.com/daniel-j/send2ereader" target="_blank" rel="noopener noreferrer">Learn about the Send2Ereader workflow ↗</a>
                 </div>
               </details>
             </div>
-
-            <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="ereaderHint"></div>
           </div>
 
           <!-- Admin Users -->
           <div x-show="section==='users' && isAdmin" @click.outside="closeMenus()">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;gap:10px;">
+            <div class="settingsHeaderRow">
               <h2 class="title" style="margin:0;">User Management</h2>
-              <button class="btn sm" @click="loadAdminUsers()" :disabled="adminUsersLoading">
-                <span x-text="adminUsersLoading ? 'Loading…' : 'Refresh'"></span>
-              </button>
+              <div class="settingsHeaderActions">
+                <button type="button" class="btn sm" @click="loadAdminUsers()" :disabled="adminUsersLoading">
+                  <span x-text="adminUsersLoading ? 'Loading…' : 'Refresh'"></span>
+                </button>
+                <button type="button" class="btn sm primary" @click="toggleAddUser()" :aria-expanded="addUserOpen">
+                  <span x-text="addUserOpen ? 'Close' : 'Add User'"></span>
+                </button>
+              </div>
             </div>
             <div class="mini" style="color:var(--muted);margin-bottom:12px;">Create and manage accounts across Jellyfin and Audiobookshelf. Removing a user never deletes any media.</div>
 
@@ -2499,10 +2471,10 @@
             <!-- One concise Navidrome capability notice (never per row) -->
             <div class="noticeRow" x-show="navidromeNote" x-text="navidromeNote"></div>
 
-            <!-- Add user -->
-            <details class="addUserPanel">
-              <summary>Add a user</summary>
-              <div class="grid two" style="margin-top:12px;">
+            <!-- Add user (controlled panel toggled by the header button) -->
+            <div class="addUserPanel" x-show="addUserOpen" x-cloak>
+              <div class="mini" style="font-weight:700;margin-bottom:4px;">New user</div>
+              <div class="grid two" style="margin-top:8px;">
                 <div class="field">
                   <label class="mini">Username</label>
                   <input x-model="adminUserForm.username" autocomplete="off" placeholder="newuser" />
@@ -2521,9 +2493,12 @@
                 <span>Audiobookshelf: <strong x-text="adminUsers?.capabilities?.audiobookshelf?.supported ? 'supported' : 'unavailable'"></strong></span>
                 <span>Navidrome: <strong x-text="navidromeAvailable ? 'link-only' : 'unavailable'"></strong></span>
               </div>
-              <button class="btn primary" @click="createAdminUser()">Create User</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn primary" @click="createAdminUser()">Create User</button>
+                <button type="button" class="btn" @click="toggleAddUser()">Cancel</button>
+              </div>
               <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="adminUserHint"></div>
-            </details>
+            </div>
 
             <!-- Loading / empty -->
             <div x-show="adminUsersLoading && userRows.length===0" class="mini" style="color:var(--muted);margin-top:14px;">Loading users…</div>
@@ -2659,7 +2634,7 @@
               </div>
               <div class="rightActions">
                 <!-- Direct download: save to Books library -->
-                <button x-show="item._src !== 'piratebay'"
+                <button type="button" x-show="item._src !== 'piratebay'"
                         class="btn sm primary"
                         @click="downloadBook(item)"
                         :disabled="_dl[dlKey(item)]"
@@ -2667,40 +2642,58 @@
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
                   <span x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></span>
                 </button>
-                <!-- Send to Kindle (direct sources only) -->
+
+                <!-- Send to Kindle (OceanofPDF direct sources only) -->
                 <div x-show="item._src !== 'piratebay' && item.direct_download"
                      class="glassDropdown kindleSendDropdown"
-                     @click.outside="closeKindleDropdown(item)"
-                     @keydown.escape="closeKindleDropdown(item)">
-                  <button class="btn sm kindleDropdownTrigger"
+                     @click.outside="closeKindleDropdown(item)" @keydown.escape="closeKindleDropdown(item)">
+                  <button type="button" class="btn sm kindleDropdownTrigger"
                           @click="toggleKindleDropdown(item)"
                           :disabled="_dl[sendKey(item)]"
                           :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]"
                           :aria-expanded="isKindleDropdownOpen(item)">
                     <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
-                    <span x-text="_dl[sendKey(item)] ? 'Delivering…' : sendLabel()"></span>
+                    <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
                     <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
-                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                      <path d="M1 1l5 5 5-5"/>
-                    </svg>
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
                     <button class="glassDropdownItem" type="button" role="menuitem"
-                            @click="sendToKindle(item, {send_all: true})">Send to all destinations</button>
-                    <template x-for="group in destinationGroups()" :key="group.platform">
-                      <div>
-                        <div class="glassDropdownItem disabled" style="font-weight:800;opacity:.7;" x-text="group.label"></div>
-                        <template x-for="dest in group.items" :key="dest.id">
-                          <button class="glassDropdownItem" type="button" role="menuitem"
-                                  @click="sendToKindle(item, {destination_id: dest.id})"
-                                  x-text="destinationLabel(dest)"></button>
-                        </template>
-                      </div>
+                            @click="sendToKindle(item, {send_all: true})">Send to all Kindles</button>
+                    <template x-for="acct in kindleAccounts()" :key="acct.email">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              @click="sendToKindle(item, {kindle_email: acct.email})" x-text="acct.email"></button>
                     </template>
                   </div>
                 </div>
+
+                <!-- Send to Kobo (OceanofPDF direct sources only) -->
+                <div x-show="item._src !== 'piratebay' && item.direct_download && hasKobo()"
+                     class="glassDropdown kindleSendDropdown"
+                     @click.outside="closeKoboDropdown(item)" @keydown.escape="closeKoboDropdown(item)">
+                  <button type="button" class="btn sm kindleDropdownTrigger"
+                          @click="toggleKoboDropdown(item)"
+                          :disabled="_dl[koboKey(item)]"
+                          :class="{'is-loading': _dl[koboKey(item)]}" :aria-busy="_dl[koboKey(item)]"
+                          :aria-expanded="isKoboDropdownOpen(item)">
+                    <span class="spinner sm" x-show="_dl[koboKey(item)]" aria-hidden="true"></span>
+                    <span x-text="_dl[koboKey(item)] ? 'Sending…' : 'Send to Kobo'"></span>
+                    <svg x-show="hasMultipleKobos()" class="glassDropdownChevron" :class="{open: isKoboDropdownOpen(item)}" width="12" height="12"
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
+                  </button>
+                  <div class="glassDropdownMenu kindleSendMenu" x-show="isKoboDropdownOpen(item)" role="menu">
+                    <button class="glassDropdownItem" type="button" role="menuitem"
+                            @click="sendToKobo(item, {send_all: true, online_only: true})">Send to all online Kobos</button>
+                    <template x-for="d in koboDevices()" :key="d.id">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              :disabled="!d.online"
+                              @click="sendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
+                    </template>
+                  </div>
+                </div>
+
                 <!-- PirateBay: queue torrent -->
-                <button x-show="item._src === 'piratebay'"
+                <button type="button" x-show="item._src === 'piratebay'"
                         class="btn primary"
                         @click="queueTorrent(item)"
                         :disabled="_dl[dlKey(item)]"
@@ -2708,34 +2701,51 @@
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
                   <span x-text="_dl[dlKey(item)] ? 'Queuing…' : 'Download'"></span>
                 </button>
-                <!-- PirateBay: queue torrent AND auto-send when complete.
-                     Hidden for titles that obviously aren't ebooks (video bundles etc). -->
+
+                <!-- PirateBay → Kindle (queue + auto-send) -->
                 <div x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title)"
                      class="glassDropdown kindleSendDropdown"
-                     @click.outside="closeKindleDropdown(item)"
-                     @keydown.escape="closeKindleDropdown(item)">
-                  <button class="btn sm kindleDropdownTrigger"
+                     @click.outside="closeKindleDropdown(item)" @keydown.escape="closeKindleDropdown(item)">
+                  <button type="button" class="btn sm kindleDropdownTrigger"
                           @click="togglePirateBayKindleDropdown(item)"
                           :disabled="_dl[pbKindleKey(item)]"
                           :class="{'is-loading': _dl[pbKindleKey(item)]}" :aria-busy="_dl[pbKindleKey(item)]"
                           :aria-expanded="isKindleDropdownOpen(item)">
                     <span class="spinner sm" x-show="_dl[pbKindleKey(item)]" aria-hidden="true"></span>
-                    <span x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : sendLabel()"></span>
+                    <span x-text="_dl[pbKindleKey(item)] ? 'Queuing…' : 'Send to Kindle'"></span>
                     <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
-                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                      <path d="M1 1l5 5 5-5"/>
-                    </svg>
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
-                    <template x-for="group in destinationGroups()" :key="group.platform">
-                      <div>
-                        <div class="glassDropdownItem disabled" style="font-weight:800;opacity:.7;" x-text="group.label"></div>
-                        <template x-for="dest in group.items" :key="dest.id">
-                          <button class="glassDropdownItem" type="button" role="menuitem"
-                                  @click="pirateBaySendToKindle(item, {destination_id: dest.id})"
-                                  x-text="destinationLabel(dest)"></button>
-                        </template>
-                      </div>
+                    <button class="glassDropdownItem" type="button" role="menuitem"
+                            @click="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all Kindles</button>
+                    <template x-for="acct in kindleAccounts()" :key="acct.email">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              @click="pirateBaySendToKindle(item, {kindle_email: acct.email})" x-text="acct.email"></button>
+                    </template>
+                  </div>
+                </div>
+
+                <!-- PirateBay → Kobo (queue + auto-deliver to receiver) -->
+                <div x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title) && hasKobo()"
+                     class="glassDropdown kindleSendDropdown"
+                     @click.outside="closeKoboDropdown(item)" @keydown.escape="closeKoboDropdown(item)">
+                  <button type="button" class="btn sm kindleDropdownTrigger"
+                          @click="togglePirateBayKoboDropdown(item)"
+                          :disabled="_dl[pbKoboKey(item)]"
+                          :class="{'is-loading': _dl[pbKoboKey(item)]}" :aria-busy="_dl[pbKoboKey(item)]"
+                          :aria-expanded="isKoboDropdownOpen(item)">
+                    <span class="spinner sm" x-show="_dl[pbKoboKey(item)]" aria-hidden="true"></span>
+                    <span x-text="_dl[pbKoboKey(item)] ? 'Queuing…' : 'Send to Kobo'"></span>
+                    <svg x-show="hasMultipleKobos()" class="glassDropdownChevron" :class="{open: isKoboDropdownOpen(item)}" width="12" height="12"
+                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
+                  </button>
+                  <div class="glassDropdownMenu kindleSendMenu" x-show="isKoboDropdownOpen(item)" role="menu">
+                    <button class="glassDropdownItem" type="button" role="menuitem"
+                            @click="pirateBaySendToKobo(item, {send_all: true})">Send to all Kobos</button>
+                    <template x-for="d in koboDevices()" :key="d.id">
+                      <button class="glassDropdownItem" type="button" role="menuitem"
+                              @click="pirateBaySendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
                     </template>
                   </div>
                 </div>
@@ -2832,16 +2842,24 @@
           </div>
         </div>
         <div class="field">
-          <input x-model="query" data-main-search placeholder="e.g., Harry Potter Jim Dale" @keydown.enter="search()" />
+          <input x-model="query" type="search" enterkeyhint="search" data-main-search
+                 placeholder="e.g., Harry Potter Jim Dale"
+                 @keydown.enter.prevent="search()" />
         </div>
         <div class="searchButtonRow">
-          <button class="btn primary" @click="search()" :disabled="loading"
+          <button type="button" class="btn primary" @click="search()" :disabled="loading"
                   :class="{'is-loading': loading}" :aria-busy="loading">
             <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
             <span x-text="loading ? 'Searching…' : 'Search'"></span>
           </button>
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
+        <div class="diagPanel" x-show="debugEnabled && diag" x-cloak>
+          <div class="mini" style="font-weight:700;">Search diagnostics</div>
+          <div class="mini" x-text="'origin: ' + (diag?.origin||'')"></div>
+          <div class="mini" x-text="'standalone PWA: ' + (diag?.standalone) + ' · sw: ' + (diag?.sw) + ' · online: ' + (diag?.online)"></div>
+          <div class="mini" x-text="'job: ' + (diag?.jobId||'—') + ' · polls: ' + (diag?.polls) + ' · state: ' + (diag?.status)"></div>
+        </div>
         <div class="results">
           <template x-for="item in results" :key="item.info_hash || item.title">
             <div class="track">
@@ -3285,23 +3303,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=30"></script>
+<script src="/js/shader.js?v=32"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=30"></script>
-<script src="/js/app.js?v=30"></script>
-<script src="/js/views/torrents.js?v=30"></script>
-<script src="/js/views/queue.js?v=30"></script>
-<script src="/js/views/music.js?v=30"></script>
-<script src="/js/views/files.js?v=30"></script>
-<script src="/js/views/services.js?v=30"></script>
-<script src="/js/views/books.js?v=30"></script>
-<script src="/js/views/audiobooks.js?v=30"></script>
-<script src="/js/palette.js?v=30"></script>
+<script src="/js/api.js?v=32"></script>
+<script src="/js/app.js?v=32"></script>
+<script src="/js/views/torrents.js?v=32"></script>
+<script src="/js/views/queue.js?v=32"></script>
+<script src="/js/views/music.js?v=32"></script>
+<script src="/js/views/files.js?v=32"></script>
+<script src="/js/views/services.js?v=32"></script>
+<script src="/js/views/books.js?v=32"></script>
+<script src="/js/views/audiobooks.js?v=32"></script>
+<script src="/js/palette.js?v=32"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

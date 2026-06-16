@@ -92,20 +92,23 @@ const API = (() => {
     kindleLinkGet: ()                  => get('/api/v1/auth/kindle/status'),
     kindleLinkSet: (kindle_email)      => post('/api/v1/auth/kindle/link', { kindle_email }),
     kindleLinkDel: (kindle_email = '') => del('/api/v1/auth/kindle/link', kindle_email ? { kindle_email } : undefined),
-    readingDestinations: ()            => get('/api/v1/auth/reading-destinations'),
-    readingDestinationAdd: (body)      => post('/api/v1/auth/reading-destinations', body),
-    readingDestinationUpdate: (id, body) => req('PATCH', `/api/v1/auth/reading-destinations/${id}`, body),
-    readingDestinationDelete: (id)     => del(`/api/v1/auth/reading-destinations/${id}`),
-    // E-Readers — Kobo (Dropbox) provider
-    koboProviderStatus: ()             => get('/api/v1/auth/ereaders/kobo/provider-status'),
-    koboConnect: (id)                  => post(`/api/v1/auth/ereaders/kobo/${id}/connect`),
-    koboTest: (id)                     => post(`/api/v1/auth/ereaders/kobo/${id}/test`),
-    koboDisconnect: (id)               => post(`/api/v1/auth/ereaders/kobo/${id}/disconnect`),
+    // Kobo (Send2Ereader-style browser receiver)
+    koboStatus:        ()              => get('/api/v1/kobo/status'),
+    koboDevices:       ()              => get('/api/v1/kobo/devices'),
+    koboPair:          (body)          => post('/api/v1/kobo/pair', body),
+    koboDeviceUpdate:  (id, body)      => req('PATCH', `/api/v1/kobo/devices/${id}`, body),
+    koboDeviceRemove:  (id)            => del(`/api/v1/kobo/devices/${id}`),
+    koboDeviceTest:    (id)            => post(`/api/v1/kobo/devices/${id}/test`),
 
     // Torrents
     torrentSources:  ()                          => get('/api/v1/torrents/sources'),
     torrentSearch:   (q, source, category, page) =>
       get(`/api/v1/torrents/search?${qs({ q, source, category, page })}`, { timeoutMs: 150000 }),
+    // Async search jobs — submit returns fast, then poll (reliable on iOS/PWA).
+    torrentSearchJobCreate: (q, source, category, page) =>
+      post('/api/v1/torrents/search-jobs', { q, source, category, page }, { timeoutMs: 15000 }),
+    torrentSearchJobGet: (jobId) =>
+      get(`/api/v1/torrents/search-jobs/${encodeURIComponent(jobId)}`, { timeoutMs: 15000 }),
     torrentTrending: (source, category)          =>
       get(`/api/v1/torrents/trending?${qs({ source, category })}`),
     torrentTop:      (source, category)          =>
@@ -211,7 +214,7 @@ const API = (() => {
     booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookSendToKindle: (path, title, opts = {}) => post('/api/v1/books/send-to-kindle', { path, title, ...opts }),
-    bookSendToDevice: (path, title, opts = {}) => post('/api/v1/books/send-to-device', { path, title, ...opts }),
+    bookSendToKobo: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo', { path, title, ...opts }),
 
     // Admin
     adminUsers: () => get('/api/v1/admin/users'),
