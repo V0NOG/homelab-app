@@ -293,3 +293,59 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "Copy diagnostics" in html
     assert "correlationId" in audio_js
     assert "http://192.168" not in api and "pimedia.local" not in api and "localhost" not in api
+
+
+def test_navidrome_admin_login_sends_nd_authorization_header(monkeypatch, tmp_path):
+    """Regression: Navidrome's web API auth middleware reads the JWT from
+    X-ND-Authorization and overwrites Authorization. If we only send
+    Authorization, every /api/user call 401s. This locks the header in."""
+    import asyncio
+    import httpx
+    from app.services.media import navidrome_admin
+
+    settings = _settings(tmp_path)
+    settings.navidrome_url = "http://localhost:4533"
+    settings.navidrome_admin_username = "von"
+    settings.navidrome_admin_password = "Secret123"
+    monkeypatch.setattr(navidrome_admin, "get_settings", lambda: settings)
+
+    seen = {"create_auth": None}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/auth/login":
+            return httpx.Response(200, json={"token": "JWT123", "isAdmin": True, "name": "von"})
+        if request.url.path == "/api/user" and request.method == "POST":
+            nd = request.headers.get("X-ND-Authorization")
+            seen["create_auth"] = nd
+            if nd != "Bearer JWT123":
+                # Mirror Navidrome: without the ND header the request is rejected.
+                return httpx.Response(401, json={"error": "unauthorized"})
+            return httpx.Response(200, json={"id": "u1", "userName": "jimd", "isAdmin": False})
+        return httpx.Response(404)
+
+    async def fake_client():
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://localhost:4533")
+
+    monkeypatch.setattr(navidrome_admin, "_client", fake_client)
+
+    user = asyncio.run(navidrome_admin.create_user("jimd", "Secret123", is_admin=False))
+    assert seen["create_auth"] == "Bearer JWT123"
+    assert user["username"] == "jimd"
+
+
+def test_navidrome_admin_cannot_disable_users(monkeypatch, tmp_path):
+    import asyncio
+    from app.services.media import navidrome_admin
+    settings = _settings(tmp_path)
+    settings.navidrome_url = "http://localhost:4533"
+    settings.navidrome_admin_username = "von"
+    settings.navidrome_admin_password = "Secret123"
+    monkeypatch.setattr(navidrome_admin, "get_settings", lambda: settings)
+    # Navidrome has no disable concept — must raise NavidromeUnsupported, not pretend success.
+    try:
+        asyncio.run(navidrome_admin.set_enabled("u1", False))
+    except navidrome_admin.NavidromeUnsupported:
+        pass
+    else:
+        raise AssertionError("set_enabled should be unsupported on Navidrome")
+    assert navidrome_admin.capabilities()["disable"] is False

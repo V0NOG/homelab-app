@@ -43,7 +43,7 @@ def capabilities() -> dict[str, Any]:
         "list": enabled,
         "create": enabled,
         "password": enabled,
-        "disable": enabled,
+        "disable": False,   # Navidrome's native user model has no disabled flag
         "role": enabled,
         "delete": enabled,
         "note": "" if enabled else (
@@ -114,13 +114,22 @@ async def _login(client: httpx.AsyncClient) -> dict[str, str]:
             data = {}
         headers = {"Content-Type": "application/json"}
         if token:
+            # Navidrome's web API auth middleware (mapAuthHeader) reads the JWT
+            # from X-ND-Authorization and copies it OVER the Authorization
+            # header. Sending only Authorization gets overwritten with an empty
+            # value → every /api/user call 401s. Send both; X-ND is the one that
+            # actually authenticates.
             headers["Authorization"] = f"Bearer {token}"
+            headers["X-ND-Authorization"] = f"Bearer {token}"
         cookie = r.headers.get("set-cookie")
         if cookie:
             headers["Cookie"] = cookie.split(";", 1)[0]
-        if headers.get("Authorization") or headers.get("Cookie"):
-            return headers
-        # Some Navidrome builds keep cookies in the client jar.
+        logger.info(
+            "Navidrome admin login OK via %s (token=%s cookie=%s)",
+            url, "yes" if token else "no", "yes" if cookie else "no",
+        )
+        if not token and not cookie:
+            logger.warning("Navidrome admin login returned no token or cookie from %s", url)
         return headers
     raise NavidromeUnsupported(f"Navidrome native login endpoint not found (last HTTP {last_status})")
 
@@ -154,9 +163,14 @@ async def list_users() -> list[dict[str, Any]]:
     async with await _client() as client:
         headers = await _login(client)
         for path in ("/user", "/users"):
-            r = await client.get(_api(path), headers=headers)
+            url = _api(path)
+            r = await client.get(url, headers=headers)
+            logger.info("Navidrome admin GET %s -> HTTP %s", url, r.status_code)
             if r.status_code == 404:
                 continue
+            if r.status_code in (401, 403):
+                logger.warning("Navidrome admin GET %s unauthorised — check NAVIDROME_ADMIN_* credentials", url)
+                raise NavidromeAdminError("Navidrome admin credentials were rejected (HTTP %d)" % r.status_code)
             if r.status_code >= 400:
                 raise NavidromeAdminError(f"Navidrome user list returned HTTP {r.status_code}")
             return _user_list(r.json())
@@ -168,12 +182,19 @@ async def _request_json(method: str, path: str, body: dict[str, Any] | None = No
         raise NavidromeUnsupported("Navidrome admin credentials are not configured")
     async with await _client() as client:
         headers = await _login(client)
-        r = await client.request(method, _api(path), headers=headers, json=body)
+        url = _api(path)
+        r = await client.request(method, url, headers=headers, json=body)
+        logger.info("Navidrome admin %s %s -> HTTP %s", method, url, r.status_code)
         if r.status_code == 404:
             raise NavidromeUnsupported("Navidrome native user endpoint not found")
         if r.status_code == 409:
             raise ValueError("Navidrome user already exists")
+        if r.status_code in (401, 403):
+            logger.warning("Navidrome admin %s %s unauthorised — check NAVIDROME_ADMIN_* credentials", method, url)
+            raise NavidromeAdminError("Navidrome admin credentials were rejected (HTTP %d)" % r.status_code)
         if r.status_code >= 400:
+            snippet = (r.text or "")[:160].replace("\n", " ")
+            logger.warning("Navidrome admin %s %s failed HTTP %s body=%s", method, url, r.status_code, snippet)
             raise NavidromeAdminError(f"Navidrome returned HTTP {r.status_code}")
         if r.status_code == 204 or not r.content:
             return {}
@@ -189,22 +210,55 @@ async def create_user(username: str, password: str, is_admin: bool = False) -> d
     return {"username": username, "enabled": True, "admin": bool(is_admin)}
 
 
-async def change_password(user_id: str, password: str) -> None:
+async def _update_user(user_id: str, changes: dict[str, Any]) -> None:
+    """Read-merge-write a Navidrome user. Navidrome's native PUT replaces the
+    record, so a partial body would blank fields like name/isAdmin — we fetch
+    the current record first and merge the requested change into it."""
     if not user_id:
         raise KeyError("Navidrome user not found")
-    await _request_json("PUT", f"/user/{user_id}", {"password": password})
+    if not configured():
+        raise NavidromeUnsupported("Navidrome admin credentials are not configured")
+    async with await _client() as client:
+        headers = await _login(client)
+        cur_url = _api(f"/user/{user_id}")
+        current: dict[str, Any] = {}
+        try:
+            gr = await client.get(cur_url, headers=headers)
+            if gr.status_code < 400 and gr.content:
+                j = gr.json()
+                current = j.get("user") if isinstance(j, dict) and isinstance(j.get("user"), dict) else j
+                if not isinstance(current, dict):
+                    current = {}
+        except Exception:
+            current = {}
+        body = {**current, **changes}
+        # Never resend a password unless we are explicitly changing it.
+        if "password" not in changes:
+            body.pop("password", None)
+        r = await client.request("PUT", cur_url, headers=headers, json=body)
+        logger.info("Navidrome admin PUT %s -> HTTP %s", cur_url, r.status_code)
+        if r.status_code == 404:
+            raise NavidromeUnsupported("Navidrome native user endpoint not found")
+        if r.status_code in (401, 403):
+            raise NavidromeAdminError("Navidrome admin credentials were rejected (HTTP %d)" % r.status_code)
+        if r.status_code >= 400:
+            snippet = (r.text or "")[:160].replace("\n", " ")
+            logger.warning("Navidrome admin PUT %s failed HTTP %s body=%s", cur_url, r.status_code, snippet)
+            raise NavidromeAdminError(f"Navidrome returned HTTP {r.status_code}")
+
+
+async def change_password(user_id: str, password: str) -> None:
+    await _update_user(user_id, {"password": password})
 
 
 async def set_enabled(user_id: str, enabled: bool) -> None:
-    if not user_id:
-        raise KeyError("Navidrome user not found")
-    await _request_json("PUT", f"/user/{user_id}", {"disabled": not enabled, "isDisabled": not enabled})
+    # Navidrome has no enabled/disabled flag on users — the native model cannot
+    # disable an account. Surface this honestly instead of pretending it worked.
+    raise NavidromeUnsupported("Navidrome cannot disable users; remove the account instead")
 
 
 async def set_admin(user_id: str, is_admin: bool) -> None:
-    if not user_id:
-        raise KeyError("Navidrome user not found")
-    await _request_json("PUT", f"/user/{user_id}", {"isAdmin": bool(is_admin), "admin": bool(is_admin)})
+    await _update_user(user_id, {"isAdmin": bool(is_admin), "admin": bool(is_admin)})
 
 
 async def delete_user(user_id: str) -> None:

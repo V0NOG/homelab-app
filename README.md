@@ -747,14 +747,19 @@ Service capability matrix:
 |---|---|---|---|---|---|---|
 | Jellyfin | ✅ | ✅ | ✅ | ✅ | ✅ | Primary identity. |
 | Audiobookshelf | ✅ | ✅ | ✅ | ✅ | ✅ | When `AUDIOBOOKSHELF_*` is configured. |
-| Navidrome | ✅* | ✅* | ✅* | ✅* | ✅* | `*` when `NAVIDROME_ADMIN_USERNAME` / `_PASSWORD` are configured and the installed native API is compatible. |
+| Navidrome | ✅* | ✅* | ✅* | ❌ | ✅* | `*` when `NAVIDROME_ADMIN_USERNAME` / `_PASSWORD` are configured. Navidrome has no disable flag. |
 
 **Navidrome automation:** playback/status integrations still use the Subsonic
-API, but user lifecycle operations use a dedicated server-side Navidrome admin
-credential when configured. PiMedia validates the native admin API at runtime
-and reports partial failures per service. If the installed Navidrome version
-does not expose a compatible user endpoint, only Navidrome actions are marked
-unavailable; Jellyfin and Audiobookshelf continue to work. Without admin
+API, but user lifecycle operations (create / change password / role / delete)
+use a dedicated server-side Navidrome admin credential when configured. The
+native web API authenticates with the JWT from `/auth/login` sent in the
+`X-ND-Authorization` header (Navidrome copies it over `Authorization`); PiMedia
+sends both. Navidrome's user model has **no enabled/disabled flag**, so
+"disable user" is intentionally a no-op there (reported as not-supported, not a
+failure) — remove the account instead. PiMedia validates the native admin API
+at runtime and reports partial failures per service: if the installed Navidrome
+version does not expose a compatible user endpoint, only Navidrome actions are
+marked unavailable; Jellyfin and Audiobookshelf continue to work. Without admin
 credentials, PiMedia shows compact linked/not-linked badges based on each
 user's Music credentials.
 

@@ -346,6 +346,9 @@ async def set_enabled(username: str, enabled: bool) -> dict[str, Any]:
         try:
             await navidrome_admin.set_enabled(nav_id, enabled)
             results["navidrome"] = _result(True, "enabled" if enabled else "disabled")
+        except navidrome_admin.NavidromeUnsupported:
+            # Navidrome has no disable concept — not a failure, just N/A.
+            results["navidrome"] = _result(True, "not supported by Navidrome", skipped=True, unsupported=True)
         except Exception as e:
             results["navidrome"] = _result(False, str(e))
     else:
