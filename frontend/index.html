@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=33" />
+  <link rel="stylesheet" href="/css/app.css?v=34" />
   <script>window.PIMEDIA_ASSET_VERSION = '33';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2488,19 +2488,55 @@
                   <input x-model="adminUserForm.password" type="password" autocomplete="new-password" placeholder="min 10 chars" />
                 </div>
               </div>
-              <label class="mini" style="display:flex;align-items:center;gap:8px;margin:6px 0 12px;">
-                <input type="checkbox" x-model="adminUserForm.admin" />
-                Create as Jellyfin administrator
+              <label class="formSwitch" :class="{on: adminUserForm.admin}">
+                <input type="checkbox" class="srOnly" x-model="adminUserForm.admin" />
+                <span class="formSwitchTrack"><span class="formSwitchThumb"></span></span>
+                <span class="formSwitchText">
+                  <span class="formSwitchTitle">Jellyfin administrator</span>
+                  <span class="formSwitchSub">Grant full Jellyfin admin rights to this account</span>
+                </span>
               </label>
-              <div class="serviceCaps">
-                <span>Jellyfin: <strong x-text="adminUsers?.capabilities?.jellyfin?.supported ? 'supported' : 'unavailable'"></strong></span>
-                <span>Audiobookshelf: <strong x-text="adminUsers?.capabilities?.audiobookshelf?.supported ? 'supported' : 'unavailable'"></strong></span>
-                <span>Navidrome: <strong x-text="navidromeMode"></strong></span>
-              </div>
-              <div class="serviceChecks" aria-label="Services to create">
-                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.jellyfin" :disabled="!adminUsers?.capabilities?.jellyfin?.supported" /> Jellyfin</label>
-                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.audiobookshelf" :disabled="!adminUsers?.capabilities?.audiobookshelf?.supported" /> Audiobookshelf</label>
-                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.navidrome" :disabled="!adminUsers?.capabilities?.navidrome?.supported" /> Navidrome</label>
+
+              <div class="fieldLabel">Create in services</div>
+              <div class="servicePickRow" aria-label="Services to create">
+                <label class="servicePick"
+                       :class="{active: adminUserForm.services.jellyfin, disabled: !adminUsers?.capabilities?.jellyfin?.supported}">
+                  <input type="checkbox" class="srOnly" x-model="adminUserForm.services.jellyfin"
+                         :disabled="!adminUsers?.capabilities?.jellyfin?.supported" />
+                  <span class="servicePickCheck" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  <span class="servicePickBody">
+                    <span class="servicePickName">Jellyfin</span>
+                    <span class="servicePickStatus" x-text="adminUsers?.capabilities?.jellyfin?.supported ? 'Available' : 'Unavailable'"></span>
+                  </span>
+                </label>
+
+                <label class="servicePick"
+                       :class="{active: adminUserForm.services.audiobookshelf, disabled: !adminUsers?.capabilities?.audiobookshelf?.supported}">
+                  <input type="checkbox" class="srOnly" x-model="adminUserForm.services.audiobookshelf"
+                         :disabled="!adminUsers?.capabilities?.audiobookshelf?.supported" />
+                  <span class="servicePickCheck" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  <span class="servicePickBody">
+                    <span class="servicePickName">Audiobookshelf</span>
+                    <span class="servicePickStatus" x-text="adminUsers?.capabilities?.audiobookshelf?.supported ? 'Available' : 'Unavailable'"></span>
+                  </span>
+                </label>
+
+                <label class="servicePick"
+                       :class="{active: adminUserForm.services.navidrome, disabled: !adminUsers?.capabilities?.navidrome?.supported}">
+                  <input type="checkbox" class="srOnly" x-model="adminUserForm.services.navidrome"
+                         :disabled="!adminUsers?.capabilities?.navidrome?.supported" />
+                  <span class="servicePickCheck" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                  </span>
+                  <span class="servicePickBody">
+                    <span class="servicePickName">Navidrome</span>
+                    <span class="servicePickStatus" x-text="navidromeMode"></span>
+                  </span>
+                </label>
               </div>
               <div class="addUserFooter">
                 <button type="button" class="btn" @click="toggleAddUser()">Cancel</button>
@@ -3337,23 +3373,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=33"></script>
+<script src="/js/shader.js?v=34"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=33"></script>
-<script src="/js/app.js?v=33"></script>
-<script src="/js/views/torrents.js?v=33"></script>
-<script src="/js/views/queue.js?v=33"></script>
-<script src="/js/views/music.js?v=33"></script>
-<script src="/js/views/files.js?v=33"></script>
-<script src="/js/views/services.js?v=33"></script>
-<script src="/js/views/books.js?v=33"></script>
-<script src="/js/views/audiobooks.js?v=33"></script>
-<script src="/js/palette.js?v=33"></script>
+<script src="/js/api.js?v=34"></script>
+<script src="/js/app.js?v=34"></script>
+<script src="/js/views/torrents.js?v=34"></script>
+<script src="/js/views/queue.js?v=34"></script>
+<script src="/js/views/music.js?v=34"></script>
+<script src="/js/views/files.js?v=34"></script>
+<script src="/js/views/services.js?v=34"></script>
+<script src="/js/views/books.js?v=34"></script>
+<script src="/js/views/audiobooks.js?v=34"></script>
+<script src="/js/palette.js?v=34"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */
