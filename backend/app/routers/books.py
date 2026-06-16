@@ -281,3 +281,51 @@ async def books_send_to_kobo(req: Request):
         "delivered": delivered,
         "failed": failed,
     })
+
+
+@router.post("/send-to-kobo-friend")
+async def books_send_to_kobo_friend(req: Request):
+    """Create a one-time public Kobo delivery link for a book file.
+
+    The sender must be authenticated, but the recipient does not need a PiMedia
+    account. A configured HTTPS KOBO_PUBLIC_BASE_URL is required so the link is
+    usable outside the LAN.
+    """
+    from app.services.media import kobo_receiver
+
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if not jellyfin_id:
+        raise HTTPException(status_code=400, detail="JWT missing jellyfin_id claim")
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    if not (get_settings().kobo_public_base_url or "").strip():
+        raise HTTPException(status_code=409, detail="Remote Kobo delivery needs KOBO_PUBLIC_BASE_URL configured")
+
+    file_path = _resolve_path_in_roots((body.get("path") or "").strip(), claims)
+    title = (body.get("title") or file_path.stem).strip()
+    try:
+        friend = await kobo_receiver.publish_to_friend(
+            jellyfin_id, file_path, title, kepubify=bool(body.get("kepubify", False)),
+        )
+    except kobo_receiver.KoboTransferTooLarge as e:
+        raise HTTPException(status_code=413, detail=str(e))
+    except kobo_receiver.KoboReceiverError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # Build the public URL via the Kobo router helper to centralise URL
+    # validation and avoid leaking local hostnames when public mode is enabled.
+    from app.routers import kobo as kobo_router
+    url = kobo_router._friend_url(friend)
+    if not url:
+        raise HTTPException(status_code=409, detail="KOBO_PUBLIC_BASE_URL must be a valid HTTPS URL")
+    safe = {k: v for k, v in friend.items() if k != "token"}
+    safe["url"] = url
+    safe["instructions"] = (
+        "On your Kobo, open More → Beta Features → Web Browser, open this link, "
+        f"and tap Download. This link expires in {max(1, int(safe.get('expires_in', 0) / 60))} minutes."
+    )
+    return JSONResponse({"success": True, "friend": safe})

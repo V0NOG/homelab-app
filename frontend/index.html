@@ -15,7 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=32" />
+  <link rel="stylesheet" href="/css/app.css?v=33" />
+  <script>window.PIMEDIA_ASSET_VERSION = '33';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -2367,6 +2368,7 @@
                     </ol>
                     <div class="setupLinks">
                       <a href="https://www.amazon.com/hz/mycd/myx#/home/settings/pdoc" target="_blank" rel="noopener noreferrer">Open Amazon Personal Document Settings ↗</a>
+                      <a href="https://www.amazon.com/gp/help/customer/display.html?nodeId=GX9XLEVV8G4DB28H" target="_blank" rel="noopener noreferrer">Add PiMedia to Amazon's Approved Email List ↗</a>
                       <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">View Amazon Send to Kindle help ↗</a>
                     </div>
                     <div class="mini" style="color:var(--muted);margin-top:8px;">Limits: 50 MB per file · PDF / EPUB / MOBI / AZW3. PDFs are sent with subject "Convert" so Amazon reflows them.</div>
@@ -2381,10 +2383,11 @@
                 <span class="ereaderBadge kobo">Kobo</span>
                 <button type="button" class="btn sm primary" @click="toggleAddKobo()" x-text="addKoboOpen ? 'Cancel' : 'Pair Kobo'"></button>
               </div>
-              <div class="mini" style="color:var(--muted);margin-bottom:10px;">Your Kobo's web browser receives books directly — no Kobo account, email or cloud storage.
+              <div class="mini" style="color:var(--muted);margin-bottom:10px;">Your own Kobo can pair with the browser receiver. Remote friends use short-lived public links when configured.
                 <span x-show="koboKepubify" class="pill ok sm">KEPUB available</span>
                 <span x-show="!koboKepubify" class="pill sm">KEPUB off</span>
               </div>
+              <div class="noticeRow" :class="koboRemoteClass()" x-text="koboRemoteMessage || 'Checking Kobo receiver status…'"></div>
 
               <template x-for="d in koboList" :key="d.id">
                 <div class="deviceCard">
@@ -2409,7 +2412,7 @@
               <div x-show="addKoboOpen" class="addDeviceForm">
                 <ol class="setupSteps" style="margin-top:0;">
                   <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
-                  <li>Go to <strong x-text="koboReceiverUrl || '(loading…)'"></strong> <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button></li>
+                  <li>Go to <strong x-text="koboLanReceiverUrl || koboReceiverUrl || '(loading…)'"></strong> <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button></li>
                   <li>Keep that page open on Wi-Fi and note the code it shows.</li>
                   <li>Enter the code below and name this Kobo.</li>
                 </ol>
@@ -2430,12 +2433,13 @@
 
               <details class="setupHelp">
                 <summary>How Send to Kobo works</summary>
-                <div class="mini" style="color:var(--muted);margin-bottom:8px;">PiMedia hands books to your Kobo's built-in browser (the same idea as Send2Ereader). The browser page must be open and on Wi-Fi to receive a book; transfers are temporary and expire after a short while. EPUB works everywhere; KEPUB is optional and only when kepubify is installed on the server.</div>
+                <div class="mini" style="color:var(--muted);margin-bottom:8px;">PiMedia hands books to a Kobo browser using the same idea as Send2Ereader. Paired personal Kobos use the receiver page. Remote friends use a one-time public HTTPS link if the administrator has configured <code>KOBO_PUBLIC_BASE_URL</code>. Transfers are temporary and expire after a short while. EPUB works everywhere; KEPUB is optional and only when kepubify is installed on the server.</div>
                 <ol class="setupSteps">
                   <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
-                  <li>Open the PiMedia Kobo receiver URL and keep it on screen.</li>
+                  <li>For your own Kobo, open the PiMedia Kobo receiver URL and keep it on screen.</li>
                   <li>In PiMedia choose <strong>Pair Kobo</strong> and enter the code shown on the Kobo.</li>
-                  <li>Search a book and choose <strong>Send to Kobo</strong>; tap the download link that appears on the Kobo.</li>
+                  <li>For a friend's Kobo, search a book and choose <strong>Send to Kobo → Create friend link</strong>, then send them the public HTTPS link.</li>
+                  <li>The recipient opens the link in the Kobo browser and taps <strong>Download</strong>.</li>
                   <li>If the code/session expires, just re-open the page — your paired Kobo reconnects automatically.</li>
                 </ol>
                 <div class="setupLinks">
@@ -2491,11 +2495,16 @@
               <div class="serviceCaps">
                 <span>Jellyfin: <strong x-text="adminUsers?.capabilities?.jellyfin?.supported ? 'supported' : 'unavailable'"></strong></span>
                 <span>Audiobookshelf: <strong x-text="adminUsers?.capabilities?.audiobookshelf?.supported ? 'supported' : 'unavailable'"></strong></span>
-                <span>Navidrome: <strong x-text="navidromeAvailable ? 'link-only' : 'unavailable'"></strong></span>
+                <span>Navidrome: <strong x-text="navidromeMode"></strong></span>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="btn primary" @click="createAdminUser()">Create User</button>
+              <div class="serviceChecks" aria-label="Services to create">
+                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.jellyfin" :disabled="!adminUsers?.capabilities?.jellyfin?.supported" /> Jellyfin</label>
+                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.audiobookshelf" :disabled="!adminUsers?.capabilities?.audiobookshelf?.supported" /> Audiobookshelf</label>
+                <label class="mini"><input type="checkbox" x-model="adminUserForm.services.navidrome" :disabled="!adminUsers?.capabilities?.navidrome?.supported" /> Navidrome</label>
+              </div>
+              <div class="addUserFooter">
                 <button type="button" class="btn" @click="toggleAddUser()">Cancel</button>
+                <button type="button" class="btn primary" @click="createAdminUser()">Create User</button>
               </div>
               <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="adminUserHint"></div>
             </div>
@@ -2601,6 +2610,22 @@
           </button>
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
+        <div class="friendShareList" x-show="friendTransfers.length" x-cloak>
+          <template x-for="friend in friendTransfers" :key="friend.id">
+            <div class="friendShareCard">
+              <div>
+                <div class="mini" style="font-weight:700;" x-text="friend.book_title || friend.title || 'Kobo delivery'"></div>
+                <div class="mini" x-text="'Status: ' + (friend.state || 'waiting') + ' · expires in ' + Math.max(0, Math.round((friend.expires_in || 0) / 60)) + ' min'"></div>
+                <div class="friendLink" x-text="friend.url"></div>
+              </div>
+              <div class="friendShareActions">
+                <button type="button" class="btn sm" @click="copyFriendLink(friend)">Copy Link</button>
+                <button type="button" class="btn sm" @click="copyFriendInstructions(friend)">Copy Instructions</button>
+                <button type="button" class="btn sm musicCancelBtn" @click="revokeFriendLink(friend)" :disabled="friend.state === 'revoked'">Revoke</button>
+              </div>
+            </div>
+          </template>
+        </div>
         <div class="results">
           <template x-for="item in results" :key="item.id || item.md5 || item.info_hash || item.title">
             <div class="track" :class="{'dd-lifted': isKindleDropdownOpen(item)}">
@@ -2678,17 +2703,21 @@
                           :aria-expanded="isKoboDropdownOpen(item)">
                     <span class="spinner sm" x-show="_dl[koboKey(item)]" aria-hidden="true"></span>
                     <span x-text="_dl[koboKey(item)] ? 'Sending…' : 'Send to Kobo'"></span>
-                    <svg x-show="hasMultipleKobos()" class="glassDropdownChevron" :class="{open: isKoboDropdownOpen(item)}" width="12" height="12"
+                    <svg x-show="hasMultipleKobos() || _koboStatus?.public_enabled" class="glassDropdownChevron" :class="{open: isKoboDropdownOpen(item)}" width="12" height="12"
                          viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKoboDropdownOpen(item)" role="menu">
-                    <button class="glassDropdownItem" type="button" role="menuitem"
+                    <div class="glassDropdownHeader" x-show="koboDevices().length">My paired Kobos</div>
+                    <button x-show="koboDevices().length" class="glassDropdownItem" type="button" role="menuitem"
                             @click="sendToKobo(item, {send_all: true, online_only: true})">Send to all online Kobos</button>
                     <template x-for="d in koboDevices()" :key="d.id">
                       <button class="glassDropdownItem" type="button" role="menuitem"
                               :disabled="!d.online"
                               @click="sendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
                     </template>
+                    <div class="glassDropdownHeader" x-show="_koboStatus?.public_enabled">One-time delivery</div>
+                    <button x-show="_koboStatus?.public_enabled" class="glassDropdownItem" type="button" role="menuitem"
+                            @click="createKoboFriendLink(item)">Create friend link</button>
                   </div>
                 </div>
 
@@ -2727,7 +2756,7 @@
                 </div>
 
                 <!-- PirateBay → Kobo (queue + auto-deliver to receiver) -->
-                <div x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title) && hasKobo()"
+                <div x-show="item._src === 'piratebay' && isEbookLikeTitle(item.title) && koboDevices().length"
                      class="glassDropdown kindleSendDropdown"
                      @click.outside="closeKoboDropdown(item)" @keydown.escape="closeKoboDropdown(item)">
                   <button type="button" class="btn sm kindleDropdownTrigger"
@@ -2855,10 +2884,15 @@
         </div>
         <div class="mini" style="margin-top:10px;" x-text="status"></div>
         <div class="diagPanel" x-show="debugEnabled && diag" x-cloak>
-          <div class="mini" style="font-weight:700;">Search diagnostics</div>
-          <div class="mini" x-text="'origin: ' + (diag?.origin||'')"></div>
-          <div class="mini" x-text="'standalone PWA: ' + (diag?.standalone) + ' · sw: ' + (diag?.sw) + ' · online: ' + (diag?.online)"></div>
-          <div class="mini" x-text="'job: ' + (diag?.jobId||'—') + ' · polls: ' + (diag?.polls) + ' · state: ' + (diag?.status)"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="mini" style="font-weight:700;">Search diagnostics</div>
+            <button type="button" class="btn sm" @click="copyDiagnostics()">Copy diagnostics</button>
+          </div>
+          <div class="mini" x-text="'asset: ' + (diag?.assetVersion||'') + ' · origin: ' + (diag?.origin||'') + ' · api: ' + (diag?.apiBase||'')"></div>
+          <div class="mini" x-text="'standalone: ' + (diag?.standalone) + ' · sw: ' + (diag?.sw) + ' · online: ' + (diag?.online) + ' · visibility: ' + (diag?.visibility||'')"></div>
+          <div class="mini" x-text="'corr: ' + (diag?.correlationId||'—')"></div>
+          <div class="mini" x-text="'job: ' + (diag?.jobId||'—') + ' · polls: ' + (diag?.polls) + ' · state: ' + (diag?.status) + ' · http: ' + (diag?.lastHttpStatus||'—')"></div>
+          <div class="mini" x-show="diag?.error" x-text="'last error: ' + diag.error"></div>
         </div>
         <div class="results">
           <template x-for="item in results" :key="item.info_hash || item.title">
@@ -3303,23 +3337,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=32"></script>
+<script src="/js/shader.js?v=33"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=32"></script>
-<script src="/js/app.js?v=32"></script>
-<script src="/js/views/torrents.js?v=32"></script>
-<script src="/js/views/queue.js?v=32"></script>
-<script src="/js/views/music.js?v=32"></script>
-<script src="/js/views/files.js?v=32"></script>
-<script src="/js/views/services.js?v=32"></script>
-<script src="/js/views/books.js?v=32"></script>
-<script src="/js/views/audiobooks.js?v=32"></script>
-<script src="/js/palette.js?v=32"></script>
+<script src="/js/api.js?v=33"></script>
+<script src="/js/app.js?v=33"></script>
+<script src="/js/views/torrents.js?v=33"></script>
+<script src="/js/views/queue.js?v=33"></script>
+<script src="/js/views/music.js?v=33"></script>
+<script src="/js/views/files.js?v=33"></script>
+<script src="/js/views/services.js?v=33"></script>
+<script src="/js/views/books.js?v=33"></script>
+<script src="/js/views/audiobooks.js?v=33"></script>
+<script src="/js/palette.js?v=33"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

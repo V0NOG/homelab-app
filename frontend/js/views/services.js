@@ -36,6 +36,10 @@ function servicesView() {
     ereaderLoading: false,
     koboList: [],
     koboReceiverUrl: '',
+    koboLanReceiverUrl: '',
+    koboPublicEnabled: false,
+    koboPublicState: 'missing',
+    koboRemoteMessage: '',
     koboKepubify: false,
     addKoboOpen: false,
     koboCodeInput: '',
@@ -46,7 +50,7 @@ function servicesView() {
     // Admin users
     adminUsers: null,
     adminUsersLoading: false,
-    adminUserForm: { username: '', password: '', admin: false },
+    adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false } },
     adminUserHint: '',
     addUserOpen: false,
 
@@ -352,6 +356,10 @@ function servicesView() {
         const data = await API.koboDevices();
         this.koboList = Array.isArray(data.devices) ? data.devices : [];
         this.koboReceiverUrl = data.receiver_url || '';
+        this.koboLanReceiverUrl = data.lan_receiver_url || data.receiver_url || '';
+        this.koboPublicEnabled = !!data.public_enabled;
+        this.koboPublicState = data.public_state || (data.public_enabled ? 'ok' : 'missing');
+        this.koboRemoteMessage = data.remote_message || '';
         this.koboKepubify = !!data.kepubify_available;
       } catch {
         this.koboList = [];
@@ -423,14 +431,18 @@ function servicesView() {
       }
     },
     copyReceiverUrl() {
-      try { navigator.clipboard?.writeText(this.koboReceiverUrl); Alpine.store('app').toast('Receiver URL copied', 'ok'); }
+      try { navigator.clipboard?.writeText(this.koboLanReceiverUrl || this.koboReceiverUrl); Alpine.store('app').toast('Receiver URL copied', 'ok'); }
       catch { /* clipboard unavailable */ }
+    },
+    koboRemoteClass() {
+      return this.koboPublicEnabled ? 'ok' : (this.koboPublicState === 'invalid' ? 'bad' : '');
     },
     async loadAdminUsers() {
       if (!this.isAdmin) return;
       this.adminUsersLoading = true;
       try {
         this.adminUsers = await API.adminUsers();
+        this.syncAdminUserServices();
       } catch (e) {
         this.adminUserHint = e.message || 'Could not load users';
       } finally {
@@ -443,7 +455,7 @@ function servicesView() {
     get userSummary() {
       const rows = this.userRows;
       const caps = this.adminUsers?.capabilities || {};
-      const configured = ['jellyfin', 'audiobookshelf'].filter(k => caps[k]?.supported).length;
+      const configured = ['jellyfin', 'audiobookshelf', 'navidrome'].filter(k => caps[k]?.supported).length;
       return {
         total: rows.length,
         admins: rows.filter(r => r.is_admin).length,
@@ -456,6 +468,12 @@ function servicesView() {
     },
     get navidromeAvailable() {
       return this.adminUsers?.capabilities?.navidrome?.configured !== false;
+    },
+    get navidromeMode() {
+      const n = this.adminUsers?.capabilities?.navidrome || {};
+      if (n.supported) return 'admin API';
+      if (n.configured) return 'link-only';
+      return 'unavailable';
     },
     serviceStatusText(svc) {
       if (!svc) return 'unknown';
@@ -484,13 +502,21 @@ function servicesView() {
     isMenuOpen(row) { return this._menuOpen === row.username; },
     closeMenus() { this._menuOpen = ''; },
     toggleAddUser() { this.addUserOpen = !this.addUserOpen; this.adminUserHint = ''; },
+    syncAdminUserServices() {
+      const caps = this.adminUsers?.capabilities || {};
+      this.adminUserForm.services = {
+        jellyfin: !!caps.jellyfin?.supported,
+        audiobookshelf: !!caps.audiobookshelf?.supported,
+        navidrome: !!caps.navidrome?.supported,
+      };
+    },
     async createAdminUser() {
       if (!this.isAdmin) return;
       this.adminUserHint = 'Creating…';
       try {
         const res = await API.adminUserCreate(this.adminUserForm);
         this.adminUserHint = res.success ? 'Created in all supported services' : 'Created with service warnings';
-        this.adminUserForm = { username: '', password: '', admin: false };
+        this.adminUserForm = { username: '', password: '', admin: false, services: { ...this.adminUserForm.services } };
         this.addUserOpen = false;
         await this.loadAdminUsers();
         Alpine.store('app').toast(this.adminUserHint, res.success ? 'ok' : 'warn');

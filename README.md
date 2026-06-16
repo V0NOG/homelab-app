@@ -654,6 +654,8 @@ Environment="TORRENT_API_KEY=PASTE_YOUR_32_CHAR_API_KEY_HERE"
 Environment="JELLYFIN_URL=http://localhost:8096"
 Environment="JELLYFIN_API_KEY=PASTE_YOUR_JELLYFIN_API_KEY_HERE"
 Environment="NAVIDROME_URL=http://localhost:4533"
+Environment="NAVIDROME_ADMIN_USERNAME=admin"
+Environment="NAVIDROME_ADMIN_PASSWORD=PASTE_DEDICATED_NAVIDROME_ADMIN_PASSWORD_HERE"
 Environment="CORS_ORIGINS=http://pimedia.local:8009"
 ```
 
@@ -681,15 +683,17 @@ Environment="KINDLE_SMTP_PASS=PASTE_YOUR_APP_PASSWORD_HERE"
 Environment="KINDLE_SENDER_EMAIL=homelab.sender@gmail.com"
 ```
 
-Optional — **Send to Kobo** (browser receiver). No Kobo account, Dropbox app,
-OAuth secret, or Kobo email address is required. The Kobo opens PiMedia's
-lightweight `/kobo` receiver page and PiMedia publishes short-lived downloads
-to that paired browser session:
+Optional — **Send to Kobo** (browser receiver). No Kobo account, Kobo email
+address, or third-party public relay is required. Personal Kobos can open the
+LAN `/kobo` receiver page and pair once. Remote friends need a public HTTPS
+receiver URL so their Kobo can reach PiMedia from outside your home network:
 
 ```ini
 Environment="KOBO_TRANSFER_TTL_SECONDS=1800"
 Environment="KOBO_RECEIVER_CODE_TTL_SECONDS=1800"
+Environment="KOBO_FRIEND_LINK_TTL_SECONDS=1800"
 Environment="KOBO_MAX_TRANSFER_BYTES=209715200"
+Environment="KOBO_PUBLIC_BASE_URL=https://kobo.example.com"
 # Optional: real EPUB -> KEPUB conversion. Leave blank to auto-detect on PATH.
 Environment="KEPUBIFY_PATH="
 ```
@@ -710,7 +714,8 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `TORRENT_API_KEY` | **Yes** | Protects torrent API endpoints. Required in service-to-service calls. |
 | `JELLYFIN_URL` | **Yes** | Where Jellyfin runs. Login will not work without this. |
 | `JELLYFIN_API_KEY` | **Yes** | API key from Jellyfin. Used for library scans and media info. |
-| `NAVIDROME_URL` | No | Enables music recently-added and now-playing widgets. |
+| `NAVIDROME_URL` | No | Enables music widgets and is the base URL for optional admin automation. |
+| `NAVIDROME_ADMIN_USERNAME` / `_PASSWORD` | No | Dedicated Navidrome admin credential used server-side for user lifecycle automation when the installed native API is compatible. |
 | `AUDIOBOOKSHELF_URL` | No | Audiobookshelf server URL. Include `/audiobookshelf` if that is the deployed base path. |
 | `AUDIOBOOKSHELF_API_TOKEN` | No | API token used server-side to request Audiobookshelf scans. |
 | `AUDIOBOOKSHELF_LIBRARY_ID` | No | Audiobookshelf library ID for `/mnt/media/Audiobooks`. |
@@ -720,6 +725,8 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `KINDLE_SENDER_EMAIL` | No | The address users approve in Amazon's Personal Document Settings. |
 | `KOBO_TRANSFER_TTL_SECONDS` | No | How long a sent Kobo book stays available to the paired receiver. |
 | `KOBO_RECEIVER_CODE_TTL_SECONDS` | No | How long an unpaired receiver code/session remains valid. |
+| `KOBO_FRIEND_LINK_TTL_SECONDS` | No | How long a one-time remote friend Kobo link remains valid. |
+| `KOBO_PUBLIC_BASE_URL` | No | Public HTTPS base URL used for remote Kobo friend links. Blank means LAN-only Kobo pairing. |
 | `KOBO_MAX_TRANSFER_BYTES` | No | Maximum file size published to the Kobo receiver. |
 | `KEPUBIFY_PATH` | No | Optional path/name for real `kepubify`; empty means auto-detect on `PATH`. |
 | `ENABLE_DOCS` | No | Set to `1` to enable the Swagger UI at `/docs`. |
@@ -740,15 +747,16 @@ Service capability matrix:
 |---|---|---|---|---|---|---|
 | Jellyfin | ✅ | ✅ | ✅ | ✅ | ✅ | Primary identity. |
 | Audiobookshelf | ✅ | ✅ | ✅ | ✅ | ✅ | When `AUDIOBOOKSHELF_*` is configured. |
-| Navidrome | ⚠️ | ❌ | ❌ | ❌ | ❌ | **No provisioning API.** |
+| Navidrome | ✅* | ✅* | ✅* | ✅* | ✅* | `*` when `NAVIDROME_ADMIN_USERNAME` / `_PASSWORD` are configured and the installed native API is compatible. |
 
-**Navidrome limitation:** the Subsonic API exposes no user-provisioning endpoint,
-and Navidrome's native user API is admin-session-only and unstable, so PiMedia
-cannot safely create/disable/delete Navidrome accounts. Instead each user links
-their own Navidrome login under Settings → Music; the Users page shows a compact
-**Navidrome linked / not linked** badge per user (the long explanation appears
-once at the top of the page, never per row). To enable real provisioning later,
-a supported admin API would be required.
+**Navidrome automation:** playback/status integrations still use the Subsonic
+API, but user lifecycle operations use a dedicated server-side Navidrome admin
+credential when configured. PiMedia validates the native admin API at runtime
+and reports partial failures per service. If the installed Navidrome version
+does not expose a compatible user endpoint, only Navidrome actions are marked
+unavailable; Jellyfin and Audiobookshelf continue to work. Without admin
+credentials, PiMedia shows compact linked/not-linked badges based on each
+user's Music credentials.
 
 ### Settings → E-Readers
 Replaces the old "Reading Destinations" tab. Kindle remains the original
@@ -764,10 +772,12 @@ with subject `Convert` so Amazon reflows them. 50 MB/file limit.
 
 **Send to Kobo** — native PiMedia receiver inspired by the MIT-licensed
 Send2Ereader project (https://github.com/daniel-j/send2ereader), implemented in
-FastAPI without using the public service. Flow:
+FastAPI without using the public service.
+
+Personal Kobo flow:
 
 1. On the Kobo, open **More → Beta Features → Web Browser**.
-2. Browse to `http://<pimedia-host>:8009/kobo`.
+2. Browse to the LAN receiver URL shown in **Settings → E-Readers**.
 3. The receiver page creates a high-entropy session and displays a short code.
 4. In PiMedia, open **Settings → E-Readers → Pair Kobo**, enter the code, and
    give the device a friendly name.
@@ -779,6 +789,16 @@ FastAPI without using the public service. Flow:
 7. Tap the download link on the Kobo. PiMedia records the observable download
    and removes temporary converted files after expiry/download cleanup.
 
+Remote friend flow:
+
+1. Configure `KOBO_PUBLIC_BASE_URL` to a stable HTTPS receiver URL, typically
+   via Cloudflare Tunnel, Tailscale Funnel, or an existing reverse proxy.
+2. In Books choose **Send to Kobo → Create friend link**.
+3. PiMedia creates a short-lived, high-entropy one-time URL plus a short
+   reference code and copyable instructions.
+4. Send that URL to the recipient. They open it in the Kobo browser and tap
+   **Download**. The link expires and can be revoked.
+
 Kobo delivery does not use email and does not upload to Dropbox or Google Drive.
 Optional KEPUB conversion is only advertised when a real `kepubify` executable
 is configured or found on `PATH`; PiMedia never renames EPUB files to fake KEPUB.
@@ -786,10 +806,11 @@ is configured or found on `PATH`; PiMedia never renames EPUB files to fake KEPUB
 ### Books delivery workflow
 Every search result keeps its **Download** button. Kindle and Kobo stay separate:
 **Send to Kindle** shows the existing Kindle menu (`Send to all Kindles` plus
-individual addresses), and **Send to Kobo** shows paired Kobo receivers. Queued
-PirateBay ebooks store the selected Kindle email/all flag and selected Kobo
-device IDs, then auto-deliver after the download is validated and moved into
-Books.
+individual addresses), and **Send to Kobo** shows paired Kobo receivers plus
+one-time friend-link delivery when `KOBO_PUBLIC_BASE_URL` is configured. Queued
+PirateBay ebooks store the selected Kindle email/all flag and selected paired
+Kobo device IDs, then auto-deliver after the download is validated and moved
+into Books. One-time friend links are created after a direct book file exists.
 
 ### File formats
 Kindle uses the existing SMTP attachment whitelist. Kobo accepts EPUB/PDF/other

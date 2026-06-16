@@ -86,17 +86,36 @@ def test_authenticated_audiobook_search_job_is_owned_and_pollable(app):
     client = TestClient(app)
     res = client.post("/api/v1/torrents/search-jobs", json={
         "q": "dune", "source": "audiobookbay", "category": "audiobooks", "page": 1,
+        "correlation_id": "ios-test-1234",
     })
     assert res.status_code == 200, res.text
     job_id = res.json()["job_id"]
+    assert res.json()["correlation_id"] == "ios-test-1234"
     poll = client.get(f"/api/v1/torrents/search-jobs/{job_id}")
     assert poll.status_code == 200, poll.text
     assert poll.json()["status"] in {"pending", "done"}
     assert "expires_in" in poll.json()
+    assert poll.json()["correlation_id"] == "ios-test-1234"
 
     app.dependency_overrides[require_auth] = lambda: {"sub": "tester2", "jellyfin_id": "user-b", "role": "user"}
     denied = client.get(f"/api/v1/torrents/search-jobs/{job_id}")
     assert denied.status_code == 403
+
+
+def test_search_job_snapshot_store_allows_poll_after_memory_loss(app, monkeypatch, tmp_path):
+    torrents._SEARCH_JOBS.clear()
+    torrents._SEARCH_JOB_CREATES.clear()
+    monkeypatch.setattr(torrents, "get_settings", lambda: type("S", (), {"search_jobs_dir": tmp_path / "jobs"})())
+    app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "jellyfin_id": "user-a", "role": "user"}
+    client = TestClient(app)
+    res = client.post("/api/v1/torrents/search-jobs", json={"q": "dune", "source": "audiobookbay", "category": "audiobooks"})
+    assert res.status_code == 200, res.text
+    job_id = res.json()["job_id"]
+    assert (tmp_path / "jobs" / f"{job_id}.json").exists()
+    torrents._SEARCH_JOBS.clear()
+    poll = client.get(f"/api/v1/torrents/search-jobs/{job_id}")
+    assert poll.status_code == 200, poll.text
+    assert poll.json()["status"] in {"pending", "done"}
 
 
 def test_search_job_limits_per_user(app):

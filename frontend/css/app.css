@@ -3283,6 +3283,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   border-radius: 10px; padding: 9px 12px; margin: 0 0 12px;
 }
 .noticeRow code { font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: rgba(127,127,127,0.14); }
+.noticeRow.ok { color: var(--green); border-color: rgba(48,209,88,0.28); background: var(--green-dim); }
+.noticeRow.bad { color: var(--red); border-color: rgba(255,69,58,0.28); background: var(--red-dim); }
 
 /* E-Reader groups */
 .ereaderGroup { margin-bottom: 22px; }
@@ -3352,6 +3354,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .addUserPanel { margin: 4px 0 14px; border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--card-2); }
 .serviceCaps { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-bottom: 12px; }
 .serviceCaps strong { color: var(--text); font-weight: 650; }
+.serviceChecks { display: flex; gap: 12px; flex-wrap: wrap; margin: -2px 0 10px; }
+.serviceChecks label { display: inline-flex; gap: 6px; align-items: center; }
+.addUserFooter {
+  display: flex; gap: 8px; justify-content: flex-end; align-items: center;
+  padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--border);
+}
 
 .userCardList { display: flex; flex-direction: column; gap: 8px; }
 .userCard {
@@ -3389,6 +3397,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 @media (max-width: 540px) {
   .userSummary { grid-template-columns: repeat(2, 1fr); }
   .deviceActions { width: 100%; justify-content: flex-start; }
+  .addUserFooter { justify-content: stretch; }
+  .addUserFooter .btn { flex: 1 1 0; justify-content: center; }
+}
+
+/* One-time Kobo friend links on Books */
+.friendShareList { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.friendShareCard {
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--card-2);
+}
+.friendLink {
+  max-width: 620px; margin-top: 4px; color: var(--blue); font-size: 12px;
+  overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.friendShareActions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.glassDropdownHeader {
+  padding: 7px 10px 4px; color: var(--muted); font-size: 11px;
+  font-weight: 750; text-transform: uppercase; letter-spacing: .4px;
 }
 
 /* Audiobook search diagnostics (opt-in via ?debug=api or hl_debug_api) */

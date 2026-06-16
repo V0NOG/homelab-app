@@ -65,8 +65,10 @@ _MIME = {
 _lock = threading.Lock()
 _sessions: dict[str, dict[str, Any]] = {}     # token -> session
 _code_index: dict[str, str] = {}              # code -> token (pairable only)
-_transfers: dict[str, dict[str, Any]] = {}    # transfer_id -> transfer
+_transfers: dict[str, dict[str, Any]] = {}    # transfer_id -> paired transfer
+_friend_transfers: dict[str, dict[str, Any]] = {}  # friend_id -> one-time public transfer
 _pair_attempts: dict[str, list[float]] = {}   # ip -> timestamps
+_friend_creates: dict[str, list[float]] = {}  # sender -> timestamps
 
 _PAIR_WINDOW = 300
 _PAIR_MAX = 15
@@ -83,6 +85,10 @@ def _code_ttl() -> int:
 
 def _transfer_ttl() -> int:
     return max(60, int(get_settings().kobo_transfer_ttl_seconds or 1800))
+
+
+def _friend_ttl() -> int:
+    return max(60, int(get_settings().kobo_friend_link_ttl_seconds or get_settings().kobo_transfer_ttl_seconds or 1800))
 
 
 def _transfer_root() -> Path:
@@ -148,6 +154,11 @@ def _prune_locked() -> None:
         tr = _transfers.pop(tid, None)
         if tr:
             _delete_temp(tr)
+    for fid in [f for f, tr in _friend_transfers.items()
+                if tr["expires"] < now or tr.get("revoked") or (tr.get("downloaded_at") and now - tr["downloaded_at"] > 30)]:
+        tr = _friend_transfers.pop(fid, None)
+        if tr:
+            _delete_temp(tr)
 
 
 def _public_transfer(tr: dict[str, Any]) -> dict[str, Any]:
@@ -158,6 +169,17 @@ def _public_transfer(tr: dict[str, Any]) -> dict[str, Any]:
         "url": f"/kobo/download/{tr['id']}",
         "downloaded": bool(tr.get("downloaded_at")),
     }
+
+
+def _friend_rate_ok(owner: str) -> bool:
+    settings = get_settings()
+    window = max(60, int(settings.kobo_friend_create_window_seconds or 300))
+    limit = max(1, int(settings.kobo_friend_create_limit or 12))
+    now = _now()
+    hits = [t for t in _friend_creates.get(owner, []) if now - t < window]
+    hits.append(now)
+    _friend_creates[owner] = hits
+    return len(hits) <= limit
 
 
 # ── sessions ─────────────────────────────────────────────────────────────────
@@ -333,6 +355,134 @@ async def publish_to_device(jellyfin_id: str, device: dict[str, Any], src_path: 
     state = "ready" if device_online(jellyfin_id, device_id) else "waiting"
     logger.info("kobo publish user=%s dev=%s state=%s size=%d kepub=%s", jellyfin_id, device_id, state, size, temp)
     return {"state": state, "transfer_id": transfer_id, "filename": filename}
+
+
+async def publish_to_friend(jellyfin_id: str, src_path: Path, title: str = "",
+                            kepubify: bool = False) -> dict[str, Any]:
+    """Create a one-time public Kobo transfer. The high-entropy URL token is
+    the real secret; the short display code is only a human reference for the
+    sender/recipient. No PiMedia login is required to open the receiver page."""
+    settings = get_settings()
+    if not _friend_rate_ok(jellyfin_id or "anonymous"):
+        raise KoboReceiverError("Too many Kobo friend links. Wait a few minutes and try again.")
+    if not src_path.is_file():
+        raise KoboReceiverError("Book file not found")
+
+    file_path = src_path
+    temp = False
+    if kepubify and src_path.suffix.lower() == ".epub":
+        out_dir = _transfer_root() / secrets.token_hex(8)
+        converted = await _kepubify_module().convert(src_path, out_dir)
+        file_path = converted
+        temp = True
+
+    size = file_path.stat().st_size
+    max_bytes = int(settings.kobo_max_transfer_bytes or (200 * 1024 * 1024))
+    if size > max_bytes:
+        if temp:
+            _delete_temp({"temp": True, "file_path": str(file_path), "id": file_path.parent.name})
+        raise KoboTransferTooLarge(f"File is too large for Kobo transfer ({size // (1024*1024)} MB)")
+
+    ext = ".kepub.epub" if file_path.name.lower().endswith(".kepub.epub") else file_path.suffix.lower()
+    filename = _safe_filename(title or src_path.stem, ext)
+    friend_id = secrets.token_urlsafe(18)
+    token = secrets.token_urlsafe(32)
+    code = _gen_code()
+    now = _now()
+    with _lock:
+        _prune_locked()
+        _friend_transfers[friend_id] = {
+            "id": friend_id,
+            "token": token,
+            "code": code,
+            "user_id": jellyfin_id,
+            "file_path": str(file_path),
+            "filename": filename,
+            "title": title or src_path.stem,
+            "mime": _mime_for(filename),
+            "size": size,
+            "created": now,
+            "expires": now + _friend_ttl(),
+            "opened_at": None,
+            "downloaded_at": None,
+            "revoked": False,
+            "download_count": 0,
+            "temp": temp,
+        }
+    logger.info("kobo friend transfer created user=%s transfer=%s size=%d kepub=%s", jellyfin_id, friend_id, size, temp)
+    return friend_status(friend_id, jellyfin_id, include_secret=True)
+
+
+def friend_status(friend_id: str, jellyfin_id: str = "", include_secret: bool = False) -> dict[str, Any]:
+    with _lock:
+        _prune_locked()
+        tr = _friend_transfers.get(friend_id or "")
+        if not tr:
+            raise KoboReceiverError("This Kobo link has expired")
+        if jellyfin_id and tr.get("user_id") != jellyfin_id:
+            raise KoboForbidden("Not allowed")
+        now = _now()
+        state = "revoked" if tr.get("revoked") else (
+            "downloaded" if tr.get("downloaded_at") else (
+                "expired" if tr["expires"] < now else (
+                    "opened" if tr.get("opened_at") else "waiting"
+                )
+            )
+        )
+        out = {
+            "id": tr["id"],
+            "code": tr.get("code") or "",
+            "filename": tr["filename"],
+            "title": tr.get("title") or tr["filename"],
+            "size": tr["size"],
+            "state": state,
+            "expires_at": tr["expires"],
+            "expires_in": max(0, int(tr["expires"] - now)),
+            "opened_at": tr.get("opened_at"),
+            "downloaded_at": tr.get("downloaded_at"),
+        }
+        if include_secret:
+            out["token"] = tr["token"]
+        return out
+
+
+def open_friend(friend_id: str, token: str) -> dict[str, Any]:
+    with _lock:
+        _prune_locked()
+        tr = _friend_transfers.get(friend_id or "")
+        if not tr or tr.get("revoked") or tr["expires"] < _now():
+            raise KoboReceiverError("This Kobo link has expired")
+        if not secrets.compare_digest(str(token or ""), str(tr.get("token") or "")):
+            raise KoboForbidden("Not allowed")
+        tr["opened_at"] = tr.get("opened_at") or _now()
+        return dict(tr)
+
+
+def authorize_friend_download(friend_id: str, token: str) -> dict[str, Any]:
+    tr = open_friend(friend_id, token)
+    with _lock:
+        if get_settings().kobo_friend_one_download and int(tr.get("download_count") or 0) >= 1:
+            raise KoboReceiverError("This Kobo link was already used")
+        return dict(tr)
+
+
+def mark_friend_downloaded(friend_id: str) -> None:
+    with _lock:
+        tr = _friend_transfers.get(friend_id or "")
+        if tr:
+            tr["downloaded_at"] = tr.get("downloaded_at") or _now()
+            tr["download_count"] = int(tr.get("download_count") or 0) + 1
+
+
+def revoke_friend(friend_id: str, jellyfin_id: str) -> dict[str, Any]:
+    with _lock:
+        tr = _friend_transfers.get(friend_id or "")
+        if not tr:
+            raise KoboReceiverError("This Kobo link has expired")
+        if tr.get("user_id") != jellyfin_id:
+            raise KoboForbidden("Not allowed")
+        tr["revoked"] = True
+    return friend_status(friend_id, jellyfin_id)
 
 
 def _kepubify_module():

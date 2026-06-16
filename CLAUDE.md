@@ -51,6 +51,8 @@ Optional:
   Environment="JELLYFIN_URL=http://localhost:8096"
   Environment="JELLYFIN_API_KEY=<from Jellyfin dashboard → API Keys>"
   Environment="NAVIDROME_URL=http://localhost:4533"
+  Environment="NAVIDROME_ADMIN_USERNAME=admin"
+  Environment="NAVIDROME_ADMIN_PASSWORD=<dedicated Navidrome admin password>"
   Environment="TMDB_API_KEY=<from themoviedb.org>"
   Environment="CORS_ORIGINS=http://pimedia.local:8009"
   Environment="ENABLE_DOCS=1"   # enables /docs (disabled by default)
@@ -60,6 +62,9 @@ Send to Kindle (optional — required to enable the Books → Kindle feature):
   Environment="KINDLE_SMTP_USER=homelab.sender@gmail.com"
   Environment="KINDLE_SMTP_PASS=<app password — NOT the account password>"
   Environment="KINDLE_SENDER_EMAIL=homelab.sender@gmail.com"  # what users approve at Amazon
+Kobo remote friend delivery (optional):
+  Environment="KOBO_PUBLIC_BASE_URL=https://kobo.example.com"
+  Environment="KOBO_FRIEND_LINK_TTL_SECONDS=1800"
 
 ## Auth
 - Primary: Jellyfin JWT (Authorization: Bearer <token>)
@@ -205,17 +210,21 @@ an Open Library or Project Gutenberg integration.
   `backend/app/services/media/kobo_receiver.py` implement a native
   Send2Ereader-style flow. The Kobo opens `/kobo` in its built-in browser,
   gets a high-entropy receiver session and a short pairing code, then PiMedia
-  publishes temporary transfers to that paired receiver. PiMedia does **not**
-  use the public send.djazz.se service.
-- **No Dropbox/OAuth** — there are no `DROPBOX_*` settings, no Dropbox upload
-  service, no refresh tokens, and no `cryptography` dependency. Do not
+  publishes temporary transfers to that paired receiver. Remote friend links
+  require `KOBO_PUBLIC_BASE_URL` and use one-time high-entropy public HTTPS
+  URLs; do not imply that `pimedia.local` works for friends outside the LAN.
+  PiMedia does **not** use the public send.djazz.se service.
+- **No cloud-token Kobo delivery** — there is no Dropbox upload service,
+  no OAuth refresh-token storage, and no `cryptography` dependency. Do not
   reintroduce cloud-token storage unless a future change explicitly designs it.
 - **Kepubify is optional and real** — `backend/app/services/media/kepubify.py`
   invokes an actual `kepubify` binary when available. Never fake KEPUB by
   renaming EPUB files.
-- **Navidrome provisioning is unsupported** — Subsonic has no user admin API.
-  `user_management.py` shows a compact per-user linked/not-linked badge and the
-  long explanation only once. Do not add per-row long messages.
+- **Navidrome admin automation is optional** — Subsonic has no user admin API,
+  but `backend/app/services/media/navidrome_admin.py` can use a dedicated
+  server-side native admin API credential when configured. Keep it fail-closed:
+  never expose the admin password/session to the frontend, and report
+  Navidrome-only failures without rolling back Jellyfin/Audiobookshelf results.
 - **Async delivery** — `queue.py:_auto_kindle_dispatch` (kept name) delivers to
   both Kindle (SMTP) and Kobo (`kobo_device_ids`) after a queued ebook download.
 - **Frontend** — Settings → **E-Readers** (`section==='ereaders'`) replaced the

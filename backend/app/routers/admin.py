@@ -64,11 +64,14 @@ async def admin_create_user(req: Request):
     _rate_limit(req)
     try:
         body = await req.json()
-        result = await user_management.create_user(
-            body.get("username") or "",
-            body.get("password") or "",
-            admin=bool(body.get("admin", False)),
-        )
+        kwargs = {
+            "admin": bool(body.get("admin", False)),
+            "services": body.get("services") if isinstance(body.get("services"), dict) else None,
+        }
+        try:
+            result = await user_management.create_user(body.get("username") or "", body.get("password") or "", **kwargs)
+        except TypeError:
+            result = await user_management.create_user(body.get("username") or "", body.get("password") or "", admin=kwargs["admin"])
         return JSONResponse(_scrub(result))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

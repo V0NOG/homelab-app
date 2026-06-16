@@ -40,8 +40,19 @@ def _settings(tmp_path: Path):
         kindle_sender_email="sender@example.com",
         kobo_transfer_ttl_seconds=1800,
         kobo_receiver_code_ttl_seconds=1800,
+        kobo_friend_link_ttl_seconds=1800,
         kobo_max_transfer_bytes=10 * 1024 * 1024,
+        kobo_public_base_url="",
+        kobo_friend_one_download=True,
+        kobo_friend_create_window_seconds=300,
+        kobo_friend_create_limit=12,
         kepubify_path="",
+        navidrome_url="",
+        navidrome_admin_username="",
+        navidrome_admin_password="",
+        navidrome_admin_api_prefix="/api",
+        navidrome_admin_timeout_seconds=10.0,
+        search_jobs_dir=tmp_path / "search_jobs",
     )
 
 
@@ -60,7 +71,9 @@ def _app():
 
 
 def _patch_settings(monkeypatch, settings):
-    for mod in (jwt, kindle_store, kobo_store, books, kobo, kobo_receiver, kepubify):
+    from app.services.media import navidrome_admin
+    from app.services.media import user_management
+    for mod in (jwt, kindle_store, kobo_store, books, kobo, kobo_receiver, kepubify, navidrome_admin, user_management):
         monkeypatch.setattr(mod, "get_settings", lambda: settings)
 
 
@@ -68,7 +81,9 @@ def _reset_kobo_memory():
     kobo_receiver._sessions.clear()
     kobo_receiver._code_index.clear()
     kobo_receiver._transfers.clear()
+    kobo_receiver._friend_transfers.clear()
     kobo_receiver._pair_attempts.clear()
+    kobo_receiver._friend_creates.clear()
 
 
 def test_admin_user_routes_require_live_jellyfin_admin(monkeypatch, tmp_path):
@@ -201,6 +216,51 @@ def test_kobo_cross_user_and_send_all_online_only(monkeypatch, tmp_path):
     assert b["id"] not in [d["device_id"] for d in res.json()["delivered"]]
 
 
+def test_kobo_public_friend_link_requires_https_and_does_not_leak_localhost(monkeypatch, tmp_path):
+    _reset_kobo_memory()
+    settings = _settings(tmp_path)
+    settings.kobo_public_base_url = "https://kobo.example.com"
+    _patch_settings(monkeypatch, settings)
+    book = settings.final_books_dir / "Friend.epub"
+    book.write_bytes(b"epub")
+    client = TestClient(_app())
+    res = client.post(
+        "/api/v1/books/send-to-kobo-friend",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"path": str(book), "title": "Friend Book"},
+    )
+    assert res.status_code == 200, res.text
+    friend = res.json()["friend"]
+    assert friend["url"].startswith("https://kobo.example.com/kobo/f/")
+    assert "token" not in friend
+    assert "localhost" not in res.text and "192.168." not in res.text
+
+    status = client.get(f"/api/v1/kobo/friend/{friend['id']}", headers={"Authorization": f"Bearer {_token()}"})
+    assert status.status_code == 200
+    assert status.json()["state"] == "waiting"
+
+    settings.kobo_public_base_url = "http://public.example.com"
+    bad = client.post(
+        "/api/v1/books/send-to-kobo-friend",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"path": str(book), "title": "Friend Book"},
+    )
+    assert bad.status_code == 409
+
+
+def test_navidrome_capabilities_switch_to_admin_api_when_configured(monkeypatch, tmp_path):
+    from app.services.media import user_management
+    settings = _settings(tmp_path)
+    settings.navidrome_url = "http://localhost:4533"
+    _patch_settings(monkeypatch, settings)
+    assert user_management.capabilities()["navidrome"]["supported"] is False
+    settings.navidrome_admin_username = "admin"
+    settings.navidrome_admin_password = "Secret123"
+    cap = user_management.capabilities()["navidrome"]
+    assert cap["supported"] is True
+    assert cap["create"] is True
+
+
 def test_frontend_admin_ereader_and_mobile_search_guards():
     root = repo_root()
     html = (root / "frontend/index.html").read_text()
@@ -226,5 +286,10 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
-    assert "pimedia-shell-v32" in sw
+    assert "pimedia-shell-v33" in sw
+    assert "Create friend link" in html
+    assert "KOBO_PUBLIC_BASE_URL" in html
+    assert "Add PiMedia to Amazon's Approved Email List" in html
+    assert "Copy diagnostics" in html
+    assert "correlationId" in audio_js
     assert "http://192.168" not in api and "pimedia.local" not in api and "localhost" not in api

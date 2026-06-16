@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     navidrome_url: str = ""
     navidrome_user: str = ""
     navidrome_password: str = ""
+    navidrome_admin_username: str = ""
+    navidrome_admin_password: str = ""
+    navidrome_admin_api_prefix: str = "/api"
+    navidrome_admin_timeout_seconds: float = 10.0
 
     # Audiobookshelf
     audiobookshelf_url: str = ""
@@ -71,7 +75,15 @@ class Settings(BaseSettings):
     # no Dropbox, no email). The Kobo's built-in browser is the receiver.
     kobo_transfer_ttl_seconds: int = 1800        # how long a published book stays downloadable
     kobo_receiver_code_ttl_seconds: int = 1800   # how long a pairing code / receiver session lasts
+    kobo_friend_link_ttl_seconds: int = 1800     # one-time remote friend links
     kobo_max_transfer_bytes: int = 200 * 1024 * 1024
+    # Public HTTPS URL for remote Kobo recipients, e.g. https://kobo.example.com.
+    # Leave blank for LAN-only receiver mode.
+    kobo_public_base_url: str = ""
+    kobo_friend_one_download: bool = True
+    kobo_friend_create_window_seconds: int = 300
+    kobo_friend_create_limit: int = 12
+    search_jobs_dir: Path = Path("/home/von/homelab-app/runtime/search_jobs")
     # Path to the kepubify binary for optional EPUB→KEPUB conversion. Leave
     # blank to auto-detect on PATH; Kobo delivery works without it.
     kepubify_path: str = ""

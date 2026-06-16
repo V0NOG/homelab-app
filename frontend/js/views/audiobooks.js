@@ -50,6 +50,45 @@ function audiobooksView() {
       try { return localStorage.getItem('hl_debug_api') === '1' || new URLSearchParams(location.search).get('debug') === 'api'; }
       catch { return false; }
     },
+    _newCorrelationId() {
+      try {
+        if (crypto?.randomUUID) return crypto.randomUUID();
+      } catch {}
+      return `ios-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    },
+    _diagBase() {
+      return {
+        assetVersion: window.PIMEDIA_ASSET_VERSION || '',
+        origin: location.origin,
+        apiBase: '/api/v1',
+        standalone: this.isStandalone,
+        sw: (navigator.serviceWorker && navigator.serviceWorker.controller) ? 'controlled' : 'none',
+        online: navigator.onLine,
+        visibility: document.visibilityState || '',
+        jobId: '',
+        correlationId: '',
+        polls: 0,
+        lastPollStatus: '',
+        lastHttpStatus: '',
+        elapsed: 0,
+        status: 'idle',
+        error: '',
+      };
+    },
+    async copyDiagnostics() {
+      if (!this.debugEnabled || !this.diag) return;
+      const safe = {
+        ...this.diag,
+        queryLength: (this.query || '').length,
+        userAgent: navigator.userAgent,
+      };
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(safe, null, 2));
+        Alpine.store('app').toast('Diagnostics copied', 'ok');
+      } catch {
+        Alpine.store('app').toast('Could not copy diagnostics', 'warn');
+      }
+    },
 
     // AudioBookBay can take 30–90s to scrape. Holding one long fetch open is
     // unreliable on iOS Safari / installed PWAs (they abort long/background
@@ -65,11 +104,8 @@ function audiobooksView() {
       this.searchElapsed = 0;
       this.status = 'Searching AudioBookBay…';
       this.results = [];
-      this.diag = {
-        origin: location.origin, standalone: this.isStandalone,
-        sw: (navigator.serviceWorker && navigator.serviceWorker.controller) ? 'controlled' : 'none',
-        online: navigator.onLine, jobId: '', polls: 0, status: 'submitting',
-      };
+      const correlationId = this._newCorrelationId();
+      this.diag = { ...this._diagBase(), status: 'submitting', correlationId };
       clearInterval(this._searchTimer);
       const startedAt = Date.now();
       this._searchTimer = setInterval(() => {
@@ -80,9 +116,10 @@ function audiobooksView() {
       }, 1000);
 
       try {
-        const job = await API.torrentSearchJobCreate(q, this.source, 'audiobooks', 1);
+        const job = await API.torrentSearchJobCreate(q, this.source, 'audiobooks', 1, correlationId);
         if (!job || !job.job_id) throw Object.assign(new Error('Invalid response from PiMedia.'), { code: 'INVALID_RESPONSE' });
         this.diag.jobId = job.job_id;
+        this.diag.correlationId = job.correlation_id || correlationId;
         this.diag.status = 'polling';
 
         const deadline = Date.now() + 120000;   // hard cap so we never poll forever
@@ -94,7 +131,13 @@ function audiobooksView() {
           let poll;
           try {
             poll = await API.torrentSearchJobGet(job.job_id);
+            this.diag.lastPollStatus = poll.status || '';
+            this.diag.lastHttpStatus = '200';
+            this.diag.elapsed = poll.elapsed || this.searchElapsed;
+            if (poll.correlation_id) this.diag.correlationId = poll.correlation_id;
           } catch (pe) {
+            this.diag.lastHttpStatus = pe?.status || pe?.code || 'poll-error';
+            this.diag.error = this.searchErrorMessage(pe);
             // A single failed poll (e.g. transient) shouldn't abort; keep trying
             // until the deadline. A 404 means the job expired — surface that.
             if (pe?.status === 404) throw pe;
@@ -118,6 +161,9 @@ function audiobooksView() {
       } catch (e) {
         if (seq !== this._searchSeq) return;
         this.diag.status = 'error';
+        this.diag.error = this.searchErrorMessage(e);
+        this.diag.visibility = document.visibilityState || '';
+        this.diag.online = navigator.onLine;
         const msg = this.searchErrorMessage(e);
         this.status = msg;
         Alpine.store('app').toast(msg, e?.status === 401 ? 'warn' : 'bad');

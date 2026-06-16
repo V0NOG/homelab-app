@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import logging
 import time
+from html import escape
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
@@ -147,6 +149,53 @@ def _ascii_fn(name: str) -> str:
     return "".join(c if 32 <= ord(c) < 127 and c != '"' else "_" for c in name) or "book"
 
 
+def _public_base() -> tuple[str, str]:
+    raw = (get_settings().kobo_public_base_url or "").strip().rstrip("/")
+    if not raw:
+        return "", "missing"
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        return "", "invalid"
+    return raw, "ok"
+
+
+def _friend_url(friend: dict[str, Any]) -> str:
+    base, state = _public_base()
+    if state != "ok":
+        return ""
+    return f"{base}/kobo/f/{quote(friend['id'])}?t={quote(friend.get('token') or '')}"
+
+
+@receiver_router.get("/kobo/f/{friend_id}", response_class=HTMLResponse)
+async def kobo_friend_page(friend_id: str, t: str = ""):
+    try:
+        tr = kobo_receiver.open_friend(friend_id, t)
+    except kobo_receiver.KoboForbidden:
+        return HTMLResponse(_FRIEND_HTML_ERROR("This Kobo link is not valid."), status_code=403)
+    except kobo_receiver.KoboReceiverError as e:
+        return HTMLResponse(_FRIEND_HTML_ERROR(str(e)), status_code=404)
+    download = f"/kobo/f/{quote(friend_id)}/download?t={quote(t)}"
+    return HTMLResponse(_FRIEND_HTML(tr, download))
+
+
+@receiver_router.get("/kobo/f/{friend_id}/download")
+async def kobo_friend_download(friend_id: str, t: str = ""):
+    try:
+        tr = kobo_receiver.authorize_friend_download(friend_id, t)
+    except kobo_receiver.KoboForbidden:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    except kobo_receiver.KoboReceiverError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    path = Path(tr["file_path"])
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="This download has expired")
+    kobo_receiver.mark_friend_downloaded(friend_id)
+    return FileResponse(
+        path, media_type=tr["mime"], filename=tr["filename"],
+        headers={"Content-Disposition": f'attachment; filename="{_ascii_fn(tr["filename"])}"'},
+    )
+
+
 # ── authenticated device management (/api/v1/kobo) ───────────────────────────
 def _jid(request: Request) -> str:
     claims = require_auth(request)
@@ -157,8 +206,25 @@ def _jid(request: Request) -> str:
 
 
 def _receiver_url(request: Request) -> str:
+    public, state = _public_base()
+    if state == "ok":
+        return f"{public}/kobo"
     base = str(request.base_url).rstrip("/")
     return f"{base}/kobo"
+
+
+def _public_status(request: Request) -> dict[str, Any]:
+    public, state = _public_base()
+    return {
+        "public_enabled": state == "ok",
+        "public_state": state,
+        "public_base_url": public,
+        "receiver_url": _receiver_url(request),
+        "lan_receiver_url": f"{str(request.base_url).rstrip('/')}/kobo",
+        "remote_message": "Remote delivery ready" if state == "ok"
+        else ("Public receiver URL is invalid; set KOBO_PUBLIC_BASE_URL to an HTTPS URL" if state == "invalid"
+              else "LAN only — public URL not configured"),
+    }
 
 
 def _device_view(jid: str, dev: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -169,23 +235,48 @@ def _device_view(jid: str, dev: dict[str, Any], request: Request) -> dict[str, A
 @router.get("/status")
 async def kobo_status(request: Request):
     _jid(request)
-    return JSONResponse({
+    payload = {
         "kepubify_available": kepubify.available(),
-        "receiver_url": _receiver_url(request),
         "code_ttl_seconds": int(get_settings().kobo_receiver_code_ttl_seconds or 1800),
         "transfer_ttl_seconds": int(get_settings().kobo_transfer_ttl_seconds or 1800),
-    })
+        "friend_link_ttl_seconds": int(get_settings().kobo_friend_link_ttl_seconds or get_settings().kobo_transfer_ttl_seconds or 1800),
+    }
+    payload.update(_public_status(request))
+    return JSONResponse(payload)
 
 
 @router.get("/devices")
 async def kobo_devices(request: Request):
     jid = _jid(request)
     devices = [_device_view(jid, d, request) for d in kobo_store.list_devices(jid)]
-    return JSONResponse({
+    payload = {
         "devices": devices,
         "kepubify_available": kepubify.available(),
-        "receiver_url": _receiver_url(request),
-    })
+    }
+    payload.update(_public_status(request))
+    return JSONResponse(payload)
+
+
+@router.get("/friend/{friend_id}")
+async def kobo_friend_status(friend_id: str, request: Request):
+    jid = _jid(request)
+    try:
+        return JSONResponse(kobo_receiver.friend_status(friend_id, jid))
+    except kobo_receiver.KoboForbidden:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    except kobo_receiver.KoboReceiverError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/friend/{friend_id}/revoke")
+async def kobo_friend_revoke(friend_id: str, request: Request):
+    jid = _jid(request)
+    try:
+        return JSONResponse(kobo_receiver.revoke_friend(friend_id, jid))
+    except kobo_receiver.KoboForbidden:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    except kobo_receiver.KoboReceiverError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post("/pair")
@@ -258,6 +349,47 @@ async def kobo_test_device(device_id: str, request: Request):
 
 
 # ── the Kobo receiver page (ES5, XHR — works in the Kobo's old browser) ──────
+def _FRIEND_HTML_ERROR(message: str) -> str:
+    msg = escape(message or "This Kobo link is not available.")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiMedia Kobo</title><style>body{{font-family:Georgia,"Times New Roman",serif;margin:0;padding:24px;color:#1a1a1a}}.card{{border:2px solid #1a1a1a;border-radius:10px;padding:18px;max-width:640px}}</style></head>
+<body><div class="card"><h1>Kobo link unavailable</h1><p>{msg}</p><p>This link may have expired or been revoked by the sender.</p></div></body></html>"""
+
+
+def _FRIEND_HTML(tr: dict[str, Any], download_url: str) -> str:
+    title = escape(tr.get("title") or tr.get("filename") or "Book")
+    filename = escape(tr.get("filename") or "book")
+    code = escape(tr.get("code") or "")
+    href = escape(download_url, quote=True)
+    expires = max(0, int(float(tr.get("expires") or 0) - time.time()))
+    mins = max(1, int(expires / 60)) if expires else 0
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiMedia &rarr; Kobo</title>
+<style>
+*{{box-sizing:border-box;-webkit-text-size-adjust:100%}}body{{font-family:Georgia,"Times New Roman",serif;margin:0;padding:18px;background:#fff;color:#1a1a1a;line-height:1.5}}
+h1{{font-size:24px;margin:0 0 6px}}.sub{{color:#555;font-size:15px;margin:0 0 18px}}.card{{border:2px solid #1a1a1a;border-radius:10px;padding:18px;margin:0 0 16px;max-width:720px}}
+.code{{font-family:monospace;font-size:28px;letter-spacing:4px;font-weight:bold}}a.dl{{display:block;border:3px solid #1a1a1a;border-radius:10px;padding:18px;margin:14px 0;font-size:20px;text-align:center;text-decoration:none;color:#1a1a1a;font-weight:bold;word-break:break-word}}
+.muted{{color:#555;font-size:14px}}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Book from PiMedia</h1>
+  <p class="sub">Temporary Kobo delivery link. It expires in about {mins} minute{'s' if mins != 1 else ''}.</p>
+  <div class="muted">Reference code</div>
+  <div class="code">{code}</div>
+  <a class="dl" href="{href}">Download<br><span style="font-size:16px;font-weight:normal">{filename}</span></a>
+  <p class="muted">After the download starts, open the file from your Kobo downloads. Ask the sender for a new link if this page expires.</p>
+</div>
+<div class="card"><div class="muted"><b>Title</b><br>{title}</div></div>
+</body>
+</html>"""
+
+
 _RECEIVER_HTML = """<!doctype html>
 <html lang="en">
 <head>

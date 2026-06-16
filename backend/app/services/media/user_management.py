@@ -9,6 +9,7 @@ import httpx
 from app.auth import jellyfin as jf
 from app.auth import navidrome_store
 from app.config import get_settings
+from app.services.media import navidrome_admin
 
 logger = logging.getLogger("services.user_management")
 
@@ -16,8 +17,8 @@ logger = logging.getLogger("services.user_management")
 # repeated per row. Navidrome (Subsonic API) has no supported user-provisioning
 # endpoint, so PiMedia manages Navidrome access via per-user linked credentials.
 _NAVIDROME_NOTE = (
-    "Navidrome has no user-provisioning API, so accounts are managed in Navidrome itself. "
-    "PiMedia shows whether each user has linked their Navidrome login under Settings → Music."
+    "Navidrome automation is available only when dedicated Navidrome admin credentials are configured. "
+    "Otherwise PiMedia can show linked Music credentials but cannot create or update Navidrome accounts."
 )
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@+\-]{3,64}$")
@@ -68,18 +69,25 @@ def _safe_jf_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _navidrome_capability() -> dict[str, Any]:
-    configured = bool(getattr(get_settings(), "navidrome_url", ""))
-    return {
-        "supported": False,
-        "provisioning": False,
-        "configured": configured,
-        "status": "link-only" if configured else "unavailable",
-        "note": _NAVIDROME_NOTE,
-    }
+    cap = navidrome_admin.capabilities()
+    if not cap.get("supported"):
+        cap["note"] = _NAVIDROME_NOTE
+    return cap
 
 
-def _navidrome_user_badge(jellyfin_id: str) -> dict[str, Any]:
+def _navidrome_user_badge(jellyfin_id: str, nav_user: dict[str, Any] | None = None) -> dict[str, Any]:
     """Compact, real per-user Navidrome status — never the long capability note."""
+    if nav_user:
+        label = "admin" if nav_user.get("admin") else ("active" if nav_user.get("enabled", True) else "disabled")
+        return {
+            "ok": bool(nav_user.get("enabled", True)),
+            "state": "admin" if nav_user.get("admin") else ("active" if nav_user.get("enabled", True) else "disabled"),
+            "label": label,
+            "id": nav_user.get("id") or "",
+            "username": nav_user.get("username") or "",
+            "enabled": bool(nav_user.get("enabled", True)),
+            "admin": bool(nav_user.get("admin")),
+        }
     if not getattr(get_settings(), "navidrome_url", ""):
         return {
             "ok": False,
@@ -199,17 +207,26 @@ async def _abs_delete_user(user_id: str) -> None:
 async def list_users() -> dict[str, Any]:
     jf_users = [_safe_jf_user(u) for u in await jf.get_jellyfin_users()]
     abs_users: list[dict[str, Any]] = []
+    nav_users: list[dict[str, Any]] = []
     abs_warning = ""
+    nav_warning = ""
     try:
         abs_users = [_safe_abs_user(u) for u in await _abs_list_users()]
     except Exception as e:
         abs_warning = str(e)
+    if navidrome_admin.configured():
+        try:
+            nav_users = await navidrome_admin.list_users()
+        except Exception as e:
+            nav_warning = str(e)
     abs_by_name = {u["username"].lower(): u for u in abs_users}
-    names = sorted(set([u["username"] for u in jf_users] + list(abs_by_name)))
+    nav_by_name = {u["username"].lower(): u for u in nav_users}
+    names = sorted(set([u["username"] for u in jf_users] + list(abs_by_name) + list(nav_by_name)))
     rows = []
     for name in names:
         jellyfin = next((u for u in jf_users if u["username"] == name), None)
         abs_user = abs_by_name.get(name)
+        nav_user = nav_by_name.get(name)
         jf_id = (jellyfin or {}).get("id") or ""
         rows.append({
             "username": name,
@@ -218,34 +235,51 @@ async def list_users() -> dict[str, Any]:
             "enabled": bool((jellyfin or {}).get("enabled", True)),
             "services": {
                 "jellyfin": jellyfin or {"ok": False, "message": "missing"},
-                "navidrome": _navidrome_user_badge(jf_id),
+                "navidrome": _navidrome_user_badge(jf_id, nav_user) if not nav_warning else {"ok": False, "state": "unavailable", "label": "unavailable", "message": nav_warning},
                 "audiobookshelf": abs_user or {"ok": False, "message": "missing" if not abs_warning else abs_warning},
             },
             "warnings": [w for w in [
                 "Audiobookshelf missing" if jellyfin and not abs_user else "",
+                "Navidrome missing" if jellyfin and navidrome_admin.configured() and not nav_user and not nav_warning else "",
                 "Jellyfin missing" if abs_user and not jellyfin else "",
             ] if w],
         })
     return {"users": rows, "capabilities": capabilities()}
 
 
-async def create_user(username: str, password: str, admin: bool = False) -> dict[str, Any]:
+async def create_user(username: str, password: str, admin: bool = False, services: dict[str, Any] | None = None) -> dict[str, Any]:
     username = validate_username(username)
     validate_password(password)
+    services = services or {}
+    use_jellyfin = bool(services.get("jellyfin", True))
+    use_abs = bool(services.get("audiobookshelf", True))
+    use_nav = bool(services.get("navidrome", navidrome_admin.configured()))
     results: dict[str, Any] = {"jellyfin": {}, "navidrome": {}, "audiobookshelf": {}}
-    try:
-        created = await jf.create_jellyfin_user(username, password)
-        user_id = created.get("Id") or created.get("id") or ""
-        if admin and user_id:
-            await jf.update_jellyfin_policy(user_id, {"IsAdministrator": True})
-        results["jellyfin"] = _result(True, "created", id=user_id)
-    except Exception as e:
-        results["jellyfin"] = _result(False, str(e))
-    results["navidrome"] = _result(True, "Manage Navidrome access in Navidrome", skipped=True, unsupported=True)
-    try:
-        results["audiobookshelf"] = _result(True, "created", user=await _abs_create_user(username, password, admin=False))
-    except Exception as e:
-        results["audiobookshelf"] = _result(False, str(e))
+    if use_jellyfin:
+        try:
+            created = await jf.create_jellyfin_user(username, password)
+            user_id = created.get("Id") or created.get("id") or ""
+            if admin and user_id:
+                await jf.update_jellyfin_policy(user_id, {"IsAdministrator": True})
+            results["jellyfin"] = _result(True, "created", id=user_id)
+        except Exception as e:
+            results["jellyfin"] = _result(False, str(e))
+    else:
+        results["jellyfin"] = _result(True, "skipped", skipped=True)
+    if use_nav and navidrome_admin.configured():
+        try:
+            results["navidrome"] = _result(True, "created", user=await navidrome_admin.create_user(username, password, is_admin=admin))
+        except Exception as e:
+            results["navidrome"] = _result(False, str(e))
+    else:
+        results["navidrome"] = _result(True, "not configured" if use_nav else "skipped", skipped=True, unsupported=use_nav and not navidrome_admin.configured())
+    if use_abs:
+        try:
+            results["audiobookshelf"] = _result(True, "created", user=await _abs_create_user(username, password, admin=False))
+        except Exception as e:
+            results["audiobookshelf"] = _result(False, str(e))
+    else:
+        results["audiobookshelf"] = _result(True, "skipped", skipped=True)
     logger.info("User create requested username=%s jf=%s abs=%s nav=%s", username, results["jellyfin"]["ok"], results["audiobookshelf"]["ok"], results["navidrome"]["ok"])
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}
 
@@ -272,7 +306,15 @@ async def change_password(username: str, password: str) -> dict[str, Any]:
             results["audiobookshelf"] = _result(True, "password updated")
         except Exception as e:
             results["audiobookshelf"] = _result(False, str(e))
-    results["navidrome"] = _result(True, "Manage Navidrome access in Navidrome", skipped=True, unsupported=True)
+    nav_id = ((row.get("services") or {}).get("navidrome") or {}).get("id")
+    if navidrome_admin.configured() and nav_id:
+        try:
+            await navidrome_admin.change_password(nav_id, password)
+            results["navidrome"] = _result(True, "password updated")
+        except Exception as e:
+            results["navidrome"] = _result(False, str(e))
+    else:
+        results["navidrome"] = _result(True, "not configured or missing", skipped=True, unsupported=not navidrome_admin.configured())
     logger.info("User password update requested username=%s", username)
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}
 
@@ -298,7 +340,15 @@ async def set_enabled(username: str, enabled: bool) -> dict[str, Any]:
             results["audiobookshelf"] = _result(True, "enabled" if enabled else "disabled")
         except Exception as e:
             results["audiobookshelf"] = _result(False, str(e))
-    results["navidrome"] = _result(True, "Manage Navidrome access in Navidrome", skipped=True, unsupported=True)
+    nav_id = ((row.get("services") or {}).get("navidrome") or {}).get("id")
+    if navidrome_admin.configured() and nav_id:
+        try:
+            await navidrome_admin.set_enabled(nav_id, enabled)
+            results["navidrome"] = _result(True, "enabled" if enabled else "disabled")
+        except Exception as e:
+            results["navidrome"] = _result(False, str(e))
+    else:
+        results["navidrome"] = _result(True, "not configured or missing", skipped=True, unsupported=not navidrome_admin.configured())
     logger.info("User enabled update requested username=%s enabled=%s", username, enabled)
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}
 
@@ -328,6 +378,14 @@ async def delete_user(username: str, current_jellyfin_id: str, confirm: str) -> 
             results["audiobookshelf"] = _result(True, "deleted")
         except Exception as e:
             results["audiobookshelf"] = _result(False, str(e))
-    results["navidrome"] = _result(True, "Manage Navidrome access in Navidrome", skipped=True, unsupported=True)
+    nav_id = ((row.get("services") or {}).get("navidrome") or {}).get("id")
+    if navidrome_admin.configured() and nav_id:
+        try:
+            await navidrome_admin.delete_user(nav_id)
+            results["navidrome"] = _result(True, "deleted")
+        except Exception as e:
+            results["navidrome"] = _result(False, str(e))
+    else:
+        results["navidrome"] = _result(True, "not configured or missing", skipped=True, unsupported=not navidrome_admin.configured())
     logger.info("User delete requested username=%s", username)
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}

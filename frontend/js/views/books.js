@@ -11,6 +11,7 @@ function booksView() {
     _kindleDd: {},
     _koboStatus: null,
     _koboDd: {},
+    friendTransfers: [],
 
     recentlyAdded: [],
     recentLoading: false,
@@ -213,7 +214,7 @@ function booksView() {
       return this.koboDevices().filter(d => d.online);
     },
     hasKobo() {
-      return this.koboDevices().length > 0;
+      return this.koboDevices().length > 0 || !!this._koboStatus?.public_enabled;
     },
     hasMultipleKobos() {
       return this.koboDevices().length > 1;
@@ -224,8 +225,8 @@ function booksView() {
 
     async _koboReady() {
       const status = await this._loadKoboStatus();
-      if (!status.devices.length) {
-        Alpine.store('app').toast('Pair a Kobo first', 'info');
+      if (!status.devices.length && !status.public_enabled) {
+        Alpine.store('app').toast('Pair a Kobo or ask an admin to configure remote Kobo delivery', 'info');
         Alpine.store('app').pendingSettingsSection = 'ereaders';
         Alpine.store('app').showTab('settings');
         return null;
@@ -252,7 +253,7 @@ function booksView() {
       if (this._dl[key]) return;
       const status = await this._koboReady();
       if (!status) return;
-      if (this.koboDevices().length <= 1) {
+      if (this.koboDevices().length === 1 && !status.public_enabled) {
         await this.sendToKobo(item, { device_id: this.koboDevices()[0]?.id || '' });
         return;
       }
@@ -292,6 +293,63 @@ function booksView() {
         delete d[key];
         this._dl = d;
         this.closeKoboDropdown(item);
+      }
+    },
+
+    async createKoboFriendLink(item) {
+      const key = `kobo-friend:${this.dlKey(item)}`;
+      if (this._dl[key]) return;
+      const status = await this._loadKoboStatus();
+      if (!status.public_enabled) {
+        Alpine.store('app').toast(status.remote_message || 'Remote Kobo delivery is not configured', 'warn', 7000);
+        Alpine.store('app').pendingSettingsSection = 'ereaders';
+        Alpine.store('app').showTab('settings');
+        return;
+      }
+      if (!(item.direct_download && item._src === 'oceanofpdf')) {
+        Alpine.store('app').toast('Create a friend link after the book is downloaded', 'warn');
+        return;
+      }
+      this._dl = { ...this._dl, [key]: true };
+      try {
+        const savedPath = await this._ensureDownloaded(item);
+        const res = await API.bookSendToKoboFriend(savedPath, item.title, {});
+        if (res.friend) {
+          this.friendTransfers = [{ ...res.friend, book_title: item.title }, ...this.friendTransfers].slice(0, 5);
+          Alpine.store('app').toast('Kobo friend link created', 'ok', 6000);
+        }
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad', 7000);
+      } finally {
+        const d = { ...this._dl };
+        delete d[key];
+        this._dl = d;
+        this.closeKoboDropdown(item);
+      }
+    },
+    async copyFriendLink(friend) {
+      try {
+        await navigator.clipboard.writeText(friend.url || '');
+        Alpine.store('app').toast('Kobo link copied', 'ok');
+      } catch {
+        Alpine.store('app').toast('Could not copy link', 'warn');
+      }
+    },
+    async copyFriendInstructions(friend) {
+      try {
+        await navigator.clipboard.writeText(friend.instructions || friend.url || '');
+        Alpine.store('app').toast('Kobo instructions copied', 'ok');
+      } catch {
+        Alpine.store('app').toast('Could not copy instructions', 'warn');
+      }
+    },
+    async revokeFriendLink(friend) {
+      try {
+        const res = await API.koboFriendRevoke(friend.id);
+        this.friendTransfers = this.friendTransfers.map(f => f.id === friend.id ? { ...f, ...res, state: 'revoked' } : f);
+        Alpine.store('app').toast('Kobo link revoked', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
       }
     },
 

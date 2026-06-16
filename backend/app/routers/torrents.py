@@ -17,12 +17,14 @@ Download management (Phase 3):
   POST   /process
 """
 import asyncio
+import json
 import logging
 import re
 import secrets
 import shutil
 import time
 import unicodedata
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -308,7 +310,8 @@ async def search(
 # that long is unreliable on iOS Safari / installed PWAs, which abort long
 # requests when the page is backgrounded or the system reclaims the socket.
 # A job is submitted in a quick request; the client then polls fast endpoints
-# that iOS never kills. Jobs are in-memory, per-user, and expire.
+# that iOS never kills. Jobs are kept in memory and mirrored to small JSON
+# snapshots so polling still works if Uvicorn has multiple worker processes.
 _SEARCH_JOBS: dict[str, dict] = {}
 _SEARCH_JOBS_LOCK = asyncio.Lock()
 _SEARCH_JOB_CREATES: dict[str, list[float]] = {}
@@ -318,10 +321,78 @@ _JOB_CREATE_WINDOW = 300
 _JOB_CREATE_MAX = 10
 
 
+def _corr(value: str = "") -> str:
+    raw = (value or "").strip()
+    if re.match(r"^[A-Za-z0-9._:\-]{8,80}$", raw):
+        return raw[:80]
+    return secrets.token_urlsafe(10)
+
+
+def _job_dir() -> Path:
+    return get_settings().search_jobs_dir
+
+
+def _job_file(job_id: str) -> Path:
+    return _job_dir() / f"{job_id}.json"
+
+
+def _job_public(job: dict) -> dict:
+    return {
+        k: v for k, v in job.items()
+        if k in {"status", "owner", "created", "elapsed", "result", "error", "http_status", "correlation_id", "poll_count", "last_polled", "source", "category"}
+    }
+
+
+def _write_job(job_id: str, job: dict) -> None:
+    try:
+        d = _job_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f".{job_id}.{os.getpid()}.tmp"
+        tmp.write_text(json.dumps(_job_public(job)), encoding="utf-8")
+        tmp.replace(_job_file(job_id))
+    except Exception as e:
+        logger.debug("search job snapshot write skipped job=%s error=%s", job_id, type(e).__name__)
+
+
+def _load_job(job_id: str) -> dict | None:
+    mem = _SEARCH_JOBS.get(job_id)
+    if mem:
+        return mem
+    try:
+        p = _job_file(job_id)
+        if not p.is_file():
+            return None
+        job = json.loads(p.read_text(encoding="utf-8"))
+        if time.time() - float(job.get("created") or 0) > _JOB_TTL:
+            p.unlink(missing_ok=True)
+            return None
+        _SEARCH_JOBS[job_id] = job
+        return job
+    except Exception as e:
+        logger.debug("search job snapshot read skipped job=%s error=%s", job_id, type(e).__name__)
+        return None
+
+
 def _prune_jobs() -> None:
     now = time.time()
     for jid in [j for j, v in _SEARCH_JOBS.items() if now - v["created"] > _JOB_TTL]:
         _SEARCH_JOBS.pop(jid, None)
+        try:
+            _job_file(jid).unlink(missing_ok=True)
+        except Exception:
+            pass
+    try:
+        d = _job_dir()
+        if d.is_dir():
+            for p in d.glob("*.json"):
+                try:
+                    data = json.loads(p.read_text(encoding="utf-8"))
+                    if now - float(data.get("created") or 0) > _JOB_TTL:
+                        p.unlink(missing_ok=True)
+                except Exception:
+                    p.unlink(missing_ok=True)
+    except Exception:
+        pass
     for owner in list(_SEARCH_JOB_CREATES):
         hits = [t for t in _SEARCH_JOB_CREATES.get(owner, []) if now - t < _JOB_CREATE_WINDOW]
         if hits:
@@ -332,22 +403,33 @@ def _prune_jobs() -> None:
 
 async def _run_search_job(job_id: str, q: str, source: str, category: str, page: int) -> None:
     started = time.time()
+    job = _SEARCH_JOBS.get(job_id) or _load_job(job_id) or {}
+    corr = job.get("correlation_id") or ""
+    owner = job.get("owner") or ""
+    logger.info("torrent search job start corr=%s job=%s user=%s source=%s category=%s", corr, job_id, owner, source, category)
     try:
         data = await _perform_search(q, source, category, page)
-        job = _SEARCH_JOBS.get(job_id)
+        job = _SEARCH_JOBS.get(job_id) or _load_job(job_id)
         if job:
             job.update(status="done", result=data, elapsed=round(time.time() - started, 2))
+            _write_job(job_id, job)
+            logger.info("torrent search job done corr=%s job=%s user=%s elapsed_ms=%d results=%d",
+                        corr, job_id, owner, int((time.time() - started) * 1000), len(data.get("results") or []))
     except HTTPException as e:
-        job = _SEARCH_JOBS.get(job_id)
+        job = _SEARCH_JOBS.get(job_id) or _load_job(job_id)
         if job:
             job.update(status="error", error=str(e.detail), http_status=e.status_code,
                        elapsed=round(time.time() - started, 2))
+            _write_job(job_id, job)
+        logger.warning("torrent search job error corr=%s job=%s user=%s status=%s elapsed_ms=%d",
+                       corr, job_id, owner, e.status_code, int((time.time() - started) * 1000))
     except Exception as e:
-        logger.warning("search job %s failed: %s", job_id, e)
-        job = _SEARCH_JOBS.get(job_id)
+        logger.warning("torrent search job failed corr=%s job=%s user=%s error=%s", corr, job_id, owner, type(e).__name__)
+        job = _SEARCH_JOBS.get(job_id) or _load_job(job_id)
         if job:
             job.update(status="error", error="Search failed", http_status=500,
                        elapsed=round(time.time() - started, 2))
+            _write_job(job_id, job)
 
 
 @router.post("/search-jobs")
@@ -361,6 +443,7 @@ async def create_search_job(req: Request, claims: dict = Depends(require_auth)):
         raise HTTPException(status_code=400, detail="Query required")
     source = (body.get("source") or "all").strip()[:40]
     category = (body.get("category") or "all").strip()[:40]
+    correlation_id = _corr(body.get("correlation_id") or req.headers.get("x-request-id") or "")
     try:
         page = int(body.get("page") or 1)
     except Exception:
@@ -383,31 +466,48 @@ async def create_search_job(req: Request, claims: dict = Depends(require_auth)):
             raise HTTPException(status_code=429, detail="Too many searches. Try again in a few minutes.")
         hits.append(now)
         _SEARCH_JOB_CREATES[owner] = hits
-        _SEARCH_JOBS[job_id] = {"status": "pending", "owner": owner, "created": time.time()}
+        _SEARCH_JOBS[job_id] = {
+            "status": "pending",
+            "owner": owner,
+            "created": time.time(),
+            "correlation_id": correlation_id,
+            "poll_count": 0,
+            "source": source,
+            "category": category,
+        }
+        _write_job(job_id, _SEARCH_JOBS[job_id])
+    logger.info("torrent search job create corr=%s job=%s user=%s source=%s category=%s", correlation_id, job_id, owner, source, category)
     asyncio.create_task(_run_search_job(job_id, q, source, category, page))
-    return JSONResponse({"job_id": job_id, "status": "pending"})
+    return JSONResponse({"job_id": job_id, "status": "pending", "correlation_id": correlation_id})
 
 
 @router.get("/search-jobs/{job_id}")
 async def get_search_job(job_id: str, claims: dict = Depends(require_auth)):
     async with _SEARCH_JOBS_LOCK:
         _prune_jobs()
-        job = _SEARCH_JOBS.get(job_id)
+        job = _load_job(job_id)
         if not job:
             raise HTTPException(status_code=404, detail="Search job not found or expired")
         owner = claims.get("jellyfin_id") or claims.get("sub") or ""
         if job.get("owner") and job["owner"] != owner:
             raise HTTPException(status_code=403, detail="Not your search job")
+        job["poll_count"] = int(job.get("poll_count") or 0) + 1
+        job["last_polled"] = time.time()
+        _write_job(job_id, job)
         payload = {
             "status": job["status"],
             "elapsed": job.get("elapsed", 0),
             "expires_in": max(0, int(_JOB_TTL - (time.time() - job["created"]))),
+            "correlation_id": job.get("correlation_id") or "",
+            "poll_count": job.get("poll_count") or 0,
         }
         if job["status"] == "done":
             payload.update(job["result"])
         elif job["status"] == "error":
             payload["error"] = job.get("error", "Search failed")
             payload["http_status"] = job.get("http_status", 500)
+    logger.info("torrent search job poll corr=%s job=%s user=%s state=%s poll=%s",
+                job.get("correlation_id") or "", job_id, owner, payload["status"], payload["poll_count"])
     return JSONResponse(payload)
 
 
