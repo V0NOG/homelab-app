@@ -90,6 +90,8 @@ async def _login(client: httpx.AsyncClient) -> dict[str, str]:
     s = get_settings()
     body = {"username": s.navidrome_admin_username, "password": s.navidrome_admin_password}
     attempts = [
+        ("POST", f"{_base_url()}/auth/login", body),
+        ("POST", f"{_base_url()}/login", body),
         ("POST", _api("/auth/login"), body),
         ("POST", _api("/login"), body),
     ]

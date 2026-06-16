@@ -270,6 +270,7 @@ async def create_user(username: str, password: str, admin: bool = False, service
         try:
             results["navidrome"] = _result(True, "created", user=await navidrome_admin.create_user(username, password, is_admin=admin))
         except Exception as e:
+            logger.warning("Navidrome user create failed username=%s error=%s detail=%s", username, type(e).__name__, str(e))
             results["navidrome"] = _result(False, str(e))
     else:
         results["navidrome"] = _result(True, "not configured" if use_nav else "skipped", skipped=True, unsupported=use_nav and not navidrome_admin.configured())
