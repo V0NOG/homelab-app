@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
+from app.auth import reading_destinations as rd
 from app.config import get_settings
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
@@ -38,8 +39,7 @@ def _cred_path(jellyfin_id: str) -> Path:
 
 
 def normalize_email(addr: str) -> Optional[str]:
-    addr = (addr or "").strip().lower()
-    return addr if _KINDLE_EMAIL_RE.match(addr) else None
+    return rd.normalize_kindle_email(addr)
 
 
 def _read_data(jellyfin_id: str) -> dict[str, Any]:
@@ -89,18 +89,23 @@ def link(jellyfin_id: str, kindle_email: str) -> bool:
     addr = normalize_email(kindle_email)
     if not addr:
         return False
-    data = _read_data(jellyfin_id)
-    links = data["kindle_emails"]
-    if not any(link["email"] == addr for link in links):
-        links.append({"email": addr, "linked_at": time.time()})
-    _write_data(jellyfin_id, links)
+    if addr in get_emails(jellyfin_id):
+        return True
+    rd.add_destination(jellyfin_id, {
+        "platform": "kindle",
+        "delivery_method": "email",
+        "destination_address": addr,
+        "label": addr.split("@", 1)[0],
+        "preferred_format": "epub",
+        "enabled": True,
+    })
     return True
 
 
 def get_links(jellyfin_id: str) -> list[dict[str, Any]]:
     """Return linked Kindle accounts as stable JSON-safe dicts."""
     try:
-        return _read_data(jellyfin_id)["kindle_emails"]
+        return rd.kindle_links(jellyfin_id)
     except Exception:
         return []
 
@@ -121,16 +126,16 @@ def is_linked(jellyfin_id: str) -> bool:
 
 def unlink(jellyfin_id: str, kindle_email: str = "") -> None:
     try:
-        path = _cred_path(jellyfin_id)
         addr = normalize_email(kindle_email)
+        links = rd.kindle_links(jellyfin_id)
         if addr:
-            links = [link for link in get_links(jellyfin_id) if link["email"] != addr]
-            if links:
-                _write_data(jellyfin_id, links)
-            elif path.exists():
-                path.unlink()
+            for link in links:
+                if link["email"] == addr and link.get("id"):
+                    rd.delete_destination(jellyfin_id, link["id"])
+                    return
             return
-        if path.exists():
-            path.unlink()
+        for link in links:
+            if link.get("id"):
+                rd.delete_destination(jellyfin_id, link["id"])
     except Exception:
         pass

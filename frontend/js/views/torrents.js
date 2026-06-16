@@ -9,6 +9,7 @@ function reviewModal() {
     titleInput: '',
     yearInput: '',
     seasonInput: '1',
+    audiobookAuthorInput: '',
     tvAutoSplit: true,
     detectedSeasons: [],
     customSubfolder: '',
@@ -27,6 +28,7 @@ function reviewModal() {
       this.titleInput = '';
       this.yearInput = '';
       this.seasonInput = '1';
+      this.audiobookAuthorInput = '';
       this.detectedSeasons = [];
       this.tvAutoSplit = true;
       this.customSubfolder = '';
@@ -53,12 +55,21 @@ function reviewModal() {
 
     get reviewDest() {
       if (this.destType === 'other') return `/mnt/media/${this.customSubfolder || '…'}`;
-      const base = { movies: '/mnt/media/Movies', tv: '/mnt/media/TV', music: '/mnt/media/Music' }[this.destType] || '/mnt/media/Other';
+      const base = {
+        movies: '/mnt/media/Movies',
+        tv: '/mnt/media/TV',
+        music: '/mnt/media/Music',
+        audiobooks: '/mnt/media/Audiobooks',
+      }[this.destType] || '/mnt/media/Other';
       const title = this.titleInput || '…';
       const year = this.yearInput ? ` (${this.yearInput})` : '';
       if (this.destType === 'tv') {
         const s = String(this.seasonInput || 1).padStart(2, '0');
         return `${base}/${title}${year}/Season ${s}/`;
+      }
+      if (this.destType === 'audiobooks') {
+        const author = this.audiobookAuthorInput.trim();
+        return author ? `${base}/${author}/${title}${year}/` : `${base}/${title}${year}/`;
       }
       return `${base}/${title}${year}/`;
     },
@@ -73,6 +84,7 @@ function reviewModal() {
         year: this.yearInput ? parseInt(this.yearInput) : null,
         season: this.destType === 'tv' ? parseInt(this.seasonInput) : null,
         tv_auto_split: this.tvAutoSplit,
+        audiobook_author: this.destType === 'audiobooks' ? this.audiobookAuthorInput.trim() : null,
         custom_subfolder: this.destType === 'other' ? this.customSubfolder : null,
         keep_files: keepFiles,
         tmdb_id: this.selectedTmdb?.id || null,

@@ -12,6 +12,9 @@ document.addEventListener('alpine:init', () => {
     token: localStorage.getItem('hl_token') || '',
     user: null,
     role: '',
+    isAdmin: false,
+    authNotice: '',
+    updateAvailable: false,
     get authed() { return !!this.token; },
 
     // Tab routing
@@ -55,6 +58,7 @@ document.addEventListener('alpine:init', () => {
         const data = await API.me();
         this.user = data;
         this.role = data.role || '';
+        this.isAdmin = !!data.is_admin || data.role === 'admin';
       } catch {
         this.logout();
       }
@@ -64,15 +68,18 @@ document.addEventListener('alpine:init', () => {
       const data = await API.login(username, password);
       this.token = data.access_token || data.token;
       localStorage.setItem('hl_token', this.token);
+      this.authNotice = '';
       await this._loadMe();
       this.showTab('torrents');
       this.toast('Signed in', 'ok');
     },
 
-    logout() {
+    logout(reason = '') {
       this.token = '';
       this.user = null;
       this.role = '';
+      this.isAdmin = false;
+      this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
       this.activeTab = 'torrents';
     },
@@ -136,6 +143,10 @@ document.addEventListener('alpine:init', () => {
         Alpine.store('nowPlaying')._poll();
       }, 30000);
     },
+
+    reloadForUpdate() {
+      window.location.reload();
+    },
   });
 
   // Global queue store (shared between queue tab and badge)
@@ -145,7 +156,7 @@ document.addEventListener('alpine:init', () => {
     ytItems: [],
 
     get activeCount() {
-      const tActive = this.torrentItems.filter(i => ['queued','downloading','processing'].includes(i.status)).length;
+      const tActive = this.torrentItems.filter(i => ['queued','downloading','processing','finalising','staging_missing','moving'].includes(i.status)).length;
       // Music statuses are uppercase from backend
       const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
       const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
@@ -230,7 +241,18 @@ if (standaloneMedia?.addEventListener) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        Alpine.store('app').updateAvailable = true;
+        Alpine.store('app').toast('Update available. Reload to use the latest PiMedia.', 'info', 10000);
+      } catch {}
+    });
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      reg.update?.();
+    }).catch(() => {
       // Install support is optional; the app should keep working without it.
     });
   });
@@ -263,8 +285,9 @@ function fmtDuration(secs) {
 function statusPillClass(status) {
   const map = {
     queued: '', downloading: 'info', processing: 'info',
-    ready: 'ok', done: 'ok', completed: 'ok', failed: 'bad', cancelled: 'warn', seeding: 'ok',
+    ready: 'ok', ready_for_review: 'ok', moved: 'ok', done: 'ok', completed: 'ok', failed: 'bad', cancelled: 'warn', seeding: 'ok',
     stalled: 'warn', stopped: 'warn', paused: '',
+    finalising: 'info', staging_missing: 'warn', moving: 'info',
   };
   return 'pill ' + (map[status] || '');
 }

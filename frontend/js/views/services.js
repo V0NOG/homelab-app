@@ -32,6 +32,22 @@ function servicesView() {
     kindleUnlinkLoading: false,
     kindleLinkHint: '',
 
+    // Reading destinations
+    reading: null,
+    readingLoading: false,
+    newDestPlatform: 'kindle',
+    newDestLabel: '',
+    newDestAddress: '',
+    newDestDevice: '',
+    newDestFormat: 'epub',
+    readingHint: '',
+
+    // Admin users
+    adminUsers: null,
+    adminUsersLoading: false,
+    adminUserForm: { username: '', password: '', admin: false },
+    adminUserHint: '',
+
     // Library status
     libraryStatus: null,
     refreshing: false,
@@ -141,6 +157,19 @@ function servicesView() {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
         const m = { ...this._rescanLoading }; delete m.jellyfin; this._rescanLoading = m;
+      }
+    },
+    async rescanAudiobookshelf() {
+      if (this._rescanLoading.audiobookshelf) return;
+      this._rescanLoading = { ...this._rescanLoading, audiobookshelf: true };
+      try {
+        const result = await API.audiobookshelfRefresh();
+        if (!result.ok) throw new Error(result.error || 'Audiobookshelf scan failed');
+        Alpine.store('app').toast('Audiobookshelf scan started', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        const m = { ...this._rescanLoading }; delete m.audiobookshelf; this._rescanLoading = m;
       }
     },
 
@@ -298,9 +327,131 @@ function servicesView() {
       if (s === 'library') await this.loadLibrary();
       if (s === 'navidrome') await this._checkNavLink();
       if (s === 'kindle') await this._checkKindleLink();
+      if (s === 'reading') await this.loadReadingDestinations();
+      if (s === 'users') await this.loadAdminUsers();
     },
 
     get username() { return Alpine.store('app').user?.username || Alpine.store('app').user?.sub || ''; },
     get role() { return Alpine.store('app').role || ''; },
+    get isAdmin() { return !!Alpine.store('app').isAdmin; },
+
+    async loadReadingDestinations() {
+      this.readingLoading = true;
+      try {
+        this.reading = await API.readingDestinations();
+      } catch (e) {
+        this.readingHint = e.message || 'Could not load destinations';
+      } finally {
+        this.readingLoading = false;
+      }
+    },
+    get readingDestinations() {
+      return Array.isArray(this.reading?.destinations) ? this.reading.destinations : [];
+    },
+    destinationSummary(dest) {
+      if (dest.platform === 'kindle') return `${dest.label || 'Kindle'} · ${dest.destination_address || ''}`;
+      if (dest.platform === 'kobo') return `${dest.label || 'Kobo'} · ${dest.delivery_method === 'direct_download' ? 'Web download' : dest.delivery_method}`;
+      return dest.label || dest.platform;
+    },
+    async addReadingDestination() {
+      this.readingHint = 'Saving…';
+      const body = {
+        platform: this.newDestPlatform,
+        label: this.newDestLabel,
+        delivery_method: this.newDestPlatform === 'kindle' ? 'email' : 'direct_download',
+        destination_address: this.newDestPlatform === 'kindle' ? this.newDestAddress : '',
+        device_name: this.newDestDevice,
+        preferred_format: this.newDestFormat || 'epub',
+        enabled: true,
+      };
+      try {
+        const res = await API.readingDestinationAdd(body);
+        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
+        this.newDestLabel = ''; this.newDestAddress = ''; this.newDestDevice = '';
+        this.readingHint = 'Destination saved';
+        Alpine.store('app').toast('Reading destination saved', 'ok');
+      } catch (e) {
+        this.readingHint = 'Error: ' + e.message;
+        Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+    async deleteReadingDestination(dest) {
+      if (!confirm(`Remove ${dest.label || dest.platform}?`)) return;
+      try {
+        const res = await API.readingDestinationDelete(dest.id);
+        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
+        Alpine.store('app').toast('Destination removed', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+    async toggleReadingDestination(dest) {
+      try {
+        const res = await API.readingDestinationUpdate(dest.id, { enabled: !dest.enabled });
+        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+    async loadAdminUsers() {
+      if (!this.isAdmin) return;
+      this.adminUsersLoading = true;
+      try {
+        this.adminUsers = await API.adminUsers();
+      } catch (e) {
+        this.adminUserHint = e.message || 'Could not load users';
+      } finally {
+        this.adminUsersLoading = false;
+      }
+    },
+    get userRows() {
+      return Array.isArray(this.adminUsers?.users) ? this.adminUsers.users : [];
+    },
+    serviceStatusText(svc) {
+      if (!svc) return 'unknown';
+      if (svc.unsupported) return 'unsupported';
+      if (svc.enabled === false) return 'disabled';
+      if (svc.ok === false) return svc.message || 'missing';
+      return 'ok';
+    },
+    async createAdminUser() {
+      if (!this.isAdmin) return;
+      this.adminUserHint = 'Creating…';
+      try {
+        const res = await API.adminUserCreate(this.adminUserForm);
+        this.adminUserHint = res.success ? 'Created in all supported services' : 'Created with service warnings';
+        this.adminUserForm = { username: '', password: '', admin: false };
+        await this.loadAdminUsers();
+        Alpine.store('app').toast(this.adminUserHint, res.success ? 'ok' : 'warn');
+      } catch (e) {
+        this.adminUserHint = 'Error: ' + e.message;
+        Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+    async changeAdminPassword(row) {
+      const password = prompt(`New password for ${row.username}`);
+      if (!password) return;
+      try {
+        const res = await API.adminUserPassword(row.username, password);
+        Alpine.store('app').toast(res.success ? 'Password updated' : 'Password updated with service warnings', res.success ? 'ok' : 'warn');
+        await this.loadAdminUsers();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async setAdminUserEnabled(row, enabled) {
+      try {
+        const res = await API.adminUserEnabled(row.username, enabled);
+        Alpine.store('app').toast(res.success ? (enabled ? 'User enabled' : 'User disabled') : 'Updated with service warnings', res.success ? 'ok' : 'warn');
+        await this.loadAdminUsers();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async deleteAdminUser(row) {
+      const confirmName = prompt(`Type ${row.username} to delete service accounts. Media will not be deleted.`);
+      if (confirmName !== row.username) return;
+      try {
+        const res = await API.adminUserDelete(row.username, confirmName);
+        Alpine.store('app').toast(res.success ? 'User deleted' : 'Deleted with service warnings', res.success ? 'ok' : 'warn');
+        await this.loadAdminUsers();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
   };
 }

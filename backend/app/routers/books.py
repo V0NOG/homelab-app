@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import kindle as kindle_service
-from app.auth import kindle_store
+from app.auth import kindle_store, reading_destinations
 from app.services.books import oceanofpdf
 from app.services.files import manager as fm
 
@@ -206,5 +206,63 @@ async def books_send_to_kindle(req: Request):
         "filename": file_path.name,
         "kindle_email": sent[0] if len(sent) == 1 else "",
         "kindle_emails": sent,
+        "failed": failed,
+    })
+
+
+@router.post("/send-to-device")
+async def books_send_to_device(req: Request):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if not jellyfin_id:
+        raise HTTPException(status_code=400, detail="JWT missing jellyfin_id claim")
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    file_path = _resolve_path_in_roots((body.get("path") or "").strip(), claims)
+    title = (body.get("title") or file_path.stem).strip()
+    dest_id = (body.get("destination_id") or "").strip()
+    send_all = bool(body.get("send_all", False))
+    destinations = reading_destinations.list_destinations(jellyfin_id, include_disabled=False)
+    if not destinations:
+        raise HTTPException(status_code=400, detail="No reading destinations configured")
+    targets = destinations if send_all else [reading_destinations.get_destination(jellyfin_id, dest_id) if dest_id else destinations[0]]
+    targets = [t for t in targets if t and t.get("enabled", True)]
+    if not targets:
+        raise HTTPException(status_code=400, detail="Selected destination is not available")
+
+    delivered: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+    for dest in targets:
+        platform = dest.get("platform")
+        try:
+            if platform == "kindle":
+                if not kindle_service.is_configured():
+                    raise kindle_service.KindleConfigError("Send to Kindle not configured by admin")
+                await kindle_service.send_book(dest.get("destination_address") or "", file_path, title)
+                reading_destinations.record_delivery(jellyfin_id, dest["id"], "sent")
+                delivered.append({"destination_id": dest["id"], "platform": "kindle", "label": dest.get("label") or ""})
+            elif platform == "kobo" and dest.get("delivery_method") == "direct_download":
+                reading_destinations.record_delivery(jellyfin_id, dest["id"], "download ready")
+                delivered.append({
+                    "destination_id": dest["id"],
+                    "platform": "kobo",
+                    "label": dest.get("label") or "",
+                    "delivery_method": "direct_download",
+                    "download_path": str(file_path),
+                })
+            else:
+                raise ValueError("Unsupported destination method")
+        except Exception as e:
+            reading_destinations.record_delivery(jellyfin_id, dest.get("id") or "", f"failed: {type(e).__name__}")
+            failed.append({"destination_id": dest.get("id") or "", "platform": platform or "", "error": str(e)})
+    if failed and not delivered:
+        raise HTTPException(status_code=400, detail=failed[0]["error"] or "Delivery failed")
+    return JSONResponse({
+        "success": not failed,
+        "filename": file_path.name,
+        "delivered": delivered,
         "failed": failed,
     })

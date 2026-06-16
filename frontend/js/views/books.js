@@ -113,7 +113,14 @@ function booksView() {
       const emails = Array.isArray(status.kindle_emails) ? status.kindle_emails : [];
       if (!emails.length && status.kindle_email) emails.push({ email: status.kindle_email });
       status.kindle_emails = emails;
-      status.linked = emails.length > 0;
+      status.destinations = Array.isArray(status.destinations) ? status.destinations : emails.map(e => ({
+        id: e.id || e.email,
+        platform: 'kindle',
+        label: e.label || e.email,
+        delivery_method: 'email',
+        destination_address: e.email,
+      }));
+      status.linked = status.destinations.length > 0;
       this._kindleStatus = status;
       return status;
     },
@@ -125,8 +132,8 @@ function booksView() {
         return null;
       }
       if (!status.linked) {
-        Alpine.store('app').toast('Link your Kindle address first', 'info');
-        Alpine.store('app').pendingSettingsSection = 'kindle';
+        Alpine.store('app').toast('Add a reading destination first', 'info');
+        Alpine.store('app').pendingSettingsSection = 'reading';
         Alpine.store('app').showTab('settings');
         return null;
       }
@@ -136,9 +143,26 @@ function booksView() {
     kindleAccounts() {
       return Array.isArray(this._kindleStatus?.kindle_emails) ? this._kindleStatus.kindle_emails : [];
     },
+    readingDestinations() {
+      return Array.isArray(this._kindleStatus?.destinations) ? this._kindleStatus.destinations.filter(d => d.enabled !== false) : [];
+    },
+    destinationGroups() {
+      const groups = [];
+      const all = this.readingDestinations();
+      for (const platform of ['kindle', 'kobo']) {
+        const items = all.filter(d => d.platform === platform);
+        if (items.length) groups.push({ platform, label: platform === 'kindle' ? 'Kindle' : 'Kobo', items });
+      }
+      return groups;
+    },
+    destinationLabel(dest) {
+      if (dest.platform === 'kindle') return `${dest.label || 'Kindle'} — ${dest.destination_address || ''}`;
+      if (dest.platform === 'kobo') return `${dest.label || 'Kobo'} — ${dest.delivery_method === 'direct_download' ? 'Web download' : dest.delivery_method}`;
+      return dest.label || dest.platform;
+    },
 
     hasMultipleKindles() {
-      return this.kindleAccounts().length > 1;
+      return this.readingDestinations().length > 1;
     },
 
     async toggleKindleDropdown(item) {
@@ -146,8 +170,8 @@ function booksView() {
       if (this._dl[key]) return;
       const status = await this._kindleStatusReady();
       if (!status) return;
-      if (this.kindleAccounts().length <= 1) {
-        await this.sendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
+      if (this.readingDestinations().length <= 1) {
+        await this.sendToKindle(item, { destination_id: this.readingDestinations()[0]?.id || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
@@ -189,13 +213,16 @@ function booksView() {
           savedPath = dl.path;
           item._savedPath = savedPath;
         }
-        const res = await API.bookSendToKindle(savedPath, item.title, opts);
-        const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
+        const useDevice = opts.destination_id || opts.send_all;
+        const res = useDevice
+          ? await API.bookSendToDevice(savedPath, item.title, opts)
+          : await API.bookSendToKindle(savedPath, item.title, opts);
+        const count = Array.isArray(res.delivered) ? res.delivered.length : (Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1);
         const failed = Array.isArray(res.failed) ? res.failed.length : 0;
         if (failed) {
-          Alpine.store('app').toast(`Sent to ${count} Kindle account${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
+          Alpine.store('app').toast(`Delivered to ${count} destination${count === 1 ? '' : 's'}; ${failed} failed`, 'warn', 6000);
         } else {
-          Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
+          Alpine.store('app').toast(count > 1 ? `Delivered to ${count} destinations: ${item.title}` : `Delivered: ${item.title}`, 'ok', 5000);
         }
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -245,8 +272,9 @@ function booksView() {
       if (this._dl[key]) return;
       const status = await this._kindleStatusReady();
       if (!status) return;
-      if (this.kindleAccounts().length <= 1) {
-        await this.pirateBaySendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
+      const kindleOnly = this.readingDestinations().filter(d => d.platform === 'kindle');
+      if (kindleOnly.length <= 1) {
+        await this.pirateBaySendToKindle(item, { kindle_email: kindleOnly[0]?.destination_address || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
@@ -260,6 +288,10 @@ function booksView() {
 
       this._dl = { ...this._dl, [key]: true };
       try {
+        if (opts.destination_id) {
+          const dest = this.readingDestinations().find(d => d.id === opts.destination_id);
+          if (dest?.platform === 'kindle') opts = { ...opts, kindle_email: dest.destination_address };
+        }
         await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true, ...opts });
         Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
         Alpine.store('queue').poll();

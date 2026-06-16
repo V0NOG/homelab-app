@@ -251,6 +251,25 @@ body {
    APP SHELL
 ══════════════════════════════════════════════════════ */
 .app-shell { display: flex; min-height: 100vh; min-height: 100svh; }
+.updateBanner {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--gb);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--glass-2) 90%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 750;
+  box-shadow: var(--shadow);
+  backdrop-filter: var(--blur-sm);
+}
 
 /* ── Sidebar ── */
 .sidebar {
@@ -996,6 +1015,12 @@ select.btn {
    QUEUE ITEMS
 ══════════════════════════════════════════════════════ */
 .queue { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.torrentQueueSection { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.queueSectionHeader {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 1px 0;
+  color: var(--text-2); font-size: 12px; font-weight: 700;
+}
 
 .queueItem {
   min-width: 0;
@@ -1012,10 +1037,14 @@ select.btn {
 .queueItem.status-downloading { border-left: 2px solid var(--blue);   box-shadow: -3px 0 10px rgba(0,122,255,0.10), var(--shadow-sm); }
 .queueItem.status-processing  { border-left: 2px solid var(--blue);   box-shadow: -3px 0 10px rgba(0,122,255,0.10), var(--shadow-sm); }
 .queueItem.status-ready       { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
+.queueItem.status-ready_for_review { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
+.queueItem.status-moved       { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-done        { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-completed   { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-seeding     { border-left: 2px solid var(--green);  box-shadow: -3px 0 10px rgba(48,209,88,0.10),  var(--shadow-sm); }
 .queueItem.status-failed      { border-left: 2px solid var(--red);    box-shadow: -3px 0 10px rgba(255,69,58,0.12),  var(--shadow-sm); }
+.queueItem.status-staging_missing { border-left: 2px solid var(--orange); box-shadow: -3px 0 10px rgba(255,159,10,0.10), var(--shadow-sm); }
+.queueItem.status-moving      { border-left: 2px solid var(--blue);   box-shadow: -3px 0 10px rgba(0,122,255,0.10), var(--shadow-sm); }
 .queueItem.status-stalled     { border-left: 2px solid var(--orange); box-shadow: -3px 0 10px rgba(255,159,10,0.10), var(--shadow-sm); }
 .queueItem.status-stopped     { border-left: 2px solid var(--orange); box-shadow: -3px 0 10px rgba(255,159,10,0.10), var(--shadow-sm); }
 .queueItem.status-queued      { border-left: 2px solid var(--text-3); }
@@ -1687,6 +1716,10 @@ select.btn {
 }
 
 /* Review modal — season auto-split card */
+.reviewDestTypeControl .segBtn {
+  padding: 0 7px;
+  font-size: 11px;
+}
 .seasonSplitCard {
   display: flex; flex-direction: column; gap: 8px;
   padding: 10px 12px;
@@ -2210,6 +2243,48 @@ select.btn {
 }
 .mqPreviewToggle { width: fit-content; min-height: 30px; }
 .mqPreviewPanel { width: min(620px, 100%); margin-top: 0; }
+.mqDetailToggle {
+  width: 30px; height: 30px;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: var(--glass-item);
+  color: var(--text-3);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.mqDetailToggle:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+[data-theme="light"] .mqDetailToggle:hover { background: rgba(0,0,0,0.05); }
+.tqDetails { gap: 8px; }
+.tqRowProgress {
+  max-width: 340px;
+  height: 5px;
+  margin-top: 4px;
+}
+.tqDetailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  min-width: 0;
+}
+.tqDetailRow {
+  display: grid;
+  grid-template-columns: minmax(92px, 0.44fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 11px;
+}
+.tqDetailRow span {
+  color: var(--text-3);
+  font-weight: 650;
+}
+.tqDetailRow strong {
+  color: var(--text-2);
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace,'SF Mono',Menlo,monospace;
+}
 
 @media (max-width: 600px) {
   .musicSearchInlineRow { grid-template-columns: 1fr; }
@@ -2219,6 +2294,8 @@ select.btn {
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }
   .mqPreview { grid-column: 1 / -1; padding-left: 38px; }
   .mqPreviewPanel { width: 100%; }
+  .tqDetailGrid { grid-template-columns: minmax(0, 1fr); }
+  .tqDetailRow { grid-template-columns: minmax(84px, 0.42fr) minmax(0, 1fr); }
   .mqRowTitle { white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.35; }
   .mqRowSub   { white-space: normal; overflow: visible; text-overflow: unset; }
   .mqSummary  { gap: 5px; }
@@ -3013,7 +3090,19 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .musicPillNav { padding-top: 4px; }
   .musicPillNav + [x-show] { margin-top: 10px !important; }
   .musicProviderField { margin: 8px 0 6px; }
-  .musicProviderStates { display: none; }
+  .musicProviderStates {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .musicProviderStateChip {
+    flex: 0 0 auto;
+    max-width: 86vw;
+  }
   .musicProviderNote {
     margin-top: 4px;
     min-height: 0;
@@ -3033,6 +3122,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .musicProviderMenu {
     min-width: 100%;
     max-height: min(52dvh, 320px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .storageCatGrid { grid-template-columns: repeat(3, 1fr); }
   .fmContextMenu { width: min(220px, calc(100vw - 16px)); }
@@ -3068,6 +3159,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .brand { gap: 7px; }
   .btn   { padding: 0 10px; font-size: 12px; }
   .segBtn { padding: 0 8px; font-size: 11px; }
+  .reviewDestTypeControl .segBtn { padding: 0 3px; font-size: 9.5px; }
   .ytThumbPlaceholder { display: none; }
   .catOpt { font-size: 10px; padding: 0 2px; }
 }

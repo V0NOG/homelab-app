@@ -1,0 +1,528 @@
+import asyncio
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+def repo_root() -> Path:
+    """Find the project root in both local and deployed layouts."""
+    current = Path(__file__).resolve()
+
+    for parent in current.parents:
+        # Local layout: homelab/backend/app + homelab/frontend
+        if (parent / "backend" / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+
+        # PiMedia layout: homelab-app/app + homelab-app/frontend
+        if (parent / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+
+    raise RuntimeError(f"Could not locate project root from {current}")
+
+
+
+from app.services.torrent import queue as tq
+from app.auth.deps import require_auth
+from app.routers import torrents
+
+
+def _settings(tmp_path: Path) -> SimpleNamespace:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    return SimpleNamespace(
+        staging_base_dir=staging,
+        final_movies_dir=tmp_path / "Movies",
+        final_tv_dir=tmp_path / "TV",
+        final_music_dir=tmp_path / "Music",
+        final_audiobooks_dir=tmp_path / "Audiobooks",
+        final_books_dir=tmp_path / "Books",
+        youtube_base_dir=tmp_path / "YouTube",
+        audiobookshelf_url="http://abs.example",
+        audiobookshelf_api_token="token",
+        audiobookshelf_library_id="lib1",
+        audiobookshelf_scan_timeout_seconds=1.0,
+        min_free_gb=0,
+    )
+
+
+@pytest.fixture(autouse=True)
+def isolated_queue(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    monkeypatch.setattr(tq, "get_settings", lambda: settings)
+    tq._queue = {}
+    tq._order = []
+    tq._btih_index = {}
+    yield settings
+    tq._queue = {}
+    tq._order = []
+    tq._btih_index = {}
+
+
+def _entry(qid: str, staging: Path, **overrides):
+    entry = {
+        "id": qid,
+        "title": overrides.pop("title", "Display Title"),
+        "original_title": overrides.pop("original_title", "Display Title"),
+        "magnet": "magnet:?xt=urn:btih:abc",
+        "info_hash": overrides.pop("info_hash", "abc"),
+        "category": overrides.pop("category", "tv"),
+        "staging_dir": str(staging),
+        "canonical_staging_dir": str(staging),
+        "download_dir": str(staging),
+        "transmission_id": overrides.pop("transmission_id", 15),
+        "status": overrides.pop("status", "downloading"),
+        "progress": overrides.pop("progress", 100.0),
+        "created_at": 1,
+        "updated_at": 1,
+    }
+    entry.update(overrides)
+    tq._migrate_entry(entry)
+    tq._queue[qid] = entry
+    tq._order.append(qid)
+    tq._btih_index[entry["info_hash"]] = qid
+    return entry
+
+
+def _payload(path: Path, name: str = "episode.mkv") -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    fp = path / name
+    fp.write_bytes(b"media")
+    return fp
+
+
+def test_completed_torrent_with_nested_top_level_folder_becomes_ready(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "abc123_Supernatural (2005) Season 01 S01 (1080p BluRay x265 HEVC 10bit"
+    _payload(root / "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]", "Supernatural.S01E01.mkv")
+    _entry("abc123", root)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root),
+        "name": "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]", "hash": "abc",
+    }))
+    result = asyncio.run(tq.reconcile_once())
+    item = tq.get_item("abc123")
+    assert result["recovered"] == 1
+    assert item["status"] == "ready"
+    assert item["payload_files"] == ["Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]/Supernatural.S01E01.mkv"]
+
+
+@pytest.mark.parametrize("name", [
+    "Show [Group] (2024) John's Cut  S01  1080p HEVC.mkv",
+    "映画タイトル S01E01 2160p HDR.mkv",
+    "Very Long Release Name With [Square] (Paren) Apostrophe's Unicode 雪 Multiple   Spaces x265 10bit.mkv",
+])
+def test_payload_detection_handles_release_name_characters(isolated_queue, name):
+    root = isolated_queue.staging_base_dir / "qid_Title With Punctuation"
+    fp = _payload(root / "Nested [Torrent] (Folder)", name)
+    found = tq._find_payload_root({"id": "qid", "staging_dir": str(root), "canonical_staging_dir": str(root)})
+    assert found is not None
+    assert fp in found[1]
+
+
+def test_display_title_can_differ_from_transmission_name(isolated_queue, monkeypatch):
+    empty_display_dir = isolated_queue.staging_base_dir / "diff_Search Result Title"
+    actual_dir = isolated_queue.staging_base_dir / "diff_Actual Transmission Folder"
+    _payload(actual_dir / "Actual.Torrent.Name", "Actual.S01E01.mkv")
+    _entry("diff", empty_display_dir, title="Search Result Title")
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "seeding", "download_dir": str(actual_dir),
+        "name": "Actual.Torrent.Name", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    item = tq.get_item("diff")
+    assert item["status"] == "ready"
+    assert item["transmission_name"] == "Actual.Torrent.Name"
+    assert item["staging_dir"] == str(actual_dir)
+
+
+def test_completion_before_files_appear_recovers_later(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "race_Title"
+    root.mkdir()
+    _entry("race", root)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root),
+        "name": "Race Torrent", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    assert tq.get_item("race")["status"] == "finalising"
+    _payload(root / "Race Torrent", "Race.S01E01.mkv")
+    asyncio.run(tq.reconcile_once())
+    assert tq.get_item("race")["status"] == "ready"
+
+
+def test_completed_torrent_enters_finalising_before_staging_missing(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "dig_Dig"
+    root.mkdir()
+    _entry("dig", root, category="audiobooks", progress=0.0)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(root),
+        "name": "Dig - J.H. Markert",
+        "hash": "abc",
+        "eta": "0 seconds",
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("dig")
+    assert item["status"] == "finalising"
+    assert item["progress"] == 100.0
+    assert item["eta"] is None
+    assert item["error"] is None
+    assert item["diagnostic"] == ""
+    assert "Waiting for files" in item["status_message"]
+
+
+def test_payload_appears_during_grace_period_becomes_ready_and_clears_diagnostic(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "recover_Dig"
+    root.mkdir()
+    _entry(
+        "recover",
+        root,
+        category="audiobooks",
+        status="finalising",
+        ready_missing_count=2,
+        error="old warning",
+        diagnostic="old diagnostic",
+    )
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(root),
+        "name": "Dig - J.H. Markert",
+        "hash": "abc",
+    }))
+    _payload(root, "Dig.m4b")
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("recover")
+    assert item["status"] == "ready"
+    assert item["payload_files"] == ["Dig.m4b"]
+    assert item["ready_missing_count"] == 0
+    assert item["error"] is None
+    assert item["diagnostic"] == ""
+
+
+def test_single_file_dig_m4b_payload_works(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "digfile_Dig"
+    _payload(root, "Dig.m4b")
+    _entry("digfile", root, category="audiobooks")
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(root),
+        "name": "Dig.m4b",
+        "hash": "abc",
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("digfile")
+    assert item["status"] == "ready"
+    assert item["payload_files"] == ["Dig.m4b"]
+
+
+def test_nested_anime_folder_payload_works(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "anime_God of High School"
+    _payload(root / "[Group] The God of High School [1080p]", "[Group] The God of High School - 01 [1080p].mkv")
+    _entry("anime", root, category="anime")
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "seeding",
+        "download_dir": str(root),
+        "name": "[Group] The God of High School [1080p]",
+        "hash": "abc",
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("anime")
+    assert item["status"] == "ready"
+    assert item["payload_files"] == ["[Group] The God of High School [1080p]/[Group] The God of High School - 01 [1080p].mkv"]
+
+
+def test_genuinely_missing_files_eventually_become_staging_missing(isolated_queue, monkeypatch, caplog):
+    root = isolated_queue.staging_base_dir / "missing_Title"
+    root.mkdir()
+    _entry("missing", root)
+    monkeypatch.setattr(tq, "_READY_MISSING_GRACE_POLLS", 3)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(root),
+        "name": "Missing Torrent",
+        "hash": "abc",
+    }))
+
+    with caplog.at_level("WARNING", logger="torrent.queue"):
+        asyncio.run(tq.poll_once())
+        asyncio.run(tq.poll_once())
+        assert tq.get_item("missing")["status"] == "finalising"
+        assert "complete but payload files" not in caplog.text
+        asyncio.run(tq.poll_once())
+
+    item = tq.get_item("missing")
+    assert item["status"] == "staging_missing"
+    assert item["error"]
+    assert item["diagnostic"] == item["error"]
+    assert caplog.text.count("complete but payload files are still unavailable") == 1
+
+
+def test_ready_transition_sets_completed_timestamp_once(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "once_Title"
+    _payload(root / "Torrent", "one.mkv")
+    _entry("once", root)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root), "name": "Torrent", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    first = tq.get_item("once")["completed_at"]
+    asyncio.run(tq.reconcile_once())
+    assert tq.get_item("once")["completed_at"] == first
+
+
+def test_moved_torrent_remains_visible_after_staging_path_removed(isolated_queue):
+    root = isolated_queue.staging_base_dir / "moved_Title"
+    _payload(root, "movie.mkv")
+    _entry("moved", root, status="ready")
+    asyncio.run(tq.mark_moved("moved", "/media/TV/Show", ["/media/TV/Show/movie.mkv"]))
+    shutil.rmtree(root)
+    moved = tq.all_items("moved")
+    assert len(moved) == 1
+    assert moved[0]["final_destination_path"] == "/media/TV/Show"
+
+
+def test_moved_torrent_remains_visible_after_removed_from_transmission(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "gone_Title"
+    _entry("gone", root, status="moved", final_destination_path="/media/Movies/Gone")
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", lambda info_hash: asyncio.sleep(0, None))
+    asyncio.run(tq.reconcile_once())
+    assert tq.all_items("moved")[0]["id"] == "gone"
+
+
+@pytest.mark.parametrize("status", ["moved", "completed", "done"])
+def test_moved_terminal_torrent_statuses_are_not_reactivated_by_reconcile(isolated_queue, monkeypatch, status):
+    root = isolated_queue.staging_base_dir / f"terminal_{status}"
+    _payload(root, "terminal.mkv")
+    _entry(status, root, status=status)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root), "name": "Terminal", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    assert tq.get_item(status)["status"] == status
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "removed"])
+def test_revivable_terminal_status_recovers_when_complete_payload_still_staged(isolated_queue, monkeypatch, status):
+    root = isolated_queue.staging_base_dir / f"terminal_{status}"
+    _payload(root, "terminal.mkv")
+    _entry(status, root, status=status)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root), "name": "Terminal", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    item = tq.get_item(status)
+    assert item["status"] == "ready"
+    assert item["recovered_from_terminal_status"] == status
+
+
+@pytest.mark.parametrize("status", ["downloading", "ready", "moving", "moved"])
+def test_restart_preserves_lifecycle_statuses(isolated_queue, status):
+    root = isolated_queue.staging_base_dir / f"restart_{status}"
+    _entry(status, root, status=status)
+    tq._save_sync()
+    tq._queue = {}
+    tq._order = []
+    tq._btih_index = {}
+    tq.load()
+    assert tq.get_item(status)["status"] == status
+
+
+def test_reconcile_existing_records_without_duplication(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "dedupe_Title"
+    _payload(root, "dedupe.mkv")
+    _entry("dedupe", root)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0, "state": "finished", "download_dir": str(root), "name": "Dedupe", "hash": "abc",
+    }))
+    asyncio.run(tq.reconcile_once())
+    asyncio.run(tq.reconcile_once())
+    assert tq._order == ["dedupe"]
+    assert list(tq._queue) == ["dedupe"]
+
+
+def test_queue_state_filtering(isolated_queue):
+    for status in ["downloading", "ready", "moved", "failed"]:
+        _entry(status, isolated_queue.staging_base_dir / status, status=status)
+    assert [i["id"] for i in tq.all_items("active")] == ["downloading"]
+    assert [i["id"] for i in tq.all_items("ready")] == ["ready"]
+    assert [i["id"] for i in tq.all_items("moved")] == ["moved"]
+    assert [i["id"] for i in tq.all_items("failed")] == ["failed"]
+    assert len(tq.all_items("all")) == 4
+
+
+def test_frontend_contains_moved_history_sections():
+    repo = repo_root()
+    html = (repo / "frontend/index.html").read_text()
+    js = (repo / "frontend/js/views/queue.js").read_text()
+    assert "Done / Moved" in js
+    assert "groupedTorrent[section]" in html
+    assert "final_destination_path" in js
+
+
+def test_supernatural_regression_uses_qid_sibling_recovery(isolated_queue):
+    persisted = isolated_queue.staging_base_dir / "2c89c7f908696e02_Supernatural"
+    actual = isolated_queue.staging_base_dir / "2c89c7f908696e02_Supernatural (2005) Season 01 S01 (1080p BluRay x265 HEVC 10bit"
+    _payload(actual / "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]", "Supernatural.S01E01.mkv")
+    _entry("2c89c7f908696e02", persisted, transmission_id=None)
+    found = tq._find_payload_root(tq.get_item("2c89c7f908696e02"))
+    assert found is not None
+    assert found[0] == actual
+
+
+def test_orphaned_completed_supernatural_transmission_torrent_is_imported_ready(isolated_queue, monkeypatch):
+    actual = isolated_queue.staging_base_dir / "2c89c7f908696e02_Supernatural (2005) Season 01 S01 (1080p BluRay x265 HEVC 10bit"
+    _payload(actual / "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]", "Supernatural.S01E01.mkv")
+    monkeypatch.setattr(tq.transmission, "list_all_info", lambda: asyncio.sleep(0, [{
+        "id": 15,
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(actual),
+        "name": "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]",
+        "hash": "feedfacefeedfacefeedfacefeedfacefeedface",
+    }]))
+    result = asyncio.run(tq.reconcile_once())
+    item = tq.get_item("2c89c7f908696e02")
+    assert result["orphaned"] == 1
+    assert item["status"] == "ready"
+    assert item["transmission_id"] == 15
+    assert item["transmission_name"] == "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]"
+    assert item["payload_files"] == ["Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]/Supernatural.S01E01.mkv"]
+
+
+def _torrent_app(monkeypatch, settings, scan_results):
+    app = FastAPI()
+    app.include_router(torrents.router, prefix="/api/v1/torrents")
+    app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "role": "user"}
+    monkeypatch.setattr(torrents, "get_settings", lambda: settings)
+
+    async def fake_scan():
+        scan_results.append("scan")
+        return {"ok": True, "status": 200}
+
+    monkeypatch.setattr(torrents.audiobookshelf, "scan_library", fake_scan)
+    return app
+
+
+def test_audiobook_move_uses_audiobookshelf_path_and_triggers_one_scan(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "abook_Title"
+    _payload(root, "book.m4b")
+    _entry("abook", root, status="ready", category="audiobooks", title="Book Title")
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "abook",
+        "dest_type": "audiobooks",
+        "title": "Book Title",
+        "audiobook_author": "Author Name",
+        "keep_files": ["book.m4b"],
+    })
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["dest_dir"] == str(isolated_queue.final_audiobooks_dir / "Author Name" / "Book Title")
+    assert "/Music/Audiobooks" not in body["dest_dir"]
+    assert scans == ["scan"]
+    item = tq.get_item("abook")
+    assert item["status"] == "moved"
+    assert item["final_destination_path"] == body["dest_dir"]
+    assert item["audiobookshelf_scan"]["ok"] is True
+
+
+def test_audiobookshelf_scan_failure_preserves_moved_status(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+
+    async def failed_scan():
+        scans.append("scan")
+        return {"ok": False, "status": 503, "error": "scan request failed"}
+
+    monkeypatch.setattr(torrents.audiobookshelf, "scan_library", failed_scan)
+    root = isolated_queue.staging_base_dir / "abook_fail_Title"
+    _payload(root, "book.m4b")
+    _entry("abook_fail", root, status="ready", category="audiobooks", title="Book Title")
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "abook_fail",
+        "dest_type": "audiobooks",
+        "title": "Book Title",
+        "keep_files": ["book.m4b"],
+    })
+    assert res.status_code == 200, res.text
+    item = tq.get_item("abook_fail")
+    assert item["status"] == "moved"
+    assert item["audiobookshelf_scan_warning"] == "Audiobook moved successfully, but Audiobookshelf scan failed."
+    assert res.json()["warning"] == "Audiobook moved successfully, but Audiobookshelf scan failed."
+
+
+def test_retry_audiobookshelf_scan_without_moving_files(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "moved_abook"
+    _entry(
+        "moved_abook",
+        root,
+        status="moved",
+        category="audiobooks",
+        final_destination_path=str(isolated_queue.final_audiobooks_dir / "Author" / "Book"),
+    )
+    res = TestClient(app).post("/api/v1/torrents/queue/moved_abook/audiobookshelf/scan")
+    assert res.status_code == 200, res.text
+    assert scans == ["scan"]
+    assert tq.get_item("moved_abook")["audiobookshelf_scan"]["ok"] is True
+
+
+def test_non_audiobook_move_does_not_trigger_audiobookshelf_scan(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "movie_Title"
+    _payload(root, "movie.mkv")
+    _entry("movie", root, status="ready", category="movies", title="Movie Title")
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "movie",
+        "dest_type": "movies",
+        "title": "Movie Title",
+        "keep_files": ["movie.mkv"],
+    })
+    assert res.status_code == 200, res.text
+    assert scans == []
+
+
+def test_frontend_torrent_queue_uses_music_queue_card_pattern():
+    repo = repo_root()
+    html = (repo / "frontend/index.html").read_text()
+    js = (repo / "frontend/js/views/queue.js").read_text()
+    assert "mqGroup" in html
+    assert "toggleTqSection" in html
+    assert "torrentDetailRows" in js
+    assert "mqDetailToggle" in html
+
+
+def test_frontend_torrent_collapsed_rows_keep_technical_details_expanded():
+    repo = repo_root()
+    html = (repo / "frontend/index.html").read_text()
+    js = (repo / "frontend/js/views/queue.js").read_text()
+    collapsed_start = html.index('<div class="mqRowMeta">', html.index('groupedTorrent[section]'))
+    collapsed_end = html.index('<div class="mqPreview tqDetails"', collapsed_start)
+    collapsed = html[collapsed_start:collapsed_end]
+    assert "torrentStatusLine(item)" in collapsed
+    assert "torrentShowProgress(item)" in collapsed
+    assert "torrentPathLine" not in collapsed
+    assert "staging_dir" not in collapsed
+    assert "download_dir" not in collapsed
+    assert "info_hash" not in collapsed
+    assert "Transmission ID" in js
+    assert "Staging path" in js
+    assert "Download directory" in js

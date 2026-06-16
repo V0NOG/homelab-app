@@ -90,11 +90,17 @@ def get_info_sync(tid: int) -> dict[str, Any]:
     rate_ul: Optional[float] = None
     eta: Optional[str] = None
     download_dir: Optional[str] = None
+    name: Optional[str] = None
+    info_hash: Optional[str] = None
 
     for line in out.splitlines():
         s = line.strip()
         lo = s.lower()
-        if lo.startswith("percent done:"):
+        if lo.startswith("name:"):
+            name = s.split(":", 1)[1].strip()
+        elif lo.startswith("hash:"):
+            info_hash = s.split(":", 1)[1].strip().lower()
+        elif lo.startswith("percent done:"):
             v = s.split(":", 1)[1].strip().replace("%", "")
             try:
                 f = float(v)
@@ -121,7 +127,58 @@ def get_info_sync(tid: int) -> dict[str, Any]:
         "rate_upload_kib": rate_ul,
         "eta": eta,
         "download_dir": download_dir,
+        "name": name,
+        "hash": info_hash,
     }
+
+
+def list_all_info_sync() -> list[dict[str, Any]]:
+    host = _host()
+    out = _run("transmission-remote", host, "-t", "all", "-i")
+    items: list[dict[str, Any]] = []
+    cur: dict[str, Any] = {}
+
+    def finish() -> None:
+        nonlocal cur
+        if cur.get("id") is not None:
+            items.append(cur)
+        cur = {}
+
+    for line in out.splitlines():
+        s = line.strip()
+        lo = s.lower()
+        if lo.startswith("id:"):
+            finish()
+            try:
+                cur["id"] = int(s.split(":", 1)[1].strip())
+            except Exception:
+                cur["id"] = None
+        elif lo.startswith("name:"):
+            cur["name"] = s.split(":", 1)[1].strip()
+        elif lo.startswith("hash:"):
+            cur["hash"] = s.split(":", 1)[1].strip().lower()
+        elif lo.startswith("percent done:"):
+            v = s.split(":", 1)[1].strip().replace("%", "")
+            try:
+                f = float(v)
+                if f <= 1.0:
+                    f = f * 100.0
+                cur["percent"] = max(0.0, min(100.0, f))
+            except Exception:
+                pass
+        elif lo.startswith("state:"):
+            cur["state"] = s.split(":", 1)[1].strip().lower()
+        elif lo.startswith("rate download:"):
+            cur["rate_download_kib"] = _parse_rate_kib(s.split(":", 1)[1].strip())
+        elif lo.startswith("rate upload:"):
+            cur["rate_upload_kib"] = _parse_rate_kib(s.split(":", 1)[1].strip())
+        elif lo.startswith("eta:"):
+            cur["eta"] = s.split(":", 1)[1].strip()
+        elif lo.startswith("location:"):
+            cur["download_dir"] = s.split(":", 1)[1].strip()
+
+    finish()
+    return items
 
 
 def remove_sync(tid: int, delete_data: bool = False) -> None:
@@ -150,6 +207,10 @@ async def find_id_by_hash(info_hash: str) -> Optional[int]:
 
 async def get_info(tid: int) -> dict[str, Any]:
     return await asyncio.to_thread(get_info_sync, tid)
+
+
+async def list_all_info() -> list[dict[str, Any]]:
+    return await asyncio.to_thread(list_all_info_sync)
 
 
 async def remove(tid: int, delete_data: bool = False) -> None:

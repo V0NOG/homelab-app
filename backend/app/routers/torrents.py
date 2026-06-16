@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services.media import jellyfin, navidrome, tmdb
+from app.services.media import audiobookshelf, jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
 
@@ -40,6 +40,10 @@ _SOURCE_TIMEOUTS = {
     "audiobookbay": 120.0,
     "1337x": 30.0,
 }
+_ALL_SOURCE_TIMEOUTS = {
+    "audiobookbay": 30.0,
+    "1337x": 20.0,
+}
 _FAST_ALL_SOURCES_BY_CATEGORY = {
     "all": ("piratebay", "nyaa"),
     "anime": ("nyaa", "piratebay"),
@@ -48,7 +52,7 @@ _FAST_ALL_SOURCES_BY_CATEGORY = {
     "music": ("piratebay",),
     "books": ("piratebay",),
     "ebooks": ("piratebay",),
-    "audiobooks": ("piratebay",),
+    "audiobooks": ("audiobookbay", "piratebay", "1337x"),
 }
 
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
@@ -213,6 +217,17 @@ def _resolve_under(base: Path, rel: str) -> Path:
     return p
 
 
+def _allocate_unique_path(dest: Path) -> Path:
+    if not dest.exists():
+        return dest
+    stem, suffix = dest.stem, dest.suffix
+    for i in range(2, 1000):
+        candidate = dest.with_name(f"{stem} ({i}){suffix}")
+        if not candidate.exists():
+            return candidate
+    raise HTTPException(status_code=409, detail=f"Destination already exists: {dest.name}")
+
+
 @router.get("/sources")
 async def list_sources(_: None = Depends(require_auth)):
     """List available torrent sources and their supported categories."""
@@ -238,20 +253,24 @@ async def search(
     """
     sources = all_sources()
 
-    async def _search_with_timeout(name: str, src, timeout: float):
+    async def _search_with_timeout(name: str, src, timeout: float, strict: bool = False):
         try:
             return await asyncio.wait_for(src.search(q, category, page), timeout=timeout)
         except asyncio.TimeoutError:
             logger.warning("Source %s timed out after %.0fs", name, timeout)
+            if strict:
+                raise HTTPException(status_code=504, detail=f"{name} search timed out")
             return []
         except Exception as e:
             logger.warning("Source %s search error: %s", name, e)
+            if strict:
+                raise HTTPException(status_code=502, detail=f"{name} search failed")
             return []
 
     if source == "all":
         selected_names = _FAST_ALL_SOURCES_BY_CATEGORY.get(category, _FAST_ALL_SOURCES_BY_CATEGORY["all"])
         task_map = {
-            name: _search_with_timeout(name, sources[name], timeout=8.0)
+            name: _search_with_timeout(name, sources[name], timeout=_ALL_SOURCE_TIMEOUTS.get(name, 8.0))
             for name in selected_names
             if name in sources
         }
@@ -259,7 +278,7 @@ async def search(
         src = get_source(source)
         if not src:
             raise HTTPException(status_code=400, detail=f"Unknown source: {source!r}")
-        task_map = {source: _search_with_timeout(source, src, timeout=_SOURCE_TIMEOUTS.get(source, 20.0))}
+        task_map = {source: _search_with_timeout(source, src, timeout=_SOURCE_TIMEOUTS.get(source, 20.0), strict=True)}
 
     results_by_source = await asyncio.gather(*task_map.values())
     combined = []
@@ -372,9 +391,20 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
 
 
 @router.get("/queue")
-async def get_queue(_: None = Depends(require_auth)):
-    items = dl_queue.all_items()
-    return JSONResponse({"queue": items, "total": len(items)})
+async def get_queue(
+    state: str = Query("all", pattern="^(all|active|ready|done|moved|completed|failed)$"),
+    _: None = Depends(require_auth),
+):
+    items = dl_queue.all_items(state)
+    return JSONResponse({
+        "queue": items,
+        "total": len(items),
+        "state": state,
+        "active": dl_queue.all_items("active"),
+        "ready": dl_queue.all_items("ready"),
+        "moved": dl_queue.all_items("moved"),
+        "failed": dl_queue.all_items("failed"),
+    })
 
 
 @router.post("/queue/{qid}/cancel")
@@ -390,6 +420,9 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
     entry = dl_queue.get_item(qid)
     if not entry:
         raise HTTPException(status_code=404, detail="Queue item not found")
+    if entry.get("status") == "staging_missing":
+        await dl_queue.reconcile_once()
+        return JSONResponse({"success": True, "id": qid, "reconciled": True})
     if entry.get("status") not in ("failed", "cancelled", "stopped"):
         raise HTTPException(status_code=409, detail="Only failed/cancelled items can be retried")
     new_entry = await dl_queue.add(
@@ -412,12 +445,13 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     entry = dl_queue.get_item(qid)
     if not entry:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    if entry.get("status") not in ("ready", "completed"):
+    if entry.get("status") not in ("ready", "ready_for_review"):
         raise HTTPException(status_code=409, detail="Torrent not finished downloading yet")
 
     staging_dir = Path(entry["staging_dir"])
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
+    await dl_queue.mark_reviewed(qid)
 
     files = _collect_files(staging_dir)
     detected_seasons = _detect_seasons(files)
@@ -519,12 +553,13 @@ async def process(req: Request, _: None = Depends(require_auth)):
     entry = dl_queue.get_item(qid)
     if not entry:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    if entry.get("status") not in ("ready", "completed"):
+    if entry.get("status") not in ("ready", "ready_for_review"):
         raise HTTPException(status_code=409, detail="Torrent not finished downloading yet")
 
     staging_dir = Path(entry["staging_dir"])
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
+    await dl_queue.mark_moving(qid)
 
     settings = get_settings()
     dest_type = (body.get("dest_type") or "movies").lower().strip()
@@ -541,11 +576,21 @@ async def process(req: Request, _: None = Depends(require_auth)):
     user_title = (body.get("title") or "").strip()
     user_custom = (body.get("custom_subfolder") or "").strip()
     user_year = body.get("year")
-    subfolder_name = user_custom or user_title or entry.get("title") or "Unknown"
-    if user_year and user_title and not user_custom:
-        subfolder_name = f"{user_title} ({user_year})"
-    subfolder = _safe_title(subfolder_name)
-    show_dir = dest_base / subfolder
+    if dest_type == "audiobooks":
+        book_name = user_title or entry.get("title") or entry.get("transmission_name") or "Unknown"
+        if user_year and user_title:
+            book_name = f"{user_title} ({user_year})"
+        author_name = (body.get("audiobook_author") or "").strip()
+        if author_name:
+            show_dir = dest_base / _safe_title(author_name, max_len=100) / _safe_title(book_name)
+        else:
+            show_dir = dest_base / _safe_title(book_name)
+    else:
+        subfolder_name = user_custom or user_title or entry.get("title") or "Unknown"
+        if user_year and user_title and not user_custom:
+            subfolder_name = f"{user_title} ({user_year})"
+        subfolder = _safe_title(subfolder_name)
+        show_dir = dest_base / subfolder
 
     # TV destination: optionally auto-split each episode into its own
     # Season XX folder based on the season detected in its path. When
@@ -580,7 +625,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
             src = _resolve_under(staging_dir, rel)
             if not src.is_file():
                 continue
-            dst = _dest_dir_for(rel) / Path(rel).name
+            dst = _allocate_unique_path(_dest_dir_for(rel) / Path(rel).name)
             dst.parent.mkdir(parents=True, exist_ok=True)
             src.rename(dst)
             moved.append(str(dst))
@@ -597,19 +642,40 @@ async def process(req: Request, _: None = Depends(require_auth)):
     # Jellyfin gets a double-scan (scan, wait for completion, scan again):
     # freshly-moved shows often need a second pass before seasons/playback
     # resolve correctly.
-    if dest_type in ("movies", "tv", "audiobooks"):
+    if dest_type in ("movies", "tv"):
         asyncio.create_task(jellyfin.refresh_library_twice())
     elif dest_type == "music":
         asyncio.create_task(navidrome.start_scan())
 
-    # Mark as completed
-    entry["status"] = "completed"
-    import time as _time
-    entry["updated_at"] = int(_time.time())
+    await dl_queue.mark_moved(qid, str(show_dir), moved, errors)
+
+    audiobookshelf_scan = None
+    scan_warning = ""
+    if dest_type == "audiobooks" and moved and not errors:
+        audiobookshelf_scan = await audiobookshelf.scan_library()
+        await dl_queue.record_audiobookshelf_scan(qid, audiobookshelf_scan)
+        if not audiobookshelf_scan.get("ok"):
+            scan_warning = "Audiobook moved successfully, but Audiobookshelf scan failed."
 
     return JSONResponse({
         "success": True,
         "moved": moved,
         "errors": errors,
         "dest_dir": str(show_dir),
+        "audiobookshelf_scan": audiobookshelf_scan,
+        "warning": scan_warning,
     })
+
+
+@router.post("/queue/{qid}/audiobookshelf/scan")
+async def retry_audiobookshelf_scan(qid: str, _: None = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if entry.get("category") != "audiobooks" and "Audiobooks" not in (entry.get("final_destination_path") or ""):
+        raise HTTPException(status_code=409, detail="Queue item is not an audiobook move")
+    if entry.get("status") not in ("moved", "completed", "done"):
+        raise HTTPException(status_code=409, detail="Audiobook has not been moved yet")
+    result = await audiobookshelf.scan_library()
+    await dl_queue.record_audiobookshelf_scan(qid, result)
+    return JSONResponse(result)

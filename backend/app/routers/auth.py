@@ -21,7 +21,7 @@ from app.auth.deps import require_auth
 from app.auth.jellyfin import authenticate_jellyfin
 from app.auth.jwt import create_token
 from app.auth.navidrome_store import is_linked, link as nav_link, unlink as nav_unlink
-from app.auth import kindle_store
+from app.auth import kindle_store, reading_destinations
 from app.services import kindle as kindle_service
 
 logger = logging.getLogger("routers.auth")
@@ -104,6 +104,7 @@ async def me(req: Request):
         "username": claims.get("sub"),
         "display_name": claims.get("display_name"),
         "role": claims.get("role"),
+        "is_admin": claims.get("role") == "admin",
     })
 
 
@@ -204,6 +205,7 @@ async def kindle_link(req: Request):
         "success": True,
         "kindle_email": kindle_store.get_email(jellyfin_id) or "",
         "kindle_emails": links,
+        "destinations": reading_destinations.list_destinations(jellyfin_id),
     })
 
 
@@ -215,6 +217,7 @@ async def kindle_status(req: Request):
         "linked": bool(links),
         "kindle_email": kindle_store.get_email(jellyfin_id) or "",
         "kindle_emails": links,
+        "destinations": reading_destinations.list_destinations(jellyfin_id),
         "sender_email": kindle_service.sender_email(),
         "configured": kindle_service.is_configured(),
     })
@@ -235,4 +238,49 @@ async def kindle_unlink(req: Request):
         "success": True,
         "kindle_email": kindle_store.get_email(jellyfin_id) or "",
         "kindle_emails": kindle_store.get_links(jellyfin_id),
+        "destinations": reading_destinations.list_destinations(jellyfin_id),
     })
+
+
+@router.get("/reading-destinations")
+async def reading_destinations_status(req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    return JSONResponse({
+        "destinations": reading_destinations.list_destinations(jellyfin_id),
+        "kindle_configured": kindle_service.is_configured(),
+        "kindle_sender_email": kindle_service.sender_email(),
+        "kobo_supported_methods": ["direct_download"],
+    })
+
+
+@router.post("/reading-destinations")
+async def reading_destination_add(req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    try:
+        body = await req.json()
+        dest = reading_destinations.add_destination(jellyfin_id, body)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info("Reading destination added for jellyfin_id=%s platform=%s method=%s", jellyfin_id, dest.get("platform"), dest.get("delivery_method"))
+    return JSONResponse({"destination": dest, "destinations": reading_destinations.list_destinations(jellyfin_id)})
+
+
+@router.patch("/reading-destinations/{dest_id}")
+async def reading_destination_update(dest_id: str, req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    try:
+        body = await req.json()
+        dest = reading_destinations.update_destination(jellyfin_id, dest_id, body)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Destination not found")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse({"destination": dest, "destinations": reading_destinations.list_destinations(jellyfin_id)})
+
+
+@router.delete("/reading-destinations/{dest_id}")
+async def reading_destination_delete(dest_id: str, req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    if not reading_destinations.delete_destination(jellyfin_id, dest_id):
+        raise HTTPException(status_code=404, detail="Destination not found")
+    return JSONResponse({"success": True, "destinations": reading_destinations.list_destinations(jellyfin_id)})

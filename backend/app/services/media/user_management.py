@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+import httpx
+
+from app.auth import jellyfin as jf
+from app.config import get_settings
+
+logger = logging.getLogger("services.user_management")
+
+_USERNAME_RE = re.compile(r"^[A-Za-z0-9._@+\-]{3,64}$")
+
+
+def validate_username(username: str) -> str:
+    value = (username or "").strip().lower()
+    if not _USERNAME_RE.match(value):
+        raise ValueError("Username must be 3-64 characters and contain only letters, numbers, dot, dash, underscore, plus or @")
+    return value
+
+
+def validate_password(password: str) -> None:
+    if len(password or "") < 10:
+        raise ValueError("Password must be at least 10 characters")
+    if password.lower() == password or password.upper() == password or not any(ch.isdigit() for ch in password):
+        raise ValueError("Password must include mixed case and a number")
+
+
+def _result(ok: bool, message: str = "", **extra: Any) -> dict[str, Any]:
+    return {"ok": ok, "message": message, **extra}
+
+
+def _safe_abs_user(user: dict[str, Any]) -> dict[str, Any]:
+    clean = dict(user or {})
+    clean.pop("token", None)
+    return {
+        "id": clean.get("id") or "",
+        "username": clean.get("username") or "",
+        "enabled": bool(clean.get("isActive", True)) and not bool(clean.get("isLocked", False)),
+        "admin": clean.get("type") in ("admin", "root"),
+        "type": clean.get("type") or "",
+        "last_seen": clean.get("lastSeen"),
+        "raw": {k: v for k, v in clean.items() if k in ("createdAt", "isActive", "isLocked")},
+    }
+
+
+def _safe_jf_user(user: dict[str, Any]) -> dict[str, Any]:
+    policy = user.get("Policy") or {}
+    return {
+        "id": user.get("Id") or "",
+        "username": (user.get("Name") or "").lower(),
+        "display_name": user.get("Name") or "",
+        "enabled": not bool(policy.get("IsDisabled", False)),
+        "admin": bool(policy.get("IsAdministrator", False)),
+        "last_seen": user.get("LastLoginDate"),
+    }
+
+
+def _navidrome_capability() -> dict[str, Any]:
+    return {
+        "supported": False,
+        "message": "Navidrome user provisioning is not enabled in PiMedia; link per-user Navidrome credentials or configure a supported admin API first.",
+    }
+
+
+def capabilities() -> dict[str, Any]:
+    s = get_settings()
+    return {
+        "jellyfin": {
+            "supported": bool(s.jellyfin_url and s.jellyfin_api_key),
+            "list": True, "create": True, "password": True, "disable": True, "delete": True,
+        },
+        "navidrome": _navidrome_capability(),
+        "audiobookshelf": {
+            "supported": bool(s.audiobookshelf_url and s.audiobookshelf_api_token),
+            "list": True, "create": True, "password": True, "disable": True, "delete": True,
+        },
+    }
+
+
+def _abs_headers() -> dict[str, str]:
+    token = get_settings().audiobookshelf_api_token
+    return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+
+def _abs_base() -> str:
+    return get_settings().audiobookshelf_url.rstrip("/")
+
+
+async def _abs_list_users() -> list[dict[str, Any]]:
+    if not _abs_base() or not get_settings().audiobookshelf_api_token:
+        return []
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.get(f"{_abs_base()}/api/users", headers=_abs_headers())
+    if r.status_code >= 400:
+        raise RuntimeError(f"Audiobookshelf returned HTTP {r.status_code}")
+    data = r.json()
+    return data.get("users") if isinstance(data, dict) else []
+
+
+async def _abs_create_user(username: str, password: str, admin: bool = False) -> dict[str, Any]:
+    if not _abs_base() or not get_settings().audiobookshelf_api_token:
+        raise RuntimeError("Audiobookshelf API is not configured")
+    body = {
+        "username": username,
+        "password": password,
+        "type": "admin" if admin else "user",
+        "isActive": True,
+        "permissions": {
+            "download": True,
+            "update": False,
+            "delete": False,
+            "upload": False,
+            "accessAllLibraries": True,
+            "accessAllTags": True,
+            "accessExplicitContent": True,
+        },
+        "librariesAccessible": [],
+        "itemTagsAccessible": [],
+    }
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.post(f"{_abs_base()}/api/users", headers=_abs_headers(), json=body)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Audiobookshelf returned HTTP {r.status_code}")
+    return _safe_abs_user(r.json())
+
+
+async def _abs_patch_user(user_id: str, patch: dict[str, Any]) -> None:
+    if not _abs_base() or not get_settings().audiobookshelf_api_token:
+        raise RuntimeError("Audiobookshelf API is not configured")
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.patch(f"{_abs_base()}/api/users/{user_id}", headers=_abs_headers(), json=patch)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Audiobookshelf returned HTTP {r.status_code}")
+
+
+async def _abs_delete_user(user_id: str) -> None:
+    if not _abs_base() or not get_settings().audiobookshelf_api_token:
+        raise RuntimeError("Audiobookshelf API is not configured")
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.delete(f"{_abs_base()}/api/users/{user_id}", headers=_abs_headers())
+    if r.status_code >= 400:
+        raise RuntimeError(f"Audiobookshelf returned HTTP {r.status_code}")
+
+
+async def list_users() -> dict[str, Any]:
+    jf_users = [_safe_jf_user(u) for u in await jf.get_jellyfin_users()]
+    abs_users: list[dict[str, Any]] = []
+    abs_warning = ""
+    try:
+        abs_users = [_safe_abs_user(u) for u in await _abs_list_users()]
+    except Exception as e:
+        abs_warning = str(e)
+    abs_by_name = {u["username"].lower(): u for u in abs_users}
+    names = sorted(set([u["username"] for u in jf_users] + list(abs_by_name)))
+    rows = []
+    for name in names:
+        jellyfin = next((u for u in jf_users if u["username"] == name), None)
+        abs_user = abs_by_name.get(name)
+        rows.append({
+            "username": name,
+            "display_name": (jellyfin or {}).get("display_name") or name,
+            "is_admin": bool((jellyfin or {}).get("admin")),
+            "enabled": bool((jellyfin or {}).get("enabled", True)),
+            "services": {
+                "jellyfin": jellyfin or {"ok": False, "message": "missing"},
+                "navidrome": {"ok": False, **_navidrome_capability()},
+                "audiobookshelf": abs_user or {"ok": False, "message": "missing" if not abs_warning else abs_warning},
+            },
+            "warnings": [w for w in [
+                "Audiobookshelf missing" if jellyfin and not abs_user else "",
+                "Jellyfin missing" if abs_user and not jellyfin else "",
+                "Navidrome provisioning unsupported",
+            ] if w],
+        })
+    return {"users": rows, "capabilities": capabilities()}
+
+
+async def create_user(username: str, password: str, admin: bool = False) -> dict[str, Any]:
+    username = validate_username(username)
+    validate_password(password)
+    results: dict[str, Any] = {"jellyfin": {}, "navidrome": {}, "audiobookshelf": {}}
+    try:
+        created = await jf.create_jellyfin_user(username, password)
+        user_id = created.get("Id") or created.get("id") or ""
+        if admin and user_id:
+            await jf.update_jellyfin_policy(user_id, {"IsAdministrator": True})
+        results["jellyfin"] = _result(True, "created", id=user_id)
+    except Exception as e:
+        results["jellyfin"] = _result(False, str(e))
+    results["navidrome"] = _result(False, _navidrome_capability()["message"], unsupported=True)
+    try:
+        results["audiobookshelf"] = _result(True, "created", user=await _abs_create_user(username, password, admin=False))
+    except Exception as e:
+        results["audiobookshelf"] = _result(False, str(e))
+    logger.info("User create requested username=%s jf=%s abs=%s nav=%s", username, results["jellyfin"]["ok"], results["audiobookshelf"]["ok"], results["navidrome"]["ok"])
+    return {"success": all(r.get("ok") for r in results.values()), "results": results}
+
+
+async def change_password(username: str, password: str) -> dict[str, Any]:
+    username = validate_username(username)
+    validate_password(password)
+    users = await list_users()
+    row = next((u for u in users["users"] if u["username"] == username), None)
+    if not row:
+        raise KeyError("User not found")
+    results: dict[str, Any] = {}
+    jf_id = ((row.get("services") or {}).get("jellyfin") or {}).get("id")
+    if jf_id:
+        try:
+            await jf.set_jellyfin_password(jf_id, password)
+            results["jellyfin"] = _result(True, "password updated")
+        except Exception as e:
+            results["jellyfin"] = _result(False, str(e))
+    abs_id = ((row.get("services") or {}).get("audiobookshelf") or {}).get("id")
+    if abs_id:
+        try:
+            await _abs_patch_user(abs_id, {"password": password})
+            results["audiobookshelf"] = _result(True, "password updated")
+        except Exception as e:
+            results["audiobookshelf"] = _result(False, str(e))
+    results["navidrome"] = _result(False, _navidrome_capability()["message"], unsupported=True)
+    logger.info("User password update requested username=%s", username)
+    return {"success": all(r.get("ok") for r in results.values()), "results": results}
+
+
+async def set_enabled(username: str, enabled: bool) -> dict[str, Any]:
+    username = validate_username(username)
+    users = await list_users()
+    row = next((u for u in users["users"] if u["username"] == username), None)
+    if not row:
+        raise KeyError("User not found")
+    results: dict[str, Any] = {}
+    jf_id = ((row.get("services") or {}).get("jellyfin") or {}).get("id")
+    if jf_id:
+        try:
+            await jf.update_jellyfin_policy(jf_id, {"IsDisabled": not enabled})
+            results["jellyfin"] = _result(True, "enabled" if enabled else "disabled")
+        except Exception as e:
+            results["jellyfin"] = _result(False, str(e))
+    abs_id = ((row.get("services") or {}).get("audiobookshelf") or {}).get("id")
+    if abs_id:
+        try:
+            await _abs_patch_user(abs_id, {"isActive": enabled})
+            results["audiobookshelf"] = _result(True, "enabled" if enabled else "disabled")
+        except Exception as e:
+            results["audiobookshelf"] = _result(False, str(e))
+    results["navidrome"] = _result(False, _navidrome_capability()["message"], unsupported=True)
+    logger.info("User enabled update requested username=%s enabled=%s", username, enabled)
+    return {"success": all(r.get("ok") for r in results.values()), "results": results}
+
+
+async def delete_user(username: str, current_jellyfin_id: str, confirm: str) -> dict[str, Any]:
+    username = validate_username(username)
+    if confirm != username:
+        raise ValueError("Confirmation must match username")
+    users = await list_users()
+    row = next((u for u in users["users"] if u["username"] == username), None)
+    if not row:
+        raise KeyError("User not found")
+    jf_id = ((row.get("services") or {}).get("jellyfin") or {}).get("id")
+    if jf_id and jf_id == current_jellyfin_id:
+        raise PermissionError("Refusing to delete the current administrator account")
+    results: dict[str, Any] = {}
+    if jf_id:
+        try:
+            await jf.delete_jellyfin_user(jf_id)
+            results["jellyfin"] = _result(True, "deleted")
+        except Exception as e:
+            results["jellyfin"] = _result(False, str(e))
+    abs_id = ((row.get("services") or {}).get("audiobookshelf") or {}).get("id")
+    if abs_id:
+        try:
+            await _abs_delete_user(abs_id)
+            results["audiobookshelf"] = _result(True, "deleted")
+        except Exception as e:
+            results["audiobookshelf"] = _result(False, str(e))
+    results["navidrome"] = _result(False, _navidrome_capability()["message"], unsupported=True)
+    logger.info("User delete requested username=%s", username)
+    return {"success": all(r.get("ok") for r in results.values()), "results": results}

@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
+from app.services.media import audiobookshelf as abs
 from app.services.media import jellyfin as jf
 from app.services.media import navidrome as nav
 
@@ -65,6 +66,7 @@ async def services_health(_: None = Depends(require_auth)):
         _probe(transmission_url),
         _probe(jellyfin_url) if jellyfin_url else _not_configured(),
         _probe(navidrome_url) if navidrome_url else _not_configured(),
+        abs.health(),
     )
 
     return JSONResponse({
@@ -75,6 +77,7 @@ async def services_health(_: None = Depends(require_auth)):
             "transmission": results[0],
             "jellyfin": results[1],
             "navidrome": results[2],
+            "audiobookshelf": results[3],
         },
     })
 
@@ -307,6 +310,20 @@ async def navidrome_refresh(req: Request):
     require_admin(req)
     ok = await nav.start_scan()
     return JSONResponse({"ok": ok})
+
+
+@router.post("/api/v1/audiobookshelf/refresh")
+async def audiobookshelf_refresh(req: Request):
+    require_admin(req)
+    result = await abs.scan_library()
+    return JSONResponse(result)
+
+
+@router.get("/api/v1/audiobookshelf/libraries")
+async def audiobookshelf_libraries(req: Request):
+    require_admin(req)
+    result = await abs.list_libraries()
+    return JSONResponse(result)
 
 
 # ── Books / Audiobooks recently-added ─────────────────────────────────────────

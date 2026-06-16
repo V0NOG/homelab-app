@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=24" />
+  <link rel="stylesheet" href="/css/app.css?v=30" />
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -28,10 +28,15 @@
 <div class="loginScreen"
      x-data="{u:'',p:'',err:'',loading:false,
        async submit(){
-         if(!this.u||!this.p)return;
+         if(this.loading||!this.u||!this.p)return;
          this.err='';this.loading=true;
          try{ await $store.app.doLogin(this.u,this.p); }
-         catch(e){ this.err=e.message||'Login failed'; }
+         catch(e){
+           if(e?.code==='TIMEOUT') this.err='Login timed out. Check PiMedia, Jellyfin and your network path.';
+           else if(e?.code==='NETWORK_ERROR') this.err='Network error. Check that this address can reach PiMedia.';
+           else if(e?.status===401) this.err='Incorrect username or password.';
+           else this.err=e.message||'Login failed';
+         }
          finally{ this.loading=false; }
        }
      }">
@@ -43,6 +48,9 @@
         <div class="sub">Sign in to continue</div>
       </div>
     </div>
+    <div class="mini" x-show="$store.app.authNotice"
+         style="color:var(--orange);min-height:18px;margin-bottom:10px;"
+         x-text="$store.app.authNotice"></div>
     <div class="field">
       <label class="mini">Username</label>
       <input x-model="u" type="text" placeholder="Jellyfin username" autocomplete="username"
@@ -67,6 +75,10 @@
      MAIN APP
 ════════════════════════════════════════════════════════ -->
 <div x-show="$store.app.authed" x-cloak class="app-shell">
+  <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
+    <span>Update available</span>
+    <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
+  </div>
 
   <!-- ════════════════════════════════════════════════════════
        SIDEBAR — desktop navigation
@@ -354,7 +366,7 @@
           </template>
         </div>
         <div class="emptyState compact"
-             :class="{error: status.startsWith('Error')}"
+             :class="{error: status.startsWith('Error') || status.includes('unavailable') || status.includes('expired') || status.includes('Network') || status.includes('Invalid response')}"
              x-show="!loading && query && results.length === 0 && status">
           <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
             <rect x="10" y="10" width="44" height="26" rx="7"/>
@@ -855,70 +867,130 @@
       </div>
 
       <!-- Torrent Queue -->
-      <div class="card" x-show="filteredTorrent.length > 0 || filterType === 'all' || filterType === 'torrent'">
+      <div class="card mqCard" x-show="filteredTorrent.length > 0 || filterType === 'all' || filterType === 'torrent'">
         <div class="queueCardHeader">
           <h2 class="title">Download Queue</h2>
           <div style="display:flex;align-items:center;gap:8px;">
-            <span class="statusDot live" x-show="torrentItems.some(i => ['downloading','processing','queued'].includes(i.status))"></span>
+            <span class="statusDot live" x-show="torrentItems.some(i => ['downloading','processing','queued','finalising','staging_missing','moving'].includes(i.status))"></span>
             <div class="mini" x-text="filteredTorrent.length + ' item' + (filteredTorrent.length !== 1 ? 's' : '')"></div>
           </div>
         </div>
-        <p class="hint">Live status from Transmission. Review only available when download is complete.</p>
-        <div class="queue">
-          <template x-for="item in filteredTorrent" :key="item.id">
-            <div class="queueItem" :class="'status-' + item.status">
-              <div class="queueTop">
-                <div class="queueTitle" x-text="item.title || item.name"></div>
-                <div class="queueMeta">
-                  <span :class="pillClass(item.status)" x-text="item.status"></span>
-                  <span class="mini" x-text="fmtBytes(item.size_bytes)"></span>
-                </div>
-              </div>
-              <div x-show="item.progress != null && ['downloading','ready','done','seeding'].includes(item.status)" class="progressBar">
-                <div :style="'width:' + (item.progress||0) + '%'"></div>
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                <span class="mini" x-text="(item.progress != null && ['downloading','ready','done','seeding'].includes(item.status)) ? Math.round(item.progress) + '%' : ''"></span>
-                <span class="mini" x-show="item.rate_download_kib" x-text="'↓ ' + fmtBytes((item.rate_download_kib||0)*1024) + '/s'"></span>
-                <span class="mini" x-show="item.eta" x-text="'ETA ' + item.eta"></span>
-                <button x-show="['done','seeding','ready'].includes(item.status)"
-                        class="btn sm reviewBtn" @click="openReview(item)">Review</button>
-                <button x-show="['queued','downloading','stalled'].includes(item.status)"
-                        class="btn sm"
-                        @click="cancelTorrent(item.id)"
-                        :disabled="isBusy('torrent-cancel:' + item.id)"
-                        :class="{'is-loading': isBusy('torrent-cancel:' + item.id)}"
-                        :aria-busy="isBusy('torrent-cancel:' + item.id)">
-                  <span class="spinner sm" x-show="isBusy('torrent-cancel:' + item.id)" aria-hidden="true"></span>
-                  <span x-text="isBusy('torrent-cancel:' + item.id) ? 'Cancelling…' : 'Cancel'"></span>
-                </button>
-                <button x-show="item.status === 'failed'"
-                        class="btn sm"
-                        @click="retryTorrent(item.id)"
-                        :disabled="isBusy('torrent-retry:' + item.id)"
-                        :class="{'is-loading': isBusy('torrent-retry:' + item.id)}"
-                        :aria-busy="isBusy('torrent-retry:' + item.id)">
-                  <span class="spinner sm" x-show="isBusy('torrent-retry:' + item.id)" aria-hidden="true"></span>
-                  <span x-text="isBusy('torrent-retry:' + item.id) ? 'Retrying…' : 'Retry'"></span>
-                </button>
-                <button class="btn sm removeTorrentBtn"
-                        @click="removeTorrent(item.id)"
-                        :disabled="isBusy('torrent-remove:' + item.id)"
-                        :class="{'is-loading': isBusy('torrent-remove:' + item.id)}"
-                        :aria-busy="isBusy('torrent-remove:' + item.id)">
-                  <span class="spinner sm" x-show="isBusy('torrent-remove:' + item.id)" aria-hidden="true"></span>
-                  <span x-text="isBusy('torrent-remove:' + item.id) ? 'Removing…' : 'Remove'"></span>
-                </button>
-              </div>
+        <p class="hint">Torrent lifecycle from PiMedia history. Review only available when payload files are visible in staging.</p>
+        <div class="mqSummary" x-show="torrentSummary.total > 0">
+          <div class="mqSummaryChip mqSummaryChip--active" :class="{ on: torrentSummary.active > 0 }">
+            <span class="mqSummaryDot"></span>
+            <span class="mqSummaryLabel">Active</span>
+            <span class="mqSummaryNum" x-text="torrentSummary.active"></span>
+          </div>
+          <div class="mqSummaryChip">
+            <span class="mqSummaryLabel">Ready</span>
+            <span class="mqSummaryNum" x-text="torrentSummary.ready"></span>
+          </div>
+          <div class="mqSummaryChip">
+            <span class="mqSummaryLabel">Done</span>
+            <span class="mqSummaryNum" x-text="torrentSummary.done"></span>
+          </div>
+          <div class="mqSummaryChip mqSummaryChip--failed" :class="{ on: torrentSummary.failed > 0 }">
+            <span class="mqSummaryLabel">Failed</span>
+            <span class="mqSummaryNum" x-text="torrentSummary.failed"></span>
+          </div>
+        </div>
+        <div>
+          <template x-for="section in ['active','ready','moved','failed']" :key="'torrent-section-' + section">
+            <div class="mqGroup" :class="[torrentSectionClass(section), {'is-collapsed': tqCollapsed[section]}]" x-show="groupedTorrent[section].length > 0">
+              <button type="button" class="mqGroupHeader" @click="toggleTqSection(section)" :aria-expanded="!tqCollapsed[section]">
+                <span class="mqGroupDot"></span>
+                <span class="mqGroupTitle" x-text="torrentSectionTitle(section)"></span>
+                <span class="mqGroupCount" x-text="groupedTorrent[section].length"></span>
+                <svg class="mqGroupChevron" :class="{open: !tqCollapsed[section]}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M2.5 4l2.5 2.5L7.5 4"/>
+                </svg>
+              </button>
+              <div class="mqGroupBody" x-show="!tqCollapsed[section]" x-cloak style="overflow:hidden"><div class="mqGroupInner">
+                <template x-for="item in groupedTorrent[section]" :key="item.id">
+                  <div class="mqRow tqRow" :class="torrentRowClass(item)">
+                    <div class="mqRowArt" :class="torrentArtClass(item)">
+                      <svg x-show="torrentGroup(item)==='active'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      <svg x-show="torrentGroup(item)==='ready'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                      <svg x-show="torrentGroup(item)==='moved'" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <svg x-show="torrentGroup(item)==='failed'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                      <span class="mqRowSpinner" x-show="['queued','downloading','finalising','moving'].includes((item.status||'').toLowerCase())" aria-hidden="true"></span>
+                    </div>
+                    <div class="mqRowMeta">
+                      <div class="mqRowTitle" x-text="item.title || item.display_title || item.name"></div>
+                      <div class="mqRowSub" x-text="torrentSubLine(item)"></div>
+                      <div class="mqRowMsg" :class="{'mqRowMsg--err': (item.status||'').toLowerCase()==='staging_missing'}"
+                           x-show="torrentStatusLine(item)" x-text="torrentStatusLine(item)"></div>
+                      <div class="progressBar tqRowProgress" x-show="torrentShowProgress(item)" :title="Math.round(item.progress || 0) + '%'">
+                        <div :style="'width:' + Math.max(0, Math.min(100, item.progress || 0)) + '%'"></div>
+                      </div>
+                      <div class="mqRowBadges">
+                        <span class="musicProviderBadge" x-show="torrentBadge(item)" x-text="torrentBadge(item)"></span>
+                      </div>
+                    </div>
+                    <div class="mqRowSide">
+                      <span :class="pillClass(item.status)" x-text="torrentStatusLabel(item)"></span>
+                      <button x-show="['ready','ready_for_review'].includes(item.status)"
+                              class="btn sm reviewBtn" @click="openReview(item)">Review</button>
+                      <button x-show="['queued','downloading','finalising','stalled'].includes(item.status)"
+                              class="btn sm"
+                              @click="cancelTorrent(item.id)"
+                              :disabled="isBusy('torrent-cancel:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-cancel:' + item.id)}"
+                              :aria-busy="isBusy('torrent-cancel:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-cancel:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-cancel:' + item.id) ? 'Cancelling…' : 'Cancel'"></span>
+                      </button>
+                      <button x-show="item.status === 'failed' || item.status === 'staging_missing'"
+                              class="btn sm"
+                              @click="retryTorrent(item.id)"
+                              :disabled="isBusy('torrent-retry:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-retry:' + item.id)}"
+                              :aria-busy="isBusy('torrent-retry:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-retry:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-retry:' + item.id) ? 'Checking…' : ((item.status||'') === 'staging_missing' ? 'Recheck' : 'Retry')"></span>
+                      </button>
+                      <button class="btn sm removeTorrentBtn"
+                              @click="removeTorrent(item.id)"
+                              :disabled="isBusy('torrent-remove:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-remove:' + item.id)}"
+                              :aria-busy="isBusy('torrent-remove:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-remove:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-remove:' + item.id) ? 'Removing…' : 'Remove'"></span>
+                      </button>
+                      <button x-show="torrentCanScanAudiobookshelf(item)"
+                              class="btn sm"
+                              @click="scanAudiobookshelf(item.id)"
+                              :disabled="isBusy('torrent-abs-scan:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-abs-scan:' + item.id)}"
+                              :aria-busy="isBusy('torrent-abs-scan:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-abs-scan:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-abs-scan:' + item.id) ? 'Scanning…' : 'Scan'"></span>
+                      </button>
+                      <button type="button" class="mqDetailToggle" @click="toggleTorrentDetails(item)" :aria-expanded="torrentDetailsOpen(item)" title="Torrent details">
+                        <svg class="mqGroupChevron" :class="{open: torrentDetailsOpen(item)}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4l2.5 2.5L7.5 4"/></svg>
+                      </button>
+                    </div>
+                    <div class="mqPreview tqDetails" x-show="torrentDetailsOpen(item)" x-cloak>
+                      <div class="progressBar" x-show="item.progress != null">
+                        <div :style="'width:' + (item.progress||0) + '%'"></div>
+                      </div>
+                      <div class="tqDetailGrid">
+                        <template x-for="row in torrentDetailRows(item)" :key="row.label">
+                          <div class="tqDetailRow">
+                            <span x-text="row.label"></span>
+                            <strong x-text="row.value"></strong>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div></div>
             </div>
           </template>
           <div x-show="filteredTorrent.length === 0" class="emptyState compact flush">
-            <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
-              <rect x="12" y="12" width="40" height="20" rx="6"/>
-              <path class="accent" d="M24 22h16M32 15v14"/>
-            </svg>
-            <div class="emptyStateTitle">No torrent items</div>
-            <div class="emptyStateText">Queued downloads, active transfers, and completed reviews appear here.</div>
+            <div class="emptyStateText">Queued downloads, active transfers, completed reviews, and moved history appear here.</div>
           </div>
         </div>
       </div>
@@ -1945,6 +2017,8 @@
           <button class="settingsNavBtn" :class="{active:section==='library'}" @click="switchSection('library')">Library</button>
           <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')">Navidrome</button>
           <button class="settingsNavBtn" :class="{active:section==='kindle'}" @click="switchSection('kindle')">Kindle</button>
+          <button class="settingsNavBtn" :class="{active:section==='reading'}" @click="switchSection('reading')">Reading</button>
+          <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')">Users</button>
           <button class="settingsNavBtn" :class="{active:section==='account'}" @click="section='account'">Account</button>
         </div>
         <div class="settingsContent">
@@ -2004,6 +2078,20 @@
                     <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
                   </svg>
                   <span x-show="isRescanLoading('navidrome')" class="svcTileSpinner" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="svcTile">
+                <div class="svcTileName">Audiobookshelf</div>
+                <div class="svcTileStatus">
+                  <span class="statusDot" :class="health?.services?.audiobookshelf?.ok ? 'live' : 'err'"></span>
+                  <span :class="svcStatusClass(health?.services?.audiobookshelf)" x-text="svcStatusText(health?.services?.audiobookshelf)"></span>
+                </div>
+                <button class="svcTileAction" @click="rescanAudiobookshelf()" :disabled="isRescanLoading('audiobookshelf')"
+                        x-show="role === 'admin'" title="Trigger Audiobookshelf scan">
+                  <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+                  </svg>
+                  <span x-show="isRescanLoading('audiobookshelf')" class="svcTileSpinner" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -2291,6 +2379,107 @@
             </template>
           </div>
 
+          <!-- Reading Destinations -->
+          <div x-show="section==='reading'">
+            <h2 class="title" style="margin-bottom:14px;">Reading Destinations</h2>
+            <div class="mini" style="color:var(--muted);margin-bottom:12px;">Kindle uses Send to Kindle email. Kobo uses authenticated web download; Kobo email delivery is not supported.</div>
+            <div class="kindleAccountList" x-show="readingDestinations.length">
+              <template x-for="dest in readingDestinations" :key="dest.id">
+                <div class="kindleAccountRow">
+                  <div>
+                    <div class="mini" style="font-weight:700;" x-text="destinationSummary(dest)"></div>
+                    <div class="mini" style="color:var(--muted);" x-text="[dest.platform, dest.preferred_format, dest.enabled ? 'enabled' : 'disabled'].join(' · ')"></div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn sm" @click="toggleReadingDestination(dest)" x-text="dest.enabled ? 'Disable' : 'Enable'"></button>
+                    <button class="btn sm musicCancelBtn" @click="deleteReadingDestination(dest)">Remove</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <div class="field">
+              <label class="mini">Platform</label>
+              <div class="segmented">
+                <button :class="{active:newDestPlatform==='kindle'}" @click="newDestPlatform='kindle';newDestFormat='epub'">Kindle</button>
+                <button :class="{active:newDestPlatform==='kobo'}" @click="newDestPlatform='kobo';newDestFormat='epub'">Kobo</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="mini">Label</label>
+              <input x-model="newDestLabel" placeholder="Connor's Kindle or Kobo Libra" autocomplete="off" />
+            </div>
+            <div class="field" x-show="newDestPlatform==='kindle'">
+              <label class="mini">Kindle email</label>
+              <input x-model="newDestAddress" type="email" placeholder="name@kindle.com" autocomplete="off" />
+            </div>
+            <div class="field" x-show="newDestPlatform==='kobo'">
+              <label class="mini">Kobo delivery</label>
+              <input value="Authenticated web download" disabled />
+            </div>
+            <div class="field">
+              <label class="mini">Device/model</label>
+              <input x-model="newDestDevice" placeholder="Optional" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label class="mini">Preferred format</label>
+              <select x-model="newDestFormat">
+                <option value="epub">EPUB</option>
+                <option value="pdf">PDF</option>
+                <option value="original">Original</option>
+                <option x-show="newDestPlatform==='kobo'" value="kepub">KEPUB when converter is configured</option>
+              </select>
+            </div>
+            <button class="btn primary" @click="addReadingDestination()">Add Destination</button>
+            <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="readingHint"></div>
+          </div>
+
+          <!-- Admin Users -->
+          <div x-show="section==='users' && isAdmin">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px;">
+              <h2 class="title" style="margin:0;">User Management</h2>
+              <button class="btn sm" @click="loadAdminUsers()" :disabled="adminUsersLoading">
+                <span x-text="adminUsersLoading ? 'Loading…' : 'Refresh'"></span>
+              </button>
+            </div>
+            <div class="grid two" style="margin-bottom:14px;">
+              <div class="field">
+                <label class="mini">Username</label>
+                <input x-model="adminUserForm.username" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label class="mini">Temporary password</label>
+                <input x-model="adminUserForm.password" type="password" autocomplete="new-password" />
+              </div>
+            </div>
+            <label class="mini" style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+              <input type="checkbox" x-model="adminUserForm.admin" />
+              Create as Jellyfin administrator
+            </label>
+            <button class="btn primary" @click="createAdminUser()">Create User</button>
+            <div class="mini" style="margin-top:8px;color:var(--muted);" x-text="adminUserHint"></div>
+            <div class="kindleAccountList" style="margin-top:16px;">
+              <template x-for="row in userRows" :key="row.username">
+                <div class="kindleAccountRow">
+                  <div style="min-width:0;">
+                    <div class="mini" style="font-weight:750;" x-text="row.display_name || row.username"></div>
+                    <div class="mini" style="color:var(--muted);" x-text="row.username"></div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                      <span class="pill" :class="{info: row.is_admin}" x-text="row.is_admin ? 'admin' : 'user'"></span>
+                      <span class="pill" :class="{ok: serviceStatusText(row.services.jellyfin)==='ok'}" x-text="'Jellyfin ' + serviceStatusText(row.services.jellyfin)"></span>
+                      <span class="pill" x-text="'Navidrome ' + serviceStatusText(row.services.navidrome)"></span>
+                      <span class="pill" :class="{ok: serviceStatusText(row.services.audiobookshelf)==='ok'}" x-text="'ABS ' + serviceStatusText(row.services.audiobookshelf)"></span>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                    <button class="btn sm" @click="changeAdminPassword(row)">Password</button>
+                    <button class="btn sm" @click="setAdminUserEnabled(row, !row.enabled)" x-text="row.enabled ? 'Disable' : 'Enable'"></button>
+                    <button class="btn sm musicCancelBtn" @click="deleteAdminUser(row)">Delete</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
           <!-- Account -->
           <div x-show="section==='account'">
             <h2 class="title" style="margin-bottom:14px;">Account</h2>
@@ -2406,7 +2595,7 @@
                           :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]"
                           :aria-expanded="isKindleDropdownOpen(item)">
                     <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
-                    <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
+                    <span x-text="_dl[sendKey(item)] ? 'Delivering…' : 'Send'"></span>
                     <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
                          viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                       <path d="M1 1l5 5 5-5"/>
@@ -2414,11 +2603,16 @@
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
                     <button class="glassDropdownItem" type="button" role="menuitem"
-                            @click="sendToKindle(item, {send_all: true})">Send to all</button>
-                    <template x-for="acct in kindleAccounts()" :key="acct.email">
-                      <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="sendToKindle(item, {kindle_email: acct.email})"
-                              x-text="acct.email"></button>
+                            @click="sendToKindle(item, {send_all: true})">Send to all destinations</button>
+                    <template x-for="group in destinationGroups()" :key="group.platform">
+                      <div>
+                        <div class="glassDropdownItem disabled" style="font-weight:800;opacity:.7;" x-text="group.label"></div>
+                        <template x-for="dest in group.items" :key="dest.id">
+                          <button class="glassDropdownItem" type="button" role="menuitem"
+                                  @click="sendToKindle(item, {destination_id: dest.id})"
+                                  x-text="destinationLabel(dest)"></button>
+                        </template>
+                      </div>
                     </template>
                   </div>
                 </div>
@@ -2451,11 +2645,11 @@
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
                     <button class="glassDropdownItem" type="button" role="menuitem"
-                            @click="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all</button>
-                    <template x-for="acct in kindleAccounts()" :key="acct.email">
+                            @click="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all Kindles</button>
+                    <template x-for="acct in readingDestinations().filter(d => d.platform === 'kindle')" :key="acct.id">
                       <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="pirateBaySendToKindle(item, {kindle_email: acct.email})"
-                              x-text="acct.email"></button>
+                              @click="pirateBaySendToKindle(item, {kindle_email: acct.destination_address})"
+                              x-text="destinationLabel(acct)"></button>
                     </template>
                   </div>
                 </div>
@@ -2600,7 +2794,7 @@
             <rect x="42" y="27" width="13" height="12" rx="4"/>
             <path class="accent" d="M28 13h8"/>
           </svg>
-          <div class="emptyStateTitle" x-text="status.startsWith('Error') ? 'Search could not complete' : 'No audiobooks found'"></div>
+          <div class="emptyStateTitle" x-text="(status.startsWith('Error') || status.includes('unavailable') || status.includes('expired') || status.includes('Network') || status.includes('Invalid response')) ? 'Search could not complete' : 'No audiobooks found'"></div>
           <div class="emptyStateText">Try narrator, author, or series name, or search across all sources.</div>
           <div class="emptyStateTips"><span>Author</span><span>Narrator</span><span>All Sources</span></div>
         </div>
@@ -2668,12 +2862,13 @@
           <!-- Left column: destination options -->
           <div>
             <div class="mini" style="color:var(--muted);margin-bottom:6px;">Destination type</div>
-            <div class="segControl" style="width:100%;"
-                 :style="'--seg-n:4;--seg-idx:' + ['movies','tv','music','other'].indexOf(destType)">
+            <div class="segControl reviewDestTypeControl" style="width:100%;"
+                 :style="'--seg-n:5;--seg-idx:' + ['movies','tv','music','audiobooks','other'].indexOf(destType)">
               <div class="segPill"></div>
               <button class="segBtn" :class="{active:destType==='movies'}" @click="setDestType('movies')">Movies</button>
               <button class="segBtn" :class="{active:destType==='tv'}"     @click="setDestType('tv')">TV</button>
               <button class="segBtn" :class="{active:destType==='music'}"  @click="setDestType('music')">Music</button>
+              <button class="segBtn" :class="{active:destType==='audiobooks'}" @click="setDestType('audiobooks')">Audiobooks</button>
               <button class="segBtn" :class="{active:destType==='other'}"  @click="setDestType('other')">Other</button>
             </div>
 
@@ -2710,8 +2905,13 @@
             <div style="margin-top:12px;">
               <div class="mini" style="color:var(--muted);margin-bottom:6px;">Title / folder name</div>
               <div class="grid3">
+                <div x-show="destType==='audiobooks'" style="grid-column:1/4;">
+                  <div class="mini" style="color:var(--muted);margin-bottom:4px;">Author</div>
+                  <input x-model="audiobookAuthorInput" placeholder="Author" />
+                </div>
                 <div style="grid-column:1/3;">
-                  <div class="mini" style="color:var(--muted);margin-bottom:4px;">Title</div>
+                  <div class="mini" style="color:var(--muted);margin-bottom:4px;"
+                       x-text="destType==='audiobooks' ? 'Book title' : 'Title'"></div>
                   <input x-model="titleInput" placeholder="Title" />
                 </div>
                 <div>
@@ -2999,23 +3199,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=24"></script>
+<script src="/js/shader.js?v=30"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=24"></script>
-<script src="/js/app.js?v=24"></script>
-<script src="/js/views/torrents.js?v=24"></script>
-<script src="/js/views/queue.js?v=24"></script>
-<script src="/js/views/music.js?v=24"></script>
-<script src="/js/views/files.js?v=24"></script>
-<script src="/js/views/services.js?v=24"></script>
-<script src="/js/views/books.js?v=24"></script>
-<script src="/js/views/audiobooks.js?v=24"></script>
-<script src="/js/palette.js?v=24"></script>
+<script src="/js/api.js?v=30"></script>
+<script src="/js/app.js?v=30"></script>
+<script src="/js/views/torrents.js?v=30"></script>
+<script src="/js/views/queue.js?v=30"></script>
+<script src="/js/views/music.js?v=30"></script>
+<script src="/js/views/files.js?v=30"></script>
+<script src="/js/views/services.js?v=30"></script>
+<script src="/js/views/books.js?v=30"></script>
+<script src="/js/views/audiobooks.js?v=30"></script>
+<script src="/js/palette.js?v=30"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

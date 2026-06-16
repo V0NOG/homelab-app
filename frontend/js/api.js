@@ -1,27 +1,81 @@
 const API = (() => {
   function token() { return localStorage.getItem('hl_token') || ''; }
 
-  async function req(method, path, body) {
+  function authError(detail = 'Your session has expired. Please sign in again.') {
+    return Object.assign(new Error(detail), { status: 401, code: 'AUTH_REQUIRED', auth: true });
+  }
+
+  function debugEnabled() {
+    try { return localStorage.getItem('hl_debug_api') === '1' || new URLSearchParams(location.search).get('debug') === 'api'; }
+    catch { return false; }
+  }
+
+  function debugLog(event, data = {}) {
+    if (!debugEnabled()) return;
+    const safe = { ...data };
+    delete safe.token; delete safe.password; delete safe.body;
+    console.info('[PiMedia API]', event, safe);
+  }
+
+  function normalizeError(status, statusText, data) {
+    const detail = (typeof data?.detail === 'string' ? data.detail : null) || statusText || 'Request failed';
+    if (status === 401) return authError();
+    if (status === 502 || status === 503 || status === 504) {
+      return Object.assign(new Error(detail || 'Provider unavailable'), { status, data, code: 'PROVIDER_UNAVAILABLE' });
+    }
+    return Object.assign(new Error(detail), { status, data });
+  }
+
+  async function req(method, path, body, options = {}) {
+    const timeoutMs = Number(options.timeoutMs || 0);
+    const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
+      ? new AbortController()
+      : null;
+    let timeoutId = null;
     const opts = {
       method,
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token()}` },
     };
+    if (controller) {
+      opts.signal = controller.signal;
+      timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    }
     if (body !== undefined) opts.body = JSON.stringify(body);
-    const res = await fetch(path, opts);
+    let res;
+    const started = performance.now?.() || Date.now();
+    try {
+      debugLog('request', { origin: location.origin, path, method });
+      res = await fetch(path, opts);
+    } catch (e) {
+      debugLog('error', { path, method, code: e?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK_ERROR', ms: Math.round((performance.now?.() || Date.now()) - started) });
+      if (e?.name === 'AbortError') {
+        const message = path.includes('/auth/login')
+          ? 'Login timed out. Check that PiMedia and Jellyfin are reachable from this network.'
+          : 'Request timed out. PiMedia or the upstream provider took too long to respond.';
+        throw Object.assign(new Error(message), { code: 'TIMEOUT', cause: e });
+      }
+      throw Object.assign(new Error('Network error. Check your connection to PiMedia.'), { code: 'NETWORK_ERROR', cause: e });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+    debugLog('response', { path, method, status: res.status, ms: Math.round((performance.now?.() || Date.now()) - started) });
     if (res.status === 401) {
-      Alpine.store('app').logout();
-      throw Object.assign(new Error('Unauthorized'), { status: 401 });
+      Alpine.store('app').logout('expired');
+      throw authError();
     }
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      const msg = (typeof data.detail === 'string' ? data.detail : null) || res.statusText;
-      throw Object.assign(new Error(msg), { status: res.status, data });
+      throw normalizeError(res.status, res.statusText, data);
     }
-    return res.json();
+    try {
+      return await res.json();
+    } catch (e) {
+      throw Object.assign(new Error('Invalid response from PiMedia.'), { code: 'INVALID_RESPONSE', cause: e });
+    }
   }
 
-  const get  = (p)    => req('GET', p);
-  const post = (p, b) => req('POST', p, b);
+  const get  = (p, options) => req('GET', p, undefined, options);
+  const post = (p, b, options) => req('POST', p, b, options);
   const del  = (p, b) => req('DELETE', p, b);
   const qs   = (o)    => new URLSearchParams(
     Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -29,7 +83,7 @@ const API = (() => {
 
   return {
     // Auth
-    login:      (username, password) => post('/api/v1/auth/login', { username, password }),
+    login:      (username, password) => post('/api/v1/auth/login', { username, password }, { timeoutMs: 15000 }),
     me:         ()                   => get('/api/v1/auth/me'),
     logout:     ()                   => post('/api/v1/auth/logout'),
     navLinkGet: ()                     => get('/api/v1/auth/navidrome/status'),
@@ -38,11 +92,15 @@ const API = (() => {
     kindleLinkGet: ()                  => get('/api/v1/auth/kindle/status'),
     kindleLinkSet: (kindle_email)      => post('/api/v1/auth/kindle/link', { kindle_email }),
     kindleLinkDel: (kindle_email = '') => del('/api/v1/auth/kindle/link', kindle_email ? { kindle_email } : undefined),
+    readingDestinations: ()            => get('/api/v1/auth/reading-destinations'),
+    readingDestinationAdd: (body)      => post('/api/v1/auth/reading-destinations', body),
+    readingDestinationUpdate: (id, body) => req('PATCH', `/api/v1/auth/reading-destinations/${id}`, body),
+    readingDestinationDelete: (id)     => del(`/api/v1/auth/reading-destinations/${id}`),
 
     // Torrents
     torrentSources:  ()                          => get('/api/v1/torrents/sources'),
     torrentSearch:   (q, source, category, page) =>
-      get(`/api/v1/torrents/search?${qs({ q, source, category, page })}`),
+      get(`/api/v1/torrents/search?${qs({ q, source, category, page })}`, { timeoutMs: 150000 }),
     torrentTrending: (source, category)          =>
       get(`/api/v1/torrents/trending?${qs({ source, category })}`),
     torrentTop:      (source, category)          =>
@@ -52,6 +110,7 @@ const API = (() => {
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
+    torrentAudiobookshelfScan: (id) => post(`/api/v1/torrents/queue/${id}/audiobookshelf/scan`),
     torrentDelete:   (id)   => del(`/api/v1/torrents/queue/${id}`),
     torrentPrepare:  (id)   => get(`/api/v1/torrents/prepare/${id}`),
     torrentProcess:  (body) => post('/api/v1/torrents/process', body),
@@ -67,7 +126,7 @@ const API = (() => {
       const res = await fetch(`/api/v1/files/download?${qs({ path })}`, {
         headers: { Authorization: `Bearer ${token()}` },
       });
-      if (res.status === 401) { Alpine.store('app').logout(); throw Object.assign(new Error('Unauthorized'), { status: 401 }); }
+      if (res.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.detail || res.statusText); }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -88,7 +147,7 @@ const API = (() => {
         headers: { Authorization: `Bearer ${token()}` },
         body: fd,
       }).then(async r => {
-        if (r.status === 401) { Alpine.store('app').logout(); throw Object.assign(new Error('Unauthorized'), { status: 401 }); }
+        if (r.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
         if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.statusText); }
         return r.json();
       });
@@ -123,6 +182,7 @@ const API = (() => {
         headers: { 'Authorization': `Bearer ${token()}` },
         body: formData,
       }).then(async r => {
+        if (r.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
         if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.statusText); }
         return r.json();
       });
@@ -146,6 +206,14 @@ const API = (() => {
     booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookSendToKindle: (path, title, opts = {}) => post('/api/v1/books/send-to-kindle', { path, title, ...opts }),
+    bookSendToDevice: (path, title, opts = {}) => post('/api/v1/books/send-to-device', { path, title, ...opts }),
+
+    // Admin
+    adminUsers: () => get('/api/v1/admin/users'),
+    adminUserCreate: (body) => post('/api/v1/admin/users', body),
+    adminUserPassword: (username, password) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/password`, { password }),
+    adminUserEnabled: (username, enabled) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/enabled`, { enabled }),
+    adminUserDelete: (username, confirm) => del(`/api/v1/admin/users/${encodeURIComponent(username)}`, { confirm }),
 
     // Services
     health:                () => fetch('/health').then(r => r.json()),
@@ -160,6 +228,8 @@ const API = (() => {
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing'),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
+    audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),
+    audiobookshelfLibraries: () => get('/api/v1/audiobookshelf/libraries'),
     booksRecentlyAdded:    () => get('/api/v1/books/recently-added'),
     audiobooksRecentlyAdded: () => get('/api/v1/audiobooks/recently-added'),
   };

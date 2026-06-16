@@ -250,6 +250,7 @@ If these directories already exist on pinas from previous use, skip this step. I
 mkdir -p /mnt/media/Movies
 mkdir -p /mnt/media/TV
 mkdir -p /mnt/media/Music
+mkdir -p /mnt/media/Audiobooks
 mkdir -p /mnt/media/YouTube
 mkdir -p /mnt/media/Users
 mkdir -p /mnt/media/Downloads/Torrents/_staging
@@ -656,6 +657,14 @@ Environment="NAVIDROME_URL=http://localhost:4533"
 Environment="CORS_ORIGINS=http://pimedia.local:8009"
 ```
 
+Optional — add Audiobookshelf so audiobook torrent moves trigger a library scan. Use the URL that PiMedia can reach; include a base path if your reverse proxy uses one, for example `http://pinas.local:13378/audiobookshelf`:
+
+```ini
+Environment="AUDIOBOOKSHELF_URL=http://pinas.local:13378/audiobookshelf"
+Environment="AUDIOBOOKSHELF_API_TOKEN=PASTE_YOUR_AUDIOBOOKSHELF_API_TOKEN_HERE"
+Environment="AUDIOBOOKSHELF_LIBRARY_ID=PASTE_YOUR_AUDIOBOOKS_LIBRARY_ID_HERE"
+```
+
 Optional — add TMDB for movie/TV metadata when moving torrents (free key at https://www.themoviedb.org/settings/api):
 
 ```ini
@@ -679,6 +688,9 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `JELLYFIN_URL` | **Yes** | Where Jellyfin runs. Login will not work without this. |
 | `JELLYFIN_API_KEY` | **Yes** | API key from Jellyfin. Used for library scans and media info. |
 | `NAVIDROME_URL` | No | Enables music recently-added and now-playing widgets. |
+| `AUDIOBOOKSHELF_URL` | No | Audiobookshelf server URL. Include `/audiobookshelf` if that is the deployed base path. |
+| `AUDIOBOOKSHELF_API_TOKEN` | No | API token used server-side to request Audiobookshelf scans. |
+| `AUDIOBOOKSHELF_LIBRARY_ID` | No | Audiobookshelf library ID for `/mnt/media/Audiobooks`. |
 | `CORS_ORIGINS` | No | Which origins can call the API. Default `*` allows all. |
 | `TMDB_API_KEY` | No | Movie and TV metadata for the torrent Review & Move workflow. |
 | `ENABLE_DOCS` | No | Set to `1` to enable the Swagger UI at `/docs`. |

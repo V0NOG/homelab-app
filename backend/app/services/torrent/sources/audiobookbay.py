@@ -8,6 +8,7 @@ Falls back to Tor if all direct attempts fail.
 import asyncio
 import base64
 import binascii
+import html as html_lib
 import logging
 import os
 import re
@@ -15,6 +16,10 @@ from urllib.parse import quote_plus, urlparse
 from urllib.parse import unquote
 
 import httpx
+try:
+    from bs4 import BeautifulSoup
+except Exception:  # pragma: no cover - optional parser enhancement
+    BeautifulSoup = None
 
 from .base import TorrentResult, TorrentSource, build_magnet
 
@@ -107,8 +112,7 @@ _QUERY_STOPWORDS = {
 
 def _strip_html(s: str) -> str:
     s = re.sub(r'<[^>]+>', ' ', s)
-    s = s.replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>') \
-        .replace('&quot;', '"').replace('&#039;', "'").replace('&nbsp;', ' ')
+    s = html_lib.unescape(s)
     return re.sub(r'\s+', ' ', s).strip()
 
 
@@ -221,6 +225,25 @@ def _extract_posts(html: str, base: str) -> list[tuple[str, str]]:
     for href, text in _HEADING_LINK_RE.findall(html):
         _add(href, text)
 
+    # Structured pass: AudioBookBay is WordPress-like, but search result
+    # markup changes often enough that regex-only parsing can miss nested
+    # anchors or rel=bookmark links.
+    if not posts and BeautifulSoup is not None:
+        try:
+            soup = BeautifulSoup(html, "html.parser")
+            selectors = [
+                "article h1 a", "article h2 a", "article h3 a",
+                "h1.entry-title a", "h2.entry-title a", "h3.entry-title a",
+                "a[rel='bookmark']",
+            ]
+            for selector in selectors:
+                for link in soup.select(selector):
+                    href = link.get("href") or ""
+                    text = link.get_text(" ", strip=True)
+                    _add(href, text)
+        except Exception as e:
+            logger.debug("ABB BeautifulSoup post extraction failed: %s", e)
+
     # Fallback: any link with enough plain text
     if not posts:
         for href, text in _LINK_RE.findall(html):
@@ -233,6 +256,21 @@ def _extract_posts(html: str, base: str) -> list[tuple[str, str]]:
             _add(href, text)
 
     return posts[:12]
+
+
+def _search_urls(base: str, query: str, page: int) -> list[str]:
+    q = quote_plus(query)
+    urls = [f"{base}/?s={q}&paged={page}"]
+    if page > 1:
+        urls.append(f"{base}/page/{page}/?s={q}")
+    urls.append(f"{base}/?s={q}")
+    seen: set[str] = set()
+    unique = []
+    for url in urls:
+        if url not in seen:
+            seen.add(url)
+            unique.append(url)
+    return unique
 
 
 async def _fetch_post(client: httpx.AsyncClient, url: str, title: str) -> TorrentResult | None:
@@ -268,27 +306,30 @@ async def _fetch_post(client: httpx.AsyncClient, url: str, title: str) -> Torren
 
 
 async def _try_base(client: httpx.AsyncClient, base: str, query: str, page: int) -> tuple[str, list[tuple[str, str]]] | None:
-    url = f"{base}/?s={quote_plus(query)}&paged={page}"
-    try:
-        r = await client.get(url, timeout=_DOMAIN_RACE_TIMEOUT)
-        r.raise_for_status()
-        if _is_block_or_parking_page(r.text):
-            title_match = _TITLE_RE.search(r.text)
-            title = _strip_html(title_match.group(1)) if title_match else ""
-            logger.warning(
-                "AudioBookBay: ignored block/parking page from %s status=%s final=%s len=%d title=%r",
-                base,
-                r.status_code,
-                str(r.url),
-                len(r.text),
-                title,
-            )
-            return None
-        posts = _extract_posts(r.text, base)
-        posts = _filter_posts_for_query(posts, query)
-        if posts:
-            logger.info("AudioBookBay: %d candidate posts from %s for %r", len(posts), base, query)
-        else:
+    first_empty: tuple[str, list[tuple[str, str]]] | None = None
+    for url in _search_urls(base, query, page):
+        try:
+            r = await client.get(url, timeout=_DOMAIN_RACE_TIMEOUT)
+            r.raise_for_status()
+            if _is_block_or_parking_page(r.text):
+                title_match = _TITLE_RE.search(r.text)
+                title = _strip_html(title_match.group(1)) if title_match else ""
+                logger.warning(
+                    "AudioBookBay: ignored block/parking page from %s status=%s final=%s len=%d title=%r",
+                    base,
+                    r.status_code,
+                    str(r.url),
+                    len(r.text),
+                    title,
+                )
+                continue
+            posts = _extract_posts(r.text, base)
+            posts = _filter_posts_for_query(posts, query)
+            if posts:
+                logger.info("AudioBookBay: %d candidate posts from %s for %r", len(posts), str(r.url), query)
+                return base, posts
+            if first_empty is None:
+                first_empty = (base, posts)
             title_match = _TITLE_RE.search(r.text)
             title = _strip_html(title_match.group(1)) if title_match else ""
             sample = _strip_html(r.text[:500])
@@ -304,10 +345,9 @@ async def _try_base(client: httpx.AsyncClient, base: str, query: str, page: int)
                 "cloudflare" in r.text.lower(),
                 sample[:240],
             )
-        return base, posts
-    except Exception as e:
-        logger.debug("ABB base %s failed: %s", base, e)
-        return None
+        except Exception as e:
+            logger.debug("ABB base %s url=%s failed: %s", base, url, e)
+    return first_empty
 
 
 async def _try_domains(client: httpx.AsyncClient, query: str, page: int) -> tuple[str, list[tuple[str, str]]] | None:

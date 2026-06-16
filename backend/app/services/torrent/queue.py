@@ -19,8 +19,26 @@ logger = logging.getLogger("torrent.queue")
 
 QUEUE_MAX_ITEMS = 200
 _POLL_INTERVAL = 5  # seconds between status polls
+_READY_MISSING_GRACE_POLLS = 6
+_READY_MISSING_LOG_INTERVAL = 300
 
 _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_PAYLOAD_EXTS = {
+    ".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts",
+    ".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav",
+    ".epub", ".pdf", ".mobi", ".azw", ".azw3",
+}
+_SUPPLEMENTAL_EXTS = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
+_IGNORED_EXTS = {
+    ".torrent", ".nfo", ".txt", ".sfv", ".md5", ".url", ".jpg", ".jpeg", ".png",
+    ".part", ".tmp", ".crdownload",
+}
+_TERMINAL_STATUSES = {"moved", "completed", "done", "failed", "cancelled", "removed"}
+_ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "staging_missing", "moving"}
+_POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "staging_missing"}
+_READY_STATUSES = {"ready", "ready_for_review"}
+_MOVED_STATUSES = {"moved", "completed", "done"}
+_REVIVABLE_TERMINAL_STATUSES = {"failed", "cancelled", "removed"}
 
 # ── In-memory state ───────────────────────────────────────────────────────────
 _queue: dict[str, dict[str, Any]] = {}
@@ -56,8 +74,43 @@ def _save_sync() -> None:
         logger.warning("Queue save failed: %s", e)
 
 
+def _now() -> int:
+    return int(time.time())
+
+
+def _lifecycle_for_status(status: str) -> str:
+    if status in _READY_STATUSES:
+        return "ready_for_review"
+    if status in _MOVED_STATUSES:
+        return "moved"
+    if status in ("queued", "downloading", "finalising", "stopped", "staging_missing", "moving"):
+        return status
+    return status or "queued"
+
+
+def _migrate_entry(entry: dict[str, Any]) -> None:
+    if entry.get("status") == "processing":
+        entry["status"] = "downloading"
+    if entry.get("status") == "ready_for_review":
+        entry["status"] = "ready"
+    if entry.get("status") == "completed":
+        entry.setdefault("moved_at", entry.get("updated_at"))
+    entry.setdefault("created_at", _now())
+    entry.setdefault("updated_at", entry.get("created_at") or _now())
+    entry.setdefault("original_title", entry.get("title") or entry.get("name") or "")
+    entry.setdefault("display_title", entry.get("title") or entry.get("original_title") or "")
+    entry.setdefault("transmission_name", entry.get("transmission_name") or "")
+    entry.setdefault("transmission_hash", entry.get("transmission_hash") or entry.get("info_hash") or "")
+    entry.setdefault("download_dir", entry.get("download_dir") or "")
+    entry.setdefault("canonical_staging_dir", entry.get("canonical_staging_dir") or entry.get("staging_dir") or "")
+    entry.setdefault("payload_files", entry.get("payload_files") or [])
+    entry.setdefault("status_message", entry.get("status_message") or "")
+    entry.setdefault("diagnostic", entry.get("diagnostic") or "")
+    entry["lifecycle_status"] = _lifecycle_for_status(entry.get("status") or "")
+
+
 def load() -> None:
-    global _queue, _order
+    global _queue, _order, _btih_index
     try:
         f = _persist_file()
         if not f.exists():
@@ -65,20 +118,48 @@ def load() -> None:
         data = json.loads(f.read_text())
         _queue = data.get("queue", {})
         _order = data.get("order", [])
+        _btih_index = {}
         for entry in _queue.values():
-            if entry.get("status") == "processing":
-                entry["status"] = "downloading"
+            _migrate_entry(entry)
         for entry in _queue.values():
             btih = entry.get("info_hash")
             if btih:
                 _btih_index[btih] = entry["id"]
+        _save_sync()
         logger.info("Loaded %d queue entries from disk", len(_queue))
     except Exception as e:
         logger.warning("Queue load failed: %s", e)
 
 
-def all_items() -> list[dict[str, Any]]:
-    return [_queue[qid] for qid in _order if qid in _queue]
+def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
+    item = dict(entry)
+    item["lifecycle_status"] = _lifecycle_for_status(item.get("status") or "")
+    item.setdefault("display_title", item.get("title") or item.get("original_title") or item.get("transmission_name") or "")
+    item.setdefault("canonical_staging_dir", item.get("staging_dir") or "")
+    item.setdefault("final_destination_path", item.get("final_destination_path") or "")
+    item.setdefault("status_message", item.get("status_message") or "")
+    item.setdefault("diagnostic", item.get("diagnostic") or item.get("error") or "")
+    return item
+
+
+def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
+    status = entry.get("status") or ""
+    lifecycle = _lifecycle_for_status(status)
+    if state in ("", "all"):
+        return True
+    if state == "active":
+        return status in _ACTIVE_STATUSES
+    if state == "ready":
+        return lifecycle == "ready_for_review"
+    if state in ("done", "moved", "completed"):
+        return lifecycle == "moved"
+    if state == "failed":
+        return status == "failed"
+    return status == state or lifecycle == state
+
+
+def all_items(state: str = "all") -> list[dict[str, Any]]:
+    return [_serialize(_queue[qid]) for qid in _order if qid in _queue and _matches_state_filter(_queue[qid], state)]
 
 
 def get_item(qid: str) -> Optional[dict[str, Any]]:
@@ -86,6 +167,116 @@ def get_item(qid: str) -> Optional[dict[str, Any]]:
 
 
 _EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
+
+
+def _is_probable_payload(path: Path) -> bool:
+    name = path.name.lower()
+    ext = path.suffix.lower()
+    if ext in _IGNORED_EXTS:
+        return False
+    if ext in _SUPPLEMENTAL_EXTS:
+        return False
+    if name.endswith(".part") or name.endswith(".tmp"):
+        return False
+    if "sample" in name and ext in {".mkv", ".mp4", ".avi", ".mov", ".m4v"}:
+        try:
+            return path.stat().st_size >= 100 * 1024 * 1024
+        except Exception:
+            return False
+    if ext in _PAYLOAD_EXTS:
+        return True
+    try:
+        return path.stat().st_size > 0
+    except Exception:
+        return False
+
+
+def _payload_files(root: Path, limit: int = 200) -> list[Path]:
+    files: list[Path] = []
+    try:
+        if not root.exists() or not root.is_dir():
+            return files
+        for p in root.rglob("*"):
+            if not p.is_file():
+                continue
+            if _is_probable_payload(p):
+                files.append(p)
+                if len(files) >= limit:
+                    break
+    except Exception:
+        return []
+    return files
+
+
+def _staging_has_payload(root: Path) -> bool:
+    return bool(_payload_files(root, limit=1))
+
+
+def _relative_payloads(root: Path, files: list[Path]) -> list[str]:
+    rels: list[str] = []
+    for p in files[:50]:
+        try:
+            rels.append(str(p.relative_to(root)))
+        except Exception:
+            rels.append(str(p))
+    return rels
+
+
+def _safe_child(parent: Path, child_name: str) -> Optional[Path]:
+    name = (child_name or "").strip()
+    if not name:
+        return None
+    try:
+        child = (parent / name).resolve()
+        base = parent.resolve()
+    except Exception:
+        return None
+    if child == base or str(child).startswith(str(base) + "/"):
+        return child
+    return None
+
+
+def _candidate_dirs(entry: dict[str, Any], info: Optional[dict[str, Any]] = None) -> list[Path]:
+    settings = get_settings()
+    candidates: list[Path] = []
+
+    def add(path_value: Any) -> None:
+        if not path_value:
+            return
+        try:
+            p = Path(str(path_value))
+        except Exception:
+            return
+        if p not in candidates:
+            candidates.append(p)
+
+    add(entry.get("canonical_staging_dir"))
+    add(entry.get("staging_dir"))
+    add(entry.get("download_dir"))
+    if info:
+        download_dir = _managed_staging_dir(info.get("download_dir") or "")
+        if download_dir:
+            add(download_dir)
+            child = _safe_child(download_dir, info.get("name") or "")
+            if child:
+                add(child)
+
+    qid = entry.get("id") or ""
+    if qid:
+        try:
+            for sibling in settings.staging_base_dir.glob(f"{qid}_*"):
+                add(sibling)
+        except Exception:
+            pass
+    return candidates
+
+
+def _find_payload_root(entry: dict[str, Any], info: Optional[dict[str, Any]] = None) -> Optional[tuple[Path, list[Path]]]:
+    for candidate in _candidate_dirs(entry, info):
+        files = _payload_files(candidate)
+        if files:
+            return candidate, files
+    return None
 
 
 def _all_ebook_files(staging_dir: Path) -> list[Path]:
@@ -116,7 +307,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             existing_id = _btih_index[info_hash]
             if existing_id in _queue:
                 existing = _queue[existing_id]
-                if existing.get("status") not in ("failed", "done", "cancelled"):
+                if existing.get("status") not in _TERMINAL_STATUSES:
                     return existing
                 # Stale entry — remove it so we can create a fresh one
                 _btih_index.pop(info_hash, None)
@@ -127,12 +318,21 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
         entry: dict[str, Any] = {
             "id": qid,
             "title": title,
+            "original_title": title,
+            "display_title": title,
             "magnet": magnet,
             "info_hash": info_hash,
+            "transmission_hash": info_hash,
+            "transmission_name": "",
             "category": category,
             "staging_dir": str(staging_dir),
+            "canonical_staging_dir": str(staging_dir),
+            "download_dir": str(staging_dir),
+            "final_destination_path": "",
+            "payload_files": [],
             "transmission_id": None,
             "status": "queued",
+            "lifecycle_status": "queued",
             "progress": 0.0,
             "rate_download_kib": None,
             "rate_upload_kib": None,
@@ -146,21 +346,17 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             # Optional target selector for auto-send. Empty preserves legacy
             # first-linked-address behavior; "__all__" sends to all linked.
             "kindle_email": kindle_email or "",
-            "created_at": int(time.time()),
-            "updated_at": int(time.time()),
+            "created_at": _now(),
+            "updated_at": _now(),
+            "completed_at": None,
+            "reviewed_at": None,
+            "moved_at": None,
+            "failed_at": None,
         }
         _queue[qid] = entry
         _order.insert(0, qid)
         if info_hash:
             _btih_index[info_hash] = qid
-
-        # Trim old entries
-        if len(_order) > QUEUE_MAX_ITEMS:
-            for old_id in _order[QUEUE_MAX_ITEMS:]:
-                old = _queue.pop(old_id, None)
-                if old and old.get("info_hash"):
-                    _btih_index.pop(old["info_hash"], None)
-            del _order[QUEUE_MAX_ITEMS:]
 
         _save_sync()
 
@@ -211,9 +407,13 @@ async def _start_download(qid: str) -> None:
         if entry.get("info_hash"):
             tid = await transmission.find_id_by_hash(entry["info_hash"])
             if tid is not None:
+                info = await transmission.get_info(tid)
                 async with _lock:
                     if qid in _queue:
                         _queue[qid]["transmission_id"] = tid
+                        _queue[qid]["download_dir"] = info.get("download_dir") or _queue[qid].get("download_dir") or ""
+                        _queue[qid]["transmission_name"] = info.get("name") or _queue[qid].get("transmission_name") or ""
+                        _queue[qid]["transmission_hash"] = info.get("hash") or _queue[qid].get("transmission_hash") or entry.get("info_hash") or ""
                         _save_sync()
 
         await _update(qid, "downloading", progress=0.0)
@@ -223,16 +423,8 @@ async def _start_download(qid: str) -> None:
 
 
 def _staging_has_files(staging_dir: Path) -> bool:
-    """True if staging_dir contains at least one regular file. Used as a
-    sanity gate before we mark a torrent ready — Transmission can report
-    100%/seeding for a torrent whose data lives elsewhere."""
-    try:
-        for p in staging_dir.rglob("*"):
-            if p.is_file():
-                return True
-    except Exception:
-        pass
-    return False
+    """Backward-compatible alias for payload-aware recursive detection."""
+    return _staging_has_payload(staging_dir)
 
 
 def _managed_staging_dir(path: str) -> Optional[Path]:
@@ -248,6 +440,55 @@ def _managed_staging_dir(path: str) -> Optional[Path]:
     if candidate == base or str(candidate).startswith(str(base) + "/"):
         return candidate
     return None
+
+
+def _queue_id_from_staging_path(path: Path) -> Optional[str]:
+    settings = get_settings()
+    try:
+        rel = path.resolve().relative_to(settings.staging_base_dir.resolve())
+    except Exception:
+        return None
+    first = rel.parts[0] if rel.parts else path.name
+    m = re.match(r"^([0-9a-fA-F]{12,32})(?:_|$)", first)
+    return m.group(1).lower() if m else None
+
+
+def _existing_queue_id_for_transmission(info: dict[str, Any]) -> Optional[str]:
+    tid = info.get("id")
+    info_hash = (info.get("hash") or "").lower()
+    qid_from_path = None
+    managed = _managed_staging_dir(info.get("download_dir") or "")
+    if managed:
+        qid_from_path = _queue_id_from_staging_path(managed)
+    for qid, entry in _queue.items():
+        if tid is not None and entry.get("transmission_id") == tid:
+            return qid
+        if info_hash and (entry.get("info_hash") or "").lower() == info_hash:
+            return qid
+        if info_hash and (entry.get("transmission_hash") or "").lower() == info_hash:
+            return qid
+        if qid_from_path and qid == qid_from_path:
+            return qid
+    return None
+
+
+def _is_complete_transmission_info(info: Optional[dict[str, Any]]) -> bool:
+    if not info:
+        return False
+    pct = info.get("percent")
+    state = (info.get("state") or "").lower()
+    return pct is not None and pct >= 100.0 and state in {"finished", "seeding", "idle", "stopped"}
+
+
+def _clean_eta(eta: Any, pct: Optional[float]) -> Optional[str]:
+    if pct is not None and pct >= 100.0:
+        return None
+    value = str(eta or "").strip()
+    if not value:
+        return None
+    if value.lower() in {"0", "0 seconds", "0 second", "done", "unknown", "n/a", "none"}:
+        return None
+    return value
 
 
 async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
@@ -272,13 +513,22 @@ async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
 
     # Case 1: same staging dir — this IS our previous download, attach.
     if existing_dir == our_dir:
+        found = _find_payload_root(entry, info)
         async with _lock:
             if qid in _queue:
                 _queue[qid]["transmission_id"] = tid
+                _queue[qid]["download_dir"] = existing_dir
+                _queue[qid]["transmission_name"] = info.get("name") or _queue[qid].get("transmission_name") or ""
+                _queue[qid]["transmission_hash"] = info.get("hash") or _queue[qid].get("transmission_hash") or info_hash
+                if found:
+                    root, files = found
+                    _queue[qid]["staging_dir"] = str(root)
+                    _queue[qid]["canonical_staging_dir"] = str(root)
+                    _queue[qid]["payload_files"] = _relative_payloads(root, files)
                 _save_sync()
         pct = info.get("percent") or 0.0
         state = (info.get("state") or "").lower()
-        if state in ("seeding", "finished", "idle") and pct >= 100.0 and _staging_has_files(staging_dir):
+        if state in ("seeding", "finished", "idle") and pct >= 100.0 and found:
             await _update(qid, "ready", progress=pct)
         else:
             await _update(qid, "downloading", progress=pct)
@@ -298,11 +548,18 @@ async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
         # follow arbitrary paths outside our managed area.
         if resolved.startswith(base + "/") or resolved == base:
             orphan_path = Path(resolved)
-            if orphan_path.exists() and _staging_has_files(orphan_path):
+            found = _find_payload_root({**entry, "staging_dir": resolved, "canonical_staging_dir": resolved}, info)
+            if found:
+                root, files = found
                 async with _lock:
                     if qid in _queue:
                         _queue[qid]["transmission_id"] = tid
-                        _queue[qid]["staging_dir"] = resolved
+                        _queue[qid]["staging_dir"] = str(root)
+                        _queue[qid]["canonical_staging_dir"] = str(root)
+                        _queue[qid]["download_dir"] = resolved
+                        _queue[qid]["transmission_name"] = info.get("name") or _queue[qid].get("transmission_name") or ""
+                        _queue[qid]["transmission_hash"] = info.get("hash") or _queue[qid].get("transmission_hash") or info_hash
+                        _queue[qid]["payload_files"] = _relative_payloads(root, files)
                         _save_sync()
                 pct = info.get("percent") or 0.0
                 state = (info.get("state") or "").lower()
@@ -330,14 +587,25 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
         entry = _queue.get(qid)
         if not entry:
             return
+        old_status = entry.get("status")
         entry["status"] = status
+        entry["lifecycle_status"] = _lifecycle_for_status(status)
         if progress is not None:
             entry["progress"] = max(0.0, min(100.0, progress))
         if error is not None:
             entry["error"] = error
         if extra:
             entry.update(extra)
-        entry["updated_at"] = int(time.time())
+        now = _now()
+        if status == "ready" and old_status != "ready":
+            entry.setdefault("completed_at", now)
+            if not entry.get("completed_at"):
+                entry["completed_at"] = now
+        if status == "failed":
+            entry.setdefault("failed_at", now)
+            if not entry.get("failed_at"):
+                entry["failed_at"] = now
+        entry["updated_at"] = now
         _save_sync()
 
 
@@ -348,7 +616,8 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
             return False
         tid = entry.get("transmission_id")
         entry["status"] = "cancelled"
-        entry["updated_at"] = int(time.time())
+        entry["lifecycle_status"] = "cancelled"
+        entry["updated_at"] = _now()
         _save_sync()
 
     if tid is not None:
@@ -357,6 +626,236 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
         except Exception as e:
             logger.warning("Transmission remove %s failed: %s", tid, e)
     return True
+
+
+async def mark_reviewed(qid: str) -> None:
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return
+        if not entry.get("reviewed_at"):
+            entry["reviewed_at"] = _now()
+            entry["updated_at"] = entry["reviewed_at"]
+            _save_sync()
+
+
+async def mark_moving(qid: str) -> None:
+    await _update(qid, "moving")
+
+
+async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[str], errors: Optional[list[str]] = None) -> None:
+    now = _now()
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return
+        entry["status"] = "moved"
+        entry["lifecycle_status"] = "moved"
+        entry["progress"] = 100.0
+        entry["final_destination_path"] = final_destination_path
+        entry["moved_paths"] = moved_paths
+        if errors:
+            entry["move_errors"] = errors
+            entry["error"] = "; ".join(errors[:3])
+        else:
+            entry["error"] = None
+        entry.setdefault("completed_at", now)
+        if not entry.get("completed_at"):
+            entry["completed_at"] = now
+        entry.setdefault("reviewed_at", now)
+        if not entry.get("reviewed_at"):
+            entry["reviewed_at"] = now
+        entry["moved_at"] = now
+        entry["updated_at"] = now
+        _save_sync()
+
+
+async def record_audiobookshelf_scan(qid: str, result: dict[str, Any]) -> None:
+    now = _now()
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return
+        scan = {
+            "ok": bool(result.get("ok")),
+            "status": result.get("status"),
+            "error": result.get("error") or "",
+            "at": now,
+        }
+        entry["audiobookshelf_scan"] = scan
+        if scan["ok"]:
+            entry["audiobookshelf_scanned_at"] = now
+            entry.pop("audiobookshelf_scan_warning", None)
+        else:
+            entry["audiobookshelf_scan_warning"] = "Audiobook moved successfully, but Audiobookshelf scan failed."
+        entry["updated_at"] = now
+        _save_sync()
+
+
+async def _recover_orphaned_transmission(info: dict[str, Any]) -> bool:
+    managed = _managed_staging_dir(info.get("download_dir") or "")
+    if not managed:
+        return False
+    qid = _queue_id_from_staging_path(managed)
+    if not qid:
+        return False
+    if _existing_queue_id_for_transmission(info):
+        return False
+    found = _find_payload_root(
+        {
+            "id": qid,
+            "staging_dir": str(managed),
+            "canonical_staging_dir": str(managed),
+            "download_dir": str(managed),
+        },
+        info,
+    )
+    if not found or not _is_complete_transmission_info(info):
+        return False
+
+    root, files = found
+    now = _now()
+    title = info.get("name") or root.name
+    entry = {
+        "id": qid,
+        "title": title,
+        "original_title": title,
+        "display_title": title,
+        "magnet": "",
+        "info_hash": (info.get("hash") or "").lower(),
+        "transmission_hash": (info.get("hash") or "").lower(),
+        "transmission_name": info.get("name") or "",
+        "category": "other",
+        "staging_dir": str(root),
+        "canonical_staging_dir": str(root),
+        "download_dir": str(managed),
+        "final_destination_path": "",
+        "payload_files": _relative_payloads(root, files),
+        "transmission_id": info.get("id"),
+        "transmission_state": (info.get("state") or "").lower(),
+        "status": "ready",
+        "lifecycle_status": "ready_for_review",
+        "progress": 100.0,
+        "rate_download_kib": info.get("rate_download_kib"),
+        "rate_upload_kib": info.get("rate_upload_kib"),
+        "eta": info.get("eta"),
+        "error": None,
+        "requested_by": "",
+        "kindle_user_id": "",
+        "kindle_email": "",
+        "created_at": now,
+        "updated_at": now,
+        "completed_at": now,
+        "reviewed_at": None,
+        "moved_at": None,
+        "failed_at": None,
+        "recovered_orphan": True,
+        "recovered_at": now,
+    }
+    async with _lock:
+        if qid in _queue or _existing_queue_id_for_transmission(info):
+            return False
+        _queue[qid] = entry
+        _order.insert(0, qid)
+        if entry["info_hash"]:
+            _btih_index[entry["info_hash"]] = qid
+        _save_sync()
+    logger.info("Recovered orphaned completed torrent qid=%s tid=%s name=%r dir=%s", qid, info.get("id"), info.get("name"), managed)
+    return True
+
+
+async def reconcile_once() -> dict[str, int]:
+    """Best-effort startup/manual reconciliation.
+
+    It updates authoritative Transmission metadata, recovers local payloads
+    recursively, and never moves or deletes media.
+    """
+    recovered = 0
+    orphaned = 0
+    updated = 0
+    async with _lock:
+        items = [(qid, entry.copy()) for qid, entry in _queue.items()]
+
+    for qid, entry in items:
+        status = entry.get("status") or ""
+        if status in _MOVED_STATUSES or status == "moving":
+            continue
+        if status in _TERMINAL_STATUSES and status not in _REVIVABLE_TERMINAL_STATUSES:
+            continue
+
+        info: Optional[dict[str, Any]] = None
+        tid = entry.get("transmission_id")
+        try:
+            if tid is None and entry.get("info_hash"):
+                tid = await transmission.find_id_by_hash(entry["info_hash"])
+            if tid is not None:
+                info = await transmission.get_info(tid)
+        except Exception as e:
+            logger.debug("Reconcile Transmission lookup failed qid=%s: %s", qid, e)
+
+        found = _find_payload_root(entry, info)
+        extra: dict[str, Any] = {}
+        if tid is not None:
+            extra["transmission_id"] = tid
+        if info:
+            extra.update({
+                "download_dir": info.get("download_dir") or entry.get("download_dir") or "",
+                "transmission_name": info.get("name") or entry.get("transmission_name") or "",
+                "transmission_hash": info.get("hash") or entry.get("transmission_hash") or entry.get("info_hash") or "",
+                "transmission_state": (info.get("state") or "").lower(),
+            })
+        if found:
+            root, files = found
+            extra.update({
+                "staging_dir": str(root),
+                "canonical_staging_dir": str(root),
+                "payload_files": _relative_payloads(root, files),
+                "ready_missing_count": 0,
+                "ready_missing_first_seen_at": None,
+                "status_message": "Ready for review",
+                "diagnostic": "",
+            })
+
+        pct = info.get("percent") if info else entry.get("progress")
+        is_complete = pct is not None and pct >= 100.0
+        if found and is_complete and status not in _READY_STATUSES:
+            repair_extra = {**extra, "error": None, "status_message": "Ready for review", "diagnostic": ""}
+            if status in _REVIVABLE_TERMINAL_STATUSES:
+                repair_extra.update({"recovered_from_terminal_status": status, "recovered_at": _now()})
+                logger.warning(
+                    "Recovering terminal torrent record qid=%s status=%s tid=%s because complete payload is still staged",
+                    qid, status, tid,
+                )
+            await _update(qid, "ready", progress=100.0, extra=repair_extra)
+            recovered += 1
+        elif is_complete and not found and status in _POLL_STATUSES:
+            missing_count = int(entry.get("ready_missing_count") or 0) + 1
+            extra.update({
+                "ready_missing_count": missing_count,
+                "ready_missing_first_seen_at": entry.get("ready_missing_first_seen_at") or _now(),
+                "status_message": "Download complete. Waiting for files to become available...",
+                "diagnostic": "",
+                "error": None,
+                "eta": None,
+            })
+            await _update(qid, "finalising", progress=100.0, extra=extra)
+            updated += 1
+        elif extra:
+            await _update(qid, status or "queued", progress=pct, extra=extra)
+            updated += 1
+
+    try:
+        infos = await transmission.list_all_info()
+    except Exception as e:
+        logger.debug("Reconcile Transmission orphan list failed: %s", e)
+        infos = []
+    for info in infos:
+        if await _recover_orphaned_transmission(info):
+            orphaned += 1
+
+    if recovered or updated or orphaned:
+        logger.info("Torrent reconcile complete recovered=%d orphaned=%d updated=%d", recovered, orphaned, updated)
+    return {"recovered": recovered, "orphaned": orphaned, "updated": updated}
 
 
 async def delete(qid: str) -> bool:
@@ -382,77 +881,133 @@ async def delete(qid: str) -> bool:
     return True
 
 
+async def poll_once() -> None:
+    """Run one Transmission polling pass for active torrent queue entries."""
+    async with _lock:
+        active = [(qid, entry.copy()) for qid, entry in _queue.items()
+                  if entry.get("status") in _POLL_STATUSES]
+
+    for qid, entry in active:
+        try:
+            tid = entry.get("transmission_id")
+
+            # Try to find Transmission ID if missing
+            if tid is None and entry.get("info_hash"):
+                tid = await transmission.find_id_by_hash(entry["info_hash"])
+                if tid is not None:
+                    async with _lock:
+                        if qid in _queue:
+                            _queue[qid]["transmission_id"] = tid
+                            _save_sync()
+
+            if tid is None:
+                found = _find_payload_root(entry)
+                if found and (entry.get("progress") or 0) >= 100.0:
+                    root, files = found
+                    await _update(
+                        qid, "ready", progress=100.0,
+                        extra={
+                            "staging_dir": str(root),
+                            "canonical_staging_dir": str(root),
+                            "payload_files": _relative_payloads(root, files),
+                            "status_message": "Ready for review",
+                            "diagnostic": "",
+                            "error": None,
+                        },
+                    )
+                continue
+
+            info = await transmission.get_info(tid)
+            state = (info.get("state") or "").lower()
+            pct = info.get("percent")
+
+            new_status = entry["status"]
+            extra = {
+                "rate_download_kib": info.get("rate_download_kib"),
+                "rate_upload_kib": info.get("rate_upload_kib"),
+                "eta": _clean_eta(info.get("eta"), pct),
+                "transmission_state": state,
+                "download_dir": info.get("download_dir") or entry.get("download_dir") or "",
+                "transmission_name": info.get("name") or entry.get("transmission_name") or "",
+                "transmission_hash": info.get("hash") or entry.get("transmission_hash") or entry.get("info_hash") or "",
+            }
+
+            if pct is not None and pct >= 100.0:
+                found = _find_payload_root(entry, info)
+                if found:
+                    root, files = found
+                    new_status = "ready"
+                    extra.update({
+                        "staging_dir": str(root),
+                        "canonical_staging_dir": str(root),
+                        "payload_files": _relative_payloads(root, files),
+                        "ready_missing_count": 0,
+                        "ready_missing_first_seen_at": None,
+                        "status_message": "Ready for review",
+                        "diagnostic": "",
+                        "error": None,
+                    })
+                else:
+                    missing_count = int(entry.get("ready_missing_count") or 0) + 1
+                    last_log = int(entry.get("ready_missing_last_log_at") or 0)
+                    now = _now()
+                    if missing_count >= _READY_MISSING_GRACE_POLLS and (missing_count == _READY_MISSING_GRACE_POLLS or now - last_log >= _READY_MISSING_LOG_INTERVAL):
+                        logger.warning(
+                            "Torrent %s complete but payload files are still unavailable after grace period (dirs=%s tx_dir=%s tx_name=%s state=%s pct=%s attempt=%s)",
+                            qid,
+                            [str(p) for p in _candidate_dirs(entry, info)],
+                            info.get("download_dir"),
+                            info.get("name"),
+                            state,
+                            pct,
+                            missing_count,
+                        )
+                        extra["ready_missing_last_log_at"] = now
+                    extra["ready_missing_count"] = missing_count
+                    extra["ready_missing_first_seen_at"] = entry.get("ready_missing_first_seen_at") or now
+                    extra["eta"] = None
+                    if missing_count >= _READY_MISSING_GRACE_POLLS:
+                        new_status = "staging_missing"
+                        msg = "Files unavailable after retry window. Use Recheck after confirming the staging path is mounted."
+                        extra["status_message"] = "Files unavailable. Recheck available."
+                        extra["diagnostic"] = msg
+                        extra["error"] = msg
+                    else:
+                        new_status = "finalising"
+                        extra["status_message"] = "Download complete. Waiting for files to become available..."
+                        extra["diagnostic"] = ""
+                        extra["error"] = None
+            elif state == "stopped":
+                new_status = "stopped"
+                extra["status_message"] = "Stopped"
+            elif state in ("downloading", "check waiting", "checking"):
+                new_status = "downloading"
+                extra["ready_missing_count"] = 0
+                extra["ready_missing_first_seen_at"] = None
+                extra["status_message"] = ""
+                extra["diagnostic"] = ""
+                extra["error"] = None
+
+            await _update(qid, new_status, progress=pct, extra=extra)
+
+            # Auto-send-to-Kindle hook: if this transition just made
+            # the torrent ready AND it carries a per-user Kindle flag,
+            # try the safe auto-process path. Wrapped so any failure
+            # never breaks the poll loop.
+            if new_status == "ready" and entry.get("status") != "ready" and (entry.get("kindle_user_id") or ""):
+                try:
+                    asyncio.create_task(_auto_kindle_dispatch(qid))
+                except Exception as e:
+                    logger.warning("auto-kindle dispatch schedule failed qid=%s: %s", qid, e)
+        except Exception as e:
+            logger.debug("Poll error for %s: %s", qid, e)
+
+
 async def poll_loop() -> None:
     """Background loop that polls Transmission for active download status."""
     while True:
         try:
-            async with _lock:
-                active = [(qid, entry.copy()) for qid, entry in _queue.items()
-                          if entry.get("status") in ("downloading", "queued", "stopped")]
-
-            for qid, entry in active:
-                try:
-                    tid = entry.get("transmission_id")
-
-                    # Try to find Transmission ID if missing
-                    if tid is None and entry.get("info_hash"):
-                        tid = await transmission.find_id_by_hash(entry["info_hash"])
-                        if tid is not None:
-                            async with _lock:
-                                if qid in _queue:
-                                    _queue[qid]["transmission_id"] = tid
-
-                    if tid is None:
-                        continue
-
-                    info = await transmission.get_info(tid)
-                    state = (info.get("state") or "").lower()
-                    pct = info.get("percent")
-
-                    new_status = entry["status"]
-                    extra = {
-                        "rate_download_kib": info.get("rate_download_kib"),
-                        "rate_upload_kib": info.get("rate_upload_kib"),
-                        "eta": info.get("eta"),
-                        "transmission_state": state,
-                    }
-
-                    if pct is not None and pct >= 100.0:
-                        # Defence-in-depth: only flip to "ready" once the
-                        # staging dir actually contains files. Stops the UI
-                        # from offering Review on an empty/orphaned entry.
-                        staging_dir = Path(entry.get("staging_dir") or "")
-                        download_dir = _managed_staging_dir(info.get("download_dir") or "")
-                        if not (staging_dir.exists() and _staging_has_files(staging_dir)):
-                            if download_dir and download_dir.exists() and _staging_has_files(download_dir):
-                                staging_dir = download_dir
-                                extra["staging_dir"] = str(download_dir)
-
-                        if staging_dir.exists() and _staging_has_files(staging_dir):
-                            new_status = "ready"
-                        else:
-                            logger.warning(
-                                "Skipping ready flip for %s — staging dir empty (dir=%s tx_dir=%s state=%s pct=%s)",
-                                qid, staging_dir, info.get("download_dir"), state, pct,
-                            )
-                    elif state == "stopped":
-                        new_status = "stopped"
-                    elif state in ("downloading", "check waiting", "checking"):
-                        new_status = "downloading"
-
-                    await _update(qid, new_status, progress=pct, extra=extra)
-
-                    # Auto-send-to-Kindle hook: if this transition just made
-                    # the torrent ready AND it carries a per-user Kindle flag,
-                    # try the safe auto-process path. Wrapped so any failure
-                    # never breaks the poll loop.
-                    if new_status == "ready" and entry.get("status") != "ready" and (entry.get("kindle_user_id") or ""):
-                        try:
-                            asyncio.create_task(_auto_kindle_dispatch(qid))
-                        except Exception as e:
-                            logger.warning("auto-kindle dispatch schedule failed qid=%s: %s", qid, e)
-                except Exception as e:
-                    logger.debug("Poll error for %s: %s", qid, e)
+            await poll_once()
         except Exception as e:
             logger.warning("poll_loop error: %s", e)
 

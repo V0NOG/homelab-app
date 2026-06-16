@@ -400,9 +400,16 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
     if is_youtube and not fallback_used:
         cover_art_available = False
         for p in imported_paths:
+            imported_path = Path(p)
             try:
-                if await ensure_cover_art(Path(p)):
-                    _fix_permissions(Path(p))
+                if await tag_audio_file(imported_path):
+                    _fix_permissions(imported_path)
+                    cover_art_available = True
+            except Exception as e:
+                logger.warning("Worker: YouTube metadata repair failed for %s: %s", p, e)
+            try:
+                if await ensure_cover_art(imported_path):
+                    _fix_permissions(imported_path)
                     cover_art_available = True
             except Exception as e:
                 logger.warning("Worker: cover art ensure failed for %s: %s", p, e)

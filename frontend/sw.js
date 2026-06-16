@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v24';
+const CACHE_NAME = 'pimedia-shell-v30';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

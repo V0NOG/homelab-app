@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     navidrome_user: str = ""
     navidrome_password: str = ""
 
+    # Audiobookshelf
+    audiobookshelf_url: str = ""
+    audiobookshelf_api_token: str = ""
+    audiobookshelf_library_id: str = ""
+    audiobookshelf_scan_timeout_seconds: float = 20.0
+
     # User data (navidrome credentials, etc.)
     app_user_data_dir: Path = Path("/home/von/homelab-app/user_data")
 
@@ -26,7 +32,7 @@ class Settings(BaseSettings):
     final_movies_dir: Path = Path("/mnt/media/Movies")
     final_tv_dir: Path = Path("/mnt/media/TV")
     final_music_dir: Path = Path("/mnt/media/Music")
-    final_audiobooks_dir: Path = Path("/mnt/media/Music/Audiobooks")
+    final_audiobooks_dir: Path = Path("/mnt/media/Audiobooks")
     final_books_dir: Path = Path("/mnt/media/Books")
     youtube_base_dir: Path = Path("/mnt/media/YouTube")
     user_media_root: Path = Path("/mnt/media/Music/Users")

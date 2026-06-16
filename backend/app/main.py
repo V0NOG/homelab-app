@@ -10,7 +10,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import auth, books, files, music, services, torrents, youtube
+from app.routers import admin, auth, books, files, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +27,7 @@ async def lifespan(app: FastAPI):
     # Load persisted queue from disk
     from app.services.torrent import queue as dl_queue
     dl_queue.load()
+    await dl_queue.reconcile_once()
 
     # Start Transmission status poller
     poller_task = asyncio.create_task(dl_queue.poll_loop())
@@ -94,6 +95,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
     app.include_router(books.router, prefix="/api/v1/books", tags=["books"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])

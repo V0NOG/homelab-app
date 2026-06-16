@@ -26,11 +26,22 @@ function queueView() {
       failed: false,
       history: true,
     },
+    tqCollapsed: {
+      active: false,
+      ready: false,
+      moved: true,
+      failed: false,
+    },
+    _torrentOpen: {},
 
     async init() {
       try {
         const saved = localStorage.getItem('hl_mq_collapsed');
         if (saved) this.mqCollapsed = { ...this.mqCollapsed, ...JSON.parse(saved) };
+      } catch { /* ignore */ }
+      try {
+        const saved = localStorage.getItem('hl_tq_collapsed');
+        if (saved) this.tqCollapsed = { ...this.tqCollapsed, ...JSON.parse(saved) };
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
       await this._loadNowPlaying();
@@ -39,6 +50,10 @@ function queueView() {
     toggleMqSection(name) {
       this.mqCollapsed = { ...this.mqCollapsed, [name]: !this.mqCollapsed[name] };
       try { localStorage.setItem('hl_mq_collapsed', JSON.stringify(this.mqCollapsed)); } catch {}
+    },
+    toggleTqSection(name) {
+      this.tqCollapsed = { ...this.tqCollapsed, [name]: !this.tqCollapsed[name] };
+      try { localStorage.setItem('hl_tq_collapsed', JSON.stringify(this.tqCollapsed)); } catch {}
     },
 
     async _loadNowPlaying() {
@@ -64,6 +79,15 @@ function queueView() {
 
     get filteredTorrent() {
       return this._filter(this.torrentItems, 'torrent');
+    },
+    get groupedTorrent() {
+      const buckets = { active: [], ready: [], moved: [], failed: [] };
+      for (const item of this.filteredTorrent) {
+        const group = this.torrentGroup(item);
+        if (buckets[group]) buckets[group].push(item);
+        else buckets.active.push(item);
+      }
+      return buckets;
     },
     get filteredMusic() {
       return this._filter(this.musicItems, 'music');
@@ -94,6 +118,17 @@ function queueView() {
         total:  all.length,
       };
     },
+    get torrentSummary() {
+      const all = this.torrentItems;
+      const inGroup = (name) => all.filter(i => this.torrentGroup(i) === name).length;
+      return {
+        active: inGroup('active'),
+        ready: inGroup('ready'),
+        done: inGroup('moved'),
+        failed: inGroup('failed'),
+        total: all.length,
+      };
+    },
 
     musicCancelable(status) {
       const s = (status || '').toUpperCase();
@@ -102,6 +137,158 @@ function queueView() {
     musicRetryable(status) {
       const s = (status || '').toUpperCase();
       return s === 'FAILED' || s === 'RETRY_LATER';
+    },
+    torrentGroup(item) {
+      const s = (item.status || '').toLowerCase();
+      const lifecycle = (item.lifecycle_status || '').toLowerCase();
+      if (s === 'failed' || lifecycle === 'failed') return 'failed';
+      if (['moved','completed','done'].includes(s) || lifecycle === 'moved') return 'moved';
+      if (['ready','ready_for_review'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
+      return 'active';
+    },
+    torrentSectionTitle(name) {
+      return {
+        active: 'Active / Downloading',
+        ready: 'Ready for Review',
+        moved: 'Done / Moved',
+        failed: 'Failed',
+      }[name] || name;
+    },
+    torrentSectionEmpty(name) {
+      return {
+        active: 'No queued or active torrent downloads.',
+        ready: 'No completed torrents are waiting for review.',
+        moved: 'No moved torrent history yet.',
+        failed: 'No failed torrent items.',
+      }[name] || 'No torrent items.';
+    },
+    torrentSectionClass(name) {
+      return {
+        active: 'mqGroup--processing',
+        ready: 'mqGroup--queued',
+        moved: 'mqGroup--history',
+        failed: 'mqGroup--failed',
+      }[name] || 'mqGroup--queued';
+    },
+    torrentRowClass(item) {
+      const group = this.torrentGroup(item);
+      if (group === 'failed') return 'mqRow--failed';
+      if (group === 'moved') return 'mqRow--history';
+      if (group === 'active') return 'mqRow--active';
+      return '';
+    },
+    torrentArtClass(item) {
+      const group = this.torrentGroup(item);
+      if (group === 'failed') return 'mqRowArt--failed';
+      if (group === 'moved' || group === 'ready') return 'mqRowArt--history';
+      if (group === 'active') return 'mqRowArt--active';
+      return '';
+    },
+    torrentSubLine(item) {
+      const parts = [];
+      const badge = this.torrentBadge(item);
+      if (badge) parts.push(badge);
+      if (item.moved_at) parts.push(`moved ${this.fmtMusicWhen(item.moved_at)}`);
+      else if (item.completed_at) parts.push(`completed ${this.fmtMusicWhen(item.completed_at)}`);
+      else if (item.created_at) parts.push(`created ${this.fmtMusicWhen(item.created_at)}`);
+      return parts.join(' · ');
+    },
+    torrentBadge(item) {
+      const parts = [];
+      if (item.category) parts.push(item.category);
+      if (item.source && item.source !== item.category) parts.push(item.source);
+      return parts.slice(0, 2).join(' · ');
+    },
+    torrentStatusLabel(item) {
+      const s = (item.status || '').toLowerCase();
+      return {
+        finalising: 'finalising',
+        staging_missing: 'files missing',
+        ready: 'ready',
+        ready_for_review: 'ready',
+        moved: 'moved',
+        completed: 'moved',
+        done: 'moved',
+      }[s] || (item.status || '');
+    },
+    torrentShowProgress(item) {
+      const s = (item.status || '').toLowerCase();
+      return ['queued','downloading','finalising'].includes(s) && item.progress !== undefined && item.progress !== null && Number(item.progress) > 0 && Number(item.progress) < 100;
+    },
+    torrentStatusLine(item) {
+      const s = (item.status || '').toLowerCase();
+      if (item.audiobookshelf_scan_warning) return item.audiobookshelf_scan_warning;
+      if (item.status_message) return item.status_message;
+      if (s === 'downloading' || s === 'queued') return this.torrentTransferLabel(item);
+      if (s === 'finalising') return 'Download complete · checking files';
+      if (['ready','ready_for_review'].includes(s)) {
+        const count = Array.isArray(item.payload_files) ? item.payload_files.length : 0;
+        return count ? `Ready for review · ${count} file${count === 1 ? '' : 's'}` : 'Ready for review';
+      }
+      if (['moved','completed','done'].includes(s)) {
+        if ((item.final_destination_path || '').includes('/Audiobooks')) return 'Moved to Audiobooks';
+        if (item.final_destination_path) return 'Moved';
+        return 'Done';
+      }
+      if (s === 'staging_missing') return 'Files unavailable · recheck available';
+      if (s === 'moving') return 'Moving files';
+      if (s === 'failed') return 'Failed';
+      return '';
+    },
+    torrentTransferLabel(item) {
+      const parts = [];
+      const progress = Number(item.progress);
+      if (Number.isFinite(progress) && progress > 0 && progress < 100) parts.push(`${Math.round(progress)}%`);
+      if (item.rate_download_kib) parts.push(`${fmtBytes((item.rate_download_kib || 0) * 1024)}/s`);
+      const eta = String(item.eta || '').trim();
+      if (eta && !['0', '0 seconds', '0 second', 'done', 'unknown'].includes(eta.toLowerCase())) parts.push(`${eta} remaining`);
+      return parts.join(' · ');
+    },
+    torrentCanScanAudiobookshelf(item) {
+      const moved = ['moved','completed','done'].includes((item.status || '').toLowerCase());
+      const isAudio = item.category === 'audiobooks' || (item.final_destination_path || '').includes('/Audiobooks');
+      return moved && isAudio;
+    },
+    torrentDetailKey(item) {
+      return item.id || item.info_hash || item.transmission_hash || item.title || '';
+    },
+    torrentDetailsOpen(item) {
+      const key = this.torrentDetailKey(item);
+      return !!(key && this._torrentOpen[key]);
+    },
+    toggleTorrentDetails(item) {
+      const key = this.torrentDetailKey(item);
+      if (!key) return;
+      this._torrentOpen = { ...this._torrentOpen, [key]: !this._torrentOpen[key] };
+    },
+    torrentDetailRows(item) {
+      const payload = Array.isArray(item.payload_files) ? item.payload_files.join(', ') : '';
+      const rows = [
+        ['Display title', item.display_title || item.original_title || item.title],
+        ['Transmission name', item.transmission_name],
+        ['Source', item.source],
+        ['Category', item.category],
+        ['Status', item.status],
+        ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
+        ['Size', item.size_bytes ? fmtBytes(item.size_bytes) : ''],
+        ['Download speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
+        ['Upload speed', item.rate_upload_kib ? `${fmtBytes(item.rate_upload_kib * 1024)}/s` : ''],
+        ['ETA', item.eta],
+        ['Transmission ID', item.transmission_id],
+        ['Info hash', item.info_hash || item.transmission_hash],
+        ['Download directory', item.download_dir],
+        ['Staging path', item.staging_dir],
+        ['Detected payload', payload],
+        ['Final destination', item.final_destination_path],
+        ['Audiobookshelf scan', item.audiobookshelf_scan ? (item.audiobookshelf_scan.ok ? 'ok' : (item.audiobookshelf_scan.error || 'failed')) : ''],
+        ['Created', item.created_at ? fmtDate(item.created_at) : ''],
+        ['Completed', item.completed_at ? fmtDate(item.completed_at) : ''],
+        ['Moved', item.moved_at ? fmtDate(item.moved_at) : ''],
+        ['Diagnostic', item.audiobookshelf_scan_warning || item.diagnostic || item.error],
+      ];
+      return rows
+        .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+        .map(([label, value]) => ({ label, value: String(value) }));
     },
     musicDismissLabel(status) {
       const s = (status || '').toUpperCase();
@@ -384,9 +571,16 @@ function queueView() {
       let result = items;
       if (this.filterStatus !== 'all') {
         if (this.filterStatus === 'active') {
-          result = result.filter(i => ['queued','downloading','processing'].includes(i.status));
+          result = result.filter(i => {
+            const s = (i.status || '').toLowerCase();
+            return ['queued','downloading','processing','finalising','staging_missing','moving'].includes(s);
+          });
         } else if (this.filterStatus === 'done') {
-          result = result.filter(i => ['ready','done','completed','seeding'].includes(i.status));
+          result = result.filter(i => {
+            const s = (i.status || '').toLowerCase();
+            const lifecycle = (i.lifecycle_status || '').toLowerCase();
+            return ['ready','ready_for_review','done','completed','moved','seeding'].includes(s) || ['ready_for_review','moved'].includes(lifecycle);
+          });
         } else if (this.filterStatus === 'failed') {
           result = result.filter(i => i.status === 'failed');
         }
@@ -439,6 +633,23 @@ function queueView() {
       try {
         await API.torrentDelete(id);
         Alpine.store('app').toast('Removed', 'ok');
+        await Alpine.store('queue').poll();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
+    async scanAudiobookshelf(id) {
+      const key = `torrent-abs-scan:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.torrentAudiobookshelfScan(id);
+        if (!result.ok) throw new Error(result.error || 'Audiobookshelf scan failed');
+        Alpine.store('app').toast('Audiobookshelf scan started', 'ok');
         await Alpine.store('queue').poll();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {

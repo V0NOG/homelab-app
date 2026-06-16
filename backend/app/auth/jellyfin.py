@@ -68,3 +68,81 @@ async def get_jellyfin_users() -> list:
             return r.json() if r.status_code < 400 else []
     except Exception:
         return []
+
+
+async def get_jellyfin_user(user_id: str) -> dict[str, Any]:
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key or not user_id:
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+            r = await client.get(
+                f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}",
+                headers={"X-Emby-Token": settings.jellyfin_api_key},
+            )
+            return r.json() if r.status_code < 400 else {}
+    except Exception:
+        return {}
+
+
+async def is_jellyfin_admin(user_id: str) -> bool:
+    user = await get_jellyfin_user(user_id)
+    return bool((user.get("Policy") or {}).get("IsAdministrator", False))
+
+
+async def create_jellyfin_user(username: str, password: str) -> dict[str, Any]:
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        raise RuntimeError("Jellyfin admin API is not configured")
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.post(
+            f"{settings.jellyfin_url.rstrip('/')}/Users/New",
+            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            json={"Name": username, "Password": password},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Jellyfin returned HTTP {r.status_code}")
+    return r.json()
+
+
+async def set_jellyfin_password(user_id: str, password: str) -> None:
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        raise RuntimeError("Jellyfin admin API is not configured")
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.post(
+            f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}/Password",
+            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            json={"NewPw": password, "ResetPassword": False},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Jellyfin returned HTTP {r.status_code}")
+
+
+async def update_jellyfin_policy(user_id: str, policy: dict[str, Any]) -> None:
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        raise RuntimeError("Jellyfin admin API is not configured")
+    current = await get_jellyfin_user(user_id)
+    merged = {**(current.get("Policy") or {}), **policy}
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.post(
+            f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}/Policy",
+            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            json=merged,
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Jellyfin returned HTTP {r.status_code}")
+
+
+async def delete_jellyfin_user(user_id: str) -> None:
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        raise RuntimeError("Jellyfin admin API is not configured")
+    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        r = await client.delete(
+            f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}",
+            headers={"X-Emby-Token": settings.jellyfin_api_key},
+        )
+    if r.status_code >= 400:
+        raise RuntimeError(f"Jellyfin returned HTTP {r.status_code}")
