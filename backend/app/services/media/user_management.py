@@ -68,13 +68,11 @@ def _safe_jf_user(user: dict[str, Any]) -> dict[str, Any]:
 
 
 def _navidrome_capability() -> dict[str, Any]:
-    configured = bool(get_settings().navidrome_url)
+    configured = bool(getattr(get_settings(), "navidrome_url", ""))
     return {
-        # Provisioning is genuinely unsupported (no admin user API on Subsonic).
         "supported": False,
         "provisioning": False,
         "configured": configured,
-        # Short label for the per-user badge; full explanation lives in `note`.
         "status": "link-only" if configured else "unavailable",
         "note": _NAVIDROME_NOTE,
     }
@@ -82,12 +80,18 @@ def _navidrome_capability() -> dict[str, Any]:
 
 def _navidrome_user_badge(jellyfin_id: str) -> dict[str, Any]:
     """Compact, real per-user Navidrome status — never the long capability note."""
-    if not get_settings().navidrome_url:
-        return {"ok": False, "state": "unavailable", "label": "unavailable"}
+    if not getattr(get_settings(), "navidrome_url", ""):
+        return {
+            "ok": False,
+            "state": "unavailable",
+            "label": "unavailable",
+        }
+
     try:
         linked = bool(jellyfin_id) and navidrome_store.is_linked(jellyfin_id)
     except Exception:
         linked = False
+
     return {
         "ok": linked,
         "linked": linked,
@@ -98,15 +102,31 @@ def _navidrome_user_badge(jellyfin_id: str) -> dict[str, Any]:
 
 def capabilities() -> dict[str, Any]:
     s = get_settings()
+
+    jellyfin_url = getattr(s, "jellyfin_url", "")
+    jellyfin_api_key = getattr(s, "jellyfin_api_key", "")
+    audiobookshelf_url = getattr(s, "audiobookshelf_url", "")
+    audiobookshelf_api_token = getattr(s, "audiobookshelf_api_token", "")
+
     return {
         "jellyfin": {
-            "supported": bool(s.jellyfin_url and s.jellyfin_api_key),
-            "list": True, "create": True, "password": True, "disable": True, "delete": True,
+            "supported": bool(jellyfin_url and jellyfin_api_key),
+            "list": True,
+            "create": True,
+            "password": True,
+            "disable": True,
+            "delete": True,
         },
         "navidrome": _navidrome_capability(),
         "audiobookshelf": {
-            "supported": bool(s.audiobookshelf_url and s.audiobookshelf_api_token),
-            "list": True, "create": True, "password": True, "disable": True, "delete": True,
+            "supported": bool(
+                audiobookshelf_url and audiobookshelf_api_token
+            ),
+            "list": True,
+            "create": True,
+            "password": True,
+            "disable": True,
+            "delete": True,
         },
     }
 
