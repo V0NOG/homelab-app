@@ -286,7 +286,7 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
-    assert "pimedia-shell-v34" in sw
+    assert "pimedia-shell-v35" in sw
     assert "Create friend link" in html
     assert "KOBO_PUBLIC_BASE_URL" in html
     assert "Add PiMedia to Amazon's Approved Email List" in html
