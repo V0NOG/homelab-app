@@ -349,3 +349,19 @@ def test_navidrome_admin_cannot_disable_users(monkeypatch, tmp_path):
     else:
         raise AssertionError("set_enabled should be unsupported on Navidrome")
     assert navidrome_admin.capabilities()["disable"] is False
+
+
+def test_navidrome_admin_allows_private_ip_http_url():
+    """Regression: a homelab Navidrome on a private IP over plain HTTP must be
+    allowed (the old regex rejected 192.168.x.y because it anchored the prefix
+    with $). Public HTTP hosts stay refused."""
+    from app.services.media import navidrome_admin as na
+    assert na._is_local_host("192.168.1.201") is True
+    assert na._is_local_host("10.0.0.5") is True
+    assert na._is_local_host("172.16.4.9") is True
+    assert na._is_local_host("127.0.0.1") is True
+    assert na._is_local_host("localhost") is True
+    assert na._is_local_host("pimedia.local") is True
+    assert na._is_local_host("navidrome") is True
+    assert na._is_local_host("navidrome.example.com") is False
+    assert na._is_local_host("8.8.8.8") is False

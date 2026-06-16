@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import logging
 import re
 from typing import Any
@@ -12,10 +13,24 @@ from app.config import get_settings
 logger = logging.getLogger("services.media.navidrome_admin")
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9._@+\-]{3,64}$")
-_PRIVATE_HOST_RE = re.compile(
-    r"^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.|pimedia(\.local)?|navidrome)$",
-    re.I,
-)
+
+
+def _is_local_host(host: str) -> bool:
+    """True for loopback/private IPs and local hostnames, so plain HTTP to a
+    homelab Navidrome (e.g. http://192.168.1.201:4533) is allowed while HTTP to
+    a public host is refused."""
+    host = (host or "").strip().lower()
+    if not host:
+        return False
+    if host == "localhost" or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        # A single-label hostname (e.g. a Docker service name like "navidrome")
+        # is local; a dotted public domain is not.
+        return "." not in host
 
 
 class NavidromeAdminError(RuntimeError):
@@ -61,7 +76,7 @@ def _base_url() -> str:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise NavidromeAdminError("Invalid Navidrome URL")
     host = parsed.hostname or ""
-    if parsed.scheme == "http" and not _PRIVATE_HOST_RE.match(host):
+    if parsed.scheme == "http" and not _is_local_host(host):
         raise NavidromeAdminError("Refusing non-local HTTP Navidrome admin URL")
     if parsed.username or parsed.password:
         raise NavidromeAdminError("Navidrome URL must not contain credentials")
