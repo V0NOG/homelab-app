@@ -24,6 +24,7 @@ from fastapi.testclient import TestClient
 
 from app.auth.deps import require_auth
 from app.routers import torrents
+from app.services.torrent.sources import audiobookbay
 from app.services.torrent.sources.base import TorrentResult
 
 
@@ -141,6 +142,12 @@ def test_explicit_audiobook_provider_failure_is_not_empty_results(app, monkeypat
     res = TestClient(app).get("/api/v1/torrents/search?q=dune&source=audiobookbay&category=audiobooks&page=1")
     assert res.status_code == 502
     assert "audiobookbay search failed" in res.json()["detail"]
+
+
+def test_audiobookbay_search_url_normalises_uppercase_query():
+    urls = audiobookbay._search_urls("https://audiobookbay.lu", "Fourth wing", 1)
+    assert "s=fourth+wing" in urls[0]
+    assert "Fourth+wing" not in urls[0]
 
 
 def test_frontend_audiobook_search_distinguishes_auth_provider_network_and_invalid_response():

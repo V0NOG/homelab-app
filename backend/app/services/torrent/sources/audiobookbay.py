@@ -259,7 +259,11 @@ def _extract_posts(html: str, base: str) -> list[tuple[str, str]]:
 
 
 def _search_urls(base: str, query: str, page: int) -> list[str]:
-    q = quote_plus(query)
+    # AudioBookBay currently treats some uppercase search URLs as a redirect to
+    # the home page, which looks like a valid 200 response with zero results.
+    # Normalise the request query while preserving the original query for
+    # filtering/log messages.
+    q = quote_plus((query or "").casefold())
     urls = [f"{base}/?s={q}&paged={page}"]
     if page > 1:
         urls.append(f"{base}/page/{page}/?s={q}")
