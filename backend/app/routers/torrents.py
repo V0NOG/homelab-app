@@ -377,16 +377,38 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
             elif linked and not requested:
                 kindle_user_id = jid
 
+    # Per-user Kobo auto-send: validate that requested Kobo device ids belong
+    # to the caller and are connected Dropbox devices. Silently dropped
+    # otherwise so the download still queues.
+    auto_user_id = kindle_user_id
+    kobo_dest_ids = ""
+    kobo_req = body.get("kobo_destination_ids") or []
+    if kobo_req:
+        jid = claims.get("jellyfin_id") or ""
+        if jid:
+            from app.auth import reading_destinations as _rd
+            owned = {
+                d["id"] for d in _rd.list_destinations(jid, include_disabled=False)
+                if d.get("platform") == "kobo" and d.get("delivery_method") == "dropbox" and d.get("connected")
+            }
+            valid = [d for d in kobo_req if isinstance(d, str) and d in owned]
+            if valid:
+                auto_user_id = jid
+                kobo_dest_ids = ",".join(valid)
+
     entry = await dl_queue.add(
         title, magnet, info_hash, category, requested_by,
-        kindle_user_id=kindle_user_id,
+        kindle_user_id=auto_user_id,
         kindle_email=kindle_email,
+        kindle_requested=bool(kindle_user_id),
+        kobo_dest_ids=kobo_dest_ids,
     )
     return JSONResponse({
         "success": True,
         "id": entry["id"],
         "status": entry["status"],
         "kindle_send_scheduled": bool(kindle_user_id),
+        "kobo_send_scheduled": bool(kobo_dest_ids),
     })
 
 

@@ -32,15 +32,20 @@ function servicesView() {
     kindleUnlinkLoading: false,
     kindleLinkHint: '',
 
-    // Reading destinations
-    reading: null,
-    readingLoading: false,
-    newDestPlatform: 'kindle',
-    newDestLabel: '',
-    newDestAddress: '',
-    newDestDevice: '',
-    newDestFormat: 'epub',
-    readingHint: '',
+    // E-Readers (Kindle + Kobo devices)
+    ereader: null,
+    ereaderLoading: false,
+    koboProvider: null,
+    addPlatform: '',          // '' | 'kindle' | 'kobo' — which add form is open
+    newKindleLabel: '',
+    newKindleAddress: '',
+    newKindleFormat: 'epub',
+    newKoboLabel: '',
+    newKoboModel: '',
+    newKoboFolder: '',
+    newKoboFormat: 'epub',
+    ereaderHint: '',
+    _busy: {},                // per-device action spinners
 
     // Admin users
     adminUsers: null,
@@ -326,8 +331,7 @@ function servicesView() {
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
       if (s === 'navidrome') await this._checkNavLink();
-      if (s === 'kindle') await this._checkKindleLink();
-      if (s === 'reading') await this.loadReadingDestinations();
+      if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();
     },
 
@@ -335,63 +339,151 @@ function servicesView() {
     get role() { return Alpine.store('app').role || ''; },
     get isAdmin() { return !!Alpine.store('app').isAdmin; },
 
-    async loadReadingDestinations() {
-      this.readingLoading = true;
+    // ── E-Readers ──────────────────────────────────────────────────────
+    async loadEReaders() {
+      this.ereaderLoading = true;
       try {
-        this.reading = await API.readingDestinations();
+        this.ereader = await API.readingDestinations();
+        this.koboProvider = this.ereader?.kobo_provider || null;
+        // Reconnect listener for the Kobo OAuth popup.
+        if (!this._koboMsgBound) {
+          this._koboMsgBound = true;
+          window.addEventListener('message', (e) => {
+            if (e?.data === 'kobo-connected') this.loadEReaders();
+          });
+        }
       } catch (e) {
-        this.readingHint = e.message || 'Could not load destinations';
+        this.ereaderHint = e.message || 'Could not load e-readers';
       } finally {
-        this.readingLoading = false;
+        this.ereaderLoading = false;
       }
     },
-    get readingDestinations() {
-      return Array.isArray(this.reading?.destinations) ? this.reading.destinations : [];
+    get ereaderDevices() {
+      return Array.isArray(this.ereader?.destinations) ? this.ereader.destinations : [];
     },
-    destinationSummary(dest) {
-      if (dest.platform === 'kindle') return `${dest.label || 'Kindle'} · ${dest.destination_address || ''}`;
-      if (dest.platform === 'kobo') return `${dest.label || 'Kobo'} · ${dest.delivery_method === 'direct_download' ? 'Web download' : dest.delivery_method}`;
-      return dest.label || dest.platform;
+    get kindleConfiguredOnServer() { return !!this.ereader?.kindle_configured; },
+    get kindleSender() { return this.ereader?.kindle_sender_email || ''; },
+    get koboProviderReady() { return !!this.koboProvider?.ready; },
+    get koboProviderReason() { return this.koboProvider?.reason || ''; },
+    kindleDevices() { return this.ereaderDevices.filter(d => d.platform === 'kindle'); },
+    koboDevices() { return this.ereaderDevices.filter(d => d.platform === 'kobo'); },
+    deviceBusy(d) { return !!this._busy[d.id]; },
+    _setBusy(id, on) {
+      const m = { ...this._busy };
+      if (on) m[id] = true; else delete m[id];
+      this._busy = m;
     },
-    async addReadingDestination() {
-      this.readingHint = 'Saving…';
-      const body = {
-        platform: this.newDestPlatform,
-        label: this.newDestLabel,
-        delivery_method: this.newDestPlatform === 'kindle' ? 'email' : 'direct_download',
-        destination_address: this.newDestPlatform === 'kindle' ? this.newDestAddress : '',
-        device_name: this.newDestDevice,
-        preferred_format: this.newDestFormat || 'epub',
-        enabled: true,
-      };
+    koboStateLabel(d) {
+      if (d.delivery_method === 'manual') return 'Manual download';
+      const map = { connected: 'Connected', disconnected: 'Not connected', expired: 'Reconnect needed', unavailable: 'Unavailable' };
+      return map[d.connection_state] || 'Not connected';
+    },
+    koboStateClass(d) {
+      if (d.connection_state === 'connected') return 'ok';
+      if (d.connection_state === 'expired') return 'warn';
+      return '';
+    },
+
+    openAdd(platform) { this.addPlatform = (this.addPlatform === platform) ? '' : platform; this.ereaderHint = ''; },
+
+    async addKindleDevice() {
+      const addr = (this.newKindleAddress || '').trim().toLowerCase();
+      if (!addr) { Alpine.store('app').toast('Enter the Kindle email address', 'warn'); return; }
+      this.ereaderHint = 'Saving…';
       try {
-        const res = await API.readingDestinationAdd(body);
-        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
-        this.newDestLabel = ''; this.newDestAddress = ''; this.newDestDevice = '';
-        this.readingHint = 'Destination saved';
-        Alpine.store('app').toast('Reading destination saved', 'ok');
+        const res = await API.readingDestinationAdd({
+          platform: 'kindle', delivery_method: 'email',
+          destination_address: addr, label: this.newKindleLabel,
+          preferred_format: this.newKindleFormat || 'epub', enabled: true,
+        });
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+        this.newKindleLabel = ''; this.newKindleAddress = ''; this.addPlatform = '';
+        this.ereaderHint = '';
+        Alpine.store('app').toast('Kindle added', 'ok');
       } catch (e) {
-        this.readingHint = 'Error: ' + e.message;
+        this.ereaderHint = 'Error: ' + e.message;
         Alpine.store('app').toast(e.message, 'bad');
       }
     },
-    async deleteReadingDestination(dest) {
-      if (!confirm(`Remove ${dest.label || dest.platform}?`)) return;
+    async addKoboDevice() {
+      this.ereaderHint = 'Saving…';
       try {
-        const res = await API.readingDestinationDelete(dest.id);
-        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
-        Alpine.store('app').toast('Destination removed', 'ok');
+        const res = await API.readingDestinationAdd({
+          platform: 'kobo', delivery_method: 'dropbox',
+          label: this.newKoboLabel, device_model: this.newKoboModel,
+          remote_path: this.newKoboFolder, preferred_format: this.newKoboFormat || 'epub', enabled: true,
+        });
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+        this.newKoboLabel = ''; this.newKoboModel = ''; this.newKoboFolder = ''; this.addPlatform = '';
+        this.ereaderHint = '';
+        Alpine.store('app').toast('Kobo added — connect Dropbox to deliver', 'ok');
       } catch (e) {
+        this.ereaderHint = 'Error: ' + e.message;
         Alpine.store('app').toast(e.message, 'bad');
       }
     },
-    async toggleReadingDestination(dest) {
+    async connectKobo(d) {
+      this._setBusy(d.id, true);
       try {
-        const res = await API.readingDestinationUpdate(dest.id, { enabled: !dest.enabled });
-        this.reading = { ...(this.reading || {}), destinations: res.destinations || [] };
+        const res = await API.koboConnect(d.id);
+        if (res.authorize_url) {
+          window.open(res.authorize_url, 'pimedia-kobo', 'width=560,height=720');
+          Alpine.store('app').toast('Authorise Dropbox in the new window', 'info', 6000);
+        }
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad', 6000);
+      } finally {
+        this._setBusy(d.id, false);
+      }
+    },
+    async testKobo(d) {
+      this._setBusy(d.id, true);
+      try {
+        const res = await API.koboTest(d.id);
+        Alpine.store('app').toast(`Kobo connection OK${res.account_name ? ' — ' + res.account_name : ''}`, 'ok');
+        await this.loadEReaders();
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad', 6000);
+      } finally {
+        this._setBusy(d.id, false);
+      }
+    },
+    async disconnectKobo(d) {
+      if (!confirm(`Disconnect Dropbox from ${d.label || 'this Kobo'}?`)) return;
+      this._setBusy(d.id, true);
+      try {
+        const res = await API.koboDisconnect(d.id);
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+        Alpine.store('app').toast('Dropbox disconnected', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this._setBusy(d.id, false);
       }
+    },
+    async setDefaultDevice(d) {
+      try {
+        const res = await API.readingDestinationUpdate(d.id, { is_default: true });
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async toggleDevice(d) {
+      try {
+        const res = await API.readingDestinationUpdate(d.id, { enabled: !d.enabled });
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async removeDevice(d) {
+      if (!confirm(`Remove ${d.label || d.platform}? This does not delete any books.`)) return;
+      try {
+        const res = await API.readingDestinationDelete(d.id);
+        this.ereader = { ...(this.ereader || {}), destinations: res.destinations || [] };
+        Alpine.store('app').toast('Device removed', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    fmtDeliveryWhen(ts) {
+      if (!ts) return '';
+      return new Date(ts * 1000).toLocaleString();
     },
     async loadAdminUsers() {
       if (!this.isAdmin) return;
@@ -407,6 +499,23 @@ function servicesView() {
     get userRows() {
       return Array.isArray(this.adminUsers?.users) ? this.adminUsers.users : [];
     },
+    get userSummary() {
+      const rows = this.userRows;
+      const caps = this.adminUsers?.capabilities || {};
+      const configured = ['jellyfin', 'audiobookshelf'].filter(k => caps[k]?.supported).length;
+      return {
+        total: rows.length,
+        admins: rows.filter(r => r.is_admin).length,
+        disabled: rows.filter(r => r.enabled === false).length,
+        services: configured,
+      };
+    },
+    get navidromeNote() {
+      return this.adminUsers?.capabilities?.navidrome?.note || '';
+    },
+    get navidromeAvailable() {
+      return this.adminUsers?.capabilities?.navidrome?.configured !== false;
+    },
     serviceStatusText(svc) {
       if (!svc) return 'unknown';
       if (svc.unsupported) return 'unsupported';
@@ -414,6 +523,25 @@ function servicesView() {
       if (svc.ok === false) return svc.message || 'missing';
       return 'ok';
     },
+    // Compact, real Navidrome badge — linked / not linked / unavailable.
+    navBadge(row) {
+      const n = row?.services?.navidrome || {};
+      const label = n.label || (n.linked ? 'linked' : 'not linked');
+      return { label: 'Navidrome ' + label, cls: n.ok ? 'ok' : (n.state === 'unavailable' ? 'muted' : '') };
+    },
+    svcBadge(row, key, name) {
+      const svc = row?.services?.[key] || {};
+      const txt = this.serviceStatusText(svc);
+      return { label: name + ' ' + txt, cls: txt === 'ok' ? 'ok' : (txt === 'unsupported' || txt === 'unavailable' ? 'muted' : 'bad') };
+    },
+    userInitial(row) {
+      return ((row.display_name || row.username || '?').trim()[0] || '?').toUpperCase();
+    },
+    // Three-dot actions menu (one open at a time).
+    _menuOpen: '',
+    toggleMenu(row) { this._menuOpen = this._menuOpen === row.username ? '' : row.username; },
+    isMenuOpen(row) { return this._menuOpen === row.username; },
+    closeMenus() { this._menuOpen = ''; },
     async createAdminUser() {
       if (!this.isAdmin) return;
       this.adminUserHint = 'Creating…';
@@ -429,7 +557,8 @@ function servicesView() {
       }
     },
     async changeAdminPassword(row) {
-      const password = prompt(`New password for ${row.username}`);
+      this.closeMenus();
+      const password = prompt(`New password for ${row.username} (min 10 chars, mixed case + a number)`);
       if (!password) return;
       try {
         const res = await API.adminUserPassword(row.username, password);
@@ -438,6 +567,7 @@ function servicesView() {
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
     async setAdminUserEnabled(row, enabled) {
+      this.closeMenus();
       try {
         const res = await API.adminUserEnabled(row.username, enabled);
         Alpine.store('app').toast(res.success ? (enabled ? 'User enabled' : 'User disabled') : 'Updated with service warnings', res.success ? 'ok' : 'warn');
@@ -445,7 +575,12 @@ function servicesView() {
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
     async deleteAdminUser(row) {
-      const confirmName = prompt(`Type ${row.username} to delete service accounts. Media will not be deleted.`);
+      this.closeMenus();
+      if (row.username === this.username) {
+        Alpine.store('app').toast('You cannot delete your own account', 'warn');
+        return;
+      }
+      const confirmName = prompt(`Type ${row.username} to remove their service accounts. Media files are NOT deleted.`);
       if (confirmName !== row.username) return;
       try {
         const res = await API.adminUserDelete(row.username, confirmName);

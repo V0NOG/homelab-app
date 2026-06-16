@@ -7,3 +7,4 @@ python-multipart
 mutagen
 curl_cffi>=0.15
 beautifulsoup4>=4.12
+cryptography>=42.0

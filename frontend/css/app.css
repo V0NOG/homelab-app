@@ -3270,3 +3270,115 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .fmEntry.fm-selected,
   .fmGridItem.fm-selected { outline: 2px solid var(--blue); outline-offset: -2px; }
 }
+
+/* ════════════════════════════════════════════════════════════
+   E-Readers + User Management (Settings)
+   ════════════════════════════════════════════════════════════ */
+.pill.sm { padding: 1px 7px; font-size: 10.5px; }
+.pill.muted { color: var(--muted); background: transparent; border-color: var(--border); }
+
+.noticeRow {
+  font-size: 12.5px; color: var(--muted); line-height: 1.45;
+  background: var(--card-2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 9px 12px; margin: 0 0 12px;
+}
+.noticeRow code { font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: rgba(127,127,127,0.14); }
+
+/* E-Reader groups */
+.ereaderGroup { margin-bottom: 22px; }
+.ereaderGroupHdr {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin-bottom: 10px;
+}
+.ereaderBadge {
+  font-size: 13px; font-weight: 800; letter-spacing: .2px;
+  padding: 3px 10px; border-radius: 8px;
+}
+.ereaderBadge.kindle { color: var(--blue);  background: var(--blue-dim);  border: 1px solid rgba(0,122,255,0.18); }
+.ereaderBadge.kobo   { color: var(--green); background: var(--green-dim); border: 1px solid rgba(48,209,88,0.18); }
+
+.deviceCard {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--card-2);
+  margin-bottom: 8px;
+}
+.deviceCard.disabled { opacity: .55; }
+.deviceMain { min-width: 0; flex: 1 1 220px; }
+.deviceLabel { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 750; font-size: 14px; }
+.deviceSub { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }
+.deviceActions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.addDeviceForm {
+  border: 1px dashed var(--border); border-radius: 14px;
+  padding: 12px 14px; margin: 8px 0 4px; background: rgba(127,127,127,0.04);
+}
+
+/* Setup help (collapsible) */
+.setupHelp { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+.setupHelp > summary {
+  cursor: pointer; font-size: 12.5px; font-weight: 650; color: var(--blue);
+  list-style: none; user-select: none;
+}
+.setupHelp > summary::-webkit-details-marker { display: none; }
+.setupHelp > summary::before { content: '› '; }
+.setupHelp[open] > summary::before { content: '⌄ '; }
+.setupSteps { margin: 10px 0; padding-left: 20px; }
+.setupSteps li { font-size: 12.5px; color: var(--text); margin-bottom: 6px; line-height: 1.5; }
+.setupLinks { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.setupLinks a { font-size: 12.5px; }
+
+/* User Management */
+.userSummary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.userStat {
+  text-align: center; padding: 12px 6px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--card-2);
+}
+.userStatNum { font-size: 22px; font-weight: 800; line-height: 1; }
+.userStatLbl { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: .4px; }
+
+.addUserPanel { margin-bottom: 14px; border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; background: var(--card-2); }
+.addUserPanel > summary { cursor: pointer; font-weight: 700; font-size: 13.5px; list-style: none; }
+.addUserPanel > summary::-webkit-details-marker { display: none; }
+.addUserPanel > summary::before { content: '＋ '; color: var(--blue); }
+.serviceCaps { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-bottom: 12px; }
+.serviceCaps strong { color: var(--text); font-weight: 650; }
+
+.userCardList { display: flex; flex-direction: column; gap: 8px; }
+.userCard {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--card-2);
+}
+.userCard.disabled { opacity: .55; }
+.userAvatar {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 16px; color: var(--blue);
+  background: var(--blue-dim); border: 1px solid rgba(0,122,255,0.18);
+}
+.userBody { min-width: 0; flex: 1 1 auto; }
+.userName { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 750; font-size: 14px; }
+.userHandle { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+.userBadges { display: flex; gap: 5px; flex-wrap: wrap; }
+.userMenu { position: relative; flex: 0 0 auto; }
+.iconBtn { font-size: 17px; line-height: 1; padding: 4px 10px; }
+.userMenuPop {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30;
+  display: flex; flex-direction: column; min-width: 168px;
+  background: var(--dropdown-bg); border: 1px solid var(--border);
+  border-radius: 12px; padding: 5px; box-shadow: 0 12px 32px rgba(0,0,0,0.28);
+}
+.userMenuPop button {
+  text-align: left; background: transparent; border: 0; color: var(--text);
+  font-size: 13px; padding: 8px 10px; border-radius: 8px; cursor: pointer;
+}
+.userMenuPop button:hover { background: rgba(127,127,127,0.12); }
+.userMenuPop button.danger { color: var(--red); }
+.userMenuPop button:disabled { opacity: .4; cursor: not-allowed; }
+
+@media (max-width: 540px) {
+  .userSummary { grid-template-columns: repeat(2, 1fr); }
+  .deviceActions { width: 100%; justify-content: flex-start; }
+}

@@ -237,27 +237,32 @@ async def books_send_to_device(req: Request):
     failed: list[dict[str, str]] = []
     for dest in targets:
         platform = dest.get("platform")
+        method = dest.get("delivery_method")
         try:
             if platform == "kindle":
                 if not kindle_service.is_configured():
                     raise kindle_service.KindleConfigError("Send to Kindle not configured by admin")
                 await kindle_service.send_book(dest.get("destination_address") or "", file_path, title)
-                reading_destinations.record_delivery(jellyfin_id, dest["id"], "sent")
+                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Delivered")
                 delivered.append({"destination_id": dest["id"], "platform": "kindle", "label": dest.get("label") or ""})
-            elif platform == "kobo" and dest.get("delivery_method") == "direct_download":
-                reading_destinations.record_delivery(jellyfin_id, dest["id"], "download ready")
+            elif platform == "kobo" and method == "dropbox":
+                from app.services.media import kobo_delivery
+                await kobo_delivery.upload(jellyfin_id, dest, file_path, title)
+                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Uploaded to Dropbox for Kobo")
+                delivered.append({"destination_id": dest["id"], "platform": "kobo", "label": dest.get("label") or "", "delivery_method": "dropbox"})
+            elif platform == "kobo" and method == "manual":
+                # Explicit, clearly-labelled fallback — NOT presented as "Send to Kobo".
+                reading_destinations.record_delivery(jellyfin_id, dest["id"], "Ready for manual download")
                 delivered.append({
-                    "destination_id": dest["id"],
-                    "platform": "kobo",
-                    "label": dest.get("label") or "",
-                    "delivery_method": "direct_download",
-                    "download_path": str(file_path),
+                    "destination_id": dest["id"], "platform": "kobo", "label": dest.get("label") or "",
+                    "delivery_method": "manual", "download_path": str(file_path),
                 })
             else:
                 raise ValueError("Unsupported destination method")
         except Exception as e:
-            reading_destinations.record_delivery(jellyfin_id, dest.get("id") or "", f"failed: {type(e).__name__}")
-            failed.append({"destination_id": dest.get("id") or "", "platform": platform or "", "error": str(e)})
+            reconnect = bool(getattr(e, "__class__", None) and e.__class__.__name__ in ("KoboCredentialsExpired", "KoboNotConnected"))
+            reading_destinations.record_delivery(jellyfin_id, dest.get("id") or "", f"Failed: {type(e).__name__}")
+            failed.append({"destination_id": dest.get("id") or "", "platform": platform or "", "error": str(e), "reconnect": reconnect})
     if failed and not delivered:
         raise HTTPException(status_code=400, detail=failed[0]["error"] or "Delivery failed")
     return JSONResponse({

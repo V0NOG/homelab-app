@@ -96,6 +96,11 @@ const API = (() => {
     readingDestinationAdd: (body)      => post('/api/v1/auth/reading-destinations', body),
     readingDestinationUpdate: (id, body) => req('PATCH', `/api/v1/auth/reading-destinations/${id}`, body),
     readingDestinationDelete: (id)     => del(`/api/v1/auth/reading-destinations/${id}`),
+    // E-Readers — Kobo (Dropbox) provider
+    koboProviderStatus: ()             => get('/api/v1/auth/ereaders/kobo/provider-status'),
+    koboConnect: (id)                  => post(`/api/v1/auth/ereaders/kobo/${id}/connect`),
+    koboTest: (id)                     => post(`/api/v1/auth/ereaders/kobo/${id}/test`),
+    koboDisconnect: (id)               => post(`/api/v1/auth/ereaders/kobo/${id}/disconnect`),
 
     // Torrents
     torrentSources:  ()                          => get('/api/v1/torrents/sources'),

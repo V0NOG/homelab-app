@@ -10,12 +10,13 @@
   GET    /kindle/status       -> linked state + admin sender email
   DELETE /kindle/link         -> remove stored Kindle address
 """
+import html
 import logging
 import threading
 import time
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.auth.deps import require_auth
 from app.auth.jellyfin import authenticate_jellyfin
@@ -23,6 +24,7 @@ from app.auth.jwt import create_token
 from app.auth.navidrome_store import is_linked, link as nav_link, unlink as nav_unlink
 from app.auth import kindle_store, reading_destinations
 from app.services import kindle as kindle_service
+from app.services.media import kobo_delivery
 
 logger = logging.getLogger("routers.auth")
 router = APIRouter()
@@ -249,7 +251,8 @@ async def reading_destinations_status(req: Request):
         "destinations": reading_destinations.list_destinations(jellyfin_id),
         "kindle_configured": kindle_service.is_configured(),
         "kindle_sender_email": kindle_service.sender_email(),
-        "kobo_supported_methods": ["direct_download"],
+        "kobo_provider": kobo_delivery.provider_status(),
+        "kobo_supported_methods": ["dropbox", "manual"],
     })
 
 
@@ -283,4 +286,93 @@ async def reading_destination_delete(dest_id: str, req: Request):
     jellyfin_id = _require_jellyfin_id(req)
     if not reading_destinations.delete_destination(jellyfin_id, dest_id):
         raise HTTPException(status_code=404, detail="Destination not found")
+    return JSONResponse({"success": True, "destinations": reading_destinations.list_destinations(jellyfin_id)})
+
+
+# ── Kobo (Dropbox) provider connect / test / disconnect ──────────────────────
+def _require_kobo_dropbox(jellyfin_id: str, dest_id: str) -> dict:
+    dest = reading_destinations.get_destination(jellyfin_id, dest_id)
+    if not dest:
+        raise HTTPException(status_code=404, detail="Device not found")
+    if dest.get("platform") != "kobo" or dest.get("delivery_method") != "dropbox":
+        raise HTTPException(status_code=400, detail="This device does not use Dropbox delivery")
+    return dest
+
+
+@router.get("/ereaders/kobo/provider-status")
+async def kobo_provider_status(req: Request):
+    _require_jellyfin_id(req)
+    return JSONResponse(kobo_delivery.provider_status())
+
+
+@router.post("/ereaders/kobo/{dest_id}/connect")
+async def kobo_connect(dest_id: str, req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    _require_kobo_dropbox(jellyfin_id, dest_id)
+    try:
+        flow = kobo_delivery.start_oauth(jellyfin_id, dest_id)
+    except ValueError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    logger.info("Kobo connect started jellyfin_id=%s dest=%s", jellyfin_id, dest_id)
+    return JSONResponse({"authorize_url": flow["authorize_url"]})
+
+
+@router.get("/ereaders/kobo/callback")
+async def kobo_callback(req: Request):
+    """Dropbox redirects the browser here (no auth header). The signed state
+    carries the owning user + device; we validate it before storing tokens."""
+    params = req.query_params
+    error = params.get("error_description") or params.get("error") or ""
+    code = params.get("code") or ""
+    state = params.get("state") or ""
+    if error:
+        return _kobo_callback_page(False, "Dropbox connection was cancelled.")
+    try:
+        await kobo_delivery.complete_oauth(state, code)
+    except ValueError as e:
+        return _kobo_callback_page(False, str(e))
+    except Exception:
+        return _kobo_callback_page(False, "Could not complete the Dropbox connection.")
+    return _kobo_callback_page(True, "Your Kobo is connected to Dropbox. You can close this tab.")
+
+
+def _kobo_callback_page(ok: bool, message: str) -> HTMLResponse:
+    safe = html.escape(message)
+    color = "#34c759" if ok else "#ff453a"
+    body = f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiMedia — Kobo</title>
+<style>body{{font-family:-apple-system,system-ui,sans-serif;background:#0b0b0d;color:#f2f2f7;
+display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}}
+.card{{max-width:380px;padding:28px;border-radius:18px;background:#1c1c1e;text-align:center}}
+.dot{{width:46px;height:46px;border-radius:50%;background:{color};margin:0 auto 16px}}
+a{{color:#0a84ff}}</style></head>
+<body><div class="card"><div class="dot"></div><h2>{'Connected' if ok else 'Connection failed'}</h2>
+<p>{safe}</p><p><a href="/?settings=ereaders">Back to PiMedia</a></p></div>
+<script>try{{if({'true' if ok else 'false'}&&window.opener){{window.opener.postMessage('kobo-connected','*');}}}}catch(e){{}}</script>
+</body></html>"""
+    return HTMLResponse(content=body)
+
+
+@router.post("/ereaders/kobo/{dest_id}/test")
+async def kobo_test(dest_id: str, req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    dest = _require_kobo_dropbox(jellyfin_id, dest_id)
+    try:
+        result = await kobo_delivery.test_connection(jellyfin_id, dest)
+        reading_destinations.record_connection(jellyfin_id, dest_id, "")
+        return JSONResponse({"ok": True, "account_name": result.get("account_name") or ""})
+    except kobo_delivery.KoboDeliveryError as e:
+        reading_destinations.record_connection(jellyfin_id, dest_id, str(e))
+        reconnect = isinstance(e, (kobo_delivery.KoboCredentialsExpired, kobo_delivery.KoboNotConnected))
+        raise HTTPException(status_code=400, detail=str(e), headers={"X-Reconnect": "1" if reconnect else "0"})
+
+
+@router.post("/ereaders/kobo/{dest_id}/disconnect")
+async def kobo_disconnect(dest_id: str, req: Request):
+    jellyfin_id = _require_jellyfin_id(req)
+    _require_kobo_dropbox(jellyfin_id, dest_id)
+    kobo_delivery.disconnect(jellyfin_id, dest_id)
+    reading_destinations.record_connection(jellyfin_id, dest_id, "")
+    logger.info("Kobo disconnected jellyfin_id=%s dest=%s", jellyfin_id, dest_id)
     return JSONResponse({"success": True, "destinations": reading_destinations.list_destinations(jellyfin_id)})

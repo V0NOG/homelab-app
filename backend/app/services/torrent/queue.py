@@ -298,7 +298,8 @@ def _all_ebook_files(staging_dir: Path) -> list[Path]:
 
 
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
-              kindle_user_id: str = "", kindle_email: str = "") -> dict[str, Any]:
+              kindle_user_id: str = "", kindle_email: str = "",
+              kindle_requested: bool = False, kobo_dest_ids: str = "") -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -346,6 +347,11 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             # Optional target selector for auto-send. Empty preserves legacy
             # first-linked-address behavior; "__all__" sends to all linked.
             "kindle_email": kindle_email or "",
+            # Whether a Kindle send was actually requested (distinguishes a
+            # Kobo-only auto-send, which still needs the user id above).
+            "kindle_requested": bool(kindle_requested or (kindle_user_id and not kobo_dest_ids)),
+            # Comma-separated Kobo (Dropbox) device ids to deliver to on ready.
+            "kobo_dest_ids": kobo_dest_ids or "",
             "created_at": _now(),
             "updated_at": _now(),
             "completed_at": None,
@@ -743,6 +749,8 @@ async def _recover_orphaned_transmission(info: dict[str, Any]) -> bool:
         "requested_by": "",
         "kindle_user_id": "",
         "kindle_email": "",
+        "kindle_requested": False,
+        "kobo_dest_ids": "",
         "created_at": now,
         "updated_at": now,
         "completed_at": now,
@@ -1015,12 +1023,13 @@ async def poll_loop() -> None:
 
 
 async def _auto_kindle_dispatch(qid: str) -> None:
-    """Background task: when a torrent flagged for Kindle auto-send becomes
-    ready, move every ebook file from staging into final_books_dir and send
-    each to the requesting user's Kindle. SAFE-MODE: bails out unless the
-    staging dir contains only known ebook extensions — avoids auto-moving
-    video packs that ended up in the ebooks category by mistake.
-    Always clears kindle_user_id when done so we never re-fire."""
+    """Background task: when a torrent flagged for e-reader auto-send becomes
+    ready, move every ebook file from staging into final_books_dir and deliver
+    each to the requesting user's selected Kindle and/or Kobo devices.
+    SAFE-MODE: bails out unless the staging dir contains only known ebook
+    extensions — avoids auto-moving video packs that ended up in the ebooks
+    category by mistake. Always clears the auto-send flags when done so we
+    never re-fire."""
     entry = _queue.get(qid)
     if not entry:
         return
@@ -1029,29 +1038,18 @@ async def _auto_kindle_dispatch(qid: str) -> None:
         return
 
     # Late imports keep this module free of cross-package side effects.
-    from app.auth import kindle_store
+    from app.auth import kindle_store, reading_destinations
     from app.services import kindle as kindle_service
+    from app.services.media import kobo_delivery
+
+    kindle_requested = bool(entry.get("kindle_requested"))
+    kobo_ids = [d for d in (entry.get("kobo_dest_ids") or "").split(",") if d]
 
     try:
-        linked_emails = kindle_store.get_emails(jellyfin_id)
-        if not linked_emails:
-            logger.info("auto-kindle: user %s no longer has Kindle linked qid=%s", jellyfin_id, qid)
-            return
-        selected = (entry.get("kindle_email") or "").strip().lower()
-        if selected == "__all__":
-            kindle_emails = linked_emails
-        elif selected and selected in linked_emails:
-            kindle_emails = [selected]
-        else:
-            kindle_emails = [linked_emails[0]]
-        if not kindle_service.is_configured():
-            logger.warning("auto-kindle: SMTP not configured; leaving qid=%s for manual review", qid)
-            return
-
         staging_dir = Path(entry.get("staging_dir") or "")
         ebooks = _all_ebook_files(staging_dir) if staging_dir.exists() else []
         if not ebooks:
-            logger.info("auto-kindle: staging not ebook-only — leaving qid=%s for manual review", qid)
+            logger.info("auto-ereader: staging not ebook-only — leaving qid=%s for manual review", qid)
             return
 
         settings = get_settings()
@@ -1073,26 +1071,58 @@ async def _auto_kindle_dispatch(qid: str) -> None:
                     pass
                 moved_paths.append(dest)
             except Exception as e:
-                logger.warning("auto-kindle: move failed src=%s: %s", src, e)
+                logger.warning("auto-ereader: move failed src=%s: %s", src, e)
 
         if not moved_paths:
-            logger.warning("auto-kindle: nothing moved qid=%s", qid)
+            logger.warning("auto-ereader: nothing moved qid=%s", qid)
             return
 
-        sent_ok, sent_fail = 0, 0
-        for path in moved_paths:
-            for kindle_email in kindle_emails:
-                try:
-                    await kindle_service.send_book(kindle_email, path, path.stem)
-                    sent_ok += 1
-                except Exception as e:
-                    logger.warning("auto-kindle: send failed file=%s to=%s: %s", path.name, kindle_email, e)
-                    sent_fail += 1
+        # ── Kindle delivery ──────────────────────────────────────────────
+        if kindle_requested:
+            linked_emails = kindle_store.get_emails(jellyfin_id)
+            if not linked_emails:
+                logger.info("auto-kindle: user %s no longer has Kindle linked qid=%s", jellyfin_id, qid)
+            elif not kindle_service.is_configured():
+                logger.warning("auto-kindle: SMTP not configured qid=%s", qid)
+            else:
+                selected = (entry.get("kindle_email") or "").strip().lower()
+                if selected == "__all__":
+                    kindle_emails = linked_emails
+                elif selected and selected in linked_emails:
+                    kindle_emails = [selected]
+                else:
+                    kindle_emails = [linked_emails[0]]
+                sent_ok, sent_fail = 0, 0
+                for path in moved_paths:
+                    for kindle_email in kindle_emails:
+                        try:
+                            await kindle_service.send_book(kindle_email, path, path.stem)
+                            sent_ok += 1
+                        except Exception as e:
+                            logger.warning("auto-kindle: send failed file=%s: %s", path.name, e)
+                            sent_fail += 1
+                logger.info("auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d", qid, len(moved_paths), sent_ok, sent_fail)
 
-        logger.info(
-            "auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d -> %s",
-            qid, len(moved_paths), sent_ok, sent_fail, ",".join(kindle_emails),
-        )
+        # ── Kobo delivery (Dropbox upload) ───────────────────────────────
+        for dest_id in kobo_ids:
+            dest = reading_destinations.get_destination(jellyfin_id, dest_id)
+            if not dest or dest.get("platform") != "kobo" or dest.get("delivery_method") != "dropbox":
+                continue
+            up_ok, up_fail = 0, 0
+            for path in moved_paths:
+                try:
+                    await kobo_delivery.upload(jellyfin_id, dest, path, path.stem)
+                    up_ok += 1
+                except Exception as e:
+                    logger.warning("auto-kobo: upload failed file=%s dest=%s: %s", path.name, dest_id, type(e).__name__)
+                    up_fail += 1
+            status = "Uploaded to Dropbox for Kobo" if up_ok and not up_fail else (
+                "Partially delivered" if up_ok else "Failed")
+            try:
+                reading_destinations.record_delivery(jellyfin_id, dest_id, status)
+            except Exception:
+                pass
+            logger.info("auto-kobo qid=%s dest=%s ok=%d fail=%d", qid, dest_id, up_ok, up_fail)
     finally:
         # Always clear so we never re-fire even if part of the flow failed.
         async with _lock:
@@ -1100,4 +1130,6 @@ async def _auto_kindle_dispatch(qid: str) -> None:
             if cur:
                 cur["kindle_user_id"] = ""
                 cur["kindle_email"] = ""
+                cur["kindle_requested"] = False
+                cur["kobo_dest_ids"] = ""
                 _save_sync()

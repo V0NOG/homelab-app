@@ -127,17 +127,23 @@ function booksView() {
 
     async _kindleStatusReady() {
       const status = await this._loadKindleStatus();
-      if (!status.configured) {
-        Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
-        return null;
-      }
       if (!status.linked) {
-        Alpine.store('app').toast('Add a reading destination first', 'info');
-        Alpine.store('app').pendingSettingsSection = 'reading';
+        Alpine.store('app').toast('Add an e-reader in Settings first', 'info');
+        Alpine.store('app').pendingSettingsSection = 'ereaders';
         Alpine.store('app').showTab('settings');
         return null;
       }
       return status;
+    },
+
+    // Label adapts to which platforms the user has configured.
+    sendLabel() {
+      const dests = this.readingDestinations();
+      const hasKindle = dests.some(d => d.platform === 'kindle');
+      const hasKobo = dests.some(d => d.platform === 'kobo');
+      if (hasKindle && hasKobo) return 'Send to E-Reader';
+      if (hasKobo && !hasKindle) return 'Send to Kobo';
+      return 'Send to Kindle';
     },
 
     kindleAccounts() {
@@ -157,7 +163,12 @@ function booksView() {
     },
     destinationLabel(dest) {
       if (dest.platform === 'kindle') return `${dest.label || 'Kindle'} — ${dest.destination_address || ''}`;
-      if (dest.platform === 'kobo') return `${dest.label || 'Kobo'} — ${dest.delivery_method === 'direct_download' ? 'Web download' : dest.delivery_method}`;
+      if (dest.platform === 'kobo') {
+        const via = dest.delivery_method === 'dropbox'
+          ? (dest.connected ? 'Dropbox' : 'Dropbox — connect first')
+          : 'Manual download';
+        return `${dest.label || 'Kobo'} — ${via}`;
+      }
       return dest.label || dest.platform;
     },
 
@@ -272,28 +283,41 @@ function booksView() {
       if (this._dl[key]) return;
       const status = await this._kindleStatusReady();
       if (!status) return;
-      const kindleOnly = this.readingDestinations().filter(d => d.platform === 'kindle');
-      if (kindleOnly.length <= 1) {
-        await this.pirateBaySendToKindle(item, { kindle_email: kindleOnly[0]?.destination_address || '' });
+      const dests = this.readingDestinations();
+      if (dests.length <= 1) {
+        await this.pirateBaySendToKindle(item, { destination_id: dests[0]?.id || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };
     },
 
+    // Queue a PirateBay ebook and auto-deliver to the chosen e-reader(s) on
+    // completion. Routes Kindle via SMTP and Kobo via the Dropbox provider.
     async pirateBaySendToKindle(item, opts = {}) {
       const key = `kindle:${item.info_hash || item.magnet || item.title}`;
       if (this._dl[key]) return;
-
       if (!await this._kindleStatusReady()) return;
+
+      const dests = this.readingDestinations();
+      const payload = {};
+      if (opts.send_all_kindle) {
+        payload.kindle_send = true; payload.kindle_send_all = true;
+      } else if (opts.send_all_kobo) {
+        payload.kobo_destination_ids = dests.filter(d => d.platform === 'kobo' && d.connected).map(d => d.id);
+      } else {
+        const dest = opts.destination_id ? dests.find(d => d.id === opts.destination_id) : dests[0];
+        if (dest?.platform === 'kindle') { payload.kindle_send = true; payload.kindle_email = dest.destination_address; }
+        else if (dest?.platform === 'kobo') { payload.kobo_destination_ids = [dest.id]; }
+      }
+      if (payload.kobo_destination_ids && payload.kobo_destination_ids.length === 0) {
+        Alpine.store('app').toast('Connect that Kobo to Dropbox first', 'warn');
+        return;
+      }
 
       this._dl = { ...this._dl, [key]: true };
       try {
-        if (opts.destination_id) {
-          const dest = this.readingDestinations().find(d => d.id === opts.destination_id);
-          if (dest?.platform === 'kindle') opts = { ...opts, kindle_email: dest.destination_address };
-        }
-        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true, ...opts });
-        Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', payload);
+        Alpine.store('app').toast('Queued — will auto-deliver when the download completes', 'ok', 5000);
         Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');

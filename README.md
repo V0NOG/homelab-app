@@ -671,6 +671,29 @@ Optional — add TMDB for movie/TV metadata when moving torrents (free key at ht
 Environment="TMDB_API_KEY=PASTE_YOUR_TMDB_KEY_HERE"
 ```
 
+Optional — **Send to Kindle** (email delivery). Use an app password, never the account password:
+
+```ini
+Environment="KINDLE_SMTP_HOST=smtp.gmail.com"
+Environment="KINDLE_SMTP_PORT=587"
+Environment="KINDLE_SMTP_USER=homelab.sender@gmail.com"
+Environment="KINDLE_SMTP_PASS=PASTE_YOUR_APP_PASSWORD_HERE"
+Environment="KINDLE_SENDER_EMAIL=homelab.sender@gmail.com"
+```
+
+Optional — **Send to Kobo** (Dropbox sideload). Create a Dropbox "scoped" app
+(Full Dropbox access, offline token, PKCE) at https://www.dropbox.com/developers/apps
+and add this app's callback as the redirect URI. The app secret is optional with PKCE:
+
+```ini
+Environment="DROPBOX_APP_KEY=PASTE_YOUR_DROPBOX_APP_KEY_HERE"
+Environment="DROPBOX_APP_SECRET="
+Environment="DROPBOX_REDIRECT_URI=http://pimedia.local:8009/api/v1/auth/ereaders/kobo/callback"
+# Optional: a dedicated 44-char Fernet key so rotating JWT_SECRET keeps Kobo links.
+# Generate: python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+Environment="EREADER_CREDENTIAL_ENCRYPTION_KEY="
+```
+
 Optional — enable the interactive API docs at `/docs`:
 
 ```ini
@@ -693,7 +716,85 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `AUDIOBOOKSHELF_LIBRARY_ID` | No | Audiobookshelf library ID for `/mnt/media/Audiobooks`. |
 | `CORS_ORIGINS` | No | Which origins can call the API. Default `*` allows all. |
 | `TMDB_API_KEY` | No | Movie and TV metadata for the torrent Review & Move workflow. |
+| `KINDLE_SMTP_HOST` / `_PORT` / `_USER` / `_PASS` | No | Shared SMTP sender for Send to Kindle. Use an app password. |
+| `KINDLE_SENDER_EMAIL` | No | The address users approve in Amazon's Personal Document Settings. |
+| `DROPBOX_APP_KEY` | No | Enables Send to Kobo. Empty = Kobo shows "not configured" with setup help. |
+| `DROPBOX_APP_SECRET` | No | Optional; not required for the PKCE flow used here. |
+| `DROPBOX_REDIRECT_URI` | No | Must match the callback registered on your Dropbox app. |
+| `EREADER_CREDENTIAL_ENCRYPTION_KEY` | No | Fernet key encrypting stored Kobo tokens. Defaults to a key derived from `JWT_SECRET`. |
 | `ENABLE_DOCS` | No | Set to `1` to enable the Swagger UI at `/docs`. |
+
+---
+
+## E-Readers & User Management
+
+### Settings → Users (admins only)
+Admin endpoints perform a **live Jellyfin administrator check** on every request
+(`/api/v1/admin/*` returns `403` for non-admins) — hiding the tab in the UI is
+not the security boundary. Mutations are rate-limited and secrets are recursively
+scrubbed from every response.
+
+Service capability matrix:
+
+| Service | List | Create | Password | Disable | Delete | Notes |
+|---|---|---|---|---|---|---|
+| Jellyfin | ✅ | ✅ | ✅ | ✅ | ✅ | Primary identity. |
+| Audiobookshelf | ✅ | ✅ | ✅ | ✅ | ✅ | When `AUDIOBOOKSHELF_*` is configured. |
+| Navidrome | ⚠️ | ❌ | ❌ | ❌ | ❌ | **No provisioning API.** |
+
+**Navidrome limitation:** the Subsonic API exposes no user-provisioning endpoint,
+and Navidrome's native user API is admin-session-only and unstable, so PiMedia
+cannot safely create/disable/delete Navidrome accounts. Instead each user links
+their own Navidrome login under Settings → Music; the Users page shows a compact
+**Navidrome linked / not linked** badge per user (the long explanation appears
+once at the top of the page, never per row). To enable real provisioning later,
+a supported admin API would be required.
+
+### Settings → E-Readers
+Replaces the old "Reading Destinations" tab. Add multiple **Kindle** and **Kobo**
+devices per user, each with a friendly label, preferred format, enabled flag, and
+one **default per platform** (setting a new default unsets the previous one for
+that platform only). Legacy single-Kindle settings migrate idempotently.
+
+**Send to Kindle** — email delivery via the shared SMTP sender. Users paste their
+`@kindle.com` address and approve `KINDLE_SENDER_EMAIL` once in Amazon → Manage
+Your Content and Devices → Preferences → Personal Document Settings. PDFs are sent
+with subject `Convert` so Amazon reflows them. 50 MB/file limit.
+
+**Send to Kobo** — real delivery via **Dropbox** (Kobo's official cloud-storage
+sideload, supported on Clara 2E/Colour/BW, Libra 2/Colour, Sage, Elipsa 2E and
+newer). Kobo has no email gateway, so PiMedia uploads each book server-side into
+the user's Dropbox and the Kobo imports it on its next sync. Flow:
+
+1. Admin configures the `DROPBOX_*` env vars (above).
+2. User connects Dropbox on their Kobo (More → Settings → Accounts).
+3. User adds a Kobo device in PiMedia, sets the Dropbox folder the Kobo reads,
+   and clicks **Connect Dropbox** (OAuth 2 authorization-code + PKCE, offline
+   refresh token).
+4. The refresh token is **encrypted at rest** (Fernet) and never returned to the
+   frontend or logged. Access tokens are refreshed server-side per delivery.
+5. **Test** verifies the connection; **Reconnect** handles expired/revoked tokens;
+   **Disconnect** deletes the stored credential.
+
+If `DROPBOX_APP_KEY` is unset, Kobo honestly shows "not configured" with setup
+links — it never pretends a local download is "Send to Kobo". A clearly-labelled
+**manual download** fallback exists but is never presented as Send to Kobo.
+
+### Books delivery workflow
+Every search result keeps its **Download** button. When devices exist the send
+control adapts: **Send to Kindle** (Kindle only), **Send to Kobo** (Kobo only), or
+a grouped **Send to E-Reader** dropdown (both), labelled by device. Queued
+PirateBay ebooks store the selected device ids and auto-deliver to Kindle and/or
+Kobo when the download completes.
+
+### File formats
+Per-device preferred format: EPUB / PDF / Original. KEPUB is intentionally **not**
+offered — there is no real EPUB→KEPUB converter wired in and we never fake one by
+renaming.
+
+### Rollback
+The change ships as a single commit on top of a tagged baseline; see the project
+notes for the exact `git revert` / baseline hash.
 
 ---
 
