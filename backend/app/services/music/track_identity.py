@@ -24,8 +24,9 @@ _NOISE_PATTERNS: list[tuple[re.Pattern, str]] = [
         r')\s*[\)\]]', re.IGNORECASE), ''),
     (re.compile(
         r'\s*[-–|]\s*(?:official\s+(?:music\s+)?(?:audio|video|lyric(?:s)?|visuali[sz]er?)|'
-        r'official\s+(?:audio|video)|official|hd|4k|lyrics?|color\s*coded\s*(?:lyrics?|video)?)\s*$',
+        r'official\s+(?:audio|video)|official|hq!?|hd!?|4k!?|lyrics?|color\s*coded\s*(?:lyrics?|video)?)\s*$',
         re.IGNORECASE), ''),
+    (re.compile(r'\s*[-–|]\s*(?:hq|hd|4k)\s*!?\s*$', re.IGNORECASE), ''),
     (re.compile(r'\s*-\s*Topic\s*$', re.IGNORECASE), ''),
     (re.compile(r'Provided to YouTube by\s+[^\n]+', re.IGNORECASE), ''),
     (re.compile(r'\s*[｜|]\s*(?:official\s+(?:music\s+)?(?:video|audio|lyric(?:s)?(?:\s+video)?)|official)\s*(?=[｜|]|$)', re.IGNORECASE), ''),
@@ -57,8 +58,8 @@ def clean_youtube_title(raw: str) -> str:
     s = re.sub(r'\s*-\s*$', '', s)
     s = re.sub(r'^\s*-\s*', '', s)
     s = re.sub(r'\s{2,}', ' ', s)
-    s = re.sub(r'\s*\b(Official|Audio|Video|Music|HQ|HD|4K|Lyric|Lyrics|Visualizer|Topic)(\s+(Official|Audio|Video|Music|HQ|HD|4K|Lyric|Lyrics))*\b\s*$', '', s, flags=re.I)
-    return re.sub(r'\s{2,}', ' ', s).strip(' -–|')
+    s = re.sub(r'\s*\b(Official|Audio|Video|Music|HQ|HD|4K|Lyric|Lyrics|Visualizer|Topic)(\s+(Official|Audio|Video|Music|HQ|HD|4K|Lyric|Lyrics))*\b\s*!?\s*$', '', s, flags=re.I)
+    return re.sub(r'\s{2,}', ' ', s).strip(' -–|!')
 
 
 def _normalize_token(s: str) -> str:

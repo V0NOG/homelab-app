@@ -63,6 +63,39 @@ async def recently_added(limit: int = 20,
     return albums
 
 
+async def random_songs(size: int = 40,
+                       user: Optional[str] = None, password: Optional[str] = None) -> list:
+    resp = await _get("/rest/getRandomSongs.view", {"size": str(max(1, min(size, 100)))},
+                      user=user, password=password)
+    songs = (resp.get("randomSongs") or {}).get("song") or []
+    if isinstance(songs, dict):
+        songs = [songs]
+    return songs
+
+
+async def starred_tracks(limit: int = 50,
+                         user: Optional[str] = None, password: Optional[str] = None) -> list:
+    resp = await _get("/rest/getStarred2.view", {}, user=user, password=password)
+    songs = (resp.get("starred2") or {}).get("song") or []
+    if isinstance(songs, dict):
+        songs = [songs]
+    return songs[:max(1, min(limit, 100))]
+
+
+async def top_songs(artist: str, count: int = 20,
+                    user: Optional[str] = None, password: Optional[str] = None) -> list:
+    artist = (artist or "").strip()
+    if not artist:
+        return []
+    resp = await _get("/rest/getTopSongs.view",
+                      {"artist": artist, "count": str(max(1, min(count, 50)))},
+                      user=user, password=password)
+    songs = (resp.get("topSongs") or {}).get("song") or []
+    if isinstance(songs, dict):
+        songs = [songs]
+    return songs
+
+
 async def now_playing() -> list:
     resp = await _get("/rest/getNowPlaying.view")
     entries = (resp.get("nowPlaying") or {}).get("entry") or []

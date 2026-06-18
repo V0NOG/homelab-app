@@ -181,19 +181,277 @@ document.addEventListener('alpine:init', () => {
     },
   });
 
+  // Preview Player — one global audio surface so a preview keeps playing
+  // when its recommendation row scrolls away or the user changes tabs.
+  Alpine.store('previewPlayer', {
+    openKey: '',
+    audioUrl: '',
+    item: null,
+    queue: [],
+    loading: false,
+    playing: false,
+    time: 0,
+    duration: 0,
+    error: '',
+    _audioEl: null,
+    _shouldAutoplay: false,
+    _ignoreErrorsUntil: 0,
+    _prefetched: {},
+
+    get active() {
+      return !!(this.openKey && this.item);
+    },
+
+    get display() {
+      if (!this.active) return null;
+      return {
+        kind: 'preview',
+        source: 'Preview',
+        title: this.item.title || 'Preview',
+        sub: this.item.sub || this.item.uploader || '',
+        progress: this.duration ? Math.min(100, Math.max(0, (this.time / this.duration) * 100)) : null,
+        isAudio: true,
+        state: this.loading ? 'loading' : (this.playing ? 'playing' : 'paused'),
+      };
+    },
+
+    get hasNext() {
+      return this.queue.length > 1 && this.queue.some(x => x && x.key !== this.openKey);
+    },
+
+    pending(item, queue = []) {
+      const key = item?.key || item?.id || item?.url || `pending-${Date.now()}`;
+      this.close(false);
+      this.openKey = key;
+      this.audioUrl = '';
+      this.item = {
+        key,
+        id: item?.id || key,
+        title: item?.title || 'Finding preview',
+        sub: item?.sub || item?.artist || '',
+        uploader: item?.uploader || '',
+        url: item?.url || '',
+        streamUrl: '',
+        duration: Number(item?.duration || 0) || 0,
+      };
+      this.queue = Array.isArray(queue) ? queue : [];
+      this.loading = true;
+      this.playing = false;
+      this.time = 0;
+      this.duration = this.item.duration;
+      this.error = '';
+      try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
+    },
+
+    play(item, queue = []) {
+      const key = item?.key || item?.id || item?.url || '';
+      const url = item?.url || item?.webpage_url || item?.streamUrl || '';
+      if (!key || !url) return;
+      if (this.openKey === key && this.active) {
+        this.toggle();
+        return;
+      }
+      const normalised = {
+        key,
+        id: item.id || key,
+        title: item.title || 'Preview',
+        sub: item.sub || item.artist || item.uploader || '',
+        uploader: item.uploader || item.channel || '',
+        url,
+        streamUrl: item.streamUrl || '',
+        provider: item.provider || 'youtube',
+        webpage_url: item.webpage_url || item.url || '',
+        recommendationId: item.recommendationId || '',
+        duration: Number(item.duration || item.durationSeconds || item.previewDuration || 0) || 0,
+      };
+      this.close(false);
+      this.openKey = key;
+      this.item = normalised;
+      this.queue = (Array.isArray(queue) ? queue : [])
+        .filter(x => x && (x.url || x.webpage_url || x.streamUrl))
+        .map(x => ({
+          ...x,
+          key: x.key || x.id || x.url || x.webpage_url || '',
+          url: x.url || x.webpage_url || x.streamUrl || '',
+          streamUrl: x.streamUrl || '',
+        }));
+      if (!this.queue.some(x => x.key === key)) this.queue.unshift(normalised);
+      this.duration = normalised.duration;
+      this.time = 0;
+      this.loading = true;
+      this.playing = false;
+      this.error = '';
+      this._shouldAutoplay = true;
+      this._ignoreErrorsUntil = Date.now() + 900;
+      this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
+      this.prefetch(this.audioUrl, 0, 262143);
+      try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
+    },
+
+    next() {
+      if (!this.hasNext) return;
+      const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
+      const ordered = this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
+      const next = ordered.find(x => x && x.key !== this.openKey && x.url);
+      if (next) this.play(next, this.queue);
+    },
+
+    close(resetSurface = true) {
+      const a = this._audioEl;
+      if (a) { try { a.pause(); } catch {} }
+      this._audioEl = null;
+      this._ignoreErrorsUntil = Date.now() + 900;
+      this.openKey = '';
+      this.audioUrl = '';
+      this.item = null;
+      this.loading = false;
+      this.playing = false;
+      this.time = 0;
+      this.duration = 0;
+      this.error = '';
+      this._shouldAutoplay = false;
+      if (resetSurface) {
+        try { Alpine.store('nowPlaying').surface = 'auto'; } catch {}
+      }
+    },
+
+    toggle() {
+      const a = this._audioEl;
+      if (!a) return;
+      if (a.paused) a.play().catch(() => {});
+      else a.pause();
+    },
+
+    seek(frac) {
+      const a = this._audioEl;
+      const t = Math.max(0, Math.min(1, frac || 0)) * (this.duration || 0);
+      this.time = t;
+      if (a) { try { a.currentTime = t; } catch {} }
+    },
+
+    seekFromPointer(e) {
+      const rect = e?.currentTarget?.getBoundingClientRect?.();
+      if (!rect || !rect.width) return;
+      this.seek((e.clientX - rect.left) / rect.width);
+    },
+
+    addCurrentToLibrary() {
+      if (!this.item) return;
+      window.dispatchEvent(new CustomEvent('music-preview-add-current', {
+        detail: {
+          recommendationId: this.item.recommendationId || '',
+          item: this.item,
+        },
+      }));
+    },
+
+    openInApp() {
+      if (!this.item) {
+        try { Alpine.store('app').showTab('music'); } catch {}
+        return;
+      }
+      try { Alpine.store('app').showTab('music'); } catch {}
+      window.dispatchEvent(new CustomEvent('music-preview-open-current', {
+        detail: {
+          recommendationId: this.item.recommendationId || '',
+          item: this.item,
+        },
+      }));
+    },
+
+    onReady(e) {
+      this.loading = false;
+      this._audioEl = e?.target || this._audioEl;
+      if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
+        this.duration = e.target.duration;
+      }
+      if (this._shouldAutoplay && e?.target?.paused) {
+        e.target.play().catch(() => {});
+      }
+    },
+
+    onPlaying(e) {
+      this.loading = false;
+      this.playing = true;
+      this._shouldAutoplay = false;
+      this._audioEl = e?.target || this._audioEl;
+    },
+
+    onPause() {
+      this.playing = false;
+    },
+
+    onTimeUpdate(e) {
+      const a = e?.target;
+      this.time = a?.currentTime || 0;
+      if (this.audioUrl && this.duration && this.time / this.duration > 0.7) {
+        this.prefetch(this.audioUrl, 262144, 786431);
+      }
+      if (this.duration && this.time >= this.duration - 0.2) {
+        this.playing = false;
+      }
+    },
+
+    prefetch(url, start, end) {
+      if (!url || localStorage.getItem('hl_preview_prefetch') === 'off') return;
+      const key = `${url}:${start}-${end}`;
+      if (this._prefetched[key]) return;
+      this._prefetched[key] = true;
+      fetch(url, {
+        method: 'GET',
+        headers: { Range: `bytes=${start}-${end}` },
+        cache: 'no-store',
+      }).then(r => r.arrayBuffer()).catch(() => {});
+      const keys = Object.keys(this._prefetched);
+      if (keys.length > 40) delete this._prefetched[keys[0]];
+    },
+
+    onError() {
+      if (Date.now() < this._ignoreErrorsUntil) return;
+      if ((!this.active || !this.audioUrl) && !this.loading) return;
+      if (this.hasNext) {
+        const failedKey = this.openKey;
+        this.queue = this.queue.filter(x => x && x.key !== failedKey);
+        const next = this.queue.find(x => x && x.key !== failedKey && (x.url || x.webpage_url || x.streamUrl));
+        if (next) this.play(next, this.queue);
+        return;
+      }
+      this.error = 'Preview failed to load';
+      this.loading = false;
+      this.playing = false;
+      try { Alpine.store('app').toast('Preview failed to load', 'bad'); } catch {}
+    },
+  });
+
   // Now Playing — polled every 30s via _startQueuePoll, and once on auth
   Alpine.store('nowPlaying', {
     jfItem: null,   // first active Jellyfin session
     navItem: null,  // first active Navidrome entry
+    surface: 'auto',
+    _touchX: 0,
+    _swipeDx: 0,
+
+    get previewItem() {
+      return Alpine.store('previewPlayer') || null;
+    },
 
     get active() {
+      return this.previewItem?.active || this.navItem || this.jfItem;
+    },
+
+    get mediaActive() {
       return this.navItem || this.jfItem;
     },
 
     // Normalised view for the template
     get display() {
+      const preview = this.previewItem;
+      if (preview?.active && (this.surface === 'auto' || this.surface === 'preview' || !this.mediaActive)) {
+        return preview.display;
+      }
       if (this.navItem) {
         return {
+          kind: 'media',
           source: 'Navidrome',
           title: this.navItem.title || 'Unknown',
           sub: this.navItem.artist || '',
@@ -206,6 +464,7 @@ document.addEventListener('alpine:init', () => {
           ? this.jfItem.series
           : (this.jfItem.user || '');
         return {
+          kind: 'media',
           source: 'Jellyfin',
           title: this.jfItem.title || 'Unknown',
           sub,
@@ -216,6 +475,45 @@ document.addEventListener('alpine:init', () => {
         };
       }
       return null;
+    },
+
+    cycleSurface() {
+      if (!this.previewItem?.active || !this.mediaActive) return;
+      const showingPreview = this.display?.kind === 'preview';
+      this.surface = showingPreview ? 'media' : 'preview';
+    },
+
+    openInApp() {
+      const display = this.display;
+      if (display?.kind === 'preview') {
+        this.previewItem?.openInApp?.();
+        return;
+      }
+      Alpine.store('app').showTab(this.navItem ? 'music' : 'queue');
+    },
+
+    swipeStyle() {
+      const dx = Math.max(-90, Math.min(90, this._swipeDx || 0));
+      const opacity = dx ? Math.max(0.72, 1 - Math.abs(dx) / 260) : 1;
+      return `--mini-swipe-x:${dx}px;--mini-swipe-opacity:${opacity}`;
+    },
+
+    touchStart(e) {
+      this._touchX = e?.touches?.[0]?.clientX || 0;
+      this._swipeDx = 0;
+    },
+
+    touchMove(e) {
+      if (!this._touchX || !this.previewItem?.active || !this.mediaActive) return;
+      this._swipeDx = (e?.touches?.[0]?.clientX || 0) - this._touchX;
+    },
+
+    touchEnd(e) {
+      const x = e?.changedTouches?.[0]?.clientX || 0;
+      const dx = x - this._touchX;
+      if (Math.abs(dx) > 42) this.cycleSurface();
+      this._touchX = 0;
+      this._swipeDx = 0;
     },
 
     async _poll() {
@@ -245,12 +543,9 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (refreshing) return;
       refreshing = true;
-      try {
-        Alpine.store('app').updateAvailable = true;
-        Alpine.store('app').toast('Update available. Reload to use the latest PiMedia.', 'info', 10000);
-      } catch {}
+      window.location.reload();
     });
-    navigator.serviceWorker.register('/sw.js').then(reg => {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
       reg.update?.();
     }).catch(() => {
       // Install support is optional; the app should keep working without it.

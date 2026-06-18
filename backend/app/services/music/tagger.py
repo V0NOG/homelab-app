@@ -378,6 +378,25 @@ async def ensure_cover_art(path: Path) -> bool:
     return False
 
 
+async def write_title_hint(path: Path, title_hint: str) -> bool:
+    """
+    Apply a user-cleaned title before a manual repair lookup.
+    This gives MusicBrainz/iTunes a better identity than stale YouTube tags.
+    """
+    if not path.exists() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
+        return False
+    clean = clean_youtube_title(title_hint) or title_hint.strip()
+    if not clean:
+        return False
+    artist = ""
+    title = clean
+    if " - " in clean:
+        artist, title = _split_artist_title(clean)
+        artist = clean_youtube_title(artist)
+        title = clean_youtube_title(title)
+    return await asyncio.to_thread(_write_tags, path, artist, title, "")
+
+
 async def tag_audio_file(path: Path) -> bool:
     """
     Full pipeline: parse current tags → MusicBrainz lookup → rewrite

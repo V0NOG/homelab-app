@@ -716,6 +716,16 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `JELLYFIN_API_KEY` | **Yes** | API key from Jellyfin. Used for library scans and media info. |
 | `NAVIDROME_URL` | No | Enables music widgets and is the base URL for optional admin automation. |
 | `NAVIDROME_ADMIN_USERNAME` / `_PASSWORD` | No | Dedicated Navidrome admin credential used server-side for user lifecycle automation when the installed native API is compatible. |
+| `IMMICH_URL` | No | Optional Immich base URL shown on the Settings health page. |
+| `MUSIC_RECOMMENDATIONS_ENABLED` | No | Enables the Music Recommendations page. Defaults to enabled. |
+| `MUSIC_RECOMMENDATIONS_TTL_SECONDS` | No | Per-user recommendation cache TTL. Defaults to 1800 seconds. |
+| `MUSIC_RECOMMENDATION_PROVIDER` | No | Optional external discovery provider. Set to `lastfm` to use Last.fm. Blank keeps local-library recommendations working without external discovery. |
+| `MUSIC_PREVIEW_AUTO_SEARCH_ENABLED` | No | Enables background YouTube preview matching for track recommendations. Defaults to enabled. |
+| `MUSIC_PREVIEW_SEARCH_CONCURRENCY` | No | Maximum concurrent background preview searches. Defaults to 2. |
+| `MUSIC_PREVIEW_CACHE_TTL_SECONDS` | No | TTL for successful cached preview matches. Defaults to 30 days. |
+| `MUSIC_PREVIEW_NEGATIVE_CACHE_TTL_SECONDS` | No | TTL for no-match/failed preview cache entries. Defaults to 1 day. |
+| `LASTFM_API_KEY` | No | Optional Last.fm API key for external Discover and Add recommendations. |
+| `LISTENBRAINZ_TOKEN` | No | Reserved for a future ListenBrainz recommendation provider. |
 | `AUDIOBOOKSHELF_URL` | No | Audiobookshelf server URL. Include `/audiobookshelf` if that is the deployed base path. |
 | `AUDIOBOOKSHELF_API_TOKEN` | No | API token used server-side to request Audiobookshelf scans. |
 | `AUDIOBOOKSHELF_LIBRARY_ID` | No | Audiobookshelf library ID for `/mnt/media/Audiobooks`. |

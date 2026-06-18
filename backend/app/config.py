@@ -28,10 +28,14 @@ class Settings(BaseSettings):
     audiobookshelf_library_id: str = ""
     audiobookshelf_scan_timeout_seconds: float = 20.0
 
+    # Optional Immich health tile
+    immich_url: str = ""
+
     # User data (navidrome credentials, etc.)
     app_user_data_dir: Path = Path("/home/von/homelab-app/user_data")
 
     # Media paths
+    media_root_dir: Path = Path("/mnt/media")
     staging_base_dir: Path = Path("/mnt/media/Downloads/Torrents/_staging")
     final_movies_dir: Path = Path("/mnt/media/Movies")
     final_tv_dir: Path = Path("/mnt/media/TV")
@@ -50,6 +54,15 @@ class Settings(BaseSettings):
     music_beets_quiet: bool = True
     music_beets_dry_run: bool = False
     music_youtube_allow_fallback_import: bool = False
+    music_recommendations_enabled: bool = True
+    music_recommendations_ttl_seconds: int = 1800
+    music_recommendation_provider: str = ""
+    music_preview_auto_search_enabled: bool = True
+    music_preview_search_concurrency: int = 2
+    music_preview_cache_ttl_seconds: int = 60 * 60 * 24 * 30
+    music_preview_negative_cache_ttl_seconds: int = 60 * 60 * 24
+    lastfm_api_key: str = ""
+    listenbrainz_token: str = ""
 
     # Optional music providers
     slskd_url: str = ""

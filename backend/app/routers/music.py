@@ -36,6 +36,9 @@ from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
 from app.services.music import queue as mq
+from app.services.music import duplicates as music_dupes
+from app.services.music import worker as music_worker
+from app.services.music import recommendations as recs
 from app.services.music import slskd, ytdlp
 from app.services.music.dedup import duplicate_lookup
 from app.services.music.providers import provider_public_list
@@ -56,6 +59,7 @@ _AUDIO_CONTENT_TYPES = {
     ".opus": "audio/ogg",
     ".aiff": "audio/aiff",
 }
+_REPAIR_LIBRARY_EXTS = {".mp3", ".flac", ".m4a"}
 
 
 def _validate_rid(rid: str) -> str:
@@ -316,6 +320,7 @@ async def request_track(req: Request):
     provider_fields: dict[str, str] = {}
     status_extra: dict = {}
     url = (body.get("url") or "").strip()
+    recommendation_meta = body.get("recommendation") if isinstance(body.get("recommendation"), dict) else None
 
     if provider == slskd.PROVIDER_ID:
         if not slskd.is_enabled():
@@ -374,8 +379,150 @@ async def request_track(req: Request):
         url, filename=filename, custom_title=clean_ct or custom_title, nav_user=username,
         provider=provider, provider_fields=provider_fields, status_extra=status_extra,
     )
+    if recommendation_meta:
+        st = mq.read_status(request_id) or {}
+        safe_recommendation = {
+            "id": str(recommendation_meta.get("id") or "")[:80],
+            "source": str(recommendation_meta.get("source") or "")[:40],
+            "reason": str(recommendation_meta.get("reason") or "")[:180],
+            "section": str(recommendation_meta.get("section") or "")[:80],
+            "requestType": str(recommendation_meta.get("requestType") or "")[:32],
+            "artist": str(recommendation_meta.get("artist") or "")[:180],
+            "album": str(recommendation_meta.get("album") or "")[:180],
+            "track": str(recommendation_meta.get("track") or "")[:180],
+            "previewVideoId": str(recommendation_meta.get("previewVideoId") or "")[:32],
+            "user": username,
+        }
+        st["recommendation"] = safe_recommendation
+        mq.write_status(request_id, st)
     logger.info("Track requested: %s by %s (id=%s provider=%s)", url[:80], username, request_id, provider)
     return JSONResponse({"request_id": request_id})
+
+
+# ── Recommendations ──────────────────────────────────────────────────────────
+
+@router.get("/recommendations")
+async def music_recommendations(req: Request):
+    claims = require_auth(req)
+    try:
+        payload = await recs.generate(claims)
+    except Exception as e:
+        logger.exception("music recommendations failed")
+        payload = {
+            "enabled": True,
+            "sections": [],
+            "provider": {"id": "unknown", "available": False, "message": "Recommendations are temporarily unavailable"},
+            "errors": [{"scope": "recommendations", "message": "Recommendations are temporarily unavailable"}],
+        }
+    return JSONResponse(payload)
+
+
+@router.post("/recommendations/refresh")
+async def music_recommendations_refresh(req: Request):
+    claims = require_auth(req)
+    try:
+        payload = await recs.generate(claims, refresh=True)
+    except Exception:
+        logger.exception("music recommendation refresh failed")
+        payload = {
+            "enabled": True,
+            "sections": [],
+            "provider": {"id": "unknown", "available": False, "message": "Recommendations are temporarily unavailable"},
+            "errors": [{"scope": "recommendations", "message": "Recommendations are temporarily unavailable"}],
+        }
+    return JSONResponse(payload)
+
+
+@router.get("/recommendations/seeds")
+async def music_recommendation_seeds(req: Request, q: str = "", limit: int = 8):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    nav_user = nav_pass = None
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+    seeds = await recs.search_seed_candidates(q, user=nav_user, password=nav_pass, limit=limit)
+    return JSONResponse({"seeds": seeds})
+
+
+@router.post("/recommendations/seed")
+async def music_recommendations_seed(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    seed = body.get("seed") if isinstance(body, dict) else None
+    if not isinstance(seed, dict):
+        raise HTTPException(status_code=400, detail="seed is required")
+    payload = await recs.generate_from_seed(claims, seed, refresh=bool(body.get("refresh")))
+    return JSONResponse(payload)
+
+
+@router.post("/recommendations/{recommendation_id}/feedback")
+async def music_recommendation_feedback(req: Request, recommendation_id: str):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    action = (body or {}).get("action") or ""
+    user_key = recs.user_key_from_claims(claims)
+    payload = await recs.generate(claims)
+    item = recs.find_item_for_user(user_key, payload, recommendation_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    try:
+        entry = recs.record_feedback(user_key, item, action)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse({"ok": True, "feedback": entry})
+
+
+@router.get("/recommendations/{recommendation_id}/preview")
+async def music_recommendation_preview(req: Request, recommendation_id: str):
+    claims = require_auth(req)
+    user_key = recs.user_key_from_claims(claims)
+    payload = await recs.generate(claims)
+    item = recs.find_item_for_user(user_key, payload, recommendation_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    return JSONResponse({"preview": recs.preview_state_for_item(item)})
+
+
+@router.post("/recommendations/{recommendation_id}/preview/search")
+async def music_recommendation_preview_search(req: Request, recommendation_id: str):
+    claims = require_auth(req)
+    user_key = recs.user_key_from_claims(claims)
+    payload = await recs.generate(claims)
+    item = recs.find_item_for_user(user_key, payload, recommendation_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    if item.get("type") != "track":
+        raise HTTPException(status_code=400, detail="Only track recommendations support previews")
+    preview = await recs.lookup_preview(item, force=True)
+    return JSONResponse({"preview": preview})
+
+
+@router.post("/recommendations/{recommendation_id}/preview/select")
+async def music_recommendation_preview_select(req: Request, recommendation_id: str):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    result = (body or {}).get("result")
+    if not isinstance(result, dict):
+        raise HTTPException(status_code=400, detail="result is required")
+    payload = await recs.generate(claims)
+    item = recs.find_item_for_user(recs.user_key_from_claims(claims), payload, recommendation_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Recommendation not found")
+    if item.get("type") != "track":
+        raise HTTPException(status_code=400, detail="Only track recommendations support previews")
+    preview = recs.confirm_preview(item, result)
+    return JSONResponse({"preview": preview})
 
 
 @router.post("/requests/csv")
@@ -560,6 +707,178 @@ def music_preview(req: Request, request_id: str):
 
     logger.info("music preview streaming id=%s range=%s", request_id, bool(req.headers.get("range")))
     return _stream_file_range(resolved, req.headers.get("range") or "")
+
+
+@router.get("/duplicates")
+def music_duplicates(req: Request, limit: int = 50, refresh: bool = False, cached_only: bool = False):
+    require_auth(req)
+    if refresh:
+        music_dupes.start_background_scan()
+        cached_only = True
+    groups = music_dupes.duplicate_groups(limit, refresh=False, cached_only=cached_only)
+    return JSONResponse({"groups": groups, "cache": music_dupes.cache_info()})
+
+
+@router.get("/library/search")
+def music_library_search(req: Request, q: str = "", limit: int = 40, refresh: bool = False):
+    require_auth(req)
+    return JSONResponse({"items": music_dupes.library_search(q, limit, refresh=refresh), "cache": music_dupes.cache_info()})
+
+
+@router.get("/library/{file_id}/preview")
+def music_library_preview(req: Request, file_id: str):
+    _require_preview_auth(req)
+    path = music_dupes.resolve_file_id(file_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="Library file not found")
+    return _stream_file_range(path, req.headers.get("range") or "")
+
+
+@router.post("/library/{file_id}/repair")
+async def music_library_repair(req: Request, file_id: str):
+    require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    try:
+        result = music_dupes.queue_repair(file_id, title=str((body or {}).get("title") or "").strip())
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse(result)
+
+
+@router.get("/library/{file_id}/repair")
+def music_library_repair_status(req: Request, file_id: str):
+    require_auth(req)
+    return JSONResponse(music_dupes.repair_status(file_id))
+
+
+@router.get("/duplicates/{file_id}/preview")
+def music_duplicate_preview(req: Request, file_id: str):
+    _require_preview_auth(req)
+    path = music_dupes.resolve_file_id(file_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="Duplicate file not found")
+    return _stream_file_range(path, req.headers.get("range") or "")
+
+
+@router.post("/duplicates/{file_id}/quarantine")
+async def music_duplicate_quarantine(req: Request, file_id: str):
+    require_admin(req)
+    try:
+        result = music_dupes.quarantine_duplicate(file_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    try:
+        from app.services.media import navidrome as nav
+        asyncio.create_task(nav.start_scan())
+    except Exception:
+        pass
+    return JSONResponse(result)
+
+
+@router.post("/duplicates/{file_id}/repair")
+async def music_duplicate_repair(req: Request, file_id: str):
+    require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    try:
+        result = music_dupes.queue_repair(file_id, title=str((body or {}).get("title") or "").strip())
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return JSONResponse(result)
+
+
+@router.get("/duplicates/{file_id}/repair")
+def music_duplicate_repair_status(req: Request, file_id: str):
+    require_auth(req)
+    return JSONResponse(music_dupes.repair_status(file_id))
+
+
+@router.get("/quarantine")
+def music_quarantine(req: Request):
+    require_admin(req)
+    items = music_dupes.quarantine_items()
+    return JSONResponse({"items": items, "count": len(items)})
+
+
+@router.delete("/quarantine/{file_id}")
+def music_quarantine_delete(req: Request, file_id: str):
+    require_admin(req)
+    try:
+        result = music_dupes.delete_quarantine_file(file_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return JSONResponse(result)
+
+
+@router.delete("/quarantine")
+def music_quarantine_empty(req: Request):
+    require_admin(req)
+    return JSONResponse(music_dupes.empty_quarantine())
+
+
+@router.get("/repair/{request_id}")
+def music_repair_info(req: Request, request_id: str):
+    require_auth(req)
+    request_id = _validate_rid(request_id)
+    st = mq.read_status(request_id)
+    staging_dir = mq._dirs()["staging"] / request_id
+    files = []
+    if staging_dir.exists():
+        for p in staging_dir.rglob("*"):
+            if p.is_file() and p.suffix.lower() in _AUDIO_CONTENT_TYPES:
+                files.append({"name": p.name, "size": p.stat().st_size})
+    library_files = []
+    imported_paths = st.get("imported_paths") if isinstance(st, dict) else []
+    if isinstance(imported_paths, list):
+        for raw in imported_paths:
+            try:
+                p = Path(str(raw))
+                if p.is_file() and p.suffix.lower() in _REPAIR_LIBRARY_EXTS:
+                    library_files.append({"name": p.name, "size": p.stat().st_size})
+            except Exception:
+                pass
+    return JSONResponse({
+        "request_id": request_id,
+        "status": st,
+        "staging_files": files,
+        "library_files": library_files,
+        "can_rerun_beets": bool(files or library_files),
+        "repair_mode": "staging" if files else ("library" if library_files else "unavailable"),
+    })
+
+
+@router.post("/repair/{request_id}")
+async def music_repair(req: Request, request_id: str):
+    require_auth(req)
+    request_id = _validate_rid(request_id)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    try:
+        result = await music_worker.repair_request(
+            request_id,
+            title=str((body or {}).get("title") or "").strip(),
+            rerun_beets=bool((body or {}).get("rerun_beets", True)),
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return JSONResponse(result)
 
 
 @router.get("/recent")

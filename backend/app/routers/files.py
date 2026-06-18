@@ -20,6 +20,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth.deps import require_auth
+from app.auth import user_preferences
 from app.config import get_settings
 from app.services.files import manager as fm
 
@@ -37,6 +38,10 @@ def _named_roots(claims: dict) -> dict[str, Path]:
     media folders; only admins see the torrent staging area. Non-admins
     also get a private my-files root under user_media_root."""
     s = get_settings()
+    include_media_root = user_preferences.can_browse_media_root(
+        claims.get("sub") or "unknown",
+        is_admin=claims.get("role") == "admin",
+    )
     shared = {
         "movies":     s.final_movies_dir,
         "tv":         s.final_tv_dir,
@@ -44,11 +49,20 @@ def _named_roots(claims: dict) -> dict[str, Path]:
         "audiobooks": s.final_audiobooks_dir,
         "books":      s.final_books_dir,
     }
+    if include_media_root:
+        shared = {"media": s.media_root_dir, **shared}
     if claims.get("role") == "admin":
         return {**shared, "downloads": s.staging_base_dir}
     username = claims.get("sub") or "unknown"
     safe = re.sub(r'[^a-zA-Z0-9_\-.]', '_', username)[:64] or "unknown"
     return {**shared, "my-files": s.user_media_root / safe}
+
+
+def _selected_roots(claims: dict, root: str = "") -> list[Path]:
+    named = _named_roots(claims)
+    if root and root in named:
+        return [named[root]]
+    return fm.allowed_roots(claims)
 
 
 @router.get("/roots")
@@ -97,8 +111,9 @@ async def search_files(req: Request, q: str = "", limit: int = 100):
 
 
 @router.get("/download")
-async def download_file(req: Request, path: str = ""):
-    roots = _get_roots(req)
+async def download_file(req: Request, path: str = "", root: str = ""):
+    claims = require_auth(req)
+    roots = _selected_roots(claims, root)
     if not path.strip():
         raise HTTPException(status_code=400, detail="path required")
     try:
@@ -120,7 +135,9 @@ async def download_file(req: Request, path: str = ""):
 
 @router.post("/upload")
 async def upload_file(req: Request, path: str = Form(""), file: UploadFile = File(...)):
-    roots = _get_roots(req)
+    claims = require_auth(req)
+    root_name = (req.query_params.get("root") or "").strip()
+    roots = _selected_roots(claims, root_name)
 
     if path.strip():
         try:
@@ -172,11 +189,12 @@ async def upload_file(req: Request, path: str = Form(""), file: UploadFile = Fil
 
 @router.post("/rename")
 async def rename_file(req: Request):
-    roots = _get_roots(req)
+    claims = require_auth(req)
     try:
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
+    roots = _selected_roots(claims, (body.get("root") or "").strip())
     path = (body.get("path") or "").strip()
     new_name = (body.get("new_name") or "").strip()
     if not path or not new_name:
@@ -193,11 +211,12 @@ async def rename_file(req: Request):
 
 @router.delete("/delete")
 async def delete_file(req: Request):
-    roots = _get_roots(req)
+    claims = require_auth(req)
     try:
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
+    roots = _selected_roots(claims, (body.get("root") or "").strip())
     path = (body.get("path") or "").strip()
     if not path:
         raise HTTPException(status_code=400, detail="path required")
@@ -213,11 +232,12 @@ async def delete_file(req: Request):
 
 @router.post("/mkdir")
 async def make_dir(req: Request):
-    roots = _get_roots(req)
+    claims = require_auth(req)
     try:
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
+    roots = _selected_roots(claims, (body.get("root") or "").strip())
     path = (body.get("path") or "").strip()
     name = (body.get("name") or "").strip()
     if not name:

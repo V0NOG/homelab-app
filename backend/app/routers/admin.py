@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
+from app.auth import user_preferences
 from app.auth.jellyfin import is_jellyfin_admin
 from app.services.media import user_management
 
@@ -103,6 +104,22 @@ async def admin_set_enabled(username: str, req: Request):
         raise HTTPException(status_code=404, detail="User not found")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/users/{username}/preferences")
+async def admin_set_user_preferences(username: str, req: Request):
+    await _require_verified_admin(req)
+    _rate_limit(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    allowed = {}
+    if "files_media_root_enabled" in body:
+        allowed["files_media_root_enabled"] = bool(body.get("files_media_root_enabled"))
+    if not allowed:
+        raise HTTPException(status_code=400, detail="No supported preferences supplied")
+    return JSONResponse({"ok": True, "preferences": user_preferences.update_preferences(username, allowed)})
 
 
 @router.delete("/users/{username}")

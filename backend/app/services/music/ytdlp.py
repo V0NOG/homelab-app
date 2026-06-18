@@ -196,7 +196,7 @@ def _audio_url_sync(url: str) -> dict[str, Any]:
 # Resolved preview URLs are signed + expire (~hours); cache briefly so the
 # browser's range/seek requests don't trigger a fresh yt-dlp call each time.
 _PREVIEW_CACHE: dict[str, tuple[float, str]] = {}
-_PREVIEW_CACHE_TTL = 240.0
+_PREVIEW_CACHE_TTL = 3600.0
 
 
 async def resolve_audio_url(url: str) -> dict[str, Any]:

@@ -11,6 +11,7 @@
 /api/v1/navidrome/now-playing
 """
 import asyncio
+import json
 import os
 import shutil
 import time
@@ -56,6 +57,7 @@ async def services_health(_: None = Depends(require_auth)):
     transmission_url = f"http://{settings.transmission_host}:{settings.transmission_port}/transmission/rpc"
     jellyfin_url = f"{settings.jellyfin_url.rstrip('/')}/System/Info/Public" if settings.jellyfin_url else ""
     navidrome_url = f"{settings.navidrome_url.rstrip('/')}/" if settings.navidrome_url else ""
+    immich_url = f"{settings.immich_url.rstrip('/')}/api/server/ping" if settings.immich_url else ""
 
     import asyncio
 
@@ -67,6 +69,7 @@ async def services_health(_: None = Depends(require_auth)):
         _probe(jellyfin_url) if jellyfin_url else _not_configured(),
         _probe(navidrome_url) if navidrome_url else _not_configured(),
         abs.health(),
+        _probe(immich_url) if immich_url else _not_configured(),
     )
 
     return JSONResponse({
@@ -78,6 +81,7 @@ async def services_health(_: None = Depends(require_auth)):
             "jellyfin": results[1],
             "navidrome": results[2],
             "audiobookshelf": results[3],
+            "immich": results[4],
         },
     })
 
@@ -126,7 +130,34 @@ async def storage_info(_: None = Depends(require_auth)):
 
 _CATS_CACHE: dict | None = None
 _CATS_CACHE_TIME: float = 0.0
-_CATS_TTL = 300  # 5 minutes — recursive size walks are expensive on a Pi
+_CATS_TTL = 86400  # daily — recursive size walks are expensive on a Pi
+_CATS_REFRESH_TASK: asyncio.Task | None = None
+
+
+def _storage_cache_file():
+    return get_settings().musicreq_base_dir / "cache" / "storage_categories.json"
+
+
+def _read_storage_cache() -> dict | None:
+    try:
+        fp = _storage_cache_file()
+        if not fp.exists():
+            return None
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _write_storage_cache(data: dict) -> None:
+    try:
+        fp = _storage_cache_file()
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        tmp = fp.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(fp)
+    except Exception:
+        pass
 
 
 def _dir_size_bytes(p) -> int:
@@ -152,13 +183,9 @@ def _dir_size_bytes(p) -> int:
     return total
 
 
-@router.get("/api/services/storage/categories")
-async def storage_categories(refresh: bool = False, _: None = Depends(require_auth)):
+async def _build_storage_categories() -> dict:
     global _CATS_CACHE, _CATS_CACHE_TIME
     now = time.time()
-    if not refresh and _CATS_CACHE and (now - _CATS_CACHE_TIME) < _CATS_TTL:
-        return JSONResponse(_CATS_CACHE)
-
     settings = get_settings()
     specs = [
         ("movies",     "Movies",     settings.final_movies_dir),
@@ -231,10 +258,97 @@ async def storage_categories(refresh: bool = False, _: None = Depends(require_au
         "path": None,
     })
 
-    result = {"categories": cats, "disk": disk_info, "cached_at": int(now)}
+    result = {"categories": cats, "disk": disk_info, "cached_at": int(now), "cache_ttl_seconds": _CATS_TTL}
     _CATS_CACHE = result
     _CATS_CACHE_TIME = now
-    return JSONResponse(result)
+    _write_storage_cache(result)
+    return result
+
+
+def _cached_storage_categories() -> dict | None:
+    global _CATS_CACHE, _CATS_CACHE_TIME
+    if _CATS_CACHE:
+        return _CATS_CACHE
+    cached = _read_storage_cache()
+    if cached:
+        _CATS_CACHE = cached
+        _CATS_CACHE_TIME = float(cached.get("cached_at") or 0)
+        return cached
+    return None
+
+
+def _storage_cache_payload(data: dict, *, refreshing: bool = False) -> dict:
+    out = dict(data)
+    cached_at = float(out.get("cached_at") or 0)
+    age = max(0, int(time.time() - cached_at)) if cached_at else None
+    out["cache"] = {
+        "cached": True,
+        "cached_at": int(cached_at) if cached_at else None,
+        "age_seconds": age,
+        "ttl_seconds": _CATS_TTL,
+        "stale": bool(age is not None and age > _CATS_TTL),
+        "refreshing": refreshing,
+    }
+    return out
+
+
+async def _refresh_storage_categories_background() -> None:
+    global _CATS_REFRESH_TASK
+    try:
+        await _build_storage_categories()
+    finally:
+        _CATS_REFRESH_TASK = None
+
+
+@router.get("/api/services/storage/categories")
+async def storage_categories(refresh: bool = False, _: None = Depends(require_auth)):
+    global _CATS_REFRESH_TASK
+    if refresh:
+        cached = _cached_storage_categories()
+        if _CATS_REFRESH_TASK is None or _CATS_REFRESH_TASK.done():
+            _CATS_REFRESH_TASK = asyncio.create_task(_refresh_storage_categories_background())
+        if cached:
+            return JSONResponse(_storage_cache_payload(cached, refreshing=True))
+        return JSONResponse({
+            "categories": [],
+            "disk": None,
+            "cached_at": None,
+            "cache_ttl_seconds": _CATS_TTL,
+            "cache": {
+                "cached": False,
+                "cached_at": None,
+                "age_seconds": None,
+                "ttl_seconds": _CATS_TTL,
+                "stale": True,
+                "refreshing": True,
+            },
+        })
+
+    cached = _cached_storage_categories()
+    if cached:
+        age = time.time() - float(cached.get("cached_at") or 0)
+        refreshing = False
+        if age > _CATS_TTL and (_CATS_REFRESH_TASK is None or _CATS_REFRESH_TASK.done()):
+            _CATS_REFRESH_TASK = asyncio.create_task(_refresh_storage_categories_background())
+            refreshing = True
+        return JSONResponse(_storage_cache_payload(cached, refreshing=refreshing))
+
+    if _CATS_REFRESH_TASK is None or _CATS_REFRESH_TASK.done():
+        _CATS_REFRESH_TASK = asyncio.create_task(_refresh_storage_categories_background())
+    return JSONResponse({
+        "categories": [],
+        "disk": None,
+        "cached_at": None,
+        "cache_ttl_seconds": _CATS_TTL,
+        "cache": {
+            "cached": False,
+            "cached_at": None,
+            "age_seconds": None,
+            "ttl_seconds": _CATS_TTL,
+            "stale": True,
+            "refreshing": True,
+        },
+    })
 
 
 # ── Jellyfin ──────────────────────────────────────────────────────────────────

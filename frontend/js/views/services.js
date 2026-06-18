@@ -20,6 +20,37 @@ function servicesView() {
     navLinkLoading: false,
     navUnlinkLoading: false,
     navLinkHint: '',
+    navLibraryQuery: '',
+    navLibraryLoading: false,
+    navLibraryResults: [],
+    navLibraryStatus: '',
+    navLibraryResultsOpen: false,
+    navLibrarySelected: null,
+    navLibraryRepairOpenId: '',
+    navLibraryRepairTitle: '',
+    navLibraryRepairing: {},
+    _navLibrarySearchSeq: 0,
+    _navLibrarySearchCache: {},
+    navDuplicatesLoading: false,
+    navDuplicateGroups: [],
+    navDuplicateStatus: '',
+    navDuplicatePreviewId: '',
+    navDuplicatePreviewUrl: '',
+    navDuplicateDeleting: {},
+    navDuplicateRepairOpenId: '',
+    navDuplicateRepairTitle: '',
+    navDuplicateRepairing: {},
+    navQuarantineLoading: false,
+    navQuarantineItems: [],
+    navQuarantineStatus: '',
+    navQuarantineDeleting: {},
+    navQuarantineEmptying: false,
+    confirmOpen: false,
+    confirmTitle: '',
+    confirmMessage: '',
+    confirmTone: '',
+    confirmActionLabel: 'Confirm',
+    _confirmAction: null,
 
     // Kindle link
     kindleLinked: false,
@@ -226,6 +257,428 @@ function servicesView() {
       }
     },
 
+    async searchNavLibrary(refresh = false) {
+      const query = (this.navLibraryQuery || '').trim();
+      if (!query && !refresh) {
+        this.navLibraryStatus = 'Enter a song, artist or album to search';
+        this.navLibraryResults = [];
+        this.navLibraryResultsOpen = false;
+        return;
+      }
+      const cacheKey = `${query.toLowerCase()}::40`;
+      if (!refresh && this._navLibrarySearchCache[cacheKey]) {
+        this.navLibraryResults = this._navLibrarySearchCache[cacheKey];
+        this.navLibraryResultsOpen = this.navLibraryResults.length > 0;
+        this.navLibraryStatus = this.navLibraryResults.length
+          ? `${this.navLibraryResults.length} song${this.navLibraryResults.length !== 1 ? 's' : ''} found`
+          : 'No songs found';
+        return;
+      }
+      const searchSeq = ++this._navLibrarySearchSeq;
+      this.navLibraryLoading = true;
+      this.navLibraryStatus = 'Searching library...';
+      try {
+        const data = await API.musicLibrarySearch(query, 40, refresh);
+        if (searchSeq !== this._navLibrarySearchSeq || query !== (this.navLibraryQuery || '').trim()) return;
+        const seen = new Set();
+        this.navLibraryResults = (data.items || []).filter(item => {
+          if (!item?.id || seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        });
+        if (!refresh) this._navLibrarySearchCache[cacheKey] = this.navLibraryResults;
+        this.navLibraryResultsOpen = this.navLibraryResults.length > 0;
+        if (this.navLibrarySelected && !this.navLibraryResults.some(x => x.id === this.navLibrarySelected.id)) {
+          this.navLibrarySelected = null;
+          this.navLibraryRepairOpenId = '';
+        }
+        this.navLibraryStatus = this.navLibraryResults.length
+          ? `${this.navLibraryResults.length} song${this.navLibraryResults.length !== 1 ? 's' : ''} found`
+          : (data.cache?.has_cache ? 'No songs found' : 'No library index yet. Run Duplicate Scan once, then search again.');
+      } catch (e) {
+        this.navLibraryStatus = e.message || 'Library search failed';
+      } finally {
+        if (searchSeq === this._navLibrarySearchSeq) this.navLibraryLoading = false;
+      }
+    },
+
+    handleNavLibraryQueryInput() {
+      this._navLibrarySearchSeq += 1;
+      this.navLibraryLoading = false;
+      this.navLibraryResults = [];
+      this.navLibraryResultsOpen = false;
+      if ((this.navLibraryQuery || '').trim()) {
+        this.navLibraryStatus = 'Press Search to find matching songs';
+      } else {
+        this.navLibraryStatus = 'Enter a song, artist or album to search';
+      }
+    },
+
+    hideNavLibraryResultsSoon() {
+      setTimeout(() => {
+        this.navLibraryResultsOpen = false;
+      }, 120);
+    },
+
+    selectLibrarySong(item) {
+      if (!item?.id) return;
+      this.navLibrarySelected = item;
+      this.navLibraryResultsOpen = false;
+      this.navLibraryRepairOpenId = '';
+      this.navLibraryRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
+    },
+
+    libraryDisplayTitle(item) {
+      return this.duplicateDisplayTitle(item);
+    },
+
+    librarySubLine(item) {
+      return this.duplicateSubLine(item);
+    },
+
+    previewLibraryFile(item) {
+      if (!item?.id) return;
+      const key = `library:${item.id}`;
+      const player = Alpine.store('previewPlayer');
+      if (player?.openKey === key) {
+        player.close();
+        return;
+      }
+      const queue = (this.navLibraryResults || [])
+        .filter(row => row?.id)
+        .map(row => ({
+          key: `library:${row.id}`,
+          id: row.id,
+          title: this.libraryDisplayTitle(row),
+          sub: this.librarySubLine(row),
+          streamUrl: API.musicLibraryPreviewUrl(row.id),
+          provider: 'local',
+        }));
+      player?.play({
+        key,
+        id: item.id,
+        title: this.libraryDisplayTitle(item),
+        sub: this.librarySubLine(item),
+        streamUrl: API.musicLibraryPreviewUrl(item.id),
+        provider: 'local',
+      }, queue);
+    },
+
+    libraryPreviewState(item) {
+      const player = Alpine.store('previewPlayer');
+      if (!item?.id || player?.openKey !== `library:${item.id}`) return 'idle';
+      if (player.loading) return 'loading';
+      return player.playing ? 'playing' : 'paused';
+    },
+
+    openLibraryRepair(item) {
+      if (!item?.id) return;
+      this.navLibraryRepairOpenId = this.navLibraryRepairOpenId === item.id ? '' : item.id;
+      this.navLibraryRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
+    },
+
+    async repairLibraryFile(item) {
+      if (!item?.id) return;
+      const title = (this.navLibraryRepairTitle || '').trim();
+      if (!title) {
+        Alpine.store('app').toast('Enter a clean title first', 'warn');
+        return;
+      }
+      this.navLibraryRepairing = { ...this.navLibraryRepairing, [item.id]: true };
+      try {
+        const result = await API.musicLibraryRepair(item.id, { title });
+        Alpine.store('app').toast(result.queued ? 'Repair queued in background' : 'Library file repaired', 'ok');
+        this.navLibraryRepairOpenId = '';
+        if (!result.queued && this.navLibrarySelected?.id === item.id) {
+          this.navLibrarySelected = {
+            ...this.navLibrarySelected,
+            ...result,
+            repairTitle: result.repairTitle || title,
+          };
+        }
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
+      } finally {
+        const next = { ...this.navLibraryRepairing };
+        delete next[item.id];
+        this.navLibraryRepairing = next;
+      }
+    },
+
+    duplicateItems(group) {
+      const items = Array.isArray(group?.visibleItems) ? group.visibleItems : group?.items;
+      return Array.isArray(items) ? items.filter(item => item && item.id) : [];
+    },
+
+    duplicateGroupCount(group) {
+      return this.duplicateItems(group).length || Number(group?.count || 0) || 0;
+    },
+
+    async loadNavDuplicates(refresh = false) {
+      this.navDuplicatesLoading = true;
+      this.navDuplicateStatus = refresh ? 'Scanning music library...' : 'Loading cached duplicate scan...';
+      try {
+        const data = await API.musicDuplicates(80, refresh, !refresh);
+        this.navDuplicateGroups = (data.groups || [])
+          .map(group => {
+            const seen = new Set();
+            const visibleItems = (Array.isArray(group.items) ? group.items : [])
+              .filter(item => {
+                if (!item?.id || seen.has(item.id)) return false;
+                seen.add(item.id);
+                return true;
+              });
+            return {
+              ...group,
+              items: visibleItems,
+              visibleItems,
+              count: visibleItems.length,
+            };
+          })
+          .filter(group => group.visibleItems.length >= 2);
+        const cache = data.cache || {};
+        const cacheAge = cache.age_seconds !== null && cache.age_seconds !== undefined
+          ? ` · scanned ${this._relativeAge(cache.age_seconds)} ago`
+          : '';
+        const refreshing = cache.refreshing ? ' · indexing in background' : '';
+        this.navDuplicateStatus = this.navDuplicateGroups.length
+          ? `${this.navDuplicateGroups.length} duplicate group${this.navDuplicateGroups.length !== 1 ? 's' : ''}${cacheAge}${refreshing}`
+          : (cache.has_cache ? `No duplicates found${cacheAge}${refreshing}` : `No duplicate scan yet${refreshing || '. Press Scan to index the music library.'}`);
+      } catch (e) {
+        this.navDuplicateStatus = e.message || 'Duplicate scan failed';
+      } finally {
+        this.navDuplicatesLoading = false;
+      }
+    },
+
+    _relativeAge(seconds) {
+      const n = Number(seconds || 0);
+      if (n < 60) return `${Math.max(0, Math.round(n))}s`;
+      if (n < 3600) return `${Math.round(n / 60)}m`;
+      if (n < 86400) return `${Math.round(n / 3600)}h`;
+      return `${Math.round(n / 86400)}d`;
+    },
+
+    previewDuplicate(item) {
+      if (!item?.id) return;
+      const key = `duplicate:${item.id}`;
+      const player = Alpine.store('previewPlayer');
+      if (player?.openKey === key) {
+        player.close();
+        return;
+      }
+      const queue = this.navDuplicateGroups
+        .flatMap(group => group.visibleItems || group.items || [])
+        .filter(dup => dup?.id)
+        .map(dup => ({
+          key: `duplicate:${dup.id}`,
+          id: dup.id,
+          title: this.duplicateDisplayTitle(dup),
+          sub: this.duplicateSubLine(dup),
+          streamUrl: API.musicDuplicatePreviewUrl(dup.id),
+          provider: 'local',
+        }));
+      player?.play({
+        key,
+        id: item.id,
+        title: this.duplicateDisplayTitle(item),
+        sub: this.duplicateSubLine(item),
+        streamUrl: API.musicDuplicatePreviewUrl(item.id),
+        provider: 'local',
+      }, queue);
+      this.navDuplicatePreviewId = item.id;
+    },
+
+    async quarantineDuplicate(item) {
+      if (!item?.id) return;
+      const keep = item.recommendedKeep ? ' This copy is currently marked as the best one to keep.' : '';
+      this.openConfirm({
+        title: 'Quarantine Song',
+        message: `Move "${item.filename}" to duplicate quarantine?${keep}`,
+        actionLabel: 'Quarantine',
+        tone: 'warn',
+        onConfirm: () => this._quarantineDuplicateConfirmed(item),
+      });
+    },
+
+    async _quarantineDuplicateConfirmed(item) {
+      this.navDuplicateDeleting = { ...this.navDuplicateDeleting, [item.id]: true };
+      try {
+        if (Alpine.store('previewPlayer')?.openKey === `duplicate:${item.id}`) Alpine.store('previewPlayer')?.close();
+        await API.musicDuplicateQuarantine(item.id);
+        this.removeDuplicateFromGroups(item.id);
+        Alpine.store('app').toast('Duplicate moved to quarantine', 'ok');
+        if (this.isAdmin) this.loadNavQuarantine();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not move duplicate', 'bad');
+      } finally {
+        const next = { ...this.navDuplicateDeleting };
+        delete next[item.id];
+        this.navDuplicateDeleting = next;
+      }
+    },
+
+    removeDuplicateFromGroups(fileId) {
+      const groups = [];
+      for (const group of this.navDuplicateGroups || []) {
+        const items = this.duplicateItems(group).filter(item => item.id !== fileId);
+        if (items.length >= 2) groups.push({ ...group, items, visibleItems: items, count: items.length });
+      }
+      this.navDuplicateGroups = groups;
+      this.navDuplicateStatus = groups.length
+        ? `${groups.length} duplicate group${groups.length !== 1 ? 's' : ''}`
+        : 'No duplicates found in current scan';
+    },
+
+    duplicateDisplayTitle(item) {
+      const artist = (item?.artist || '').trim();
+      const title = (item?.title || '').trim();
+      if (artist && title) return `${artist} - ${title}`;
+      return title || item?.filename || 'Duplicate track';
+    },
+
+    duplicateSubLine(item) {
+      return [
+        item?.filename,
+        item?.album,
+        item?.folder,
+        item?.size ? fmtBytes(item.size) : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    duplicatePreviewState(item) {
+      const player = Alpine.store('previewPlayer');
+      if (!item?.id || player?.openKey !== `duplicate:${item.id}`) return 'idle';
+      if (player.loading) return 'loading';
+      return player.playing ? 'playing' : 'paused';
+    },
+
+    openDuplicateRepair(item) {
+      if (!item?.id) return;
+      this.navDuplicateRepairOpenId = this.navDuplicateRepairOpenId === item.id ? '' : item.id;
+      this.navDuplicateRepairTitle = item.repairTitle || this.duplicateDisplayTitle(item);
+    },
+
+    async repairDuplicate(item) {
+      if (!item?.id) return;
+      const title = (this.navDuplicateRepairTitle || '').trim();
+      if (!title) {
+        Alpine.store('app').toast('Enter a clean title first', 'warn');
+        return;
+      }
+      this.navDuplicateRepairing = { ...this.navDuplicateRepairing, [item.id]: true };
+      try {
+        const result = await API.musicDuplicateRepair(item.id, { title });
+        Alpine.store('app').toast(result.queued ? 'Repair queued in background' : 'Metadata repair complete', 'ok');
+        this.navDuplicateRepairOpenId = '';
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
+      } finally {
+        const next = { ...this.navDuplicateRepairing };
+        delete next[item.id];
+        this.navDuplicateRepairing = next;
+      }
+    },
+
+    async loadNavQuarantine() {
+      if (!this.isAdmin) return;
+      this.navQuarantineLoading = true;
+      this.navQuarantineStatus = 'Loading quarantine...';
+      try {
+        const data = await API.musicQuarantine();
+        this.navQuarantineItems = data.items || [];
+        this.navQuarantineStatus = this.navQuarantineItems.length
+          ? `${this.navQuarantineItems.length} quarantined song${this.navQuarantineItems.length !== 1 ? 's' : ''}`
+          : 'Quarantine is empty';
+      } catch (e) {
+        this.navQuarantineStatus = e.message || 'Could not load quarantine';
+      } finally {
+        this.navQuarantineLoading = false;
+      }
+    },
+
+    quarantineDisplayTitle(item) {
+      return this.duplicateDisplayTitle(item);
+    },
+
+    quarantineSubLine(item) {
+      return [
+        item?.filename,
+        item?.folder,
+        item?.album,
+        item?.size ? fmtBytes(item.size) : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    async deleteQuarantineItem(item) {
+      if (!item?.id) return;
+      this.openConfirm({
+        title: 'Delete Quarantined Song',
+        message: `Permanently delete "${item.filename}" from quarantine?`,
+        actionLabel: 'Delete',
+        tone: 'bad',
+        onConfirm: () => this._deleteQuarantineItemConfirmed(item),
+      });
+    },
+
+    async _deleteQuarantineItemConfirmed(item) {
+      this.navQuarantineDeleting = { ...this.navQuarantineDeleting, [item.id]: true };
+      try {
+        await API.musicQuarantineDelete(item.id);
+        Alpine.store('app').toast('Quarantined song deleted', 'ok');
+        await this.loadNavQuarantine();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Delete failed', 'bad');
+      } finally {
+        const next = { ...this.navQuarantineDeleting };
+        delete next[item.id];
+        this.navQuarantineDeleting = next;
+      }
+    },
+
+    async emptyNavQuarantine() {
+      this.openConfirm({
+        title: 'Empty Quarantine',
+        message: 'Permanently delete every song in duplicate quarantine?',
+        actionLabel: 'Delete All',
+        tone: 'bad',
+        onConfirm: () => this._emptyNavQuarantineConfirmed(),
+      });
+    },
+
+    async _emptyNavQuarantineConfirmed() {
+      this.navQuarantineEmptying = true;
+      try {
+        const result = await API.musicQuarantineEmpty();
+        Alpine.store('app').toast(`Deleted ${result.deleted || 0} quarantined song${result.deleted === 1 ? '' : 's'}`, 'ok');
+        await this.loadNavQuarantine();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Delete failed', 'bad');
+      } finally {
+        this.navQuarantineEmptying = false;
+      }
+    },
+
+    openConfirm({ title, message, actionLabel = 'Confirm', tone = '', onConfirm }) {
+      this.confirmTitle = title || 'Confirm';
+      this.confirmMessage = message || '';
+      this.confirmActionLabel = actionLabel;
+      this.confirmTone = tone;
+      this._confirmAction = onConfirm;
+      this.confirmOpen = true;
+    },
+
+    closeConfirm() {
+      this.confirmOpen = false;
+      this._confirmAction = null;
+    },
+
+    async runConfirm() {
+      const action = this._confirmAction;
+      this.closeConfirm();
+      if (typeof action === 'function') await action();
+    },
+
     async _checkKindleLink() {
       try {
         const data = await API.kindleLinkGet();
@@ -318,6 +771,15 @@ function servicesView() {
       ));
     },
 
+    storageCacheText() {
+      const cache = this.storageCategories?.cache;
+      if (!cache?.cached_at) return '';
+      const age = this._relativeAge(cache.age_seconds || 0);
+      if (cache.refreshing) return `Cached ${age} ago · refreshing in background`;
+      if (cache.stale) return `Cached ${age} ago · refresh queued`;
+      return `Cached ${age} ago`;
+    },
+
     async refreshStorageCategories() {
       this.categoriesLoading = true;
       try {
@@ -331,7 +793,12 @@ function servicesView() {
       if (s === 'health') await this.loadHealth();
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
-      if (s === 'navidrome') await this._checkNavLink();
+      if (s === 'navidrome') {
+        await this._checkNavLink();
+        if (!this.navLibraryStatus) this.navLibraryStatus = 'Enter a song, artist or album to search';
+        if (!this.navDuplicateGroups.length && !this.navDuplicateStatus) this.loadNavDuplicates(false);
+        if (this.isAdmin && !this.navQuarantineItems.length && !this.navQuarantineStatus) this.loadNavQuarantine();
+      }
       if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();
     },
@@ -540,6 +1007,14 @@ function servicesView() {
       try {
         const res = await API.adminUserEnabled(row.username, enabled);
         Alpine.store('app').toast(res.success ? (enabled ? 'User enabled' : 'User disabled') : 'Updated with service warnings', res.success ? 'ok' : 'warn');
+        await this.loadAdminUsers();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+    async setUserMediaRoot(row, enabled) {
+      this.closeMenus();
+      try {
+        await API.adminUserPreferences(row.username, { files_media_root_enabled: !!enabled });
+        Alpine.store('app').toast(enabled ? 'Media tab enabled for user' : 'Media tab hidden for user', 'ok');
         await this.loadAdminUsers();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },

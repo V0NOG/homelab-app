@@ -1,0 +1,1188 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import tempfile
+import time
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+import httpx
+
+from app.auth.navidrome_store import get_credentials
+from app.config import get_settings
+from app.services.media import navidrome as nav
+from app.services.music import queue as mq, ytdlp
+
+logger = logging.getLogger("music.recommendations")
+
+_CACHE: dict[str, tuple[float, dict]] = {}
+_SEED_CACHE: dict[str, tuple[float, dict]] = {}
+_ITEM_CACHE: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
+_PREVIEW_TASKS: dict[str, asyncio.Task] = {}
+_PREVIEW_SEM: asyncio.Semaphore | None = None
+_NEGATIVE_STATUSES = {"unavailable", "failed"}
+_BAD_VERSION_TERMS = (
+    "live", "cover", "karaoke", "reaction", "slowed", "reverb", "sped up",
+    "nightcore", "instrumental", "tutorial", "fan made", "fan-made",
+    "bass boosted", "extended", "one hour", "1 hour", "full album",
+    "compilation", "playlist",
+)
+_GOOD_VERSION_TERMS = ("official audio", "official video", "provided to youtube", "topic")
+
+
+class RecommendationProvider(Protocol):
+    id: str
+
+    async def get_similar_artists(self, artist: str, limit: int = 8) -> list[dict[str, Any]]: ...
+    async def get_similar_tracks(self, artist: str, track: str, limit: int = 8) -> list[dict[str, Any]]: ...
+    async def get_recommended_tracks(self, artist: str, limit: int = 8) -> list[dict[str, Any]]: ...
+    async def get_recommended_albums(self, artist: str, limit: int = 6) -> list[dict[str, Any]]: ...
+    async def get_related_releases(self, artist: str, album: str = "", limit: int = 6) -> list[dict[str, Any]]: ...
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    score: float
+    confidence: str
+    result: dict[str, Any] | None
+
+
+def _settings():
+    return get_settings()
+
+
+def normalize_text(value: Any) -> str:
+    if isinstance(value, dict):
+        value = value.get("name") or value.get("title") or value.get("value") or ""
+    elif isinstance(value, (list, tuple)):
+        value = " ".join(str(v) for v in value if v is not None)
+    elif value is not None and not isinstance(value, str):
+        value = str(value)
+    value = unicodedata.normalize("NFKD", value or "")
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    value = value.lower().replace("&", " and ")
+    value = re.sub(r"\b(feat|ft|featuring)\.?\b", " featuring ", value)
+    value = re.sub(r"['`´’]", "", value)
+    value = re.sub(r"\((deluxe|remaster(ed)?|explicit|clean|bonus|single|album version)\)", " ", value)
+    value = re.sub(r"\[(deluxe|remaster(ed)?|explicit|clean|bonus|single|album version)\]", " ", value)
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def song_key(artist: str, title: str, album: str = "", mbid: str = "") -> str:
+    if mbid:
+        base = f"mbid:{mbid.strip().lower()}"
+    else:
+        base = f"{normalize_text(artist)}|{normalize_text(title)}|{normalize_text(album)}"
+    return hashlib.blake2s(base.encode("utf-8"), digest_size=12).hexdigest()
+
+
+def recommendation_id(user_key: str, item_type: str, artist: str, title: str = "", album: str = "") -> str:
+    base = f"{user_key}|{item_type}|{normalize_text(artist)}|{normalize_text(album)}|{normalize_text(title)}"
+    return hashlib.blake2s(base.encode("utf-8"), digest_size=12).hexdigest()
+
+
+def user_key_from_claims(claims: dict[str, Any]) -> str:
+    raw = (claims.get("jellyfin_id") or claims.get("sub") or "user").strip()
+    safe = re.sub(r"[^A-Za-z0-9_-]", "_", raw)[:64] or "user"
+    return safe
+
+
+def _data_dir() -> Path:
+    path = _settings().app_user_data_dir / "music_recommendations"
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    except Exception as e:
+        fallback = Path(tempfile.gettempdir()) / "pimedia_music_recommendations"
+        fallback.mkdir(parents=True, exist_ok=True)
+        logger.warning("recommendation data dir unavailable, using temp cache: %s", e)
+        return fallback
+
+
+def _user_feedback_path(user_key: str) -> Path:
+    return _data_dir() / f"{user_key}.feedback.json"
+
+
+def _preview_cache_path() -> Path:
+    return _data_dir() / "preview_cache.json"
+
+
+def _read_json(path: Path, fallback: Any) -> Any:
+    try:
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return fallback
+
+
+def _write_json(path: Path, data: Any) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+        tmp.replace(path)
+    except Exception as e:
+        logger.warning("recommendation persistence write failed for %s: %s", path, e)
+
+
+def load_feedback(user_key: str) -> list[dict[str, Any]]:
+    data = _read_json(_user_feedback_path(user_key), [])
+    return data if isinstance(data, list) else []
+
+
+def record_feedback(user_key: str, recommendation: dict[str, Any], action: str) -> dict[str, Any]:
+    if action not in {"more_like_this", "less_like_this", "hidden", "previewed", "added_to_library", "played"}:
+        raise ValueError("Unsupported feedback action")
+    item = recommendation.get("item") or recommendation
+    entry = {
+        "userId": user_key,
+        "recommendationId": recommendation.get("id") or "",
+        "itemType": item.get("type") or recommendation.get("type") or "",
+        "artist": ((item.get("artist") or {}).get("name") or recommendation.get("artist") or ""),
+        "album": ((item.get("album") or {}).get("name") or recommendation.get("album") or ""),
+        "track": ((item.get("track") or {}).get("name") or recommendation.get("title") or ""),
+        "action": action,
+        "createdAt": time.time(),
+    }
+    rows = load_feedback(user_key)
+    rows.append(entry)
+    _write_json(_user_feedback_path(user_key), rows[-1000:])
+    _CACHE.pop(user_key, None)
+    _ITEM_CACHE.pop(user_key, None)
+    return entry
+
+
+def hidden_ids(user_key: str) -> set[str]:
+    return {r.get("recommendationId") for r in load_feedback(user_key) if r.get("action") == "hidden" and r.get("recommendationId")}
+
+
+def _feedback_score(user_key: str, artist: str, album: str = "", track: str = "") -> float:
+    artist_n, album_n, track_n = normalize_text(artist), normalize_text(album), normalize_text(track)
+    score = 0.0
+    for row in load_feedback(user_key):
+        action = row.get("action")
+        if action not in {"more_like_this", "less_like_this", "added_to_library", "played"}:
+            continue
+        same_artist = normalize_text(row.get("artist") or "") == artist_n
+        same_album = album_n and normalize_text(row.get("album") or "") == album_n
+        same_track = track_n and normalize_text(row.get("track") or "") == track_n
+        if not (same_artist or same_album or same_track):
+            continue
+        # Small weights keep explicit feedback useful without letting one click
+        # dominate library affinity from Navidrome.
+        if action == "more_like_this":
+            score += 3.0 if same_artist else 1.0
+        elif action == "added_to_library":
+            score += 2.0
+        elif action == "played":
+            score += 1.0
+        elif action == "less_like_this":
+            score -= 3.0 if same_artist else 1.0
+    return score
+
+
+def _song_from_nav(song: dict[str, Any], reason: str, user_key: str, section: str) -> dict[str, Any]:
+    artist = song.get("artist") or song.get("artistName") or ""
+    title = song.get("title") or song.get("name") or ""
+    album = song.get("album") or ""
+    rid = recommendation_id(user_key, "track", artist, title, album)
+    score = 1.0
+    try:
+        score += min(float(song.get("playCount") or 0), 20.0) * 0.35  # play-count affinity
+    except Exception:
+        pass
+    if song.get("starred"):
+        score += 5.0  # starred tracks are the strongest local signal.
+    if song.get("created"):
+        score += 1.0  # slight freshness bonus for newer library entries.
+    score += _feedback_score(user_key, artist, album, title)
+    return {
+        "id": rid,
+        "type": "track",
+        "artist": {"id": song.get("artistId") or "", "name": artist},
+        "album": {"id": song.get("albumId") or "", "name": album},
+        "track": {"id": song.get("id") or "", "name": title, "duration": song.get("duration") or 0},
+        "artworkUrl": _cover_url(song.get("coverArt") or song.get("albumId") or ""),
+        "reason": reason,
+        "recommendationSource": "local",
+        "libraryStatus": "in_library",
+        "queueStatus": None,
+        "score": score,
+        "originatingSection": section,
+    }
+
+
+def _album_from_nav(album: dict[str, Any], reason: str, user_key: str, section: str) -> dict[str, Any]:
+    artist = album.get("artist") or album.get("artistName") or ""
+    name = album.get("name") or album.get("album") or album.get("title") or ""
+    rid = recommendation_id(user_key, "album", artist, "", name)
+    return {
+        "id": rid,
+        "type": "album",
+        "artist": {"id": album.get("artistId") or "", "name": artist},
+        "album": {"id": album.get("id") or "", "name": name},
+        "track": {"id": "", "name": "", "duration": 0},
+        "artworkUrl": _cover_url(album.get("coverArt") or album.get("id") or ""),
+        "reason": reason,
+        "recommendationSource": "local",
+        "libraryStatus": "in_library",
+        "queueStatus": None,
+        "score": 2.0 + _feedback_score(user_key, artist, name),
+        "originatingSection": section,
+    }
+
+
+def _cover_url(cover_id: str) -> str:
+    # Navidrome/Subsonic cover art requires auth query params. Avoid exposing
+    # credentials or broken unauthenticated image URLs; the UI shows a music
+    # placeholder until a dedicated cover proxy exists.
+    return ""
+
+
+def _section(title: str, key: str, group: str, items: list[dict[str, Any]]) -> dict[str, Any] | None:
+    clean = _diverse(items)
+    if not clean:
+        return None
+    return {"title": title, "key": key, "group": group, "items": [public_item(i) for i in clean]}
+
+
+def _diverse(items: list[dict[str, Any]], limit: int = 10) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    artist_counts: dict[str, int] = {}
+    album_counts: dict[str, int] = {}
+    out: list[dict[str, Any]] = []
+    for item in sorted(items, key=lambda i: float(i.get("score") or 0), reverse=True):
+        ident = song_key(
+            (item.get("artist") or {}).get("name") or "",
+            (item.get("track") or {}).get("name") or "",
+            (item.get("album") or {}).get("name") or "",
+        )
+        if ident in seen:
+            continue
+        artist_n = normalize_text((item.get("artist") or {}).get("name") or "")
+        album_n = normalize_text((item.get("album") or {}).get("name") or "")
+        if artist_n and artist_counts.get(artist_n, 0) >= 2:
+            continue
+        if album_n and album_counts.get(album_n, 0) >= 2:
+            continue
+        seen.add(ident)
+        artist_counts[artist_n] = artist_counts.get(artist_n, 0) + 1
+        album_counts[album_n] = album_counts.get(album_n, 0) + 1
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def public_item(item: dict[str, Any]) -> dict[str, Any]:
+    clone = {k: v for k, v in item.items() if k != "score"}
+    try:
+        clone["preview"] = preview_state_for_item(clone)
+    except Exception as e:
+        logger.warning("preview state failed for recommendation %s: %s", clone.get("id"), e)
+        clone["preview"] = {"status": "failed", "provider": "youtube"}
+    clone["availableActions"] = available_actions(clone)
+    try:
+        clone["queueStatus"] = queue_status_for_item(clone)
+    except Exception as e:
+        logger.warning("queue state failed for recommendation %s: %s", clone.get("id"), e)
+        clone["queueStatus"] = None
+    return clone
+
+
+def available_actions(item: dict[str, Any]) -> list[str]:
+    actions: list[str] = []
+    if item.get("libraryStatus") == "in_library":
+        actions.insert(0, "play")
+        if item.get("type") == "track":
+            actions.insert(1, "preview")
+        actions.extend(["open_album", "open_artist"])
+    else:
+        if item.get("type") == "track":
+            actions.extend(["preview", "add_track", "choose_download_source"])
+        if (item.get("album") or {}).get("name"):
+            actions.append("add_album")
+    return actions
+
+
+def queue_status_for_item(item: dict[str, Any]) -> dict[str, Any] | None:
+    target_artist = normalize_text((item.get("artist") or {}).get("name") or "")
+    target_album = normalize_text((item.get("album") or {}).get("name") or "")
+    target_track = normalize_text((item.get("track") or {}).get("name") or "")
+    try:
+        for folder in ("inbox", "status"):
+            files = list(mq._dirs()[folder].glob("*.json" if folder == "status" else "*.txt"))
+            for fp in files:
+                if fp.suffix == ".json":
+                    st = _read_json(fp, {})
+                    title = normalize_text(st.get("title") or st.get("requested_name") or "")
+                    metadata = st.get("recommendation") or {}
+                    artist = normalize_text(metadata.get("artist") or "")
+                    album = normalize_text(metadata.get("album") or "")
+                    track = normalize_text(metadata.get("track") or title)
+                    if (target_track and (target_track == track or target_track in title)) or (target_album and target_album == album):
+                        if not target_artist or not artist or target_artist == artist:
+                            return {
+                                "requestId": st.get("request_id") or fp.stem,
+                                "status": st.get("status") or "queued",
+                                "message": st.get("message") or "",
+                            }
+    except Exception:
+        return None
+    return None
+
+
+async def library_match(item: dict[str, Any], user: str | None = None, password: str | None = None) -> dict[str, Any]:
+    artist_payload = item.get("artist") or {}
+    track_payload = item.get("track") or {}
+    album_payload = item.get("album") or {}
+    artist = (artist_payload.get("name") if isinstance(artist_payload, dict) else artist_payload) or ""
+    track = (track_payload.get("name") if isinstance(track_payload, dict) else track_payload) or item.get("title") or ""
+    album = (album_payload.get("name") if isinstance(album_payload, dict) else album_payload) or ""
+    if not artist and not track and not album:
+        return {"status": "missing"}
+    query = f"{artist} {track or album}".strip()
+    songs = await nav.search_tracks(query, song_count=25, user=user, password=password)
+    target_artist, target_track, target_album = normalize_text(artist), normalize_text(track), normalize_text(album)
+    album_hits = 0
+    for song in songs:
+        song_artist = normalize_text(song.get("artist") or "")
+        song_title = normalize_text(song.get("title") or "")
+        song_album = normalize_text(song.get("album") or "")
+        if target_track and song_title == target_track and (not target_artist or song_artist == target_artist):
+            return {"status": "in_library", "trackId": song.get("id"), "albumId": song.get("albumId"), "artistId": song.get("artistId")}
+        if target_album and song_album == target_album and (not target_artist or song_artist == target_artist):
+            album_hits += 1
+    if item.get("type") == "album" and album_hits:
+        return {"status": "partially_in_library", "tracksFound": album_hits}
+    return {"status": "missing"}
+
+
+class NullRecommendationProvider:
+    id = "none"
+
+    async def get_similar_artists(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        return []
+
+    async def get_similar_tracks(self, artist: str, track: str, limit: int = 8) -> list[dict[str, Any]]:
+        return []
+
+    async def get_recommended_tracks(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        return []
+
+    async def get_recommended_albums(self, artist: str, limit: int = 6) -> list[dict[str, Any]]:
+        return []
+
+    async def get_related_releases(self, artist: str, album: str = "", limit: int = 6) -> list[dict[str, Any]]:
+        return []
+
+
+class LastFmRecommendationProvider(NullRecommendationProvider):
+    id = "lastfm"
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    @staticmethod
+    def _as_list(value: Any) -> list[dict[str, Any]]:
+        if isinstance(value, list):
+            return [v for v in value if isinstance(v, dict)]
+        if isinstance(value, dict):
+            return [value]
+        return []
+
+    async def _get(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+                r = await client.get("https://ws.audioscrobbler.com/2.0/", params={
+                    "method": method,
+                    "api_key": self.api_key,
+                    "format": "json",
+                    **params,
+                })
+            return r.json() if r.status_code < 400 else {}
+        except Exception as e:
+            logger.info("Last.fm recommendation request failed: %s", e)
+            return {}
+
+    async def get_similar_artists(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        data = await self._get("artist.getsimilar", {"artist": artist, "limit": str(limit)})
+        artists = self._as_list((data.get("similarartists") or {}).get("artist"))
+        return [{"artist": a.get("name") or "", "reason": f"Similar to {artist}"} for a in artists if a.get("name")]
+
+    async def get_similar_tracks(self, artist: str, track: str, limit: int = 8) -> list[dict[str, Any]]:
+        data = await self._get("track.getsimilar", {"artist": artist, "track": track, "limit": str(limit)})
+        tracks = self._as_list((data.get("similartracks") or {}).get("track"))
+        out = []
+        for t in tracks:
+            name = t.get("name") or ""
+            artist_payload = t.get("artist") or {}
+            t_artist = (artist_payload.get("name") if isinstance(artist_payload, dict) else artist_payload) or artist
+            if name and t_artist:
+                out.append({"artist": t_artist, "track": name, "reason": f"Similar to {track}"})
+        return out
+
+    async def get_recommended_tracks(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        data = await self._get("artist.gettoptracks", {"artist": artist, "limit": str(limit)})
+        tracks = self._as_list((data.get("toptracks") or {}).get("track"))
+        out = []
+        for t in tracks:
+            name = t.get("name") or ""
+            artist_payload = t.get("artist") or {}
+            t_artist = (artist_payload.get("name") if isinstance(artist_payload, dict) else artist_payload) or artist
+            if name:
+                out.append({"artist": t_artist, "track": name, "reason": f"Because you listen to {artist}"})
+        return out
+
+    async def get_recommended_albums(self, artist: str, limit: int = 6) -> list[dict[str, Any]]:
+        data = await self._get("artist.gettopalbums", {"artist": artist, "limit": str(limit)})
+        albums = self._as_list((data.get("topalbums") or {}).get("album"))
+        out = []
+        for a in albums:
+            artist_payload = a.get("artist") or {}
+            album_artist = (artist_payload.get("name") if isinstance(artist_payload, dict) else artist_payload) or artist
+            if a.get("name"):
+                out.append({"artist": album_artist, "album": a.get("name") or "", "reason": "You may have missed this album"})
+        return out
+
+
+def provider() -> RecommendationProvider:
+    settings = _settings()
+    configured = (settings.music_recommendation_provider or "").strip().lower()
+    if configured in {"lastfm", "last.fm"} and settings.lastfm_api_key:
+        return LastFmRecommendationProvider(settings.lastfm_api_key)
+    return NullRecommendationProvider()
+
+
+async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str, Any]:
+    settings = _settings()
+    user_key = user_key_from_claims(claims)
+    now = time.time()
+    cached = _CACHE.get(user_key)
+    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+        payload = refresh_live_payload(cached[1])
+        remember_payload(user_key, payload)
+        schedule_preview_lookups(payload)
+        return payload
+
+    if not settings.music_recommendations_enabled:
+        return {"enabled": False, "sections": [], "provider": {"id": "disabled", "available": False}}
+
+    nav_user = nav_pass = None
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+
+    errors: list[dict[str, str]] = []
+    try:
+        random_items, starred, recent_albums = await asyncio.gather(
+            nav.random_songs(35, user=nav_user, password=nav_pass),
+            nav.starred_tracks(50, user=nav_user, password=nav_pass),
+            nav.recently_added(15, user=nav_user, password=nav_pass),
+        )
+    except Exception as e:
+        logger.info("Navidrome recommendations failed: %s", e)
+        random_items, starred, recent_albums = [], [], []
+        errors.append({"scope": "library", "message": "Navidrome is temporarily unavailable"})
+
+    hidden = hidden_ids(user_key)
+    sections: list[dict[str, Any]] = []
+    fav_artists = _favourite_artists(starred + random_items)
+
+    recommended = [_song_from_nav(s, _reason_for_song(s, fav_artists), user_key, "recommended") for s in starred[:20] + random_items]
+    recommended = [i for i in recommended if i["id"] not in hidden]
+    sec = _section("Recommended for You", "recommended_for_you", "library", recommended)
+    if sec:
+        sections.append(sec)
+
+    rediscover = []
+    for s in random_items:
+        if not s.get("played") and not s.get("playCount"):
+            rediscover.append(_song_from_nav(s, "You have not played this recently", user_key, "rediscover"))
+    sec = _section("Rediscover Your Library", "rediscover", "library", [i for i in rediscover if i["id"] not in hidden])
+    if sec:
+        sections.append(sec)
+
+    recent = [_album_from_nav(a, "Recently added to your library", user_key, "recently_added") for a in recent_albums]
+    sec = _section("Recently Added", "recently_added", "library", [i for i in recent if i["id"] not in hidden])
+    if sec:
+        sections.append(sec)
+
+    discover_sections = await _discover_missing_sections(user_key, fav_artists, nav_user, nav_pass, _artist_genres(starred + random_items))
+    for discover_section in discover_sections:
+        discover_section["items"] = [i for i in discover_section.get("items") or [] if i["id"] not in hidden]
+        if discover_section["items"]:
+            sections.append(discover_section)
+
+    payload = {
+        "enabled": True,
+        "generatedAt": now,
+        "ttlSeconds": settings.music_recommendations_ttl_seconds,
+        "provider": _provider_status(),
+        "sections": sections,
+        "errors": errors,
+    }
+    _CACHE[user_key] = (now, payload)
+    remember_payload(user_key, payload)
+    schedule_preview_lookups(payload)
+    return payload
+
+
+def refresh_live_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    clone = {**payload, "sections": []}
+    for section in payload.get("sections") or []:
+        next_section = {**section, "items": []}
+        for item in section.get("items") or []:
+            next_item = {**item}
+            try:
+                next_item["preview"] = preview_state_for_item(next_item)
+            except Exception:
+                next_item["preview"] = {"status": "failed", "provider": "youtube"}
+            try:
+                next_item["queueStatus"] = queue_status_for_item(next_item)
+            except Exception:
+                next_item["queueStatus"] = None
+            next_item["availableActions"] = available_actions(next_item)
+            next_section["items"].append(next_item)
+        clone["sections"].append(next_section)
+    return clone
+
+
+def remember_payload(user_key: str, payload: dict[str, Any]) -> None:
+    now = time.time()
+    existing_ts, existing = _ITEM_CACHE.get(user_key, (now, {}))
+    if now - existing_ts > _settings().music_recommendations_ttl_seconds * 2:
+        existing = {}
+    for section in payload.get("sections") or []:
+        for item in section.get("items") or []:
+            rec_id = item.get("id")
+            if rec_id:
+                existing[rec_id] = item
+    _ITEM_CACHE[user_key] = (now, existing)
+
+
+def _favourite_artists(songs: list[dict[str, Any]]) -> list[str]:
+    counts: dict[str, float] = {}
+    for song in songs:
+        if not isinstance(song, dict):
+            continue
+        artist = song.get("artist") or ""
+        if not artist:
+            continue
+        try:
+            play_count = float(song.get("playCount") or 0)
+        except Exception:
+            play_count = 0.0
+        counts[artist] = counts.get(artist, 0.0) + 1.0 + min(play_count, 20.0) * 0.1
+        if song.get("starred"):
+            counts[artist] += 3.0
+    return [a for a, _ in sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:6]]
+
+
+def _reason_for_song(song: dict[str, Any], fav_artists: list[str]) -> str:
+    artist = song.get("artist") or ""
+    if artist and normalize_text(artist) in {normalize_text(a) for a in fav_artists[:3]}:
+        return f"Because you listen to {artist}"
+    if song.get("starred"):
+        return "Similar to your favourites"
+    return "Library discovery"
+
+
+def _slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", normalize_text(value)).strip("_")[:36] or "music"
+
+
+def _artist_genres(songs: list[dict[str, Any]]) -> dict[str, str]:
+    genres: dict[str, dict[str, int]] = {}
+    for song in songs:
+        artist = normalize_text(song.get("artist") or song.get("artistName") or "")
+        if not artist:
+            continue
+        raw = song.get("genre") or song.get("genres") or ""
+        if isinstance(raw, list):
+            genre = next((str(g.get("name") if isinstance(g, dict) else g).strip() for g in raw if g), "")
+        elif isinstance(raw, dict):
+            genre = str(raw.get("name") or "").strip()
+        else:
+            genre = str(raw or "").strip()
+        if not genre:
+            continue
+        bucket = genres.setdefault(artist, {})
+        bucket[genre] = bucket.get(genre, 0) + 1
+    return {
+        artist: sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[0][0]
+        for artist, counts in genres.items()
+    }
+
+
+async def _discover_missing_sections(
+    user_key: str,
+    fav_artists: list[str],
+    nav_user: str | None,
+    nav_pass: str | None,
+    artist_genres: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    grouped = await _discover_missing(user_key, fav_artists, nav_user, nav_pass, artist_genres or {})
+    sections: list[dict[str, Any]] = []
+    for group in grouped:
+        sec = _section(group["title"], group["key"], "discover", group["items"])
+        if sec:
+            sections.append(sec)
+    return sections
+
+
+async def _discover_missing(
+    user_key: str,
+    fav_artists: list[str],
+    nav_user: str | None,
+    nav_pass: str | None,
+    artist_genres: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    rec_provider = provider()
+    if rec_provider.id == "none":
+        return []
+    artist_genres = artist_genres or {}
+    groups: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    async def add_if_missing(item: dict[str, Any], bucket: list[dict[str, Any]]) -> None:
+        ident = song_key(
+            (item.get("artist") or {}).get("name") or "",
+            (item.get("track") or {}).get("name") or "",
+            (item.get("album") or {}).get("name") or "",
+        )
+        if ident in seen:
+            return
+        match = await library_match(item, user=nav_user, password=nav_pass)
+        if match["status"] == "missing" or (item.get("type") == "album" and match["status"] != "in_library"):
+            item["libraryStatus"] = match["status"]
+            if "tracksFound" in match:
+                item["partialAlbum"] = {"tracksFound": match["tracksFound"]}
+            seen.add(ident)
+            bucket.append(item)
+
+    for artist in fav_artists[:2]:
+        try:
+            tracks, albums = await asyncio.gather(
+                rec_provider.get_recommended_tracks(artist, limit=5),
+                rec_provider.get_recommended_albums(artist, limit=2),
+            )
+        except Exception:
+            continue
+        bucket: list[dict[str, Any]] = []
+        for row in tracks:
+            item = _external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "", row.get("reason") or f"Because you listen to {artist}", rec_provider.id, f"discover_{_slug(artist)}")
+            await add_if_missing(item, bucket)
+        for row in albums:
+            item = _external_item(user_key, "album", row.get("artist") or artist, "", row.get("album") or "", row.get("reason") or "You may have missed this album", rec_provider.id, f"discover_{_slug(artist)}")
+            await add_if_missing(item, bucket)
+        if bucket:
+            genre = artist_genres.get(normalize_text(artist)) or ""
+            title = f"{genre} Picks" if genre else f"More Like {artist}"
+            groups.append({"title": title, "key": f"discover_{_slug(title)}_{_slug(artist)}", "items": bucket})
+
+    similar_bucket: list[dict[str, Any]] = []
+    for artist in fav_artists[:1]:
+        try:
+            similar = await rec_provider.get_similar_artists(artist, limit=2)
+        except Exception:
+            similar = []
+        for row in similar[:2]:
+            similar_artist = row.get("artist") or ""
+            if not similar_artist:
+                continue
+            try:
+                tracks = await rec_provider.get_recommended_tracks(similar_artist, limit=4)
+            except Exception:
+                continue
+            for track_row in tracks:
+                item = _external_item(
+                    user_key,
+                    "track",
+                    track_row.get("artist") or similar_artist,
+                    track_row.get("track") or "",
+                    "",
+                    row.get("reason") or f"Similar to {artist}",
+                    rec_provider.id,
+                    "discover_similar_artists",
+                )
+                await add_if_missing(item, similar_bucket)
+    if similar_bucket:
+        groups.append({"title": "Similar Artists", "key": "discover_similar_artists", "items": similar_bucket})
+    return groups
+
+
+def _external_item(user_key: str, item_type: str, artist: str, track: str, album: str, reason: str, source: str, section: str = "discover_and_add") -> dict[str, Any]:
+    rid = recommendation_id(user_key, item_type, artist, track, album)
+    return {
+        "id": rid,
+        "type": item_type,
+        "artist": {"id": "", "name": artist},
+        "album": {"id": "", "name": album},
+        "track": {"id": "", "name": track, "duration": 0},
+        "artworkUrl": "",
+        "reason": reason,
+        "recommendationSource": source,
+        "libraryStatus": "missing",
+        "queueStatus": None,
+        "score": 4.0 + _feedback_score(user_key, artist, album, track),
+        "originatingSection": section,
+    }
+
+
+def _provider_status() -> dict[str, Any]:
+    settings = _settings()
+    configured = (settings.music_recommendation_provider or "").strip().lower()
+    if configured in {"lastfm", "last.fm"}:
+        return {"id": "lastfm", "available": bool(settings.lastfm_api_key), "message": "" if settings.lastfm_api_key else "Last.fm API key is not configured"}
+    return {"id": "none", "available": False, "message": "External discovery provider is not configured"}
+
+
+async def search_seed_candidates(
+    query: str,
+    *,
+    user: str | None = None,
+    password: str | None = None,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    query = (query or "").strip()
+    if not query:
+        return []
+    songs = await nav.search_tracks(query, song_count=max(1, min(limit, 12)), user=user, password=password)
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for song in songs:
+        artist = song.get("artist") or song.get("artistName") or ""
+        track = song.get("title") or song.get("name") or ""
+        album = song.get("album") or ""
+        if artist:
+            artist_key = f"artist:{normalize_text(artist)}"
+            if artist_key not in seen:
+                seen.add(artist_key)
+                out.append({
+                    "id": recommendation_id("seed", "artist", artist),
+                    "type": "artist",
+                    "artist": artist,
+                    "track": "",
+                    "album": "",
+                    "label": artist,
+                    "sub": "Artist in your library",
+                })
+        if artist and track:
+            track_key = f"track:{normalize_text(artist)}:{normalize_text(track)}"
+            if track_key not in seen:
+                seen.add(track_key)
+                out.append({
+                    "id": song.get("id") or recommendation_id("seed", "track", artist, track, album),
+                    "type": "track",
+                    "artist": artist,
+                    "track": track,
+                    "album": album,
+                    "label": track,
+                    "sub": f"{artist}{' · ' + album if album else ''}",
+                })
+        if len(out) >= limit:
+            break
+    if not out:
+        out.append({
+            "id": recommendation_id("seed", "artist", query),
+            "type": "artist",
+            "artist": query,
+            "track": "",
+            "album": "",
+            "label": query,
+            "sub": "Use as artist seed",
+        })
+    return out[:limit]
+
+
+async def generate_from_seed(
+    claims: dict[str, Any],
+    seed: dict[str, Any],
+    *,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    settings = _settings()
+    user_key = user_key_from_claims(claims)
+    seed_type = "track" if (seed.get("type") == "track" and seed.get("track")) else "artist"
+    artist = str(seed.get("artist") or "").strip()
+    track = str(seed.get("track") or "").strip()
+    album = str(seed.get("album") or "").strip()
+    if not artist and seed_type == "artist":
+        artist = str(seed.get("query") or "").strip()
+    if not artist:
+        return {"enabled": True, "sections": [], "provider": _provider_status(), "errors": [{"scope": "seed", "message": "Choose an artist or song first"}]}
+
+    cache_key = f"{user_key}:{seed_type}:{song_key(artist, track, album)}"
+    now = time.time()
+    cached = _SEED_CACHE.get(cache_key)
+    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+        payload = refresh_live_payload(cached[1])
+        remember_payload(user_key, payload)
+        schedule_preview_lookups(payload)
+        return payload
+
+    nav_user = nav_pass = None
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+
+    rec_provider = provider()
+    errors: list[dict[str, str]] = []
+    if rec_provider.id == "none":
+        errors.append({"scope": "provider", "message": "External discovery provider is not configured"})
+
+    candidates: list[dict[str, Any]] = []
+    try:
+        if seed_type == "track":
+            similar_tracks, similar_artists = await asyncio.gather(
+                rec_provider.get_similar_tracks(artist, track, limit=12),
+                rec_provider.get_similar_artists(artist, limit=4),
+            )
+            for row in similar_tracks:
+                candidates.append(_external_item(
+                    user_key,
+                    "track",
+                    row.get("artist") or artist,
+                    row.get("track") or "",
+                    "",
+                    row.get("reason") or f"Similar to {track}",
+                    rec_provider.id,
+                    "seed_track",
+                ))
+        else:
+            similar_artists = await rec_provider.get_similar_artists(artist, limit=5)
+            top_tracks = await rec_provider.get_recommended_tracks(artist, limit=8)
+            for row in top_tracks:
+                candidates.append(_external_item(
+                    user_key,
+                    "track",
+                    row.get("artist") or artist,
+                    row.get("track") or "",
+                    "",
+                    row.get("reason") or f"Because you like {artist}",
+                    rec_provider.id,
+                    "seed_artist",
+                ))
+        # Similar artists make the seed useful for discovering other artists,
+        # not just top tracks from the same artist. Run these in a small batch
+        # so a seed search doesn't feel serial/slow on Raspberry Pi.
+        similar_rows = [row for row in similar_artists[:4] if row.get("artist")]
+        similar_track_sets = await asyncio.gather(
+            *(rec_provider.get_recommended_tracks(row.get("artist") or "", limit=4) for row in similar_rows),
+            return_exceptions=True,
+        )
+        for row, tracks_result in zip(similar_rows, similar_track_sets):
+            similar_artist = row.get("artist") or ""
+            tracks = tracks_result if isinstance(tracks_result, list) else []
+            for track_row in tracks[:3]:
+                candidates.append(_external_item(
+                    user_key,
+                    "track",
+                    track_row.get("artist") or similar_artist,
+                    track_row.get("track") or "",
+                    "",
+                    row.get("reason") or f"Similar to {artist}",
+                    rec_provider.id,
+                    "seed_similar_artist",
+                ))
+    except Exception as e:
+        logger.info("seed recommendations failed for %s/%s: %s", artist, track, e)
+        errors.append({"scope": "seed", "message": "Could not load similar music right now"})
+
+    candidates = [item for item in candidates if (item.get("track") or {}).get("name")]
+    missing = await _filter_missing_items(candidates, user=nav_user, password=nav_pass, limit=16)
+    title = f"Songs Like {track}" if seed_type == "track" and track else f"Songs Like {artist}"
+    sec = _section(title, f"seed_{_slug(title)}", "discover", missing)
+    sections = [sec] if sec else []
+    payload = {
+        "enabled": True,
+        "generatedAt": now,
+        "ttlSeconds": settings.music_recommendations_ttl_seconds,
+        "provider": _provider_status(),
+        "seed": {"type": seed_type, "artist": artist, "track": track, "album": album},
+        "sections": sections,
+        "errors": errors,
+    }
+    _SEED_CACHE[cache_key] = (now, payload)
+    remember_payload(user_key, payload)
+    schedule_preview_lookups(payload)
+    return payload
+
+
+async def _filter_missing_items(
+    items: list[dict[str, Any]],
+    *,
+    user: str | None,
+    password: str | None,
+    limit: int = 16,
+) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    for item in items:
+        ident = song_key(
+            (item.get("artist") or {}).get("name") or "",
+            (item.get("track") or {}).get("name") or "",
+            (item.get("album") or {}).get("name") or "",
+        )
+        if ident in seen:
+            continue
+        seen.add(ident)
+        unique.append(item)
+
+    sem = asyncio.Semaphore(4)
+
+    async def check(item: dict[str, Any]) -> dict[str, Any] | None:
+        async with sem:
+            match = await library_match(item, user=user, password=password)
+        if match["status"] == "missing":
+            return item
+        return None
+
+    checked = await asyncio.gather(*(check(item) for item in unique[: max(limit * 2, limit)]), return_exceptions=True)
+    out = [item for item in checked if isinstance(item, dict)]
+    return out[:limit]
+
+
+def _preview_cache() -> dict[str, Any]:
+    data = _read_json(_preview_cache_path(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def _write_preview_cache(cache: dict[str, Any]) -> None:
+    _write_json(_preview_cache_path(), cache)
+
+
+def preview_state_for_item(item: dict[str, Any]) -> dict[str, Any]:
+    if item.get("type") != "track":
+        return {"status": "unavailable"}
+    artist = (item.get("artist") or {}).get("name") or ""
+    track = (item.get("track") or {}).get("name") or ""
+    if not artist or not track:
+        return {"status": "unavailable"}
+    key = song_key(artist, track, (item.get("album") or {}).get("name") or "")
+    cache = _preview_cache()
+    hit = cache.get(key)
+    now = time.time()
+    if hit:
+        ttl = _settings().music_preview_negative_cache_ttl_seconds if hit.get("status") in _NEGATIVE_STATUSES else _settings().music_preview_cache_ttl_seconds
+        if now - float(hit.get("matchedAt") or 0) < ttl:
+            state = {k: v for k, v in hit.items() if k != "cacheKey"}
+            if state.get("status") == "confirmation_required":
+                state["status"] = "available"
+            return state
+    if key in _PREVIEW_TASKS and not _PREVIEW_TASKS[key].done():
+        return {"status": "searching", "provider": "youtube"}
+    return {"status": "pending", "provider": "youtube"}
+
+
+def schedule_preview_lookups(payload: dict[str, Any]) -> None:
+    if not _settings().music_preview_auto_search_enabled:
+        return
+    seen: set[str] = set()
+    for section in payload.get("sections") or []:
+        for item in section.get("items") or []:
+            if item.get("type") != "track":
+                continue
+            artist = (item.get("artist") or {}).get("name") or ""
+            track = (item.get("track") or {}).get("name") or ""
+            if not artist or not track:
+                continue
+            key = song_key(artist, track, (item.get("album") or {}).get("name") or "")
+            if key in seen:
+                continue
+            seen.add(key)
+            state = preview_state_for_item(item)
+            if state.get("status") in {"pending", "failed"}:
+                try:
+                    loop = asyncio.get_running_loop()
+                    _PREVIEW_TASKS[key] = loop.create_task(lookup_preview(item), name=f"music-preview-{key}")
+                except RuntimeError:
+                    pass
+
+
+async def lookup_preview(item: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
+    global _PREVIEW_SEM
+    settings = _settings()
+    if _PREVIEW_SEM is None:
+        _PREVIEW_SEM = asyncio.Semaphore(max(1, min(settings.music_preview_search_concurrency, 4)))
+    artist = (item.get("artist") or {}).get("name") or ""
+    track = (item.get("track") or {}).get("name") or ""
+    album = (item.get("album") or {}).get("name") or ""
+    key = song_key(artist, track, album)
+    if not force:
+        state = preview_state_for_item(item)
+        if state.get("status") in {"available", "unavailable"}:
+            return state
+    async with _PREVIEW_SEM:
+        try:
+            queries = [
+                f"{artist} - {track} official audio",
+                f"{artist} - {track} {album} official audio" if album else "",
+                f"{artist} - {track}",
+                f"{artist} {track} topic",
+                f"{artist} {track} official video",
+            ]
+            candidates: list[dict[str, Any]] = []
+            seen_candidates: set[str] = set()
+            match = MatchResult(-999.0, "low", None)
+            for q in [q for q in queries if q]:
+                results = await asyncio.wait_for(ytdlp.search(q, limit=4), timeout=12.0)
+                for result in results:
+                    candidate_key = str(result.get("id") or result.get("url") or result.get("webpage_url") or result.get("title") or "")
+                    if candidate_key and candidate_key in seen_candidates:
+                        continue
+                    if candidate_key:
+                        seen_candidates.add(candidate_key)
+                    candidates.append(result)
+                match = rank_preview_candidates(artist, track, album, int((item.get("track") or {}).get("duration") or 0), candidates)
+                if match.confidence == "high":
+                    break
+            if not match.result:
+                state = {"status": "unavailable", "provider": "youtube", "matchedAt": time.time(), "matchConfidence": "low"}
+            elif match.confidence == "high":
+                state = _preview_payload(match.result, "available", "high", key, manually_confirmed=False)
+            elif match.confidence == "medium":
+                state = _preview_payload(match.result, "available", "medium", key, manually_confirmed=False)
+            else:
+                state = {"status": "unavailable", "provider": "youtube", "matchedAt": time.time(), "matchConfidence": "low"}
+        except Exception as e:
+            logger.info("preview lookup failed for %s - %s: %s", artist, track, e)
+            state = {"status": "failed", "provider": "youtube", "matchedAt": time.time(), "matchConfidence": "low"}
+        cache = _preview_cache()
+        cache[key] = {**state, "cacheKey": key}
+        _write_preview_cache(cache)
+        return state
+
+
+def _preview_payload(result: dict[str, Any], status: str, confidence: str, key: str, manually_confirmed: bool) -> dict[str, Any]:
+    video_id = mq.extract_youtube_id(result.get("url") or result.get("webpage_url") or "")
+    return {
+        "status": status,
+        "provider": "youtube",
+        "providerResultId": result.get("id") or video_id,
+        "videoId": video_id,
+        "title": result.get("title") or "",
+        "channel": result.get("uploader") or result.get("channel") or "",
+        "duration": result.get("duration") or 0,
+        "thumbnailUrl": result.get("thumbnail") or "",
+        "url": result.get("url") or result.get("webpage_url") or "",
+        "matchConfidence": confidence,
+        "manuallyConfirmed": manually_confirmed,
+        "matchedAt": time.time(),
+        "lastValidatedAt": time.time(),
+    }
+
+
+def rank_preview_candidates(artist: str, title: str, album: str, expected_duration: int, candidates: list[dict[str, Any]]) -> MatchResult:
+    best: tuple[float, dict[str, Any] | None] = (-999.0, None)
+    artist_n, title_n, album_n = normalize_text(artist), normalize_text(title), normalize_text(album)
+    for c in candidates:
+        raw_title = c.get("title") or ""
+        candidate_n = normalize_text(raw_title)
+        channel_n = normalize_text(c.get("uploader") or c.get("channel") or "")
+        if not candidate_n:
+            continue
+        score = 0.0
+        if artist_n and artist_n in candidate_n:
+            score += 24
+        elif artist_n and artist_n in channel_n:
+            score += 18
+        if title_n and title_n in candidate_n:
+            score += 34
+        else:
+            title_words = set(title_n.split())
+            cand_words = set(candidate_n.split())
+            if title_words:
+                score += 24 * (len(title_words & cand_words) / len(title_words))
+        if album_n and album_n in candidate_n:
+            score += 3
+        low = f" {candidate_n} "
+        if "official audio" in low:
+            score += 16
+        if "official" in low:
+            score += 7
+        if channel_n.endswith(" topic") or " topic " in channel_n:
+            score += 10
+        if artist_n and artist_n in channel_n:
+            score += 7
+        if "lyrics" in low:
+            score -= 4
+        for term in _BAD_VERSION_TERMS:
+            if term in low and term not in title_n:
+                score -= 18 if term in {"full album", "compilation", "playlist", "one hour", "1 hour"} else 8
+        duration = c.get("duration")
+        if expected_duration and duration:
+            diff = abs(float(duration) - expected_duration)
+            if diff <= 8:
+                score += 10
+            elif diff <= 25:
+                score += 3
+            elif diff > 90 or float(duration) > expected_duration * 2.2:
+                score -= 30
+            else:
+                score -= 10
+        elif duration and float(duration) > 900:
+            score -= 30
+        if score > best[0]:
+            best = (score, c)
+    if not best[1] or best[0] < 42:
+        return MatchResult(best[0], "low", best[1])
+    high_threshold = 66 if not expected_duration else 70
+    if best[0] >= high_threshold:
+        return MatchResult(best[0], "high", best[1])
+    return MatchResult(best[0], "medium", best[1])
+
+
+def find_item(payload: dict[str, Any], rec_id: str) -> dict[str, Any] | None:
+    for section in payload.get("sections") or []:
+        for item in section.get("items") or []:
+            if item.get("id") == rec_id:
+                return item
+    return None
+
+
+def find_item_for_user(user_key: str, payload: dict[str, Any], rec_id: str) -> dict[str, Any] | None:
+    item = find_item(payload, rec_id)
+    if item:
+        remember_payload(user_key, payload)
+        return item
+
+    now = time.time()
+    ttl = _settings().music_recommendations_ttl_seconds * 2
+    cached_ts, cached_items = _ITEM_CACHE.get(user_key, (0, {}))
+    if cached_items and now - cached_ts < ttl and rec_id in cached_items:
+        return cached_items[rec_id]
+
+    for key, (ts, cached_payload) in list(_SEED_CACHE.items()):
+        if not key.startswith(f"{user_key}:") or now - ts > ttl:
+            continue
+        item = find_item(cached_payload, rec_id)
+        if item:
+            remember_payload(user_key, cached_payload)
+            return item
+    return None
+
+
+def confirm_preview(item: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    artist = (item.get("artist") or {}).get("name") or ""
+    track = (item.get("track") or {}).get("name") or ""
+    album = (item.get("album") or {}).get("name") or ""
+    key = song_key(artist, track, album)
+    state = _preview_payload(result, "available", "high", key, manually_confirmed=True)
+    cache = _preview_cache()
+    cache[key] = {**state, "cacheKey": key}
+    _write_preview_cache(cache)
+    return state

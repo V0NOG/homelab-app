@@ -16,6 +16,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("main")
 
 
@@ -121,6 +122,10 @@ def create_app() -> FastAPI:
 
     # Serve frontend (built last so it doesn't shadow API routes)
     frontend_dir = Path(__file__).parent.parent / "frontend"
+    if not frontend_dir.is_dir():
+        # Local repo layout is backend/app + ../frontend; deployed PiMedia is
+        # app + frontend. Support both without changing production paths.
+        frontend_dir = Path(__file__).parent.parent.parent / "frontend"
     if frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="static")
     else:

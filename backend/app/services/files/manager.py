@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
+from app.auth import user_preferences
 
 logger = logging.getLogger("services.files")
 
@@ -27,10 +28,13 @@ _DIR_SIZE_CACHE: dict[str, Any] = {}
 _DIR_SIZE_TTL = 600
 
 
-def shared_media_roots() -> list[Path]:
+def shared_media_roots(*, include_media_root: bool = True) -> list[Path]:
     """Media folders every authenticated user can browse."""
     s = get_settings()
-    return [s.final_movies_dir, s.final_tv_dir, s.final_music_dir, s.final_audiobooks_dir, s.final_books_dir]
+    roots = [s.final_movies_dir, s.final_tv_dir, s.final_music_dir, s.final_audiobooks_dir, s.final_books_dir]
+    if include_media_root:
+        roots.append(s.media_root_dir)
+    return roots
 
 
 def admin_roots() -> list[Path]:
@@ -47,7 +51,9 @@ def user_root(username: str) -> Path:
 def allowed_roots(claims: dict) -> list[Path]:
     if claims.get("role") == "admin":
         return admin_roots()
-    return [*shared_media_roots(), user_root(claims.get("sub") or "unknown")]
+    username = claims.get("sub") or "unknown"
+    include_media_root = user_preferences.can_browse_media_root(username)
+    return [*shared_media_roots(include_media_root=include_media_root), user_root(username)]
 
 
 def validate_name(name: str) -> str:
@@ -122,11 +128,10 @@ async def list_dir(root: Path, rel: str = "") -> list[dict]:
         try:
             stat = p.stat()
             is_dir = p.is_dir()
-            size = None
-            if is_dir:
-                size = await _dir_size_bytes(p)
-            else:
-                size = stat.st_size
+            # Directory size used to shell out to `du -sb` for every folder.
+            # On /mnt/media that can walk large NAS trees before the page can
+            # render. Keep directory listings fast and only report file sizes.
+            size = None if is_dir else stat.st_size
             items.append({
                 "name": p.name,
                 "rel": str(p.relative_to(root.resolve())),

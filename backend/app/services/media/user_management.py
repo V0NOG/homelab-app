@@ -10,6 +10,7 @@ from app.auth import jellyfin as jf
 from app.auth import navidrome_store
 from app.config import get_settings
 from app.services.media import navidrome_admin
+from app.auth import user_preferences
 
 logger = logging.getLogger("services.user_management")
 
@@ -233,6 +234,9 @@ async def list_users() -> dict[str, Any]:
             "display_name": (jellyfin or {}).get("display_name") or name,
             "is_admin": bool((jellyfin or {}).get("admin")),
             "enabled": bool((jellyfin or {}).get("enabled", True)),
+            "preferences": {
+                "files_media_root_enabled": user_preferences.can_browse_media_root(name, is_admin=bool((jellyfin or {}).get("admin"))),
+            },
             "services": {
                 "jellyfin": jellyfin or {"ok": False, "message": "missing"},
                 "navidrome": _navidrome_user_badge(jf_id, nav_user) if not nav_warning else {"ok": False, "state": "unavailable", "label": "unavailable", "message": nav_warning},

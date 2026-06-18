@@ -25,7 +25,7 @@ function filesView() {
     searching: false,
 
     // Skeleton placeholder count for loading states
-    skeletonItems: Array.from({ length: 18 }, (_, i) => i),
+    skeletonItems: Array.from({ length: 36 }, (_, i) => i),
 
     // Selection mode
     selectionMode: false,
@@ -33,6 +33,7 @@ function filesView() {
 
     // Context menu
     ctxMenu: { open: false, x: 0, y: 0, item: null },
+    kindleChoice: { open: false, item: null, accounts: [] },
 
     // Quick preview
     preview: { open: false, item: null },
@@ -100,7 +101,9 @@ function filesView() {
     },
 
     get rootOptions() {
-      return this.roots.filter(r => r && r.name);
+      const isMobile = window.matchMedia?.('(max-width: 600px)').matches;
+      const isAdmin = !!Alpine.store('app')?.isAdmin;
+      return this.roots.filter(r => r && r.name && !(isMobile && !isAdmin && r.name === 'my-files'));
     },
 
     rootSwitcherStyle() {
@@ -247,7 +250,7 @@ function filesView() {
       try {
         for (const rel of rels) {
           try {
-            await API.filesDelete(rel);
+            await API.filesDelete(rel, this.root);
             ok++;
           } catch { fail++; }
         }
@@ -273,7 +276,7 @@ function filesView() {
       if (this.renameLoading) return;
       this.renameLoading = true;
       try {
-        await API.filesRename(this.renameItem.rel, this.renameValue.trim());
+        await API.filesRename(this.renameItem.rel, this.renameValue.trim(), this.rootForItem(this.renameItem));
         this.renameOpen = false;
         Alpine.store('app').toast('Renamed', 'ok');
         await this.loadDir(this.path);
@@ -294,7 +297,7 @@ function filesView() {
       if (this.deleteLoading || !this.deleteItem) return;
       this.deleteLoading = true;
       try {
-        await API.filesDelete(this.deleteItem.rel);
+        await API.filesDelete(this.deleteItem.rel, this.rootForItem(this.deleteItem));
         this.deleteOpen = false;
         Alpine.store('app').toast('Deleted', 'ok');
         await this.loadDir(this.path);
@@ -316,7 +319,7 @@ function filesView() {
       if (this.mkdirLoading) return;
       this.mkdirLoading = true;
       try {
-        await API.filesMkdir(this.path, this.mkdirName.trim());
+        await API.filesMkdir(this.path, this.mkdirName.trim(), this.root);
         this.mkdirOpen = false;
         Alpine.store('app').toast('Folder created', 'ok');
         await this.loadDir(this.path);
@@ -334,7 +337,7 @@ function filesView() {
       if (this._downloading[key]) return;
       this._downloading = { ...this._downloading, [key]: true };
       try {
-        await API.filesDownload(item.rel);
+        await API.filesDownload(item.rel, this.rootForItem(item));
       } catch (err) {
         Alpine.store('app').toast(err.message, 'bad');
       } finally {
@@ -348,6 +351,10 @@ function filesView() {
       return item?.root ? `${item.root}:${item.rel}` : (item?.rel || item?.name || '');
     },
 
+    rootForItem(item) {
+      return item?.root ? '' : this.root;
+    },
+
     triggerUpload() {
       this.$refs.uploadInput.value = '';
       this.$refs.uploadInput.click();
@@ -359,7 +366,7 @@ function filesView() {
       this.uploading = true;
       this.uploadError = '';
       try {
-        await API.filesUpload(this.path, file);
+        await API.filesUpload(this.path, file, this.root);
         Alpine.store('app').toast(`Uploaded ${file.name}`, 'ok');
         await this.loadDir(this.path);
       } catch (err) {
@@ -485,6 +492,10 @@ function filesView() {
       this.ctxMenu.open = false;
     },
 
+    closeKindleChoice() {
+      this.kindleChoice = { open: false, item: null, accounts: [] };
+    },
+
     ctxOpen(item) {
       this.closeCtxMenu();
       if (item.is_dir) this.loadDir(item.rel);
@@ -553,7 +564,7 @@ function filesView() {
       if (!val || val === this.inlineRenameItem.name) { this.cancelInlineRename(); return; }
       this.inlineRenaming = true;
       try {
-        await API.filesRename(this.inlineRenameItem.rel, val);
+        await API.filesRename(this.inlineRenameItem.rel, val, this.rootForItem(this.inlineRenameItem));
         Alpine.store('app').toast('Renamed', 'ok');
         await this.loadDir(this.path);
       } catch (err) {
@@ -652,11 +663,8 @@ function filesView() {
       return item?.rel || item?.name || '';
     },
 
-    async sendItemToKindle(item) {
+    async prepareSendItemToKindle(item) {
       if (!item || item.is_dir) return;
-      const key = this.sendKindleKey(item);
-      if (this._kindleSending[key]) return;
-
       const status = await API.kindleLinkGet().catch(() => ({}));
       if (!status.configured) {
         Alpine.store('app').toast('Send to Kindle not configured on the server', 'warn');
@@ -668,6 +676,20 @@ function filesView() {
         Alpine.store('app').showTab('settings');
         return;
       }
+      const accounts = Array.isArray(status.kindle_emails) ? status.kindle_emails : [];
+      if (accounts.length > 1) {
+        this.kindleChoice = { open: true, item, accounts };
+        this.preview.open = false;
+        this.closeCtxMenu();
+        return;
+      }
+      await this.sendItemToKindle(item, { kindle_email: accounts[0]?.email || status.kindle_email || '' });
+    },
+
+    async sendItemToKindle(item, opts = {}) {
+      if (!item || item.is_dir) return;
+      const key = this.sendKindleKey(item);
+      if (this._kindleSending[key]) return;
 
       if (!this.rootPath) {
         Alpine.store('app').toast('Cannot resolve file path', 'bad');
@@ -678,8 +700,10 @@ function filesView() {
 
       this._kindleSending = { ...this._kindleSending, [key]: true };
       try {
-        await API.bookSendToKindle(abs, title);
-        Alpine.store('app').toast(`Sent to Kindle: ${item.name}`, 'ok', 5000);
+        const res = await API.bookSendToKindle(abs, title, opts);
+        const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
+        Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.name}` : `Sent to Kindle: ${item.name}`, 'ok', 5000);
+        this.closeKindleChoice();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {

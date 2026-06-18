@@ -1,0 +1,446 @@
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.music import duplicates
+from app.services.music import recommendations as recs
+from app.services.music.track_identity import clean_youtube_title
+
+
+def repo_root() -> Path:
+    current = Path(__file__).resolve()
+    for parent in current.parents:
+        if (parent / "backend" / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+        if (parent / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+    raise RuntimeError("Could not locate project root")
+
+
+def _settings(tmp_path: Path):
+    return SimpleNamespace(
+        app_user_data_dir=tmp_path / "userdata",
+        music_recommendations_enabled=True,
+        music_recommendations_ttl_seconds=1800,
+        music_recommendation_provider="",
+        music_preview_auto_search_enabled=True,
+        music_preview_search_concurrency=1,
+        music_preview_cache_ttl_seconds=3600,
+        music_preview_negative_cache_ttl_seconds=60,
+        lastfm_api_key="",
+        listenbrainz_token="",
+        navidrome_url="",
+        navidrome_user="",
+        navidrome_password="",
+        musicreq_base_dir=tmp_path / "musicreq",
+    )
+
+
+@pytest.fixture(autouse=True)
+def isolated_recommendations(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    for d in ("inbox", "done", "failed", "retry", "status", "staging", "uploads"):
+        (settings.musicreq_base_dir / d).mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(recs, "get_settings", lambda: settings)
+    recs._CACHE.clear()
+    recs._SEED_CACHE.clear()
+    recs._ITEM_CACHE.clear()
+    recs._PREVIEW_TASKS.clear()
+    recs._PREVIEW_SEM = None
+    yield settings
+    recs._CACHE.clear()
+    recs._SEED_CACHE.clear()
+    recs._ITEM_CACHE.clear()
+    recs._PREVIEW_TASKS.clear()
+    recs._PREVIEW_SEM = None
+
+
+def test_normalized_library_matching_is_case_insensitive(monkeypatch):
+    async def fake_search(query, song_count=25, user=None, password=None):
+        return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora", "duration": 185}]
+
+    monkeypatch.setattr(recs.nav, "search_tracks", fake_search)
+    item = {
+        "type": "track",
+        "artist": {"name": "linkin park"},
+        "album": {"name": "meteora"},
+        "track": {"name": "NUMB", "duration": 184},
+    }
+    result = asyncio.run(recs.library_match(item))
+    assert result["status"] == "in_library"
+    assert result["trackId"] == "s1"
+
+
+def test_library_matching_handles_empty_album_object(monkeypatch):
+    async def fake_search(query, song_count=25, user=None, password=None):
+        assert query == "Nirvana Smells Like Teen Spirit"
+        return []
+
+    monkeypatch.setattr(recs.nav, "search_tracks", fake_search)
+    item = {
+        "type": "track",
+        "artist": {"id": "", "name": "Nirvana"},
+        "album": {"id": "", "name": ""},
+        "track": {"id": "", "name": "Smells Like Teen Spirit", "duration": 0},
+    }
+    result = asyncio.run(recs.library_match(item))
+    assert result["status"] == "missing"
+
+
+def test_diversity_caps_artist_and_album():
+    items = []
+    for idx in range(6):
+        items.append({
+            "id": f"a{idx}",
+            "artist": {"name": "Same Artist"},
+            "album": {"name": "Same Album"},
+            "track": {"name": f"Song {idx}"},
+            "score": 100 - idx,
+        })
+    items.append({"id": "b", "artist": {"name": "Other"}, "album": {"name": "Other"}, "track": {"name": "Track"}, "score": 50})
+    out = recs._diverse(items, limit=10)
+    assert len([i for i in out if i["artist"]["name"] == "Same Artist"]) == 2
+    assert any(i["artist"]["name"] == "Other" for i in out)
+
+
+def test_feedback_and_hidden_recommendations_are_per_user():
+    item = {"id": "rec1", "type": "track", "artist": {"name": "A"}, "album": {"name": "B"}, "track": {"name": "C"}}
+    recs.record_feedback("user-a", item, "hidden")
+    assert "rec1" in recs.hidden_ids("user-a")
+    assert "rec1" not in recs.hidden_ids("user-b")
+
+
+def test_preview_ranking_prefers_official_audio_and_rejects_full_album():
+    candidates = [
+        {"title": "Linkin Park - Numb Full Album Compilation", "uploader": "random", "duration": 3600, "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"},
+        {"title": "Numb (Official Audio) - Linkin Park", "uploader": "Linkin Park", "duration": 186, "url": "https://www.youtube.com/watch?v=bbbbbbbbbbb"},
+    ]
+    match = recs.rank_preview_candidates("Linkin Park", "Numb", "Meteora", 185, candidates)
+    assert match.confidence == "high"
+    assert match.result["url"].endswith("bbbbbbbbbbb")
+
+
+def test_youtube_title_cleanup_removes_hq_suffix_noise():
+    assert clean_youtube_title("Artist - Song - HQ!") == "Artist - Song"
+    assert clean_youtube_title("Song | HQ!") == "Song"
+
+
+def test_duplicate_groups_and_quarantine(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    music = tmp_path / "Music"
+    users = tmp_path / "Users"
+    music.mkdir()
+    users.mkdir()
+    one = music / "Artist - Song.mp3"
+    two = music / "Artist - Song HQ!.mp3"
+    one.write_bytes(b"one")
+    two.write_bytes(b"two")
+    settings.final_music_dir = music
+    settings.user_media_root = users
+    monkeypatch.setattr(duplicates, "get_settings", lambda: settings)
+
+    groups = duplicates.duplicate_groups()
+    assert len(groups) == 1
+    dup = next(item for item in groups[0]["items"] if not item["recommendedKeep"])
+    result = duplicates.quarantine_duplicate(dup["id"])
+    assert result["ok"] is True
+    assert not two.exists() or not one.exists()
+
+
+def test_library_repair_search_is_fuzzy(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    music = tmp_path / "Music"
+    users = tmp_path / "Users"
+    music.mkdir()
+    users.mkdir()
+    song = music / "Massive Attack - Teardrop.mp3"
+    song.write_bytes(b"song")
+    settings.final_music_dir = music
+    settings.user_media_root = users
+    monkeypatch.setattr(duplicates, "get_settings", lambda: settings)
+    duplicates.invalidate_cache()
+
+    results = duplicates.library_search("masive atack teardrp", refresh=True)
+    assert results
+    assert results[0]["filename"] == "Massive Attack - Teardrop.mp3"
+
+
+def test_duplicate_groups_skip_missing_cached_files(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    music = tmp_path / "Music"
+    users = tmp_path / "Users"
+    music.mkdir()
+    users.mkdir()
+    one = music / "Artist - Song.mp3"
+    two = music / "Artist - Song HQ!.mp3"
+    one.write_bytes(b"one")
+    two.write_bytes(b"two")
+    settings.final_music_dir = music
+    settings.user_media_root = users
+    monkeypatch.setattr(duplicates, "get_settings", lambda: settings)
+    duplicates.invalidate_cache()
+    assert duplicates.duplicate_groups(refresh=True)
+
+    two.unlink()
+    assert duplicates.duplicate_groups(cached_only=True) == []
+
+
+def test_duplicate_scan_dedupes_overlapping_roots_and_skips_appledouble(tmp_path, monkeypatch):
+    settings = _settings(tmp_path)
+    music = tmp_path / "Music"
+    music.mkdir()
+    one = music / "Artist - Song.mp3"
+    two = music / "Artist - Song HQ!.mp3"
+    sidecar = music / "._Artist - Song.mp3"
+    one.write_bytes(b"one")
+    two.write_bytes(b"two")
+    sidecar.write_bytes(b"sidecar")
+    settings.final_music_dir = music
+    settings.user_media_root = music
+    monkeypatch.setattr(duplicates, "get_settings", lambda: settings)
+    duplicates.invalidate_cache()
+
+    groups = duplicates.duplicate_groups(refresh=True)
+    assert len(groups) == 1
+    items = groups[0]["items"]
+    ids = [item["id"] for item in items]
+    assert len(items) == 2
+    assert len(ids) == len(set(ids))
+    assert not any(item["filename"].startswith("._") for item in items)
+
+
+def test_medium_and_low_preview_confidence_boundaries():
+    medium = recs.rank_preview_candidates(
+        "Artist", "Song", "", 0,
+        [{"title": "Artist Song lyrics", "uploader": "fan", "duration": 180, "url": "https://www.youtube.com/watch?v=ccccccccccc"}],
+    )
+    low = recs.rank_preview_candidates(
+        "Artist", "Song", "", 180,
+        [{"title": "Different Track live cover", "uploader": "fan", "duration": 900, "url": "https://www.youtube.com/watch?v=ddddddddddd"}],
+    )
+    assert medium.confidence == "medium"
+    assert low.confidence == "low"
+
+
+def test_preview_lookup_uses_youtube_search_but_never_downloads(monkeypatch):
+    calls = {"search": 0, "download": 0}
+
+    async def fake_search(query, limit=5):
+        calls["search"] += 1
+        assert "Linkin Park - Numb" in query
+        return [{"title": "Linkin Park - Numb Official Audio", "uploader": "Linkin Park", "duration": 185, "url": "https://www.youtube.com/watch?v=eeeeeeeeeee"}]
+
+    async def fake_download(*args, **kwargs):
+        calls["download"] += 1
+        raise AssertionError("preview lookup must not download")
+
+    monkeypatch.setattr(recs.ytdlp, "search", fake_search)
+    monkeypatch.setattr(recs.ytdlp, "download", fake_download)
+    item = {"type": "track", "artist": {"name": "Linkin Park"}, "album": {"name": "Meteora"}, "track": {"name": "Numb", "duration": 185}}
+    preview = asyncio.run(recs.lookup_preview(item, force=True))
+    assert preview["status"] == "available"
+    assert calls == {"search": 1, "download": 0}
+
+
+def test_preview_lookup_tries_fallback_queries_until_high_confidence(monkeypatch):
+    queries = []
+
+    async def fake_search(query, limit=5):
+        queries.append(query)
+        if len(queries) == 1:
+            return [{"title": "Different Track live cover", "uploader": "fan", "duration": 900, "url": "https://www.youtube.com/watch?v=ggggggggggg"}]
+        return [{"title": "Linkin Park - Numb Official Audio", "uploader": "Linkin Park", "duration": 185, "url": "https://www.youtube.com/watch?v=hhhhhhhhhhh"}]
+
+    async def fake_download(*args, **kwargs):
+        raise AssertionError("preview fallback search must not download")
+
+    monkeypatch.setattr(recs.ytdlp, "search", fake_search)
+    monkeypatch.setattr(recs.ytdlp, "download", fake_download)
+    item = {"type": "track", "artist": {"name": "Linkin Park"}, "album": {"name": "Meteora"}, "track": {"name": "Numb", "duration": 185}}
+    preview = asyncio.run(recs.lookup_preview(item, force=True))
+    assert preview["status"] == "available"
+    assert len(queries) == 2
+    assert "official audio" in queries[0]
+
+
+def test_cached_preview_prevents_repeated_search(monkeypatch):
+    calls = {"search": 0}
+
+    async def fake_search(query, limit=5):
+        calls["search"] += 1
+        return [{"title": "Artist - Song Official Audio", "uploader": "Artist", "duration": 180, "url": "https://www.youtube.com/watch?v=ffffffffff0"}]
+
+    monkeypatch.setattr(recs.ytdlp, "search", fake_search)
+    item = {"type": "track", "artist": {"name": "Artist"}, "album": {"name": ""}, "track": {"name": "Song", "duration": 180}}
+    asyncio.run(recs.lookup_preview(item, force=True))
+    asyncio.run(recs.lookup_preview(item, force=False))
+    assert calls["search"] == 1
+
+
+def test_generate_survives_external_provider_absence_and_schedules_no_download(monkeypatch):
+    async def fake_random(*args, **kwargs):
+        return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora", "duration": 185, "playCount": 10}]
+
+    async def fake_starred(*args, **kwargs):
+        return []
+
+    async def fake_recent(*args, **kwargs):
+        return [{"id": "a1", "name": "Meteora", "artist": "Linkin Park"}]
+
+    async def fake_download(*args, **kwargs):
+        raise AssertionError("recommendation generation must not download")
+
+    monkeypatch.setattr(recs.nav, "random_songs", fake_random)
+    monkeypatch.setattr(recs.nav, "starred_tracks", fake_starred)
+    monkeypatch.setattr(recs.nav, "recently_added", fake_recent)
+    monkeypatch.setattr(recs.ytdlp, "download", fake_download)
+    payload = asyncio.run(recs.generate({"sub": "tester", "jellyfin_id": "12345678"}))
+    assert payload["sections"]
+    assert payload["provider"]["available"] is False
+
+
+def test_lastfm_provider_accepts_single_object_responses():
+    provider = recs.LastFmRecommendationProvider("key")
+
+    async def fake_get(method, params):
+        if method == "artist.gettoptracks":
+            return {"toptracks": {"track": {"name": "Numb", "artist": {"name": "Linkin Park"}}}}
+        return {"topalbums": {"album": {"name": "Meteora", "artist": "Linkin Park"}}}
+
+    provider._get = fake_get
+    tracks = asyncio.run(provider.get_recommended_tracks("Linkin Park"))
+    albums = asyncio.run(provider.get_recommended_albums("Linkin Park"))
+    assert tracks == [{"artist": "Linkin Park", "track": "Numb", "reason": "Because you listen to Linkin Park"}]
+    assert albums == [{"artist": "Linkin Park", "album": "Meteora", "reason": "You may have missed this album"}]
+
+
+def test_seed_recommendations_from_track_return_missing_similar_songs(monkeypatch):
+    class FakeProvider:
+        id = "fake"
+
+        async def get_similar_tracks(self, artist, track, limit=8):
+            return [{"artist": "Deftones", "track": "Change", "reason": f"Similar to {track}"}]
+
+        async def get_similar_artists(self, artist, limit=8):
+            return [{"artist": "Chevelle", "reason": f"Similar to {artist}"}]
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": "The Red", "reason": f"Similar to {artist}"}]
+
+        async def get_recommended_albums(self, artist, limit=6):
+            return []
+
+        async def get_related_releases(self, artist, album="", limit=6):
+            return []
+
+    async def fake_library_match(item, user=None, password=None):
+        return {"status": "missing"}
+
+    monkeypatch.setattr(recs, "provider", lambda: FakeProvider())
+    monkeypatch.setattr(recs, "library_match", fake_library_match)
+    payload = asyncio.run(recs.generate_from_seed(
+        {"sub": "tester"},
+        {"type": "track", "artist": "Linkin Park", "track": "Numb", "album": "Meteora"},
+        refresh=True,
+    ))
+    items = payload["sections"][0]["items"]
+    names = {item["track"]["name"] for item in items}
+    assert "Change" in names
+    assert "The Red" in names
+    assert payload["seed"]["track"] == "Numb"
+
+
+def test_seed_recommendation_ids_remain_resolvable_after_default_generation(monkeypatch):
+    seed_item = {
+        "id": recs.recommendation_id("tester", "track", "The xx", "Intro", ""),
+        "type": "track",
+        "artist": {"name": "The xx"},
+        "album": {"name": ""},
+        "track": {"name": "Intro", "duration": 0},
+    }
+    seed_payload = {"sections": [{"key": "seed_artist", "items": [seed_item]}]}
+    recs.remember_payload("tester", seed_payload)
+    default_payload = {"sections": []}
+    assert recs.find_item_for_user("tester", default_payload, seed_item["id"]) == seed_item
+
+
+def test_malformed_play_count_does_not_break_generation(monkeypatch):
+    async def fake_random(*args, **kwargs):
+        return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora", "duration": 185, "playCount": "not-a-number"}]
+
+    async def fake_starred(*args, **kwargs):
+        return []
+
+    async def fake_recent(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(recs.nav, "random_songs", fake_random)
+    monkeypatch.setattr(recs.nav, "starred_tracks", fake_starred)
+    monkeypatch.setattr(recs.nav, "recently_added", fake_recent)
+    payload = asyncio.run(recs.generate({"sub": "tester", "jellyfin_id": "12345678"}, refresh=True))
+    assert payload["sections"][0]["items"][0]["track"]["name"] == "Numb"
+
+
+def test_frontend_music_recommendations_navigation_and_preview_reuse():
+    root = repo_root()
+    html = (root / "frontend" / "index.html").read_text()
+    js = (root / "frontend" / "js" / "views" / "music.js").read_text()
+    assert "section==='recommendations'" in html
+    assert "Recommendations" in html
+    assert "recFilterLabel()" in html
+    assert "Not Added" in html
+    assert "Find songs like" in html
+    assert "recSeedResultsOpen" in js
+    assert "@focus=\"recShowSeedResults()\"" in html
+    assert "this._closePreview();" not in js
+    assert "recUseSeed" in js
+    assert "musicRecommendationsFromSeed" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "musicRecFeedbackBtn" not in html
+    assert "musicSourceRow" in html
+    assert ".slice(0, 4)" in js
+    assert "recTogglePreview" in js
+    assert "Alpine.store('previewPlayer')?.pending" in js
+    assert "const queue = this.recPreviewQueue()" in js
+    assert "this.onPlayButton(result, queue)" in js
+    assert "_refreshRecommendationLiveState" in js
+    assert "music-preview-add-current" in js
+    assert "music-preview-open-current" in js
+    assert "recOpenPreviewCurrent" in js
+    assert "preload=\"metadata\"" in html
+    assert "addCurrentToLibrary" in (root / "frontend" / "js" / "app.js").read_text()
+    assert "openInApp()" in (root / "frontend" / "js" / "app.js").read_text()
+    assert "musicRepairOpenId" in (root / "frontend" / "js" / "views" / "queue.js").read_text()
+    assert "musicRepair:" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "Rerun beets" in (root / "frontend" / "js" / "views" / "queue.js").read_text()
+    assert "Refresh metadata/artwork" in (root / "frontend" / "js" / "views" / "queue.js").read_text()
+    assert "Duplicate Songs" in html
+    assert "Repair Library Songs" in html
+    assert "Duplicate Quarantine" in html
+    assert "musicDuplicates" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "musicLibrarySearch" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "musicQuarantineEmpty" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "musicDuplicateRepair" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "duplicatePreviewState" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "searchNavLibrary" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "loadNavQuarantine" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "cached_only" in (root / "frontend" / "js" / "api.js").read_text()
+    assert "dup in group.items" in html
+    assert "storageCacheText()" in html
+    assert "allow_scan=refresh" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
+    assert "start_background_scan" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
+    assert "queue_repair" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
+    assert "Repair queued in background" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "indexing in background" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "libraryRepairDropdown" in html
+    assert "handleNavLibraryQueryInput" in html
+    assert "selectLibrarySong" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "openConfirm" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "confirm(`Move" not in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "Alpine.store('previewPlayer')" in (root / "frontend" / "js" / "views" / "services.js").read_text()
+    assert "Refresh tags/artwork" in html
+    assert "x-show=\"role === 'admin'\"" in html
+    assert "visibleRecSections" not in js
+    assert "previewPlayer" in (root / "frontend" / "js" / "app.js").read_text()
+    assert "recOpenSourceChooser" in js

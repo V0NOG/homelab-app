@@ -18,6 +18,9 @@ function queueView() {
     _vizSourceEl: null,
     _vizRaf: 0,
     _busy: {},
+    musicRepairOpenId: '',
+    musicRepairInfo: null,
+    musicRepairTitle: '',
     // Per-section collapse state (music queue groups). Persisted to
     // localStorage so the user's choice survives page reloads.
     mqCollapsed: {
@@ -325,6 +328,19 @@ function queueView() {
     musicProviderLabel(item) {
       return item.providerDisplayName || item.provider || 'Music';
     },
+    musicRepairDetailText() {
+      const info = this.musicRepairInfo;
+      if (!info) return 'Checking audio files...';
+      if ((info.staging_files || []).length) return 'Staged audio found';
+      if ((info.library_files || []).length) return 'Imported audio found';
+      return 'No repairable audio found';
+    },
+    musicRepairRunLabel() {
+      const info = this.musicRepairInfo;
+      if ((info?.staging_files || []).length) return 'Rerun beets';
+      if ((info?.library_files || []).length) return 'Refresh metadata/artwork';
+      return 'Repair unavailable';
+    },
     musicPreviewSrc(item) {
       const id = item.request_id || item.id;
       return id ? API.musicPreviewUrl(id) : '';
@@ -334,13 +350,13 @@ function queueView() {
     },
     isMusicPreviewOpen(item) {
       const key = this.musicPreviewKey(item);
-      return !!(key && this.previewOpenKey === key);
+      return !!(key && Alpine.store('previewPlayer')?.openKey === key);
     },
     previewState(item) {
       if (!this.isMusicPreviewOpen(item)) return 'idle';
-      if (this.previewLoading) return 'loading';
-      if (this.previewPlaying) return 'playing';
-      return 'paused';
+      const player = Alpine.store('previewPlayer');
+      if (player?.loading) return 'loading';
+      return player?.playing ? 'playing' : 'paused';
     },
     musicPreviewStatusText(item) {
       const state = this.previewState(item);
@@ -350,8 +366,9 @@ function queueView() {
       return item.previewAvailable ? 'Preview available' : '';
     },
     musicPreviewClock() {
-      const elapsed = fmtDuration(Math.max(0, Math.floor(this.previewTime || 0)));
-      const duration = this.previewDuration ? fmtDuration(Math.floor(this.previewDuration)) : '--:--';
+      const player = Alpine.store('previewPlayer');
+      const elapsed = fmtDuration(Math.max(0, Math.floor(player?.time || 0)));
+      const duration = player?.duration ? fmtDuration(Math.floor(player.duration)) : '--:--';
       return `${elapsed} / ${duration}`;
     },
     toggleMusicPreview(item) {
@@ -375,14 +392,21 @@ function queueView() {
       const key = this.musicPreviewKey(item);
       const src = this.musicPreviewSrc(item);
       if (!key || !src) return;
-      this._closeMusicPreview();
-      this.previewOpenKey = key;
-      this.previewAudioUrl = src;
-      this.previewLoading = true;
-      this.previewPlaying = false;
-      this.previewTime = 0;
-      this.previewDuration = Number(item.duration || item.durationSeconds || item.previewDuration || 0) || 0;
-      this._previewAudioEl = null;
+      Alpine.store('previewPlayer')?.play({
+        key,
+        title: item.title || item.url || 'Music preview',
+        sub: this.musicSubLine(item),
+        streamUrl: src,
+        duration: Number(item.duration || item.durationSeconds || item.previewDuration || 0) || 0,
+      }, this.filteredMusic
+        .filter(x => x.previewAvailable)
+        .map(x => ({
+          key: this.musicPreviewKey(x),
+          title: x.title || x.url || 'Music preview',
+          sub: this.musicSubLine(x),
+          streamUrl: this.musicPreviewSrc(x),
+          duration: Number(x.duration || x.durationSeconds || x.previewDuration || 0) || 0,
+        })));
     },
     musicPreviewButtonLabel(item) {
       const state = this.previewState(item);
@@ -425,28 +449,20 @@ function queueView() {
       }
     },
     toggleMusicPlayPause() {
-      const a = this._previewAudioEl;
-      if (!a) return;
-      if (a.paused) { a.play().catch(() => {}); } else { a.pause(); }
+      Alpine.store('previewPlayer')?.toggle();
     },
     seekMusicPreview(e) {
       const canvas = e.currentTarget;
       const rect = canvas.getBoundingClientRect();
       const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-      const t = frac * (this.previewDuration || 0);
-      this.previewTime = t;
-      const a = this._previewAudioEl;
-      if (a) { try { a.currentTime = t; } catch { /* noop */ } }
+      Alpine.store('previewPlayer')?.seek(frac);
     },
     onMusicPreviewError() {
-      if (!this.previewLoading && !this.previewAudioUrl) return;
-      this._closeMusicPreview();
-      Alpine.store('app').toast('Preview failed to load', 'bad');
+      Alpine.store('previewPlayer')?.onError();
     },
     _closeMusicPreview() {
       this._stopMusicPreviewViz();
-      const a = this._previewAudioEl;
-      if (a) { try { a.pause(); } catch { /* noop */ } }
+      Alpine.store('previewPlayer')?.close();
       this._previewAudioEl = null;
       this.previewOpenKey = '';
       this.previewAudioUrl = '';
@@ -665,7 +681,7 @@ function queueView() {
       this._busy = { ...this._busy, [key]: true };
       try {
         await API.musicCancel(requestId);
-        if (this.previewOpenKey === requestId) this._closeMusicPreview();
+        if (Alpine.store('previewPlayer')?.openKey === requestId) this._closeMusicPreview();
         Alpine.store('app').toast('Cancelled', 'ok');
         await Alpine.store('queue').poll();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
@@ -686,6 +702,43 @@ function queueView() {
         await Alpine.store('queue').poll();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
+    async openMusicRepair(item) {
+      const requestId = item.request_id || item.id;
+      if (!requestId) return;
+      this.musicRepairOpenId = this.musicRepairOpenId === requestId ? '' : requestId;
+      this.musicRepairTitle = item.title || item.requested_name || '';
+      this.musicRepairInfo = null;
+      if (!this.musicRepairOpenId) return;
+      try {
+        this.musicRepairInfo = await API.musicRepairInfo(requestId);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not load repair info', 'bad');
+      }
+    },
+
+    async runMusicRepair(item, rerun = true) {
+      const requestId = item.request_id || item.id;
+      if (!requestId) return;
+      const key = `music-repair:${requestId}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.musicRepair(requestId, {
+          title: this.musicRepairTitle || item.title || '',
+          rerun_beets: rerun,
+        });
+        Alpine.store('app').toast(result.ok ? 'Repair submitted' : (result.message || 'Repair failed'), result.ok ? 'ok' : 'warn');
+        this.musicRepairOpenId = '';
+        await Alpine.store('queue').poll();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
+      } finally {
         const b = { ...this._busy };
         delete b[key];
         this._busy = b;

@@ -18,12 +18,14 @@ from typing import Optional
 from app.config import get_settings
 from app.services.music import dedup, queue as mq, slskd, ytdlp
 from app.services.music.providers import get_provider_display_name
-from app.services.music.tagger import ensure_cover_art, tag_audio_file
+from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_title_hint
 from app.services.music.track_identity import clean_youtube_title
 
 logger = logging.getLogger("music.worker")
 
 _POLL_INTERVAL = 5  # seconds between inbox checks
+_AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff"}
+_TAG_REPAIR_EXTS = {".mp3", ".flac", ".m4a"}
 
 
 @dataclass
@@ -127,6 +129,33 @@ def _parse_request_fields(inbox_file: Path) -> dict:
     return fields
 
 
+def _request_file_for_id(request_id: str) -> Path | None:
+    dirs = mq._dirs()
+    for name in ("inbox", "failed", "retry", "done"):
+        fp = dirs[name] / f"{request_id}.txt"
+        if fp.exists():
+            return fp
+    return None
+
+
+def _update_request_title(request_file: Path, title: str) -> None:
+    title = clean_youtube_title(title) or title.strip()
+    if not title:
+        return
+    lines = request_file.read_text(encoding="utf-8").splitlines()
+    out = []
+    replaced = False
+    for line in lines:
+      if line.startswith("TITLE:"):
+          out.append(f"TITLE:{title}")
+          replaced = True
+      else:
+          out.append(line)
+    if not replaced:
+        out.append(f"TITLE:{title}")
+    request_file.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
 def _safe_username(s: str) -> str:
     """Sanitize a Jellyfin/Navidrome username into a safe folder name."""
     s = s.strip().lower()
@@ -142,6 +171,14 @@ def _beets_mode() -> str:
 
 def _beets_status_for_mode() -> str:
     return "importing_autotag" if _beets_mode() == "autotag" else "importing_no_autotag"
+
+
+async def _trigger_navidrome_scan(request_id: str) -> None:
+    try:
+        from app.services.media import navidrome as nav
+        asyncio.create_task(nav.start_scan())
+    except Exception as e:
+        logger.warning("Worker: Navidrome scan trigger failed for %s: %s", request_id, e)
 
 
 def _resolve_beet_bin() -> str:
@@ -333,7 +370,14 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
             await tag_audio_file(dest)
 
         if imported_paths:
-            _update_status(request_id, "DONE", "Imported to user folder", imported_paths=imported_paths)
+            _update_status(
+                request_id,
+                "DONE",
+                "Imported to user folder",
+                imported_paths=imported_paths,
+                extra={"navidromeScanStatus": "scan_pending"},
+            )
+            await _trigger_navidrome_scan(request_id)
             logger.info("Worker: completed %s (user folder)", request_id)
             return True
         else:
@@ -415,10 +459,137 @@ async def _import_staged_audio(request_id: str, staging_dir: Path, fields: dict)
                 logger.warning("Worker: cover art ensure failed for %s: %s", p, e)
     final_beets_status = "fallback" if fallback_used else "done"
     final_message = "Import complete (fallback)" if fallback_used else "Import complete"
-    extra = {"coverArtAvailable": cover_art_available} if cover_art_available is not None else None
+    extra = {"navidromeScanStatus": "scan_pending"}
+    if cover_art_available is not None:
+        extra["coverArtAvailable"] = cover_art_available
     _update_status(request_id, "DONE", final_message, imported_paths=imported_paths, beets_status=final_beets_status, extra=extra)
+    await _trigger_navidrome_scan(request_id)
     logger.info("Worker: completed %s", request_id)
     return True
+
+
+def _safe_repair_stem(title: str) -> str:
+    clean = clean_youtube_title(title) or title.strip()
+    clean = re.sub(r'[\\/:*?"<>|]+', " ", clean)
+    clean = re.sub(r"\s+", " ", clean).strip()
+    return clean[:120]
+
+
+async def _repair_imported_audio(request_id: str, title: str = "") -> dict:
+    """Repair already-imported files in place. This avoids duplicate imports
+    when the worker has already moved the track into the Navidrome library."""
+    status = mq.read_status(request_id) or {}
+    imported = status.get("imported_paths") if isinstance(status.get("imported_paths"), list) else []
+    paths = [Path(p) for p in imported if isinstance(p, str) and Path(p).is_file() and Path(p).suffix.lower() in _TAG_REPAIR_EXTS]
+    if not paths:
+        raise FileNotFoundError("No imported audio files found for this request")
+
+    _update_status(request_id, "PROCESSING", "Manual repair: refreshing metadata and artwork", beets_status="repairing")
+    safe_stem = _safe_repair_stem(title or status.get("requested_name") or status.get("title") or "")
+    repaired_paths: list[str] = []
+    cover_art_available = False
+
+    for path in paths:
+        target = path
+        if safe_stem:
+            candidate = path.with_name(f"{safe_stem}{path.suffix.lower()}")
+            if candidate != path and not candidate.exists():
+                try:
+                    path.rename(candidate)
+                    target = candidate
+                except Exception as e:
+                    logger.warning("Worker: repair rename failed for %s: %s", path, e)
+
+        try:
+            if safe_stem:
+                await write_title_hint(target, safe_stem)
+            if await tag_audio_file(target):
+                cover_art_available = True
+            if await ensure_cover_art(target):
+                cover_art_available = True
+            _fix_permissions(target)
+            dedup.add_track("", safe_stem or target.stem, str(target), "repair")
+            repaired_paths.append(str(target))
+        except Exception as e:
+            logger.warning("Worker: imported audio repair failed for %s: %s", target, e)
+
+    if not repaired_paths:
+        _update_status(request_id, "FAILED", "Manual repair could not update imported audio", beets_status="failed")
+        return {"ok": False, "request_id": request_id, "status": "FAILED", "message": "Manual repair could not update imported audio"}
+
+    clean_title = safe_stem or status.get("title") or ""
+    extra = {
+        "navidromeScanStatus": "scan_pending",
+        "coverArtAvailable": cover_art_available or bool(status.get("coverArtAvailable")),
+    }
+    if clean_title:
+        extra["title"] = clean_title
+        extra["requested_name"] = clean_title
+    _update_status(
+        request_id,
+        "DONE",
+        "Metadata and artwork repair complete; waiting for Navidrome scan",
+        imported_paths=repaired_paths,
+        beets_status="repaired",
+        extra=extra,
+    )
+    await _trigger_navidrome_scan(request_id)
+    return {
+        "ok": True,
+        "request_id": request_id,
+        "status": "DONE",
+        "message": "Metadata and artwork repair complete",
+        "imported_paths": repaired_paths,
+    }
+
+
+async def repair_request(request_id: str, *, title: str = "", rerun_beets: bool = True) -> dict:
+    """Manual repair hook used by the API. Reuses the normal beets import path
+    against the existing staging directory, and never downloads new media."""
+    request_file = _request_file_for_id(request_id)
+    if not request_file:
+        raise FileNotFoundError("Music request not found")
+    current = mq.read_current_processing()
+    if current.get("request_id") == request_id:
+        raise RuntimeError("This request is currently processing")
+    if title.strip():
+        _update_request_title(request_file, title)
+        st = mq.read_status(request_id) or {}
+        clean = clean_youtube_title(title) or title.strip()
+        st["title"] = clean
+        st["requested_name"] = clean
+        mq.write_status(request_id, st)
+
+    staging_dir = mq._dirs()["staging"] / request_id
+    if not rerun_beets:
+        return {"ok": True, "request_id": request_id, "message": "Metadata updated"}
+    if not staging_dir.exists():
+        return await _repair_imported_audio(request_id, title)
+    status = mq.read_status(request_id) or {}
+    imported_paths = status.get("imported_paths") if isinstance(status.get("imported_paths"), list) else []
+    has_imported_audio = any(
+        isinstance(p, str) and Path(p).is_file() and Path(p).suffix.lower() in _TAG_REPAIR_EXTS
+        for p in imported_paths
+    )
+    if (status.get("status") or "").upper() in ("DONE", "IMPORTED") and has_imported_audio:
+        return await _repair_imported_audio(request_id, title)
+    has_staged_audio = any(
+        p.is_file() and p.suffix.lower() in _AUDIO_EXTS
+        for p in staging_dir.rglob("*")
+    )
+    if not has_staged_audio:
+        return await _repair_imported_audio(request_id, title)
+
+    _update_status(request_id, "PROCESSING", "Manual repair: rerunning beets", beets_status=_beets_status_for_mode())
+    fields = _parse_request_fields(request_file)
+    ok = await _import_staged_audio(request_id, staging_dir, fields)
+    final = mq.read_status(request_id) or {}
+    return {
+        "ok": bool(ok),
+        "request_id": request_id,
+        "status": final.get("status") or ("DONE" if ok else "FAILED"),
+        "message": final.get("message") or "",
+    }
 
 
 async def _stage_slskd_download(request_id: str, fields: dict) -> bool:

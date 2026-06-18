@@ -129,11 +129,11 @@ const API = (() => {
     filesRoots:  ()               => get('/api/v1/files/roots'),
     filesList:   (path, root)     => get(`/api/v1/files/list?${qs({ path, root })}`),
     filesSearch: (q, limit)       => get(`/api/v1/files/search?${qs({ q, limit })}`),
-    filesRename: (path, new_name) => post('/api/v1/files/rename', { path, new_name }),
-    filesDelete: (path)           => del('/api/v1/files/delete', { path }),
-    filesMkdir:  (path, name)     => post('/api/v1/files/mkdir', { path, name }),
-    filesDownload: async (path) => {
-      const res = await fetch(`/api/v1/files/download?${qs({ path })}`, {
+    filesRename: (path, new_name, root) => post('/api/v1/files/rename', { path, new_name, root }),
+    filesDelete: (path, root)           => del('/api/v1/files/delete', { path, root }),
+    filesMkdir:  (path, name, root)     => post('/api/v1/files/mkdir', { path, name, root }),
+    filesDownload: async (path, root) => {
+      const res = await fetch(`/api/v1/files/download?${qs({ path, root })}`, {
         headers: { Authorization: `Bearer ${token()}` },
       });
       if (res.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
@@ -148,11 +148,11 @@ const API = (() => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     },
-    filesUpload: (dirPath, file) => {
+    filesUpload: (dirPath, file, root) => {
       const fd = new FormData();
       fd.append('path', dirPath || '');
       fd.append('file', file);
-      return fetch('/api/v1/files/upload', {
+      return fetch(`/api/v1/files/upload?${qs({ root })}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token()}` },
         body: fd,
@@ -203,6 +203,47 @@ const API = (() => {
     musicCancel:  (id)              => post('/api/v1/music/queue/cancel', { request_id: id }),
     musicRetry:   (id)              => post('/api/v1/music/retry', { request_id: id }),
     musicReorder: (ids)             => post('/api/v1/music/queue/reorder', { ids }),
+    musicRepairInfo: (id)           => get(`/api/v1/music/repair/${encodeURIComponent(id)}`),
+    musicRepair: (id, body)         => post(`/api/v1/music/repair/${encodeURIComponent(id)}`, body),
+    musicLibrarySearch: (q, limit = 40, refresh = false) => get('/api/v1/music/library/search?' + qs({ q, limit, refresh })),
+    musicLibraryPreviewUrl: (id)    => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/library`;
+      }
+      return `/api/v1/music/library/${encodeURIComponent(id)}/preview`;
+    },
+    musicLibraryRepair: (id, body)  => post(`/api/v1/music/library/${encodeURIComponent(id)}/repair`, body),
+    musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
+    musicDuplicates: (limit = 50, refresh = false, cached_only = false) =>
+      get('/api/v1/music/duplicates?' + qs({ limit, refresh, cached_only })),
+    musicDuplicatePreviewUrl: (id)  => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/duplicates`;
+      }
+      return `/api/v1/music/duplicates/${encodeURIComponent(id)}/preview`;
+    },
+    musicDuplicateQuarantine: (id)  => post(`/api/v1/music/duplicates/${encodeURIComponent(id)}/quarantine`),
+    musicDuplicateRepair: (id, body) => post(`/api/v1/music/duplicates/${encodeURIComponent(id)}/repair`, body),
+    musicDuplicateRepairStatus: (id) => get(`/api/v1/music/duplicates/${encodeURIComponent(id)}/repair`),
+    musicQuarantine: ()             => get('/api/v1/music/quarantine'),
+    musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
+    musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
+    musicRecommendations: ()        => get('/api/v1/music/recommendations'),
+    musicRecommendationsRefresh: () => post('/api/v1/music/recommendations/refresh'),
+    musicRecommendationSeeds: (q, limit = 8) =>
+      get('/api/v1/music/recommendations/seeds?' + qs({ q, limit })),
+    musicRecommendationsFromSeed: (seed, refresh = false) =>
+      post('/api/v1/music/recommendations/seed', { seed, refresh }),
+    musicRecommendationFeedback: (id, action) =>
+      post(`/api/v1/music/recommendations/${encodeURIComponent(id)}/feedback`, { action }),
+    musicRecommendationPreview: (id) =>
+      get(`/api/v1/music/recommendations/${encodeURIComponent(id)}/preview`),
+    musicRecommendationPreviewSearch: (id) =>
+      post(`/api/v1/music/recommendations/${encodeURIComponent(id)}/preview/search`),
+    musicRecommendationPreviewSelect: (id, result) =>
+      post(`/api/v1/music/recommendations/${encodeURIComponent(id)}/preview/select`, { result }),
 
     // YouTube
     ytDownload:    (url, title, subfolder, jellyfin_rescan) =>
@@ -224,6 +265,7 @@ const API = (() => {
     adminUserCreate: (body) => post('/api/v1/admin/users', body),
     adminUserPassword: (username, password) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/password`, { password }),
     adminUserEnabled: (username, enabled) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/enabled`, { enabled }),
+    adminUserPreferences: (username, prefs) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/preferences`, prefs),
     adminUserDelete: (username, confirm) => del(`/api/v1/admin/users/${encodeURIComponent(username)}`, { confirm }),
 
     // Services

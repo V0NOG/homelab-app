@@ -4,8 +4,9 @@ from types import SimpleNamespace
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth import jwt, kindle_store, kobo_store
-from app.routers import admin, auth, books, kobo
+from app.auth import jwt, kindle_store, kobo_store, user_preferences
+from app.routers import admin, auth, books, files, kobo
+from app.services.files import manager as fm
 from app.services.media import kepubify, kobo_receiver
 
 
@@ -33,6 +34,7 @@ def _settings(tmp_path: Path):
         final_audiobooks_dir=tmp_path / "Audiobooks",
         youtube_base_dir=tmp_path / "YouTube",
         user_media_root=tmp_path / "Users",
+        media_root_dir=tmp_path / "Media",
         kindle_smtp_host="smtp.example",
         kindle_smtp_port=587,
         kindle_smtp_user="sender@example.com",
@@ -52,6 +54,7 @@ def _settings(tmp_path: Path):
         navidrome_admin_password="",
         navidrome_admin_api_prefix="/api",
         navidrome_admin_timeout_seconds=10.0,
+        immich_url="",
         search_jobs_dir=tmp_path / "search_jobs",
     )
 
@@ -66,6 +69,7 @@ def _app():
     app.include_router(admin.router, prefix="/api/v1/admin")
     app.include_router(books.router, prefix="/api/v1/books")
     app.include_router(kobo.router, prefix="/api/v1/kobo")
+    app.include_router(files.router, prefix="/api/v1/files")
     app.include_router(kobo.receiver_router)
     return app
 
@@ -73,7 +77,7 @@ def _app():
 def _patch_settings(monkeypatch, settings):
     from app.services.media import navidrome_admin
     from app.services.media import user_management
-    for mod in (jwt, kindle_store, kobo_store, books, kobo, kobo_receiver, kepubify, navidrome_admin, user_management):
+    for mod in (jwt, kindle_store, kobo_store, user_preferences, books, kobo, files, fm, kobo_receiver, kepubify, navidrome_admin, user_management):
         monkeypatch.setattr(mod, "get_settings", lambda: settings)
 
 
@@ -138,6 +142,35 @@ def test_admin_create_reports_partial_failure(monkeypatch, tmp_path):
     )
     assert res.status_code == 200
     assert res.json()["success"] is False
+
+
+def test_admin_controls_files_media_root_visibility(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    settings.media_root_dir.mkdir(parents=True)
+    for path in (settings.final_movies_dir, settings.final_tv_dir, settings.final_music_dir, settings.final_audiobooks_dir, settings.final_books_dir, settings.user_media_root):
+        path.mkdir(parents=True, exist_ok=True)
+
+    async def fake_is_admin(_):
+        return True
+
+    monkeypatch.setattr(admin, "is_jellyfin_admin", fake_is_admin)
+    client = TestClient(_app())
+    user_headers = {"Authorization": f"Bearer {_token(role='user')}"}
+    admin_headers = {"Authorization": f"Bearer {_token(role='admin')}"}
+
+    roots = client.get("/api/v1/files/roots", headers=user_headers).json()["roots"]
+    assert "media" not in {r["name"] for r in roots}
+
+    res = client.post(
+        "/api/v1/admin/users/tester/preferences",
+        headers=admin_headers,
+        json={"files_media_root_enabled": True},
+    )
+    assert res.status_code == 200
+
+    roots = client.get("/api/v1/files/roots", headers=user_headers).json()["roots"]
+    assert "media" in {r["name"] for r in roots}
 
 
 def test_kindle_store_preserves_multiple_kindles_and_back_migrates(monkeypatch, tmp_path):
@@ -286,7 +319,10 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
-    assert "pimedia-shell-v35" in sw
+    assert "pimedia-shell-v60" in sw
+    assert "Immich" in html
+    assert "Show Media tab" in html and "Hide Media tab" in html
+    assert "adminUserPreferences" in api
     assert "Create friend link" in html
     assert "KOBO_PUBLIC_BASE_URL" in html
     assert "Add PiMedia to Amazon's Approved Email List" in html
