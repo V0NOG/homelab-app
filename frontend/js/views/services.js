@@ -5,6 +5,8 @@ function servicesView() {
     // Health
     health: null,
     healthLoading: false,
+    helpInfo: null,
+    helpLoading: false,
 
     // Storage
     storage: null,
@@ -70,6 +72,9 @@ function servicesView() {
     koboLanReceiverUrl: '',
     koboPublicEnabled: false,
     koboPublicState: 'missing',
+    koboPublicBaseUrl: '',
+    koboPublicSecurityMode: '',
+    koboPublicAllowedPaths: [],
     koboRemoteMessage: '',
     koboKepubify: false,
     addKoboOpen: false,
@@ -106,6 +111,14 @@ function servicesView() {
         this.health = await API.servicesHealth();
       } catch { this.health = null; }
       finally { this.healthLoading = false; }
+    },
+
+    async loadHelp() {
+      this.helpLoading = true;
+      try {
+        this.helpInfo = await API.servicesSetupInfo();
+      } catch { this.helpInfo = null; }
+      finally { this.helpLoading = false; }
     },
 
     async loadStorage() {
@@ -673,6 +686,10 @@ function servicesView() {
       this._confirmAction = null;
     },
 
+    notifyEReadersChanged() {
+      window.dispatchEvent(new CustomEvent('pimedia:ereaders-changed'));
+    },
+
     async runConfirm() {
       const action = this._confirmAction;
       this.closeConfirm();
@@ -713,6 +730,7 @@ function servicesView() {
         this.kindleEmail = res.kindle_email || this.kindleEmails[0]?.email || addr;
         this.kindleEmailInput = '';
         this.kindleLinkHint = 'Linked successfully';
+        this.notifyEReadersChanged();
         Alpine.store('app').toast('Kindle linked', 'ok');
       } catch (e) {
         this.kindleLinkHint = 'Error: ' + e.message;
@@ -732,6 +750,7 @@ function servicesView() {
         this.kindleEmail = res.kindle_email || this.kindleEmails[0]?.email || '';
         this.kindleEmailInput = '';
         this.kindleLinkHint = '';
+        this.notifyEReadersChanged();
         Alpine.store('app').toast(email ? 'Kindle address removed' : 'Kindle unlinked', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -801,11 +820,29 @@ function servicesView() {
       }
       if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();
+      if (s === 'help') await this.loadHelp();
     },
 
     get username() { return Alpine.store('app').user?.username || Alpine.store('app').user?.sub || ''; },
     get role() { return Alpine.store('app').role || ''; },
     get isAdmin() { return !!Alpine.store('app').isAdmin; },
+
+    helpServices() {
+      return Array.isArray(this.helpInfo?.services) ? this.helpInfo.services : [];
+    },
+    helpServiceUrl(svc) {
+      if (!svc?.configured_url) return 'Not configured yet';
+      return svc.configured_url;
+    },
+    helpTailscaleUrl(svc) {
+      return svc?.tailscale_example || '';
+    },
+    copyHelpText(text, label = 'Copied') {
+      if (!text) return;
+      navigator.clipboard?.writeText(text)
+        .then(() => Alpine.store('app').toast(label, 'ok'))
+        .catch(() => Alpine.store('app').toast(text, 'info', 6000));
+    },
 
     // ── E-Readers (Kindle email + Kobo browser receiver) ────────────────
     async loadEReaders() {
@@ -826,6 +863,9 @@ function servicesView() {
         this.koboLanReceiverUrl = data.lan_receiver_url || data.receiver_url || '';
         this.koboPublicEnabled = !!data.public_enabled;
         this.koboPublicState = data.public_state || (data.public_enabled ? 'ok' : 'missing');
+        this.koboPublicBaseUrl = data.public_base_url || '';
+        this.koboPublicSecurityMode = data.public_security_mode || '';
+        this.koboPublicAllowedPaths = Array.isArray(data.public_allowed_paths) ? data.public_allowed_paths : [];
         this.koboRemoteMessage = data.remote_message || '';
         this.koboKepubify = !!data.kepubify_available;
       } catch {
@@ -846,6 +886,9 @@ function servicesView() {
     },
 
     toggleAddKobo() { this.addKoboOpen = !this.addKoboOpen; },
+    koboPreferredReceiverUrl() {
+      return this.koboPublicEnabled && this.koboReceiverUrl ? this.koboReceiverUrl : (this.koboLanReceiverUrl || this.koboReceiverUrl || '');
+    },
     async pairKobo() {
       const code = (this.koboCodeInput || '').trim().toUpperCase();
       if (!code) { Alpine.store('app').toast('Enter the code shown on your Kobo', 'warn'); return; }
@@ -853,6 +896,7 @@ function servicesView() {
         const res = await API.koboPair({ code, label: this.koboNewLabel || 'Kobo', kepubify: this.koboNewKepubify });
         this.koboList = res.devices || this.koboList;
         this.koboCodeInput = ''; this.koboNewLabel = ''; this.koboNewKepubify = false; this.addKoboOpen = false;
+        this.notifyEReadersChanged();
         Alpine.store('app').toast('Kobo paired', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad', 6000);
@@ -864,12 +908,14 @@ function servicesView() {
       try {
         const res = await API.koboDeviceUpdate(d.id, { label });
         this.koboList = res.devices || this.koboList;
+        this.notifyEReadersChanged();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
     async toggleKoboKepubify(d) {
       try {
         const res = await API.koboDeviceUpdate(d.id, { kepubify: !d.kepubify });
         this.koboList = res.devices || this.koboList;
+        this.notifyEReadersChanged();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
     async testKobo(d) {
@@ -878,6 +924,7 @@ function servicesView() {
         const res = await API.koboDeviceTest(d.id);
         Alpine.store('app').toast(res.message, res.online ? 'ok' : 'warn', 6000);
         await this.loadKobo();
+        this.notifyEReadersChanged();
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
       } finally {
@@ -890,6 +937,7 @@ function servicesView() {
       try {
         const res = await API.koboDeviceRemove(d.id);
         this.koboList = res.devices || [];
+        this.notifyEReadersChanged();
         Alpine.store('app').toast('Kobo removed', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
@@ -898,7 +946,7 @@ function servicesView() {
       }
     },
     copyReceiverUrl() {
-      try { navigator.clipboard?.writeText(this.koboLanReceiverUrl || this.koboReceiverUrl); Alpine.store('app').toast('Receiver URL copied', 'ok'); }
+      try { navigator.clipboard?.writeText(this.koboPreferredReceiverUrl()); Alpine.store('app').toast('Kobo receiver URL copied', 'ok'); }
       catch { /* clipboard unavailable */ }
     },
     koboRemoteClass() {

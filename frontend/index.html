@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=60" />
-  <script>window.PIMEDIA_ASSET_VERSION = '60';</script>
+  <link rel="stylesheet" href="/css/app.css?v=79" />
+  <script>window.PIMEDIA_ASSET_VERSION = '79';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -79,6 +79,22 @@
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
+  </div>
+
+  <div class="helperCoach"
+       x-show="$store.app.helper.show"
+       x-transition.opacity
+       x-cloak>
+    <div class="helperCoachIcon">
+      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+    </div>
+    <div class="helperCoachText">
+      <strong x-text="$store.app.helper.title"></strong>
+      <span x-text="$store.app.helper.text"></span>
+    </div>
+    <button class="helperCoachClose" @click="$store.app.hideGuide()" aria-label="Dismiss helper">×</button>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -278,10 +294,21 @@
       <h1 class="pageHdrTitle">Torrents</h1>
       <p class="pageHdrSub">Search and download to Transmission</p>
     </div>
-    <div class="stack">
+    <div class="musicPillNav">
+      <div class="segControl"
+           :style="'--seg-n:3;--seg-idx:' + ['search','recommendations','lists'].indexOf(section)">
+        <div class="segPill"></div>
+        <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
+        <button class="segBtn" :class="{active:section==='recommendations'}" @click="section='recommendations'; _loadRecommendations(false)">
+          <span class="navFull">Recommendations</span><span class="navShort">Recs</span>
+        </button>
+        <button class="segBtn" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
+      </div>
+    </div>
+    <div class="stack" style="margin-top:14px;">
 
       <!-- Search card — dd-lifted boosts z-index when dropdown is open (backdrop-filter stacking context fix) -->
-      <div class="card glass-card" :class="{'dd-lifted': sourceDdOpen}">
+      <div id="torrentSearchCard" class="card glass-card" x-show="section==='search'" :class="{'dd-lifted': sourceDdOpen}">
         <h2 class="title">Torrent Search</h2>
         <p class="hint">Search torrents and queue magnets into Transmission.</p>
 
@@ -387,8 +414,212 @@
         </div>
       </div>
 
+      <!-- Recommendations -->
+      <div class="card torrentRecCard" x-show="section==='recommendations'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Recommendations</h2>
+            <p class="hint">Movies and shows not found in Jellyfin. Search first, then choose the torrent yourself.</p>
+          </div>
+          <button class="btn sm" @click="_loadRecommendations(true)" :disabled="torrentRecommendationsLoading" title="Refresh">
+            <span class="spinner sm" x-show="torrentRecommendationsLoading" aria-hidden="true"></span>
+            <svg x-show="!torrentRecommendationsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="torrentSeedBox">
+          <div class="musicSearchInlineRow torrentSeedSearch">
+            <div class="field libraryRepairField" @click.outside="torrentSeedOpen=false">
+              <label class="mini">Recommend from a movie or TV show</label>
+              <input x-model="torrentSeedQuery"
+                     @input="scheduleTorrentSeedSearch()"
+                     @focus="torrentSeedResults.length && (torrentSeedOpen=true)"
+                     @keydown.enter.prevent="torrentSeedResults[0] && selectTorrentSeed(torrentSeedResults[0])"
+                     placeholder="Search a movie or series, e.g. Severance" />
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="torrentSeedOpen && torrentSeedResults.length" x-cloak>
+                <template x-for="seed in torrentSeedResults" :key="seed.id">
+                  <button type="button" class="libraryRepairOption torrentSeedOption" @mousedown.prevent @click="selectTorrentSeed(seed)">
+                    <span class="torrentSeedThumb" :class="{'is-empty': !seed.posterUrl}">
+                      <img x-show="seed.posterUrl" :src="seed.posterUrl" @error="seed.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span class="torrentSeedOptionText">
+                      <span class="libraryRepairOptionTitle" x-text="seed.label"></span>
+                      <span class="libraryRepairOptionSub" x-text="(seed.type === 'tv' ? 'TV' : 'Movie') + (seed.overview ? ' • ' + seed.overview : '')"></span>
+                    </span>
+                  </button>
+                </template>
+              </div>
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="torrentSeedLoading && torrentSeedQuery.trim()" x-cloak>
+                <div class="torrentSeedSkeleton">
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                </div>
+              </div>
+            </div>
+            <button class="btn primary torrentSeedButton"
+                    @click="findSimilarFromSeedInput()"
+                    :disabled="torrentSeedLoading || (!torrentSeedQuery.trim() && !torrentSeedSelected)"
+                    :class="{'is-loading': torrentSeedLoading}" :aria-busy="torrentSeedLoading">
+              <span class="spinner sm" x-show="torrentSeedLoading" aria-hidden="true"></span>
+              <span x-text="torrentSeedLoading ? 'Searching…' : 'Find Similar'"></span>
+            </button>
+          </div>
+          <div class="mini torrentSeedStatus" x-show="torrentSeedStatus || torrentSeedSelected">
+            <span x-show="torrentSeedSelected" x-text="'Selected: ' + (torrentSeedSelected?.label || torrentSeedSelected?.title || '')"></span>
+            <span x-show="!torrentSeedSelected" x-text="torrentSeedStatus"></span>
+          </div>
+        </div>
+
+        <div class="torrentRecSkeleton" x-show="torrentRecommendationsLoading">
+          <div class="torrentRecSkeletonRow">
+            <div class="skel skel-card"></div>
+            <div class="torrentRecSkeletonLines">
+              <div class="skel skel-line lg"></div>
+              <div class="skel skel-line"></div>
+              <div class="skel skel-line sm"></div>
+            </div>
+          </div>
+          <div class="torrentRecSkeletonRow">
+            <div class="skel skel-card"></div>
+            <div class="torrentRecSkeletonLines">
+              <div class="skel skel-line lg"></div>
+              <div class="skel skel-line"></div>
+              <div class="skel skel-line sm"></div>
+            </div>
+          </div>
+          <div class="torrentRecSkeletonRow">
+            <div class="skel skel-card"></div>
+            <div class="torrentRecSkeletonLines">
+              <div class="skel skel-line lg"></div>
+              <div class="skel skel-line"></div>
+              <div class="skel skel-line sm"></div>
+            </div>
+          </div>
+        </div>
+
+        <div x-show="!torrentRecommendationsLoading && !torrentRecommendations.length" class="emptyState compact">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <rect x="12" y="9" width="40" height="26" rx="4"/>
+            <path class="accent" d="M22 9v26M42 9v26M12 22h40"/>
+          </svg>
+          <div class="emptyStateTitle">No recommendations yet</div>
+          <div class="emptyStateText" x-text="torrentRecommendationsStatus || 'Add a TMDB API key and refresh recommendations.'"></div>
+        </div>
+
+        <div class="torrentRecSections" :class="{'is-updating': torrentRecommendationsLoading}" x-show="torrentRecommendations.length">
+          <template x-for="recSection in torrentRecommendations" :key="recSection.id">
+            <section class="torrentRecSection">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="recSection.title"></h3>
+                <span x-text="(recSection.items || []).length + ' picks'"></span>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in recSection.items" :key="item.id">
+                  <article class="torrentRecRow">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.posterUrl}">
+                      <img x-show="item.posterUrl" :src="item.posterUrl" @error="item.posterUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.posterUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 12h18"/>
+                      </svg>
+                    </div>
+                    <div class="torrentRecMeta">
+                      <div class="torrentRecTitle" x-text="item.title"></div>
+                      <div class="torrentRecSub" x-text="recommendationMeta(item)"></div>
+                      <p x-show="item.overview" class="torrentRecOverview" x-text="item.overview"></p>
+                      <div class="torrentRecReason">
+                        <span class="pill sm type-torrent" x-text="item.reason"></span>
+                        <span class="pill sm warn">Not in Jellyfin</span>
+                      </div>
+                    </div>
+                    <div class="torrentRecActions">
+                      <button class="btn" @click="addRecommendationToList(item)">
+                        Add to List
+                      </button>
+                      <button class="btn primary" @click="searchRecommendation(item)" :disabled="loading">
+                        Search Torrents
+                      </button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
+
+      <!-- Lists -->
+      <div class="card torrentRecCard" x-show="section==='lists'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Lists</h2>
+            <p class="hint">Keep movie and TV watchlists separate from downloads.</p>
+          </div>
+          <button class="btn sm" @click="_loadLists()" :disabled="listsLoading" title="Refresh">
+            <span class="spinner sm" x-show="listsLoading" aria-hidden="true"></span>
+            <svg x-show="!listsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+        <div class="musicSearchInlineRow torrentSeedSearch">
+          <div class="field"><input x-model="newListName" placeholder="New list name, e.g. Weekend movies" @keydown.enter.prevent="createList()" /></div>
+          <button class="btn primary torrentSeedButton" @click="createList()" :disabled="!newListName.trim()">Create List</button>
+        </div>
+        <div class="torrentRecSkeleton" x-show="listsLoading"><div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div></div></div></div>
+        <div x-show="!listsLoading && !lists.length" class="emptyState compact">
+          <div class="emptyStateTitle">No lists yet</div>
+          <div class="emptyStateText" x-text="listsStatus || 'Create a watchlist or add a recommendation.'"></div>
+        </div>
+        <div class="mediaListGroups" x-show="lists.length">
+          <template x-for="list in lists" :key="list.id">
+            <section class="mediaListGroup"
+                     @dragover.prevent
+                     @drop.prevent="dropListItem(list)">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="list.name"></h3>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId !== list.id">
+                  <button class="btn sm musicCancelBtn" @click="requestDeleteList(list)">Delete</button>
+                </div>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId === list.id" x-cloak>
+                  <span class="mini">Delete?</span>
+                  <button class="btn sm musicCancelBtn" @click="deleteList(list)">Yes</button>
+                  <button class="btn sm" @click="cancelDeleteList()">No</button>
+                </div>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in list.items" :key="item.id">
+                  <article class="torrentRecRow" draggable="true" @dragstart="startListDrag(list, item)">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.coverUrl}">
+                      <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.coverUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 12h18"/></svg>
+                    </div>
+                    <div class="torrentRecMeta">
+                      <div class="torrentRecTitle" x-text="item.title"></div>
+                      <div class="torrentRecSub" x-text="[item.author, item.year].filter(Boolean).join(' · ') || item.subtitle"></div>
+                    </div>
+                    <div class="torrentRecActions">
+                      <button class="btn primary" @click="searchRecommendation(item)">Search</button>
+                      <select class="listMoveSelect" @change="moveListItem(list, item, $event.target.value); $event.target.value=''">
+                        <option value="">Move to…</option>
+                        <template x-for="target in lists.filter(l => l.id !== list.id)" :key="target.id">
+                          <option :value="target.id" x-text="target.name"></option>
+                        </template>
+                      </select>
+                      <button class="btn" @click="removeListItem(list, item)">Remove</button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
+
       <!-- Recently Added -->
-      <div class="card">
+      <div class="card" x-show="section==='search'">
         <div class="recentCardHeader">
           <h2 class="title">Recently Added</h2>
           <button class="btn sm" @click="_loadRecentlyAdded()" title="Refresh">
@@ -2420,6 +2651,7 @@
           <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')">Navidrome</button>
           <button class="settingsNavBtn" :class="{active:section==='ereaders'}" @click="switchSection('ereaders')">E-Readers</button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')">Users</button>
+          <button class="settingsNavBtn" :class="{active:section==='help'}" @click="switchSection('help')">Help</button>
           <button class="settingsNavBtn" :class="{active:section==='account'}" @click="section='account'">Account</button>
         </div>
         <div class="settingsContent">
@@ -2997,6 +3229,15 @@
                 <span x-show="!koboKepubify" class="pill sm">KEPUB off</span>
               </div>
               <div class="noticeRow" :class="koboRemoteClass()" x-text="koboRemoteMessage || 'Checking Kobo receiver status…'"></div>
+              <div class="noticeRow ok" x-show="koboPublicEnabled" style="margin-top:8px;">
+                Remote Kobo delivery is using a public HTTPS receiver at
+                <strong x-text="koboPublicBaseUrl"></strong>. PiMedia only allows
+                <strong x-text="(koboPublicAllowedPaths || ['/kobo']).join(', ')"></strong>
+                on that public hostname; the rest of the app is blocked.
+              </div>
+              <div class="noticeRow" x-show="!koboPublicEnabled" style="margin-top:8px;">
+                Remote Kobo delivery is LAN-only until an admin configures a public HTTPS receiver URL. For the most secure free setup, use Tailscale Funnel with <code>KOBO_PUBLIC_BASE_URL</code>; PiMedia will then route-limit that public hostname to Kobo receiver pages only.
+              </div>
 
               <template x-for="d in koboList" :key="d.id">
                 <div class="deviceCard">
@@ -3019,11 +3260,21 @@
               <div x-show="koboList.length === 0 && !addKoboOpen" class="mini" style="color:var(--muted);">No Kobo paired yet. Tap <strong>Pair Kobo</strong> to add one.</div>
 
               <div x-show="addKoboOpen" class="addDeviceForm">
+                <div class="noticeRow ok" x-show="koboPublicEnabled" style="margin-top:0;margin-bottom:10px;">
+                  Use this secure public Kobo receiver URL:
+                  <strong x-text="koboPreferredReceiverUrl()"></strong>
+                  <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button>
+                </div>
+                <div class="noticeRow" x-show="!koboPublicEnabled" style="margin-top:0;margin-bottom:10px;">
+                  Use this local Kobo receiver URL while your Kobo is on the same Wi-Fi:
+                  <strong x-text="koboPreferredReceiverUrl() || '(loading...)'"></strong>
+                  <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button>
+                </div>
                 <ol class="setupSteps" style="margin-top:0;">
                   <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
-                  <li>Go to <strong x-text="koboLanReceiverUrl || koboReceiverUrl || '(loading…)'"></strong> <button type="button" class="btn sm" @click="copyReceiverUrl()" style="margin-left:6px;">Copy URL</button></li>
-                  <li>Keep that page open on Wi-Fi and note the code it shows.</li>
-                  <li>Enter the code below and name this Kobo.</li>
+                  <li>Type or paste the receiver URL above into the Kobo browser.</li>
+                  <li>Keep the receiver page open and copy the six-character code it shows.</li>
+                  <li>Enter that code below and give the Kobo a name.</li>
                 </ol>
                 <div class="field">
                   <label class="mini">Code from your Kobo</label>
@@ -3045,7 +3296,7 @@
                 <div class="mini" style="color:var(--muted);margin-bottom:8px;">PiMedia hands books to a Kobo browser using the same idea as Send2Ereader. Paired personal Kobos use the receiver page. Remote friends use a one-time public HTTPS link if the administrator has configured <code>KOBO_PUBLIC_BASE_URL</code>. Transfers are temporary and expire after a short while. EPUB works everywhere; KEPUB is optional and only when kepubify is installed on the server.</div>
                 <ol class="setupSteps">
                   <li>On your Kobo open <strong>More → Beta Features → Web Browser</strong>.</li>
-                  <li>For your own Kobo, open the PiMedia Kobo receiver URL and keep it on screen.</li>
+                  <li>For your own Kobo, open the receiver URL shown above and keep it on screen.</li>
                   <li>In PiMedia choose <strong>Pair Kobo</strong> and enter the code shown on the Kobo.</li>
                   <li>For a friend's Kobo, search a book and choose <strong>Send to Kobo → Create friend link</strong>, then send them the public HTTPS link.</li>
                   <li>The recipient opens the link in the Kobo browser and taps <strong>Download</strong>.</li>
@@ -3055,6 +3306,110 @@
                   <a href="https://github.com/daniel-j/send2ereader" target="_blank" rel="noopener noreferrer">Learn about the Send2Ereader workflow ↗</a>
                 </div>
               </details>
+              <details class="setupHelp" x-show="isAdmin">
+                <summary>Secure remote Kobo setup</summary>
+                <div class="mini" style="color:var(--muted);margin-bottom:8px;">A stock Kobo cannot join your Tailscale network, so remote links need public HTTPS. The recommended free setup is Tailscale Funnel pointed at PiMedia, plus <code>KOBO_PUBLIC_BASE_URL</code>. PiMedia checks the public hostname and returns 404 for anything except <code>/kobo</code> routes.</div>
+                <ol class="setupSteps">
+                  <li>Enable MagicDNS and HTTPS in Tailscale, then enable Funnel for the PiMedia node.</li>
+                  <li>On the Pi, run <code>sudo tailscale funnel 8009</code> and note the HTTPS <code>*.ts.net</code> URL.</li>
+                  <li>Add <code>Environment="KOBO_PUBLIC_BASE_URL=https://your-pi.your-tailnet.ts.net"</code> to <code>torrent-api-py.service</code>.</li>
+                  <li>Run <code>sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart torrent-api-py.service</code>.</li>
+                  <li>Test that <code>/kobo</code> works from outside your LAN and that <code>/api/v1/auth/me</code> returns 404 on the public URL.</li>
+                </ol>
+                <div class="mini" style="color:var(--muted);margin-top:8px;">For extra isolation, put a tiny reverse proxy in front of PiMedia that also only forwards <code>/kobo</code> paths, then Funnel that proxy instead of port 8009.</div>
+              </details>
+            </div>
+          </div>
+
+          <!-- Help -->
+          <div x-show="section==='help'">
+            <div class="settingsHeaderRow">
+              <div>
+                <h2 class="title" style="margin:0;">Setup Help</h2>
+                <div class="mini" style="color:var(--muted);margin-top:4px;">Plain instructions for connecting apps and e-readers at home or through Tailscale.</div>
+              </div>
+              <button type="button" class="btn sm" @click="loadHelp()" :disabled="helpLoading">
+                <span x-text="helpLoading ? 'Loading…' : 'Refresh'"></span>
+              </button>
+            </div>
+
+            <div x-show="helpLoading" class="skel skel-line lg" style="margin:14px 0;width:72%;"></div>
+
+            <div class="helpIntro">
+              <div class="helpIntroTitle">Using services through Tailscale</div>
+              <p>Open the app using the Tailscale IP or MagicDNS name of the device running that service, then keep the same port number.</p>
+              <p class="mini" x-text="helpInfo?.tailscale?.summary || 'Use the Tailscale IP or name, then the service port.'"></p>
+            </div>
+
+            <div class="helpGrid">
+              <template x-for="svc in helpServices()" :key="svc.id">
+                <div class="helpCard">
+                  <div class="helpCardHead">
+                    <div>
+                      <h3 x-text="svc.name"></h3>
+                      <p x-text="svc.purpose"></p>
+                    </div>
+                    <span class="pill sm" :class="svc.configured ? 'ok' : 'bad'" x-text="svc.configured ? 'Configured' : 'Not set'"></span>
+                  </div>
+                  <div class="helpRows">
+                    <div class="helpRow">
+                      <span>PiMedia uses</span>
+                      <code x-text="helpServiceUrl(svc)"></code>
+                      <button class="btn sm" x-show="svc.configured_url" @click="copyHelpText(svc.configured_url, svc.name + ' URL copied')">Copy</button>
+                    </div>
+                    <div class="helpRow">
+                      <span>Port</span>
+                      <code x-text="svc.port || 'unknown'"></code>
+                    </div>
+                    <div class="helpRow">
+                      <span>Tailscale example</span>
+                      <code x-text="helpTailscaleUrl(svc)"></code>
+                      <button class="btn sm" @click="copyHelpText(helpTailscaleUrl(svc), svc.name + ' example copied')">Copy</button>
+                    </div>
+                  </div>
+                  <ol class="setupSteps helpSteps">
+                    <li>Install or open the <strong x-text="svc.name"></strong> app.</li>
+                    <li>Use the Tailscale name or IP for the server, then add port <strong x-text="svc.port"></strong>.</li>
+                    <li>Sign in with your PiMedia/Jellyfin account if the service asks for a login.</li>
+                  </ol>
+                </div>
+              </template>
+            </div>
+
+            <div class="helpCard wide">
+              <div class="helpCardHead">
+                <div>
+                  <h3>E-Readers</h3>
+                  <p>Kindle uses email. Kobo uses its browser receiver.</p>
+                </div>
+              </div>
+              <div class="helpRows">
+                <div class="helpRow">
+                  <span>Kobo receiver</span>
+                  <code x-text="helpInfo?.kobo?.public_enabled ? helpInfo.kobo.public_url + '/kobo' : (koboPreferredReceiverUrl ? koboPreferredReceiverUrl() : 'Open Settings → E-Readers')"></code>
+                  <button class="btn sm" @click="copyHelpText(helpInfo?.kobo?.public_enabled ? helpInfo.kobo.public_url + '/kobo' : (koboPreferredReceiverUrl ? koboPreferredReceiverUrl() : ''), 'Kobo receiver copied')">Copy</button>
+                </div>
+              </div>
+              <ol class="setupSteps helpSteps">
+                <li>Kindle: add your <strong>@kindle.com</strong> address in Settings → E-Readers, then approve the PiMedia sender in Amazon.</li>
+                <li>Kobo: open the receiver URL in the Kobo browser, keep it open, then pair the code in Settings → E-Readers.</li>
+                <li>Remote Kobo links use Tailscale Funnel and only expose <strong>/kobo</strong> routes publicly.</li>
+              </ol>
+            </div>
+
+            <div class="helpCard wide">
+              <div class="helpCardHead">
+                <div>
+                  <h3>Quick Troubleshooting</h3>
+                  <p>Common fixes before asking for help.</p>
+                </div>
+              </div>
+              <ol class="setupSteps helpSteps">
+                <li>If an app will not connect remotely, make sure Tailscale is connected on your device.</li>
+                <li>If Jellyfin or Navidrome asks for a server, use the Tailscale name/IP plus the port shown above.</li>
+                <li>If Kobo does not show a book, keep the Kobo receiver page open and try sending again.</li>
+                <li>If Kindle does not receive a book, check Amazon's Approved Personal Document Email List.</li>
+              </ol>
             </div>
           </div>
 
@@ -3216,8 +3571,19 @@
       <h1 class="pageHdrTitle">Books</h1>
       <p class="pageHdrSub">Search OceanofPDF and PirateBay for ebooks</p>
     </div>
-    <div class="stack">
-      <div class="card primary-card" :class="{'dd-lifted': sourceDdOpen}">
+    <div class="musicPillNav">
+      <div class="segControl"
+           :style="'--seg-n:3;--seg-idx:' + ['search','recommendations','lists'].indexOf(section)">
+        <div class="segPill"></div>
+        <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
+        <button class="segBtn" :class="{active:section==='recommendations'}" @click="section='recommendations'; _loadRecommendations(false)">
+          <span class="navFull">Recommendations</span><span class="navShort">Recs</span>
+        </button>
+        <button class="segBtn" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
+      </div>
+    </div>
+    <div class="stack" style="margin-top:14px;">
+      <div id="bookSearchCard" class="card primary-card" x-show="section==='search'" :class="{'dd-lifted': sourceDdOpen}">
         <h2 class="title">Book Search</h2>
         <div class="field">
           <label class="mini">Source</label>
@@ -3309,46 +3675,31 @@
                   <span x-text="_dl[dlKey(item)] ? 'Downloading…' : (item.direct_download ? 'Download' : 'Open')"></span>
                 </button>
 
-                <!-- Send to Kindle (OceanofPDF direct sources only) -->
-                <div x-show="item._src !== 'piratebay' && item.direct_download"
+                <!-- Send to E-Reader (OceanofPDF direct sources only) -->
+                <div x-show="item._src !== 'piratebay' && item.direct_download && hasEReader()"
                      class="glassDropdown kindleSendDropdown"
-                     @click.outside="closeKindleDropdown(item)" @keydown.escape="closeKindleDropdown(item)">
+                     @click.outside="closeKindleDropdown(item); closeKoboDropdown(item)"
+                     @keydown.escape="closeKindleDropdown(item); closeKoboDropdown(item)">
                   <button type="button" class="btn sm kindleDropdownTrigger"
-                          @click="toggleKindleDropdown(item)"
-                          :disabled="_dl[sendKey(item)]"
-                          :class="{'is-loading': _dl[sendKey(item)]}" :aria-busy="_dl[sendKey(item)]"
+                          @click="toggleEReaderDropdown(item)"
+                          :disabled="_dl[sendKey(item)] || _dl[koboKey(item)]"
+                          :class="{'is-loading': _dl[sendKey(item)] || _dl[koboKey(item)]}"
+                          :aria-busy="_dl[sendKey(item)] || _dl[koboKey(item)]"
                           :aria-expanded="isKindleDropdownOpen(item)">
-                    <span class="spinner sm" x-show="_dl[sendKey(item)]" aria-hidden="true"></span>
-                    <span x-text="_dl[sendKey(item)] ? 'Sending…' : 'Send to Kindle'"></span>
-                    <svg x-show="hasMultipleKindles()" class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
+                    <span class="spinner sm" x-show="_dl[sendKey(item)] || _dl[koboKey(item)]" aria-hidden="true"></span>
+                    <span x-text="(_dl[sendKey(item)] || _dl[koboKey(item)]) ? 'Sending…' : eReaderButtonLabel()"></span>
+                    <svg class="glassDropdownChevron" :class="{open: isKindleDropdownOpen(item)}" width="12" height="12"
                          viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
-                    <button class="glassDropdownItem" type="button" role="menuitem"
+                    <div class="glassDropdownHeader" x-show="hasKindle()">Kindle</div>
+                    <button x-show="kindleAccounts().length > 1" class="glassDropdownItem" type="button" role="menuitem"
                             @click="sendToKindle(item, {send_all: true})">Send to all Kindles</button>
                     <template x-for="acct in kindleAccounts()" :key="acct.email">
                       <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="sendToKindle(item, {kindle_email: acct.email})" x-text="acct.email"></button>
+                              @click="sendToKindle(item, {kindle_email: acct.email})" x-text="'Send to ' + acct.email"></button>
                     </template>
-                  </div>
-                </div>
-
-                <!-- Send to Kobo (OceanofPDF direct sources only) -->
-                <div x-show="item._src !== 'piratebay' && item.direct_download && hasKobo()"
-                     class="glassDropdown kindleSendDropdown"
-                     @click.outside="closeKoboDropdown(item)" @keydown.escape="closeKoboDropdown(item)">
-                  <button type="button" class="btn sm kindleDropdownTrigger"
-                          @click="toggleKoboDropdown(item)"
-                          :disabled="_dl[koboKey(item)]"
-                          :class="{'is-loading': _dl[koboKey(item)]}" :aria-busy="_dl[koboKey(item)]"
-                          :aria-expanded="isKoboDropdownOpen(item)">
-                    <span class="spinner sm" x-show="_dl[koboKey(item)]" aria-hidden="true"></span>
-                    <span x-text="_dl[koboKey(item)] ? 'Sending…' : 'Send to Kobo'"></span>
-                    <svg x-show="hasMultipleKobos() || _koboStatus?.public_enabled" class="glassDropdownChevron" :class="{open: isKoboDropdownOpen(item)}" width="12" height="12"
-                         viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1 1l5 5 5-5"/></svg>
-                  </button>
-                  <div class="glassDropdownMenu kindleSendMenu" x-show="isKoboDropdownOpen(item)" role="menu">
-                    <div class="glassDropdownHeader" x-show="koboDevices().length">My paired Kobos</div>
+                    <div class="glassDropdownHeader" x-show="hasKobo()">Kobo</div>
                     <button x-show="koboDevices().length" class="glassDropdownItem" type="button" role="menuitem"
                             @click="sendToKobo(item, {send_all: true, online_only: true})">Send to all online Kobos</button>
                     <template x-for="d in koboDevices()" :key="d.id">
@@ -3438,7 +3789,7 @@
       </div>
 
       <!-- Books Recently Added -->
-      <div class="card" style="margin-top:14px;">
+      <div class="card" x-show="section==='search'" style="margin-top:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <h2 class="title" style="margin:0;">Recently Added</h2>
           <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh"
@@ -3473,6 +3824,194 @@
           </template>
         </div>
       </div>
+
+      <!-- Book Recommendations -->
+      <div class="card torrentRecCard" x-show="section==='recommendations'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Recommendations</h2>
+            <p class="hint">Books suggested from Open Library. Search first, then choose the download result yourself.</p>
+          </div>
+          <button class="btn sm" @click="_loadRecommendations(true)" :disabled="bookRecommendationsLoading" title="Refresh">
+            <span class="spinner sm" x-show="bookRecommendationsLoading" aria-hidden="true"></span>
+            <svg x-show="!bookRecommendationsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="torrentSeedBox">
+          <div class="musicSearchInlineRow torrentSeedSearch">
+            <div class="field libraryRepairField" @click.outside="bookSeedOpen=false">
+              <label class="mini">Recommend from a book or author</label>
+              <input x-model="bookSeedQuery"
+                     @input="scheduleBookSeedSearch()"
+                     @focus="bookSeedResults.length && (bookSeedOpen=true)"
+                     @keydown.enter.prevent="bookSeedResults[0] && selectBookSeed(bookSeedResults[0])"
+                     placeholder="Search a book, e.g. Dune" />
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="bookSeedOpen && bookSeedResults.length" x-cloak>
+                <template x-for="seed in bookSeedResults" :key="seed.id">
+                  <button type="button" class="libraryRepairOption torrentSeedOption" @mousedown.prevent @click="selectBookSeed(seed)">
+                    <span class="torrentSeedThumb" :class="{'is-empty': !seed.coverUrl}">
+                      <img x-show="seed.coverUrl" :src="seed.coverUrl" @error="seed.coverUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span class="torrentSeedOptionText">
+                      <span class="libraryRepairOptionTitle" x-text="seed.label"></span>
+                      <span class="libraryRepairOptionSub" x-text="seed.overview || 'Open Library'"></span>
+                    </span>
+                  </button>
+                </template>
+              </div>
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="bookSeedLoading && bookSeedQuery.trim()" x-cloak>
+                <div class="torrentSeedSkeleton">
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                </div>
+              </div>
+            </div>
+            <button class="btn primary torrentSeedButton"
+                    @click="findSimilarFromSeedInput()"
+                    :disabled="bookSeedLoading || (!bookSeedQuery.trim() && !bookSeedSelected)"
+                    :class="{'is-loading': bookSeedLoading}" :aria-busy="bookSeedLoading">
+              <span class="spinner sm" x-show="bookSeedLoading" aria-hidden="true"></span>
+              <span x-text="bookSeedLoading ? 'Searching…' : 'Find Similar'"></span>
+            </button>
+          </div>
+          <div class="mini torrentSeedStatus" x-show="bookSeedStatus || bookSeedSelected">
+            <span x-show="bookSeedSelected" x-text="'Selected: ' + (bookSeedSelected?.label || bookSeedSelected?.title || '')"></span>
+            <span x-show="!bookSeedSelected" x-text="bookSeedStatus"></span>
+          </div>
+        </div>
+
+        <div class="torrentRecSkeleton" x-show="bookRecommendationsLoading">
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+        </div>
+
+        <div x-show="!bookRecommendationsLoading && !bookRecommendations.length" class="emptyState compact">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M15 9h25a7 7 0 017 7v21H22a7 7 0 00-7 7z"/>
+            <path d="M49 9h-9a7 7 0 017 7v21h2z"/>
+            <path class="accent" d="M23 18h15M23 24h11"/>
+          </svg>
+          <div class="emptyStateTitle">No recommendations yet</div>
+          <div class="emptyStateText" x-text="bookRecommendationsStatus || 'Open Library recommendations are unavailable right now.'"></div>
+        </div>
+
+        <div class="torrentRecSections" :class="{'is-updating': bookRecommendationsLoading}" x-show="bookRecommendations.length">
+          <template x-for="recSection in bookRecommendations" :key="recSection.id">
+            <section class="torrentRecSection">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="recSection.title"></h3>
+                <span x-text="(recSection.items || []).length + ' picks'"></span>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in recSection.items" :key="item.id">
+                  <article class="torrentRecRow">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.coverUrl}">
+                      <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.coverUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 4h12a3 3 0 013 3v13H9a3 3 0 00-3 3z"/><path d="M18 4v16"/>
+                      </svg>
+                    </div>
+                    <div class="torrentRecMeta">
+                      <div class="torrentRecTitle" x-text="item.title"></div>
+                      <div class="torrentRecSub" x-text="recommendationMeta(item)"></div>
+                      <p x-show="item.overview" class="torrentRecOverview" x-text="item.overview"></p>
+                      <div class="torrentRecReason">
+                        <span class="pill sm type-torrent" x-text="item.reason"></span>
+                        <span class="pill sm warn">Not in Books</span>
+                      </div>
+                    </div>
+                    <div class="torrentRecActions">
+                      <button class="btn" @click="addRecommendationToList(item)">Add to List</button>
+                      <button class="btn primary" @click="searchRecommendation(item)" :disabled="loading">Search Books</button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
+
+      <!-- Book Lists -->
+      <div class="card torrentRecCard" x-show="section==='lists'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Lists</h2>
+            <p class="hint">Create reading lists or import your Goodreads CSV export.</p>
+          </div>
+          <button class="btn sm" @click="_loadLists()" :disabled="listsLoading" title="Refresh">
+            <span class="spinner sm" x-show="listsLoading" aria-hidden="true"></span>
+            <svg x-show="!listsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/></svg>
+          </button>
+        </div>
+        <div class="musicSearchInlineRow torrentSeedSearch">
+          <div class="field"><input x-model="newListName" placeholder="New list name, e.g. Sci-fi to read" @keydown.enter.prevent="createList()" /></div>
+          <button class="btn primary torrentSeedButton" @click="createList()" :disabled="!newListName.trim()">Create List</button>
+        </div>
+        <div class="goodreadsImportBox">
+          <div class="field"><label class="mini">Goodreads import list name</label><input x-model="goodreadsListName" /></div>
+          <div class="csvDropZone compact" :class="{'drag-over': $el._dragover, 'has-file': !!goodreadsFileName}"
+               @dragover.prevent="$el._dragover=true" @dragleave.prevent="$el._dragover=false"
+               @drop.prevent="$el._dragover=false; goodreadsFile=$event.dataTransfer.files[0] || null; goodreadsFileName=goodreadsFile?.name || ''">
+            <div class="csvDropText" x-show="!goodreadsFileName">Drop Goodreads CSV here or click to browse</div>
+            <div class="csvDropName" x-show="goodreadsFileName" x-text="goodreadsFileName"></div>
+            <input x-ref="goodreadsFileInput" type="file" accept=".csv,text/csv" @change="onGoodreadsFile($event)" />
+          </div>
+          <button class="btn primary" @click="importGoodreads()" :disabled="!goodreadsFile || goodreadsLoading" :class="{'is-loading': goodreadsLoading}" :aria-busy="goodreadsLoading">
+            <span class="spinner sm" x-show="goodreadsLoading" aria-hidden="true"></span>
+            <span x-text="goodreadsLoading ? 'Importing…' : 'Import Goodreads'"></span>
+          </button>
+          <div class="mini" x-text="goodreadsStatus"></div>
+        </div>
+        <div class="torrentRecSkeleton" x-show="listsLoading"><div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div></div></div></div>
+        <div x-show="!listsLoading && !lists.length" class="emptyState compact">
+          <div class="emptyStateTitle">No lists yet</div>
+          <div class="emptyStateText" x-text="listsStatus || 'Create a reading list or import Goodreads.'"></div>
+        </div>
+        <div class="mediaListGroups" x-show="lists.length">
+          <template x-for="list in lists" :key="list.id">
+            <section class="mediaListGroup" @dragover.prevent @drop.prevent="dropListItem(list)">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="list.name"></h3>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId !== list.id">
+                  <button class="btn sm musicCancelBtn" @click="requestDeleteList(list)">Delete</button>
+                </div>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId === list.id" x-cloak>
+                  <span class="mini">Delete?</span>
+                  <button class="btn sm musicCancelBtn" @click="deleteList(list)">Yes</button>
+                  <button class="btn sm" @click="cancelDeleteList()">No</button>
+                </div>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in list.items" :key="item.id">
+                  <article class="torrentRecRow" draggable="true" @dragstart="startListDrag(list, item)">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.coverUrl}">
+                      <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.coverUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a3 3 0 013 3v13H9a3 3 0 00-3 3z"/><path d="M18 4v16"/></svg>
+                    </div>
+                    <div class="torrentRecMeta"><div class="torrentRecTitle" x-text="item.title"></div><div class="torrentRecSub" x-text="[item.author, item.year].filter(Boolean).join(' · ') || item.subtitle"></div></div>
+                    <div class="torrentRecActions">
+                      <button class="btn primary" @click="searchRecommendation(item)">Search</button>
+                      <select class="listMoveSelect" @change="moveListItem(list, item, $event.target.value); $event.target.value=''">
+                        <option value="">Move to…</option>
+                        <template x-for="target in lists.filter(l => l.id !== list.id)" :key="target.id">
+                          <option :value="target.id" x-text="target.name"></option>
+                        </template>
+                      </select>
+                      <button class="btn" @click="removeListItem(list, item)">Remove</button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3484,8 +4023,19 @@
       <h1 class="pageHdrTitle">Audiobooks</h1>
       <p class="pageHdrSub">AudioBookBay · PirateBay · 1337x</p>
     </div>
-    <div class="stack">
-      <div class="card primary-card" :class="{'dd-lifted': sourceDdOpen}">
+    <div class="musicPillNav">
+      <div class="segControl"
+           :style="'--seg-n:3;--seg-idx:' + ['search','recommendations','lists'].indexOf(section)">
+        <div class="segPill"></div>
+        <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
+        <button class="segBtn" :class="{active:section==='recommendations'}" @click="section='recommendations'; _loadRecommendations(false)">
+          <span class="navFull">Recommendations</span><span class="navShort">Recs</span>
+        </button>
+        <button class="segBtn" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
+      </div>
+    </div>
+    <div class="stack" style="margin-top:14px;">
+      <div id="audiobookSearchCard" class="card primary-card" x-show="section==='search'" :class="{'dd-lifted': sourceDdOpen}">
         <h2 class="title">Audiobook Search</h2>
         <p class="hint">Search AudioBookBay and other sources. Downloads go straight to Transmission.</p>
         <div class="field">
@@ -3580,7 +4130,7 @@
       </div>
 
       <!-- Audiobooks Recently Added -->
-      <div class="card" style="margin-top:14px;">
+      <div class="card" x-show="section==='search'" style="margin-top:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <h2 class="title" style="margin:0;">Recently Added</h2>
           <button class="btn sm" @click="_loadRecentlyAdded()" :disabled="recentLoading" title="Refresh"
@@ -3613,6 +4163,180 @@
                 </div>
               </div>
             </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Audiobook Recommendations -->
+      <div class="card torrentRecCard" x-show="section==='recommendations'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Recommendations</h2>
+            <p class="hint">Audiobook ideas from Open Library. Search first, then choose the torrent yourself.</p>
+          </div>
+          <button class="btn sm" @click="_loadRecommendations(true)" :disabled="audiobookRecommendationsLoading" title="Refresh">
+            <span class="spinner sm" x-show="audiobookRecommendationsLoading" aria-hidden="true"></span>
+            <svg x-show="!audiobookRecommendationsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="torrentSeedBox">
+          <div class="musicSearchInlineRow torrentSeedSearch">
+            <div class="field libraryRepairField" @click.outside="audiobookSeedOpen=false">
+              <label class="mini">Recommend from a book or author</label>
+              <input x-model="audiobookSeedQuery"
+                     @input="scheduleAudiobookSeedSearch()"
+                     @focus="audiobookSeedResults.length && (audiobookSeedOpen=true)"
+                     @keydown.enter.prevent="audiobookSeedResults[0] && selectAudiobookSeed(audiobookSeedResults[0])"
+                     placeholder="Search a title, e.g. Project Hail Mary" />
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="audiobookSeedOpen && audiobookSeedResults.length" x-cloak>
+                <template x-for="seed in audiobookSeedResults" :key="seed.id">
+                  <button type="button" class="libraryRepairOption torrentSeedOption" @mousedown.prevent @click="selectAudiobookSeed(seed)">
+                    <span class="torrentSeedThumb" :class="{'is-empty': !seed.coverUrl}">
+                      <img x-show="seed.coverUrl" :src="seed.coverUrl" @error="seed.coverUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span class="torrentSeedOptionText">
+                      <span class="libraryRepairOptionTitle" x-text="seed.label"></span>
+                      <span class="libraryRepairOptionSub" x-text="seed.overview || 'Open Library'"></span>
+                    </span>
+                  </button>
+                </template>
+              </div>
+              <div class="libraryRepairDropdown torrentSeedDropdown" x-show="audiobookSeedLoading && audiobookSeedQuery.trim()" x-cloak>
+                <div class="torrentSeedSkeleton">
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                  <div class="skel skel-line"></div>
+                </div>
+              </div>
+            </div>
+            <button class="btn primary torrentSeedButton"
+                    @click="findSimilarFromSeedInput()"
+                    :disabled="audiobookSeedLoading || (!audiobookSeedQuery.trim() && !audiobookSeedSelected)"
+                    :class="{'is-loading': audiobookSeedLoading}" :aria-busy="audiobookSeedLoading">
+              <span class="spinner sm" x-show="audiobookSeedLoading" aria-hidden="true"></span>
+              <span x-text="audiobookSeedLoading ? 'Searching…' : 'Find Similar'"></span>
+            </button>
+          </div>
+          <div class="mini torrentSeedStatus" x-show="audiobookSeedStatus || audiobookSeedSelected">
+            <span x-show="audiobookSeedSelected" x-text="'Selected: ' + (audiobookSeedSelected?.label || audiobookSeedSelected?.title || '')"></span>
+            <span x-show="!audiobookSeedSelected" x-text="audiobookSeedStatus"></span>
+          </div>
+        </div>
+
+        <div class="torrentRecSkeleton" x-show="audiobookRecommendationsLoading">
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+          <div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div><div class="skel skel-line sm"></div></div></div>
+        </div>
+
+        <div x-show="!audiobookRecommendationsLoading && !audiobookRecommendations.length" class="emptyState compact">
+          <svg class="emptyStateIcon" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 44" aria-hidden="true">
+            <path d="M16 32v-8a16 16 0 0132 0v8"/>
+            <rect x="9" y="27" width="13" height="12" rx="4"/>
+            <rect x="42" y="27" width="13" height="12" rx="4"/>
+            <path class="accent" d="M28 13h8"/>
+          </svg>
+          <div class="emptyStateTitle">No recommendations yet</div>
+          <div class="emptyStateText" x-text="audiobookRecommendationsStatus || 'Open Library recommendations are unavailable right now.'"></div>
+        </div>
+
+        <div class="torrentRecSections" :class="{'is-updating': audiobookRecommendationsLoading}" x-show="audiobookRecommendations.length">
+          <template x-for="recSection in audiobookRecommendations" :key="recSection.id">
+            <section class="torrentRecSection">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="recSection.title"></h3>
+                <span x-text="(recSection.items || []).length + ' picks'"></span>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in recSection.items" :key="item.id">
+                  <article class="torrentRecRow">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.coverUrl}">
+                      <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.coverUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 12a8 8 0 0116 0v5"/><path d="M4 17v-5"/><rect x="3" y="15" width="5" height="6" rx="2"/><rect x="16" y="15" width="5" height="6" rx="2"/>
+                      </svg>
+                    </div>
+                    <div class="torrentRecMeta">
+                      <div class="torrentRecTitle" x-text="item.title"></div>
+                      <div class="torrentRecSub" x-text="recommendationMeta(item)"></div>
+                      <p x-show="item.overview" class="torrentRecOverview" x-text="item.overview"></p>
+                      <div class="torrentRecReason">
+                        <span class="pill sm type-torrent" x-text="item.reason"></span>
+                        <span class="pill sm warn">Not in Audiobooks</span>
+                      </div>
+                    </div>
+                    <div class="torrentRecActions">
+                      <button class="btn" @click="addRecommendationToList(item)">Add to List</button>
+                      <button class="btn primary" @click="searchRecommendation(item)" :disabled="loading">Search Audiobooks</button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
+
+      <!-- Audiobook Lists -->
+      <div class="card torrentRecCard" x-show="section==='lists'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Lists</h2>
+            <p class="hint">Keep audiobook ideas before you search and queue downloads.</p>
+          </div>
+          <button class="btn sm" @click="_loadLists()" :disabled="listsLoading" title="Refresh">
+            <span class="spinner sm" x-show="listsLoading" aria-hidden="true"></span>
+            <svg x-show="!listsLoading" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/></svg>
+          </button>
+        </div>
+        <div class="musicSearchInlineRow torrentSeedSearch">
+          <div class="field"><input x-model="newListName" placeholder="New list name, e.g. Road trip listens" @keydown.enter.prevent="createList()" /></div>
+          <button class="btn primary torrentSeedButton" @click="createList()" :disabled="!newListName.trim()">Create List</button>
+        </div>
+        <div class="torrentRecSkeleton" x-show="listsLoading"><div class="torrentRecSkeletonRow"><div class="skel skel-card"></div><div class="torrentRecSkeletonLines"><div class="skel skel-line lg"></div><div class="skel skel-line"></div></div></div></div>
+        <div x-show="!listsLoading && !lists.length" class="emptyState compact">
+          <div class="emptyStateTitle">No lists yet</div>
+          <div class="emptyStateText" x-text="listsStatus || 'Create a listening list or add a recommendation.'"></div>
+        </div>
+        <div class="mediaListGroups" x-show="lists.length">
+          <template x-for="list in lists" :key="list.id">
+            <section class="mediaListGroup" @dragover.prevent @drop.prevent="dropListItem(list)">
+              <div class="torrentRecSectionHead">
+                <h3 x-text="list.name"></h3>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId !== list.id">
+                  <button class="btn sm musicCancelBtn" @click="requestDeleteList(list)">Delete</button>
+                </div>
+                <div class="listDeleteConfirm" x-show="confirmDeleteListId === list.id" x-cloak>
+                  <span class="mini">Delete?</span>
+                  <button class="btn sm musicCancelBtn" @click="deleteList(list)">Yes</button>
+                  <button class="btn sm" @click="cancelDeleteList()">No</button>
+                </div>
+              </div>
+              <div class="torrentRecList">
+                <template x-for="item in list.items" :key="item.id">
+                  <article class="torrentRecRow" draggable="true" @dragstart="startListDrag(list, item)">
+                    <div class="torrentRecPoster" :class="{'is-empty': !item.coverUrl}">
+                      <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
+                      <svg x-show="!item.coverUrl" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0116 0v5"/><path d="M4 17v-5"/><rect x="3" y="15" width="5" height="6" rx="2"/><rect x="16" y="15" width="5" height="6" rx="2"/></svg>
+                    </div>
+                    <div class="torrentRecMeta"><div class="torrentRecTitle" x-text="item.title"></div><div class="torrentRecSub" x-text="[item.author, item.year].filter(Boolean).join(' · ') || item.subtitle"></div></div>
+                    <div class="torrentRecActions">
+                      <button class="btn primary" @click="searchRecommendation(item)">Search</button>
+                      <select class="listMoveSelect" @change="moveListItem(list, item, $event.target.value); $event.target.value=''">
+                        <option value="">Move to…</option>
+                        <template x-for="target in lists.filter(l => l.id !== list.id)" :key="target.id">
+                          <option :value="target.id" x-text="target.name"></option>
+                        </template>
+                      </select>
+                      <button class="btn" @click="removeListItem(list, item)">Remove</button>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </section>
           </template>
         </div>
       </div>
@@ -4034,23 +4758,23 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=60"></script>
+<script src="/js/shader.js?v=79"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=60"></script>
-<script src="/js/app.js?v=60"></script>
-<script src="/js/views/torrents.js?v=60"></script>
-<script src="/js/views/queue.js?v=60"></script>
-<script src="/js/views/music.js?v=60"></script>
-<script src="/js/views/files.js?v=60"></script>
-<script src="/js/views/services.js?v=60"></script>
-<script src="/js/views/books.js?v=60"></script>
-<script src="/js/views/audiobooks.js?v=60"></script>
-<script src="/js/palette.js?v=60"></script>
+<script src="/js/api.js?v=79"></script>
+<script src="/js/app.js?v=79"></script>
+<script src="/js/views/torrents.js?v=79"></script>
+<script src="/js/views/queue.js?v=79"></script>
+<script src="/js/views/music.js?v=79"></script>
+<script src="/js/views/files.js?v=79"></script>
+<script src="/js/views/services.js?v=79"></script>
+<script src="/js/views/books.js?v=79"></script>
+<script src="/js/views/audiobooks.js?v=79"></script>
+<script src="/js/palette.js?v=79"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

@@ -2,15 +2,17 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import admin, auth, books, files, kobo, music, services, torrents, youtube
+from app.routers import admin, auth, books, files, kobo, lists, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -85,6 +87,19 @@ def create_app() -> FastAPI:
     if not cors_origins:
         cors_origins = ["*"]
         logger.warning("CORS_ORIGINS not set — allowing all origins. Set CORS_ORIGINS in production.")
+
+    class KoboPublicHostGuardMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: StarletteRequest, call_next):
+            public = (get_settings().kobo_public_base_url or "").strip()
+            parsed = urlparse(public)
+            public_host = (parsed.hostname or "").lower() if parsed.scheme == "https" else ""
+            request_host = (request.headers.get("host") or "").split(":", 1)[0].lower()
+            if public_host and request_host == public_host and not request.url.path.startswith("/kobo"):
+                return PlainTextResponse("Not found", status_code=404)
+            return await call_next(request)
+
+    app.add_middleware(KoboPublicHostGuardMiddleware)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
@@ -103,7 +118,8 @@ def create_app() -> FastAPI:
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
-                "style-src 'self' 'unsafe-inline';"
+                "style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com;"
             )
             return response
 
@@ -115,6 +131,7 @@ def create_app() -> FastAPI:
     app.include_router(kobo.router, prefix="/api/v1/kobo", tags=["kobo"])
     app.include_router(kobo.receiver_router, tags=["kobo"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
+    app.include_router(lists.router, prefix="/api/v1/lists", tags=["lists"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])

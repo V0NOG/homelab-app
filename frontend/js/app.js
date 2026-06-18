@@ -15,6 +15,8 @@ document.addEventListener('alpine:init', () => {
     isAdmin: false,
     authNotice: '',
     updateAvailable: false,
+    helper: { show: false, title: '', text: '' },
+    _helperTimer: null,
     get authed() { return !!this.token; },
 
     // Tab routing
@@ -123,6 +125,37 @@ document.addEventListener('alpine:init', () => {
       });
       setTimeout(() => this._removeToast(id), duration);
       return id;
+    },
+
+    guide(title, text, duration = 7000) {
+      clearTimeout(this._helperTimer);
+      this.helper = { show: true, title, text };
+      this._helperTimer = setTimeout(() => {
+        this.helper = { ...this.helper, show: false };
+      }, duration);
+    },
+
+    hideGuide() {
+      clearTimeout(this._helperTimer);
+      this.helper = { ...this.helper, show: false };
+    },
+
+    focusHelperTarget(selector = '[data-main-search]') {
+      Alpine.nextTick(() => {
+        requestAnimationFrame(() => {
+          const el = document.querySelector(selector);
+          if (!el) return;
+          try {
+            el.focus();
+            el.select?.();
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.classList.remove('helperFocusPulse');
+            void el.offsetWidth;
+            el.classList.add('helperFocusPulse');
+            setTimeout(() => el.classList.remove('helperFocusPulse'), 1800);
+          } catch {}
+        });
+      });
     },
 
     _removeToast(id) {

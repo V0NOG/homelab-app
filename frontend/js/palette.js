@@ -61,6 +61,95 @@ document.addEventListener('alpine:init', () => {
     ...ACTIONS.map(a => ({ ...a, type: 'action' })),
   ];
 
+  function prettyQuery(raw) {
+    return raw.trim().replace(/\s+/g, ' ');
+  }
+
+  function routeSearch(target, query) {
+    const app = Alpine.store('app');
+    const q = prettyQuery(query);
+    if (!q) return;
+    const guide = {
+      torrents: {
+        tab: 'torrents',
+        title: 'Torrent search',
+        text: 'The search field is filled in. Choose a source or category if needed, then run the search.',
+      },
+      music: {
+        tab: 'music',
+        title: 'Music search',
+        text: 'The Music search field is filled in. Preview results first, then choose the download source.',
+      },
+      books: {
+        tab: 'books',
+        title: 'Book search',
+        text: 'The Books search field is filled in. Use OceanofPDF for direct downloads or switch source if needed.',
+      },
+      audiobooks: {
+        tab: 'audiobooks',
+        title: 'Audiobook search',
+        text: 'The Audiobooks search field is filled in. Searches can take longer because providers are scraped safely.',
+      },
+      files: {
+        tab: 'files',
+        title: 'File search',
+        text: 'The file search field is filled in. Search looks across the available file roots.',
+      },
+    }[target];
+    if (!guide) return;
+    app.showTab(guide.tab);
+    app.guide(guide.title, guide.text);
+    window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target, query: q } }));
+  }
+
+  function routeSettings(section, title, text) {
+    const app = Alpine.store('app');
+    app.pendingSettingsSection = section || '';
+    app.showTab('settings');
+    app.guide(title || 'Settings', text || 'The relevant Settings section is open.');
+  }
+
+  function smartItems(raw) {
+    const q = prettyQuery(raw);
+    if (!q) return [];
+    const low = q.toLowerCase();
+    const mediaIntent = /(movie|film|show|series|tv|anime|torrent)/.test(low);
+    const bookIntent = /(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/.test(low);
+    const audioIntent = /(audiobook|audio book|narrator|audible)/.test(low);
+    const musicIntent = /(music|song|track|album|artist|navidrome)/.test(low);
+    const fileIntent = /(file|folder|nas|document|storage)/.test(low);
+    const routes = [
+      { id: 'smart-torrents', label: `Search torrents for “${q}”`, hint: 'Movies, TV, anime and general torrents', icon: 'torrents', target: 'torrents', score: mediaIntent ? 0 : 3 },
+      { id: 'smart-music', label: `Search music for “${q}”`, hint: 'Songs, artists, albums and Navidrome adds', icon: 'music', target: 'music', score: musicIntent ? 0 : 4 },
+      { id: 'smart-books', label: `Search books for “${q}”`, hint: 'Ebooks, Kindle/Kobo files and Goodreads ideas', icon: 'books', target: 'books', score: bookIntent ? 0 : 5 },
+      { id: 'smart-audiobooks', label: `Search audiobooks for “${q}”`, hint: 'Audiobook torrents and audiobook library adds', icon: 'audiobooks', target: 'audiobooks', score: audioIntent ? 0 : 6 },
+      { id: 'smart-files', label: `Search files for “${q}”`, hint: 'Find files and folders across PiMedia roots', icon: 'files', target: 'files', score: fileIntent ? 0 : 7 },
+    ].sort((a, b) => a.score - b.score).slice(0, 5);
+    return routes.map(item => ({
+      ...item,
+      id: `${item.id}:${q}`,
+      type: 'action',
+      action() { routeSearch(item.target, q); },
+    })).concat([
+      {
+        id: `smart-settings:${q}`,
+        label: `Open settings help for “${q}”`,
+        hint: 'Setup help, e-readers, service health and user settings',
+        icon: 'settings',
+        type: 'action',
+        action() {
+          if (/(kindle|kobo|reader|ereader|e-reader)/.test(low)) {
+            routeSettings('ereaders', 'E-reader setup', 'Set up Kindle or Kobo here. The Books page updates as soon as a device is linked.');
+          } else if (/(help|tailscale|jellyfin|navidrome|audiobookshelf|immich)/.test(low)) {
+            routeSettings('help', 'Setup help', 'This page explains service URLs, ports and remote access.');
+          } else {
+            routeSettings('', 'Settings', 'Use Settings for health, storage, e-readers, users and setup help.');
+          }
+        },
+      },
+    ]);
+  }
+
   Alpine.store('palette', {
     isOpen: false,
     query: '',
@@ -69,10 +158,11 @@ document.addEventListener('alpine:init', () => {
     get filtered() {
       const q = this.query.trim().toLowerCase();
       if (!q) return ALL_ITEMS;
-      return ALL_ITEMS.filter(item =>
+      const matches = ALL_ITEMS.filter(item =>
         item.label.toLowerCase().includes(q) ||
         item.hint.toLowerCase().includes(q)
       );
+      return smartItems(this.query).concat(matches);
     },
 
     show() {

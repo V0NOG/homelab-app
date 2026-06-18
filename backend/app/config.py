@@ -76,6 +76,7 @@ class Settings(BaseSettings):
 
     # TMDB
     tmdb_api_key: str = ""
+    google_books_api_key: str = ""
 
     # Send to Kindle (admin-configured shared SMTP sender)
     kindle_smtp_host: str = ""

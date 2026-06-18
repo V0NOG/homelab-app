@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.services import kindle as kindle_service
 from app.auth import kindle_store
 from app.services.books import oceanofpdf
+from app.services.books import recommendations as book_recommendations
 from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.books")
@@ -71,6 +72,58 @@ async def books_search(
         "count": len(results),
         "query": q,
         "source": source,
+    }
+
+
+@router.get("/recommendations")
+async def books_recommendations(
+    kind: str = Query("books", pattern="^(books|audiobooks)$"),
+    refresh: bool = Query(False),
+    _user=Depends(require_auth),
+):
+    return await book_recommendations.default_recommendations(kind, refresh=refresh)
+
+
+@router.get("/recommendations/seeds")
+async def books_recommendation_seeds(
+    q: str = Query("", max_length=200),
+    kind: str = Query("books", pattern="^(books|audiobooks)$"),
+    limit: int = Query(8, ge=1, le=12),
+    _user=Depends(require_auth),
+):
+    return await book_recommendations.seed_search(kind, q, limit=limit)
+
+
+@router.post("/recommendations/seed")
+async def books_recommendations_from_seed(req: Request, _user=Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    kind = (body.get("kind") or "books").strip().lower()
+    if kind not in {"books", "audiobooks"}:
+        raise HTTPException(status_code=400, detail="Unsupported recommendation kind")
+    seed = body.get("seed")
+    if not isinstance(seed, dict):
+        raise HTTPException(status_code=400, detail="seed required")
+    return await book_recommendations.seed_recommendations(kind, seed)
+
+
+@router.get("/cover-test")
+async def books_cover_test(
+    title: str = Query("", max_length=240),
+    author: str = Query("", max_length=240),
+    isbn: str = Query("", max_length=40),
+    _user=Depends(require_auth),
+):
+    cover = await book_recommendations.find_cover(title, author, isbn)
+    return {
+        "title": title,
+        "author": author,
+        "isbn": isbn,
+        "coverUrl": cover,
+        "googleBooksApiKeyConfigured": bool((get_settings().google_books_api_key or "").strip()),
+        "providerOrder": ["google_books", "openlibrary"],
     }
 
 

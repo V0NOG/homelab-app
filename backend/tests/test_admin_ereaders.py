@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.auth import jwt, kindle_store, kobo_store, user_preferences
-from app.routers import admin, auth, books, files, kobo
+from app import main as app_main
+from app.routers import admin, auth, books, files, kobo, services
 from app.services.files import manager as fm
 from app.services.media import kepubify, kobo_receiver
 
@@ -40,6 +41,8 @@ def _settings(tmp_path: Path):
         kindle_smtp_user="sender@example.com",
         kindle_smtp_pass="secret",
         kindle_sender_email="sender@example.com",
+        jellyfin_url="http://pinas:8096",
+        audiobookshelf_url="http://pimedia:13378",
         kobo_transfer_ttl_seconds=1800,
         kobo_receiver_code_ttl_seconds=1800,
         kobo_friend_link_ttl_seconds=1800,
@@ -49,13 +52,15 @@ def _settings(tmp_path: Path):
         kobo_friend_create_window_seconds=300,
         kobo_friend_create_limit=12,
         kepubify_path="",
-        navidrome_url="",
+        navidrome_url="http://pimedia:4533",
         navidrome_admin_username="",
         navidrome_admin_password="",
         navidrome_admin_api_prefix="/api",
         navidrome_admin_timeout_seconds=10.0,
-        immich_url="",
+        immich_url="http://pimedia:2283",
         search_jobs_dir=tmp_path / "search_jobs",
+        enable_docs=False,
+        cors_origins="*",
     )
 
 
@@ -70,6 +75,7 @@ def _app():
     app.include_router(books.router, prefix="/api/v1/books")
     app.include_router(kobo.router, prefix="/api/v1/kobo")
     app.include_router(files.router, prefix="/api/v1/files")
+    app.include_router(services.router)
     app.include_router(kobo.receiver_router)
     return app
 
@@ -77,7 +83,7 @@ def _app():
 def _patch_settings(monkeypatch, settings):
     from app.services.media import navidrome_admin
     from app.services.media import user_management
-    for mod in (jwt, kindle_store, kobo_store, user_preferences, books, kobo, files, fm, kobo_receiver, kepubify, navidrome_admin, user_management):
+    for mod in (jwt, kindle_store, kobo_store, user_preferences, app_main, books, kobo, files, services, fm, kobo_receiver, kepubify, navidrome_admin, user_management):
         monkeypatch.setattr(mod, "get_settings", lambda: settings)
 
 
@@ -281,6 +287,45 @@ def test_kobo_public_friend_link_requires_https_and_does_not_leak_localhost(monk
     assert bad.status_code == 409
 
 
+def test_kobo_public_hostname_is_route_limited(monkeypatch, tmp_path):
+    _reset_kobo_memory()
+    settings = _settings(tmp_path)
+    settings.kobo_public_base_url = "https://kobo.example.com"
+    _patch_settings(monkeypatch, settings)
+    client = TestClient(app_main.create_app())
+
+    blocked = client.get("/api/v1/auth/me", headers={"host": "kobo.example.com"})
+    assert blocked.status_code == 404
+
+    receiver = client.get("/kobo", headers={"host": "kobo.example.com"})
+    assert receiver.status_code == 200
+    assert "PiMedia" in receiver.text and "Kobo" in receiver.text
+
+    local = client.get("/api/v1/kobo/status", headers={"Authorization": f"Bearer {_token()}"})
+    assert local.status_code == 200
+    payload = local.json()
+    assert payload["public_security_mode"] == "kobo_routes_only"
+    assert payload["public_allowed_paths"] == ["/kobo"]
+
+
+def test_services_setup_info_exposes_helpful_non_secret_urls(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    settings.kobo_public_base_url = "https://pimedia.tailnet.ts.net"
+    _patch_settings(monkeypatch, settings)
+    client = TestClient(_app())
+
+    res = client.get("/api/services/setup-info", headers={"Authorization": f"Bearer {_token()}"})
+    assert res.status_code == 200
+    payload = res.json()
+    services_by_id = {svc["id"]: svc for svc in payload["services"]}
+    assert services_by_id["jellyfin"]["port"] == 8096
+    assert services_by_id["navidrome"]["port"] == 4533
+    assert services_by_id["audiobookshelf"]["port"] == 13378
+    assert services_by_id["immich"]["port"] == 2283
+    assert "secret" not in res.text.lower()
+    assert payload["kobo"]["public_url"] == "https://pimedia.tailnet.ts.net"
+
+
 def test_navidrome_capabilities_switch_to_admin_api_when_configured(monkeypatch, tmp_path):
     from app.services.media import user_management
     settings = _settings(tmp_path)
@@ -305,12 +350,15 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
 
     assert "x-show=\"isAdmin\"" in html
     assert "adminUsers" in api
+    assert "servicesSetupInfo" in api
+    assert "section==='help'" in html
+    assert "Setup Help" in html and "Tailscale example" in html
     assert "section==='ereaders'" in html
     assert "E-Readers" in html
     assert "Reading Destinations" not in html
     assert "Send to all Kindles" in html
     assert "kindle_email" in html and "kindle_send_all" in html
-    assert "Send to E-Reader" not in html
+    assert "Send to E-Reader" in html
     assert "Send to all destinations" not in html
     assert "Dropbox" not in html and "DROPBOX" not in api
     assert "koboDevices" in api and "koboPair" in api and "bookSendToKobo" in api
@@ -319,12 +367,16 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
-    assert "pimedia-shell-v60" in sw
+    assert "pimedia-shell-v79" in sw
     assert "Immich" in html
     assert "Show Media tab" in html and "Hide Media tab" in html
     assert "adminUserPreferences" in api
     assert "Create friend link" in html
     assert "KOBO_PUBLIC_BASE_URL" in html
+    assert "Secure remote Kobo setup" in html
+    assert "koboPublicAllowedPaths" in html
+    assert "koboPreferredReceiverUrl" in html and "eReaderButtonLabel" in books_js
+    assert "notifyEReadersChanged" in services_js and "pimedia:ereaders-changed" in services_js
     assert "Add PiMedia to Amazon's Approved Email List" in html
     assert "Copy diagnostics" in html
     assert "correlationId" in audio_js

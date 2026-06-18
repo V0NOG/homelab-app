@@ -54,6 +54,49 @@ async def search_tv(query: str) -> tuple[list[dict], str]:
     return (data.get("results") or [])[:8], dbg
 
 
+async def search_multi(query: str, limit: int = 8) -> tuple[list[dict], str]:
+    q = (query or "").strip()
+    if not q:
+        return [], "empty query"
+    data, dbg = await _get("/search/multi", {"query": q, "include_adult": False, "region": _REGION})
+    results = [
+        item for item in (data.get("results") or [])
+        if item.get("media_type") in {"movie", "tv"}
+    ]
+    return results[: max(1, min(limit, 12))], dbg
+
+
+async def trending(media_type: str = "all", time_window: str = "week", limit: int = 12) -> tuple[list[dict], str]:
+    media_type = media_type if media_type in {"all", "movie", "tv"} else "all"
+    time_window = time_window if time_window in {"day", "week"} else "week"
+    data, dbg = await _get(f"/trending/{media_type}/{time_window}", {})
+    return (data.get("results") or [])[: max(1, min(limit, 20))], dbg
+
+
+async def popular(media_type: str = "movie", limit: int = 12) -> tuple[list[dict], str]:
+    media_type = media_type if media_type in {"movie", "tv"} else "movie"
+    data, dbg = await _get(f"/{media_type}/popular", {"region": _REGION, "include_adult": False})
+    return (data.get("results") or [])[: max(1, min(limit, 20))], dbg
+
+
+async def related(media_type: str, tmdb_id: int, relation: str = "recommendations", limit: int = 16) -> tuple[list[dict], str]:
+    media_type = media_type if media_type in {"movie", "tv"} else ""
+    relation = relation if relation in {"recommendations", "similar"} else "recommendations"
+    if not media_type or not tmdb_id:
+        return [], "invalid seed"
+    data, dbg = await _get(f"/{media_type}/{tmdb_id}/{relation}", {"region": _REGION})
+    items = [{**item, "media_type": media_type} for item in (data.get("results") or [])]
+    return items[: max(1, min(limit, 20))], dbg
+
+
+def poster_url(path: str, size: str = "w342") -> str:
+    path = (path or "").strip()
+    if not path.startswith("/"):
+        return ""
+    size = size if size in {"w185", "w342", "w500"} else "w342"
+    return f"https://image.tmdb.org/t/p/{size}{path}"
+
+
 def movie_label(m: dict) -> str:
     title = (m.get("title") or "").strip()
     year = (m.get("release_date") or "")[:4]

@@ -16,6 +16,7 @@ import os
 import shutil
 import time
 from math import ceil
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, Request
@@ -82,6 +83,54 @@ async def services_health(_: None = Depends(require_auth)):
             "navidrome": results[2],
             "audiobookshelf": results[3],
             "immich": results[4],
+        },
+    })
+
+
+def _service_setup_item(service_id: str, name: str, url: str, default_port: int, purpose: str) -> dict:
+    raw = (url or "").strip().rstrip("/")
+    parsed = urlparse(raw if "://" in raw else f"http://{raw}") if raw else None
+    scheme = parsed.scheme if parsed else "http"
+    host = parsed.hostname or "" if parsed else ""
+    port = parsed.port if parsed and parsed.port else (443 if scheme == "https" else default_port)
+    display_url = raw or ""
+    tailscale_example = f"http://<tailscale-ip-or-name>:{port}" if port else "http://<tailscale-ip-or-name>"
+    return {
+        "id": service_id,
+        "name": name,
+        "purpose": purpose,
+        "configured": bool(raw),
+        "configured_url": display_url,
+        "scheme": scheme,
+        "host": host,
+        "port": port,
+        "tailscale_example": tailscale_example,
+    }
+
+
+@router.get("/api/services/setup-info")
+async def services_setup_info(_: None = Depends(require_auth)):
+    settings = get_settings()
+    public_kobo = (settings.kobo_public_base_url or "").strip().rstrip("/")
+    return JSONResponse({
+        "services": [
+            _service_setup_item("jellyfin", "Jellyfin", settings.jellyfin_url, 8096, "Movies and TV"),
+            _service_setup_item("navidrome", "Navidrome", settings.navidrome_url, 4533, "Music"),
+            _service_setup_item("audiobookshelf", "Audiobookshelf", settings.audiobookshelf_url, 13378, "Audiobooks and podcasts"),
+            _service_setup_item("immich", "Immich", settings.immich_url, 2283, "Photos and videos"),
+        ],
+        "kobo": {
+            "public_enabled": bool(public_kobo),
+            "public_url": public_kobo,
+            "receiver_path": "/kobo",
+            "security": "Only /kobo routes are available on the public Kobo hostname when KOBO_PUBLIC_BASE_URL is configured.",
+        },
+        "tailscale": {
+            "summary": "Use the Tailscale IP or MagicDNS name for the device running the service, then keep the same port number.",
+            "examples": [
+                "Jellyfin on PiNAS: http://pinas:8096 or http://100.x.y.z:8096",
+                "Navidrome on PiMedia: http://pimedia:4533 or http://100.x.y.z:4533",
+            ],
         },
     })
 

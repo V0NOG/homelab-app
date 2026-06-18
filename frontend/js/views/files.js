@@ -70,7 +70,18 @@ function filesView() {
       window.addEventListener('app-tab-change', (event) => {
         if (event.detail === 'files') this.ensureLoaded();
       });
+      if (!this._smartSearchBound) {
+        this._smartSearchBound = true;
+        window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+      }
       await this.ensureLoaded();
+    },
+
+    handleSmartSearch(detail) {
+      if (detail.target !== 'files') return;
+      this.searchQ = detail.query || '';
+      this.searchResults = [];
+      Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
     },
 
     async ensureLoaded() {

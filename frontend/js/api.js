@@ -115,6 +115,12 @@ const API = (() => {
       get(`/api/v1/torrents/trending?${qs({ source, category })}`),
     torrentTop:      (source, category)          =>
       get(`/api/v1/torrents/top?${qs({ source, category })}`),
+    torrentRecommendations: (refresh = false)    =>
+      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`),
+    torrentRecommendationSeeds: (q, limit = 8)   =>
+      get(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`),
+    torrentRecommendationsFromSeed: (seed)       =>
+      post('/api/v1/torrents/recommendations/seed', { seed }),
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
@@ -124,6 +130,26 @@ const API = (() => {
     torrentDelete:   (id)   => del(`/api/v1/torrents/queue/${id}`),
     torrentPrepare:  (id)   => get(`/api/v1/torrents/prepare/${id}`),
     torrentProcess:  (body) => post('/api/v1/torrents/process', body),
+
+    // User lists
+    userLists:       (kind) => get(`/api/v1/lists?${qs({ kind })}`),
+    userListCreate:  (kind, name) => post('/api/v1/lists', { kind, name }),
+    userListDelete:  (kind, id) => del(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
+    userListAdd:     (kind, id, item, list_name = '') =>
+      post(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/items`, { item, list_name }),
+    userListRemove:  (kind, id, itemId) =>
+      del(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`),
+    userListMove:    (kind, fromId, itemId, toId) =>
+      post(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(fromId)}/items/${encodeURIComponent(itemId)}/move`, { to_list_id: toId }),
+    goodreadsImport: (formData) => fetch('/api/v1/lists/books/goodreads-import', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token()}` },
+      body: formData,
+    }).then(async r => {
+      if (r.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
+      if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.statusText); }
+      return r.json();
+    }),
 
     // Files
     filesRoots:  ()               => get('/api/v1/files/roots'),
@@ -255,6 +281,12 @@ const API = (() => {
 
     // Books
     booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
+    bookRecommendations: (kind = 'books', refresh = false) =>
+      get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`),
+    bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>
+      get(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`),
+    bookRecommendationsFromSeed: (kind = 'books', seed) =>
+      post('/api/v1/books/recommendations/seed', { kind, seed }),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookSendToKindle: (path, title, opts = {}) => post('/api/v1/books/send-to-kindle', { path, title, ...opts }),
     bookSendToKobo: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo', { path, title, ...opts }),
@@ -271,6 +303,7 @@ const API = (() => {
     // Services
     health:                () => fetch('/health').then(r => r.json()),
     servicesHealth:        () => get('/api/services/health'),
+    servicesSetupInfo:     () => get('/api/services/setup-info'),
     servicesStorage:       () => get('/api/services/storage'),
     storageCategories:        () => get('/api/services/storage/categories'),
     storageCategoriesRefresh: () => get('/api/services/storage/categories?refresh=true'),

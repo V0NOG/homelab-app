@@ -646,11 +646,13 @@ def queue_repair(file_id: str, title: str = "") -> dict[str, Any]:
         try:
             import asyncio as _asyncio
             result = _asyncio.run(repair_duplicate(file_id, title=title))
+            scan_requested = False
             try:
                 from app.services.media import navidrome as nav
-                _asyncio.run(nav.start_scan())
+                scan_requested = bool(_asyncio.run(nav.start_scan()))
             except Exception:
                 pass
+            result["navidromeScanRequested"] = scan_requested
             with _REPAIR_LOCK:
                 _REPAIR_STATE[file_id] = {
                     "status": "done",

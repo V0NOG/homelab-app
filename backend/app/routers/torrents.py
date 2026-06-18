@@ -39,6 +39,8 @@ from app.services.torrent.sources import all_sources, get_source
 
 logger = logging.getLogger("routers.torrents")
 router = APIRouter()
+_RECOMMENDATIONS_CACHE: dict[str, object] = {"payload": None, "ts": 0.0}
+_RECOMMENDATIONS_TTL_SECONDS = 30 * 60
 
 _SOURCE_TIMEOUTS = {
     "audiobookbay": 120.0,
@@ -101,6 +103,224 @@ def _clean_for_search(title: str) -> str:
     t = re.sub(r"\b(19|20)\d{2}\b", "", title)
     t = re.sub(r"\b(1080p|720p|2160p|4k|hdr|dv|bluray|web[-\s]?dl|webrip|hdtv|x264|x265|hevc|aac|dts|atmos)\b", "", t, flags=re.I)
     return " ".join(t.replace(".", " ").replace("_", " ").replace("-", " ").split()).strip() or title
+
+
+def _recommendation_media_type(item: dict) -> str:
+    mt = (item.get("media_type") or "").strip()
+    if mt in {"movie", "tv"}:
+        return mt
+    if item.get("title"):
+        return "movie"
+    return "tv"
+
+
+def _recommendation_title(item: dict) -> str:
+    return (item.get("title") or item.get("name") or "").strip()
+
+
+def _recommendation_year(item: dict) -> str:
+    date = item.get("release_date") or item.get("first_air_date") or ""
+    return str(date)[:4] if date else ""
+
+
+def _recommendation_search_query(item: dict) -> str:
+    title = _recommendation_title(item)
+    year = _recommendation_year(item)
+    if year and _recommendation_media_type(item) == "movie":
+        return f"{title} {year}".strip()
+    return title
+
+
+async def _torrent_recommendation_section(
+    section_id: str,
+    title: str,
+    reason: str,
+    items: list[dict],
+    *,
+    media_type: str = "",
+    limit: int = 8,
+) -> dict:
+    candidates: list[dict] = []
+    seen: set[str] = set()
+    for item in items:
+        kind = media_type or _recommendation_media_type(item)
+        if kind not in {"movie", "tv"}:
+            continue
+        name = _recommendation_title(item)
+        if not name:
+            continue
+        year = _recommendation_year(item)
+        key = jellyfin._normalise_title(f"{name} {year}" if year else name)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidates.append({**item, "_kind": kind, "_name": name, "_year": year, "_key": key})
+
+    availability = await jellyfin.check_titles([
+        f"{item['_name']} {item['_year']}".strip() if item["_year"] else item["_name"]
+        for item in candidates
+    ])
+
+    public: list[dict] = []
+    for item in candidates:
+        search_query = _recommendation_search_query(item)
+        if availability.get(search_query) or availability.get(item["_name"]):
+            continue
+        kind = item["_kind"]
+        public.append({
+            "id": f"{kind}-{item.get('id')}",
+            "tmdbId": item.get("id"),
+            "type": kind,
+            "title": item["_name"],
+            "year": item["_year"],
+            "overview": (item.get("overview") or "").strip()[:260],
+            "posterUrl": tmdb.poster_url(item.get("poster_path") or ""),
+            "rating": round(float(item.get("vote_average") or 0), 1) if item.get("vote_average") is not None else 0,
+            "reason": reason,
+            "libraryStatus": "missing",
+            "category": "movies" if kind == "movie" else "tv",
+            "searchQuery": search_query,
+        })
+        if len(public) >= limit:
+            break
+
+    return {"id": section_id, "title": title, "items": public}
+
+
+def _public_seed(item: dict) -> dict:
+    kind = _recommendation_media_type(item)
+    title = _recommendation_title(item)
+    year = _recommendation_year(item)
+    return {
+        "id": f"{kind}-{item.get('id')}",
+        "tmdbId": item.get("id"),
+        "type": kind,
+        "title": title,
+        "year": year,
+        "posterUrl": tmdb.poster_url(item.get("poster_path") or "", "w185"),
+        "overview": (item.get("overview") or "").strip()[:220],
+        "label": f"{title} ({year})" if year else title,
+    }
+
+
+async def _seed_recommendations(seed: dict) -> dict:
+    kind = (seed.get("type") or seed.get("media_type") or "").strip()
+    try:
+        tmdb_id = int(seed.get("tmdbId") or seed.get("id") or 0)
+    except Exception:
+        tmdb_id = 0
+    title = str(seed.get("title") or seed.get("name") or "").strip()
+    if kind not in {"movie", "tv"} or not tmdb_id:
+        raise HTTPException(status_code=400, detail="Choose a movie or TV show first")
+
+    recommended, rec_status = await tmdb.related(kind, tmdb_id, "recommendations", limit=18)
+    similar, sim_status = await tmdb.related(kind, tmdb_id, "similar", limit=18)
+    section_title = f"Because You Picked {title}" if title else "Similar Picks"
+    sections: list[dict] = []
+    errors: list[dict] = []
+    if rec_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "seed-recommended",
+            section_title,
+            "Similar to your selected title",
+            recommended,
+            media_type=kind,
+            limit=10,
+        ))
+    else:
+        errors.append({"scope": "seed_recommended", "message": rec_status})
+    if sim_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "seed-similar",
+            "More Like This",
+            "TMDB similar titles",
+            similar,
+            media_type=kind,
+            limit=10,
+        ))
+    else:
+        errors.append({"scope": "seed_similar", "message": sim_status})
+
+    return {
+        "seed": {
+            "id": f"{kind}-{tmdb_id}",
+            "tmdbId": tmdb_id,
+            "type": kind,
+            "title": title,
+            "year": str(seed.get("year") or ""),
+            "posterUrl": str(seed.get("posterUrl") or ""),
+        },
+        "sections": [section for section in sections if section.get("items")],
+        "provider": {
+            "id": "tmdb",
+            "available": bool(sections),
+            "message": "TMDB similar recommendations" if sections else "No similar titles found",
+        },
+        "errors": errors,
+    }
+
+
+async def _build_torrent_recommendations(refresh: bool = False) -> dict:
+    now = time.time()
+    cached = _RECOMMENDATIONS_CACHE.get("payload")
+    if not refresh and isinstance(cached, dict) and now - float(_RECOMMENDATIONS_CACHE.get("ts") or 0) < _RECOMMENDATIONS_TTL_SECONDS:
+        return cached
+
+    if now - getattr(jellyfin, "_LIBRARY_LAST_FETCH", 0.0) > getattr(jellyfin, "_LIBRARY_TTL", 3600.0):
+        await jellyfin.refresh_library_cache()
+
+    sections: list[dict] = []
+    errors: list[dict] = []
+    trending_items, trending_status = await tmdb.trending("all", "week", limit=20)
+    movie_items, movie_status = await tmdb.popular("movie", limit=16)
+    tv_items, tv_status = await tmdb.popular("tv", limit=16)
+
+    if trending_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "trending",
+            "Trending Now",
+            "Popular this week",
+            trending_items,
+            limit=8,
+        ))
+    else:
+        errors.append({"scope": "trending", "message": trending_status})
+    if movie_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "movies",
+            "Movies You Might Add",
+            "Popular movies not found in Jellyfin",
+            movie_items,
+            media_type="movie",
+            limit=8,
+        ))
+    else:
+        errors.append({"scope": "movies", "message": movie_status})
+    if tv_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "tv",
+            "TV Shows You Might Add",
+            "Popular shows not found in Jellyfin",
+            tv_items,
+            media_type="tv",
+            limit=8,
+        ))
+    else:
+        errors.append({"scope": "tv", "message": tv_status})
+
+    payload = {
+        "sections": [section for section in sections if section.get("items")],
+        "provider": {
+            "id": "tmdb",
+            "available": bool(sections),
+            "message": "TMDB recommendations" if sections else "TMDB recommendations unavailable",
+        },
+        "cache": {"ttl_seconds": _RECOMMENDATIONS_TTL_SECONDS, "generated_at": now},
+        "errors": errors,
+    }
+    _RECOMMENDATIONS_CACHE["payload"] = payload
+    _RECOMMENDATIONS_CACHE["ts"] = now
+    return payload
 
 
 def _extract_year(title: str) -> Optional[int]:
@@ -543,6 +763,44 @@ async def top(
     return JSONResponse({"results": [r.to_dict() for r in results]})
 
 
+@router.get("/recommendations")
+async def recommendations(
+    refresh: bool = Query(False),
+    _: None = Depends(require_auth),
+):
+    """Recommend movies/TV that are not already in Jellyfin.
+
+    This endpoint never searches torrent providers. It only prepares safe
+    search suggestions; the user must explicitly search and choose a torrent.
+    """
+    return JSONResponse(await _build_torrent_recommendations(refresh=refresh))
+
+
+@router.get("/recommendations/seeds")
+async def recommendation_seeds(
+    q: str = Query("", max_length=120),
+    limit: int = Query(8, ge=1, le=12),
+    _: None = Depends(require_auth),
+):
+    items, status = await tmdb.search_multi(q, limit=limit)
+    return JSONResponse({
+        "items": [_public_seed(item) for item in items],
+        "provider": {"id": "tmdb", "available": status == "ok", "message": status},
+    })
+
+
+@router.post("/recommendations/seed")
+async def recommendations_from_seed(req: Request, _: None = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    seed = body.get("seed") if isinstance(body.get("seed"), dict) else body
+    if not isinstance(seed, dict):
+        raise HTTPException(status_code=400, detail="Choose a movie or TV show first")
+    return JSONResponse(await _seed_recommendations(seed))
+
+
 # ── Download management ───────────────────────────────────────────────────────
 
 @router.post("/download")
@@ -893,11 +1151,14 @@ async def process(req: Request, _: None = Depends(require_auth)):
         if not audiobookshelf_scan.get("ok"):
             scan_warning = "Audiobook moved successfully, but Audiobookshelf scan failed."
 
+    moved_item = next((item for item in dl_queue.all_items("moved") if item.get("id") == qid), None)
+
     return JSONResponse({
         "success": True,
         "moved": moved,
         "errors": errors,
         "dest_dir": str(show_dir),
+        "item": moved_item,
         "audiobookshelf_scan": audiobookshelf_scan,
         "warning": scan_warning,
     })

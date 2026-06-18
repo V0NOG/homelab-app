@@ -92,11 +92,17 @@ function reviewModal() {
       };
       this.approveLoading = true;
       try {
-        await API.torrentProcess(body);
+        const result = await API.torrentProcess(body);
         this.reviewOpen = false;
-        try { await API.torrentDelete(this.reviewItem.id); } catch (_) {}
+        if (result?.item?.id) {
+          const store = Alpine.store('queue');
+          store.torrentItems = [
+            result.item,
+            ...store.torrentItems.filter(i => i.id !== result.item.id),
+          ];
+        }
         Alpine.store('app').toast('Moved successfully!', 'ok');
-        Alpine.store('queue').poll();
+        await Alpine.store('queue').poll();
       } catch (e) {
         Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
       } finally {
@@ -111,6 +117,7 @@ function reviewModal() {
 
 function torrentsView() {
   return {
+    section: 'search',
     // Search state
     query: '',
     source: 'all',
@@ -124,11 +131,48 @@ function torrentsView() {
 
     // Recently added
     recentlyAdded: [],
+    torrentRecommendations: [],
+    torrentRecommendationsLoading: false,
+    torrentRecommendationsStatus: '',
+    torrentSeedQuery: '',
+    torrentSeedResults: [],
+    torrentSeedSelected: null,
+    torrentSeedLoading: false,
+    torrentSeedOpen: false,
+    torrentSeedStatus: '',
+    _torrentSeedTimer: null,
+    lists: [],
+    listsLoading: false,
+    listsStatus: '',
+    newListName: '',
+    listAddTarget: {},
+    confirmDeleteListId: '',
+    draggedListItem: null,
     _dl: {},
 
     async init() {
       await this._loadSources();
       await this._loadRecentlyAdded();
+      if (!this._smartSearchBound) {
+        this._smartSearchBound = true;
+        window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+      }
+    },
+
+    handleSmartSearch(detail) {
+      if (detail.target !== 'torrents') return;
+      this.setSection('search');
+      this.query = detail.query || '';
+      this.category = 'all';
+      this.source = 'all';
+      this.status = 'Choose a source/category if needed, then press Search Torrents.';
+      Alpine.store('app').focusHelperTarget('#torrentSearchCard [data-main-search]');
+    },
+
+    setSection(name) {
+      if (!['search', 'recommendations', 'lists'].includes(name)) return;
+      this.section = name;
+      if (name === 'lists') this._loadLists();
     },
 
     async _loadSources() {
@@ -147,6 +191,94 @@ function torrentsView() {
         const data = await API.jellyfinRecentlyAdded();
         this.recentlyAdded = (data.items || []).slice(0, 10);
       } catch { this.recentlyAdded = []; }
+    },
+
+    async _loadRecommendations(refresh = false) {
+      this.torrentRecommendationsLoading = true;
+      this.torrentRecommendationsStatus = refresh ? 'Refreshing recommendations…' : 'Loading recommendations…';
+      try {
+        const data = await API.torrentRecommendations(refresh);
+        this.torrentRecommendations = (data.sections || []).filter(s => (s.items || []).length);
+        const err = (data.errors || [])[0]?.message || '';
+        this.torrentRecommendationsStatus = this.torrentRecommendations.length
+          ? ''
+          : (err || 'No movie or TV recommendations yet.');
+      } catch (e) {
+        this.torrentRecommendations = [];
+        this.torrentRecommendationsStatus = e.message || 'Recommendations unavailable';
+      } finally {
+        this.torrentRecommendationsLoading = false;
+      }
+    },
+
+    async searchTorrentSeeds() {
+      const q = this.torrentSeedQuery.trim();
+      clearTimeout(this._torrentSeedTimer);
+      if (!q || q.length < 2) {
+        this.torrentSeedResults = [];
+        this.torrentSeedOpen = false;
+        this.torrentSeedStatus = '';
+        return;
+      }
+      this.torrentSeedLoading = true;
+      this.torrentSeedStatus = 'Searching…';
+      try {
+        const data = await API.torrentRecommendationSeeds(q, 8);
+        this.torrentSeedResults = data.items || [];
+        this.torrentSeedOpen = this.torrentSeedResults.length > 0;
+        this.torrentSeedStatus = this.torrentSeedResults.length ? `${this.torrentSeedResults.length} found` : 'No matches found';
+      } catch (e) {
+        this.torrentSeedResults = [];
+        this.torrentSeedOpen = false;
+        this.torrentSeedStatus = e.message || 'Search unavailable';
+      } finally {
+        this.torrentSeedLoading = false;
+      }
+    },
+
+    scheduleTorrentSeedSearch() {
+      this.torrentSeedSelected = null;
+      clearTimeout(this._torrentSeedTimer);
+      this._torrentSeedTimer = setTimeout(() => this.searchTorrentSeeds(), 220);
+    },
+
+    selectTorrentSeed(seed) {
+      this.torrentSeedSelected = seed;
+      this.torrentSeedQuery = seed.label || seed.title || '';
+      this.torrentSeedOpen = false;
+      this.loadSeedRecommendations(seed);
+    },
+
+    async loadSeedRecommendations(seed = this.torrentSeedSelected) {
+      if (!seed) return;
+      this.torrentRecommendationsLoading = true;
+      this.torrentRecommendationsStatus = `Finding titles like ${seed.title || 'that'}…`;
+      try {
+        const data = await API.torrentRecommendationsFromSeed(seed);
+        this.torrentRecommendations = (data.sections || []).filter(s => (s.items || []).length);
+        const err = (data.errors || [])[0]?.message || '';
+        this.torrentRecommendationsStatus = this.torrentRecommendations.length
+          ? ''
+          : (err || 'No similar titles found.');
+      } catch (e) {
+        this.torrentRecommendations = [];
+        this.torrentRecommendationsStatus = e.message || 'Recommendations unavailable';
+      } finally {
+        this.torrentRecommendationsLoading = false;
+      }
+    },
+
+    async findSimilarFromSeedInput() {
+      if (this.torrentSeedSelected) {
+        await this.loadSeedRecommendations(this.torrentSeedSelected);
+        return;
+      }
+      if (this.torrentSeedResults.length) {
+        this.selectTorrentSeed(this.torrentSeedResults[0]);
+        return;
+      }
+      await this.searchTorrentSeeds();
+      if (this.torrentSeedResults.length) this.selectTorrentSeed(this.torrentSeedResults[0]);
     },
 
     async search() {
@@ -197,6 +329,131 @@ function torrentsView() {
         delete d[key];
         this._dl = d;
       }
+    },
+
+    async searchRecommendation(item) {
+      if (!item) return;
+      this.setSection('search');
+      this.query = item.searchQuery || item.title || '';
+      this.category = 'all';
+      this.source = 'all';
+      this.status = `Searching torrents for ${this.query}…`;
+      Alpine.store('app').toast(`Searching: ${this.query}`, 'info', 1800);
+      await new Promise(resolve => Alpine.nextTick(resolve));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const searchCard = document.getElementById('torrentSearchCard');
+      searchCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      await this.search();
+      requestAnimationFrame(() => searchCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+
+    recommendationMeta(item) {
+      const bits = [];
+      if (item.type) bits.push(item.type === 'tv' ? 'TV' : 'Movie');
+      if (item.year) bits.push(item.year);
+      if (item.rating) bits.push(`TMDB ${item.rating}`);
+      return bits.join(' • ');
+    },
+
+    async _loadLists() {
+      this.listsLoading = true;
+      this.listsStatus = 'Loading lists…';
+      try {
+        const data = await API.userLists('torrents');
+        this.lists = data.lists || [];
+        this.listsStatus = this.lists.length ? '' : 'No lists yet.';
+      } catch (e) {
+        this.lists = [];
+        this.listsStatus = e.message || 'Lists unavailable';
+      } finally {
+        this.listsLoading = false;
+      }
+    },
+
+    async createList() {
+      const name = this.newListName.trim();
+      if (!name) return;
+      try {
+        const data = await API.userListCreate('torrents', name);
+        this.lists = [data.list, ...this.lists.filter(l => l.id !== data.list.id)];
+        this.newListName = '';
+        Alpine.store('app').toast('List created', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async createDefaultList() {
+      const data = await API.userListCreate('torrents', 'Watchlist');
+      this.lists = [data.list, ...this.lists.filter(l => l.id !== data.list.id)];
+      return data.list;
+    },
+
+    requestDeleteList(list) {
+      this.confirmDeleteListId = list?.id || '';
+    },
+
+    cancelDeleteList() {
+      this.confirmDeleteListId = '';
+    },
+
+    async deleteList(list) {
+      if (this.confirmDeleteListId !== list.id) {
+        this.requestDeleteList(list);
+        return;
+      }
+      try {
+        await API.userListDelete('torrents', list.id);
+        this.lists = this.lists.filter(l => l.id !== list.id);
+        this.confirmDeleteListId = '';
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async removeListItem(list, item) {
+      try {
+        const data = await API.userListRemove('torrents', list.id, item.id);
+        this.lists = this.lists.map(l => l.id === list.id ? data.list : l);
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async moveListItem(fromList, item, toListId) {
+      if (!fromList || !item || !toListId || toListId === fromList.id) return;
+      try {
+        const data = await API.userListMove('torrents', fromList.id, item.id, toListId);
+        await this._loadLists();
+        Alpine.store('app').toast('Moved to ' + (data.list?.name || 'list'), 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    startListDrag(list, item) {
+      this.draggedListItem = { listId: list.id, itemId: item.id };
+    },
+
+    async dropListItem(targetList) {
+      const drag = this.draggedListItem;
+      this.draggedListItem = null;
+      if (!drag || !targetList || drag.listId === targetList.id) return;
+      const source = this.lists.find(l => l.id === drag.listId);
+      const item = source?.items?.find(i => i.id === drag.itemId);
+      if (source && item) await this.moveListItem(source, item, targetList.id);
+    },
+
+    async addRecommendationToList(item) {
+      if (!this.lists.length) await this._loadLists();
+      if (!this.lists.length) await this.createDefaultList();
+      const listId = this.listAddTarget[item.id] || this.lists[0]?.id;
+      if (!listId) return;
+      try {
+        const data = await API.userListAdd('torrents', listId, {
+          title: item.title,
+          year: item.year,
+          subtitle: this.recommendationMeta(item),
+          coverUrl: item.posterUrl,
+          source: 'recommendation',
+          searchQuery: item.searchQuery || item.title,
+        });
+        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
+        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
+        Alpine.store('app').toast('Added to list', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 
     dlKey(item) {

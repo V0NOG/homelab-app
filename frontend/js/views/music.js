@@ -100,6 +100,18 @@ function musicView() {
       window.addEventListener('music-preview-open-current', (event) => {
         this.recOpenPreviewCurrent(event.detail || {});
       });
+      if (!this._smartSearchBound) {
+        this._smartSearchBound = true;
+        window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+      }
+    },
+
+    handleSmartSearch(detail) {
+      if (detail.target !== 'music') return;
+      this.section = 'search';
+      this.searchQ = detail.query || '';
+      this.searchStatus = 'Preview results first, then choose a download source if you want to add it.';
+      Alpine.store('app').focusHelperTarget('[x-data="musicView()"] [data-main-search]');
     },
 
     async _loadProviders() {

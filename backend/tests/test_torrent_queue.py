@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -497,6 +498,9 @@ def test_non_audiobook_move_does_not_trigger_audiobookshelf_scan(isolated_queue,
         "keep_files": ["movie.mkv"],
     })
     assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["item"]["id"] == "movie"
+    assert body["item"]["status"] == "moved"
     assert scans == []
 
 
@@ -526,3 +530,123 @@ def test_frontend_torrent_collapsed_rows_keep_technical_details_expanded():
     assert "Transmission ID" in js
     assert "Staging path" in js
     assert "Download directory" in js
+
+
+def test_torrent_recommendations_filter_existing_jellyfin_titles(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_trending(media_type="all", time_window="week", limit=12):
+        return [
+            {"id": 1, "media_type": "movie", "title": "Already There", "release_date": "2025-01-01", "vote_average": 7.7},
+            {"id": 2, "media_type": "movie", "title": "Missing Movie", "release_date": "2026-02-02", "vote_average": 8.1},
+            {"id": 3, "media_type": "tv", "name": "Missing Show", "first_air_date": "2024-03-03", "vote_average": 7.2},
+        ], "ok"
+
+    async def fake_popular(media_type="movie", limit=12):
+        if media_type == "tv":
+            return [{"id": 4, "name": "Another Missing Show", "first_air_date": "2023-01-01"}], "ok"
+        return [{"id": 5, "title": "Another Missing Movie", "release_date": "2022-01-01"}], "ok"
+
+    async def fake_check_titles(titles):
+        return {title: title.startswith("Already There") for title in titles}
+
+    async def fake_refresh_library_cache():
+        return None
+
+    searched = []
+
+    async def fake_perform_search(*args, **kwargs):
+        searched.append(args)
+        return {"results": []}
+
+    monkeypatch.setattr(torrents.tmdb, "trending", fake_trending)
+    monkeypatch.setattr(torrents.tmdb, "popular", fake_popular)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_cache", fake_refresh_library_cache)
+    monkeypatch.setattr(torrents.jellyfin, "_LIBRARY_LAST_FETCH", time.time())
+    monkeypatch.setattr(torrents, "_perform_search", fake_perform_search)
+    torrents._RECOMMENDATIONS_CACHE["payload"] = None
+    torrents._RECOMMENDATIONS_CACHE["ts"] = 0.0
+
+    res = TestClient(app).get("/api/v1/torrents/recommendations?refresh=true")
+    assert res.status_code == 200, res.text
+    titles = [item["title"] for section in res.json()["sections"] for item in section["items"]]
+    assert "Already There" not in titles
+    assert "Missing Movie" in titles
+    assert "Missing Show" in titles
+    assert searched == []
+
+
+def test_torrent_seed_recommendations_use_tmdb_without_provider_search(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_related(media_type, tmdb_id, relation="recommendations", limit=16):
+        assert media_type == "movie"
+        assert tmdb_id == 42
+        return [
+            {"id": 9, "media_type": "movie", "title": "Seed Match", "release_date": "2024-01-01", "poster_path": "/poster.jpg"},
+            {"id": 10, "media_type": "movie", "title": "Already In Jellyfin", "release_date": "2023-01-01"},
+        ], "ok"
+
+    async def fake_check_titles(titles):
+        return {title: title.startswith("Already In Jellyfin") for title in titles}
+
+    searched = []
+
+    async def fake_perform_search(*args, **kwargs):
+        searched.append(args)
+        return {"results": []}
+
+    monkeypatch.setattr(torrents.tmdb, "related", fake_related)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents, "_perform_search", fake_perform_search)
+
+    res = TestClient(app).post("/api/v1/torrents/recommendations/seed", json={
+        "seed": {"type": "movie", "tmdbId": 42, "title": "Source Movie"},
+    })
+    assert res.status_code == 200, res.text
+    titles = [item["title"] for section in res.json()["sections"] for item in section["items"]]
+    assert "Seed Match" in titles
+    assert "Already In Jellyfin" not in titles
+    assert searched == []
+
+
+def test_frontend_torrent_recommendations_contract():
+    repo = repo_root()
+    html = (repo / "frontend/index.html").read_text()
+    js = (repo / "frontend/js/views/torrents.js").read_text()
+    api = (repo / "frontend/js/api.js").read_text()
+    torrent_start = html.index("TORRENT TAB")
+    torrent_end = html.index("MUSIC TAB")
+    torrent_html = html[torrent_start:torrent_end]
+    assert "torrentRecommendations" in api
+    assert "torrentRecommendationSeeds" in api
+    assert "torrentRecommendationsFromSeed" in api
+    assert "searchRecommendation(item)" in js
+    assert "setSection(name)" in js
+    assert "this.setSection('search')" in js
+    assert "findSimilarFromSeedInput()" in js
+    assert "selectTorrentSeed(seed)" in js
+    assert "torrentResults')?.scrollIntoView" not in js
+    assert "musicPillNav" in torrent_html
+    assert "segPill" in torrent_html
+    assert "'--seg-n:3" in torrent_html
+    assert "section==='lists'" in torrent_html
+    assert '<div class="stack" style="margin-top:14px;">' in torrent_html
+    assert "section==='recent'" not in torrent_html
+    assert "x-show=\"section==='search'\"" in torrent_html[torrent_html.index("<!-- Recently Added -->"):]
+    assert "Alpine.nextTick(resolve)" in js
+    assert "result?.item?.id" in js
+    assert "this.category = 'all'" in js
+    assert "torrentDelete(this.reviewItem.id)" not in js
+    assert "Movies and shows not found in Jellyfin" in html
+    assert "Recommend from a movie or TV show" in html
+    assert "recSection in torrentRecommendations" in html
+    assert "section in torrentRecommendations" not in html
+    assert "torrentSeedSkeleton" in html
+    assert "torrentRecSkeletonRow" in html
+    assert "is-updating" in html
+    assert "torrentRecRow" in html
+    css = (repo / "frontend/css/app.css").read_text()
+    assert ".torrentSeedDropdown" in css and "position: absolute" in css
+    assert ".torrentSeedButton" in css and "align-self: end" in css

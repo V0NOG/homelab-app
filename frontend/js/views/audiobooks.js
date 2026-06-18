@@ -14,9 +14,42 @@ function audiobooksView() {
 
     recentlyAdded: [],
     recentLoading: false,
+    section: 'search',
+    audiobookRecommendations: [],
+    audiobookRecommendationsLoading: false,
+    audiobookRecommendationsStatus: '',
+    audiobookSeedQuery: '',
+    audiobookSeedResults: [],
+    audiobookSeedSelected: null,
+    audiobookSeedLoading: false,
+    audiobookSeedOpen: false,
+    audiobookSeedStatus: '',
+    _audiobookSeedTimer: null,
+    lists: [],
+    listsLoading: false,
+    listsStatus: '',
+    newListName: '',
+    listAddTarget: {},
+    confirmDeleteListId: '',
+    draggedListItem: null,
 
     async init() {
-      await this._loadRecentlyAdded();
+      await Promise.all([
+        this._loadRecentlyAdded(),
+      ]);
+      if (!this._smartSearchBound) {
+        this._smartSearchBound = true;
+        window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+      }
+    },
+
+    handleSmartSearch(detail) {
+      if (detail.target !== 'audiobooks') return;
+      this.setSection('search');
+      this.source = 'all';
+      this.query = detail.query || '';
+      this.status = 'Use Search Audiobooks to check all audiobook sources. Long provider searches run as background jobs.';
+      Alpine.store('app').focusHelperTarget('#audiobookSearchCard [data-main-search]');
     },
 
     async _loadRecentlyAdded() {
@@ -38,6 +71,214 @@ function audiobooksView() {
       if (diff < 86400)  return `${Math.round(diff / 3600)}h ago`;
       if (diff < 604800) return `${Math.round(diff / 86400)}d ago`;
       return new Date(ts * 1000).toLocaleDateString();
+    },
+
+    setSection(name) {
+      this.section = ['search', 'recommendations', 'lists'].includes(name) ? name : 'search';
+      if (this.section === 'lists') this._loadLists();
+    },
+
+    async _loadRecommendations(refresh = false) {
+      this.audiobookRecommendationsLoading = true;
+      this.audiobookRecommendationsStatus = refresh ? 'Refreshing recommendations…' : 'Loading recommendations…';
+      try {
+        const data = await API.bookRecommendations('audiobooks', refresh);
+        this.audiobookRecommendations = (data.sections || []).filter(s => (s.items || []).length);
+        const err = (data.errors || [])[0]?.message || '';
+        this.audiobookRecommendationsStatus = this.audiobookRecommendations.length
+          ? ''
+          : (err || 'No audiobook recommendations yet.');
+      } catch (e) {
+        this.audiobookRecommendations = [];
+        this.audiobookRecommendationsStatus = e.message || 'Recommendations unavailable';
+      } finally {
+        this.audiobookRecommendationsLoading = false;
+      }
+    },
+
+    async searchAudiobookSeeds() {
+      const q = this.audiobookSeedQuery.trim();
+      clearTimeout(this._audiobookSeedTimer);
+      if (!q || q.length < 2) {
+        this.audiobookSeedResults = [];
+        this.audiobookSeedOpen = false;
+        this.audiobookSeedStatus = '';
+        return;
+      }
+      this.audiobookSeedLoading = true;
+      this.audiobookSeedStatus = 'Searching…';
+      try {
+        const data = await API.bookRecommendationSeeds('audiobooks', q, 8);
+        this.audiobookSeedResults = data.items || [];
+        this.audiobookSeedOpen = this.audiobookSeedResults.length > 0;
+        this.audiobookSeedStatus = this.audiobookSeedResults.length ? `${this.audiobookSeedResults.length} found` : 'No matches found';
+      } catch (e) {
+        this.audiobookSeedResults = [];
+        this.audiobookSeedOpen = false;
+        this.audiobookSeedStatus = e.message || 'Search unavailable';
+      } finally {
+        this.audiobookSeedLoading = false;
+      }
+    },
+
+    scheduleAudiobookSeedSearch() {
+      this.audiobookSeedSelected = null;
+      clearTimeout(this._audiobookSeedTimer);
+      this._audiobookSeedTimer = setTimeout(() => this.searchAudiobookSeeds(), 220);
+    },
+
+    selectAudiobookSeed(seed) {
+      this.audiobookSeedSelected = seed;
+      this.audiobookSeedQuery = seed.label || seed.title || '';
+      this.audiobookSeedOpen = false;
+      this.loadSeedRecommendations(seed);
+    },
+
+    async loadSeedRecommendations(seed = this.audiobookSeedSelected) {
+      if (!seed) return;
+      this.audiobookRecommendationsLoading = true;
+      this.audiobookRecommendationsStatus = `Finding audiobooks like ${seed.title || 'that'}…`;
+      try {
+        const data = await API.bookRecommendationsFromSeed('audiobooks', seed);
+        this.audiobookRecommendations = (data.sections || []).filter(s => (s.items || []).length);
+        const err = (data.errors || [])[0]?.message || '';
+        this.audiobookRecommendationsStatus = this.audiobookRecommendations.length
+          ? ''
+          : (err || 'No similar audiobooks found.');
+      } catch (e) {
+        this.audiobookRecommendations = [];
+        this.audiobookRecommendationsStatus = e.message || 'Recommendations unavailable';
+      } finally {
+        this.audiobookRecommendationsLoading = false;
+      }
+    },
+
+    async findSimilarFromSeedInput() {
+      if (this.audiobookSeedSelected) {
+        await this.loadSeedRecommendations(this.audiobookSeedSelected);
+        return;
+      }
+      if (this.audiobookSeedResults.length) {
+        this.selectAudiobookSeed(this.audiobookSeedResults[0]);
+        return;
+      }
+      await this.searchAudiobookSeeds();
+      if (this.audiobookSeedResults.length) this.selectAudiobookSeed(this.audiobookSeedResults[0]);
+    },
+
+    recommendationMeta(item) {
+      return [item.author, item.year].filter(Boolean).join(' · ') || 'Audiobook';
+    },
+
+    async _loadLists() {
+      this.listsLoading = true;
+      this.listsStatus = 'Loading lists…';
+      try {
+        const data = await API.userLists('audiobooks');
+        this.lists = data.lists || [];
+        this.listsStatus = this.lists.length ? '' : 'No audiobook lists yet.';
+      } catch (e) {
+        this.lists = [];
+        this.listsStatus = e.message || 'Lists unavailable';
+      } finally {
+        this.listsLoading = false;
+      }
+    },
+
+    async createList() {
+      const name = this.newListName.trim();
+      if (!name) return;
+      try {
+        const data = await API.userListCreate('audiobooks', name);
+        this.lists = [data.list, ...this.lists.filter(l => l.id !== data.list.id)];
+        this.newListName = '';
+        Alpine.store('app').toast('List created', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async createDefaultList() {
+      const data = await API.userListCreate('audiobooks', 'Listen Later');
+      this.lists = [data.list, ...this.lists.filter(l => l.id !== data.list.id)];
+      return data.list;
+    },
+
+    requestDeleteList(list) {
+      this.confirmDeleteListId = list?.id || '';
+    },
+
+    cancelDeleteList() {
+      this.confirmDeleteListId = '';
+    },
+
+    async deleteList(list) {
+      if (this.confirmDeleteListId !== list.id) {
+        this.requestDeleteList(list);
+        return;
+      }
+      try {
+        await API.userListDelete('audiobooks', list.id);
+        this.lists = this.lists.filter(l => l.id !== list.id);
+        this.confirmDeleteListId = '';
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async removeListItem(list, item) {
+      try {
+        const data = await API.userListRemove('audiobooks', list.id, item.id);
+        this.lists = this.lists.map(l => l.id === list.id ? data.list : l);
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async moveListItem(fromList, item, toListId) {
+      if (!fromList || !item || !toListId || toListId === fromList.id) return;
+      try {
+        const data = await API.userListMove('audiobooks', fromList.id, item.id, toListId);
+        await this._loadLists();
+        Alpine.store('app').toast('Moved to ' + (data.list?.name || 'list'), 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    startListDrag(list, item) {
+      this.draggedListItem = { listId: list.id, itemId: item.id };
+    },
+
+    async dropListItem(targetList) {
+      const drag = this.draggedListItem;
+      this.draggedListItem = null;
+      if (!drag || !targetList || drag.listId === targetList.id) return;
+      const source = this.lists.find(l => l.id === drag.listId);
+      const item = source?.items?.find(i => i.id === drag.itemId);
+      if (source && item) await this.moveListItem(source, item, targetList.id);
+    },
+
+    async addRecommendationToList(item) {
+      if (!this.lists.length) await this._loadLists();
+      if (!this.lists.length) await this.createDefaultList();
+      const listId = this.listAddTarget[item.id] || this.lists[0]?.id;
+      if (!listId) return;
+      try {
+        const data = await API.userListAdd('audiobooks', listId, {
+          title: item.title,
+          author: item.author,
+          year: item.year,
+          subtitle: this.recommendationMeta(item),
+          coverUrl: item.coverUrl,
+          source: 'recommendation',
+          searchQuery: item.searchQuery || [item.title, item.author].filter(Boolean).join(' '),
+        });
+        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
+        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
+        Alpine.store('app').toast('Added to list', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async searchRecommendation(item) {
+      this.setSection('search');
+      this.source = 'all';
+      this.query = item.searchQuery || [item.title, item.author].filter(Boolean).join(' ');
+      await Alpine.nextTick();
+      requestAnimationFrame(() => document.getElementById('audiobookSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      await this.search();
     },
 
     // Standalone PWA / service-worker awareness for diagnostics.
@@ -102,7 +343,8 @@ function audiobooksView() {
       const seq = ++this._searchSeq;
       this.loading = true;
       this.searchElapsed = 0;
-      this.status = 'Searching AudioBookBay…';
+      const sourceName = { audiobookbay: 'AudioBookBay', piratebay: 'PirateBay', '1337x': '1337x', all: 'all audiobook sources' }[this.source] || this.source;
+      this.status = `Searching ${sourceName}…`;
       this.results = [];
       const correlationId = this._newCorrelationId();
       this.diag = { ...this._diagBase(), status: 'submitting', correlationId };
@@ -111,8 +353,8 @@ function audiobooksView() {
       this._searchTimer = setInterval(() => {
         this.searchElapsed = Math.round((Date.now() - startedAt) / 1000);
         this.status = this.searchElapsed >= 8
-          ? `Still searching AudioBookBay… ${this.searchElapsed}s`
-          : `Searching AudioBookBay… ${this.searchElapsed}s`;
+          ? `Still searching ${sourceName}… ${this.searchElapsed}s`
+          : `Searching ${sourceName}… ${this.searchElapsed}s`;
       }, 1000);
 
       try {

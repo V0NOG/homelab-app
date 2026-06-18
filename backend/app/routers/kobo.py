@@ -219,6 +219,8 @@ def _public_status(request: Request) -> dict[str, Any]:
         "public_enabled": state == "ok",
         "public_state": state,
         "public_base_url": public,
+        "public_security_mode": "kobo_routes_only" if state == "ok" else "lan_only",
+        "public_allowed_paths": ["/kobo"],
         "receiver_url": _receiver_url(request),
         "lan_receiver_url": f"{str(request.base_url).rstrip('/')}/kobo",
         "remote_message": "Remote delivery ready" if state == "ok"

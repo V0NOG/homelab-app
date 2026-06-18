@@ -1590,6 +1590,54 @@ select.btn {
   z-index: var(--z-toast); pointer-events: none; align-items: flex-end;
 }
 body.has-mini-player .toastHost { bottom: 106px; }
+.helperCoach {
+  position: fixed;
+  top: 16px;
+  right: 18px;
+  z-index: calc(var(--z-toast) - 1);
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 24px;
+  gap: 10px;
+  align-items: center;
+  width: min(420px, calc(100vw - 36px));
+  padding: 10px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: var(--glass);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: var(--blur-sm);
+  -webkit-backdrop-filter: var(--blur-sm);
+}
+.helperCoachIcon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--blue);
+  background: var(--blue-dim);
+}
+.helperCoachText { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.helperCoachText strong { font-size: 13px; color: var(--text); }
+.helperCoachText span { font-size: 12px; color: var(--text-2); line-height: 1.35; }
+.helperCoachClose {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-3);
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.helperCoachClose:hover { color: var(--text); background: rgba(255,255,255,0.08); }
+.helperFocusPulse { animation: helper-focus-pulse 1.4s ease both; }
+@keyframes helper-focus-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(10,132,255,0); }
+  18% { box-shadow: 0 0 0 4px rgba(10,132,255,0.26), 0 0 0 1px rgba(10,132,255,0.58) inset; }
+  55% { box-shadow: 0 0 0 7px rgba(10,132,255,0.12), 0 0 0 1px rgba(10,132,255,0.42) inset; }
+}
 .toast {
   pointer-events: auto; max-width: 320px; min-width: 200px;
   background: var(--glass-3);
@@ -2324,6 +2372,302 @@ body.has-mini-player .toastHost { bottom: 106px; }
   margin-top: 3px;
   font-size: 11.5px;
   color: var(--text-3);
+}
+
+.torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
+.torrentSeedBox {
+  margin: 0 0 14px;
+  padding: 10px;
+  border-radius: var(--r-md);
+  border: 0.5px solid var(--gb);
+  background: rgba(255,255,255,0.035);
+}
+[data-theme="light"] .torrentSeedBox { background: rgba(0,0,0,0.025); }
+.torrentSeedSearch {
+  align-items: start;
+}
+.torrentSeedSearch .field {
+  margin: 0;
+}
+.torrentSeedSearch .libraryRepairField {
+  position: relative;
+  z-index: 3;
+}
+.torrentSeedSearch .mini {
+  min-height: 14px;
+}
+.torrentSeedSearch input,
+.torrentSeedButton {
+  height: var(--control-h);
+}
+.torrentSeedButton {
+  min-width: 132px;
+  justify-content: center;
+  align-self: end;
+}
+.torrentSeedStatus {
+  color: var(--text-3);
+  margin-top: 7px;
+}
+.torrentSeedDropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+  max-height: min(56dvh, 360px);
+  overflow-y: auto;
+  box-shadow: var(--shadow-dropdown);
+}
+.torrentSeedOption {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  min-height: 46px;
+}
+.torrentSeedThumb {
+  width: 34px;
+  aspect-ratio: 2 / 3;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.08);
+  border: 0.5px solid var(--gb);
+}
+.torrentSeedThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.torrentSeedOptionText {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.torrentSeedSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.torrentRecSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.torrentRecSkeletonRow {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 9px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-item);
+}
+.torrentRecSkeletonRow .skel-card {
+  width: 56px;
+  aspect-ratio: 2 / 3;
+  height: auto;
+  border-radius: 7px;
+}
+.torrentRecSkeletonLines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.torrentRecSections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transition: opacity 0.16s ease, filter 0.16s ease;
+}
+.torrentRecSections.is-updating {
+  opacity: 0.52;
+  filter: saturate(0.82);
+  pointer-events: none;
+}
+.torrentRecSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.torrentRecSectionHead h3 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.torrentRecSectionHead span {
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.torrentRecList { display: flex; flex-direction: column; gap: 7px; }
+.torrentRecRow {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-item);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+  animation: result-in 0.18s cubic-bezier(0.34,1.10,0.64,1) both;
+}
+[data-theme="light"] .torrentRecRow { background: rgba(255,255,255,0.50); border-color: rgba(0,0,0,0.06); }
+.torrentRecPoster {
+  width: 56px;
+  aspect-ratio: 2 / 3;
+  border-radius: 7px;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.035)),
+    radial-gradient(circle at 30% 20%, rgba(10,132,255,0.18), transparent 42%);
+  border: 0.5px solid var(--gb);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.torrentRecPoster.is-empty {
+  color: var(--text-2);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.torrentRecPoster.is-empty svg {
+  opacity: 0.78;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.18));
+}
+.torrentRecPoster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.torrentRecMeta { min-width: 0; }
+.torrentRecTitle {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.torrentRecSub {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.torrentRecOverview {
+  margin: 5px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.torrentRecReason {
+  margin-top: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.torrentRecActions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.torrentRecActions .btn {
+  min-width: 122px;
+  justify-content: center;
+}
+.mediaListGroups { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; }
+.mediaListGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 2px;
+}
+.goodreadsImportBox {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.2fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 14px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-item);
+}
+.goodreadsImportBox .field { margin: 0; }
+.goodreadsImportBox .btn,
+.torrentSeedSearch .torrentSeedButton {
+  min-height: var(--control-h);
+}
+.listMoveSelect {
+  height: var(--control-h);
+  min-width: 122px;
+  padding: 0 30px 0 10px;
+  border-radius: 10px;
+  border: 0.5px solid var(--gb);
+  background: var(--glass-item);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+.listDeleteConfirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.mediaListGroup {
+  border-radius: var(--r-md);
+}
+.mediaListGroup:has(.torrentRecRow[draggable="true"]:active) {
+  outline: 1px solid rgba(10,132,255,0.26);
+}
+.csvDropZone.compact {
+  min-height: var(--control-h);
+  height: var(--control-h);
+  padding: 8px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  min-width: 0;
+}
+.csvDropZone.compact .csvDropText,
+.csvDropZone.compact .csvDropName {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.csvDropZone.compact.has-file {
+  justify-content: flex-start;
+}
+.csvDropZone.compact.has-file .csvDropName {
+  font-size: 13px;
+}
+.torrentRecCard > .musicSearchInlineRow.torrentSeedSearch {
+  margin-top: 12px;
+  margin-bottom: 14px;
 }
 
 /* Music search preview — compact row toggle plus an expanded waveform player.
@@ -3745,6 +4089,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .toastHost { bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 18px); }
   body.has-mini-player .toastHost { bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 82px); }
+  .helperCoach {
+    top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 10px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+  }
   /* Dropdowns on mobile: ensure they're touchable above all content */
   .glassDropdownMenu { z-index: var(--z-dropdown); }
 }
@@ -3804,6 +4154,51 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .track { flex-direction: column; align-items: flex-start; gap: 5px; }
   .track .rightActions { width: 100%; flex-wrap: wrap; gap: 5px; }
   .track .meta { width: 100%; }
+  .torrentRecSkeleton { grid-template-columns: 1fr; }
+  .torrentSeedSearch {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .torrentSeedButton {
+    width: 100%;
+    min-width: 0;
+  }
+  .torrentSeedOption {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+  .torrentSeedThumb { width: 30px; }
+  .torrentRecRow {
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: start;
+  }
+  .torrentRecPoster { width: 48px; }
+  .torrentRecTitle { white-space: normal; }
+  .torrentRecOverview { -webkit-line-clamp: 3; }
+  .torrentRecActions {
+    grid-column: 2;
+    justify-content: stretch;
+  }
+  .torrentRecActions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .goodreadsImportBox {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 11px;
+  }
+  .goodreadsImportBox .btn { width: 100%; justify-content: center; }
+  .listMoveSelect {
+    width: 100%;
+    min-width: 0;
+  }
+  .listDeleteConfirm {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .listDeleteConfirm .btn {
+    flex: 1;
+  }
   .queueMeta { flex-wrap: wrap; gap: 4px; }
   .queueFilterControls { flex-direction: column; align-items: stretch; gap: 7px; }
   .queueFilterBar .segControl { width: 100%; }
@@ -3816,6 +4211,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .settingsNavBtn { flex: 0 0 auto; white-space: nowrap; text-align: center; font-size: 12px; padding: 6px 8px; }
   .settingsContent { padding: 14px; }
+  .helpGrid { grid-template-columns: 1fr; }
+  .helpCardHead { flex-direction: column; gap: 6px; }
+  .helpRow {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+    gap: 5px;
+  }
+  .helpRow .btn { width: 100%; justify-content: center; }
   .toastHost { right: 10px; left: 10px; align-items: stretch; bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 18px); }
   body.has-mini-player .toastHost { bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 82px); }
   .toast { transform: translateY(14px); min-width: 0; max-width: none; }
@@ -4002,6 +4405,84 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .setupSteps li { font-size: 12.5px; color: var(--text); margin-bottom: 6px; line-height: 1.5; }
 .setupLinks { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .setupLinks a { font-size: 12.5px; }
+.helpIntro {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 0.5px solid var(--gb);
+  background: var(--glass);
+}
+.helpIntroTitle {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 760;
+  margin-bottom: 4px;
+}
+.helpIntro p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.helpGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.helpCard {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 0.5px solid var(--gb);
+  background: rgba(255,255,255,0.035);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+[data-theme="light"] .helpCard { background: rgba(255,255,255,0.62); }
+.helpCard.wide { margin-top: 10px; }
+.helpCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.helpCardHead h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 760;
+}
+.helpCardHead p {
+  margin: 3px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.helpRows { display: grid; gap: 6px; }
+.helpRow {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  background: rgba(127,127,127,0.08);
+}
+.helpRow span {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.helpRow code {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.helpSteps {
+  margin-top: 10px;
+  color: var(--text-2);
+}
 
 /* User Management */
 .userSummary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }

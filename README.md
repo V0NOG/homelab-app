@@ -673,6 +673,13 @@ Optional — add TMDB for movie/TV metadata when moving torrents (free key at ht
 Environment="TMDB_API_KEY=PASTE_YOUR_TMDB_KEY_HERE"
 ```
 
+Optional — add Google Books as a second cover-art source for book/audiobook
+recommendations and imported Goodreads lists:
+
+```ini
+Environment="GOOGLE_BOOKS_API_KEY=PASTE_YOUR_GOOGLE_BOOKS_KEY_HERE"
+```
+
 Optional — **Send to Kindle** (email delivery). Use an app password, never the account password:
 
 ```ini
@@ -697,6 +704,19 @@ Environment="KOBO_PUBLIC_BASE_URL=https://kobo.example.com"
 # Optional: real EPUB -> KEPUB conversion. Leave blank to auto-detect on PATH.
 Environment="KEPUBIFY_PATH="
 ```
+
+Recommended free remote setup: use **Tailscale Funnel** with the generated
+`https://<node>.<tailnet>.ts.net` URL as `KOBO_PUBLIC_BASE_URL`. PiMedia treats
+that configured hostname as a Kobo-only public surface: requests for `/kobo...`
+are allowed, while `/api`, `/settings`, `/files`, `/music`, and the rest of the
+app return `404` on the public hostname. After enabling Funnel, verify:
+
+```bash
+curl -I https://your-pi.your-tailnet.ts.net/kobo
+curl -I https://your-pi.your-tailnet.ts.net/api/v1/auth/me
+```
+
+The first should return the Kobo receiver page; the second should return `404`.
 
 Optional — enable the interactive API docs at `/docs`:
 
@@ -731,6 +751,7 @@ Save and exit: `Ctrl+X`, then `Y`, then `Enter`.
 | `AUDIOBOOKSHELF_LIBRARY_ID` | No | Audiobookshelf library ID for `/mnt/media/Audiobooks`. |
 | `CORS_ORIGINS` | No | Which origins can call the API. Default `*` allows all. |
 | `TMDB_API_KEY` | No | Movie and TV metadata for the torrent Review & Move workflow. |
+| `GOOGLE_BOOKS_API_KEY` | No | Optional fallback cover-art source for Books, Audiobooks and Goodreads imports. |
 | `KINDLE_SMTP_HOST` / `_PORT` / `_USER` / `_PASS` | No | Shared SMTP sender for Send to Kindle. Use an app password. |
 | `KINDLE_SENDER_EMAIL` | No | The address users approve in Amazon's Personal Document Settings. |
 | `KOBO_TRANSFER_TTL_SECONDS` | No | How long a sent Kobo book stays available to the paired receiver. |
@@ -806,8 +827,9 @@ Personal Kobo flow:
 
 Remote friend flow:
 
-1. Configure `KOBO_PUBLIC_BASE_URL` to a stable HTTPS receiver URL, typically
-   via Cloudflare Tunnel, Tailscale Funnel, or an existing reverse proxy.
+1. Configure `KOBO_PUBLIC_BASE_URL` to a stable HTTPS receiver URL. The
+   recommended free option is Tailscale Funnel; PiMedia route-limits the
+   configured public hostname to Kobo receiver paths only.
 2. In Books choose **Send to Kobo → Create friend link**.
 3. PiMedia creates a short-lived, high-entropy one-time URL plus a short
    reference code and copyable instructions.

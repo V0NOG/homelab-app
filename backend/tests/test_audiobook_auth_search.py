@@ -1,4 +1,5 @@
 from pathlib import Path
+import asyncio
 import time
 
 import pytest
@@ -23,7 +24,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.auth.deps import require_auth
-from app.routers import torrents
+from app.routers import books, lists, torrents
+from app.services import user_lists
+from app.services.books import recommendations as book_recommendations
 from app.services.torrent.sources import audiobookbay
 from app.services.torrent.sources.base import TorrentResult
 
@@ -183,3 +186,157 @@ def test_frontend_login_timeout_network_errors_and_loading_cleanup():
     assert "if(this.loading||!this.u||!this.p)return;" in html
     assert "finally{ this.loading=false; }" in html
     assert "Incorrect username or password." in html
+
+
+def test_books_and_audiobooks_recommendation_endpoints_are_authenticated(monkeypatch):
+    async def fake_default(kind: str, refresh: bool = False):
+        return {"sections": [{"id": kind, "title": "Picks", "items": [{"id": "1", "title": "Dune"}]}], "refresh": refresh}
+
+    async def fake_seeds(kind: str, q: str, limit: int = 8):
+        return {"items": [{"id": "seed1", "title": q, "label": q, "author": "Frank Herbert"}]}
+
+    async def fake_seed_recs(kind: str, seed: dict):
+        return {"sections": [{"id": "similar", "title": "Similar", "items": [{"id": "2", "title": seed["title"] + " Again"}]}]}
+
+    monkeypatch.setattr(book_recommendations, "default_recommendations", fake_default)
+    monkeypatch.setattr(book_recommendations, "seed_search", fake_seeds)
+    monkeypatch.setattr(book_recommendations, "seed_recommendations", fake_seed_recs)
+    test_app = FastAPI()
+    test_app.include_router(books.router, prefix="/api/v1/books")
+    client = TestClient(test_app)
+
+    assert client.get("/api/v1/books/recommendations?kind=books").status_code == 401
+    test_app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "role": "user"}
+
+    recs = client.get("/api/v1/books/recommendations?kind=audiobooks&refresh=true")
+    assert recs.status_code == 200
+    assert recs.json()["sections"][0]["id"] == "audiobooks"
+    assert recs.json()["refresh"] is True
+
+    seeds = client.get("/api/v1/books/recommendations/seeds?kind=books&q=dune")
+    assert seeds.status_code == 200
+    assert seeds.json()["items"][0]["author"] == "Frank Herbert"
+
+    seeded = client.post("/api/v1/books/recommendations/seed", json={"kind": "books", "seed": {"title": "Dune"}})
+    assert seeded.status_code == 200
+    assert seeded.json()["sections"][0]["items"][0]["title"] == "Dune Again"
+
+
+def test_empty_book_recommendations_are_not_cached(monkeypatch):
+    book_recommendations._CACHE.clear()
+
+    async def empty_subject(*_args, **_kwargs):
+        return {"id": "empty", "title": "Empty", "items": []}
+
+    monkeypatch.setattr(book_recommendations, "_subject_items", empty_subject)
+    empty = asyncio.run(book_recommendations.default_recommendations("books"))
+    assert empty["sections"] == []
+
+    async def populated_subject(_kind, subject, title, _reason, limit=8):
+        return {"id": subject, "title": title, "items": [{"id": subject, "title": f"{title} Pick"}]}
+
+    monkeypatch.setattr(book_recommendations, "_subject_items", populated_subject)
+    populated = asyncio.run(book_recommendations.default_recommendations("books"))
+    assert populated["sections"]
+
+
+def test_frontend_books_and_audiobooks_match_torrent_recommendation_pattern():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    api = (root / "frontend/js/api.js").read_text()
+    books_js = (root / "frontend/js/views/books.js").read_text()
+    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
+
+    assert "id=\"bookSearchCard\"" in html
+    assert "id=\"audiobookSearchCard\"" in html
+    assert html.count("['search','recommendations','lists'].indexOf(section)") >= 3
+    assert html.count("<div class=\"segPill\"></div>") >= 3
+    assert "bookSeedQuery" in html and "audiobookSeedQuery" in html
+    assert "bookRecommendationsLoading" in html and "audiobookRecommendationsLoading" in html
+    assert "Search Books" in html and "Search Audiobooks" in html
+    assert "bookRecommendations:" in api
+    assert "bookRecommendationSeeds:" in api
+    assert "bookRecommendationsFromSeed:" in api
+    assert "source = 'oceanofpdf'" in books_js
+    assert "source = 'all'" in audio_js
+    assert "document.getElementById('bookSearchCard')" in books_js
+    assert "document.getElementById('audiobookSearchCard')" in audio_js
+    assert "torrentSearchJobCreate" in audio_js
+
+
+def test_user_lists_and_goodreads_import_are_per_user(monkeypatch, tmp_path):
+    monkeypatch.setattr(user_lists, "get_settings", lambda: type("S", (), {"app_user_data_dir": tmp_path})())
+    async def fake_cover(title: str, author: str = "", isbn: str = ""):
+        return f"https://books.google.com/books/content?id={abs(hash((title, author, isbn))) % 10000}&printsec=frontcover"
+    monkeypatch.setattr(book_recommendations, "find_cover", fake_cover)
+    test_app = FastAPI()
+    test_app.include_router(lists.router, prefix="/api/v1/lists")
+    test_app.dependency_overrides[require_auth] = lambda: {"sub": "tester", "jellyfin_id": "user-a", "role": "user"}
+    client = TestClient(test_app)
+
+    created = client.post("/api/v1/lists", json={"kind": "books", "name": "Sci-fi"})
+    assert created.status_code == 200, created.text
+    list_id = created.json()["list"]["id"]
+    added = client.post(f"/api/v1/lists/books/{list_id}/items", json={"item": {"title": "Dune", "author": "Frank Herbert"}})
+    assert added.status_code == 200, added.text
+    assert added.json()["list"]["items"][0]["title"] == "Dune"
+    second = client.post("/api/v1/lists", json={"kind": "books", "name": "Next"})
+    second_id = second.json()["list"]["id"]
+    moved = client.post(f"/api/v1/lists/books/{list_id}/items/{added.json()['list']['items'][0]['id']}/move", json={"to_list_id": second_id})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["list"]["id"] == second_id
+    assert moved.json()["list"]["items"][0]["title"] == "Dune"
+
+    csv_bytes = b"Title,Author,Original Publication Year,Bookshelves,ISBN13\nNeuromancer,William Gibson,1984,to-read,9780441569595\n"
+    imported = client.post(
+        "/api/v1/lists/books/goodreads-import",
+        data={"list_name": "Goodreads"},
+        files={"file": ("goodreads.csv", csv_bytes, "text/csv")},
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["imported"] == 1
+    assert imported.json()["list"]["items"][0]["title"] == "Neuromancer"
+    assert imported.json()["list"]["items"][0]["isbn"] == "9780441569595"
+    assert "books.google.com" in imported.json()["list"]["items"][0]["coverUrl"]
+
+    test_app.dependency_overrides[require_auth] = lambda: {"sub": "other", "jellyfin_id": "user-b", "role": "user"}
+    isolated = client.get("/api/v1/lists?kind=books")
+    assert isolated.status_code == 200
+    assert isolated.json()["lists"] == []
+
+
+def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    css = (root / "frontend/css/app.css").read_text()
+    api = (root / "frontend/js/api.js").read_text()
+    torrents_js = (root / "frontend/js/views/torrents.js").read_text()
+    books_js = (root / "frontend/js/views/books.js").read_text()
+    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
+    music_js = (root / "frontend/js/views/music.js").read_text()
+    files_js = (root / "frontend/js/views/files.js").read_text()
+    palette_js = (root / "frontend/js/palette.js").read_text()
+    app_js = (root / "frontend/js/app.js").read_text()
+    book_recs = (root / "backend/app/services/books/recommendations.py").read_text()
+
+    assert "['search','recommendations','lists'].indexOf(section)" in html
+    assert html.count("Add to List") >= 3
+    assert "Import Goodreads" in html and "goodreadsFile" in books_js
+    assert "has-file" in html and "goodreadsFileInput" in html and "goodreadsFileName = ''" in books_js
+    assert "userLists:" in api and "goodreadsImport:" in api and "userListMove:" in api
+    assert "Move to…" in html and "Delete?" in html and "@dragstart" in html and "@drop.prevent" in html
+    assert "Add to List</button>\n                      <button class=\"btn primary\" @click=\"searchRecommendation(item)\"" in html
+    assert "createDefaultList" in torrents_js and "createDefaultList" in books_js and "createDefaultList" in audio_js
+    assert "return this.koboDevices().length > 0;" in books_js
+    assert "pimedia:ereaders-changed" in books_js
+    assert "pimedia:smart-search" in palette_js
+    assert "Search torrents for" in palette_js and "Search audiobooks for" in palette_js
+    assert "helperCoach" in html and "focusHelperTarget" in app_js
+    assert "handleSmartSearch" in torrents_js and "handleSmartSearch" in books_js and "handleSmartSearch" in audio_js
+    assert "handleSmartSearch" in music_js and "handleSmartSearch" in files_js
+    assert ".torrentRecPoster.is-empty" in css
+    assert ".csvDropZone.compact.has-file" in css
+    assert "COVER_ENRICH_LIMIT = 10" in book_recs
+    assert "default=false" in (root / "backend/app/services/books/recommendations.py").read_text()
+    assert "GOOGLE_BOOKS" in (root / "backend/app/services/books/recommendations.py").read_text()
+    assert "cover-test" in (root / "backend/app/routers/books.py").read_text()

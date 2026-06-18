@@ -173,12 +173,14 @@ def _beets_status_for_mode() -> str:
     return "importing_autotag" if _beets_mode() == "autotag" else "importing_no_autotag"
 
 
-async def _trigger_navidrome_scan(request_id: str) -> None:
+async def _trigger_navidrome_scan(request_id: str) -> bool:
     try:
         from app.services.media import navidrome as nav
         asyncio.create_task(nav.start_scan())
+        return True
     except Exception as e:
         logger.warning("Worker: Navidrome scan trigger failed for %s: %s", request_id, e)
+        return False
 
 
 def _resolve_beet_bin() -> str:
@@ -562,7 +564,13 @@ async def repair_request(request_id: str, *, title: str = "", rerun_beets: bool 
 
     staging_dir = mq._dirs()["staging"] / request_id
     if not rerun_beets:
-        return {"ok": True, "request_id": request_id, "message": "Metadata updated"}
+        scan_requested = await _trigger_navidrome_scan(request_id)
+        return {
+            "ok": True,
+            "request_id": request_id,
+            "message": "Metadata updated; waiting for Navidrome scan" if scan_requested else "Metadata updated",
+            "navidromeScanRequested": bool(scan_requested),
+        }
     if not staging_dir.exists():
         return await _repair_imported_audio(request_id, title)
     status = mq.read_status(request_id) or {}
