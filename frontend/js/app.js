@@ -16,11 +16,19 @@ document.addEventListener('alpine:init', () => {
     authNotice: '',
     updateAvailable: false,
     helper: { show: false, title: '', text: '' },
+    activitySummary: { alerts: 0, needs_review: 0 },
+    sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
     _helperTimer: null,
+    _lastAlertCheck: 0,
+    _lastNeedsReviewCount: 0,
+    _needsReviewNoticeReady: false,
     get authed() { return !!this.token; },
+    get attentionCount() {
+      return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
+    },
 
     // Tab routing
-    activeTab: 'torrents',
+    activeTab: 'activity',
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.
@@ -51,6 +59,7 @@ document.addEventListener('alpine:init', () => {
       if (this.token) {
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
+        this._loadActivityAlerts(true);
       }
       this._startQueuePoll();
     },
@@ -72,7 +81,8 @@ document.addEventListener('alpine:init', () => {
       localStorage.setItem('hl_token', this.token);
       this.authNotice = '';
       await this._loadMe();
-      this.showTab('torrents');
+      await this._loadActivityAlerts(true);
+      this.showTab('activity');
       this.toast('Signed in', 'ok');
     },
 
@@ -81,9 +91,10 @@ document.addEventListener('alpine:init', () => {
       this.user = null;
       this.role = '';
       this.isAdmin = false;
+      this.activitySummary = { alerts: 0, needs_review: 0 };
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
-      this.activeTab = 'torrents';
+      this.activeTab = 'activity';
     },
 
     showTab(tab) {
@@ -112,6 +123,11 @@ document.addEventListener('alpine:init', () => {
 
     toggleTheme() {
       this.setTheme(this.theme === 'light' ? 'dark' : 'light');
+    },
+
+    toggleSidebar() {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+      localStorage.setItem('hl_sidebar_collapsed', this.sidebarCollapsed ? '1' : '0');
     },
 
     toast(msg, type = 'info', duration) {
@@ -172,9 +188,41 @@ document.addEventListener('alpine:init', () => {
       clearInterval(this._queuePollTimer);
       this._queuePollTimer = setInterval(() => {
         if (!this.token) return;
-        Alpine.store('queue').poll();
+        Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
         Alpine.store('nowPlaying')._poll();
-      }, 30000);
+        this._loadActivityAlerts(false);
+      }, 15000);
+    },
+
+    _refreshAttentionFromQueues() {
+      const q = Alpine.store('queue');
+      const torrentReview = (q.torrentItems || []).filter(i => ['ready', 'ready_for_review', 'staging_missing'].includes(i.status)).length;
+      const musicReview = (q.musicItems || []).filter(i => {
+        const status = String(i.status || '').toUpperCase();
+        const beets = String(i.beetsStatus || '').toLowerCase();
+        return ['FAILED', 'RETRY_LATER'].includes(status) || ['failed', 'repairing'].includes(beets);
+      }).length;
+      const next = torrentReview + musicReview;
+      if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
+        this.toast(`${next} item${next === 1 ? '' : 's'} need review`, 'warn', 5500);
+      }
+      this._needsReviewNoticeReady = true;
+      this._lastNeedsReviewCount = next;
+      if (this.activeTab === 'queue') this.activitySummary = { ...this.activitySummary, needs_review: next };
+    },
+
+    async _loadActivityAlerts(force = false) {
+      if (!this.token) return;
+      const now = Date.now();
+      if (!force && now - this._lastAlertCheck < 30000) return;
+      this._lastAlertCheck = now;
+      try {
+        const data = await API.activityDashboard();
+        this.activitySummary = {
+          alerts: Number(data?.summary?.alerts || 0),
+          needs_review: Number(data?.summary?.needs_review || 0),
+        };
+      } catch {}
     },
 
     reloadForUpdate() {
@@ -210,7 +258,30 @@ document.addEventListener('alpine:init', () => {
             .concat(v.queued || []).concat(v.history || []);
         }
         if (yq.status === 'fulfilled') this.ytItems = Array.isArray(yq.value) ? yq.value : [];
+        window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
       } catch { /* ignore poll errors */ }
+    },
+  });
+
+  Alpine.store('mediaDetail', {
+    open: false,
+    item: null,
+    actions: [],
+    show(item = {}, actions = []) {
+      this.item = item || {};
+      this.actions = Array.isArray(actions) ? actions : [];
+      this.open = true;
+    },
+    close() {
+      this.open = false;
+      this.item = null;
+      this.actions = [];
+    },
+    run(action) {
+      if (!action) return;
+      if (typeof action.handler === 'function') action.handler(this.item);
+      else if (action.tab) Alpine.store('app').showTab(action.tab);
+      this.close();
     },
   });
 

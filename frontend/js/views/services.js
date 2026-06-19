@@ -89,6 +89,29 @@ function servicesView() {
     adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false } },
     adminUserHint: '',
     addUserOpen: false,
+    activityAdminLoading: false,
+    activityMaintenanceLoading: false,
+    activityExportLoading: false,
+    activityExportText: '',
+    activityRestoreText: '',
+    activityRestorePreview: null,
+    activityRestoreLoading: false,
+    activityPrefs: { mode: 'popular_missing', hide_seen: true, genre_mood: '' },
+    notificationPrefs: {
+      downloads_complete: true,
+      failed_imports: true,
+      books_sent: true,
+      nas_warnings: true,
+      duplicate_scans: true,
+    },
+    activitySchedules: {
+      enabled: true,
+      storage_scan_hours: 24,
+      duplicate_scan_hours: 24,
+      recommendation_refresh_hours: 6,
+      navidrome_scan_hours: 24,
+      last_runs: {},
+    },
 
     // Library status
     libraryStatus: null,
@@ -102,6 +125,12 @@ function servicesView() {
       } else {
         await this.loadHealth();
         await this._checkNavLink();
+      }
+      if (!this._adminRefreshBound) {
+        this._adminRefreshBound = true;
+        window.addEventListener('pimedia:queue-updated', () => {
+          if (Alpine.store('app').activeTab === 'settings' && this.section === 'admin') this.loadAdminActivity();
+        });
       }
     },
 
@@ -559,6 +588,20 @@ function servicesView() {
       ].filter(Boolean).join(' · ');
     },
 
+    duplicateKeepReason(group, item) {
+      const items = this.duplicateItems(group);
+      if (!item?.recommendedKeep) {
+        const best = items.find(row => row.recommendedKeep);
+        return best ? `Suggested duplicate. Best copy appears to be ${best.filename || best.title}.` : 'Review this copy against the others before quarantining.';
+      }
+      const reasons = [];
+      const maxSize = Math.max(...items.map(row => Number(row.size || 0)), 0);
+      if (Number(item.size || 0) >= maxSize && maxSize > 0) reasons.push('largest file');
+      if (item.album) reasons.push('album metadata');
+      if (item.folder && !['na', 'unknown'].includes(String(item.folder).toLowerCase())) reasons.push('organised folder');
+      return `Suggested keep${reasons.length ? `: ${reasons.join(', ')}` : ' based on metadata and file quality'}.`;
+    },
+
     duplicatePreviewState(item) {
       const player = Alpine.store('previewPlayer');
       if (!item?.id || player?.openKey !== `duplicate:${item.id}`) return 'idle';
@@ -820,6 +863,7 @@ function servicesView() {
       }
       if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();
+      if (s === 'admin') await this.loadAdminActivity();
       if (s === 'help') await this.loadHelp();
     },
 
@@ -842,6 +886,123 @@ function servicesView() {
       navigator.clipboard?.writeText(text)
         .then(() => Alpine.store('app').toast(label, 'ok'))
         .catch(() => Alpine.store('app').toast(text, 'info', 6000));
+    },
+
+    async loadAdminActivity() {
+      if (!this.isAdmin) return;
+      this.activityAdminLoading = true;
+      try {
+        const [prefs, notifications, schedules] = await Promise.allSettled([
+          API.recommendationPreferences(),
+          API.notificationPreferences(),
+          API.automationSchedules(),
+        ]);
+        if (prefs.status === 'fulfilled') this.activityPrefs = prefs.value;
+        if (notifications.status === 'fulfilled') this.notificationPrefs = notifications.value;
+        if (schedules.status === 'fulfilled') this.activitySchedules = schedules.value;
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Admin controls failed to load', 'bad');
+      } finally {
+        this.activityAdminLoading = false;
+      }
+    },
+
+    async saveActivityPrefs() {
+      try {
+        this.activityPrefs = await API.recommendationPreferencesSave(this.activityPrefs);
+        Alpine.store('app').toast('Recommendation tuning saved', 'ok');
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async saveNotificationPrefs() {
+      try {
+        this.notificationPrefs = await API.notificationPreferencesSave(this.notificationPrefs);
+        Alpine.store('app').toast('Notification preferences saved', 'ok');
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async saveActivitySchedules() {
+      if (!this.isAdmin) return;
+      this.activityAdminLoading = true;
+      try {
+        this.activitySchedules = await API.automationSchedulesSave(this.activitySchedules);
+        Alpine.store('app').toast('Automation schedules saved', 'ok');
+        await this.loadAdminActivity();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally { this.activityAdminLoading = false; }
+    },
+
+    async runActivityMaintenance(action) {
+      if (!this.isAdmin || this.activityMaintenanceLoading) return;
+      this.activityMaintenanceLoading = true;
+      try {
+        const result = await API.activityMaintenanceRun(action);
+        Alpine.store('app').toast(result.message || 'Maintenance started', 'ok');
+        await this.loadAdminActivity();
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Maintenance failed', 'bad');
+      } finally {
+        this.activityMaintenanceLoading = false;
+      }
+    },
+
+    async loadActivityExport() {
+      this.activityExportLoading = true;
+      try {
+        const data = await API.settingsExport();
+        this.activityExportText = JSON.stringify(data, null, 2);
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally { this.activityExportLoading = false; }
+    },
+
+    async copyActivityExport() {
+      if (!this.activityExportText) await this.loadActivityExport();
+      try {
+        await navigator.clipboard.writeText(this.activityExportText);
+        Alpine.store('app').toast('Export copied', 'ok');
+      } catch { Alpine.store('app').toast('Could not copy export', 'bad'); }
+    },
+
+    async previewActivityRestore() {
+      this.activityRestoreLoading = true;
+      try {
+        const payload = JSON.parse(this.activityRestoreText || '{}');
+        this.activityRestorePreview = await API.settingsRestorePreview(payload);
+      } catch (e) {
+        this.activityRestorePreview = null;
+        Alpine.store('app').toast(e.message || 'Restore preview failed', 'bad');
+      } finally {
+        this.activityRestoreLoading = false;
+      }
+    },
+
+    async applyActivityRestore() {
+      if (!this.activityRestorePreview?.can_apply || this.activityRestoreLoading) return;
+      this.activityRestoreLoading = true;
+      try {
+        const payload = JSON.parse(this.activityRestoreText || '{}');
+        const result = await API.settingsRestoreApply(payload);
+        Alpine.store('app').toast(`Restored ${result.applied?.length || 0} area${result.applied?.length === 1 ? '' : 's'}`, 'ok');
+        await this.loadAdminActivity();
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Restore failed', 'bad');
+      } finally {
+        this.activityRestoreLoading = false;
+      }
+    },
+
+    notificationRows() {
+      return [
+        { key: 'downloads_complete', title: 'Downloads complete', text: 'Show quiet notices when downloads or imports finish.' },
+        { key: 'failed_imports', title: 'Failed imports', text: 'Show import and beets failures in Home.' },
+        { key: 'books_sent', title: 'Books sent', text: 'Show Kindle and Kobo send activity.' },
+        { key: 'nas_warnings', title: 'NAS warnings', text: 'Warn when storage is low or the media mount is unavailable.' },
+        { key: 'duplicate_scans', title: 'Duplicate scans', text: 'Show duplicate cleanup findings and stuck scan warnings.' },
+      ];
     },
 
     // ── E-Readers (Kindle email + Kobo browser receiver) ────────────────

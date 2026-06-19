@@ -1,0 +1,235 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+
+def repo_root() -> Path:
+    current = Path(__file__).resolve()
+    for parent in current.parents:
+        if (parent / "backend" / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+        if (parent / "app").is_dir() and (parent / "frontend").is_dir():
+            return parent
+    raise RuntimeError(f"Could not locate project root from {current}")
+
+
+from app.auth.deps import require_auth, require_admin
+from app.routers import activity as activity_router
+from app.services import activity, user_lists
+from app.services.music import queue as music_queue
+from app.services.torrent import queue as torrent_queue
+
+
+def _settings(tmp_path: Path) -> SimpleNamespace:
+    media = tmp_path / "media"
+    for name in ("Movies", "TV", "Music", "Audiobooks", "Books", "YouTube", "staging"):
+        (media / name).mkdir(parents=True, exist_ok=True)
+    return SimpleNamespace(
+        app_user_data_dir=tmp_path / "user_data",
+        media_root_dir=media,
+        staging_base_dir=media / "staging",
+        final_movies_dir=media / "Movies",
+        final_tv_dir=media / "TV",
+        final_music_dir=media / "Music",
+        final_audiobooks_dir=media / "Audiobooks",
+        final_books_dir=media / "Books",
+        youtube_base_dir=media / "YouTube",
+        user_media_root=media / "Music" / "Users",
+        musicreq_base_dir=tmp_path / "music-requests",
+        min_free_gb=0,
+        jellyfin_url="",
+        jellyfin_api_key="",
+        navidrome_url="",
+        audiobookshelf_url="",
+        audiobookshelf_api_token="",
+        immich_url="",
+        kindle_sender_email="",
+    )
+
+
+def _app(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    monkeypatch.setattr(activity_router, "get_settings", lambda: settings)
+    monkeypatch.setattr(activity, "get_settings", lambda: settings)
+    monkeypatch.setattr(user_lists, "get_settings", lambda: settings)
+    monkeypatch.setattr(torrent_queue, "get_settings", lambda: settings)
+    monkeypatch.setattr(music_queue, "get_settings", lambda: settings)
+    torrent_queue._queue = {}
+    torrent_queue._order = []
+    torrent_queue._btih_index = {}
+    app = FastAPI()
+    app.include_router(activity_router.router, prefix="/api/v1/activity")
+    claims = {"sub": "tester", "jellyfin_id": "0123456789abcdef0123456789abcdef", "role": "admin"}
+    app.dependency_overrides[require_auth] = lambda: claims
+    app.dependency_overrides[require_admin] = lambda: claims
+    return app
+
+
+def test_activity_preferences_schedules_export_and_timeline(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+    activity.log_event("0123456789abcdef0123456789abcdef", "kindle", "Book sent to Kindle", "Dune", "ok")
+
+    prefs = client.post("/api/v1/activity/recommendation-preferences", json={
+        "mode": "genre_mood",
+        "genre_mood": "sci-fi",
+        "hide_seen": False,
+    })
+    assert prefs.status_code == 200, prefs.text
+    assert prefs.json()["mode"] == "genre_mood"
+    assert prefs.json()["genre_mood"] == "sci-fi"
+    assert prefs.json()["hide_seen"] is False
+
+    schedules = client.post("/api/v1/activity/schedules", json={
+        "storage_scan_hours": 12,
+        "duplicate_scan_hours": 18,
+    })
+    assert schedules.status_code == 200, schedules.text
+    assert schedules.json()["storage_scan_hours"] == 12
+
+    timeline = client.get("/api/v1/activity/timeline")
+    assert timeline.status_code == 200
+    assert any(event["title"] == "Book sent to Kindle" for event in timeline.json()["events"])
+
+    export = client.get("/api/v1/activity/export")
+    assert export.status_code == 200
+    body = export.json()
+    assert body["recommendation_preferences"]["mode"] == "genre_mood"
+    assert "jwt_secret" not in str(body).lower()
+    assert "automation_schedules" in body
+
+
+def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+
+    async def fake_now_playing():
+        return []
+
+    async def fake_alerts():
+        return []
+
+    monkeypatch.setattr(activity_router.navidrome, "now_playing", fake_now_playing)
+    monkeypatch.setattr(activity_router, "_alerts", fake_alerts)
+
+    dashboard = client.get("/api/v1/activity/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+    checklist = dashboard.json()["setup_checklist"]
+    assert any(item["id"] == "nas" and item["done"] for item in checklist)
+    assert all({"id", "title", "done", "target"} <= set(item) for item in checklist)
+    body = dashboard.json()
+    assert "lists" in body and "recommendation_shortcuts" in body
+    assert "notification_preferences" in body
+
+    maintenance = client.post("/api/v1/activity/maintenance/run", json={"action": "recommendations_refresh"})
+    assert maintenance.status_code == 200, maintenance.text
+    assert maintenance.json()["ok"] is True
+
+    notifications = client.post("/api/v1/activity/notification-preferences", json={"nas_warnings": False})
+    assert notifications.status_code == 200, notifications.text
+    assert notifications.json()["nas_warnings"] is False
+
+
+def test_activity_attention_dismissal_is_per_user(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+
+    async def fake_alerts():
+        return [{"id": "storage-low", "severity": "bad", "title": "Storage low", "message": "1 GB free", "target": "storage"}]
+
+    monkeypatch.setattr(activity_router, "_alerts", fake_alerts)
+    before = client.get("/api/v1/activity/alerts")
+    assert before.status_code == 200
+    assert len(before.json()["alerts"]) == 1
+
+    dismissed = client.post("/api/v1/activity/attention/dismiss", json={"id": "alert:storage-low"})
+    assert dismissed.status_code == 200, dismissed.text
+    assert dismissed.json()["ok"] is True
+
+    after = client.get("/api/v1/activity/alerts")
+    assert after.status_code == 200
+    assert after.json()["alerts"] == []
+
+
+def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+
+    created = client.post("/api/v1/activity/requests", json={
+        "kind": "books",
+        "title": "The Left Hand of Darkness",
+        "artist": "Ursula K. Le Guin",
+    })
+    assert created.status_code == 200, created.text
+    req_id = created.json()["id"]
+
+    requests = client.get("/api/v1/activity/requests?include_done=false")
+    assert requests.status_code == 200
+    assert any(row["id"] == req_id for row in requests.json()["items"])
+
+    updated = client.post(f"/api/v1/activity/requests/{req_id}/status", json={"status": "approved"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["status"] == "approved"
+
+    restore_payload = {
+        "recommendation_preferences": {"mode": "rediscover", "hide_seen": True},
+        "lists": {"books": [{"name": "Restored", "items": [{"title": "Dune", "author": "Frank Herbert"}]}]},
+    }
+    preview = client.post("/api/v1/activity/restore/preview", json=restore_payload)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["can_apply"] is True
+
+    applied = client.post("/api/v1/activity/restore/apply", json=restore_payload)
+    assert applied.status_code == 200, applied.text
+    assert "recommendation_preferences" in applied.json()["applied"]
+
+    notifications = client.get("/api/v1/activity/notifications")
+    assert notifications.status_code == 200
+    assert "items" in notifications.json()
+
+    cleanup = client.get("/api/v1/activity/cleanup-suggestions")
+    assert cleanup.status_code == 200
+    assert cleanup.json()["items"]
+
+    stuck = client.get("/api/v1/activity/stuck")
+    assert stuck.status_code == 200
+    assert "items" in stuck.json()
+
+
+def test_frontend_activity_contract():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    api = (root / "frontend/js/api.js").read_text()
+    app_js = (root / "frontend/js/app.js").read_text()
+    activity_js = (root / "frontend/js/views/activity.js").read_text()
+    css = (root / "frontend/css/app.css").read_text()
+    sw = (root / "frontend/sw.js").read_text()
+
+    assert "activeTab: 'activity'" in app_js
+    assert "attentionCount" in app_js and "_refreshAttentionFromQueues" in app_js
+    assert 'id="loginUsername" name="username"' in html
+    assert 'id="loginPassword" name="password"' in html
+    assert 'autocomplete="current-password"' in html
+    assert "x-data=\"activityView()\"" in html
+    assert "Needs Attention" in html and "Recently Finished" in html and "Your Lists" in html
+    assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
+    assert "Schedules" in html and "Notifications" in html
+    assert "Search Everything" in html and "mediaDetailSheet" in html
+    assert "activityMaintenanceRun" in api and "notificationPreferencesSave" in api
+    assert "activityDismissAttention" in api
+    assert "activityRequestCreate" in api and "settingsRestorePreview" in api
+    assert "activityCleanupSuggestions" in api and "activityStuckItems" in api
+    assert "activityDashboard" in api and "activityNeedsReview" in api
+    assert "recommendationPreferencesSave" in api and "settingsExport" in api
+    assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
+    assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
+    assert "Request Media" in html and "Cleanup Suggestions" in html and "Notification History" in html
+    assert "Why Is This Stuck?" in html and "Restore" in html
+    assert "Scan Navidrome" in (root / "frontend/js/palette.js").read_text()
+    assert ".homeHero" in css and ".attentionItem" in css and ".adminControlGrid" in css
+    assert ".requestMediaForm" in css and ".restorePanel" in css
+    assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
+    assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
+    assert "pimedia-shell-v86" in sw

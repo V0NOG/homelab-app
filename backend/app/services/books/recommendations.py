@@ -10,6 +10,8 @@ from urllib.parse import quote_plus
 import httpx
 
 from app.config import get_settings
+from app.services import activity as activity_service
+from app.services import user_lists
 
 
 OPEN_LIBRARY = "https://openlibrary.org"
@@ -358,24 +360,89 @@ async def _subject_items(kind: str, subject: str, title: str, reason: str, limit
     return {"id": _stable_id(kind, subject), "title": title, "items": items}
 
 
-async def default_recommendations(kind: str, refresh: bool = False) -> dict[str, Any]:
+async def _tailored_from_lists(kind: str, owner: str, limit: int = 8) -> dict[str, Any] | None:
+    if not owner:
+        return None
+    try:
+        seeds = user_lists.list_items(owner, kind, limit=8)
+    except Exception:
+        seeds = []
+    if not seeds:
+        return None
+
+    saved_titles = {str(item.get("title") or "").casefold() for item in seeds if item.get("title")}
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for seed in seeds[:4]:
+        title = str(seed.get("title") or "").strip()
+        author = str(seed.get("author") or "").strip()
+        if not title and not author:
+            continue
+        params = {"limit": 12, "fields": "key,title,author_name,cover_i,cover_edition_key,isbn,first_publish_year,subject"}
+        if author:
+            params["author"] = author
+        else:
+            params["q"] = title
+        try:
+            data = await _get_json("/search.json", params, timeout=4.0)
+        except Exception:
+            continue
+        for doc in data.get("docs") or []:
+            if not isinstance(doc, dict):
+                continue
+            item = _item_from_doc(doc, kind=kind, reason=f"Because you saved {title or author}")
+            if not item:
+                continue
+            item_key = f"{item.get('title', '').casefold()}|{item.get('author', '').casefold()}"
+            if item_key in seen or item.get("title", "").casefold() in saved_titles:
+                continue
+            seen.add(item_key)
+            candidates.append(item)
+            if len(candidates) >= limit:
+                break
+        if len(candidates) >= limit:
+            break
+
+    if not candidates:
+        return None
+    items = await _enrich_covers(candidates[:limit])
+    return {"id": _stable_id(kind, owner, "lists"), "title": "Based on Your Lists", "items": items}
+
+
+async def default_recommendations(kind: str, refresh: bool = False, owner: str = "") -> dict[str, Any]:
     kind = _kind(kind)
-    cache_key = f"default:{kind}"
+    cache_key = f"default:{kind}:{owner or 'global'}"
     if not refresh:
         cached = _cache_get(cache_key)
         if cached:
             return cached
     sections: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
+    prefs = activity_service.recommendation_preferences(owner) if owner else activity_service.DEFAULT_RECOMMENDATION_PREFS
+    saved_titles = {
+        str(item.get("title") or "").casefold()
+        for item in user_lists.list_items(owner, kind, limit=200)
+        if owner and item.get("title")
+    }
+    tailored = await _tailored_from_lists(kind, owner)
+    if tailored and tailored.get("items"):
+        sections.append(tailored)
+    subjects = list(DEFAULT_SUBJECTS[kind])
+    if prefs.get("mode") == "genre_mood" and prefs.get("genre_mood"):
+        mood = str(prefs["genre_mood"]).strip()
+        if mood:
+            subjects.insert(0, (mood.lower().replace(" ", "_"), f"{mood.title()} Picks", f"Based on your {mood} mood"))
     tasks = [
         _subject_items(kind, subject, title, reason, limit=8)
-        for subject, title, reason in DEFAULT_SUBJECTS[kind]
+        for subject, title, reason in subjects
     ]
     for result in await asyncio.gather(*tasks, return_exceptions=True):
         try:
             if isinstance(result, Exception):
                 raise result
             section = result
+            if prefs.get("hide_seen") and saved_titles:
+                section["items"] = [item for item in section.get("items", []) if str(item.get("title") or "").casefold() not in saved_titles]
             if section["items"]:
                 sections.append(section)
         except Exception as exc:

@@ -35,6 +35,7 @@ from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
+from app.services import activity, user_lists
 from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
@@ -736,7 +737,7 @@ def music_library_preview(req: Request, file_id: str):
 
 @router.post("/library/{file_id}/repair")
 async def music_library_repair(req: Request, file_id: str):
-    require_auth(req)
+    claims = require_auth(req)
     try:
         body = await req.json()
     except Exception:
@@ -749,6 +750,7 @@ async def music_library_repair(req: Request, file_id: str):
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Music repair queued", result.get("title") or file_id, "ok")
     return JSONResponse(result)
 
 
@@ -769,7 +771,7 @@ def music_duplicate_preview(req: Request, file_id: str):
 
 @router.post("/duplicates/{file_id}/quarantine")
 async def music_duplicate_quarantine(req: Request, file_id: str):
-    require_admin(req)
+    claims = require_admin(req)
     try:
         result = music_dupes.quarantine_duplicate(file_id)
     except FileNotFoundError as e:
@@ -779,12 +781,13 @@ async def music_duplicate_quarantine(req: Request, file_id: str):
         asyncio.create_task(nav.start_scan())
     except Exception:
         pass
+    activity.log_event(user_lists.owner_key(claims), "duplicates", "Duplicate song quarantined", result.get("filename") or file_id, "warn")
     return JSONResponse(result)
 
 
 @router.post("/duplicates/{file_id}/repair")
 async def music_duplicate_repair(req: Request, file_id: str):
-    require_auth(req)
+    claims = require_auth(req)
     try:
         body = await req.json()
     except Exception:
@@ -797,6 +800,7 @@ async def music_duplicate_repair(req: Request, file_id: str):
         raise HTTPException(status_code=409, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Duplicate song repair queued", result.get("title") or file_id, "ok")
     return JSONResponse(result)
 
 
@@ -815,18 +819,21 @@ def music_quarantine(req: Request):
 
 @router.delete("/quarantine/{file_id}")
 def music_quarantine_delete(req: Request, file_id: str):
-    require_admin(req)
+    claims = require_admin(req)
     try:
         result = music_dupes.delete_quarantine_file(file_id)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "duplicates", "Quarantined song deleted", result.get("filename") or file_id, "warn")
     return JSONResponse(result)
 
 
 @router.delete("/quarantine")
 def music_quarantine_empty(req: Request):
-    require_admin(req)
-    return JSONResponse(music_dupes.empty_quarantine())
+    claims = require_admin(req)
+    result = music_dupes.empty_quarantine()
+    activity.log_event(user_lists.owner_key(claims), "duplicates", "Music quarantine emptied", f"{result.get('deleted', result.get('count', 0))} files", "warn")
+    return JSONResponse(result)
 
 
 @router.get("/repair/{request_id}")

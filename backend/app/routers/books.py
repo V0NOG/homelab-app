@@ -14,7 +14,9 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
+from app.services import activity
 from app.services import kindle as kindle_service
+from app.services import user_lists
 from app.auth import kindle_store
 from app.services.books import oceanofpdf
 from app.services.books import recommendations as book_recommendations
@@ -79,9 +81,9 @@ async def books_search(
 async def books_recommendations(
     kind: str = Query("books", pattern="^(books|audiobooks)$"),
     refresh: bool = Query(False),
-    _user=Depends(require_auth),
+    claims=Depends(require_auth),
 ):
-    return await book_recommendations.default_recommendations(kind, refresh=refresh)
+    return await book_recommendations.default_recommendations(kind, refresh=refresh, owner=user_lists.owner_key(claims))
 
 
 @router.get("/recommendations/seeds")
@@ -254,6 +256,13 @@ async def books_send_to_kindle(req: Request):
         raise HTTPException(status_code=400, detail=failed[0]["error"] or "Kindle send failed")
     if failed:
         logger.warning("Kindle partial send jellyfin_id=%s file=%s failures=%s", jellyfin_id, file_path.name, failed)
+    activity.log_event(
+        user_lists.owner_key(claims),
+        "kindle",
+        "Book sent to Kindle",
+        f"{title} · {len(sent)} destination{'s' if len(sent) != 1 else ''}",
+        "ok" if not failed else "warn",
+    )
 
     return JSONResponse({
         "success": not failed,
@@ -328,6 +337,13 @@ async def books_send_to_kobo(req: Request):
 
     if failed and not delivered:
         raise HTTPException(status_code=400, detail=failed[0]["error"] or "Send to Kobo failed")
+    activity.log_event(
+        user_lists.owner_key(claims),
+        "kobo",
+        "Book sent to Kobo",
+        f"{title} · {len(delivered)} device{'s' if len(delivered) != 1 else ''}",
+        "ok" if not failed else "warn",
+    )
     return JSONResponse({
         "success": not failed,
         "filename": file_path.name,
@@ -381,4 +397,5 @@ async def books_send_to_kobo_friend(req: Request):
         "On your Kobo, open More → Beta Features → Web Browser, open this link, "
         f"and tap Download. This link expires in {max(1, int(safe.get('expires_in', 0) / 60))} minutes."
     )
+    activity.log_event(user_lists.owner_key(claims), "kobo", "Kobo friend link created", title, "ok")
     return JSONResponse({"success": True, "friend": safe})

@@ -41,6 +41,13 @@ function audiobooksView() {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
       }
+      if (!this._mediaSectionBound) {
+        this._mediaSectionBound = true;
+        window.addEventListener('pimedia:media-section', (event) => {
+          const detail = event.detail || {};
+          if (detail.tab === 'audiobooks') this.setSection(detail.section || 'search');
+        });
+      }
     },
 
     handleSmartSearch(detail) {
@@ -265,6 +272,26 @@ function audiobooksView() {
           coverUrl: item.coverUrl,
           source: 'recommendation',
           searchQuery: item.searchQuery || [item.title, item.author].filter(Boolean).join(' '),
+        });
+        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
+        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
+        Alpine.store('app').toast('Added to list', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async addSearchResultToList(item) {
+      if (!this.lists.length) await this._loadLists();
+      if (!this.lists.length) await this.createDefaultList();
+      const listId = this.lists[0]?.id;
+      if (!listId) return;
+      try {
+        const title = item.title || item.name || '';
+        const data = await API.userListAdd('audiobooks', listId, {
+          title,
+          author: item.author || '',
+          subtitle: [item.source, item.size_bytes ? fmtBytes(item.size_bytes) : '', item.seeders ? `${item.seeders} seeders` : ''].filter(Boolean).join(' · '),
+          source: item.source || 'search',
+          searchQuery: title,
         });
         this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
         if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);

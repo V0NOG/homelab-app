@@ -33,6 +33,8 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
+from app.services import activity as activity_service
+from app.services import user_lists
 from app.services.media import audiobookshelf, jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
@@ -260,10 +262,74 @@ async def _seed_recommendations(seed: dict) -> dict:
     }
 
 
-async def _build_torrent_recommendations(refresh: bool = False) -> dict:
+async def _tailored_torrent_section(owner: str, limit: int = 8) -> dict | None:
+    if not owner:
+        return None
+    try:
+        seeds = user_lists.list_items(owner, "torrents", limit=8)
+    except Exception:
+        seeds = []
+    if not seeds:
+        return None
+
+    related_items: list[dict] = []
+    seen_ids: set[str] = set()
+    for seed in seeds[:4]:
+        title = str(seed.get("title") or seed.get("searchQuery") or "").strip()
+        if not title:
+            continue
+        tmdb_id = 0
+        kind = str(seed.get("type") or "").strip()
+        try:
+            tmdb_id = int(seed.get("tmdbId") or 0)
+        except Exception:
+            tmdb_id = 0
+        if not tmdb_id or kind not in {"movie", "tv"}:
+            found, status = await tmdb.search_multi(title, limit=1)
+            if status != "ok" or not found:
+                continue
+            match = found[0]
+            kind = _recommendation_media_type(match)
+            try:
+                tmdb_id = int(match.get("id") or 0)
+            except Exception:
+                tmdb_id = 0
+        if kind not in {"movie", "tv"} or not tmdb_id:
+            continue
+        recommended, status = await tmdb.related(kind, tmdb_id, "recommendations", limit=8)
+        if status != "ok":
+            recommended, status = await tmdb.related(kind, tmdb_id, "similar", limit=8)
+        if status != "ok":
+            continue
+        for item in recommended:
+            key = f"{_recommendation_media_type(item)}:{item.get('id')}"
+            if key in seen_ids:
+                continue
+            seen_ids.add(key)
+            related_items.append(item)
+            if len(related_items) >= limit * 2:
+                break
+        if len(related_items) >= limit * 2:
+            break
+
+    if not related_items:
+        return None
+    section = await _torrent_recommendation_section(
+        "tailored",
+        "Based on Your Lists",
+        "Similar to titles you saved",
+        related_items,
+        limit=limit,
+    )
+    return section if section.get("items") else None
+
+
+async def _build_torrent_recommendations(refresh: bool = False, owner: str = "") -> dict:
     now = time.time()
-    cached = _RECOMMENDATIONS_CACHE.get("payload")
-    if not refresh and isinstance(cached, dict) and now - float(_RECOMMENDATIONS_CACHE.get("ts") or 0) < _RECOMMENDATIONS_TTL_SECONDS:
+    payload_key = f"payload:{owner}" if owner else "payload"
+    ts_key = f"ts:{owner}" if owner else "ts"
+    cached = _RECOMMENDATIONS_CACHE.get(payload_key)
+    if not refresh and isinstance(cached, dict) and now - float(_RECOMMENDATIONS_CACHE.get(ts_key) or 0) < _RECOMMENDATIONS_TTL_SECONDS:
         return cached
 
     if now - getattr(jellyfin, "_LIBRARY_LAST_FETCH", 0.0) > getattr(jellyfin, "_LIBRARY_TTL", 3600.0):
@@ -271,6 +337,15 @@ async def _build_torrent_recommendations(refresh: bool = False) -> dict:
 
     sections: list[dict] = []
     errors: list[dict] = []
+    prefs = activity_service.recommendation_preferences(owner) if owner else activity_service.DEFAULT_RECOMMENDATION_PREFS
+    saved_titles = {
+        str(item.get("title") or "").casefold()
+        for item in user_lists.list_items(owner, "torrents", limit=200)
+        if owner and item.get("title")
+    }
+    tailored = await _tailored_torrent_section(owner)
+    if tailored:
+        sections.append(tailored)
     trending_items, trending_status = await tmdb.trending("all", "week", limit=20)
     movie_items, movie_status = await tmdb.popular("movie", limit=16)
     tv_items, tv_status = await tmdb.popular("tv", limit=16)
@@ -308,18 +383,27 @@ async def _build_torrent_recommendations(refresh: bool = False) -> dict:
     else:
         errors.append({"scope": "tv", "message": tv_status})
 
+    filtered_sections = []
+    for section in sections:
+        items = [
+            item for item in section.get("items", [])
+            if not (prefs.get("hide_seen") and str(item.get("title") or "").casefold() in saved_titles)
+        ]
+        if items:
+            filtered_sections.append({**section, "items": items})
+
     payload = {
-        "sections": [section for section in sections if section.get("items")],
+        "sections": filtered_sections,
         "provider": {
             "id": "tmdb",
-            "available": bool(sections),
-            "message": "TMDB recommendations" if sections else "TMDB recommendations unavailable",
+            "available": bool(filtered_sections),
+            "message": "TMDB recommendations" if filtered_sections else "TMDB recommendations unavailable",
         },
         "cache": {"ttl_seconds": _RECOMMENDATIONS_TTL_SECONDS, "generated_at": now},
         "errors": errors,
     }
-    _RECOMMENDATIONS_CACHE["payload"] = payload
-    _RECOMMENDATIONS_CACHE["ts"] = now
+    _RECOMMENDATIONS_CACHE[payload_key] = payload
+    _RECOMMENDATIONS_CACHE[ts_key] = now
     return payload
 
 
@@ -766,14 +850,14 @@ async def top(
 @router.get("/recommendations")
 async def recommendations(
     refresh: bool = Query(False),
-    _: None = Depends(require_auth),
+    claims: dict = Depends(require_auth),
 ):
     """Recommend movies/TV that are not already in Jellyfin.
 
     This endpoint never searches torrent providers. It only prepares safe
     search suggestions; the user must explicitly search and choose a torrent.
     """
-    return JSONResponse(await _build_torrent_recommendations(refresh=refresh))
+    return JSONResponse(await _build_torrent_recommendations(refresh=refresh, owner=user_lists.owner_key(claims)))
 
 
 @router.get("/recommendations/seeds")

@@ -18,6 +18,8 @@ function queueView() {
     _vizSourceEl: null,
     _vizRaf: 0,
     _busy: {},
+    stuckItems: [],
+    stuckLoading: false,
     musicRepairOpenId: '',
     musicRepairInfo: null,
     musicRepairTitle: '',
@@ -47,7 +49,39 @@ function queueView() {
         if (saved) this.tqCollapsed = { ...this.tqCollapsed, ...JSON.parse(saved) };
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
+      await this.loadStuckItems();
       await this._loadNowPlaying();
+      if (!this._queueFocusBound) {
+        this._queueFocusBound = true;
+        window.addEventListener('pimedia:queue-focus', (event) => this.focusQueue(event.detail || {}));
+        window.addEventListener('pimedia:queue-updated', () => this.loadStuckItems());
+      }
+    },
+
+    async loadStuckItems() {
+      this.stuckLoading = true;
+      try {
+        const data = await API.activityStuckItems();
+        this.stuckItems = data.items || [];
+      } catch {
+        this.stuckItems = [];
+      } finally {
+        this.stuckLoading = false;
+      }
+    },
+
+    openStuckItem(item) {
+      this.focusQueue(item?.target || {});
+    },
+
+    focusQueue(detail = {}) {
+      const type = String(detail.type || 'all').toLowerCase();
+      const status = String(detail.status || 'all').toLowerCase();
+      if (['all', 'torrent', 'music', 'video'].includes(type)) this.filterType = type;
+      if (['all', 'active', 'review', 'done', 'failed'].includes(status)) this.filterStatus = status;
+      if (detail.text) this.filterText = String(detail.text || '').slice(0, 80);
+      Alpine.store('app').guide('Queue filtered', 'Only the relevant queue items are shown. Review or repair the highlighted section.');
+      Alpine.store('app').focusHelperTarget('#queueFilterBar');
     },
 
     toggleMqSection(name) {
@@ -325,6 +359,14 @@ function queueView() {
       if (item.downloadBytes && item.downloadSize) return `${status} ${fmtBytes(item.downloadBytes)} / ${fmtBytes(item.downloadSize)}`;
       return status;
     },
+    musicQualityWarning(item) {
+      const text = `${item?.title || ''} ${item?.sourceFilename || ''} ${item?.requested_name || ''}`.toLowerCase();
+      if (!text.trim()) return '';
+      if (text.includes('._') || Number(item?.size || 0) === 4096) return 'Suspicious tiny metadata file. Use Repair to clean or remove it.';
+      const terms = [' hq', 'hq!', 'lyrics', 'karaoke', 'nightcore', 'slowed', 'sped up', 'live', 'cover', 'reaction'];
+      const hit = terms.find(term => text.includes(term));
+      return hit ? `Filename may confuse metadata matching (${hit.trim()}). Use Repair with a clean Artist - Track title.` : '';
+    },
     musicProviderLabel(item) {
       return item.providerDisplayName || item.provider || 'Music';
     },
@@ -589,16 +631,27 @@ function queueView() {
         if (this.filterStatus === 'active') {
           result = result.filter(i => {
             const s = (i.status || '').toLowerCase();
-            return ['queued','downloading','processing','finalising','staging_missing','moving'].includes(s);
+            return ['queued','downloading','processing','finalising','moving'].includes(s);
+          });
+        } else if (this.filterStatus === 'review') {
+          result = result.filter(i => {
+            const s = (i.status || '').toLowerCase();
+            const lifecycle = (i.lifecycle_status || '').toLowerCase();
+            const beets = (i.beetsStatus || '').toLowerCase();
+            return ['ready','ready_for_review','staging_missing'].includes(s) ||
+              lifecycle === 'ready_for_review' || beets === 'repairing';
           });
         } else if (this.filterStatus === 'done') {
           result = result.filter(i => {
             const s = (i.status || '').toLowerCase();
             const lifecycle = (i.lifecycle_status || '').toLowerCase();
-            return ['ready','ready_for_review','done','completed','moved','seeding'].includes(s) || ['ready_for_review','moved'].includes(lifecycle);
+            return ['done','completed','moved','seeding'].includes(s) || lifecycle === 'moved';
           });
         } else if (this.filterStatus === 'failed') {
-          result = result.filter(i => i.status === 'failed');
+          result = result.filter(i => {
+            const s = (i.status || '').toLowerCase();
+            return s === 'failed' || s === 'retry_later';
+          });
         }
       }
       if (this.filterText.trim()) {

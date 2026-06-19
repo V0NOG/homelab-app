@@ -53,6 +53,13 @@ function booksView() {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
       }
+      if (!this._mediaSectionBound) {
+        this._mediaSectionBound = true;
+        window.addEventListener('pimedia:media-section', (event) => {
+          const detail = event.detail || {};
+          if (detail.tab === 'books') this.setSection(detail.section || 'search');
+        });
+      }
     },
 
     async refreshEReaderStatus() {
@@ -292,6 +299,29 @@ function booksView() {
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 
+    async addSearchResultToList(item) {
+      if (!this.lists.length) await this._loadLists();
+      if (!this.lists.length) await this.createDefaultList();
+      const listId = this.lists[0]?.id;
+      if (!listId) return;
+      try {
+        const title = item.title || item.name || '';
+        const author = item.author || item.artist || '';
+        const data = await API.userListAdd('books', listId, {
+          title,
+          author,
+          year: item.year,
+          subtitle: [author, item.publisher, item.extension || item.source].filter(Boolean).join(' · '),
+          coverUrl: item.coverUrl || item.posterUrl || '',
+          source: item._src || 'search',
+          searchQuery: [title, author].filter(Boolean).join(' ') || title,
+        });
+        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
+        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
+        Alpine.store('app').toast('Added to list', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
     onGoodreadsFile(event) {
       const file = event?.target?.files?.[0] || null;
       this.goodreadsFile = file;
@@ -426,7 +456,7 @@ function booksView() {
       return this.kindleAccounts().length > 1;
     },
     hasKindle() {
-      return !!this._kindleStatus?.configured && this.kindleAccounts().length > 0;
+      return this.kindleAccounts().length > 0;
     },
     hasEReader() {
       return this.hasKindle() || this.hasKobo();

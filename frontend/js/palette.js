@@ -11,6 +11,7 @@ document.addEventListener('alpine:init', () => {
      so they're safe to define before Alpine initialises views.        */
 
   const NAV = [
+    { id: 'nav-activity',   label: 'Activity',    hint: 'Dashboard, alerts and review queue', icon: 'queue',      tab: 'activity'   },
     { id: 'nav-torrents',   label: 'Torrents',    hint: 'Search & download torrents',   icon: 'torrents',   tab: 'torrents'   },
     { id: 'nav-music',      label: 'Music',       hint: 'Request music from YouTube',    icon: 'music',      tab: 'music'      },
     { id: 'nav-books',      label: 'Books',       hint: 'Search ebooks on OceanofPDF and PirateBay', icon: 'books',      tab: 'books'      },
@@ -39,6 +40,69 @@ document.addEventListener('alpine:init', () => {
       hint: 'Poll all queues now',
       icon: 'refresh',
       action() { Alpine.store('queue').poll(); Alpine.store('app').toast('Queue refreshed', 'ok'); },
+    },
+    {
+      id: 'act-navidrome-scan',
+      label: 'Scan Navidrome',
+      hint: 'Ask Navidrome to rescan music metadata',
+      icon: 'refresh',
+      async action() {
+        try {
+          await API.activityMaintenanceRun('navidrome_scan');
+          Alpine.store('app').toast('Navidrome scan started', 'ok');
+        } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      },
+    },
+    {
+      id: 'act-duplicate-cleanup',
+      label: 'Open Duplicate Cleanup',
+      hint: 'Review duplicate songs and quarantine the copies you do not want',
+      icon: 'music',
+      action() {
+        routeSettings('navidrome', 'Duplicate cleanup', 'Review duplicates, preview exact files, and quarantine copies from here.');
+        Alpine.store('app').focusHelperTarget('.duplicateGroup, .musicRecChooser');
+      },
+    },
+    {
+      id: 'act-storage-cleanup',
+      label: 'Open Storage Cleanup',
+      hint: 'Review storage categories and cleanup suggestions',
+      icon: 'files',
+      action() {
+        routeSettings('storage', 'Storage cleanup', 'Review large categories, staging files, quarantine, and NAS usage.');
+        Alpine.store('app').focusHelperTarget('.storageCatGrid');
+      },
+    },
+    {
+      id: 'act-stuck-queue',
+      label: 'Why Is This Stuck?',
+      hint: 'Open Queue with failed, review, and repairable items highlighted',
+      icon: 'queue',
+      action() {
+        Alpine.store('app').showTab('queue');
+        window.dispatchEvent(new CustomEvent('pimedia:queue-focus', { detail: { status: 'review' } }));
+      },
+    },
+    {
+      id: 'act-request-media',
+      label: 'Request Media',
+      hint: 'Save a movie, show, book, audiobook, or music idea',
+      icon: 'queue',
+      action() {
+        Alpine.store('app').showTab('activity');
+        Alpine.store('app').guide('Request media', 'Use the Request Media form to save the title before searching.');
+        Alpine.store('app').focusHelperTarget('.requestMediaForm input');
+      },
+    },
+    {
+      id: 'act-backup-export',
+      label: 'Backup / Export Settings',
+      hint: 'Open the admin export and restore panel',
+      icon: 'settings',
+      action() {
+        routeSettings('admin', 'Backup / Export', 'Export recoverable settings, lists, mappings, and non-secret metadata.');
+        Alpine.store('app').focusHelperTarget('.activityExport');
+      },
     },
     {
       id: 'act-upload',

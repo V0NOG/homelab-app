@@ -611,6 +611,50 @@ def test_torrent_seed_recommendations_use_tmdb_without_provider_search(isolated_
     assert searched == []
 
 
+def test_torrent_recommendations_use_saved_lists(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    monkeypatch.setattr(torrents.user_lists, "list_items", lambda owner, kind, limit=20: [
+        {"title": "Source Movie", "tmdbId": 42, "type": "movie"}
+    ])
+
+    async def fake_related(media_type, tmdb_id, relation="recommendations", limit=8):
+        assert media_type == "movie"
+        assert tmdb_id == 42
+        return [
+            {"id": 99, "media_type": "movie", "title": "Tailored Match", "release_date": "2025-01-01", "poster_path": "/poster.jpg"},
+        ], "ok"
+
+    async def fake_trending(media_type="all", time_window="week", limit=20):
+        return [], "ok"
+
+    async def fake_popular(media_type="movie", limit=16):
+        return [], "ok"
+
+    async def fake_check_titles(titles):
+        return {title: False for title in titles}
+
+    searched = []
+
+    async def fake_perform_search(*args, **kwargs):
+        searched.append(args)
+        return {"results": []}
+
+    monkeypatch.setattr(torrents.tmdb, "related", fake_related)
+    monkeypatch.setattr(torrents.tmdb, "trending", fake_trending)
+    monkeypatch.setattr(torrents.tmdb, "popular", fake_popular)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "_LIBRARY_LAST_FETCH", time.time())
+    monkeypatch.setattr(torrents, "_perform_search", fake_perform_search)
+    torrents._RECOMMENDATIONS_CACHE.clear()
+
+    res = TestClient(app).get("/api/v1/torrents/recommendations?refresh=true")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["sections"][0]["title"] == "Based on Your Lists"
+    assert body["sections"][0]["items"][0]["title"] == "Tailored Match"
+    assert searched == []
+
+
 def test_frontend_torrent_recommendations_contract():
     repo = repo_root()
     html = (repo / "frontend/index.html").read_text()
@@ -638,6 +682,7 @@ def test_frontend_torrent_recommendations_contract():
     assert "Alpine.nextTick(resolve)" in js
     assert "result?.item?.id" in js
     assert "this.category = 'all'" in js
+    assert "tmdbId: item.tmdbId" in js and "type: item.type" in js
     assert "torrentDelete(this.reviewItem.id)" not in js
     assert "Movies and shows not found in Jellyfin" in html
     assert "Recommend from a movie or TV show" in html

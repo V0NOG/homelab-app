@@ -78,7 +78,7 @@ def _normalise_item(kind: str, item: dict[str, Any]) -> dict[str, Any]:
     subtitle = _clean_text(item.get("subtitle") or item.get("overview") or item.get("description") or author, 360)
     cover = _clean_text(item.get("coverUrl") or item.get("posterUrl") or item.get("imageUrl"), 500)
     isbn = _clean_isbn(item.get("isbn") or item.get("isbn13") or item.get("ISBN") or item.get("ISBN13"))
-    return {
+    normalised = {
         "id": _id(kind, isbn or title.lower(), author.lower(), year, item.get("source") or ""),
         "kind": kind,
         "title": title,
@@ -91,6 +91,16 @@ def _normalise_item(kind: str, item: dict[str, Any]) -> dict[str, Any]:
         "searchQuery": _clean_text(item.get("searchQuery") or " ".join(p for p in [title, author] if p)),
         "createdAt": _now(),
     }
+    item_type = _clean_text(item.get("type") or item.get("mediaType") or item.get("media_type"), 20)
+    if item_type in {"movie", "tv", "book", "audiobook"}:
+        normalised["type"] = item_type
+    try:
+        tmdb_id = int(item.get("tmdbId") or item.get("tmdb_id") or 0)
+    except Exception:
+        tmdb_id = 0
+    if tmdb_id > 0:
+        normalised["tmdbId"] = tmdb_id
+    return normalised
 
 
 def list_lists(owner: str, kind: str) -> list[dict[str, Any]]:
@@ -99,6 +109,22 @@ def list_lists(owner: str, kind: str) -> list[dict[str, Any]]:
     data = _read(owner)
     lists = [lst for lst in data["lists"] if lst.get("kind") == kind]
     return sorted(lists, key=lambda lst: (lst.get("updatedAt") or 0), reverse=True)
+
+
+def list_items(owner: str, kind: str, limit: int = 20) -> list[dict[str, Any]]:
+    """Flatten a user's saved list items, newest list first, de-duplicated."""
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for lst in list_lists(owner, kind):
+        for item in lst.get("items", []):
+            key = item.get("id") or f"{item.get('title')}|{item.get('author')}"
+            if not key or key in seen:
+                continue
+            seen.add(str(key))
+            items.append(item)
+            if len(items) >= limit:
+                return items
+    return items
 
 
 def set_item_covers(owner: str, kind: str, covers: dict[str, str]) -> None:

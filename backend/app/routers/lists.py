@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.auth.deps import require_auth
+from app.services import activity
 from app.services import user_lists
 from app.services.books import recommendations as book_recommendations
 
@@ -85,6 +86,10 @@ async def add_user_list_item(kind: str, list_id: str, body: dict, claims=Depends
             body.get("item") if isinstance(body.get("item"), dict) else body,
             body.get("list_name") or "",
         )
+        raw_item = body.get("item") if isinstance(body.get("item"), dict) else body
+        source = str((raw_item if isinstance(raw_item, dict) else {}).get("source") or "")
+        if source == "recommendation":
+            activity.log_event(owner, "recommendations", "Added recommendation to list", lst.get("name") or kind, "ok")
         enriched = await _enrich_cover_items(owner, kind, [lst], limit=6)
         return {"list": enriched[0]}
     except ValueError as exc:
@@ -125,6 +130,7 @@ async def goodreads_import(
     try:
         owner = _owner(claims)
         result = user_lists.import_goodreads_csv(owner, raw, list_name=list_name)
+        activity.log_event(owner, "lists", "Goodreads list imported", f"{result.get('imported', 0)} books imported", "ok")
         enriched = await _enrich_cover_items(owner, "books", [result["list"]], limit=300)
         result["list"] = enriched[0]
         return result

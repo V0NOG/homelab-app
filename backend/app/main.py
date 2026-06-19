@@ -12,7 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import admin, auth, books, files, kobo, lists, music, services, torrents, youtube
+from app.routers import activity, admin, auth, books, files, kobo, lists, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -61,6 +61,8 @@ async def lifespan(app: FastAPI):
             except Exception as e:
                 logger.warning("kobo cleanup error: %s", e)
     kobo_cleanup_task = asyncio.create_task(_kobo_cleanup_loop())
+    from app.services import activity as activity_service
+    activity_task = asyncio.create_task(activity_service.automation_loop())
 
     yield
 
@@ -68,6 +70,7 @@ async def lifespan(app: FastAPI):
     music_task.cancel()
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()
+    activity_task.cancel()
     logger.info("Homelab shutting down")
 
 
@@ -126,6 +129,7 @@ def create_app() -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
+    app.include_router(activity.router, prefix="/api/v1/activity", tags=["activity"])
     app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
     app.include_router(books.router, prefix="/api/v1/books", tags=["books"])
     app.include_router(kobo.router, prefix="/api/v1/kobo", tags=["kobo"])

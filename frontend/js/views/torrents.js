@@ -157,6 +157,13 @@ function torrentsView() {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
       }
+      if (!this._mediaSectionBound) {
+        this._mediaSectionBound = true;
+        window.addEventListener('pimedia:media-section', (event) => {
+          const detail = event.detail || {};
+          if (detail.tab === 'torrents') this.setSection(detail.section || 'search');
+        });
+      }
     },
 
     handleSmartSearch(detail) {
@@ -445,10 +452,30 @@ function torrentsView() {
         const data = await API.userListAdd('torrents', listId, {
           title: item.title,
           year: item.year,
+          tmdbId: item.tmdbId,
+          type: item.type,
           subtitle: this.recommendationMeta(item),
           coverUrl: item.posterUrl,
           source: 'recommendation',
           searchQuery: item.searchQuery || item.title,
+        });
+        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
+        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
+        Alpine.store('app').toast('Added to list', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    async addSearchResultToList(item) {
+      if (!this.lists.length) await this._loadLists();
+      if (!this.lists.length) await this.createDefaultList();
+      const listId = this.lists[0]?.id;
+      if (!listId) return;
+      try {
+        const data = await API.userListAdd('torrents', listId, {
+          title: item.title,
+          subtitle: [item.source, item.size_bytes ? fmtBytes(item.size_bytes) : '', item.seeders != null ? `${item.seeders} seeders` : ''].filter(Boolean).join(' · '),
+          source: item.source || 'torrent-search',
+          searchQuery: item.title,
         });
         this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
         if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);

@@ -367,7 +367,7 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
-    assert "pimedia-shell-v79" in sw
+    assert "pimedia-shell-v86" in sw
     assert "Immich" in html
     assert "Show Media tab" in html and "Hide Media tab" in html
     assert "adminUserPreferences" in api
