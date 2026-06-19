@@ -2,6 +2,24 @@
 
 This guide walks through installing the homelab app on a fresh **pimedia** setup. The app runs on **pimedia**, and all media storage lives on **pinas** (the NAS). Every command is shown exactly as you need to type it.
 
+## Local Development Tests
+
+From this repo on your Mac:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r backend/requirements-dev.txt
+python -m pytest backend/tests
+```
+
+Frontend smoke tests use Playwright. Run the app locally, then:
+
+```bash
+npm install
+PIMEDIA_BASE_URL=http://127.0.0.1:8009 npm run test:e2e
+```
+
 ---
 
 ## How the Two Machines Work Together

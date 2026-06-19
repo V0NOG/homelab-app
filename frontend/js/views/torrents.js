@@ -444,12 +444,9 @@ function torrentsView() {
     },
 
     async addRecommendationToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
       const listId = this.listAddTarget[item.id] || this.lists[0]?.id;
-      if (!listId) return;
       try {
-        const data = await API.userListAdd('torrents', listId, {
+        await window.PiMediaLists.add(this, 'torrents', {
           title: item.title,
           year: item.year,
           tmdbId: item.tmdbId,
@@ -458,28 +455,18 @@ function torrentsView() {
           coverUrl: item.posterUrl,
           source: 'recommendation',
           searchQuery: item.searchQuery || item.title,
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Watchlist', listId });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 
     async addSearchResultToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
-      const listId = this.lists[0]?.id;
-      if (!listId) return;
       try {
-        const data = await API.userListAdd('torrents', listId, {
+        await window.PiMediaLists.add(this, 'torrents', {
           title: item.title,
           subtitle: [item.source, item.size_bytes ? fmtBytes(item.size_bytes) : '', item.seeders != null ? `${item.seeders} seeders` : ''].filter(Boolean).join(' · '),
           source: item.source || 'torrent-search',
           searchQuery: item.title,
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Watchlist' });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 

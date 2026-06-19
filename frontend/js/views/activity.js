@@ -13,11 +13,12 @@ function activityView() {
     reviewItems: [],
     notifications: [],
     cleanupSuggestions: [],
+    serviceCards: [],
     mediaRequests: [],
     requestForm: { kind: 'torrents', title: '', artist: '', notes: '' },
     requestLoading: false,
     customizeOpen: false,
-    homePrefs: { continue: true, recent: true, lists: true, recommendations: true, cleanup: true, notifications: true, requests: true },
+    homePrefs: { continue: true, recent: true, services: true, lists: true, recommendations: true, cleanup: true, notifications: true, requests: true },
     prefs: { mode: 'popular_missing', hide_seen: true, genre_mood: '' },
     schedules: {
       enabled: true,
@@ -34,6 +35,9 @@ function activityView() {
       try {
         this.homePrefs = { ...this.homePrefs, ...JSON.parse(localStorage.getItem('hl_home_prefs') || '{}') };
       } catch {}
+      try {
+        this.homePrefs = { ...this.homePrefs, ...(await API.activityHomePreferences()) };
+      } catch {}
       await this.refreshAll();
       window.addEventListener('pimedia:queue-updated', () => {
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
@@ -41,9 +45,14 @@ function activityView() {
       window.addEventListener('pimedia:activity-refresh', () => this.queueRefresh());
     },
 
-    saveHomePrefs() {
+    async saveHomePrefs() {
       localStorage.setItem('hl_home_prefs', JSON.stringify(this.homePrefs));
-      Alpine.store('app').toast('Home layout saved', 'ok');
+      try {
+        this.homePrefs = { ...this.homePrefs, ...(await API.activityHomePreferencesSave(this.homePrefs)) };
+        Alpine.store('app').toast('Home layout saved', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Home layout saved locally only', 'warn');
+      }
     },
 
     queueRefresh() {
@@ -63,6 +72,7 @@ function activityView() {
           this.alerts = dash.value.alerts || [];
           this.reviewItems = dash.value.needs_review || this.reviewItems;
           this.prefs = dash.value.recommendation_preferences || this.prefs;
+          this.homePrefs = { ...this.homePrefs, ...(dash.value.home_preferences || {}) };
         }
         if (review.status === 'fulfilled') this.reviewItems = review.value.items || [];
         this.loadQuietPanels();
@@ -74,14 +84,16 @@ function activityView() {
     },
 
     async loadQuietPanels() {
-      const [notifications, cleanup, requests] = await Promise.allSettled([
+      const [notifications, cleanup, requests, services] = await Promise.allSettled([
         API.activityNotifications(30),
         API.activityCleanupSuggestions(),
         API.activityRequestList(false),
+        API.activityServiceCards(),
       ]);
       if (notifications.status === 'fulfilled') this.notifications = notifications.value.items || [];
       if (cleanup.status === 'fulfilled') this.cleanupSuggestions = cleanup.value.items || [];
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
+      if (services.status === 'fulfilled') this.serviceCards = services.value.items || [];
     },
 
     homeGreeting() {
@@ -183,6 +195,7 @@ function activityView() {
     },
 
     openMediaRequest(req) {
+      this.advanceMediaRequest(req, 'search', { quiet: true });
       const kind = req?.kind || 'torrents';
       if (kind === 'music') {
         this.quickAction('music');
@@ -197,6 +210,38 @@ function activityView() {
         this.quickAction('torrent');
         window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target: 'torrents', query: req.title || '' } }));
       }
+    },
+
+    async advanceMediaRequest(req, action, opts = {}) {
+      if (!req?.id || !action) return;
+      try {
+        const updated = await API.activityRequestAction(req.id, action);
+        this.mediaRequests = (this.mediaRequests || []).map(row => row.id === updated.id ? updated : row);
+        if (!opts.quiet) Alpine.store('app').toast('Request updated', 'ok');
+      } catch (e) {
+        if (!opts.quiet) Alpine.store('app').toast(e.message || 'Could not update request', 'bad');
+      }
+    },
+
+    requestActions(req) {
+      const status = req?.status || 'requested';
+      if (status === 'requested') return ['approve', 'search'];
+      if (status === 'approved') return ['search', 'reject'];
+      if (status === 'searching') return ['queue', 'done'];
+      if (status === 'queued') return ['done', 'reopen'];
+      if (status === 'done' || status === 'rejected') return ['reopen'];
+      return ['search'];
+    },
+
+    requestActionLabel(action) {
+      return {
+        approve: 'Approve',
+        search: 'Search',
+        queue: 'Mark Queued',
+        done: 'Done',
+        reject: 'Reject',
+        reopen: 'Reopen',
+      }[action] || action;
     },
 
     async dismissAttention(item) {
@@ -295,6 +340,19 @@ function activityView() {
       }
     },
 
+    openServiceCard(card) {
+      const target = card?.target || '';
+      if (target === 'queue') {
+        Alpine.store('app').showTab('queue');
+        return;
+      }
+      if (target === 'storage' || target === 'health' || target === 'navidrome') {
+        Alpine.store('app').pendingSettingsSection = target;
+        Alpine.store('app').showTab('settings');
+        Alpine.store('app').focusHelperTarget('.settingsContent');
+      }
+    },
+
     openAttentionItem(item) {
       if (item.kind === 'alert') {
         this.openAlert(item.raw);
@@ -324,6 +382,9 @@ function activityView() {
         app.focusHelperTarget('[data-audiobooks-search]');
       } else if (action === 'files') {
         app.showTab('files');
+      } else if (action === 'settings') {
+        app.pendingSettingsSection = 'health';
+        app.showTab('settings');
       } else if (action === 'ereaders') {
         app.pendingSettingsSection = 'ereaders';
         app.showTab('settings');
@@ -415,6 +476,10 @@ function activityView() {
 
     alertClass(alert) {
       return `activityAlert activityAlert--${alert?.severity || 'info'}`;
+    },
+
+    serviceClass(card) {
+      return `activityServiceCard activityServiceCard--${card?.ok ? 'ok' : 'bad'}`;
     },
   };
 }

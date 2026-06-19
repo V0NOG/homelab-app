@@ -46,6 +46,8 @@ def _settings(tmp_path: Path) -> SimpleNamespace:
         audiobookshelf_api_token="",
         immich_url="",
         kindle_sender_email="",
+        transmission_host="127.0.0.1",
+        transmission_port=9091,
     )
 
 
@@ -122,6 +124,12 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     body = dashboard.json()
     assert "lists" in body and "recommendation_shortcuts" in body
     assert "notification_preferences" in body
+    assert "home_preferences" in body and "services" in body["home_preferences"]
+
+    home_prefs = client.post("/api/v1/activity/home-preferences", json={"services": False, "requests": True})
+    assert home_prefs.status_code == 200, home_prefs.text
+    assert home_prefs.json()["services"] is False
+    assert client.get("/api/v1/activity/home-preferences").json()["services"] is False
 
     maintenance = client.post("/api/v1/activity/maintenance/run", json={"action": "recommendations_refresh"})
     assert maintenance.status_code == 200, maintenance.text
@@ -173,6 +181,10 @@ def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
     assert updated.status_code == 200, updated.text
     assert updated.json()["status"] == "approved"
 
+    actioned = client.post(f"/api/v1/activity/requests/{req_id}/action", json={"action": "search"})
+    assert actioned.status_code == 200, actioned.text
+    assert actioned.json()["status"] == "searching"
+
     restore_payload = {
         "recommendation_preferences": {"mode": "rediscover", "hide_seen": True},
         "lists": {"books": [{"name": "Restored", "items": [{"title": "Dune", "author": "Frank Herbert"}]}]},
@@ -196,6 +208,37 @@ def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
     stuck = client.get("/api/v1/activity/stuck")
     assert stuck.status_code == 200
     assert "items" in stuck.json()
+
+
+def test_activity_service_cards_and_audit(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+
+    async def fake_services_health(_=None):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({
+            "ok": True,
+            "services": {
+                "transmission": {"ok": True, "status": 409},
+                "jellyfin": {"ok": False, "status": None, "error": "not configured"},
+                "navidrome": {"ok": True, "status": 200},
+                "audiobookshelf": {"ok": True, "status": 200},
+                "immich": {"ok": False, "status": None, "error": "not configured"},
+            },
+        })
+
+    from app.routers import services as services_router
+
+    monkeypatch.setattr(services_router, "services_health", fake_services_health)
+    activity.log_event("system", "maintenance", "Storage cache refreshed", "manual", "ok")
+
+    cards = client.get("/api/v1/activity/service-cards")
+    assert cards.status_code == 200, cards.text
+    assert any(card["id"] == "jellyfin" and card["ok"] is False for card in cards.json()["items"])
+
+    audit = client.get("/api/v1/activity/audit")
+    assert audit.status_code == 200, audit.text
+    assert any(row["title"] == "Storage cache refreshed" for row in audit.json()["items"])
 
 
 def test_frontend_activity_contract():
@@ -222,14 +265,19 @@ def test_frontend_activity_contract():
     assert "activityRequestCreate" in api and "settingsRestorePreview" in api
     assert "activityCleanupSuggestions" in api and "activityStuckItems" in api
     assert "activityDashboard" in api and "activityNeedsReview" in api
+    assert "activityHomePreferencesSave" in api and "activityServiceCards" in api and "activityAudit" in api
+    assert "activityRequestAction" in api
     assert "recommendationPreferencesSave" in api and "settingsExport" in api
     assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
     assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
     assert "Request Media" in html and "Cleanup Suggestions" in html and "Notification History" in html
+    assert "Service Health" in html and "Audit Log" in html
+    assert "Mark Queued" in activity_js
     assert "Why Is This Stuck?" in html and "Restore" in html
     assert "Scan Navidrome" in (root / "frontend/js/palette.js").read_text()
     assert ".homeHero" in css and ".attentionItem" in css and ".adminControlGrid" in css
-    assert ".requestMediaForm" in css and ".restorePanel" in css
+    assert ".requestMediaForm" in css and ".restorePanel" in css and ".activityServiceGrid" in css and ".activityAuditList" in css
+    assert "window.PiMediaLists" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v86" in sw
+    assert "pimedia-shell-v87" in sw

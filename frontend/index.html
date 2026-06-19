@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=84" />
-  <script>window.PIMEDIA_ASSET_VERSION = '84';</script>
+  <link rel="stylesheet" href="/css/app.css?v=87" />
+  <script>window.PIMEDIA_ASSET_VERSION = '87';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -330,7 +330,7 @@
         </div>
         <div class="adminToggleList homeCustomizeGrid">
           <template x-for="row in [
-            ['continue','Continue'], ['recent','Recently Finished'], ['lists','Your Lists'],
+            ['continue','Continue'], ['recent','Recently Finished'], ['services','Service Health'], ['lists','Your Lists'],
             ['recommendations','Recommended For You'], ['cleanup','Cleanup Suggestions'],
             ['notifications','Notification History'], ['requests','Request Media']
           ]" :key="row[0]">
@@ -376,6 +376,28 @@
           <div class="emptyStateText">Failed imports, review items, duplicate cleanup, and service issues will appear here only when needed.</div>
         </div>
       </div>
+
+      <section class="homePanel" x-show="homePrefs.services">
+        <div class="homeSectionHead compact">
+          <h2 class="title">Service Health</h2>
+          <button class="btn sm" @click="quickAction('settings')">Settings</button>
+        </div>
+        <div class="activityServiceGrid" x-show="serviceCards.length">
+          <template x-for="card in serviceCards" :key="card.id">
+            <button type="button" :class="serviceClass(card)" @click="openServiceCard(card)">
+              <span class="activityServiceDot"></span>
+              <span>
+                <strong x-text="card.name"></strong>
+                <small x-text="[card.message, card.purpose].filter(Boolean).join(' · ')"></small>
+              </span>
+            </button>
+          </template>
+        </div>
+        <div class="emptyState compact" x-show="!serviceCards.length">
+          <div class="emptyStateTitle">Health is loading</div>
+          <div class="emptyStateText">Service probes run quietly so Home can stay responsive.</div>
+        </div>
+      </section>
 
       <div class="homeGrid" x-show="homePrefs.continue || homePrefs.recent">
         <section class="homePanel" x-show="homePrefs.continue">
@@ -518,10 +540,17 @@
         </div>
         <div class="homeRows requestMediaList" x-show="mediaRequests.length">
           <template x-for="req in mediaRequests.slice(0, 5)" :key="req.id">
-            <button type="button" class="homeRow" @click="openMediaRequest(req)">
+            <div class="homeRow requestMediaRow">
               <span class="homeRowIcon" x-text="req.kind === 'music' ? 'M' : (req.kind === 'books' ? 'B' : (req.kind === 'audiobooks' ? 'A' : 'T'))"></span>
               <span><strong x-text="req.title"></strong><small x-text="[req.kind, req.artist, req.status].filter(Boolean).join(' · ')"></small></span>
-            </button>
+              <span class="requestMediaActions">
+                <template x-for="action in requestActions(req)" :key="action">
+                  <button type="button" class="btn sm" :class="{primary: action === 'search' || action === 'done'}"
+                          @click.stop="action === 'search' ? openMediaRequest(req) : advanceMediaRequest(req, action)"
+                          x-text="requestActionLabel(action)"></button>
+                </template>
+              </span>
+            </div>
           </template>
         </div>
       </section>
@@ -3682,6 +3711,29 @@
 
               <section class="adminControlCard adminControlCard--wide">
                 <div class="adminControlHead">
+                  <div><h3>Audit Log</h3><p>Recent admin, request, maintenance, and delivery events.</p></div>
+                  <button class="btn sm" @click="loadAdminActivity()" :disabled="activityAdminLoading">Refresh</button>
+                </div>
+                <div class="activityAuditList" x-show="activityAuditItems.length">
+                  <template x-for="event in activityAuditItems" :key="event.id">
+                    <div class="activityAuditRow">
+                      <span class="activityAuditKind" x-text="event.kind || 'event'"></span>
+                      <span class="activityAuditMain">
+                        <strong x-text="event.title"></strong>
+                        <small x-text="[event.owner, event.message, auditWhen(event.ts)].filter(Boolean).join(' · ')"></small>
+                      </span>
+                      <span class="pill sm" :class="{ok:event.severity==='ok', warn:event.severity==='warn', bad:event.severity==='bad'}" x-text="event.severity || 'info'"></span>
+                    </div>
+                  </template>
+                </div>
+                <div class="emptyState compact" x-show="!activityAuditItems.length">
+                  <div class="emptyStateTitle">No audit events yet</div>
+                  <div class="emptyStateText">Requests, maintenance jobs, settings changes, and delivery events will appear here.</div>
+                </div>
+              </section>
+
+              <section class="adminControlCard adminControlCard--wide">
+                <div class="adminControlHead">
                   <div><h3>Backup / Export</h3><p>User settings, lists, devices, mappings, and non-secret app metadata.</p></div>
                   <div class="adminHeadActions">
                     <button class="btn sm" @click="loadActivityExport()" :disabled="activityExportLoading" x-text="activityExportLoading ? 'Building…' : 'Refresh'"></button>
@@ -5164,24 +5216,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=84"></script>
+<script src="/js/shader.js?v=87"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=84"></script>
-<script src="/js/app.js?v=84"></script>
-<script src="/js/views/activity.js?v=84"></script>
-<script src="/js/views/torrents.js?v=84"></script>
-<script src="/js/views/queue.js?v=84"></script>
-<script src="/js/views/music.js?v=84"></script>
-<script src="/js/views/files.js?v=84"></script>
-<script src="/js/views/services.js?v=84"></script>
-<script src="/js/views/books.js?v=84"></script>
-<script src="/js/views/audiobooks.js?v=84"></script>
-<script src="/js/palette.js?v=84"></script>
+<script src="/js/api.js?v=87"></script>
+<script src="/js/app.js?v=87"></script>
+<script src="/js/views/activity.js?v=87"></script>
+<script src="/js/views/torrents.js?v=87"></script>
+<script src="/js/views/queue.js?v=87"></script>
+<script src="/js/views/music.js?v=87"></script>
+<script src="/js/views/files.js?v=87"></script>
+<script src="/js/views/services.js?v=87"></script>
+<script src="/js/views/books.js?v=87"></script>
+<script src="/js/views/audiobooks.js?v=87"></script>
+<script src="/js/palette.js?v=87"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

@@ -24,6 +24,25 @@ DEFAULT_NOTIFICATION_PREFS = {
 }
 
 REQUEST_KINDS = {"torrents", "books", "audiobooks", "music"}
+REQUEST_ACTIONS = {
+    "approve": "approved",
+    "search": "searching",
+    "queue": "queued",
+    "done": "done",
+    "reject": "rejected",
+    "reopen": "requested",
+}
+
+DEFAULT_HOME_PREFS = {
+    "continue": True,
+    "recent": True,
+    "services": True,
+    "lists": True,
+    "recommendations": True,
+    "cleanup": True,
+    "notifications": True,
+    "requests": True,
+}
 
 DEFAULT_SCHEDULES = {
     "enabled": True,
@@ -53,6 +72,11 @@ def _prefs_path(owner: str) -> Path:
 def _notification_prefs_path(owner: str) -> Path:
     safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in str(owner or "unknown"))[:80] or "unknown"
     return get_settings().app_user_data_dir / "notification_preferences" / f"{safe}.json"
+
+
+def _home_prefs_path(owner: str) -> Path:
+    safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in str(owner or "unknown"))[:80] or "unknown"
+    return get_settings().app_user_data_dir / "home_preferences" / f"{safe}.json"
 
 
 def _dismissed_path(owner: str) -> Path:
@@ -117,6 +141,26 @@ def recent_events(owner: str, limit: int = 80) -> list[dict[str, Any]]:
     return events[:limit]
 
 
+def audit_events(limit: int = 120) -> list[dict[str, Any]]:
+    fp = _events_path()
+    if not fp.exists():
+        return []
+    limit = max(1, min(limit, 500))
+    events: list[dict[str, Any]] = []
+    try:
+        for line in fp.read_text(encoding="utf-8").splitlines()[-1000:]:
+            try:
+                event = json.loads(line)
+            except Exception:
+                continue
+            if isinstance(event, dict):
+                events.append(event)
+    except Exception:
+        return []
+    events.sort(key=lambda item: float(item.get("ts") or 0), reverse=True)
+    return events[:limit]
+
+
 def _read_json_file(path: Path, fallback: Any) -> Any:
     try:
         if path.exists():
@@ -144,6 +188,30 @@ def notification_history(owner: str, limit: int = 60) -> list[dict[str, Any]]:
         if event.get("kind") in interesting or event.get("severity") in {"warn", "bad"}
     ]
     return events[: max(1, min(limit, 120))]
+
+
+def home_preferences(owner: str) -> dict[str, bool]:
+    prefs = dict(DEFAULT_HOME_PREFS)
+    path = _home_prefs_path(owner)
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for key in prefs:
+                    if key in data:
+                        prefs[key] = bool(data[key])
+    except Exception:
+        pass
+    return prefs
+
+
+def save_home_preferences(owner: str, body: dict[str, Any]) -> dict[str, bool]:
+    prefs = home_preferences(owner)
+    for key in prefs:
+        if key in body:
+            prefs[key] = bool(body[key])
+    _write_json_file(_home_prefs_path(owner), prefs)
+    return prefs
 
 
 def media_requests(owner: str, *, include_done: bool = True, limit: int = 120) -> list[dict[str, Any]]:
@@ -208,6 +276,16 @@ def update_media_request(owner: str, request_id: str, status: str, *, is_admin: 
         log_event(row.get("owner") or owner, "request", f"Request marked {status}", row.get("title") or request_id, "ok")
         return row
     raise FileNotFoundError("Request not found")
+
+
+def action_media_request(owner: str, request_id: str, action: str, *, is_admin: bool = False) -> dict[str, Any]:
+    action = _safe_text(action, 24)
+    status = REQUEST_ACTIONS.get(action)
+    if not status:
+        raise ValueError("Unsupported request action")
+    record = update_media_request(owner, request_id, status, is_admin=is_admin)
+    log_event(record.get("owner") or owner, "request", f"Request {action}", record.get("title") or request_id, "ok")
+    return record
 
 
 def restore_preview(payload: dict[str, Any]) -> dict[str, Any]:

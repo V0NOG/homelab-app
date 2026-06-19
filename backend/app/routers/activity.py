@@ -221,6 +221,7 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
         "setup_checklist": _setup_checklist(claims),
         "recommendation_preferences": activity.recommendation_preferences(owner),
         "notification_preferences": activity.notification_preferences(owner),
+        "home_preferences": activity.home_preferences(owner),
     }
 
 
@@ -425,9 +426,95 @@ def _setup_checklist(claims: dict[str, Any]) -> list[dict[str, Any]]:
     return checks
 
 
+async def _service_cards() -> list[dict[str, Any]]:
+    from app.routers import services as services_router
+
+    cards: list[dict[str, Any]] = []
+    labels = {
+        "transmission": ("Transmission", "Torrent downloads", "queue"),
+        "jellyfin": ("Jellyfin", "Movies, shows, and auth", "health"),
+        "navidrome": ("Navidrome", "Music streaming and scans", "navidrome"),
+        "audiobookshelf": ("Audiobookshelf", "Audiobooks library", "health"),
+        "immich": ("Immich", "Photos and videos", "health"),
+    }
+    try:
+        response = await services_router.services_health(None)
+        payload = json.loads(response.body.decode("utf-8"))
+        services = payload.get("services") if isinstance(payload, dict) else {}
+    except Exception:
+        services = {}
+    for key, (name, purpose, target) in labels.items():
+        svc = services.get(key) if isinstance(services, dict) else {}
+        ok = bool((svc or {}).get("ok"))
+        err = (svc or {}).get("error") or ""
+        status = (svc or {}).get("status")
+        message = "Online" if ok else (str(err) if err else ("Not configured" if status is None else f"HTTP {status}"))
+        cards.append({
+            "id": key,
+            "name": name,
+            "purpose": purpose,
+            "ok": ok,
+            "status": status,
+            "message": message,
+            "target": target,
+        })
+    try:
+        cats = services_router._cached_storage_categories() or {}
+        disk = cats.get("disk") or {}
+        if disk:
+            cards.append({
+                "id": "nas",
+                "name": "NAS Storage",
+                "purpose": "Media mount and free space",
+                "ok": float(disk.get("used_pct") or 0) < 90,
+                "status": None,
+                "message": f"{disk.get('used_pct', 0)}% used",
+                "target": "storage",
+            })
+        else:
+            cards.append({
+                "id": "nas",
+                "name": "NAS Storage",
+                "purpose": "Media mount and free space",
+                "ok": False,
+                "status": None,
+                "message": "Storage scan pending",
+                "target": "storage",
+            })
+    except Exception:
+        pass
+    return cards
+
+
 @router.get("/dashboard")
 async def dashboard(claims: dict = Depends(require_auth)):
     return JSONResponse(await _dashboard(claims))
+
+
+@router.get("/home-preferences")
+async def home_preferences(claims: dict = Depends(require_auth)):
+    return JSONResponse(activity.home_preferences(_owner(claims)))
+
+
+@router.post("/home-preferences")
+async def save_home_preferences(req: Request, claims: dict = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    prefs = activity.save_home_preferences(_owner(claims), body if isinstance(body, dict) else {})
+    activity.log_event(_owner(claims), "settings", "Home layout updated", "", "ok")
+    return JSONResponse(prefs)
+
+
+@router.get("/service-cards")
+async def service_cards(_: dict = Depends(require_auth)):
+    return JSONResponse({"items": await _service_cards()})
+
+
+@router.get("/audit")
+async def audit(limit: int = 120, _: dict = Depends(require_admin)):
+    return JSONResponse({"items": activity.audit_events(limit=limit)})
 
 
 @router.get("/timeline")
@@ -519,6 +606,29 @@ async def update_media_request(request_id: str, req: Request, claims: dict = Dep
             _owner(claims),
             request_id,
             status,
+            is_admin=claims.get("role") == "admin",
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(record)
+
+
+@router.post("/requests/{request_id}/action")
+async def action_media_request(request_id: str, req: Request, claims: dict = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    action = str((body or {}).get("action") or "").strip()
+    try:
+        record = activity.action_media_request(
+            _owner(claims),
+            request_id,
+            action,
             is_admin=claims.get("role") == "admin",
         )
     except FileNotFoundError as exc:

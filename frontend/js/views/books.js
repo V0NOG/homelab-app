@@ -279,12 +279,9 @@ function booksView() {
     },
 
     async addRecommendationToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
       const listId = this.listAddTarget[item.id] || this.lists[0]?.id;
-      if (!listId) return;
       try {
-        const data = await API.userListAdd('books', listId, {
+        await window.PiMediaLists.add(this, 'books', {
           title: item.title,
           author: item.author,
           year: item.year,
@@ -292,22 +289,15 @@ function booksView() {
           coverUrl: item.coverUrl,
           source: 'recommendation',
           searchQuery: item.searchQuery || [item.title, item.author].filter(Boolean).join(' '),
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Reading List', listId });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 
     async addSearchResultToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
-      const listId = this.lists[0]?.id;
-      if (!listId) return;
       try {
         const title = item.title || item.name || '';
         const author = item.author || item.artist || '';
-        const data = await API.userListAdd('books', listId, {
+        await window.PiMediaLists.add(this, 'books', {
           title,
           author,
           year: item.year,
@@ -315,10 +305,7 @@ function booksView() {
           coverUrl: item.coverUrl || item.posterUrl || '',
           source: item._src || 'search',
           searchQuery: [title, author].filter(Boolean).join(' ') || title,
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Reading List' });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 

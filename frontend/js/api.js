@@ -294,8 +294,11 @@ const API = (() => {
 
     // Activity / dashboard
     activityDashboard: () => get('/api/v1/activity/dashboard'),
+    activityHomePreferences: () => get('/api/v1/activity/home-preferences'),
+    activityHomePreferencesSave: (body) => post('/api/v1/activity/home-preferences', body),
     activityTimeline: (limit = 80) => get(`/api/v1/activity/timeline?${qs({ limit })}`),
     activityAlerts: () => get('/api/v1/activity/alerts'),
+    activityServiceCards: () => get('/api/v1/activity/service-cards'),
     activityNeedsReview: () => get('/api/v1/activity/needs-review'),
     activityDismissAttention: (id) => post('/api/v1/activity/attention/dismiss', { id }),
     activityNotifications: (limit = 60) => get(`/api/v1/activity/notifications?${qs({ limit })}`),
@@ -304,6 +307,8 @@ const API = (() => {
     activityRequestList: (include_done = true) => get(`/api/v1/activity/requests?${qs({ include_done })}`),
     activityRequestCreate: (body) => post('/api/v1/activity/requests', body),
     activityRequestStatus: (id, status) => post(`/api/v1/activity/requests/${encodeURIComponent(id)}/status`, { status }),
+    activityRequestAction: (id, action) => post(`/api/v1/activity/requests/${encodeURIComponent(id)}/action`, { action }),
+    activityAudit: (limit = 120) => get(`/api/v1/activity/audit?${qs({ limit })}`),
     recommendationPreferences: () => get('/api/v1/activity/recommendation-preferences'),
     recommendationPreferencesSave: (body) => post('/api/v1/activity/recommendation-preferences', body),
     notificationPreferences: () => get('/api/v1/activity/notification-preferences'),

@@ -96,6 +96,7 @@ function servicesView() {
     activityRestoreText: '',
     activityRestorePreview: null,
     activityRestoreLoading: false,
+    activityAuditItems: [],
     activityPrefs: { mode: 'popular_missing', hide_seen: true, genre_mood: '' },
     notificationPrefs: {
       downloads_complete: true,
@@ -892,14 +893,16 @@ function servicesView() {
       if (!this.isAdmin) return;
       this.activityAdminLoading = true;
       try {
-        const [prefs, notifications, schedules] = await Promise.allSettled([
+        const [prefs, notifications, schedules, audit] = await Promise.allSettled([
           API.recommendationPreferences(),
           API.notificationPreferences(),
           API.automationSchedules(),
+          API.activityAudit(80),
         ]);
         if (prefs.status === 'fulfilled') this.activityPrefs = prefs.value;
         if (notifications.status === 'fulfilled') this.notificationPrefs = notifications.value;
         if (schedules.status === 'fulfilled') this.activitySchedules = schedules.value;
+        if (audit.status === 'fulfilled') this.activityAuditItems = audit.value.items || [];
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Admin controls failed to load', 'bad');
       } finally {
@@ -1003,6 +1006,17 @@ function servicesView() {
         { key: 'nas_warnings', title: 'NAS warnings', text: 'Warn when storage is low or the media mount is unavailable.' },
         { key: 'duplicate_scans', title: 'Duplicate scans', text: 'Show duplicate cleanup findings and stuck scan warnings.' },
       ];
+    },
+
+    auditWhen(ts) {
+      const value = Number(ts || 0);
+      if (!value) return '';
+      return new Date(value * 1000).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     },
 
     // ── E-Readers (Kindle email + Kobo browser receiver) ────────────────

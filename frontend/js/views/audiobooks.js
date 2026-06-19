@@ -259,12 +259,9 @@ function audiobooksView() {
     },
 
     async addRecommendationToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
       const listId = this.listAddTarget[item.id] || this.lists[0]?.id;
-      if (!listId) return;
       try {
-        const data = await API.userListAdd('audiobooks', listId, {
+        await window.PiMediaLists.add(this, 'audiobooks', {
           title: item.title,
           author: item.author,
           year: item.year,
@@ -272,30 +269,20 @@ function audiobooksView() {
           coverUrl: item.coverUrl,
           source: 'recommendation',
           searchQuery: item.searchQuery || [item.title, item.author].filter(Boolean).join(' '),
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Audiobooks', listId });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 
     async addSearchResultToList(item) {
-      if (!this.lists.length) await this._loadLists();
-      if (!this.lists.length) await this.createDefaultList();
-      const listId = this.lists[0]?.id;
-      if (!listId) return;
       try {
         const title = item.title || item.name || '';
-        const data = await API.userListAdd('audiobooks', listId, {
+        await window.PiMediaLists.add(this, 'audiobooks', {
           title,
           author: item.author || '',
           subtitle: [item.source, item.size_bytes ? fmtBytes(item.size_bytes) : '', item.seeders ? `${item.seeders} seeders` : ''].filter(Boolean).join(' · '),
           source: item.source || 'search',
           searchQuery: title,
-        });
-        this.lists = this.lists.map(l => l.id === data.list.id ? data.list : l);
-        if (!this.lists.some(l => l.id === data.list.id)) this.lists.unshift(data.list);
-        Alpine.store('app').toast('Added to list', 'ok');
+        }, { defaultName: 'Audiobooks' });
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 

@@ -37,6 +37,9 @@ music-requests/
 screenshots/
 design-sandbox/
 scripts/
+node_modules/
+test-results/
+playwright-report/
 
 # macOS
 .DS_Store

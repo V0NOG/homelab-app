@@ -657,6 +657,35 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+window.PiMediaLists = {
+  async ensureDefault(ctx, kind, defaultName) {
+    if (!ctx.lists?.length && typeof ctx._loadLists === 'function') await ctx._loadLists();
+    if (!ctx.lists?.length) {
+      const created = typeof ctx.createDefaultList === 'function'
+        ? await ctx.createDefaultList()
+        : (await API.userListCreate(kind, defaultName)).list;
+      ctx.lists = [created, ...(ctx.lists || []).filter(l => l.id !== created.id)];
+    }
+    return ctx.lists?.[0] || null;
+  },
+
+  sync(ctx, list) {
+    if (!list) return;
+    ctx.lists = (ctx.lists || []).map(l => l.id === list.id ? list : l);
+    if (!ctx.lists.some(l => l.id === list.id)) ctx.lists.unshift(list);
+  },
+
+  async add(ctx, kind, item, options = {}) {
+    const list = await this.ensureDefault(ctx, kind, options.defaultName || 'Saved');
+    const listId = options.listId || list?.id;
+    if (!listId) return null;
+    const data = await API.userListAdd(kind, listId, item, options.listName || '');
+    this.sync(ctx, data.list);
+    Alpine.store('app').toast(options.toast || 'Added to list', 'ok');
+    return data.list;
+  },
+};
+
 // Format helpers (global so views can use them)
 function fmtBytes(b) {
   if (!b) return '–';

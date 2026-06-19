@@ -4658,6 +4658,33 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .homeQuickBar {
   display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 0 0;
 }
+.activityServiceGrid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+}
+.activityServiceCard {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  border: 0.5px solid var(--gb); border-radius: var(--r-lg);
+  background: var(--glass-2); color: var(--text); text-align: left;
+  padding: 11px; cursor: pointer;
+  transition: transform .16s, border-color .16s, background .16s;
+}
+.activityServiceCard:hover { transform: translateY(-1px); border-color: var(--gb-strong); background: var(--glass-item); }
+.activityServiceDot {
+  width: 10px; height: 10px; border-radius: 999px; background: var(--green); flex: 0 0 auto;
+  box-shadow: 0 0 0 3px rgba(48,209,88,.12);
+}
+.activityServiceCard--bad .activityServiceDot {
+  background: var(--red); box-shadow: 0 0 0 3px rgba(255,69,58,.12);
+}
+.activityServiceCard strong,
+.activityServiceCard small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activityServiceCard strong { font-size: 13px; }
+.activityServiceCard small { margin-top: 2px; color: var(--text-3); font-size: 12px; }
+.requestMediaRow { cursor: default; }
+.requestMediaActions {
+  margin-left: auto; display: flex; align-items: center; justify-content: flex-end;
+  gap: 6px; flex-wrap: wrap; flex: 0 0 auto;
+}
 
 .adminControlGrid {
   display: grid;
@@ -4730,6 +4757,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   gap: 7px;
   margin-top: 10px;
 }
+.activityAuditList { display: grid; gap: 8px; }
+.activityAuditRow {
+  display: grid; grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center; gap: 10px;
+  border: 0.5px solid var(--gb); border-radius: var(--r-lg);
+  background: var(--glass-2); padding: 9px 10px; min-width: 0;
+}
+.activityAuditKind {
+  color: var(--text-3); font-size: 11px; font-weight: 700;
+  text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.activityAuditMain { min-width: 0; }
+.activityAuditMain strong,
+.activityAuditMain small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activityAuditMain strong { font-size: 13px; }
+.activityAuditMain small { margin-top: 2px; color: var(--text-3); font-size: 12px; }
 
 @keyframes soft-rise {
   from { opacity: 0; transform: translateY(6px); }
@@ -4839,6 +4882,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .attentionButtons { width: 100%; justify-content: stretch; flex-wrap: wrap; }
   .attentionButtons .btn { flex: 1 1 0; justify-content: center; }
   .homeQuickBar .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .activityServiceGrid { grid-template-columns: 1fr; }
+  .requestMediaRow { align-items: flex-start; flex-wrap: wrap; }
+  .requestMediaActions { width: 100%; margin-left: 44px; justify-content: stretch; }
+  .requestMediaActions .btn { flex: 1 1 0; justify-content: center; }
   .adminControlGrid,
   .adminScheduleGrid,
   .activityTuneGrid,
@@ -4849,6 +4896,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .activityMaintenanceGrid { grid-template-columns: 1fr; }
   .requestMediaForm { grid-template-columns: 1fr; }
   .requestMediaForm .btn { justify-content: center; }
+  .activityAuditRow { grid-template-columns: 1fr; align-items: flex-start; }
 }
 
 .addUserPanel { margin: 4px 0 14px; border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--card-2); }
