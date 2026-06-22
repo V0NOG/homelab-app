@@ -1,0 +1,16 @@
+{
+  "name": "OctaRep Workout & Stretch",
+  "short_name": "OctaRep",
+  "description": "Guided workouts, stretches, timers, and progress tracking.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#071529",
+  "theme_color": "#071529",
+  "icons": [
+    { "src": "/icons/octarep-v2-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/octarep-v2-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

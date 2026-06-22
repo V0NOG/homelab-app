@@ -1,0 +1,55 @@
+services:
+  mongo:
+    image: mongo:8.0
+    container_name: workout-mongo
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: workout-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_BASE: /api
+    container_name: workout-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5210:80"
+    depends_on:
+      - api
+
+  lan-proxy:
+    image: caddy:2.8-alpine
+    container_name: workout-lan-proxy
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./lan/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+
+volumes:
+  mongo-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,13 @@
+#root {
+  max-width: unset;
+  margin: 0;
+  padding: 0; /* container handles responsive padding */
+  text-align: left; /* avoid global center on forms/buttons */
+}
+
+/* keep Vite starter leftovers out */
+.logo, .read-the-docs { display: none; }
+.card { padding: 1rem; }
+@media (min-width: 768px) {
+  .card { padding: 2rem; }
+}
