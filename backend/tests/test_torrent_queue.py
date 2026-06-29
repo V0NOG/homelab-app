@@ -173,7 +173,7 @@ def test_completed_torrent_enters_finalising_before_staging_missing(isolated_que
     assert item["eta"] is None
     assert item["error"] is None
     assert item["diagnostic"] == ""
-    assert "Waiting for files" in item["status_message"]
+    assert "Checking for files" in item["status_message"]
 
 
 def test_payload_appears_during_grace_period_becomes_ready_and_clears_diagnostic(isolated_queue, monkeypatch):
@@ -242,6 +242,62 @@ def test_idle_incomplete_torrent_waits_for_peers_without_resume(isolated_queue, 
     assert item["ui_state"] == "active"
     assert item["primary_action"] == "cancel"
     assert item["status_message"] == "Waiting for peers"
+
+
+def test_missing_transmission_torrent_becomes_retryable_failure(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "missing_tx_Title"
+    root.mkdir()
+    _entry("missingtx", root, status="finalising", progress=100.0, transmission_id=26)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {}))
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", lambda info_hash: asyncio.sleep(0, None))
+
+    asyncio.run(tq.poll_once())
+    item = tq.all_items("all")[0]
+    assert item["status"] == "failed"
+    assert item["transmission_id"] is None
+    assert item["progress"] == 0.0
+    assert item["primary_action"] == "retry"
+    assert item["health_reason"] == "Failed"
+    assert "no longer in Transmission" in item["health_detail"]
+
+
+def test_stale_poll_update_does_not_override_cancelled_item(isolated_queue):
+    root = isolated_queue.staging_base_dir / "cancelled_Title"
+    root.mkdir()
+    _entry("cancelled", root, status="cancelled", progress=12.0)
+
+    asyncio.run(tq._update(
+        "cancelled",
+        "finalising",
+        progress=100.0,
+        extra={"status_message": "Transmission reports 100%. Checking for files..."},
+    ))
+
+    item = tq.get_item("cancelled")
+    assert item["status"] == "cancelled"
+    assert item["progress"] == 12.0
+
+
+def test_migration_clears_stale_missing_transmission_progress(isolated_queue):
+    root = isolated_queue.staging_base_dir / "stale_missing_Title"
+    root.mkdir()
+    _entry(
+        "stale_missing",
+        root,
+        status="failed",
+        progress=100.0,
+        transmission_id=26,
+        status_message="Torrent missing from Transmission",
+        rate_download_kib=512,
+        eta="10 minutes",
+    )
+
+    item = tq.all_items("all")[0]
+    assert item["progress"] == 0.0
+    assert item["transmission_id"] is None
+    assert item["rate_download_kib"] is None
+    assert item["eta"] is None
+    assert item["primary_action"] == "retry"
 
 
 def test_nested_anime_folder_payload_works(isolated_queue, monkeypatch):

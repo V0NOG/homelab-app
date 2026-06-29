@@ -113,7 +113,8 @@ def _display_state(entry: dict[str, Any]) -> dict[str, str]:
     lifecycle = _lifecycle_for_status(status)
     progress = float(entry.get("progress") or 0)
     if status in {"failed", "cancelled", "removed"}:
-        return {"ui_state": "failed", "queue_group": "failed", "ui_state_label": "Failed"}
+        label = {"cancelled": "Cancelled", "removed": "Removed"}.get(status, "Failed")
+        return {"ui_state": "failed", "queue_group": "failed", "ui_state_label": label}
     if lifecycle == "moved" or status in _MOVED_STATUSES:
         return {"ui_state": "done", "queue_group": "moved", "ui_state_label": "Done"}
     if lifecycle == "ready_for_review" or status in _READY_STATUSES:
@@ -303,6 +304,12 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
         entry.setdefault("moved_at", entry.get("updated_at"))
     if entry.get("status") in _MOVED_STATUSES and (entry.get("status_message") or "").lower() == "ready for review":
         entry["status_message"] = "Moved"
+    if entry.get("status") == "failed" and (entry.get("status_message") or "") == "Torrent missing from Transmission":
+        entry["progress"] = 0.0
+        entry["transmission_id"] = None
+        entry["eta"] = None
+        entry["rate_download_kib"] = None
+        entry["rate_upload_kib"] = None
     entry.setdefault("created_at", _now())
     entry.setdefault("updated_at", entry.get("created_at") or _now())
     entry.setdefault("original_title", entry.get("title") or entry.get("name") or "")
@@ -832,6 +839,10 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
         if not entry:
             return
         old_status = entry.get("status")
+        recovered_terminal = extra and extra.get("recovered_from_terminal_status") == old_status
+        if old_status in {"cancelled", "removed"} and status not in {old_status, "removed"} and not recovered_terminal:
+            logger.info("Ignoring stale torrent update qid=%s old_status=%s attempted_status=%s", qid, old_status, status)
+            return
         old_bucket = int(float(entry.get("progress") or 0) // 5)
         entry["status"] = status
         entry["lifecycle_status"] = _lifecycle_for_status(status)
@@ -1260,9 +1271,53 @@ async def poll_once() -> None:
                             "error": None,
                         },
                     )
+                elif entry.get("status") in {"queued", "downloading", "finalising", "stalled", "stopped", "staging_missing"}:
+                    msg = "Torrent is no longer in Transmission. Retry will add it again, or remove it if you cancelled it."
+                    await _update(
+                        qid,
+                        "failed",
+                        progress=0.0,
+                        error=msg,
+                        extra={
+                            "transmission_id": None,
+                            "status_message": "Torrent missing from Transmission",
+                            "diagnostic": msg,
+                            "eta": None,
+                            "rate_download_kib": None,
+                            "rate_upload_kib": None,
+                        },
+                    )
                 continue
 
             info = await transmission.get_info(tid)
+            if not any(info.get(key) is not None for key in ("percent", "state", "name", "hash")):
+                replacement_tid = None
+                if entry.get("info_hash"):
+                    replacement_tid = await transmission.find_id_by_hash(entry["info_hash"])
+                if replacement_tid is not None and replacement_tid != tid:
+                    async with _lock:
+                        if qid in _queue:
+                            _queue[qid]["transmission_id"] = replacement_tid
+                            _save_sync()
+                    tid = replacement_tid
+                    info = await transmission.get_info(tid)
+                else:
+                    msg = "Torrent is no longer in Transmission. Retry will add it again, or remove it if you cancelled it."
+                    await _update(
+                        qid,
+                        "failed",
+                        progress=0.0,
+                        error=msg,
+                        extra={
+                            "transmission_id": None,
+                            "status_message": "Torrent missing from Transmission",
+                            "diagnostic": msg,
+                            "eta": None,
+                            "rate_download_kib": None,
+                            "rate_upload_kib": None,
+                        },
+                    )
+                    continue
             state = (info.get("state") or "").lower()
             pct = info.get("percent")
 
@@ -1313,13 +1368,13 @@ async def poll_once() -> None:
                     extra["eta"] = None
                     if missing_count >= _READY_MISSING_GRACE_POLLS:
                         new_status = "staging_missing"
-                        msg = "Files unavailable after retry window. Use Recheck after confirming the staging path is mounted."
-                        extra["status_message"] = "Files unavailable. Recheck available."
+                        msg = "Transmission reports 100%, but PiMedia cannot see the media files. Recheck if the drive is mounted, or remove and retry if this just started."
+                        extra["status_message"] = "Transmission reports complete, but files are missing."
                         extra["diagnostic"] = msg
                         extra["error"] = msg
                     else:
                         new_status = "finalising"
-                        extra["status_message"] = "Download complete. Waiting for files to become available..."
+                        extra["status_message"] = "Transmission reports 100%. Checking for files..."
                         extra["diagnostic"] = ""
                         extra["error"] = None
             elif state == "stopped":
