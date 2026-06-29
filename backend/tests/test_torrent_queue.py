@@ -55,10 +55,14 @@ def isolated_queue(tmp_path, monkeypatch):
     monkeypatch.setattr(tq, "get_settings", lambda: settings)
     tq._queue = {}
     tq._order = []
+    tq._history = {}
+    tq._history_order = []
     tq._btih_index = {}
     yield settings
     tq._queue = {}
     tq._order = []
+    tq._history = {}
+    tq._history_order = []
     tq._btih_index = {}
 
 
@@ -473,6 +477,42 @@ def test_cleanup_transmission_removes_client_record_without_deleting_data(isolat
     assert item["transmission_cleaned_at"]
     assert item["transmission_cleanup_available"] is False
     assert item["suggested_action"] == "open"
+
+
+def test_moved_torrent_persists_in_recent_history_after_reload(isolated_queue):
+    root = isolated_queue.staging_base_dir / "history_Title"
+    _entry("history", root, status="ready", progress=100.0)
+
+    asyncio.run(tq.mark_moved("history", "/media/TV/History", ["/media/TV/History/S01E01.mkv"]))
+    tq._queue = {}
+    tq._order = []
+    tq._save_sync()
+    tq._queue = {}
+    tq._order = []
+    tq._history = {}
+    tq._history_order = []
+    tq._btih_index = {}
+    tq.load()
+
+    rows = tq.all_items("all")
+    assert [item["id"] for item in rows] == ["history"]
+    assert rows[0]["history_entry"] is True
+    assert rows[0]["status"] == "moved"
+    assert rows[0]["final_destination_path"] == "/media/TV/History"
+
+
+def test_archive_moved_torrent_hides_history_without_deleting_data(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "archive_Title"
+    _entry("archive", root, status="moved", transmission_id=33, final_destination_path="/media/TV/Archive")
+    removed: list[tuple[int, bool]] = []
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+
+    ok = asyncio.run(tq.delete("archive"))
+
+    assert ok is True
+    assert tq.all_items("all") == []
+    assert tq._history["archive"]["archived_at"]
+    assert removed == [(33, False)]
 
 
 def test_doctor_recommends_cleanup_for_moved_torrent_with_transmission_record(isolated_queue, monkeypatch):

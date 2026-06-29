@@ -534,11 +534,7 @@ document.addEventListener('alpine:init', () => {
           API.ytQueue(),
         ]);
         if (tq.status === 'fulfilled') {
-          this.torrentItems = this._mergeItems(
-            this.torrentItems,
-            tq.value.queue || tq.value || [],
-            i => i.id || i.info_hash || i.transmission_hash || i.title || ''
-          );
+          this.torrentItems = tq.value.queue || tq.value || [];
         }
         if (mq.status === 'fulfilled') {
           const v = mq.value;

@@ -996,6 +996,7 @@ async def get_queue(
         "ready": dl_queue.all_items("ready"),
         "moved": dl_queue.all_items("moved"),
         "failed": dl_queue.all_items("failed"),
+        "history": dl_queue.all_items("history"),
     })
 
 

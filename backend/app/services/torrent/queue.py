@@ -19,6 +19,7 @@ from app.services.torrent import transmission
 logger = logging.getLogger("torrent.queue")
 
 QUEUE_MAX_ITEMS = 200
+HISTORY_MAX_ITEMS = 100
 _POLL_INTERVAL = 5  # seconds between status polls
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
@@ -44,6 +45,8 @@ _REVIVABLE_TERMINAL_STATUSES = {"failed", "cancelled", "removed"}
 # ── In-memory state ───────────────────────────────────────────────────────────
 _queue: dict[str, dict[str, Any]] = {}
 _order: list[str] = []
+_history: dict[str, dict[str, Any]] = {}
+_history_order: list[str] = []
 _btih_index: dict[str, str] = {}   # info_hash -> queue id
 _lock = asyncio.Lock()
 # ─────────────────────────────────────────────────────────────────────────────
@@ -69,7 +72,12 @@ def _save_sync() -> None:
         f = _persist_file()
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"queue": _queue, "order": _order}, default=str))
+        tmp.write_text(json.dumps({
+            "queue": _queue,
+            "order": _order,
+            "history": _history,
+            "history_order": _history_order,
+        }, default=str))
         tmp.replace(f)
     except Exception as e:
         logger.warning("Queue save failed: %s", e)
@@ -457,8 +465,32 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry["lifecycle_status"] = _lifecycle_for_status(entry.get("status") or "")
 
 
+def _remember_history_sync(entry: dict[str, Any], *, archived: bool = False) -> None:
+    qid = entry.get("id")
+    if not qid:
+        return
+    status = entry.get("status") or ""
+    if status not in _TERMINAL_STATUSES:
+        return
+    now = _now()
+    record = dict(entry)
+    record["history_entry"] = True
+    record["history_recorded_at"] = record.get("history_recorded_at") or record.get("moved_at") or record.get("completed_at") or record.get("failed_at") or record.get("updated_at") or now
+    if archived:
+        record["archived_at"] = now
+    elif qid in _history and _history[qid].get("archived_at"):
+        record["archived_at"] = _history[qid].get("archived_at")
+    _history[qid] = record
+    if qid in _history_order:
+        _history_order.remove(qid)
+    _history_order.insert(0, qid)
+    while len(_history_order) > HISTORY_MAX_ITEMS:
+        old = _history_order.pop()
+        _history.pop(old, None)
+
+
 def load() -> None:
-    global _queue, _order, _btih_index
+    global _queue, _order, _history, _history_order, _btih_index
     try:
         f = _persist_file()
         if not f.exists():
@@ -466,15 +498,25 @@ def load() -> None:
         data = json.loads(f.read_text())
         _queue = data.get("queue", {})
         _order = data.get("order", [])
+        _history = data.get("history", {})
+        _history_order = data.get("history_order", [])
         _btih_index = {}
         for entry in _queue.values():
             _migrate_entry(entry)
+            if entry.get("status") in _TERMINAL_STATUSES:
+                _remember_history_sync(entry)
+        for entry in _history.values():
+            _migrate_entry(entry)
+            entry["history_entry"] = True
+        for qid in list(_history):
+            if qid not in _history_order:
+                _history_order.append(qid)
         for entry in _queue.values():
             btih = entry.get("info_hash")
             if btih:
                 _btih_index[btih] = entry["id"]
         _save_sync()
-        logger.info("Loaded %d queue entries from disk", len(_queue))
+        logger.info("Loaded %d queue entries and %d history entries from disk", len(_queue), len(_history))
     except Exception as e:
         logger.warning("Queue load failed: %s", e)
 
@@ -496,6 +538,8 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
     item.setdefault("final_destination_path", item.get("final_destination_path") or "")
     item.setdefault("status_message", item.get("status_message") or "")
     item.setdefault("diagnostic", item.get("diagnostic") or item.get("error") or "")
+    item["history_entry"] = bool(item.get("history_entry"))
+    item["archived"] = bool(item.get("archived_at"))
     item["transmission_cleanup_available"] = (
         item.get("status") in _MOVED_STATUSES
         and item.get("transmission_id") is not None
@@ -506,11 +550,15 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
+    if entry.get("archived_at"):
+        return False
     status = entry.get("status") or ""
     lifecycle = _lifecycle_for_status(status)
     display = _display_state(entry)
     if state in ("", "all"):
         return True
+    if state == "history":
+        return bool(entry.get("history_entry")) or status in _TERMINAL_STATUSES
     if state == "active":
         return display["queue_group"] == "active"
     if state == "ready":
@@ -523,7 +571,15 @@ def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
 
 
 def all_items(state: str = "all") -> list[dict[str, Any]]:
-    return [_serialize(_queue[qid]) for qid in _order if qid in _queue and _matches_state_filter(_queue[qid], state)]
+    rows = [_serialize(_queue[qid]) for qid in _order if qid in _queue and _matches_state_filter(_queue[qid], state)]
+    active_ids = set(_queue)
+    if state in {"", "all", "done", "moved", "completed", "failed", "history"}:
+        rows.extend(
+            _serialize(_history[qid])
+            for qid in _history_order
+            if qid in _history and qid not in active_ids and _matches_state_filter(_history[qid], state)
+        )
+    return rows
 
 
 def get_item(qid: str) -> Optional[dict[str, Any]]:
@@ -1000,6 +1056,8 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
             if not entry.get("failed_at"):
                 entry["failed_at"] = now
         entry["updated_at"] = now
+        if status in _TERMINAL_STATUSES:
+            _remember_history_sync(entry)
         _save_sync()
         new_bucket = int(float(entry.get("progress") or 0) // 5)
         should_publish = old_status != status or old_bucket != new_bucket or error is not None
@@ -1024,6 +1082,7 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
         entry["status"] = "cancelled"
         entry["lifecycle_status"] = "cancelled"
         entry["updated_at"] = _now()
+        _remember_history_sync(entry)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "cancelled", "reason": "cancelled"})
 
@@ -1155,6 +1214,7 @@ async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[st
             entry["reviewed_at"] = now
         entry["moved_at"] = now
         entry["updated_at"] = now
+        _remember_history_sync(entry)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "moved"})
         events.publish("files.changed", {"source": "torrent", "path": final_destination_path})
@@ -1179,6 +1239,7 @@ async def record_audiobookshelf_scan(qid: str, result: dict[str, Any]) -> None:
         else:
             entry["audiobookshelf_scan_warning"] = "Audiobook moved successfully, but Audiobookshelf scan failed."
         entry["updated_at"] = now
+        _remember_history_sync(entry)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": entry.get("status"), "reason": "audiobookshelf_scan"})
 
@@ -1404,23 +1465,32 @@ async def reconcile_once() -> dict[str, int]:
 
 async def delete(qid: str) -> bool:
     async with _lock:
+        if qid in _history and qid not in _queue:
+            _history[qid]["archived_at"] = _now()
+            _history[qid]["updated_at"] = _history[qid]["archived_at"]
+            _save_sync()
+            events.publish("queue.changed", {"source": "torrent", "id": qid, "status": _history[qid].get("status"), "reason": "archived"})
+            return True
         entry = _queue.pop(qid, None)
         if not entry:
             return False
+        terminal = entry.get("status") in _TERMINAL_STATUSES
         try:
             _order.remove(qid)
         except ValueError:
             pass
         if entry.get("info_hash"):
             _btih_index.pop(entry["info_hash"], None)
+        if terminal:
+            _remember_history_sync(entry, archived=True)
         _save_sync()
-        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "removed", "reason": "deleted"})
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "removed" if not terminal else entry.get("status"), "reason": "archived" if terminal else "deleted"})
 
     # Remove from Transmission if active
     tid = entry.get("transmission_id")
     if tid is not None:
         try:
-            await transmission.remove(tid, delete_data=True)
+            await transmission.remove(tid, delete_data=not terminal)
         except Exception:
             pass
     return True
@@ -1541,6 +1611,7 @@ async def cleanup_transmission(qid: str) -> str:
         if tid is None:
             entry.setdefault("transmission_cleaned_at", _now())
             entry["updated_at"] = _now()
+            _remember_history_sync(entry)
             _save_sync()
             return "noop"
 
@@ -1562,6 +1633,7 @@ async def cleanup_transmission(qid: str) -> str:
         entry["diagnostic"] = ""
         entry["error"] = None
         entry["updated_at"] = now
+        _remember_history_sync(entry)
         _save_sync()
     events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "transmission_cleanup"})
     return "cleaned"
