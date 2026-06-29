@@ -38,6 +38,9 @@ document.addEventListener('alpine:init', () => {
     isAdmin: false,
     authNotice: '',
     updateAvailable: false,
+    waitingServiceWorker: null,
+    browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
+    notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
     helper: { show: false, title: '', text: '' },
     activitySummary: { alerts: 0, needs_review: 0 },
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
@@ -45,6 +48,8 @@ document.addEventListener('alpine:init', () => {
     _lastAlertCheck: 0,
     _lastNeedsReviewCount: 0,
     _needsReviewNoticeReady: false,
+    _queueNotifyReady: false,
+    _queueNotifySeen: {},
     get authed() { return !!this.token; },
     get attentionCount() {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
@@ -83,8 +88,20 @@ document.addEventListener('alpine:init', () => {
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
         this._loadActivityAlerts(true);
+        this._loadBrowserNotificationPreference();
       }
       this._startQueuePoll();
+      this._applyInitialRoute();
+    },
+
+    _applyInitialRoute() {
+      try {
+        const tab = new URLSearchParams(window.location.search).get('tab');
+        if (['activity','torrents','music','queue','files','settings','books','audiobooks'].includes(tab)) {
+          this.activeTab = tab;
+          window.dispatchEvent(new CustomEvent('app-tab-change', { detail: tab }));
+        }
+      } catch {}
     },
 
     async _loadMe() {
@@ -252,7 +269,126 @@ document.addEventListener('alpine:init', () => {
       } catch {}
     },
 
+    async _loadBrowserNotificationPreference() {
+      if (!this.token || !API.notificationPreferences) return;
+      try {
+        const prefs = await API.notificationPreferences();
+        this.browserNotifications = !!prefs.browser_notifications && this.notificationPermission !== 'denied';
+        localStorage.setItem('hl_browser_notifications', this.browserNotifications ? '1' : '0');
+      } catch {}
+    },
+
+    async setBrowserNotificationsPreference(enabled) {
+      if (!enabled) {
+        this.browserNotifications = false;
+        localStorage.setItem('hl_browser_notifications', '0');
+        return false;
+      }
+      if (typeof Notification === 'undefined') {
+        this.notificationPermission = 'unsupported';
+        this.browserNotifications = false;
+        localStorage.setItem('hl_browser_notifications', '0');
+        this.toast('Browser notifications are not supported here', 'warn');
+        return false;
+      }
+      if (Notification.permission === 'default') {
+        this.notificationPermission = await Notification.requestPermission();
+      } else {
+        this.notificationPermission = Notification.permission;
+      }
+      this.browserNotifications = this.notificationPermission === 'granted';
+      localStorage.setItem('hl_browser_notifications', this.browserNotifications ? '1' : '0');
+      if (!this.browserNotifications) this.toast('Notifications are blocked for this app', 'warn');
+      return this.browserNotifications;
+    },
+
+    async showBrowserNotification(title, body = '', options = {}) {
+      if (!this.browserNotifications || this.notificationPermission !== 'granted') return;
+      const payload = {
+        body,
+        tag: options.tag || `pimedia-${Date.now()}`,
+        icon: '/icons/pwa-192.png',
+        badge: '/icons/maskable-192.png',
+        data: { url: options.url || '/?tab=queue' },
+        silent: false,
+      };
+      try {
+        const reg = await navigator.serviceWorker?.ready;
+        if (reg?.showNotification) {
+          await reg.showNotification(title, payload);
+          return;
+        }
+      } catch {}
+      try { new Notification(title, payload); } catch {}
+    },
+
+    _queueNotificationKey(item, kind) {
+      return `${kind}:${item.id || item.request_id || item.info_hash || item.url || item.title || ''}`;
+    },
+
+    _queueNotificationState(item, kind) {
+      if (kind === 'torrent') return String(item.ui_state || item.status || '').toLowerCase();
+      if (kind === 'music') return String(item.status || '').toUpperCase();
+      return String(item.status || '').toLowerCase();
+    },
+
+    _snapshotQueueNotifications(torrents = [], music = [], yt = []) {
+      const seen = {};
+      for (const item of torrents || []) seen[this._queueNotificationKey(item, 'torrent')] = this._queueNotificationState(item, 'torrent');
+      for (const item of music || []) seen[this._queueNotificationKey(item, 'music')] = this._queueNotificationState(item, 'music');
+      for (const item of yt || []) seen[this._queueNotificationKey(item, 'video')] = this._queueNotificationState(item, 'video');
+      this._queueNotifySeen = seen;
+    },
+
+    _handleQueueNotifications(torrents = [], music = [], yt = []) {
+      if (!this._queueNotifyReady) {
+        this._snapshotQueueNotifications(torrents, music, yt);
+        this._queueNotifyReady = true;
+        return;
+      }
+      const previous = { ...this._queueNotifySeen };
+      this._snapshotQueueNotifications(torrents, music, yt);
+      if (!document.hidden) return;
+
+      const notify = (item, kind, title, body) => {
+        const key = this._queueNotificationKey(item, kind);
+        const state = this._queueNotificationState(item, kind);
+        if (!key || previous[key] === state) return;
+        this.showBrowserNotification(title, body, { tag: `${key}:${state}`, url: '/?tab=queue' });
+      };
+
+      for (const item of torrents || []) {
+        const state = this._queueNotificationState(item, 'torrent');
+        const name = item.display_title || item.title || 'Torrent';
+        if (state === 'review') notify(item, 'torrent', 'Ready for review', name);
+        else if (state === 'failed') notify(item, 'torrent', 'Torrent needs attention', name);
+        else if (state === 'done') notify(item, 'torrent', 'Download moved', name);
+      }
+      for (const item of music || []) {
+        const state = this._queueNotificationState(item, 'music');
+        const name = item.title || item.requested_name || item.url || 'Music import';
+        if (['DONE', 'IMPORTED'].includes(state)) notify(item, 'music', 'Music import complete', name);
+        else if (['FAILED', 'RETRY_LATER'].includes(state)) notify(item, 'music', 'Music import needs attention', name);
+      }
+      for (const item of yt || []) {
+        const state = this._queueNotificationState(item, 'video');
+        const name = item.title || item.url || 'Video download';
+        if (['done', 'completed'].includes(state)) notify(item, 'video', 'Video download complete', name);
+        else if (state === 'failed') notify(item, 'video', 'Video download failed', name);
+      }
+    },
+
+    markUpdateAvailable(worker) {
+      this.waitingServiceWorker = worker || this.waitingServiceWorker;
+      this.updateAvailable = true;
+    },
+
     reloadForUpdate() {
+      if (this.waitingServiceWorker) {
+        this._reloadingForUpdate = true;
+        this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
+        return;
+      }
       window.location.reload();
     },
   });
@@ -336,6 +472,7 @@ document.addEventListener('alpine:init', () => {
           );
         }
         const sig = this._signature();
+        Alpine.store('app')?._handleQueueNotifications?.(this.torrentItems, this.musicItems, this.ytItems);
         if (sig !== this._lastSignature) {
           this._lastSignature = sig;
           window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
@@ -727,13 +864,25 @@ if (standaloneMedia?.addEventListener) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    let refreshing = false;
+    const app = () => Alpine.store('app');
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (refreshing) return;
-      refreshing = true;
+      if (!app()?._reloadingForUpdate) return;
       window.location.reload();
     });
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+      const markWaiting = () => {
+        if (reg.waiting && navigator.serviceWorker.controller) app()?.markUpdateAvailable(reg.waiting);
+      };
+      markWaiting();
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            app()?.markUpdateAvailable(worker);
+          }
+        });
+      });
       reg.update?.();
     }).catch(() => {
       // Install support is optional; the app should keep working without it.

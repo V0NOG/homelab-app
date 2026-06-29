@@ -16,6 +16,7 @@ DEFAULT_RECOMMENDATION_PREFS = {
 }
 
 DEFAULT_NOTIFICATION_PREFS = {
+    "browser_notifications": False,
     "downloads_complete": True,
     "failed_imports": True,
     "books_sent": True,

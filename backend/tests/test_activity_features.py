@@ -142,6 +142,7 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     notifications = client.post("/api/v1/activity/notification-preferences", json={"nas_warnings": False})
     assert notifications.status_code == 200, notifications.text
     assert notifications.json()["nas_warnings"] is False
+    assert notifications.json()["browser_notifications"] is False
 
 
 def test_activity_attention_dismissal_is_per_user(monkeypatch, tmp_path):
@@ -251,6 +252,7 @@ def test_frontend_activity_contract():
     api = (root / "frontend/js/api.js").read_text()
     app_js = (root / "frontend/js/app.js").read_text()
     activity_js = (root / "frontend/js/views/activity.js").read_text()
+    services_js = (root / "frontend/js/views/services.js").read_text()
     css = (root / "frontend/css/app.css").read_text()
     sw = (root / "frontend/sw.js").read_text()
 
@@ -262,7 +264,7 @@ def test_frontend_activity_contract():
     assert "x-data=\"activityView()\"" in html
     assert "Action Queue" in html and "Live Work" in html and "Recent Activity" in html
     assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
-    assert "Schedules" in html and "Notifications" in html
+    assert "Schedules" in html and "Notifications" in html and "PWA notifications" in services_js
     assert "activityShortcut--search" in html and "mediaDetailSheet" in html
     assert "activityMaintenanceRun" in api and "notificationPreferencesSave" in api
     assert "activityDismissAttention" in api
@@ -282,6 +284,7 @@ def test_frontend_activity_contract():
     assert ".homeHero" in css and ".attentionItem" in css and ".adminControlGrid" in css
     assert ".requestMediaForm" in css and ".restorePanel" in css and ".activityServiceGrid" in css and ".activityAuditList" in css
     assert "window.PiMediaLists" in app_js
+    assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v96" in sw
+    assert "pimedia-shell-v97" in sw

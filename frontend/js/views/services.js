@@ -99,6 +99,7 @@ function servicesView() {
     activityAuditItems: [],
     activityPrefs: { mode: 'popular_missing', hide_seen: true, genre_mood: '' },
     notificationPrefs: {
+      browser_notifications: false,
       downloads_complete: true,
       failed_imports: true,
       books_sent: true,
@@ -900,7 +901,11 @@ function servicesView() {
           API.activityAudit(80),
         ]);
         if (prefs.status === 'fulfilled') this.activityPrefs = prefs.value;
-        if (notifications.status === 'fulfilled') this.notificationPrefs = notifications.value;
+        if (notifications.status === 'fulfilled') {
+          this.notificationPrefs = notifications.value;
+          Alpine.store('app').browserNotifications = !!notifications.value.browser_notifications && Alpine.store('app').notificationPermission !== 'denied';
+          try { localStorage.setItem('hl_browser_notifications', Alpine.store('app').browserNotifications ? '1' : '0'); } catch {}
+        }
         if (schedules.status === 'fulfilled') this.activitySchedules = schedules.value;
         if (audit.status === 'fulfilled') this.activityAuditItems = audit.value.items || [];
       } catch (e) {
@@ -920,7 +925,13 @@ function servicesView() {
 
     async saveNotificationPrefs() {
       try {
+        if (this.notificationPrefs.browser_notifications) {
+          this.notificationPrefs.browser_notifications = await Alpine.store('app').setBrowserNotificationsPreference(true);
+        } else {
+          await Alpine.store('app').setBrowserNotificationsPreference(false);
+        }
         this.notificationPrefs = await API.notificationPreferencesSave(this.notificationPrefs);
+        Alpine.store('app').browserNotifications = !!this.notificationPrefs.browser_notifications && Alpine.store('app').notificationPermission !== 'denied';
         Alpine.store('app').toast('Notification preferences saved', 'ok');
         window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
@@ -1000,6 +1011,7 @@ function servicesView() {
 
     notificationRows() {
       return [
+        { key: 'browser_notifications', title: 'PWA notifications', text: 'Show background alerts for completed downloads, review items, and failed imports.' },
         { key: 'downloads_complete', title: 'Downloads complete', text: 'Show quiet notices when downloads or imports finish.' },
         { key: 'failed_imports', title: 'Failed imports', text: 'Show import and beets failures in Home.' },
         { key: 'books_sent', title: 'Books sent', text: 'Show Kindle and Kobo send activity.' },
