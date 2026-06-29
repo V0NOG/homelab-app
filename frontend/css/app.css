@@ -1599,6 +1599,9 @@ select.btn {
   padding: 10px 14px 14px;
 }
 [data-theme="light"] .mediaDetailSheet { background: rgba(248,248,252,.97); }
+.mediaDetailSheet--ok { border-color: rgba(48,209,88,.28); }
+.mediaDetailSheet--warn { border-color: rgba(255,159,10,.34); }
+.mediaDetailSheet--bad { border-color: rgba(255,69,58,.34); }
 .mediaDetailHandle {
   width: 42px; height: 4px; border-radius: 999px; background: var(--text-4);
   margin: 0 auto 12px;

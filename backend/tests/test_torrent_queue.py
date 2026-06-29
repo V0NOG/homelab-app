@@ -376,6 +376,30 @@ def test_queue_items_include_stable_display_state_and_owner(isolated_queue):
     assert item["ui_state_label"] == "Paused"
     assert item["primary_action"] == "resume"
     assert item["ownership_label"] == "connor"
+    assert item["health_level"] == "warn"
+    assert item["health_reason"] == "Paused or stalled"
+    assert item["suggested_action"] == "resume"
+    assert item["suggested_action_label"] == "Resume"
+    assert item["visibility_label"] == "Personal download"
+    assert any(row["label"] == "Suggested fix" and row["value"] == "Resume" for row in item["diagnostic_facts"])
+
+
+def test_queue_diagnostics_explain_missing_completed_files_and_shared_visibility(isolated_queue):
+    _entry(
+        "missing",
+        isolated_queue.staging_base_dir / "missing",
+        status="staging_missing",
+        progress=100.0,
+        requested_by_users=["connor", "von"],
+        diagnostic="Files unavailable after retry window.",
+    )
+    item = tq.all_items("all")[0]
+    assert item["health_level"] == "bad"
+    assert item["health_reason"] == "Completed but files are missing"
+    assert item["health_detail"] == "Files unavailable after retry window."
+    assert item["suggested_action"] == "recheck"
+    assert item["visibility_label"] == "Shared by connor, von"
+    assert item["shared_request"] is True
 
 
 def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monkeypatch):
@@ -550,6 +574,10 @@ def test_frontend_torrent_queue_uses_music_queue_card_pattern():
     assert "toggleTqSection" in html
     assert "torrentDetailRows" in js
     assert "mqDetailToggle" in html
+    assert "health_reason" in html
+    assert "visibility_label" in html
+    assert "runTorrentSuggestedAction" in js
+    assert "suggested_action_label" in js
 
 
 def test_frontend_torrent_collapsed_rows_keep_technical_details_expanded():

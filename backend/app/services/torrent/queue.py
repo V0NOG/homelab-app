@@ -155,6 +155,144 @@ def _primary_action(entry: dict[str, Any]) -> str:
     return ""
 
 
+def _path_exists(value: Any) -> bool:
+    try:
+        return bool(value) and Path(str(value)).exists()
+    except Exception:
+        return False
+
+
+def _suggested_action_label(action: str) -> str:
+    return {
+        "review": "Open Review",
+        "recheck": "Recheck",
+        "resume": "Resume",
+        "retry": "Retry",
+        "cancel": "Cancel",
+        "open": "Open",
+        "scan_library": "Scan Library",
+        "wait": "Wait",
+    }.get(action or "", "Open")
+
+
+def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
+    status = str(item.get("status") or "").lower()
+    display = _display_state(item)
+    progress = float(item.get("progress") or 0)
+    primary = _primary_action(item)
+    requested_by = _requester_list(item)
+    shared = len(requested_by) > 1
+    owners = ", ".join(requested_by[:3])
+    if len(requested_by) > 3:
+        owners += f" +{len(requested_by) - 3}"
+
+    visibility = "Shared download" if shared else ("Personal download" if owners else "Download")
+    if display["queue_group"] == "moved":
+        visibility = "Available in library" if shared else "Moved to library"
+    elif shared:
+        visibility = f"Shared by {owners}" if owners else "Shared download"
+
+    reason = display["ui_state_label"]
+    detail = str(item.get("diagnostic") or item.get("status_message") or item.get("error") or "").strip()
+    level = "info"
+    action = primary or "open"
+
+    final_path = item.get("final_destination_path") or ""
+    staging_path = item.get("canonical_staging_dir") or item.get("staging_dir") or ""
+    download_dir = item.get("download_dir") or ""
+    payload_files = item.get("payload_files") or []
+    transmission_id = item.get("transmission_id")
+
+    if display["queue_group"] == "moved":
+        level = "ok"
+        action = "scan_library" if item.get("category") == "audiobooks" or "Audiobooks" in str(final_path) else "open"
+        reason = "Moved to library"
+        if final_path and _path_exists(final_path):
+            detail = "The final library path exists. Library scans may still be catching up."
+        elif final_path:
+            level = "warn"
+            reason = "Moved record needs checking"
+            detail = "PiMedia marked this moved, but the final path is not currently visible."
+        else:
+            detail = detail or "PiMedia marked this download as moved."
+    elif status in {"ready", "ready_for_review"} or display["ui_state"] == "review":
+        level = "warn"
+        action = "review"
+        reason = "Waiting for review"
+        if payload_files:
+            detail = f"PiMedia found {len(payload_files)} payload file{'s' if len(payload_files) != 1 else ''}. Approve the move destination to finish it."
+        else:
+            detail = detail or "The download looks complete, but payload files need review before moving."
+        if status in {"staging_missing", "finalising"} or (progress >= 100 and not payload_files):
+            level = "bad" if status == "staging_missing" else "warn"
+            action = "recheck"
+            reason = "Completed but files are missing"
+            detail = detail or "Transmission reached 100%, but PiMedia cannot see the staging files yet."
+    elif status == "staging_missing":
+        level = "bad"
+        action = "recheck"
+        reason = "Completed but files are missing"
+        detail = detail or "Transmission finished, but the staging path is not mounted or the payload moved unexpectedly."
+    elif status in {"stopped", "stalled"}:
+        level = "warn"
+        action = "resume" if progress < 100 else "recheck"
+        reason = "Paused or stalled"
+        detail = detail or ("Transmission reports no active transfer. Resume it or recheck if the files are already present.")
+    elif status == "failed":
+        level = "bad"
+        action = "retry"
+        reason = "Failed"
+        detail = detail or "Transmission or the import step reported a failure."
+    elif status == "finalising":
+        level = "info"
+        action = "wait"
+        reason = "Checking completed download"
+        detail = detail or "Transmission says the download finished. PiMedia is waiting for payload files to appear."
+    elif display["ui_state"] == "active":
+        level = "info"
+        action = "cancel"
+        reason = "Downloading"
+        if progress > 0:
+            detail = detail or f"Transmission is at {round(progress)}%."
+        else:
+            detail = detail or "Transmission is still working on this download."
+
+    if transmission_id is None and display["queue_group"] == "active":
+        level = "warn"
+        action = "recheck"
+        reason = "Transmission link missing"
+        detail = "PiMedia has a queue record but no Transmission ID. Recheck to reconnect by info hash or clean it up."
+
+    facts = [
+        {"label": "Status", "value": status or item.get("lifecycle_status") or "queued"},
+        {"label": "State", "value": display["ui_state_label"]},
+        {"label": "Suggested fix", "value": _suggested_action_label(action)},
+        {"label": "Visibility", "value": visibility},
+    ]
+    if owners:
+        facts.append({"label": "Requested by", "value": owners})
+    if transmission_id is not None:
+        facts.append({"label": "Transmission ID", "value": str(transmission_id)})
+    if item.get("info_hash") or item.get("transmission_hash"):
+        facts.append({"label": "Info hash", "value": str(item.get("info_hash") or item.get("transmission_hash"))})
+    if staging_path:
+        facts.append({"label": "Staging path", "value": str(staging_path)})
+    if final_path:
+        facts.append({"label": "Final path", "value": str(final_path)})
+    elif download_dir:
+        facts.append({"label": "Download path", "value": str(download_dir)})
+
+    return {
+        "health_level": level,
+        "health_reason": reason,
+        "health_detail": detail,
+        "visibility_label": visibility,
+        "suggested_action": action,
+        "suggested_action_label": _suggested_action_label(action),
+        "diagnostic_facts": facts,
+    }
+
+
 def _migrate_entry(entry: dict[str, Any]) -> None:
     if entry.get("status") == "processing":
         entry["status"] = "downloading"
@@ -221,6 +359,7 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
     item.setdefault("final_destination_path", item.get("final_destination_path") or "")
     item.setdefault("status_message", item.get("status_message") or "")
     item.setdefault("diagnostic", item.get("diagnostic") or item.get("error") or "")
+    item.update(_health_diagnostic(item))
     return item
 
 

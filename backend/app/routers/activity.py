@@ -309,31 +309,30 @@ def _recommendation_shortcuts(lists: list[dict[str, Any]]) -> list[dict[str, Any
 def _explain_torrent_item(item: dict[str, Any]) -> dict[str, Any]:
     status = str(item.get("status") or item.get("lifecycle_status") or "").lower()
     title = item.get("title") or item.get("name") or "Torrent"
-    if status in {"ready", "ready_for_review", "staging_missing"}:
-        return {
-            "id": f"torrent:{item.get('id')}",
-            "title": title,
-            "stage": "Needs Review",
-            "reason": item.get("status_message") or "The download finished but PiMedia needs you to approve the destination before moving files.",
-            "primary_action": "Review",
-            "target": {"tab": "queue", "type": "torrent", "status": "review", "id": item.get("id")},
-        }
-    if status == "failed":
-        return {
-            "id": f"torrent:{item.get('id')}",
-            "title": title,
-            "stage": "Failed",
-            "reason": item.get("status_message") or "Transmission or the import step reported a failure.",
-            "primary_action": "Retry",
-            "target": {"tab": "queue", "type": "torrent", "status": "failed", "id": item.get("id")},
-        }
+    health_level = item.get("health_level") or ("bad" if status == "failed" else "warn")
+    health_reason = item.get("health_reason") or item.get("ui_state_label") or status or "Working"
+    health_detail = item.get("health_detail") or item.get("status_message") or "PiMedia is waiting for the download/import state to change."
+    action = item.get("suggested_action") or item.get("primary_action") or "open"
+    action_label = item.get("suggested_action_label") or "Open Queue"
+    if status in {"ready", "ready_for_review", "staging_missing"} or action in {"review", "recheck"}:
+        filter_status = "review"
+    elif status == "failed" or action == "retry":
+        filter_status = "failed"
+    elif status in {"moved", "completed", "done"}:
+        filter_status = "done"
+    else:
+        filter_status = "active"
     return {
         "id": f"torrent:{item.get('id')}",
         "title": title,
-        "stage": status or "Working",
-        "reason": item.get("status_message") or "PiMedia is still waiting for the download/import state to change.",
-        "primary_action": "Open Queue",
-        "target": {"tab": "queue", "type": "torrent", "status": "active", "id": item.get("id")},
+        "stage": health_reason,
+        "reason": health_detail,
+        "severity": health_level,
+        "visibility": item.get("visibility_label") or "",
+        "primary_action": action_label,
+        "suggested_action": action,
+        "facts": item.get("diagnostic_facts") or [],
+        "target": {"tab": "queue", "type": "torrent", "status": filter_status, "id": item.get("id")},
     }
 
 
@@ -367,7 +366,9 @@ def _all_queue_explanations() -> list[dict[str, Any]]:
     explanations: list[dict[str, Any]] = []
     for item in torrent_queue.all_items("all")[:150]:
         status = str(item.get("status") or item.get("lifecycle_status") or "").lower()
-        if status in {"ready", "ready_for_review", "staging_missing", "failed", "stalled", "stopped"}:
+        level = str(item.get("health_level") or "").lower()
+        action = str(item.get("suggested_action") or item.get("primary_action") or "").lower()
+        if status in {"ready", "ready_for_review", "staging_missing", "failed", "stalled", "stopped", "finalising"} or level in {"warn", "bad"} or action in {"review", "recheck", "retry", "resume"}:
             explanations.append(_explain_torrent_item(item))
     for item in _queue_music_items():
         status = str(item.get("status") or "").upper()

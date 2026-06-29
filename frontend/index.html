@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=100" />
-  <script>window.PIMEDIA_ASSET_VERSION = '100';</script>
+  <link rel="stylesheet" href="/css/app.css?v=101" />
+  <script>window.PIMEDIA_ASSET_VERSION = '101';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1612,7 +1612,7 @@
             <span class="homeRowIcon">?</span>
             <span>
               <strong x-text="item.title"></strong>
-              <small x-text="[item.stage, item.reason].filter(Boolean).join(' · ')"></small>
+              <small x-text="[item.stage, item.visibility, item.reason].filter(Boolean).join(' · ')"></small>
             </span>
             <span class="btn sm primary attentionAction" x-text="item.primary_action || 'Open'"></span>
           </button>
@@ -1733,8 +1733,9 @@
                         <div :style="'width:' + Math.max(0, Math.min(100, item.progress || 0)) + '%'"></div>
                       </div>
                       <div class="mqRowBadges">
+                        <span class="musicProviderBadge" :class="{ok:item.health_level==='ok', warn:item.health_level==='warn', bad:item.health_level==='bad'}" x-show="item.health_reason" x-text="item.health_reason"></span>
                         <span class="musicProviderBadge" x-show="torrentBadge(item)" x-text="torrentBadge(item)"></span>
-                        <span class="musicProviderBadge muted" x-show="item.ownership_label" x-text="item.shared_request ? ('Shared · ' + item.ownership_label) : ('By ' + item.ownership_label)"></span>
+                        <span class="musicProviderBadge muted" x-show="item.visibility_label || item.ownership_label" x-text="item.visibility_label || (item.shared_request ? ('Shared · ' + item.ownership_label) : ('By ' + item.ownership_label))"></span>
                       </div>
                     </div>
                     <div class="mqRowSide" @click.stop>
@@ -4898,7 +4899,7 @@
      @click.self="$store.mediaDetail.close()"
      @keydown.escape.window="$store.mediaDetail.open && $store.mediaDetail.close()"
      x-transition.opacity>
-  <aside class="mediaDetailSheet" role="dialog" aria-modal="true" aria-label="Media details">
+  <aside class="mediaDetailSheet" :class="$store.mediaDetail.item?.tone ? 'mediaDetailSheet--' + $store.mediaDetail.item.tone : ''" role="dialog" aria-modal="true" aria-label="Media details">
     <div class="mediaDetailHandle"></div>
     <div class="mediaDetailHead">
       <div class="mediaDetailArt" :class="{'is-empty': !$store.mediaDetail.item?.coverUrl}">
@@ -5207,24 +5208,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=100"></script>
+<script src="/js/shader.js?v=101"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=100"></script>
-<script src="/js/app.js?v=100"></script>
-<script src="/js/views/activity.js?v=100"></script>
-<script src="/js/views/torrents.js?v=100"></script>
-<script src="/js/views/queue.js?v=100"></script>
-<script src="/js/views/music.js?v=100"></script>
-<script src="/js/views/files.js?v=100"></script>
-<script src="/js/views/services.js?v=100"></script>
-<script src="/js/views/books.js?v=100"></script>
-<script src="/js/views/audiobooks.js?v=100"></script>
-<script src="/js/palette.js?v=100"></script>
+<script src="/js/api.js?v=101"></script>
+<script src="/js/app.js?v=101"></script>
+<script src="/js/views/activity.js?v=101"></script>
+<script src="/js/views/torrents.js?v=101"></script>
+<script src="/js/views/queue.js?v=101"></script>
+<script src="/js/views/music.js?v=101"></script>
+<script src="/js/views/files.js?v=101"></script>
+<script src="/js/views/services.js?v=101"></script>
+<script src="/js/views/books.js?v=101"></script>
+<script src="/js/views/audiobooks.js?v=101"></script>
+<script src="/js/palette.js?v=101"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

@@ -71,7 +71,21 @@ function queueView() {
     },
 
     openStuckItem(item) {
-      this.focusQueue(item?.target || {});
+      const target = item?.target || {};
+      this.focusQueue(target);
+      const id = String(target.id || '').trim();
+      if (target.type === 'torrent' && id) {
+        const match = this.torrentItems.find(row => String(row.id) === id);
+        if (match) {
+          this.$nextTick(() => this.openTorrentSheet(match));
+          return;
+        }
+      }
+      if (target.type === 'music' && target.text) {
+        const needle = String(target.text || '').toLowerCase();
+        const match = this.musicItems.find(row => [row.title, row.url, row.request_id].filter(Boolean).join(' ').toLowerCase().includes(needle));
+        if (match) this.$nextTick(() => this.openMusicSheet(match));
+      }
     },
 
     focusQueue(detail = {}) {
@@ -328,6 +342,9 @@ function queueView() {
     torrentDetailRows(item) {
       const payload = Array.isArray(item.payload_files) ? item.payload_files.join(', ') : '';
       const rows = [
+        ['Health', item.health_reason],
+        ['Suggested fix', item.suggested_action_label],
+        ['Visibility', item.visibility_label],
         ['Display title', item.display_title || item.original_title || item.title],
         ['Transmission name', item.transmission_name],
         ['Source', item.source],
@@ -355,6 +372,15 @@ function queueView() {
       return rows
         .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
         .map(([label, value]) => ({ label, value: String(value) }));
+    },
+    runTorrentSuggestedAction(item) {
+      const action = String(item?.suggested_action || item?.primary_action || '').toLowerCase();
+      if (!item) return;
+      if (action === 'review') return this.openReview(item);
+      if (['retry', 'recheck', 'resume'].includes(action)) return this.retryTorrent(item.id);
+      if (action === 'cancel') return this.cancelTorrent(item.id);
+      if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
+      this.toggleTorrentDetails(item);
     },
     musicDismissLabel(status) {
       const s = (status || '').toUpperCase();
@@ -712,6 +738,9 @@ function queueView() {
       if (event?.target?.closest?.('button, a, input, select, textarea, .mqPreview')) return;
       const id = item?.id;
       const facts = this._sheetFacts([
+        ['Health', item.health_reason],
+        ['Suggested fix', item.suggested_action_label],
+        ['Visibility', item.visibility_label],
         ['Status', this.torrentStatusLabel(item)],
         ['Category', item.category],
         ['Source', item.source],
@@ -722,28 +751,34 @@ function queueView() {
         ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
       ]);
       const rows = this.torrentDetailRows(item);
-      const detailSummary = this.torrentStatusLine(item) || rows.find(row => row.label === 'Diagnostic')?.value || '';
+      const detailSummary = item.health_detail || this.torrentStatusLine(item) || rows.find(row => row.label === 'Diagnostic')?.value || '';
       const actions = [
+        {
+          label: item.suggested_action_label || 'Open',
+          primary: true,
+          hidden: !item.suggested_action || item.suggested_action === 'wait',
+          handler: () => this.runTorrentSuggestedAction(item),
+        },
         {
           label: 'Review',
           primary: true,
-          hidden: !((item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'),
+          hidden: item.suggested_action === 'review' || !((item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'),
           handler: () => this.openReview(item),
         },
         {
           label: this.torrentRetryLabel(item),
           primary: ['failed', 'staging_missing'].includes((item.status || '').toLowerCase()) || this.torrentCanRecheck(item) || this.torrentCanResume(item),
-          hidden: !(id && (['retry','recheck','resume'].includes((item.primary_action || '').toLowerCase()) || item.status === 'failed' || this.torrentCanRecheck(item) || this.torrentCanResume(item))),
+          hidden: ['retry','recheck','resume'].includes(item.suggested_action) || !(id && (['retry','recheck','resume'].includes((item.primary_action || '').toLowerCase()) || item.status === 'failed' || this.torrentCanRecheck(item) || this.torrentCanResume(item))),
           handler: () => this.retryTorrent(id),
         },
         {
           label: 'Cancel',
-          hidden: !(id && ((item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status || '').toLowerCase()))),
+          hidden: item.suggested_action === 'cancel' || !(id && ((item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status || '').toLowerCase()))),
           handler: () => this.cancelTorrent(id),
         },
         {
           label: 'Scan Audiobookshelf',
-          hidden: !(id && this.torrentCanScanAudiobookshelf(item)),
+          hidden: item.suggested_action === 'scan_library' || !(id && this.torrentCanScanAudiobookshelf(item)),
           handler: () => this.scanAudiobookshelf(id),
         },
         {
@@ -765,8 +800,9 @@ function queueView() {
       Alpine.store('mediaDetail').show({
         kind: item.category || 'torrent',
         title: item.title || item.display_title || item.name || 'Torrent',
-        sub: this.torrentSubLine(item) || this.torrentBadge(item) || 'Torrent queue item',
+        sub: item.visibility_label || this.torrentSubLine(item) || this.torrentBadge(item) || 'Torrent queue item',
         summary: detailSummary,
+        tone: item.health_level || '',
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         facts,
         path: item.final_destination_path || item.staging_dir || item.download_dir || '',

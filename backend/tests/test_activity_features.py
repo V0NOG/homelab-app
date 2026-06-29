@@ -229,6 +229,44 @@ def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
     assert "items" in stuck.json()
 
 
+def test_activity_stuck_uses_torrent_health_diagnostics(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    staging = _settings(tmp_path).staging_base_dir / "stuck"
+    entry = {
+        "id": "stuck",
+        "title": "Shared Stuck Torrent",
+        "original_title": "Shared Stuck Torrent",
+        "magnet": "magnet:?xt=urn:btih:stuckhash",
+        "info_hash": "stuckhash",
+        "category": "tv",
+        "staging_dir": str(staging),
+        "canonical_staging_dir": str(staging),
+        "download_dir": str(staging),
+        "transmission_id": 7,
+        "status": "staging_missing",
+        "progress": 100.0,
+        "requested_by_users": ["connor", "von"],
+        "diagnostic": "Files unavailable after retry window.",
+        "created_at": 1,
+        "updated_at": 2,
+    }
+    torrent_queue._migrate_entry(entry)
+    torrent_queue._queue[entry["id"]] = entry
+    torrent_queue._order.append(entry["id"])
+    torrent_queue._btih_index[entry["info_hash"]] = entry["id"]
+
+    res = TestClient(app).get("/api/v1/activity/stuck")
+    assert res.status_code == 200, res.text
+    item = res.json()["items"][0]
+    assert item["stage"] == "Completed but files are missing"
+    assert item["reason"] == "Files unavailable after retry window."
+    assert item["visibility"] == "Shared by connor, von"
+    assert item["primary_action"] == "Recheck"
+    assert item["suggested_action"] == "recheck"
+    assert item["severity"] == "bad"
+    assert any(row["label"] == "Suggested fix" and row["value"] == "Recheck" for row in item["facts"])
+
+
 def test_activity_service_cards_and_audit(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path)
     client = TestClient(app)
@@ -303,4 +341,6 @@ def test_frontend_activity_contract():
     assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v100" in sw
+    assert "item.visibility" in html
+    assert "health_detail" in activity_js
+    assert "pimedia-shell-v101" in sw

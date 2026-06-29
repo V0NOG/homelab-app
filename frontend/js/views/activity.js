@@ -236,9 +236,11 @@ function activityView() {
     queueItemSub(item) {
       const parts = [];
       if (item?.category) parts.push(item.category);
+      if (item?.visibility_label && item.visibility_label !== 'Download') parts.push(item.visibility_label);
       if (Number(item?.progress || 0) > 0) parts.push(`${Math.round(Number(item.progress || 0))}%`);
       if (item?.size_bytes) parts.push(fmtBytes(item.size_bytes));
-      if (item?.status_message) parts.push(item.status_message);
+      if (item?.health_reason && !['Downloading', 'Queued'].includes(item.health_reason)) parts.push(item.health_reason);
+      if (item?.health_detail || item?.status_message) parts.push(item.health_detail || item.status_message);
       return parts.filter(Boolean).join(' · ');
     },
 
