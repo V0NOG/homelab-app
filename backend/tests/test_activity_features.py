@@ -16,8 +16,10 @@ def repo_root() -> Path:
 
 
 from app.auth.deps import require_auth, require_admin
+from app.auth.jwt import create_token
 from app.routers import activity as activity_router
-from app.services import activity, user_lists
+from app.routers import events as events_router
+from app.services import activity, events as event_service, user_lists
 from app.services.music import queue as music_queue
 from app.services.torrent import queue as torrent_queue
 
@@ -48,11 +50,15 @@ def _settings(tmp_path: Path) -> SimpleNamespace:
         kindle_sender_email="",
         transmission_host="127.0.0.1",
         transmission_port=9091,
+        jwt_secret="test-secret",
+        jwt_expire_minutes=60,
     )
 
 
 def _app(monkeypatch, tmp_path):
     settings = _settings(tmp_path)
+    from app.auth import jwt as jwt_service
+    monkeypatch.setattr(jwt_service, "get_settings", lambda: settings)
     monkeypatch.setattr(activity_router, "get_settings", lambda: settings)
     monkeypatch.setattr(activity, "get_settings", lambda: settings)
     monkeypatch.setattr(user_lists, "get_settings", lambda: settings)
@@ -63,10 +69,41 @@ def _app(monkeypatch, tmp_path):
     torrent_queue._btih_index = {}
     app = FastAPI()
     app.include_router(activity_router.router, prefix="/api/v1/activity")
+    app.include_router(events_router.router, prefix="/api/v1/events")
     claims = {"sub": "tester", "jellyfin_id": "0123456789abcdef0123456789abcdef", "role": "admin"}
     app.dependency_overrides[require_auth] = lambda: claims
     app.dependency_overrides[require_admin] = lambda: claims
     return app
+
+
+def test_event_stream_requires_valid_token(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+
+    bad = client.get("/api/v1/events/stream")
+    assert bad.status_code == 401
+
+    token = create_token({"sub": "tester", "jellyfin_id": "0123456789abcdef0123456789abcdef", "role": "admin"}, expire_minutes=5)
+    from starlette.requests import Request
+
+    header_req = Request({
+        "type": "http",
+        "headers": [(b"authorization", f"Bearer {token}".encode())],
+        "query_string": b"",
+    })
+    assert events_router._claims_from_request(header_req)["sub"] == "tester"
+
+    query_req = Request({
+        "type": "http",
+        "headers": [],
+        "query_string": f"token={token}".encode(),
+    })
+    assert events_router._claims_from_request(query_req)["jellyfin_id"] == "0123456789abcdef0123456789abcdef"
+
+    hello = event_service.format_sse({"id": 0, "kind": "hello", "ts": 0, "payload": {"owner": "tester"}}, "hello")
+    assert "id: 0\n" in hello
+    assert "event: hello\n" in hello
+    assert '"owner":"tester"' in hello
 
 
 def test_activity_preferences_schedules_export_and_timeline(monkeypatch, tmp_path):
@@ -343,4 +380,7 @@ def test_frontend_activity_contract():
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
     assert "item.visibility" in html
     assert "health_detail" in activity_js
-    assert "pimedia-shell-v101" in sw
+    assert "realtimeStatus" in html and "EventSource" in app_js
+    assert "queue.changed" in app_js and "activity.changed" in app_js and "files.changed" in app_js
+    assert "pimedia:files-changed" in app_js and "handleFilesChanged" in (root / "frontend/js/views/files.js").read_text()
+    assert "pimedia-shell-v102" in sw

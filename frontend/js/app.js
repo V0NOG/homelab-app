@@ -43,9 +43,12 @@ document.addEventListener('alpine:init', () => {
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
     helper: { show: false, title: '', text: '' },
     activitySummary: { alerts: 0, needs_review: 0 },
+    realtimeState: 'idle',
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
     _helperTimer: null,
     _lastAlertCheck: 0,
+    _eventSource: null,
+    _eventRefreshTimers: {},
     _lastNeedsReviewCount: 0,
     _needsReviewNoticeReady: false,
     _queueNotifyReady: false,
@@ -89,6 +92,7 @@ document.addEventListener('alpine:init', () => {
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
         this._loadActivityAlerts(true);
         this._loadBrowserNotificationPreference();
+        this._startEventStream();
       }
       this._startQueuePoll();
       this._applyInitialRoute();
@@ -121,6 +125,7 @@ document.addEventListener('alpine:init', () => {
       localStorage.setItem('hl_token', this.token);
       this.authNotice = '';
       await this._loadMe();
+      this._startEventStream();
       // Let the dashboard render independently; a badge should never delay
       // the successful-login transition.
       this._loadActivityAlerts(true);
@@ -138,6 +143,7 @@ document.addEventListener('alpine:init', () => {
       this.activitySummary = { alerts: 0, needs_review: 0 };
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
+      this._stopEventStream();
       this.activeTab = 'activity';
     },
 
@@ -236,6 +242,71 @@ document.addEventListener('alpine:init', () => {
         Alpine.store('nowPlaying')._poll();
         this._loadActivityAlerts(false);
       }, 15000);
+    },
+
+    _startEventStream() {
+      this._stopEventStream();
+      if (!this.token || typeof EventSource === 'undefined') {
+        this.realtimeState = 'idle';
+        return;
+      }
+      this.realtimeState = 'connecting';
+      const url = `/api/v1/events/stream?token=${encodeURIComponent(this.token)}`;
+      const source = new EventSource(url);
+      this._eventSource = source;
+      source.onopen = () => {
+        if (this._eventSource === source) this.realtimeState = 'connected';
+      };
+      source.onerror = () => {
+        if (this._eventSource === source) this.realtimeState = 'reconnecting';
+      };
+      source.addEventListener('hello', () => {
+        if (this._eventSource === source) this.realtimeState = 'connected';
+      });
+      for (const name of ['queue.changed', 'activity.changed', 'files.changed', 'settings.changed']) {
+        source.addEventListener(name, (event) => this._handleRealtimeEvent(name, event));
+      }
+    },
+
+    _stopEventStream() {
+      if (this._eventSource) {
+        try { this._eventSource.close(); } catch {}
+      }
+      this._eventSource = null;
+      this.realtimeState = this.token ? 'idle' : 'idle';
+      for (const timer of Object.values(this._eventRefreshTimers || {})) clearTimeout(timer);
+      this._eventRefreshTimers = {};
+    },
+
+    _debouncedRealtime(key, delay, fn) {
+      clearTimeout(this._eventRefreshTimers[key]);
+      this._eventRefreshTimers[key] = setTimeout(() => {
+        delete this._eventRefreshTimers[key];
+        Promise.resolve(fn()).catch(() => {});
+      }, delay);
+    },
+
+    _handleRealtimeEvent(name, event) {
+      if (!this.token) return;
+      let payload = {};
+      try { payload = JSON.parse(event.data || '{}')?.payload || {}; } catch {}
+      if (name === 'queue.changed') {
+        this._debouncedRealtime('queue', 350, async () => {
+          await Alpine.store('queue').poll();
+          this._refreshAttentionFromQueues();
+          this._loadActivityAlerts(true);
+        });
+        this._debouncedRealtime('activity', 650, () => {
+          window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: 'queue', payload } }));
+        });
+      } else if (name === 'activity.changed' || name === 'settings.changed') {
+        this._debouncedRealtime('activity-alerts', 400, () => this._loadActivityAlerts(true));
+        this._debouncedRealtime('activity', 650, () => {
+          window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: name, payload } }));
+        });
+      } else if (name === 'files.changed') {
+        window.dispatchEvent(new CustomEvent('pimedia:files-changed', { detail: payload }));
+      }
     },
 
     _refreshAttentionFromQueues() {

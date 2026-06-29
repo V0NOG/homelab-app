@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=101" />
-  <script>window.PIMEDIA_ASSET_VERSION = '101';</script>
+  <link rel="stylesheet" href="/css/app.css?v=102" />
+  <script>window.PIMEDIA_ASSET_VERSION = '102';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -95,6 +95,14 @@
       <span x-text="$store.app.helper.text"></span>
     </div>
     <button class="helperCoachClose" @click="$store.app.hideGuide()" aria-label="Dismiss helper">×</button>
+  </div>
+
+  <div class="realtimeStatus"
+       x-show="$store.app.authed && ['connecting','reconnecting'].includes($store.app.realtimeState)"
+       x-transition.opacity
+       x-cloak>
+    <span class="realtimeStatusDot"></span>
+    <span x-text="$store.app.realtimeState === 'connecting' ? 'Connecting live updates' : 'Reconnecting live updates'"></span>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -5208,24 +5216,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=101"></script>
+<script src="/js/shader.js?v=102"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=101"></script>
-<script src="/js/app.js?v=101"></script>
-<script src="/js/views/activity.js?v=101"></script>
-<script src="/js/views/torrents.js?v=101"></script>
-<script src="/js/views/queue.js?v=101"></script>
-<script src="/js/views/music.js?v=101"></script>
-<script src="/js/views/files.js?v=101"></script>
-<script src="/js/views/services.js?v=101"></script>
-<script src="/js/views/books.js?v=101"></script>
-<script src="/js/views/audiobooks.js?v=101"></script>
-<script src="/js/palette.js?v=101"></script>
+<script src="/js/api.js?v=102"></script>
+<script src="/js/app.js?v=102"></script>
+<script src="/js/views/activity.js?v=102"></script>
+<script src="/js/views/torrents.js?v=102"></script>
+<script src="/js/views/queue.js?v=102"></script>
+<script src="/js/views/music.js?v=102"></script>
+<script src="/js/views/files.js?v=102"></script>
+<script src="/js/views/services.js?v=102"></script>
+<script src="/js/views/books.js?v=102"></script>
+<script src="/js/views/audiobooks.js?v=102"></script>
+<script src="/js/palette.js?v=102"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

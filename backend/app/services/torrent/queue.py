@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.config import get_settings
+from app.services import events
 from app.services.torrent import transmission
 
 logger = logging.getLogger("torrent.queue")
@@ -541,6 +542,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
                         existing["updated_at"] = _now()
                         existing["status_message"] = existing.get("status_message") or "Already downloading"
                         _save_sync()
+                        events.publish("queue.changed", {"source": "torrent", "id": existing_id, "status": existing.get("status"), "reason": "shared_request"})
                     return existing
                 # Stale entry — remove it so we can create a fresh one
                 _btih_index.pop(info_hash, None)
@@ -598,6 +600,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             _btih_index[info_hash] = qid
 
         _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "queued", "reason": "created"})
 
         # Start download in background (don't hold the lock)
         asyncio.create_task(_start_download(qid))
@@ -822,11 +825,14 @@ async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
 
 async def _update(qid: str, status: str, progress: Optional[float] = None,
                   error: Optional[str] = None, extra: Optional[dict] = None) -> None:
+    should_publish = False
+    event_payload: dict[str, Any] = {}
     async with _lock:
         entry = _queue.get(qid)
         if not entry:
             return
         old_status = entry.get("status")
+        old_bucket = int(float(entry.get("progress") or 0) // 5)
         entry["status"] = status
         entry["lifecycle_status"] = _lifecycle_for_status(status)
         if progress is not None:
@@ -846,6 +852,18 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
                 entry["failed_at"] = now
         entry["updated_at"] = now
         _save_sync()
+        new_bucket = int(float(entry.get("progress") or 0) // 5)
+        should_publish = old_status != status or old_bucket != new_bucket or error is not None
+        event_payload = {
+            "source": "torrent",
+            "id": qid,
+            "status": status,
+            "old_status": old_status,
+            "progress": entry.get("progress"),
+            "ui_state": _display_state(entry).get("ui_state"),
+        }
+    if should_publish:
+        events.publish("queue.changed", event_payload)
 
 
 async def cancel(qid: str, delete_data: bool = True) -> bool:
@@ -858,6 +876,7 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
         entry["lifecycle_status"] = "cancelled"
         entry["updated_at"] = _now()
         _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "cancelled", "reason": "cancelled"})
 
     if tid is not None:
         try:
@@ -945,6 +964,8 @@ async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[st
         entry["moved_at"] = now
         entry["updated_at"] = now
         _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "moved"})
+        events.publish("files.changed", {"source": "torrent", "path": final_destination_path})
 
 
 async def record_audiobookshelf_scan(qid: str, result: dict[str, Any]) -> None:
@@ -967,6 +988,7 @@ async def record_audiobookshelf_scan(qid: str, result: dict[str, Any]) -> None:
             entry["audiobookshelf_scan_warning"] = "Audiobook moved successfully, but Audiobookshelf scan failed."
         entry["updated_at"] = now
         _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": entry.get("status"), "reason": "audiobookshelf_scan"})
 
 
 async def _recover_orphaned_transmission(info: dict[str, Any]) -> bool:
@@ -1149,6 +1171,7 @@ async def delete(qid: str) -> bool:
         if entry.get("info_hash"):
             _btih_index.pop(entry["info_hash"], None)
         _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "removed", "reason": "deleted"})
 
     # Remove from Transmission if active
     tid = entry.get("transmission_id")

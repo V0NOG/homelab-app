@@ -35,7 +35,7 @@ from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
-from app.services import activity, user_lists
+from app.services import activity, events, user_lists
 from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
@@ -397,6 +397,7 @@ async def request_track(req: Request):
         st["recommendation"] = safe_recommendation
         mq.write_status(request_id, st)
     logger.info("Track requested: %s by %s (id=%s provider=%s)", url[:80], username, request_id, provider)
+    events.publish("queue.changed", {"source": "music", "id": request_id, "status": "QUEUED", "reason": "created"})
     return JSONResponse({"request_id": request_id})
 
 
@@ -607,6 +608,7 @@ async def upload_csv(
     mq.write_initial_status(rid, req_line.strip(), nav_user=username)
     logger.info("CSV uploaded: %s (%d bytes) by %s, skipped=%d", pl_name, len(content), username, len(skipped))
     queued = len(tracks) - len(skipped)
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "csv_created"})
     return JSONResponse({
         "ok": True, "request_id": rid, "playlist_name": pl_name,
         "nav_user": username, "queued_count": queued, "queued": queued, "skipped": skipped,
@@ -1029,6 +1031,7 @@ async def cancel_request(req: Request):
         st = mq.read_status(rid) or {}
         st.update({"status": "FAILED", "message": "Cancelled by user.", "updated_at": time.time()})
         mq.write_status(rid, st)
+        events.publish("queue.changed", {"source": "music", "id": rid, "status": "FAILED", "reason": "cancelled"})
         return JSONResponse({"ok": True, "request_id": rid, "action": "cancelled"})
 
     # Terminal state (failed / retry / done) — dismiss it entirely.
@@ -1042,6 +1045,7 @@ async def cancel_request(req: Request):
             status_fp.unlink()
         except Exception:
             pass
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": "removed", "reason": "removed"})
     return JSONResponse({"ok": True, "request_id": rid, "action": "removed"})
 
 
@@ -1079,6 +1083,7 @@ async def reorder_queue(req: Request):
         merged.append(request_id)
 
     priority_file.write_text(json.dumps(merged))
+    events.publish("queue.changed", {"source": "music", "id": request_id, "status": "QUEUED", "reason": "reordered"})
     return JSONResponse({"ok": True})
 
 
@@ -1099,4 +1104,5 @@ async def retry_request(req: Request):
 
     dirs["inbox"].mkdir(parents=True, exist_ok=True)
     src.replace(dirs["inbox"] / f"{rid}.txt")
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "retry"})
     return JSONResponse({"ok": True, "request_id": rid})

@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, files, kobo, lists, music, services, torrents, youtube
+from app.routers import activity, admin, auth, books, events, files, kobo, lists, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,6 +27,8 @@ logger = logging.getLogger("main")
 async def lifespan(app: FastAPI):
     settings = get_settings()
     logger.info("Homelab starting — docs=%s", settings.enable_docs)
+    from app.services import events as event_service
+    event_service.set_loop(asyncio.get_running_loop())
 
     # Load persisted queue from disk
     from app.services.torrent import queue as dl_queue
@@ -72,6 +74,7 @@ async def lifespan(app: FastAPI):
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()
     activity_task.cancel()
+    event_service.set_loop(None)
     logger.info("Homelab shutting down")
 
 
@@ -147,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(activity.router, prefix="/api/v1/activity", tags=["activity"])
     app.include_router(admin.router, prefix="/api/v1/admin", tags=["admin"])
     app.include_router(books.router, prefix="/api/v1/books", tags=["books"])
+    app.include_router(events.router, prefix="/api/v1/events", tags=["events"])
     app.include_router(kobo.router, prefix="/api/v1/kobo", tags=["kobo"])
     app.include_router(kobo.receiver_router, tags=["kobo"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])

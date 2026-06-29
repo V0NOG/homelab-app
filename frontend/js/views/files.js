@@ -15,6 +15,7 @@ function filesView() {
     mkdirLoading: false,
     _downloading: {},
     _kindleSending: {},
+    _filesChangedTimer: null,
     breadcrumbs: [],
     viewMode: 'list',
     sortBy: 'name',
@@ -73,6 +74,7 @@ function filesView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:files-changed', (event) => this.handleFilesChanged(event.detail || {}));
       }
       await this.ensureLoaded();
     },
@@ -82,6 +84,16 @@ function filesView() {
       this.searchQ = detail.query || '';
       this.searchResults = [];
       Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
+    },
+
+    handleFilesChanged(detail = {}) {
+      if (Alpine.store('app')?.activeTab !== 'files' || !this.rootsLoaded) return;
+      const root = String(detail.root || '');
+      if (root && root !== this.root) return;
+      clearTimeout(this._filesChangedTimer);
+      this._filesChangedTimer = setTimeout(() => {
+        this.refreshCurrentDir();
+      }, 500);
     },
 
     async ensureLoaded() {

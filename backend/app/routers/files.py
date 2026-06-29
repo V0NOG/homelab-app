@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from app.auth.deps import require_auth
 from app.auth import user_preferences
 from app.config import get_settings
+from app.services import events
 from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.files")
@@ -188,9 +189,11 @@ async def upload_file(req: Request, path: str = Form(""), file: UploadFile = Fil
     for root in roots:
         try:
             rel = str(dest.relative_to(root.resolve()))
+            events.publish("files.changed", {"root": root_name, "path": rel, "action": "upload"})
             return JSONResponse({"success": True, "path": rel, "name": safe_name, "size": len(content)})
         except ValueError:
             continue
+    events.publish("files.changed", {"root": root_name, "path": safe_name, "action": "upload"})
     return JSONResponse({"success": True, "name": safe_name, "size": len(content)})
 
 
@@ -209,6 +212,7 @@ async def rename_file(req: Request):
     try:
         new_rel = fm.rename(roots, path, new_name)
         logger.info("Renamed %s -> %s", path, new_rel)
+        events.publish("files.changed", {"root": (body.get("root") or "").strip(), "path": new_rel, "old_path": path, "action": "rename"})
         return JSONResponse({"success": True, "new_path": new_rel})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -230,6 +234,7 @@ async def delete_file(req: Request):
     try:
         fm.delete(roots, path)
         logger.info("Deleted %s", path)
+        events.publish("files.changed", {"root": (body.get("root") or "").strip(), "path": path, "action": "delete"})
         return JSONResponse({"success": True})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -251,6 +256,7 @@ async def make_dir(req: Request):
         raise HTTPException(status_code=400, detail="name required")
     try:
         new_rel = fm.mkdir(roots, path, name)
+        events.publish("files.changed", {"root": (body.get("root") or "").strip(), "path": new_rel, "action": "mkdir"})
         return JSONResponse({"success": True, "path": new_rel})
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

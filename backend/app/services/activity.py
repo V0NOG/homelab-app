@@ -131,6 +131,17 @@ def log_event(owner: str, kind: str, title: str, message: str = "", severity: st
             fp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except Exception:
         pass
+    try:
+        from app.services import events
+        events.publish("activity.changed", {
+            "id": event["id"],
+            "owner": event["owner"],
+            "kind": event["kind"],
+            "severity": event["severity"],
+            "title": event["title"],
+        })
+    except Exception:
+        pass
 
 
 def recent_events(owner: str, limit: int = 80) -> list[dict[str, Any]]:

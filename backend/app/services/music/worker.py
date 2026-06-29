@@ -91,6 +91,11 @@ def _update_status(request_id: str, status: str, message: str = '',
         data.setdefault("beetsStatus", "")
     data["previewAvailable"] = bool(mq.preview_audio_path(request_id, data))
     mq.write_status(request_id, data)
+    try:
+        from app.services import events
+        events.publish("queue.changed", {"source": "music", "id": request_id, "status": status, "reason": "worker_status"})
+    except Exception:
+        pass
     logger.info("Worker: status metadata updated id=%s provider=%s preview=%s", request_id, provider, data["previewAvailable"])
 
 
