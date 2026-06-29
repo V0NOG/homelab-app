@@ -697,6 +697,139 @@ function queueView() {
       return result;
     },
 
+    _copyText(text, label = 'Copied') {
+      Alpine.store('mediaDetail')?.copy(text, label);
+    },
+
+    _sheetFacts(rows, limit = 8) {
+      return rows
+        .filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+        .slice(0, limit)
+        .map(([label, value]) => ({ label, value: String(value) }));
+    },
+
+    openTorrentSheet(item, event) {
+      if (event?.target?.closest?.('button, a, input, select, textarea, .mqPreview')) return;
+      const id = item?.id;
+      const facts = this._sheetFacts([
+        ['Status', this.torrentStatusLabel(item)],
+        ['Category', item.category],
+        ['Source', item.source],
+        ['Requested by', item.ownership_label || item.requested_by],
+        ['Size', item.size_bytes ? fmtBytes(item.size_bytes) : ''],
+        ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
+        ['ETA', item.eta],
+        ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
+      ]);
+      const rows = this.torrentDetailRows(item);
+      const detailSummary = this.torrentStatusLine(item) || rows.find(row => row.label === 'Diagnostic')?.value || '';
+      const actions = [
+        {
+          label: 'Review',
+          primary: true,
+          hidden: !((item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'),
+          handler: () => this.openReview(item),
+        },
+        {
+          label: this.torrentRetryLabel(item),
+          primary: ['failed', 'staging_missing'].includes((item.status || '').toLowerCase()) || this.torrentCanRecheck(item) || this.torrentCanResume(item),
+          hidden: !(id && (['retry','recheck','resume'].includes((item.primary_action || '').toLowerCase()) || item.status === 'failed' || this.torrentCanRecheck(item) || this.torrentCanResume(item))),
+          handler: () => this.retryTorrent(id),
+        },
+        {
+          label: 'Cancel',
+          hidden: !(id && ((item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status || '').toLowerCase()))),
+          handler: () => this.cancelTorrent(id),
+        },
+        {
+          label: 'Scan Audiobookshelf',
+          hidden: !(id && this.torrentCanScanAudiobookshelf(item)),
+          handler: () => this.scanAudiobookshelf(id),
+        },
+        {
+          label: 'Show Details',
+          handler: () => this.toggleTorrentDetails(item),
+        },
+        {
+          label: 'Copy Hash',
+          hidden: !(item.info_hash || item.transmission_hash),
+          handler: () => this._copyText(item.info_hash || item.transmission_hash, 'Hash copied'),
+        },
+        {
+          label: 'Remove',
+          danger: true,
+          hidden: !id,
+          handler: () => this.removeTorrent(id),
+        },
+      ];
+      Alpine.store('mediaDetail').show({
+        kind: item.category || 'torrent',
+        title: item.title || item.display_title || item.name || 'Torrent',
+        sub: this.torrentSubLine(item) || this.torrentBadge(item) || 'Torrent queue item',
+        summary: detailSummary,
+        progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
+        facts,
+        path: item.final_destination_path || item.staging_dir || item.download_dir || '',
+      }, actions);
+    },
+
+    openMusicSheet(item, event) {
+      if (event?.target?.closest?.('button, a, input, select, textarea, .mqPreview')) return;
+      const requestId = item?.request_id || item?.id;
+      const status = (item?.status || '').toUpperCase();
+      const facts = this._sheetFacts([
+        ['Status', item.status],
+        ['Provider', this.musicProviderLabel(item)],
+        ['Transfer', this.musicTransferLabel(item)],
+        ['Beets', item.beetsStatus],
+        ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
+        ['Request ID', requestId],
+      ]);
+      const actions = [
+        {
+          label: this.previewState(item) === 'playing' ? 'Pause Preview' : 'Preview',
+          primary: true,
+          hidden: !item.previewAvailable,
+          handler: () => this.onMusicPreviewButton(item),
+        },
+        {
+          label: 'Retry',
+          primary: this.musicRetryable(status),
+          hidden: !(requestId && this.musicRetryable(status)),
+          handler: () => this.retryMusic(requestId),
+        },
+        {
+          label: 'Repair',
+          hidden: !(requestId && (status === 'FAILED' || status === 'RETRY_LATER' || status === 'DONE' || status === 'IMPORTED')),
+          handler: () => this.openMusicRepair(item),
+        },
+        {
+          label: 'Open Music',
+          handler: () => Alpine.store('app').showTab('music'),
+        },
+        {
+          label: 'Copy Source',
+          hidden: !item.url,
+          handler: () => this._copyText(item.url, 'Source copied'),
+        },
+        {
+          label: this.musicDismissLabel(item.status),
+          danger: true,
+          hidden: !(requestId && this.musicCancelable(status)),
+          handler: () => this.cancelMusic(requestId),
+        },
+      ];
+      Alpine.store('mediaDetail').show({
+        kind: 'music',
+        title: item.title || item.url || item.request_id || 'Music item',
+        sub: this.musicSubLine(item) || this.musicProviderLabel(item),
+        summary: item.message || this.musicQualityWarning(item) || '',
+        coverUrl: item.coverArtUrl || '',
+        facts,
+        path: item.sourceFilename || item.dest || '',
+      }, actions);
+    },
+
     async cancelTorrent(id) {
       const key = `torrent-cancel:${id}`;
       if (this._busy[key]) return;

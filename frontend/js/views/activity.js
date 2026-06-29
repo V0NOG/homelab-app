@@ -411,6 +411,46 @@ function activityView() {
       }[action] || action;
     },
 
+    openRequestSheet(req, event) {
+      if (event?.target?.closest?.('button, a, input, select, textarea, .requestDetailPanel')) return;
+      const timeline = this.requestTimeline(req);
+      const facts = [
+        { label: 'Status', value: req?.statusLabel || req?.status || 'Requested' },
+        { label: 'Kind', value: this.requestKindLabel(req?.kind) },
+        { label: 'Requested by', value: req?.requestedBy || req?.owner || 'Unknown' },
+        { label: 'Queue', value: [req?.queueKind, req?.queueItemId].filter(Boolean).join(' · ') || 'Not queued' },
+      ];
+      if (req?.finalTitle || req?.finalPath) facts.push({ label: 'Completed as', value: req.finalTitle || req.finalPath });
+      if (timeline[0]) facts.push({ label: 'Last activity', value: [timeline[0].label || timeline[0].status, this.fmtWhen(timeline[0].ts)].filter(Boolean).join(' · ') });
+      const actions = this.requestActions(req).map(action => ({
+        label: this.requestActionLabel(action),
+        primary: action === 'search' || action === 'done',
+        danger: action === 'reject',
+        handler: () => action === 'search' ? this.openMediaRequest(req) : this.advanceMediaRequest(req, action),
+      }));
+      actions.push({
+        label: this.requestDetailsOpen(req) ? 'Hide Details' : 'Show Details',
+        handler: () => this.toggleRequestDetails(req),
+      });
+      if (req?.queueItemId) {
+        actions.push({
+          label: 'Open Queue',
+          handler: () => {
+            Alpine.store('app').showTab('queue');
+            window.dispatchEvent(new CustomEvent('pimedia:queue-focus', { detail: { type: req.queueKind || 'all', id: req.queueItemId, text: req.title || '' } }));
+          },
+        });
+      }
+      Alpine.store('mediaDetail').show({
+        kind: req?.kind || 'request',
+        title: req?.title || 'Request',
+        sub: this.requestMeta(req),
+        summary: req?.notes || 'Track this title from request to download.',
+        facts,
+        path: req?.finalPath || '',
+      }, actions);
+    },
+
     async dismissAttention(item) {
       if (!item?.id) return;
       const previousAlerts = this.alerts;

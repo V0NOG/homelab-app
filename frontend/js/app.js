@@ -485,20 +485,48 @@ document.addEventListener('alpine:init', () => {
     open: false,
     item: null,
     actions: [],
+    groups: [],
     show(item = {}, actions = []) {
       this.item = item || {};
       this.actions = Array.isArray(actions) ? actions : [];
+      this.groups = this._groupActions(this.actions);
       this.open = true;
     },
     close() {
       this.open = false;
       this.item = null;
       this.actions = [];
+      this.groups = [];
+    },
+    _groupActions(actions = []) {
+      const order = ['primary', 'normal', 'danger'];
+      const grouped = actions.reduce((acc, action) => {
+        if (!action || action.hidden) return acc;
+        const group = action.danger ? 'danger' : (action.primary ? 'primary' : (action.group || 'normal'));
+        if (!acc[group]) acc[group] = [];
+        acc[group].push(action);
+        return acc;
+      }, {});
+      return order
+        .filter(group => grouped[group]?.length)
+        .map(group => ({ group, actions: grouped[group] }));
     },
     run(action) {
-      if (!action) return;
-      if (typeof action.handler === 'function') action.handler(this.item);
+      if (!action || action.disabled) return;
+      const item = this.item;
+      this.close();
+      if (typeof action.handler === 'function') action.handler(item);
       else if (action.tab) Alpine.store('app').showTab(action.tab);
+    },
+    copy(text, label = 'Copied') {
+      if (!text) return;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(String(text))
+          .then(() => Alpine.store('app').toast(label, 'ok'))
+          .catch(() => Alpine.store('app').toast(String(text), 'info', 6000));
+      } else {
+        Alpine.store('app').toast(String(text), 'info', 6000);
+      }
       this.close();
     },
   });

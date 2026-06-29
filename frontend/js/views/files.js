@@ -227,6 +227,8 @@ function filesView() {
       }
       if (item.is_dir) {
         this.loadDir(item.rel);
+      } else {
+        this.openFileSheet(item);
       }
     },
 
@@ -531,6 +533,76 @@ function filesView() {
       } else {
         Alpine.store('app').toast(path, 'info', 6000);
       }
+    },
+
+    fileTypeLabel(item) {
+      if (!item) return 'File';
+      if (item.is_dir) return 'Folder';
+      const ext = (item.name || '').split('.').pop().toLowerCase();
+      const map = {
+        mkv:'MKV Video', mp4:'MP4 Video', avi:'AVI Video', mov:'MOV Video',
+        mp3:'MP3 Audio', flac:'FLAC Audio', aac:'AAC Audio', wav:'WAV Audio',
+        jpg:'JPEG Image', jpeg:'JPEG Image', png:'PNG Image', webp:'WebP Image',
+        pdf:'PDF Document', epub:'EPUB Book', mobi:'MOBI Book', azw:'AZW Book', azw3:'AZW3 Book',
+        txt:'Text File', md:'Markdown', json:'JSON', nfo:'NFO',
+        srt:'Subtitle', ass:'Subtitle', zip:'Archive', rar:'Archive',
+      };
+      return map[ext] || (ext ? ext.toUpperCase() + ' File' : 'File');
+    },
+
+    openFileSheet(item, e) {
+      e?.stopPropagation?.();
+      if (!item) return;
+      this.closeCtxMenu();
+      const relPath = '/' + (item.rel || item.name || '');
+      const facts = [
+        { label: 'Type', value: this.fileTypeLabel(item) },
+        { label: 'Root', value: item.root || this.root || 'Files' },
+        { label: 'Size', value: item.is_dir ? 'Folder' : this.fmtSize(item.size || 0) },
+        { label: 'Modified', value: item.mtime ? this.fmtDate(item.mtime) : 'Unknown' },
+      ];
+      const actions = [
+        {
+          label: item.is_dir ? 'Open Folder' : 'Preview',
+          primary: true,
+          handler: () => item.is_dir ? this.loadDir(item.rel) : this.openPreview(item),
+        },
+        {
+          label: 'Download',
+          hidden: item.is_dir,
+          handler: () => this.downloadFile(item, null),
+        },
+        {
+          label: 'Send to Kindle',
+          hidden: !this.isEbook(item),
+          handler: () => this.prepareSendItemToKindle(item),
+        },
+        {
+          label: 'Rename',
+          handler: () => this.startInlineRename(item, null),
+        },
+        {
+          label: 'Select',
+          handler: () => this.ctxSelect(item),
+        },
+        {
+          label: 'Copy Path',
+          handler: () => Alpine.store('mediaDetail').copy(relPath, 'Path copied'),
+        },
+        {
+          label: 'Delete',
+          danger: true,
+          handler: () => this.openDelete(item, null),
+        },
+      ];
+      Alpine.store('mediaDetail').show({
+        kind: item.is_dir ? 'folder' : 'file',
+        title: item.name || 'File',
+        sub: [this.fileTypeLabel(item), item.root || this.root].filter(Boolean).join(' · '),
+        summary: item.is_dir ? 'Folder actions' : 'File actions',
+        facts,
+        path: relPath,
+      }, actions);
     },
 
     // Preview modal

@@ -303,4 +303,4 @@ def test_frontend_activity_contract():
     assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v99" in sw
+    assert "pimedia-shell-v100" in sw
