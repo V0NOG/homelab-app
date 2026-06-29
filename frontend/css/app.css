@@ -5148,17 +5148,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   cursor: pointer;
   transition: transform .16s, border-color .16s, background .16s;
 }
-.activityMetricCard--info { border-left: 2px solid var(--blue); }
-.activityMetricCard--warn { border-left: 2px solid var(--orange); }
-.activityMetricCard--bad { border-left: 2px solid var(--red); }
-.activityMetricCard--ok { border-left: 2px solid var(--green); }
-.activityMetricCard--neutral { border-left: 2px solid var(--purple); }
+.activityMetricCard--warn { border-color: color-mix(in srgb, var(--orange) 34%, var(--gb)); }
+.activityMetricCard--bad { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
 .activityMetricCard:hover { transform: translateY(-1px); border-color: var(--gb-strong); background: var(--glass-item); }
 .activityMetricIcon {
   width: 34px; height: 34px; border-radius: var(--r-lg);
   display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; font-size: 12px; font-weight: 800;
-  background: var(--blue-dim); color: var(--blue);
+  background: var(--glass-item); color: var(--text-2);
 }
 .activityMetricCard strong,
 .activityMetricCard small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -5167,9 +5164,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityMetricCard small { margin-top: 4px; color: var(--text-3); font-size: 12px; }
 .activityMetricCard--bad .activityMetricIcon { background: var(--red-dim); color: var(--red); }
 .activityMetricCard--warn .activityMetricIcon { background: var(--orange-dim); color: var(--orange); }
-.activityMetricCard--ok .activityMetricIcon { background: var(--green-dim); color: var(--green); }
+.activityMetricCard--info .activityMetricIcon { background: var(--blue-dim); color: var(--blue); }
+.activityMetricCard--ok .activityMetricIcon { background: var(--glass-item); color: var(--text-2); }
 .activityMetricCard--idle .activityMetricIcon { background: var(--glass-item); color: var(--text-3); }
-.activityMetricCard--neutral .activityMetricIcon { background: var(--purple-dim); color: var(--purple); }
+.activityMetricCard--neutral .activityMetricIcon { background: var(--glass-item); color: var(--text-2); }
 .activityLayout {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(280px, .85fr);
@@ -5186,12 +5184,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
   animation: soft-rise .24s ease both;
 }
-.activityPanel--focus { border-top: 2px solid var(--orange); }
-.activityPanel--tools,
-.activityPanel--requests { border-top: 2px solid var(--green); }
-.activityPanel--live { border-top: 2px solid var(--blue); }
-.activityPanel--services { border-top: 2px solid var(--cyan); }
-.activityPanel--recent { border-top: 2px solid var(--purple); }
+.activityPanel::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: -14px -14px 13px;
+  background: linear-gradient(90deg, transparent, var(--gb-top), transparent);
+  opacity: .52;
+}
 .activityActionList,
 .activityWorkList {
   display: grid;
@@ -5208,9 +5208,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background-image: var(--sheen);
   padding: 11px;
 }
-.activityActionRow--bad { border-left: 2px solid var(--red); }
-.activityActionRow--warn { border-left: 2px solid var(--orange); }
-.activityActionRow--info { border-left: 2px solid var(--blue); }
+.activityActionRow--bad { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
+.activityActionRow--warn { border-color: color-mix(in srgb, var(--orange) 34%, var(--gb)); }
 .activityActionBadge {
   width: 34px; height: 34px; border-radius: var(--r-lg);
   display: inline-flex; align-items: center; justify-content: center;
@@ -5261,10 +5260,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: var(--glass-2);
   background-image: var(--sheen);
 }
-.activityShortcut--search { border-left: 2px solid var(--blue); }
-.activityShortcut--queue { border-left: 2px solid var(--orange); }
-.activityShortcut--files { border-left: 2px solid var(--green); }
-.activityShortcut--settings { border-left: 2px solid var(--purple); }
+.activityShortcut--search,
+.activityShortcut--queue,
+.activityShortcut--files,
+.activityShortcut--settings { border-color: var(--gb); }
 .activityWorkRow {
   position: relative;
   min-width: 0;
@@ -5285,12 +5284,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityWorkRow--downloading,
 .activityWorkRow--processing,
 .activityWorkRow--moving,
-.activityWorkRow--finalising { border-left: 2px solid var(--blue); }
-.activityWorkRow--ready { border-left: 2px solid var(--green); }
+.activityWorkRow--finalising { border-color: color-mix(in srgb, var(--blue) 30%, var(--gb)); }
+.activityWorkRow--ready { border-color: color-mix(in srgb, var(--orange) 34%, var(--gb)); }
 .activityWorkRow--stalled,
 .activityWorkRow--stopped,
-.activityWorkRow--staging_missing { border-left: 2px solid var(--orange); }
-.activityWorkRow--failed { border-left: 2px solid var(--red); }
+.activityWorkRow--staging_missing { border-color: color-mix(in srgb, var(--orange) 34%, var(--gb)); }
+.activityWorkRow--failed { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
 .activityWorkRow:hover { border-color: var(--gb-strong); background: var(--glass-item); }
 .activityWorkProgress {
   position: absolute;
@@ -5307,7 +5306,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityWorkRow--stopped .activityWorkProgress span { background: var(--orange); }
 .activityWorkRow--failed .activityWorkProgress span,
 .activityWorkRow--staging_missing .activityWorkProgress span { background: var(--red); }
-.activityWorkRow--ready .activityWorkProgress span { background: var(--green); }
+.activityWorkRow--ready .activityWorkProgress span { background: var(--orange); }
 .activityWorkMain { min-width: 0; }
 .activityWorkMain strong,
 .activityWorkMain small {
@@ -5342,8 +5341,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   padding: 11px; cursor: pointer;
   transition: transform .16s, border-color .16s, background .16s;
 }
-.activityServiceCard--ok { border-left: 2px solid var(--green); }
-.activityServiceCard--bad { border-left: 2px solid var(--red); }
+.activityServiceCard--bad { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
 .activityServiceCard:hover { transform: translateY(-1px); border-color: var(--gb-strong); background: var(--glass-item); }
 .activityServiceDot {
   width: 10px; height: 10px; border-radius: 999px; background: var(--green); flex: 0 0 auto;
@@ -5400,11 +5398,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: var(--blue-dim);
   color: var(--blue);
 }
-.requestMediaRow--ok { border-left: 2px solid var(--green); }
-.requestMediaRow--bad { border-left: 2px solid var(--red); }
-.requestMediaRow--warn { border-left: 2px solid var(--orange); }
-.requestMediaRow--info { border-left: 2px solid var(--blue); }
-.requestMediaRow--neutral { border-left: 2px solid var(--purple); }
+.requestMediaRow--bad { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
+.requestMediaRow--warn { border-color: color-mix(in srgb, var(--orange) 34%, var(--gb)); }
+.requestMediaRow--info { border-color: color-mix(in srgb, var(--blue) 30%, var(--gb)); }
 .requestDetailPanel {
   grid-column: 2 / -1;
   min-width: 0;
