@@ -441,6 +441,6 @@ def test_frontend_activity_contract():
     assert "queue.changed" in app_js and "activity.changed" in app_js and "files.changed" in app_js
     assert "pimedia:files-changed" in app_js and "handleFilesChanged" in (root / "frontend/js/views/files.js").read_text()
     queue_js = (root / "frontend/js/views/queue.js").read_text()
-    assert "unifiedQueuePanel" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
+    assert "unifiedQueuePanel" in html and "Download Center" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
     assert "toggleUqSection" in queue_js and "hl_uq_collapsed" in queue_js
-    assert "pimedia-shell-v107" in sw
+    assert "pimedia-shell-v108" in sw

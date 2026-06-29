@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=107" />
-  <script>window.PIMEDIA_ASSET_VERSION = '107';</script>
+  <link rel="stylesheet" href="/css/app.css?v=108" />
+  <script>window.PIMEDIA_ASSET_VERSION = '108';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1581,8 +1581,8 @@
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap">
     <div class="pageHdr">
-      <h1 class="pageHdrTitle">Queue</h1>
-      <p class="pageHdrSub">Downloads, imports, reviews, and fixes in one place</p>
+      <h1 class="pageHdrTitle">Download Center</h1>
+      <p class="pageHdrSub">Needs action, active downloads, review, and history in one place</p>
     </div>
 
     <!-- Filter bar -->
@@ -1612,37 +1612,41 @@
     <section class="card unifiedQueuePanel">
       <div class="unifiedQueueHead">
         <div>
-          <h2 class="title">Today</h2>
-          <p class="hint">Actionable work stays at the top. Completed items fade into history after you archive them.</p>
+          <h2 class="title">Download Center</h2>
+          <p class="hint">Use this as the main queue view. Open detailed queues only when you need the full torrent, music, or video breakdown.</p>
         </div>
-        <button class="btn sm" @click="refreshQueueAndActivity()" title="Refresh queue">
-          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-            <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
-          </svg>
-          Refresh
-        </button>
+        <div class="downloadCenterActions">
+          <button class="btn sm" @click="toggleQueueNotifications()" x-text="queueNotificationLabel()"></button>
+          <button class="btn sm" @click="detailsOpen = !detailsOpen" :aria-expanded="detailsOpen" x-text="detailsOpen ? 'Hide Detailed Queues' : 'Detailed Queues'"></button>
+          <button class="btn sm" @click="refreshQueueAndActivity()" title="Refresh queue">
+            <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/>
+            </svg>
+            Refresh
+          </button>
+        </div>
       </div>
       <div class="unifiedQueueStats">
-        <button type="button" class="unifiedStat" :class="{active: queueStats.needsAction > 0}" @click="filterStatus='all'">
+        <button type="button" class="unifiedStat" :class="{active: queueStats.needsAction > 0}" @click="setDownloadCenterSection('action')">
           <span x-text="queueStats.needsAction"></span>
           <small>Need action</small>
         </button>
-        <button type="button" class="unifiedStat" :class="{active: queueStats.active > 0}" @click="filterStatus='active'">
+        <button type="button" class="unifiedStat" :class="{active: queueStats.active > 0}" @click="setDownloadCenterSection('downloading')">
           <span x-text="queueStats.active"></span>
-          <small>In progress</small>
+          <small>Downloading</small>
         </button>
-        <button type="button" class="unifiedStat" :class="{active: queueStats.recent > 0}" @click="filterStatus='done'">
-          <span x-text="queueStats.recent"></span>
-          <small>Completed</small>
+        <button type="button" class="unifiedStat" :class="{active: queueStats.review > 0}" @click="setDownloadCenterSection('review')">
+          <span x-text="queueStats.review"></span>
+          <small>Ready review</small>
         </button>
-        <button type="button" class="unifiedStat" :class="{active: queueStats.stuck > 0}" @click="loadStuckItems()">
-          <span x-text="queueStats.stuck"></span>
-          <small>Stuck</small>
+        <button type="button" class="unifiedStat" :class="{active: queueStats.history > 0}" @click="setDownloadCenterSection('history')">
+          <span x-text="queueStats.history"></span>
+          <small>History</small>
         </button>
       </div>
 
       <div class="unifiedQueueSections" x-show="unifiedItems.length">
-        <template x-for="section in ['action','progress','completed']" :key="'unified-section-' + section">
+        <template x-for="section in ['action','downloading','review','history']" :key="'unified-section-' + section">
           <div class="mqGroup unifiedQueueGroup"
                :class="[unifiedSectionClass(section), {'is-collapsed': uqCollapsed[section]}]"
                x-show="groupedUnified[section].length > 0">
@@ -1675,6 +1679,14 @@
                       <span class="musicProviderBadge" :class="{ok: row.tone === 'ok', warn: row.phase === 'review', bad: row.tone === 'bad'}" x-text="row.statusLabel"></span>
                       <button type="button" class="btn sm primary" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
                       <button type="button" class="btn sm" @click="runUnifiedSecondary(row)" x-text="row.secondary"></button>
+                    </div>
+                    <div class="downloadCenterDetail" x-show="unifiedDetailsOpen(row)" x-cloak @click.stop>
+                      <template x-for="detail in unifiedDetailRows(row)" :key="detail.label">
+                        <div class="downloadCenterDetailRow">
+                          <span x-text="detail.label"></span>
+                          <strong x-text="detail.value"></strong>
+                        </div>
+                      </template>
                     </div>
                   </article>
                 </template>
@@ -1713,7 +1725,7 @@
       </div>
     </section>
 
-    <div class="stack">
+    <div class="stack detailedQueueStack" x-show="detailsOpen" x-cloak>
 
       <!-- Now Playing — compact status strip.
            Mobile: hidden entirely; the global .miniPlayer at the bottom of
@@ -5301,24 +5313,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=107"></script>
+<script src="/js/shader.js?v=108"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=107"></script>
-<script src="/js/app.js?v=107"></script>
-<script src="/js/views/activity.js?v=107"></script>
-<script src="/js/views/torrents.js?v=107"></script>
-<script src="/js/views/queue.js?v=107"></script>
-<script src="/js/views/music.js?v=107"></script>
-<script src="/js/views/files.js?v=107"></script>
-<script src="/js/views/services.js?v=107"></script>
-<script src="/js/views/books.js?v=107"></script>
-<script src="/js/views/audiobooks.js?v=107"></script>
-<script src="/js/palette.js?v=107"></script>
+<script src="/js/api.js?v=108"></script>
+<script src="/js/app.js?v=108"></script>
+<script src="/js/views/activity.js?v=108"></script>
+<script src="/js/views/torrents.js?v=108"></script>
+<script src="/js/views/queue.js?v=108"></script>
+<script src="/js/views/music.js?v=108"></script>
+<script src="/js/views/files.js?v=108"></script>
+<script src="/js/views/services.js?v=108"></script>
+<script src="/js/views/books.js?v=108"></script>
+<script src="/js/views/audiobooks.js?v=108"></script>
+<script src="/js/palette.js?v=108"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

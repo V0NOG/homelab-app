@@ -300,6 +300,7 @@ document.addEventListener('alpine:init', () => {
           window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: 'queue', payload } }));
         });
       } else if (name === 'activity.changed' || name === 'settings.changed') {
+        if (name === 'activity.changed') this._handleActivityNotification(payload);
         this._debouncedRealtime('activity-alerts', 400, () => this._loadActivityAlerts(true));
         this._debouncedRealtime('activity', 650, () => {
           window.dispatchEvent(new CustomEvent('pimedia:activity-refresh', { detail: { source: name, payload } }));
@@ -324,6 +325,18 @@ document.addEventListener('alpine:init', () => {
       this._needsReviewNoticeReady = true;
       this._lastNeedsReviewCount = next;
       if (this.activeTab === 'queue') this.activitySummary = { ...this.activitySummary, needs_review: next };
+    },
+
+    _handleActivityNotification(payload = {}) {
+      if (!document.hidden) return;
+      const kind = String(payload.kind || '').toLowerCase();
+      if (!['kindle', 'kobo'].includes(kind)) return;
+      const title = kind === 'kindle' ? 'Kindle delivery update' : 'Kobo delivery update';
+      const body = payload.title || (kind === 'kindle' ? 'Send to Kindle updated' : 'Kobo delivery updated');
+      this.showBrowserNotification(title, body, {
+        tag: `activity:${payload.id || kind}:${payload.severity || ''}`,
+        url: '/?tab=activity',
+      });
     },
 
     async _loadActivityAlerts(force = false) {

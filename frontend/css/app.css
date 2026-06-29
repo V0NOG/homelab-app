@@ -1156,6 +1156,14 @@ select.btn {
 }
 .unifiedQueueHead .title { margin: 0 0 4px; }
 .unifiedQueueHead .hint { margin: 0; max-width: 680px; }
+.downloadCenterActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+}
 .unifiedQueueStats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1189,8 +1197,8 @@ select.btn {
   line-height: 1.15;
 }
 .unifiedStat.active {
-  border-color: rgba(10,132,255,0.28);
-  background: rgba(10,132,255,0.10);
+  border-color: var(--gb-strong);
+  background: var(--glass-input);
 }
 .unifiedQueueList {
   display: grid;
@@ -1216,10 +1224,10 @@ select.btn {
   box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
-.unifiedQueueItem--attention { border-color: rgba(255,69,58,0.24); }
-.unifiedQueueItem--review { border-color: rgba(48,209,88,0.24); }
-.unifiedQueueItem--active { border-color: rgba(10,132,255,0.24); }
-.unifiedQueueItem--queued { border-color: rgba(255,159,10,0.22); }
+.unifiedQueueItem:hover { border-color: var(--gb-strong); background: var(--glass-item); }
+.unifiedQueueItem--attention { border-color: color-mix(in srgb, var(--red) 34%, var(--gb)); }
+.unifiedQueueItem--review { border-color: color-mix(in srgb, var(--orange) 30%, var(--gb)); }
+.unifiedQueueItem--active { border-color: color-mix(in srgb, var(--blue) 26%, var(--gb)); }
 .unifiedQueueIcon {
   width: 36px;
   height: 36px;
@@ -1233,10 +1241,10 @@ select.btn {
   font-size: 15px;
   font-weight: 800;
 }
-.unifiedQueueItem--attention .unifiedQueueIcon { color: var(--red); background: rgba(255,69,58,0.10); border-color: rgba(255,69,58,0.24); }
-.unifiedQueueItem--review .unifiedQueueIcon { color: var(--green); background: rgba(48,209,88,0.10); border-color: rgba(48,209,88,0.24); }
-.unifiedQueueItem--active .unifiedQueueIcon { color: var(--blue); background: rgba(10,132,255,0.10); border-color: rgba(10,132,255,0.24); }
-.unifiedQueueItem--queued .unifiedQueueIcon { color: var(--orange); background: rgba(255,159,10,0.10); border-color: rgba(255,159,10,0.24); }
+.unifiedQueueItem--attention .unifiedQueueIcon { color: var(--red); background: var(--red-dim); border-color: color-mix(in srgb, var(--red) 32%, var(--gb)); }
+.unifiedQueueItem--review .unifiedQueueIcon { color: var(--orange); background: var(--orange-dim); border-color: color-mix(in srgb, var(--orange) 30%, var(--gb)); }
+.unifiedQueueItem--active .unifiedQueueIcon { color: var(--blue); background: var(--blue-dim); border-color: color-mix(in srgb, var(--blue) 28%, var(--gb)); }
+.unifiedQueueItem--queued .unifiedQueueIcon { color: var(--text-2); background: var(--glass-item); border-color: var(--gb); }
 .unifiedQueueMain {
   min-width: 0;
   display: grid;
@@ -1297,11 +1305,47 @@ select.btn {
   gap: 6px;
   flex-wrap: wrap;
 }
+.downloadCenterDetail {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: var(--r-lg);
+  border: 0.5px solid var(--gb);
+  background: var(--glass-input);
+}
+.downloadCenterDetailRow {
+  min-width: 0;
+}
+.downloadCenterDetailRow span,
+.downloadCenterDetailRow strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.downloadCenterDetailRow span {
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.downloadCenterDetailRow strong {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
 .unifiedQueueMore {
   color: var(--text-3);
   font-size: 11px;
   font-weight: 700;
   text-align: center;
+}
+.detailedQueueStack {
+  animation: soft-rise .22s ease both;
 }
 
 .queueStuckGrid {
@@ -3734,7 +3778,9 @@ body.has-mini-player .toastHost { bottom: 106px; }
   .tqDetailGrid { grid-template-columns: minmax(0, 1fr); }
   .tqDetailRow { grid-template-columns: minmax(84px, 0.42fr) minmax(0, 1fr); }
   .unifiedQueueHead { align-items: stretch; flex-direction: column; }
-  .unifiedQueueHead .btn { width: fit-content; }
+  .downloadCenterActions,
+  .unifiedQueueHead .btn { width: 100%; }
+  .downloadCenterActions .btn { flex: 1 1 140px; justify-content: center; }
   .unifiedQueueStats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .unifiedQueueItem {
     grid-template-columns: 34px minmax(0, 1fr);
@@ -3759,6 +3805,10 @@ body.has-mini-player .toastHost { bottom: 106px; }
     grid-column: 1 / -1;
     justify-content: flex-start;
     padding-left: 44px;
+  }
+  .downloadCenterDetail {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
   }
   .queueStuckGrid { grid-template-columns: 1fr; }
   .mqRowTitle { white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.35; }

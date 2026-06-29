@@ -20,6 +20,8 @@ function queueView() {
     _busy: {},
     stuckItems: [],
     stuckLoading: false,
+    detailsOpen: false,
+    dcOpen: {},
     musicRepairOpenId: '',
     musicRepairInfo: null,
     musicRepairTitle: '',
@@ -39,8 +41,9 @@ function queueView() {
     },
     uqCollapsed: {
       action: false,
-      progress: true,
-      completed: true,
+      downloading: false,
+      review: false,
+      history: true,
     },
     _torrentOpen: {},
 
@@ -143,8 +146,10 @@ function queueView() {
     get queueStats() {
       const rows = this.unifiedItems;
       return {
-        needsAction: rows.filter(i => i.phase === 'attention' || i.phase === 'review').length,
+        needsAction: rows.filter(i => i.phase === 'attention').length,
         active: rows.filter(i => i.phase === 'active' || i.phase === 'queued').length,
+        review: rows.filter(i => i.phase === 'review').length,
+        history: rows.filter(i => i.phase === 'recent' || i.phase === 'idle').length,
         recent: rows.filter(i => i.phase === 'recent').length,
         stuck: this.stuckItems.length,
       };
@@ -169,27 +174,61 @@ function queueView() {
       return Math.max(0, this.unifiedItems.length - this.unifiedVisibleItems.length);
     },
     get groupedUnified() {
-      const buckets = { action: [], progress: [], completed: [] };
+      const buckets = { action: [], downloading: [], review: [], history: [] };
       for (const item of this.unifiedItems) {
-        if (item.phase === 'attention' || item.phase === 'review') buckets.action.push(item);
-        else if (item.phase === 'active' || item.phase === 'queued') buckets.progress.push(item);
-        else buckets.completed.push(item);
+        if (item.phase === 'attention') buckets.action.push(item);
+        else if (item.phase === 'review') buckets.review.push(item);
+        else if (item.phase === 'active' || item.phase === 'queued') buckets.downloading.push(item);
+        else buckets.history.push(item);
       }
       return buckets;
     },
     unifiedSectionTitle(name) {
       return {
         action: 'Needs Action',
-        progress: 'In Progress',
-        completed: 'Completed',
+        downloading: 'Downloading',
+        review: 'Ready to Review',
+        history: 'Completed / Archived',
       }[name] || name;
     },
     unifiedSectionClass(name) {
       return {
         action: 'mqGroup--failed',
-        progress: 'mqGroup--processing',
-        completed: 'mqGroup--history',
+        downloading: 'mqGroup--processing',
+        review: 'mqGroup--queued',
+        history: 'mqGroup--history',
       }[name] || 'mqGroup--queued';
+    },
+    setDownloadCenterSection(section) {
+      const filter = {
+        action: 'failed',
+        downloading: 'active',
+        review: 'review',
+        history: 'done',
+      }[section] || 'all';
+      this.filterStatus = filter;
+      this.uqCollapsed = {
+        ...this.uqCollapsed,
+        [section]: false,
+      };
+      try { localStorage.setItem('hl_uq_collapsed', JSON.stringify(this.uqCollapsed)); } catch {}
+    },
+    queueNotificationLabel() {
+      const app = Alpine.store('app');
+      if (app.notificationPermission === 'unsupported') return 'Notifications Unavailable';
+      if (app.browserNotifications && app.notificationPermission === 'granted') return 'Notifications On';
+      if (app.notificationPermission === 'denied') return 'Notifications Blocked';
+      return 'Enable Notifications';
+    },
+    async toggleQueueNotifications() {
+      const app = Alpine.store('app');
+      if (!app?.setBrowserNotificationsPreference) return;
+      const enabled = !(app.browserNotifications && app.notificationPermission === 'granted');
+      const ok = await app.setBrowserNotificationsPreference(enabled);
+      if (ok) {
+        app.toast('Queue notifications enabled', 'ok');
+        app.showBrowserNotification('PiMedia notifications enabled', 'Downloads will alert you when they finish or need review.', { tag: 'pimedia-notifications-enabled', url: '/?tab=queue' });
+      }
     },
 
     get filteredTorrent() {
@@ -896,9 +935,56 @@ function queueView() {
         if (row.type === 'torrent' && item.id) return this.removeTorrent(item.id);
         if (row.type === 'music' && (item.request_id || item.id)) return this.cancelMusic(item.request_id || item.id);
       }
-      if (row.type === 'torrent') return this.openTorrentSheet(item);
-      if (row.type === 'music') return this.openMusicSheet(item);
-      return this.runUnifiedPrimary(row);
+      return this.toggleUnifiedDetails(row);
+    },
+
+    unifiedDetailsOpen(row) {
+      return !!(row?.key && this.dcOpen[row.key]);
+    },
+
+    toggleUnifiedDetails(row) {
+      if (!row?.key) return;
+      this.dcOpen = { ...this.dcOpen, [row.key]: !this.dcOpen[row.key] };
+    },
+
+    unifiedDetailRows(row) {
+      if (!row) return [];
+      const item = row.item || {};
+      if (row.type === 'torrent') {
+        return this._sheetFacts([
+          ['Status', row.statusLabel],
+          ['Phase', this.unifiedPhaseLabel(row)],
+          ['Suggested fix', item.suggested_action_label],
+          ['Visibility', item.visibility_label],
+          ['Owner', item.ownership_label || item.requested_by],
+          ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
+          ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
+          ['ETA', item.eta],
+          ['Files', Array.isArray(item.payload_files) && item.payload_files.length ? `${item.payload_files.length} detected` : ''],
+          ['Path', item.final_destination_path || item.staging_dir || item.download_dir],
+          ['Diagnostic', item.health_detail || item.diagnostic || item.error || item.status_message],
+        ], 12);
+      }
+      if (row.type === 'music') {
+        return this._sheetFacts([
+          ['Status', item.status],
+          ['Phase', this.unifiedPhaseLabel(row)],
+          ['Provider', this.musicProviderLabel(item)],
+          ['Transfer', this.musicTransferLabel(item)],
+          ['Beets', item.beetsStatus],
+          ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
+          ['Request ID', item.request_id || item.id],
+          ['Source', item.sourceFilename || item.url],
+          ['Diagnostic', item.message || this.musicQualityWarning(item)],
+        ], 12);
+      }
+      return this._sheetFacts([
+        ['Status', row.statusLabel],
+        ['Phase', this.unifiedPhaseLabel(row)],
+        ['Destination', item.dest],
+        ['URL', item.url],
+        ['Error', item.error],
+      ], 10);
     },
 
     stuckToneClass(item) {
@@ -982,13 +1068,13 @@ function queueView() {
             const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
             const lifecycle = (i.lifecycle_status || '').toLowerCase();
-            return state === 'done' || ['done','completed','moved','seeding'].includes(s) || lifecycle === 'moved';
+            return state === 'done' || ['done','completed','moved','seeding','imported'].includes(s) || lifecycle === 'moved';
           });
         } else if (this.filterStatus === 'failed') {
           result = result.filter(i => {
             const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
-            return state === 'failed' || s === 'failed' || s === 'retry_later';
+            return state === 'failed' || ['failed','retry_later','staging_missing'].includes(s) || i.health_level === 'bad';
           });
         }
       }
