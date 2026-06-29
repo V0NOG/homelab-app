@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=103" />
-  <script>window.PIMEDIA_ASSET_VERSION = '103';</script>
+  <link rel="stylesheet" href="/css/app.css?v=104" />
+  <script>window.PIMEDIA_ASSET_VERSION = '104';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1641,36 +1641,52 @@
         </button>
       </div>
 
-      <div class="unifiedQueueList" x-show="unifiedVisibleItems.length">
-        <template x-for="row in unifiedVisibleItems" :key="row.key">
-          <article class="unifiedQueueItem" :class="unifiedPhaseClass(row)" @click="runUnifiedPrimary(row)">
-            <div class="unifiedQueueIcon" x-text="unifiedIcon(row)"></div>
-            <div class="unifiedQueueMain">
-              <div class="unifiedQueueTopline">
-                <span x-text="unifiedMediaLabel(row)"></span>
-                <span x-text="unifiedPhaseLabel(row)"></span>
-              </div>
-              <h3 x-text="row.title"></h3>
-              <p x-show="row.sub" x-text="row.sub"></p>
-              <div class="unifiedQueueMessage" x-show="row.message" x-text="row.message"></div>
-              <div class="progressBar unifiedQueueProgress" x-show="row.progress !== null && row.progress !== undefined">
-                <div :style="'width:' + Math.max(0, Math.min(100, row.progress || 0)) + '%'"></div>
+      <div class="unifiedQueueSections" x-show="unifiedItems.length">
+        <template x-for="section in ['action','progress','completed']" :key="'unified-section-' + section">
+          <div class="mqGroup unifiedQueueGroup"
+               :class="[unifiedSectionClass(section), {'is-collapsed': uqCollapsed[section]}]"
+               x-show="groupedUnified[section].length > 0">
+            <button type="button" class="mqGroupHeader" @click="toggleUqSection(section)" :aria-expanded="!uqCollapsed[section]">
+              <span class="mqGroupDot"></span>
+              <span class="mqGroupTitle" x-text="unifiedSectionTitle(section)"></span>
+              <span class="mqGroupCount" x-text="groupedUnified[section].length"></span>
+              <svg class="mqGroupChevron" :class="{open: !uqCollapsed[section]}" width="11" height="11" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M2.5 4l2.5 2.5L7.5 4"/>
+              </svg>
+            </button>
+            <div class="mqGroupBody" x-show="!uqCollapsed[section]" x-cloak style="overflow:hidden"><div class="mqGroupInner">
+              <div class="unifiedQueueList">
+                <template x-for="row in groupedUnified[section]" :key="row.key">
+                  <article class="unifiedQueueItem" :class="unifiedPhaseClass(row)" @click="runUnifiedPrimary(row)">
+                    <div class="unifiedQueueIcon" x-text="unifiedIcon(row)"></div>
+                    <div class="unifiedQueueMain">
+                      <div class="unifiedQueueTopline">
+                        <span x-text="unifiedMediaLabel(row)"></span>
+                        <span x-text="unifiedPhaseLabel(row)"></span>
+                      </div>
+                      <h3 x-text="row.title"></h3>
+                      <p x-show="row.sub" x-text="row.sub"></p>
+                      <div class="unifiedQueueMessage" x-show="row.message" x-text="row.message"></div>
+                      <div class="progressBar unifiedQueueProgress" x-show="row.progress !== null && row.progress !== undefined">
+                        <div :style="'width:' + Math.max(0, Math.min(100, row.progress || 0)) + '%'"></div>
+                      </div>
+                    </div>
+                    <div class="unifiedQueueActions" @click.stop>
+                      <span class="musicProviderBadge" :class="{ok: row.tone === 'ok', warn: row.phase === 'review', bad: row.tone === 'bad'}" x-text="row.statusLabel"></span>
+                      <button type="button" class="btn sm primary" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
+                      <button type="button" class="btn sm" @click="runUnifiedSecondary(row)" x-text="row.secondary"></button>
+                    </div>
+                  </article>
+                </template>
               </div>
             </div>
-            <div class="unifiedQueueActions" @click.stop>
-              <span class="musicProviderBadge" :class="{ok: row.tone === 'ok', warn: row.phase === 'review', bad: row.tone === 'bad'}" x-text="row.statusLabel"></span>
-              <button type="button" class="btn sm primary" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
-              <button type="button" class="btn sm" @click="runUnifiedSecondary(row)" x-text="row.secondary"></button>
             </div>
-          </article>
+          </div>
         </template>
       </div>
-      <div class="emptyState compact flush" x-show="!unifiedVisibleItems.length">
+      <div class="emptyState compact flush" x-show="!unifiedItems.length">
         <div class="emptyStateTitle">Nothing needs attention</div>
         <div class="emptyStateText">New downloads, imports, completed moves, and stuck items will appear here.</div>
-      </div>
-      <div class="unifiedQueueMore" x-show="unifiedHiddenCount">
-        <span x-text="unifiedHiddenCount + ' older item' + (unifiedHiddenCount === 1 ? '' : 's') + ' shown below in detail'"></span>
       </div>
     </section>
 
@@ -5285,24 +5301,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=103"></script>
+<script src="/js/shader.js?v=104"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=103"></script>
-<script src="/js/app.js?v=103"></script>
-<script src="/js/views/activity.js?v=103"></script>
-<script src="/js/views/torrents.js?v=103"></script>
-<script src="/js/views/queue.js?v=103"></script>
-<script src="/js/views/music.js?v=103"></script>
-<script src="/js/views/files.js?v=103"></script>
-<script src="/js/views/services.js?v=103"></script>
-<script src="/js/views/books.js?v=103"></script>
-<script src="/js/views/audiobooks.js?v=103"></script>
-<script src="/js/palette.js?v=103"></script>
+<script src="/js/api.js?v=104"></script>
+<script src="/js/app.js?v=104"></script>
+<script src="/js/views/activity.js?v=104"></script>
+<script src="/js/views/torrents.js?v=104"></script>
+<script src="/js/views/queue.js?v=104"></script>
+<script src="/js/views/music.js?v=104"></script>
+<script src="/js/views/files.js?v=104"></script>
+<script src="/js/views/services.js?v=104"></script>
+<script src="/js/views/books.js?v=104"></script>
+<script src="/js/views/audiobooks.js?v=104"></script>
+<script src="/js/palette.js?v=104"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

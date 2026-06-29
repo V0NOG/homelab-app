@@ -37,6 +37,11 @@ function queueView() {
       moved: true,
       failed: false,
     },
+    uqCollapsed: {
+      action: false,
+      progress: true,
+      completed: true,
+    },
     _torrentOpen: {},
 
     async init() {
@@ -47,6 +52,10 @@ function queueView() {
       try {
         const saved = localStorage.getItem('hl_tq_collapsed');
         if (saved) this.tqCollapsed = { ...this.tqCollapsed, ...JSON.parse(saved) };
+      } catch { /* ignore */ }
+      try {
+        const saved = localStorage.getItem('hl_uq_collapsed');
+        if (saved) this.uqCollapsed = { ...this.uqCollapsed, ...JSON.parse(saved) };
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
       await this.loadStuckItems();
@@ -106,6 +115,10 @@ function queueView() {
       this.tqCollapsed = { ...this.tqCollapsed, [name]: !this.tqCollapsed[name] };
       try { localStorage.setItem('hl_tq_collapsed', JSON.stringify(this.tqCollapsed)); } catch {}
     },
+    toggleUqSection(name) {
+      this.uqCollapsed = { ...this.uqCollapsed, [name]: !this.uqCollapsed[name] };
+      try { localStorage.setItem('hl_uq_collapsed', JSON.stringify(this.uqCollapsed)); } catch {}
+    },
 
     async _loadNowPlaying() {
       try {
@@ -154,6 +167,29 @@ function queueView() {
     },
     get unifiedHiddenCount() {
       return Math.max(0, this.unifiedItems.length - this.unifiedVisibleItems.length);
+    },
+    get groupedUnified() {
+      const buckets = { action: [], progress: [], completed: [] };
+      for (const item of this.unifiedItems) {
+        if (item.phase === 'attention' || item.phase === 'review') buckets.action.push(item);
+        else if (item.phase === 'active' || item.phase === 'queued') buckets.progress.push(item);
+        else buckets.completed.push(item);
+      }
+      return buckets;
+    },
+    unifiedSectionTitle(name) {
+      return {
+        action: 'Needs Action',
+        progress: 'In Progress',
+        completed: 'Completed',
+      }[name] || name;
+    },
+    unifiedSectionClass(name) {
+      return {
+        action: 'mqGroup--failed',
+        progress: 'mqGroup--processing',
+        completed: 'mqGroup--history',
+      }[name] || 'mqGroup--queued';
     },
 
     get filteredTorrent() {

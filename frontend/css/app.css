@@ -1196,6 +1196,13 @@ select.btn {
   display: grid;
   gap: 9px;
 }
+.unifiedQueueSections {
+  display: grid;
+  gap: 10px;
+}
+.unifiedQueueGroup .mqGroupInner {
+  padding-top: 10px;
+}
 .unifiedQueueItem {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) auto;
