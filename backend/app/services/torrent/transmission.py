@@ -219,3 +219,7 @@ async def remove(tid: int, delete_data: bool = False) -> None:
 
 async def stop(tid: int) -> None:
     await asyncio.to_thread(stop_sync, tid)
+
+
+async def start(tid: int) -> None:
+    await asyncio.to_thread(start_sync, tid)

@@ -33,6 +33,7 @@ def _settings(tmp_path: Path):
         final_tv_dir=tmp_path / "TV",
         final_music_dir=tmp_path / "Music",
         final_audiobooks_dir=tmp_path / "Audiobooks",
+        staging_base_dir=tmp_path / "Downloads",
         youtube_base_dir=tmp_path / "YouTube",
         user_media_root=tmp_path / "Users",
         media_root_dir=tmp_path / "Media",
@@ -177,6 +178,24 @@ def test_admin_controls_files_media_root_visibility(monkeypatch, tmp_path):
 
     roots = client.get("/api/v1/files/roots", headers=user_headers).json()["roots"]
     assert "media" in {r["name"] for r in roots}
+
+
+def test_files_delete_preserves_trailing_space_paths(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    settings.staging_base_dir.mkdir(parents=True)
+    target = settings.staging_base_dir / "folder with trailing space "
+    target.mkdir()
+
+    res = TestClient(_app()).request(
+        "DELETE",
+        "/api/v1/files/delete",
+        headers={"Authorization": f"Bearer {_token(role='admin')}"},
+        json={"root": "downloads", "path": target.name},
+    )
+
+    assert res.status_code == 200
+    assert not target.exists()
 
 
 def test_kindle_store_preserves_multiple_kindles_and_back_migrates(monkeypatch, tmp_path):

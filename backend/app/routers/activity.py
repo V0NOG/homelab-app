@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import time
@@ -13,6 +14,7 @@ from app.auth.deps import require_admin, require_auth
 from app.auth import kindle_store, kobo_store, navidrome_store, user_preferences
 from app.config import get_settings
 from app.services import activity, user_lists
+from app.services import request_metrics
 from app.services.media import jellyfin, navidrome
 from app.services.media import audiobookshelf
 from app.services.music import duplicates as music_duplicates
@@ -20,6 +22,22 @@ from app.services.music import queue as music_queue
 from app.services.torrent import queue as torrent_queue
 
 router = APIRouter()
+
+# Alerts are based on queue state and duplicate-scan metadata. They are shared
+# by the dashboard and the navigation badge, so coalesce concurrent requests
+# rather than repeating the same file/queue work during login.
+_ALERTS_TTL_SECONDS = 10.0
+_alerts_snapshot: list[dict[str, Any]] = []
+_alerts_snapshot_at = 0.0
+_alerts_refresh_task: asyncio.Task | None = None
+
+
+def invalidate_alerts_cache() -> None:
+    """Force the next dashboard/summary request to rebuild attention alerts."""
+    global _alerts_snapshot_at, _alerts_refresh_task
+    _alerts_snapshot_at = 0.0
+    if _alerts_refresh_task is not None and _alerts_refresh_task.done():
+        _alerts_refresh_task = None
 
 
 def _owner(claims: dict[str, Any]) -> str:
@@ -114,7 +132,7 @@ def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
     return items[:80]
 
 
-async def _alerts() -> list[dict[str, Any]]:
+async def _build_alerts() -> list[dict[str, Any]]:
     settings = get_settings()
     alerts: list[dict[str, Any]] = []
     try:
@@ -174,6 +192,25 @@ async def _alerts() -> list[dict[str, Any]]:
     return alerts[:20]
 
 
+async def _alerts() -> list[dict[str, Any]]:
+    """Return a short-lived shared snapshot without serializing login bursts."""
+    global _alerts_snapshot, _alerts_snapshot_at, _alerts_refresh_task
+    now = time.monotonic()
+    if _alerts_snapshot_at and now - _alerts_snapshot_at < _ALERTS_TTL_SECONDS:
+        return _alerts_snapshot
+
+    if _alerts_refresh_task is None or _alerts_refresh_task.done():
+        _alerts_refresh_task = asyncio.create_task(_build_alerts())
+    try:
+        _alerts_snapshot = await asyncio.shield(_alerts_refresh_task)
+        _alerts_snapshot_at = time.monotonic()
+    except Exception:
+        # The dashboard is an enhancement; retain the last good snapshot when
+        # a mount or optional integration is briefly unavailable.
+        pass
+    return _alerts_snapshot
+
+
 def _filter_alerts_for_user(alerts: list[dict[str, Any]], owner: str) -> list[dict[str, Any]]:
     prefs = activity.notification_preferences(owner)
     out: list[dict[str, Any]] = []
@@ -223,6 +260,14 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
         "notification_preferences": activity.notification_preferences(owner),
         "home_preferences": activity.home_preferences(owner),
     }
+
+
+async def _summary(claims: dict[str, Any]) -> dict[str, int]:
+    """Fast navigation badge payload; intentionally avoids provider I/O."""
+    owner = _owner(claims)
+    alerts = _filter_alerts_for_user(await _alerts(), owner)
+    needs_review = _needs_review_items(owner)
+    return {"alerts": len(alerts), "needs_review": len(needs_review)}
 
 
 def _list_summaries(owner: str) -> list[dict[str, Any]]:
@@ -489,6 +534,16 @@ async def _service_cards() -> list[dict[str, Any]]:
 @router.get("/dashboard")
 async def dashboard(claims: dict = Depends(require_auth)):
     return JSONResponse(await _dashboard(claims))
+
+
+@router.get("/summary")
+async def summary(claims: dict = Depends(require_auth)):
+    return JSONResponse(await _summary(claims))
+
+
+@router.get("/performance")
+async def performance(limit: int = 80, _: dict = Depends(require_admin)):
+    return JSONResponse(request_metrics.summary(limit))
 
 
 @router.get("/home-preferences")

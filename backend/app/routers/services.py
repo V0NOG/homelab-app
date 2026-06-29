@@ -31,6 +31,10 @@ from app.services.media import navidrome as nav
 router = APIRouter()
 
 _START_TIME = time.time()
+_HEALTH_TTL_SECONDS = 30.0
+_HEALTH_CACHE: dict | None = None
+_HEALTH_CACHE_AT = 0.0
+_HEALTH_REFRESH_TASK: asyncio.Task | None = None
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -52,8 +56,7 @@ async def _probe(url: str, timeout: float = 5.0) -> dict:
         return {"ok": False, "status": None, "error": type(e).__name__}
 
 
-@router.get("/api/services/health")
-async def services_health(_: None = Depends(require_auth)):
+async def _build_services_health() -> dict:
     settings = get_settings()
     transmission_url = f"http://{settings.transmission_host}:{settings.transmission_port}/transmission/rpc"
     jellyfin_url = f"{settings.jellyfin_url.rstrip('/')}/System/Info/Public" if settings.jellyfin_url else ""
@@ -73,7 +76,7 @@ async def services_health(_: None = Depends(require_auth)):
         _probe(immich_url) if immich_url else _not_configured(),
     )
 
-    return JSONResponse({
+    return {
         "ok": True,
         "uptime_seconds": int(time.time() - _START_TIME),
         "uptime": ceil(time.time() - _START_TIME),
@@ -84,7 +87,24 @@ async def services_health(_: None = Depends(require_auth)):
             "audiobookshelf": results[3],
             "immich": results[4],
         },
-    })
+    }
+
+
+@router.get("/api/services/health")
+async def services_health(_: None = Depends(require_auth), refresh: bool = False):
+    global _HEALTH_CACHE, _HEALTH_CACHE_AT, _HEALTH_REFRESH_TASK
+    now = time.monotonic()
+    if not refresh and _HEALTH_CACHE and now - _HEALTH_CACHE_AT < _HEALTH_TTL_SECONDS:
+        return JSONResponse({**_HEALTH_CACHE, "cached": True, "cached_at": int(_HEALTH_CACHE_AT)})
+    if _HEALTH_REFRESH_TASK is None or _HEALTH_REFRESH_TASK.done():
+        _HEALTH_REFRESH_TASK = asyncio.create_task(_build_services_health())
+    try:
+        _HEALTH_CACHE = await asyncio.shield(_HEALTH_REFRESH_TASK)
+        _HEALTH_CACHE_AT = time.monotonic()
+    except Exception:
+        if _HEALTH_CACHE is None:
+            _HEALTH_CACHE = {"ok": False, "services": {}}
+    return JSONResponse({**_HEALTH_CACHE, "cached": False, "cached_at": int(_HEALTH_CACHE_AT) if _HEALTH_CACHE_AT else None})
 
 
 def _service_setup_item(service_id: str, name: str, url: str, default_port: int, purpose: str) -> dict:

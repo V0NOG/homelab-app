@@ -362,6 +362,42 @@ def test_queue_state_filtering(isolated_queue):
     assert len(tq.all_items("all")) == 4
 
 
+def test_queue_items_include_stable_display_state_and_owner(isolated_queue):
+    _entry(
+        "paused",
+        isolated_queue.staging_base_dir / "paused",
+        status="stalled",
+        progress=42.0,
+        requested_by="connor",
+    )
+    item = tq.all_items("all")[0]
+    assert item["ui_state"] == "paused"
+    assert item["queue_group"] == "active"
+    assert item["ui_state_label"] == "Paused"
+    assert item["primary_action"] == "resume"
+    assert item["ownership_label"] == "connor"
+
+
+def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monkeypatch):
+    async def fake_start(_):
+        return None
+
+    _entry(
+        "existing",
+        isolated_queue.staging_base_dir / "existing",
+        status="downloading",
+        info_hash="sharedhash",
+        requested_by="connor",
+    )
+    monkeypatch.setattr(tq, "_start_download", fake_start)
+    entry = asyncio.run(tq.add("Same Torrent", "magnet:?xt=urn:btih:sharedhash", "sharedhash", "tv", requested_by="von"))
+    assert entry["id"] == "existing"
+    item = tq.all_items("all")[0]
+    assert item["shared_request"] is True
+    assert item["requested_by_users"] == ["connor", "von"]
+    assert item["ownership_label"] == "connor, von"
+
+
 def test_frontend_contains_moved_history_sections():
     repo = repo_root()
     html = (repo / "frontend/index.html").read_text()
@@ -369,6 +405,8 @@ def test_frontend_contains_moved_history_sections():
     assert "Done / Moved" in js
     assert "groupedTorrent[section]" in html
     assert "final_destination_path" in js
+    assert "ui_state" in js
+    assert "primary_action" in html
 
 
 def test_supernatural_regression_uses_qid_sibling_recovery(isolated_queue):

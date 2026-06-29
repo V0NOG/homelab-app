@@ -6,6 +6,29 @@ function syncStandaloneModeClass() {
 
 syncStandaloneModeClass();
 
+// All tab panels stay mounted so switching is instant, but Alpine otherwise
+// runs every x-init at page load (including hidden tabs). That caused login to
+// launch the work for every feature at once. Start each view only when its tab
+// is actually opened, or once authentication has completed for the active tab.
+window.PiMediaLazyInit = (view, tab) => {
+  let initializedForToken = '';
+  const start = () => {
+    const app = Alpine.store('app');
+    const token = app?.token || '';
+    if (!token || initializedForToken === token) return;
+    initializedForToken = token;
+    Promise.resolve(view.init()).catch(() => {});
+  };
+  const startIfActive = () => {
+    if (Alpine.store('app')?.activeTab === tab) start();
+  };
+  window.addEventListener('app-tab-change', (event) => {
+    if (event.detail === tab) start();
+  });
+  window.addEventListener('pimedia:auth-ready', startIfActive);
+  startIfActive();
+};
+
 document.addEventListener('alpine:init', () => {
   Alpine.store('app', {
     // Auth
@@ -81,8 +104,12 @@ document.addEventListener('alpine:init', () => {
       localStorage.setItem('hl_token', this.token);
       this.authNotice = '';
       await this._loadMe();
-      await this._loadActivityAlerts(true);
+      // Let the dashboard render independently; a badge should never delay
+      // the successful-login transition.
+      this._loadActivityAlerts(true);
       this.showTab('activity');
+      window.dispatchEvent(new CustomEvent('pimedia:auth-ready'));
+      window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
       this.toast('Signed in', 'ok');
     },
 
@@ -187,7 +214,7 @@ document.addEventListener('alpine:init', () => {
     _startQueuePoll() {
       clearInterval(this._queuePollTimer);
       this._queuePollTimer = setInterval(() => {
-        if (!this.token) return;
+        if (!this.token || document.hidden) return;
         Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
         Alpine.store('nowPlaying')._poll();
         this._loadActivityAlerts(false);
@@ -217,10 +244,10 @@ document.addEventListener('alpine:init', () => {
       if (!force && now - this._lastAlertCheck < 30000) return;
       this._lastAlertCheck = now;
       try {
-        const data = await API.activityDashboard();
+        const data = await API.activitySummary();
         this.activitySummary = {
-          alerts: Number(data?.summary?.alerts || 0),
-          needs_review: Number(data?.summary?.needs_review || 0),
+          alerts: Number(data?.alerts || 0),
+          needs_review: Number(data?.needs_review || 0),
         };
       } catch {}
     },
@@ -235,13 +262,48 @@ document.addEventListener('alpine:init', () => {
     torrentItems: [],
     musicItems: [],
     ytItems: [],
+    _lastSignature: '',
 
     get activeCount() {
-      const tActive = this.torrentItems.filter(i => ['queued','downloading','processing','finalising','staging_missing','moving'].includes(i.status)).length;
+      const tActive = this.torrentItems.filter(i => {
+        const state = String(i.ui_state || '').toLowerCase();
+        const status = String(i.status || '').toLowerCase();
+        return state === 'active' || ['queued','downloading','processing','finalising','moving'].includes(status);
+      }).length;
       // Music statuses are uppercase from backend
       const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
       const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
       return tActive + mActive + yActive;
+    },
+
+    _mergeItems(current, next, keyFn) {
+      const existing = new Map();
+      for (const item of current || []) {
+        const key = keyFn(item);
+        if (key) existing.set(key, item);
+      }
+      return (next || []).map(item => {
+        const key = keyFn(item);
+        const old = key ? existing.get(key) : null;
+        if (!old) return item;
+        Object.assign(old, item);
+        return old;
+      });
+    },
+
+    _signature() {
+      const compact = (items, keyFn) => (items || []).map(i => [
+        keyFn(i),
+        i.status || '',
+        i.ui_state || '',
+        Math.round(Number(i.progress || i.downloadPercent || 0)),
+        i.updated_at || '',
+      ].join(':')).join('|');
+      return [
+        compact(this.torrentItems, i => i.id || i.info_hash || i.title || ''),
+        compact(this.musicItems, i => i.request_id || i.id || i.url || ''),
+        compact(this.ytItems, i => i.id || i.url || i.title || ''),
+      ].join('||');
     },
 
     async poll() {
@@ -251,14 +313,33 @@ document.addEventListener('alpine:init', () => {
           API.musicQueue(),
           API.ytQueue(),
         ]);
-        if (tq.status === 'fulfilled') this.torrentItems = tq.value.queue || tq.value || [];
+        if (tq.status === 'fulfilled') {
+          this.torrentItems = this._mergeItems(
+            this.torrentItems,
+            tq.value.queue || tq.value || [],
+            i => i.id || i.info_hash || i.transmission_hash || i.title || ''
+          );
+        }
         if (mq.status === 'fulfilled') {
           const v = mq.value;
-          this.musicItems = (v.processing ? [v.processing] : [])
-            .concat(v.queued || []).concat(v.history || []);
+          this.musicItems = this._mergeItems(
+            this.musicItems,
+            (v.processing ? [v.processing] : []).concat(v.queued || []).concat(v.history || []),
+            i => i.request_id || i.id || i.url || i.title || ''
+          );
         }
-        if (yq.status === 'fulfilled') this.ytItems = Array.isArray(yq.value) ? yq.value : [];
-        window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
+        if (yq.status === 'fulfilled') {
+          this.ytItems = this._mergeItems(
+            this.ytItems,
+            Array.isArray(yq.value) ? yq.value : [],
+            i => i.id || i.url || i.title || ''
+          );
+        }
+        const sig = this._signature();
+        if (sig !== this._lastSignature) {
+          this._lastSignature = sig;
+          window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
+        }
       } catch { /* ignore poll errors */ }
     },
   });
@@ -532,6 +613,7 @@ document.addEventListener('alpine:init', () => {
     jfItem: null,   // first active Jellyfin session
     navItem: null,  // first active Navidrome entry
     surface: 'auto',
+    _pollInFlight: false,
     _touchX: 0,
     _swipeDx: 0,
 
@@ -621,7 +703,8 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _poll() {
-      if (!Alpine.store('app').authed) return;
+      if (!Alpine.store('app').authed || document.hidden || this._pollInFlight) return;
+      this._pollInFlight = true;
       try {
         const [jf, nav] = await Promise.allSettled([
           API.jellyfinNowPlaying(),
@@ -630,6 +713,7 @@ document.addEventListener('alpine:init', () => {
         this.jfItem  = jf.status  === 'fulfilled' ? (jf.value.sessions?.[0]  ?? null) : this.jfItem;
         this.navItem = nav.status === 'fulfilled' ? (nav.value.items?.[0]    ?? null) : this.navItem;
       } catch { /* silent — display whatever was last known */ }
+      finally { this._pollInFlight = false; }
     },
   });
 });

@@ -176,11 +176,13 @@ function queueView() {
       return s === 'FAILED' || s === 'RETRY_LATER';
     },
     torrentGroup(item) {
+      const group = String(item.queue_group || '').toLowerCase();
+      if (['active', 'ready', 'moved', 'failed'].includes(group)) return group;
       const s = (item.status || '').toLowerCase();
       const lifecycle = (item.lifecycle_status || '').toLowerCase();
       if (s === 'failed' || lifecycle === 'failed') return 'failed';
       if (['moved','completed','done'].includes(s) || lifecycle === 'moved') return 'moved';
-      if (['ready','ready_for_review'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
+      if (['ready','ready_for_review','staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
       return 'active';
     },
     torrentSectionTitle(name) {
@@ -237,6 +239,7 @@ function queueView() {
       return parts.slice(0, 2).join(' · ');
     },
     torrentStatusLabel(item) {
+      if (item.ui_state_label) return item.ui_state_label;
       const s = (item.status || '').toLowerCase();
       return {
         finalising: 'finalising',
@@ -250,7 +253,9 @@ function queueView() {
     },
     torrentShowProgress(item) {
       const s = (item.status || '').toLowerCase();
-      return ['queued','downloading','finalising'].includes(s) && item.progress !== undefined && item.progress !== null && Number(item.progress) > 0 && Number(item.progress) < 100;
+      const state = String(item.ui_state || '').toLowerCase();
+      return (state === 'active' || ['queued','downloading','finalising'].includes(s)) &&
+        item.progress !== undefined && item.progress !== null && Number(item.progress) > 0 && Number(item.progress) < 100;
     },
     torrentStatusLine(item) {
       const s = (item.status || '').toLowerCase();
@@ -286,6 +291,28 @@ function queueView() {
       const isAudio = item.category === 'audiobooks' || (item.final_destination_path || '').includes('/Audiobooks');
       return moved && isAudio;
     },
+    torrentCanRecheck(item) {
+      const s = (item.status || '').toLowerCase();
+      const action = String(item.primary_action || '').toLowerCase();
+      const progress = Number(item.progress || 0);
+      return action === 'recheck' || ['staging_missing', 'finalising'].includes(s) || progress >= 100;
+    },
+    torrentCanResume(item) {
+      const s = (item.status || '').toLowerCase();
+      const action = String(item.primary_action || '').toLowerCase();
+      const progress = Number(item.progress || 0);
+      return action === 'resume' || (['stopped', 'stalled'].includes(s) && progress < 100);
+    },
+    torrentRetryLabel(item) {
+      if (this.torrentCanResume(item)) return 'Resume';
+      if (this.torrentCanRecheck(item)) return 'Recheck';
+      return 'Retry';
+    },
+    async refreshQueueAndActivity() {
+      await Alpine.store('queue').poll();
+      Alpine.store('app')._loadActivityAlerts?.(true);
+      window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+    },
     torrentDetailKey(item) {
       return item.id || item.info_hash || item.transmission_hash || item.title || '';
     },
@@ -305,7 +332,9 @@ function queueView() {
         ['Transmission name', item.transmission_name],
         ['Source', item.source],
         ['Category', item.category],
+        ['Requested by', item.ownership_label || item.requested_by],
         ['Status', item.status],
+        ['Display state', item.ui_state_label || item.ui_state],
         ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
         ['Size', item.size_bytes ? fmtBytes(item.size_bytes) : ''],
         ['Download speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
@@ -630,34 +659,39 @@ function queueView() {
       if (this.filterStatus !== 'all') {
         if (this.filterStatus === 'active') {
           result = result.filter(i => {
+            const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
-            return ['queued','downloading','processing','finalising','moving'].includes(s);
+            return state === 'active' || ['queued','downloading','processing','finalising','moving'].includes(s);
           });
         } else if (this.filterStatus === 'review') {
           result = result.filter(i => {
+            const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
             const lifecycle = (i.lifecycle_status || '').toLowerCase();
             const beets = (i.beetsStatus || '').toLowerCase();
-            return ['ready','ready_for_review','staging_missing'].includes(s) ||
+            return state === 'review' || ['ready','ready_for_review','staging_missing'].includes(s) ||
               lifecycle === 'ready_for_review' || beets === 'repairing';
           });
         } else if (this.filterStatus === 'done') {
           result = result.filter(i => {
+            const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
             const lifecycle = (i.lifecycle_status || '').toLowerCase();
-            return ['done','completed','moved','seeding'].includes(s) || lifecycle === 'moved';
+            return state === 'done' || ['done','completed','moved','seeding'].includes(s) || lifecycle === 'moved';
           });
         } else if (this.filterStatus === 'failed') {
           result = result.filter(i => {
+            const state = String(i.ui_state || '').toLowerCase();
             const s = (i.status || '').toLowerCase();
-            return s === 'failed' || s === 'retry_later';
+            return state === 'failed' || s === 'failed' || s === 'retry_later';
           });
         }
       }
       if (this.filterText.trim()) {
         const q = this.filterText.trim().toLowerCase();
         result = result.filter(i =>
-          (i.name || i.title || i.url || '').toLowerCase().includes(q)
+          [i.name, i.title, i.display_title, i.url, i.ownership_label, i.requested_by]
+            .filter(Boolean).join(' ').toLowerCase().includes(q)
         );
       }
       return result;
@@ -670,7 +704,7 @@ function queueView() {
       try {
         await API.torrentCancel(id);
         Alpine.store('app').toast('Cancelled', 'ok');
-        await Alpine.store('queue').poll();
+        await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
         const b = { ...this._busy };
@@ -684,9 +718,9 @@ function queueView() {
       if (this._busy[key]) return;
       this._busy = { ...this._busy, [key]: true };
       try {
-        await API.torrentRetry(id);
-        Alpine.store('app').toast('Retrying…', 'ok');
-        await Alpine.store('queue').poll();
+        const result = await API.torrentRetry(id);
+        Alpine.store('app').toast(result?.resumed ? 'Resume requested' : 'Checking torrent…', 'ok');
+        await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
         const b = { ...this._busy };
@@ -702,7 +736,7 @@ function queueView() {
       try {
         await API.torrentDelete(id);
         Alpine.store('app').toast('Removed', 'ok');
-        await Alpine.store('queue').poll();
+        await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
         const b = { ...this._busy };
@@ -719,7 +753,7 @@ function queueView() {
         const result = await API.torrentAudiobookshelfScan(id);
         if (!result.ok) throw new Error(result.error || 'Audiobookshelf scan failed');
         Alpine.store('app').toast('Audiobookshelf scan started', 'ok');
-        await Alpine.store('queue').poll();
+        await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
         const b = { ...this._busy };

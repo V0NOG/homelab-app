@@ -294,6 +294,7 @@ const API = (() => {
 
     // Activity / dashboard
     activityDashboard: () => get('/api/v1/activity/dashboard'),
+    activitySummary: () => get('/api/v1/activity/summary'),
     activityHomePreferences: () => get('/api/v1/activity/home-preferences'),
     activityHomePreferencesSave: (body) => post('/api/v1/activity/home-preferences', body),
     activityTimeline: (limit = 80) => get(`/api/v1/activity/timeline?${qs({ limit })}`),
@@ -336,11 +337,11 @@ const API = (() => {
     storageCategories:        () => get('/api/services/storage/categories'),
     storageCategoriesRefresh: () => get('/api/services/storage/categories?refresh=true'),
     jellyfinRecentlyAdded: () => get('/api/v1/jellyfin/recently-added'),
-    jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing'),
+    jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing', { timeoutMs: 2500 }),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
-    naviNowPlaying:        () => get('/api/v1/navidrome/now-playing'),
+    naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),
     audiobookshelfLibraries: () => get('/api/v1/audiobookshelf/libraries'),

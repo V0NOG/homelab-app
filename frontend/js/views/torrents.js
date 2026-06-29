@@ -103,6 +103,8 @@ function reviewModal() {
         }
         Alpine.store('app').toast('Moved successfully!', 'ok');
         await Alpine.store('queue').poll();
+        Alpine.store('app')._loadActivityAlerts?.(true);
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
       } catch (e) {
         Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
       } finally {

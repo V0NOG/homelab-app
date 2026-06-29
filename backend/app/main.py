@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
@@ -127,6 +128,20 @@ def create_app() -> FastAPI:
             return response
 
     app.add_middleware(SecurityHeadersMiddleware)
+
+    class RequestTimingMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request: StarletteRequest, call_next):
+            started = time.perf_counter()
+            response = await call_next(request)
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            response.headers["Server-Timing"] = f"app;dur={elapsed_ms:.1f}"
+            from app.services import request_metrics
+            request_metrics.record(request.method, request.url.path, response.status_code, elapsed_ms)
+            if request.url.path.startswith("/api/") and elapsed_ms >= 750:
+                logger.warning("slow request method=%s path=%s status=%s duration_ms=%.1f", request.method, request.url.path, response.status_code, elapsed_ms)
+            return response
+
+    app.add_middleware(RequestTimingMiddleware)
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(activity.router, prefix="/api/v1/activity", tags=["activity"])

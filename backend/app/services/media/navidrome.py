@@ -33,12 +33,13 @@ def _base() -> str:
 
 
 async def _get(path: str, params: Optional[dict] = None,
-               user: Optional[str] = None, password: Optional[str] = None) -> dict:
+               user: Optional[str] = None, password: Optional[str] = None,
+               timeout: float = 10.0) -> dict:
     auth = _auth_params(user, password)
     if not auth or not _base():
         return {}
     try:
-        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             r = await client.get(f"{_base()}{path}", params={**auth, **(params or {})})
         if r.status_code >= 400:
             return {}
@@ -97,7 +98,9 @@ async def top_songs(artist: str, count: int = 20,
 
 
 async def now_playing() -> list:
-    resp = await _get("/rest/getNowPlaying.view")
+    # This is used in the home dashboard. A stalled music server must not
+    # hold up the rest of the application for the generic 10-second timeout.
+    resp = await _get("/rest/getNowPlaying.view", timeout=1.5)
     entries = (resp.get("nowPlaying") or {}).get("entry") or []
     if isinstance(entries, dict):
         entries = [entries]

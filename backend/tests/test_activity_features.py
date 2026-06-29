@@ -126,6 +126,10 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     assert "notification_preferences" in body
     assert "home_preferences" in body and "services" in body["home_preferences"]
 
+    summary = client.get("/api/v1/activity/summary")
+    assert summary.status_code == 200, summary.text
+    assert set(summary.json()) == {"alerts", "needs_review"}
+
     home_prefs = client.post("/api/v1/activity/home-preferences", json={"services": False, "requests": True})
     assert home_prefs.status_code == 200, home_prefs.text
     assert home_prefs.json()["services"] is False
@@ -256,21 +260,21 @@ def test_frontend_activity_contract():
     assert 'id="loginPassword" name="password"' in html
     assert 'autocomplete="current-password"' in html
     assert "x-data=\"activityView()\"" in html
-    assert "Needs Attention" in html and "Recently Finished" in html and "Your Lists" in html
+    assert "Action Queue" in html and "Live Work" in html and "Recent Activity" in html
     assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
     assert "Schedules" in html and "Notifications" in html
-    assert "Search Everything" in html and "mediaDetailSheet" in html
+    assert "activityShortcut--search" in html and "mediaDetailSheet" in html
     assert "activityMaintenanceRun" in api and "notificationPreferencesSave" in api
     assert "activityDismissAttention" in api
     assert "activityRequestCreate" in api and "settingsRestorePreview" in api
     assert "activityCleanupSuggestions" in api and "activityStuckItems" in api
-    assert "activityDashboard" in api and "activityNeedsReview" in api
+    assert "activityDashboard" in api and "activitySummary" in api and "activityNeedsReview" in api
     assert "activityHomePreferencesSave" in api and "activityServiceCards" in api and "activityAudit" in api
     assert "activityRequestAction" in api
     assert "recommendationPreferencesSave" in api and "settingsExport" in api
     assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
     assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
-    assert "Request Media" in html and "Cleanup Suggestions" in html and "Notification History" in html
+    assert "Requests" in html and "Service Health" in html and "Shortcuts" in html
     assert "Service Health" in html and "Audit Log" in html
     assert "Mark Queued" in activity_js
     assert "Why Is This Stuck?" in html and "Restore" in html
@@ -280,4 +284,4 @@ def test_frontend_activity_contract():
     assert "window.PiMediaLists" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v87" in sw
+    assert "pimedia-shell-v96" in sw

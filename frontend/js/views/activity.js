@@ -14,6 +14,7 @@ function activityView() {
     notifications: [],
     cleanupSuggestions: [],
     serviceCards: [],
+    activeQueueItems: [],
     mediaRequests: [],
     requestForm: { kind: 'torrents', title: '', artist: '', notes: '' },
     requestLoading: false,
@@ -35,14 +36,17 @@ function activityView() {
       try {
         this.homePrefs = { ...this.homePrefs, ...JSON.parse(localStorage.getItem('hl_home_prefs') || '{}') };
       } catch {}
-      try {
-        this.homePrefs = { ...this.homePrefs, ...(await API.activityHomePreferences()) };
-      } catch {}
-      await this.refreshAll();
+      // x-data is initialized while the sign-in view is still mounted. Do not
+      // start a failing set of protected requests before a token exists.
       window.addEventListener('pimedia:queue-updated', () => {
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
       });
       window.addEventListener('pimedia:activity-refresh', () => this.queueRefresh());
+      if (!Alpine.store('app').token) return;
+      try {
+        this.homePrefs = { ...this.homePrefs, ...(await API.activityHomePreferences()) };
+      } catch {}
+      await this.refreshAll();
     },
 
     async saveHomePrefs() {
@@ -63,19 +67,15 @@ function activityView() {
     async refreshAll(showSpinner = true) {
       if (showSpinner) this.loading = true;
       try {
-        const [dash, review] = await Promise.allSettled([
-          API.activityDashboard(),
-          API.activityNeedsReview(),
-        ]);
-        if (dash.status === 'fulfilled') {
-          this.dashboard = dash.value;
-          this.alerts = dash.value.alerts || [];
-          this.reviewItems = dash.value.needs_review || this.reviewItems;
-          this.prefs = dash.value.recommendation_preferences || this.prefs;
-          this.homePrefs = { ...this.homePrefs, ...(dash.value.home_preferences || {}) };
-        }
-        if (review.status === 'fulfilled') this.reviewItems = review.value.items || [];
-        this.loadQuietPanels();
+        const dash = await API.activityDashboard();
+        this.dashboard = dash;
+        this.alerts = dash.alerts || [];
+        this.reviewItems = dash.needs_review || this.reviewItems;
+        this.prefs = dash.recommendation_preferences || this.prefs;
+        this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
+        // These panels are below the first interactive view. Deferring them
+        // keeps login/dashboard rendering responsive on a Pi under load.
+        window.setTimeout(() => this.loadQuietPanels(), 400);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Activity failed to load', 'bad');
       } finally {
@@ -84,31 +84,52 @@ function activityView() {
     },
 
     async loadQuietPanels() {
-      const [notifications, cleanup, requests, services] = await Promise.allSettled([
+      const [notifications, cleanup, requests, queue] = await Promise.allSettled([
         API.activityNotifications(30),
         API.activityCleanupSuggestions(),
         API.activityRequestList(false),
-        API.activityServiceCards(),
+        API.torrentQueue(),
       ]);
       if (notifications.status === 'fulfilled') this.notifications = notifications.value.items || [];
       if (cleanup.status === 'fulfilled') this.cleanupSuggestions = cleanup.value.items || [];
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
-      if (services.status === 'fulfilled') this.serviceCards = services.value.items || [];
+      if (queue.status === 'fulfilled') this.activeQueueItems = this.normalizeQueueItems(queue.value);
+      // Service cards probe several optional services. Keep those probes out
+      // of the initial API burst and populate the card when they return.
+      window.setTimeout(async () => {
+        try {
+          const services = await API.activityServiceCards();
+          this.serviceCards = services.items || [];
+        } catch {}
+      }, 1200);
     },
 
     homeGreeting() {
       const attention = this.attentionItems().length;
       if (attention) return `${attention} thing${attention === 1 ? '' : 's'} need attention`;
-      const recent = this.recentFinished().length;
-      if (recent) return 'Everything looks calm';
-      return 'Ready when you are';
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      if (active) return `${active} item${active === 1 ? '' : 's'} in progress`;
+      return 'Everything looks calm';
     },
 
     homeSummaryText() {
-      const active = this.dashboard?.summary?.active_downloads || 0;
-      if (active) return `${active} active download${active === 1 ? '' : 's'} running in the background.`;
       if (this.attentionItems().length) return 'Review the items below, then PiMedia can keep moving.';
-      return 'Search, continue, or pick something recommended.';
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      if (active) return 'Downloads and imports are tracked below with direct queue access.';
+      return 'No alerts or stuck work are waiting right now.';
+    },
+
+    statusCards() {
+      const attention = this.attentionItems().length;
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      const recent = this.recentActivityItems().length;
+      const serviceIssues = (this.serviceCards || []).filter(card => card && card.ok === false).length;
+      return [
+        { id: 'attention', icon: '!', value: attention, label: attention ? 'needs action' : 'clear', tone: attention ? 'warn' : 'ok', open: () => attention ? this.openAttentionItem(this.attentionItems()[0]) : this.refreshAll() },
+        { id: 'work', icon: 'Q', value: active, label: active === 1 ? 'queue item' : 'queue items', tone: active ? 'info' : 'idle', open: () => Alpine.store('app').showTab('queue') },
+        { id: 'recent', icon: 'R', value: recent, label: 'recent events', tone: 'neutral', open: () => this.refreshAll() },
+        { id: 'services', icon: 'S', value: serviceIssues, label: serviceIssues === 1 ? 'service issue' : 'service issues', tone: serviceIssues ? 'bad' : 'ok', open: () => this.quickAction('settings') },
+      ];
     },
 
     attentionItems() {
@@ -162,6 +183,63 @@ function activityView() {
 
     recentNotifications() {
       return (this.notifications || []).slice(0, 5);
+    },
+
+    recentActivityItems() {
+      const seen = new Set();
+      return [
+        ...(this.dashboard?.recent_downloads || []),
+        ...(this.notifications || []),
+      ].filter(event => {
+        const id = event?.id || `${event?.kind || 'event'}:${event?.title || ''}:${event?.ts || ''}`;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }).sort((a, b) => Number(b?.ts || 0) - Number(a?.ts || 0)).slice(0, 6);
+    },
+
+    normalizeQueueItems(data) {
+      const items = [
+        ...(data?.active || []),
+        ...(data?.ready || []),
+        ...(data?.failed || []),
+      ];
+      const activeStatuses = new Set(['queued', 'downloading', 'processing', 'finalising', 'staging_missing', 'moving', 'stalled', 'stopped', 'ready', 'failed']);
+      const seen = new Set();
+      return items.filter(item => {
+        if (!item?.id || seen.has(item.id)) return false;
+        seen.add(item.id);
+        return activeStatuses.has(String(item.status || '').toLowerCase());
+      }).slice(0, 12);
+    },
+
+    queueStatusLabel(status) {
+      return {
+        queued: 'Queued',
+        downloading: 'Downloading',
+        processing: 'Processing',
+        finalising: 'Finishing',
+        staging_missing: 'Missing',
+        moving: 'Moving',
+        stalled: 'Stalled',
+        stopped: 'Stopped',
+        ready: 'Review',
+        failed: 'Failed',
+      }[String(status || '').toLowerCase()] || 'Queued';
+    },
+
+    queueItemSub(item) {
+      const parts = [];
+      if (item?.category) parts.push(item.category);
+      if (Number(item?.progress || 0) > 0) parts.push(`${Math.round(Number(item.progress || 0))}%`);
+      if (item?.size_bytes) parts.push(fmtBytes(item.size_bytes));
+      if (item?.status_message) parts.push(item.status_message);
+      return parts.filter(Boolean).join(' · ');
+    },
+
+    openQueueItem(item) {
+      Alpine.store('app').showTab('queue');
+      window.dispatchEvent(new CustomEvent('pimedia:queue-focus', { detail: { type: 'torrent', status: item?.status || 'all', id: item?.id } }));
     },
 
     openCleanupSuggestion(item) {
@@ -351,6 +429,13 @@ function activityView() {
         Alpine.store('app').showTab('settings');
         Alpine.store('app').focusHelperTarget('.settingsContent');
       }
+    },
+
+    openRecentEvent(event) {
+      if (event?.kind === 'torrent') return Alpine.store('app').showTab('queue');
+      if (event?.kind === 'music') return this.quickAction('music');
+      if (event?.kind === 'kindle' || event?.kind === 'kobo') return this.quickAction('books');
+      Alpine.store('app').showTab('activity');
     },
 
     openAttentionItem(item) {

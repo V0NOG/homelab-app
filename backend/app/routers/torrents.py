@@ -38,6 +38,7 @@ from app.services import user_lists
 from app.services.media import audiobookshelf, jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
+from app.routers import activity as activity_router
 
 logger = logging.getLogger("routers.torrents")
 router = APIRouter()
@@ -990,6 +991,7 @@ async def cancel_download(qid: str, _: None = Depends(require_auth)):
     ok = await dl_queue.cancel(qid, delete_data=True)
     if not ok:
         raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True})
 
 
@@ -998,15 +1000,25 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
     entry = dl_queue.get_item(qid)
     if not entry:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    if entry.get("status") == "staging_missing":
+    status = str(entry.get("status") or "").lower()
+    progress = float(entry.get("progress") or 0)
+    if status in ("stopped", "stalled") and progress < 100.0:
+        ok = await dl_queue.resume(qid)
+        if not ok:
+            raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
+        activity_router.invalidate_alerts_cache()
+        return JSONResponse({"success": True, "id": qid, "resumed": True})
+    if status in ("staging_missing", "finalising") or progress >= 100.0:
         await dl_queue.reconcile_once()
+        activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "reconciled": True})
-    if entry.get("status") not in ("failed", "cancelled", "stopped"):
+    if status not in ("failed", "cancelled"):
         raise HTTPException(status_code=409, detail="Only failed/cancelled items can be retried")
     new_entry = await dl_queue.add(
         entry["title"], entry["magnet"], entry["info_hash"],
         entry.get("category", "other"), entry.get("requested_by", "")
     )
+    activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True, "id": new_entry["id"]})
 
 
@@ -1015,6 +1027,7 @@ async def delete_download(qid: str, _: None = Depends(require_auth)):
     ok = await dl_queue.delete(qid)
     if not ok:
         raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True})
 
 
@@ -1030,6 +1043,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
     await dl_queue.mark_reviewed(qid)
+    activity_router.invalidate_alerts_cache()
 
     files = _collect_files(staging_dir)
     detected_seasons = _detect_seasons(files)
@@ -1226,6 +1240,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         asyncio.create_task(navidrome.start_scan())
 
     await dl_queue.mark_moved(qid, str(show_dir), moved, errors)
+    activity_router.invalidate_alerts_cache()
 
     audiobookshelf_scan = None
     scan_warning = ""

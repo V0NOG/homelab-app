@@ -28,6 +28,13 @@ logger = logging.getLogger("routers.files")
 router = APIRouter()
 
 
+def _exact_body_path(body: dict, key: str = "path") -> str:
+    value = body.get(key)
+    if value is None:
+        return ""
+    return str(value).replace("\\", "/").lstrip("/")
+
+
 def _get_roots(req: Request) -> list:
     claims = require_auth(req)
     return fm.allowed_roots(claims)
@@ -195,9 +202,9 @@ async def rename_file(req: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     roots = _selected_roots(claims, (body.get("root") or "").strip())
-    path = (body.get("path") or "").strip()
+    path = _exact_body_path(body)
     new_name = (body.get("new_name") or "").strip()
-    if not path or not new_name:
+    if not path.strip() or not new_name:
         raise HTTPException(status_code=400, detail="path and new_name required")
     try:
         new_rel = fm.rename(roots, path, new_name)
@@ -217,8 +224,8 @@ async def delete_file(req: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     roots = _selected_roots(claims, (body.get("root") or "").strip())
-    path = (body.get("path") or "").strip()
-    if not path:
+    path = _exact_body_path(body)
+    if not path.strip():
         raise HTTPException(status_code=400, detail="path required")
     try:
         fm.delete(roots, path)
@@ -238,7 +245,7 @@ async def make_dir(req: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
     roots = _selected_roots(claims, (body.get("root") or "").strip())
-    path = (body.get("path") or "").strip()
+    path = _exact_body_path(body)
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="name required")

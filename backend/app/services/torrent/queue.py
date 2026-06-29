@@ -34,7 +34,7 @@ _IGNORED_EXTS = {
     ".part", ".tmp", ".crdownload",
 }
 _TERMINAL_STATUSES = {"moved", "completed", "done", "failed", "cancelled", "removed"}
-_ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "staging_missing", "moving"}
+_ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "staging_missing", "moving"}
 _POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "staging_missing"}
 _READY_STATUSES = {"ready", "ready_for_review"}
 _MOVED_STATUSES = {"moved", "completed", "done"}
@@ -83,9 +83,76 @@ def _lifecycle_for_status(status: str) -> str:
         return "ready_for_review"
     if status in _MOVED_STATUSES:
         return "moved"
-    if status in ("queued", "downloading", "finalising", "stopped", "staging_missing", "moving"):
+    if status in ("queued", "downloading", "finalising", "stopped", "stalled", "staging_missing", "moving"):
         return status
     return status or "queued"
+
+
+def _requester_list(entry: dict[str, Any]) -> list[str]:
+    raw = entry.get("requested_by_users")
+    users: list[str] = []
+    if isinstance(raw, list):
+        users.extend(str(x).strip() for x in raw if str(x).strip())
+    legacy = str(entry.get("requested_by") or "").strip()
+    if legacy:
+        users.append(legacy)
+    seen: set[str] = set()
+    result: list[str] = []
+    for user in users:
+        key = user.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(user)
+    return result
+
+
+def _display_state(entry: dict[str, Any]) -> dict[str, str]:
+    status = str(entry.get("status") or "").lower()
+    lifecycle = _lifecycle_for_status(status)
+    progress = float(entry.get("progress") or 0)
+    if status in {"failed", "cancelled", "removed"}:
+        return {"ui_state": "failed", "queue_group": "failed", "ui_state_label": "Failed"}
+    if lifecycle == "moved" or status in _MOVED_STATUSES:
+        return {"ui_state": "done", "queue_group": "moved", "ui_state_label": "Done"}
+    if lifecycle == "ready_for_review" or status in _READY_STATUSES:
+        return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Ready"}
+    if status == "staging_missing":
+        return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Needs Recheck"}
+    if status in {"stopped", "stalled"}:
+        label = "Complete" if progress >= 100 else "Paused"
+        group = "ready" if progress >= 100 else "active"
+        state = "review" if progress >= 100 else "paused"
+        return {"ui_state": state, "queue_group": group, "ui_state_label": label}
+    if status in {"queued", "downloading", "processing", "finalising", "moving"}:
+        label = {
+            "queued": "Queued",
+            "downloading": "Downloading",
+            "processing": "Processing",
+            "finalising": "Checking",
+            "moving": "Moving",
+        }.get(status, "Active")
+        return {"ui_state": "active", "queue_group": "active", "ui_state_label": label}
+    return {"ui_state": status or "queued", "queue_group": "active", "ui_state_label": (status or "queued").replace("_", " ").title()}
+
+
+def _primary_action(entry: dict[str, Any]) -> str:
+    state = _display_state(entry)["ui_state"]
+    status = str(entry.get("status") or "").lower()
+    progress = float(entry.get("progress") or 0)
+    if state == "review":
+        if status in {"staging_missing", "finalising"} or progress >= 100:
+            return "review" if status in _READY_STATUSES else "recheck"
+        return "review"
+    if state == "paused":
+        return "resume"
+    if state == "failed":
+        return "retry"
+    if state == "active":
+        return "cancel"
+    if state == "done":
+        return "open"
+    return ""
 
 
 def _migrate_entry(entry: dict[str, Any]) -> None:
@@ -95,6 +162,8 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
         entry["status"] = "ready"
     if entry.get("status") == "completed":
         entry.setdefault("moved_at", entry.get("updated_at"))
+    if entry.get("status") in _MOVED_STATUSES and (entry.get("status_message") or "").lower() == "ready for review":
+        entry["status_message"] = "Moved"
     entry.setdefault("created_at", _now())
     entry.setdefault("updated_at", entry.get("created_at") or _now())
     entry.setdefault("original_title", entry.get("title") or entry.get("name") or "")
@@ -106,6 +175,10 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry.setdefault("payload_files", entry.get("payload_files") or [])
     entry.setdefault("status_message", entry.get("status_message") or "")
     entry.setdefault("diagnostic", entry.get("diagnostic") or "")
+    requesters = _requester_list(entry)
+    if requesters:
+        entry["requested_by"] = requesters[0]
+        entry["requested_by_users"] = requesters
     entry["lifecycle_status"] = _lifecycle_for_status(entry.get("status") or "")
 
 
@@ -134,6 +207,15 @@ def load() -> None:
 def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
     item = dict(entry)
     item["lifecycle_status"] = _lifecycle_for_status(item.get("status") or "")
+    item.update(_display_state(item))
+    item["primary_action"] = _primary_action(item)
+    item["requested_by_users"] = _requester_list(item)
+    if item["requested_by_users"]:
+        item["requested_by"] = item["requested_by_users"][0]
+    item["shared_request"] = len(item["requested_by_users"]) > 1
+    item["ownership_label"] = ", ".join(item["requested_by_users"][:3])
+    if len(item["requested_by_users"]) > 3:
+        item["ownership_label"] += f" +{len(item['requested_by_users']) - 3}"
     item.setdefault("display_title", item.get("title") or item.get("original_title") or item.get("transmission_name") or "")
     item.setdefault("canonical_staging_dir", item.get("staging_dir") or "")
     item.setdefault("final_destination_path", item.get("final_destination_path") or "")
@@ -145,16 +227,17 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
 def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
     status = entry.get("status") or ""
     lifecycle = _lifecycle_for_status(status)
+    display = _display_state(entry)
     if state in ("", "all"):
         return True
     if state == "active":
-        return status in _ACTIVE_STATUSES
+        return display["queue_group"] == "active"
     if state == "ready":
-        return lifecycle == "ready_for_review"
+        return display["queue_group"] == "ready"
     if state in ("done", "moved", "completed"):
-        return lifecycle == "moved"
+        return display["queue_group"] == "moved"
     if state == "failed":
-        return status == "failed"
+        return display["queue_group"] == "failed"
     return status == state or lifecycle == state
 
 
@@ -309,6 +392,16 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             if existing_id in _queue:
                 existing = _queue[existing_id]
                 if existing.get("status") not in _TERMINAL_STATUSES:
+                    users = _requester_list(existing)
+                    requester = (requested_by or "").strip()
+                    if requester and requester.lower() not in {u.lower() for u in users}:
+                        users.append(requester)
+                        existing["requested_by_users"] = users
+                        existing["requested_by"] = users[0]
+                        existing["shared_request"] = len(users) > 1
+                        existing["updated_at"] = _now()
+                        existing["status_message"] = existing.get("status_message") or "Already downloading"
+                        _save_sync()
                     return existing
                 # Stale entry — remove it so we can create a fresh one
                 _btih_index.pop(info_hash, None)
@@ -340,6 +433,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "eta": None,
             "error": None,
             "requested_by": requested_by,
+            "requested_by_users": [requested_by] if requested_by else [],
             # Per-user Kindle auto-send flag. Set to a Jellyfin user id when
             # the request came from the Books page PirateBay row with
             # "Send to Kindle" toggled. Poll loop consumes + clears it.
@@ -634,6 +728,42 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
     return True
 
 
+async def resume(qid: str) -> bool:
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return False
+        tid = entry.get("transmission_id")
+        info_hash = entry.get("info_hash") or entry.get("transmission_hash") or ""
+
+    if tid is None and info_hash:
+        try:
+            tid = await transmission.find_id_by_hash(info_hash)
+        except Exception as e:
+            logger.warning("Transmission find for resume %s failed: %s", qid, e)
+            tid = None
+    if tid is None:
+        return False
+
+    try:
+        await transmission.start(tid)
+    except Exception as e:
+        logger.warning("Transmission start %s failed: %s", tid, e)
+        return False
+
+    await _update(
+        qid,
+        "queued",
+        extra={
+            "transmission_id": tid,
+            "status_message": "Resume requested",
+            "diagnostic": "",
+            "error": None,
+        },
+    )
+    return True
+
+
 async def mark_reviewed(qid: str) -> None:
     async with _lock:
         entry = _queue.get(qid)
@@ -660,6 +790,8 @@ async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[st
         entry["progress"] = 100.0
         entry["final_destination_path"] = final_destination_path
         entry["moved_paths"] = moved_paths
+        entry["status_message"] = "Moved"
+        entry["diagnostic"] = ""
         if errors:
             entry["move_errors"] = errors
             entry["error"] = "; ".join(errors[:3])
@@ -994,6 +1126,12 @@ async def poll_once() -> None:
                 extra["ready_missing_first_seen_at"] = None
                 extra["status_message"] = ""
                 extra["diagnostic"] = ""
+                extra["error"] = None
+            elif state == "idle" and (pct or 0) < 100.0:
+                new_status = "stalled"
+                extra["eta"] = None
+                extra["status_message"] = "Transfer stalled before completion. It may have no active peers."
+                extra["diagnostic"] = "Transmission reports this incomplete torrent as idle."
                 extra["error"] = None
 
             await _update(qid, new_status, progress=pct, extra=extra)

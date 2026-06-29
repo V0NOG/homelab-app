@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=87" />
-  <script>window.PIMEDIA_ASSET_VERSION = '87';</script>
+  <link rel="stylesheet" href="/css/app.css?v=96" />
+  <script>window.PIMEDIA_ASSET_VERSION = '96';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -301,44 +301,26 @@
   <!-- ════════════════════════════════════════════════════════
        TORRENT TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='activity'" x-data="activityView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='activity'" x-data="activityView()" x-init="PiMediaLazyInit($data, 'activity')" class="wrap">
     <div class="pageHdr">
-      <h1 class="pageHdrTitle">Home</h1>
-      <p class="pageHdrSub">What needs attention and what you were doing recently</p>
+      <h1 class="pageHdrTitle">Activity</h1>
+      <p class="pageHdrSub">Actions, live work, and recent changes</p>
     </div>
 
     <div class="stack homeStack">
-      <div class="homeHero">
+      <div class="homeHero activityHeroPanel">
         <div>
-          <div class="mini">Today</div>
+          <div class="mini">PiMedia</div>
           <h2 x-text="homeGreeting()"></h2>
           <p x-text="homeSummaryText()"></p>
         </div>
         <div class="homeHeroActions">
-          <button class="btn sm" @click="customizeOpen=!customizeOpen">Customize</button>
+          <button class="btn sm" @click="$store.palette.show()">Search</button>
+          <button class="btn sm" @click="$store.app.showTab('queue')">Queue</button>
           <button class="btn sm" @click="refreshAll()" :disabled="loading">
             <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
             <span x-text="loading ? 'Refreshing…' : 'Refresh'"></span>
           </button>
-        </div>
-      </div>
-
-      <div class="homePanel homeCustomize" x-show="customizeOpen" x-cloak>
-        <div class="homeSectionHead compact">
-          <h2 class="title">Customize Home</h2>
-          <button class="btn sm primary" @click="saveHomePrefs(); customizeOpen=false">Save</button>
-        </div>
-        <div class="adminToggleList homeCustomizeGrid">
-          <template x-for="row in [
-            ['continue','Continue'], ['recent','Recently Finished'], ['services','Service Health'], ['lists','Your Lists'],
-            ['recommendations','Recommended For You'], ['cleanup','Cleanup Suggestions'],
-            ['notifications','Notification History'], ['requests','Request Media']
-          ]" :key="row[0]">
-            <label class="optRow toggleRow" style="margin:0;">
-              <span class="toggle"><input type="checkbox" x-model="homePrefs[row[0]]" /><span class="knob"></span></span>
-              <span><strong x-text="row[1]"></strong><small>Show this panel on Home.</small></span>
-            </label>
-          </template>
         </div>
       </div>
 
@@ -348,216 +330,168 @@
         <div class="skel skel-card"></div>
       </div>
 
-      <div class="homeSection" x-show="!loading || dashboard">
-        <div class="homeSectionHead">
-          <div>
-            <h2 class="title">Needs Attention</h2>
-            <p class="hint">Only things that need an action from you.</p>
-          </div>
-          <button class="btn sm" @click="$store.app.showTab('queue')" x-show="attentionItems().length">Open Queue</button>
-        </div>
-        <div class="attentionList" x-show="attentionItems().length">
-          <template x-for="item in attentionItems()" :key="item.id">
-            <div class="attentionItem" :class="'attentionItem--' + (item.severity || 'info')">
-              <span class="attentionDot"></span>
-              <span class="attentionMain">
-                <strong x-text="item.title"></strong>
-                <small x-text="item.message"></small>
-              </span>
-              <span class="attentionButtons">
-                <button type="button" class="btn sm ghost attentionClear" @click.stop="dismissAttention(item)">Clear</button>
-                <button type="button" class="btn sm primary attentionAction" @click.stop="openAttentionItem(item)" x-text="item.actionLabel || 'Open'"></button>
-              </span>
-            </div>
-          </template>
-        </div>
-        <div class="emptyState compact" x-show="!attentionItems().length">
-          <div class="emptyStateTitle">Nothing needs attention</div>
-          <div class="emptyStateText">Failed imports, review items, duplicate cleanup, and service issues will appear here only when needed.</div>
-        </div>
-      </div>
-
-      <section class="homePanel" x-show="homePrefs.services">
-        <div class="homeSectionHead compact">
-          <h2 class="title">Service Health</h2>
-          <button class="btn sm" @click="quickAction('settings')">Settings</button>
-        </div>
-        <div class="activityServiceGrid" x-show="serviceCards.length">
-          <template x-for="card in serviceCards" :key="card.id">
-            <button type="button" :class="serviceClass(card)" @click="openServiceCard(card)">
-              <span class="activityServiceDot"></span>
-              <span>
-                <strong x-text="card.name"></strong>
-                <small x-text="[card.message, card.purpose].filter(Boolean).join(' · ')"></small>
-              </span>
-            </button>
-          </template>
-        </div>
-        <div class="emptyState compact" x-show="!serviceCards.length">
-          <div class="emptyStateTitle">Health is loading</div>
-          <div class="emptyStateText">Service probes run quietly so Home can stay responsive.</div>
-        </div>
-      </section>
-
-      <div class="homeGrid" x-show="homePrefs.continue || homePrefs.recent">
-        <section class="homePanel" x-show="homePrefs.continue">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Continue</h2>
-            <button class="btn sm" @click="quickAction('music')" x-show="(dashboard?.continue_listening || []).length">Music</button>
-          </div>
-          <div class="homeRows" x-show="continueItems().length">
-            <template x-for="item in continueItems()" :key="item.id || item.title">
-              <button type="button" class="homeRow" @click="quickAction(item.target || 'music')">
-                <span class="homeRowIcon" x-text="item.icon"></span>
-                <span><strong x-text="item.title"></strong><small x-text="item.sub"></small></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!continueItems().length">
-            <div class="emptyStateTitle">Nothing paused</div>
-            <div class="emptyStateText">Music and audiobook sessions will show here when available.</div>
-          </div>
-        </section>
-
-        <section class="homePanel" x-show="homePrefs.recent">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Recently Finished</h2>
-            <button class="btn sm" @click="$store.app.showTab('queue')">Queue</button>
-          </div>
-          <div class="homeRows" x-show="recentFinished().length">
-            <template x-for="event in recentFinished()" :key="event.id">
-              <button type="button" class="homeRow" @click="event.kind === 'torrent' ? quickAction('torrent') : quickAction('music')">
-                <span class="homeRowIcon" x-text="eventIcon(event.kind)"></span>
-                <span><strong x-text="event.title"></strong><small x-text="[event.kind, event.meta?.status, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!recentFinished().length">
-            <div class="emptyStateTitle">No recent finishes</div>
-            <div class="emptyStateText">Downloads, imports, and e-reader sends will appear after they complete.</div>
-          </div>
-        </section>
-      </div>
-
-      <div class="homeGrid" x-show="homePrefs.lists || homePrefs.recommendations">
-        <section class="homePanel" x-show="homePrefs.lists">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Your Lists</h2>
-            <button class="btn sm" @click="quickAction('books')">Open</button>
-          </div>
-          <div class="homeRows" x-show="(dashboard?.lists || []).length">
-            <template x-for="list in dashboard?.lists || []" :key="list.kind">
-              <button type="button" class="homeRow" @click="openListSummary(list)">
-                <span class="homeRowIcon" x-text="list.kind === 'torrents' ? 'T' : (list.kind === 'books' ? 'B' : 'A')"></span>
-                <span><strong x-text="list.title"></strong><small x-text="list.count + ' list' + (list.count === 1 ? '' : 's') + ' · ' + list.item_count + ' item' + (list.item_count === 1 ? '' : 's')"></small></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!(dashboard?.lists || []).length">
-            <div class="emptyStateTitle">No saved lists yet</div>
-            <div class="emptyStateText">Add movies, books, and audiobooks to lists from search or recommendations.</div>
-          </div>
-        </section>
-
-        <section class="homePanel" x-show="homePrefs.recommendations">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Recommended For You</h2>
-            <button class="btn sm" @click="$store.palette.show()">Search</button>
-          </div>
-          <div class="homeRows">
-            <template x-for="rec in dashboard?.recommendation_shortcuts || []" :key="rec.id">
-              <button type="button" class="homeRow" @click="quickAction(rec.target)">
-                <span class="homeRowIcon" x-text="rec.id === 'music' ? 'M' : (rec.id === 'books' ? 'B' : (rec.id === 'audiobooks' ? 'A' : 'T'))"></span>
-                <span><strong x-text="rec.title"></strong><small x-text="rec.message"></small></span>
-              </button>
-            </template>
-          </div>
-        </section>
-      </div>
-
-      <div class="homeQuickBar">
-        <button type="button" class="btn" @click="$store.palette.show()">Search Everything</button>
-        <button type="button" class="btn" @click="quickAction('torrent')">Torrents</button>
-        <button type="button" class="btn" @click="quickAction('music')">Music</button>
-        <button type="button" class="btn" @click="quickAction('files')">Files</button>
-      </div>
-
-      <div class="homeGrid" x-show="homePrefs.cleanup || homePrefs.notifications">
-        <section class="homePanel" x-show="homePrefs.cleanup">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Cleanup Suggestions</h2>
-            <button class="btn sm" @click="loadQuietPanels()">Refresh</button>
-          </div>
-          <div class="homeRows" x-show="cleanupSuggestions.length">
-            <template x-for="item in cleanupSuggestions" :key="item.id">
-              <button type="button" class="homeRow" @click="openCleanupSuggestion(item)">
-                <span class="homeRowIcon">C</span>
-                <span><strong x-text="item.title"></strong><small x-text="item.message"></small></span>
-              </button>
-            </template>
-          </div>
-        </section>
-
-        <section class="homePanel" x-show="homePrefs.notifications">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Notification History</h2>
-            <button class="btn sm" @click="loadQuietPanels()">Refresh</button>
-          </div>
-          <div class="homeRows" x-show="recentNotifications().length">
-            <template x-for="event in recentNotifications()" :key="event.id">
-              <button type="button" class="homeRow" @click="event.kind === 'music' ? quickAction('music') : (event.kind === 'torrent' ? quickAction('torrent') : $store.app.showTab('activity'))">
-                <span class="homeRowIcon" x-text="eventIcon(event.kind)"></span>
-                <span><strong x-text="event.title"></strong><small x-text="[event.message, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!recentNotifications().length">
-            <div class="emptyStateTitle">No notifications yet</div>
-            <div class="emptyStateText">Downloads, e-reader sends, repairs, and requests will appear here.</div>
-          </div>
-        </section>
-      </div>
-
-      <section class="homePanel" x-show="homePrefs.requests">
-        <div class="homeSectionHead">
-          <div>
-            <h2 class="title">Request Media</h2>
-            <p class="hint">Save an idea for movies, shows, books, audiobooks, or music before searching.</p>
-          </div>
-        </div>
-        <div class="requestMediaForm">
-          <select class="btn" x-model="requestForm.kind">
-            <option value="torrents">Movie / TV</option>
-            <option value="books">Book</option>
-            <option value="audiobooks">Audiobook</option>
-            <option value="music">Music</option>
-          </select>
-          <input x-model="requestForm.title" placeholder="Title" @keydown.enter.prevent="submitMediaRequest()" />
-          <input x-model="requestForm.artist" placeholder="Artist, author, or optional detail" @keydown.enter.prevent="submitMediaRequest()" />
-          <button class="btn primary" @click="submitMediaRequest()" :disabled="requestLoading || !requestForm.title.trim()">
-            <span x-text="requestLoading ? 'Saving…' : 'Save Request'"></span>
+      <div class="activityMetricGrid" x-show="!loading || dashboard">
+        <template x-for="card in statusCards()" :key="card.id">
+          <button type="button" class="activityMetricCard" :class="'activityMetricCard--' + card.tone" @click="card.open()">
+            <span class="activityMetricIcon" x-text="card.icon"></span>
+            <span>
+              <strong x-text="card.value"></strong>
+              <small x-text="card.label"></small>
+            </span>
           </button>
-        </div>
-        <div class="homeRows requestMediaList" x-show="mediaRequests.length">
-          <template x-for="req in mediaRequests.slice(0, 5)" :key="req.id">
-            <div class="homeRow requestMediaRow">
-              <span class="homeRowIcon" x-text="req.kind === 'music' ? 'M' : (req.kind === 'books' ? 'B' : (req.kind === 'audiobooks' ? 'A' : 'T'))"></span>
-              <span><strong x-text="req.title"></strong><small x-text="[req.kind, req.artist, req.status].filter(Boolean).join(' · ')"></small></span>
-              <span class="requestMediaActions">
-                <template x-for="action in requestActions(req)" :key="action">
-                  <button type="button" class="btn sm" :class="{primary: action === 'search' || action === 'done'}"
-                          @click.stop="action === 'search' ? openMediaRequest(req) : advanceMediaRequest(req, action)"
-                          x-text="requestActionLabel(action)"></button>
-                </template>
-              </span>
+        </template>
+      </div>
+
+      <div class="activityLayout" x-show="!loading || dashboard">
+        <section class="activityPanel activityPanel--focus">
+          <div class="homeSectionHead">
+            <div>
+              <h2 class="title">Action Queue</h2>
+              <p class="hint">Items that need a decision or a fix.</p>
             </div>
-          </template>
-        </div>
-      </section>
+            <button class="btn sm" @click="$store.app.showTab('queue')" x-show="attentionItems().length">Open Queue</button>
+          </div>
+          <div class="activityActionList" x-show="attentionItems().length">
+            <template x-for="item in attentionItems()" :key="item.id">
+              <div class="activityActionRow" :class="'activityActionRow--' + (item.severity || 'info')">
+                <span class="activityActionBadge" x-text="item.severity === 'bad' ? '!' : (item.severity === 'warn' ? '?' : 'i')"></span>
+                <span class="activityActionMain">
+                  <strong x-text="item.title"></strong>
+                  <small x-text="item.message"></small>
+                </span>
+                <span class="activityActionButtons">
+                  <button type="button" class="btn sm ghost" @click.stop="dismissAttention(item)">Clear</button>
+                  <button type="button" class="btn sm primary" @click.stop="openAttentionItem(item)" x-text="item.actionLabel || 'Open'"></button>
+                </span>
+              </div>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!attentionItems().length">
+            <div class="emptyStateTitle">Nothing needs attention</div>
+            <div class="emptyStateText">Failed imports, review items, storage warnings, and service problems will appear here.</div>
+          </div>
+        </section>
+
+        <aside class="activityPanel activityPanel--tools">
+          <div class="homeSectionHead compact">
+            <h2 class="title">Shortcuts</h2>
+          </div>
+          <div class="activityShortcutGrid">
+            <button type="button" class="activityShortcut activityShortcut--search" @click="$store.palette.show()"><strong>Search</strong><small>Find anything</small></button>
+            <button type="button" class="activityShortcut activityShortcut--queue" @click="$store.app.showTab('queue')"><strong>Queue</strong><small>Downloads</small></button>
+            <button type="button" class="activityShortcut activityShortcut--files" @click="quickAction('files')"><strong>Files</strong><small>Browse media</small></button>
+            <button type="button" class="activityShortcut activityShortcut--settings" @click="quickAction('settings')"><strong>Settings</strong><small>Services</small></button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="activityLayout">
+        <section class="activityPanel activityPanel--live">
+          <div class="homeSectionHead compact">
+            <h2 class="title">Live Work</h2>
+            <button class="btn sm" @click="loadQuietPanels()">Refresh</button>
+          </div>
+          <div class="activityWorkList" x-show="activeQueueItems.length">
+            <template x-for="item in activeQueueItems.slice(0, 6)" :key="item.id">
+              <button type="button" class="activityWorkRow" :class="'activityWorkRow--' + (item.status || 'queued')" @click="openQueueItem(item)">
+                <span class="activityWorkProgress"><span :style="'width:' + Math.max(4, Math.min(100, Number(item.progress || 0))) + '%'"></span></span>
+                <span class="activityWorkMain">
+                  <strong x-text="item.title || item.name || 'Download'"></strong>
+                  <small x-text="queueItemSub(item)"></small>
+                </span>
+                <span class="activityWorkStatus" x-text="queueStatusLabel(item.status)"></span>
+              </button>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!activeQueueItems.length">
+            <div class="emptyStateTitle">No active work</div>
+            <div class="emptyStateText">Active, stalled, and ready-to-review downloads will show here.</div>
+          </div>
+        </section>
+
+        <section class="activityPanel activityPanel--services">
+          <div class="homeSectionHead compact">
+            <h2 class="title">Service Health</h2>
+            <button class="btn sm" @click="quickAction('settings')">Settings</button>
+          </div>
+          <div class="activityServiceGrid compact" x-show="serviceCards.length">
+            <template x-for="card in serviceCards.slice(0, 6)" :key="card.id">
+              <button type="button" :class="serviceClass(card)" @click="openServiceCard(card)">
+                <span class="activityServiceDot"></span>
+                <span>
+                  <strong x-text="card.name"></strong>
+                  <small x-text="[card.message, card.purpose].filter(Boolean).join(' · ')"></small>
+                </span>
+              </button>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!serviceCards.length">
+            <div class="emptyStateTitle">Health checks loading</div>
+            <div class="emptyStateText">Optional services are checked after the page opens.</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="activityLayout">
+        <section class="activityPanel activityPanel--recent">
+          <div class="homeSectionHead compact">
+            <h2 class="title">Recent Activity</h2>
+          </div>
+          <div class="homeRows" x-show="recentActivityItems().length">
+            <template x-for="event in recentActivityItems()" :key="event.id">
+              <button type="button" class="homeRow" @click="openRecentEvent(event)">
+                <span class="homeRowIcon" x-text="eventIcon(event.kind)"></span>
+                <span><strong x-text="event.title"></strong><small x-text="[event.message || event.kind, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span>
+              </button>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!recentActivityItems().length">
+            <div class="emptyStateTitle">No recent activity</div>
+            <div class="emptyStateText">Completed downloads, e-reader sends, repairs, and changes will appear here.</div>
+          </div>
+        </section>
+
+        <section class="activityPanel activityPanel--requests">
+          <div class="homeSectionHead compact">
+            <h2 class="title">Requests</h2>
+          </div>
+          <div class="requestMediaForm compact">
+            <select class="btn" x-model="requestForm.kind">
+              <option value="torrents">Movie / TV</option>
+              <option value="books">Book</option>
+              <option value="audiobooks">Audiobook</option>
+              <option value="music">Music</option>
+            </select>
+            <input x-model="requestForm.title" placeholder="Title" @keydown.enter.prevent="submitMediaRequest()" />
+            <button class="btn primary" @click="submitMediaRequest()" :disabled="requestLoading || !requestForm.title.trim()">
+              <span x-text="requestLoading ? 'Saving…' : 'Save'"></span>
+            </button>
+          </div>
+          <div class="homeRows requestMediaList" x-show="mediaRequests.length">
+            <template x-for="req in mediaRequests.slice(0, 4)" :key="req.id">
+              <div class="homeRow requestMediaRow">
+                <span class="homeRowIcon" x-text="req.kind === 'music' ? 'M' : (req.kind === 'books' ? 'B' : (req.kind === 'audiobooks' ? 'A' : 'T'))"></span>
+                <span><strong x-text="req.title"></strong><small x-text="[req.kind, req.artist, req.status].filter(Boolean).join(' · ')"></small></span>
+                <span class="requestMediaActions">
+                  <template x-for="action in requestActions(req).slice(0, 2)" :key="action">
+                    <button type="button" class="btn sm" :class="{primary: action === 'search' || action === 'done'}"
+                            @click.stop="action === 'search' ? openMediaRequest(req) : advanceMediaRequest(req, action)"
+                            x-text="requestActionLabel(action)"></button>
+                  </template>
+                </span>
+              </div>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!mediaRequests.length">
+            <div class="emptyStateTitle">No open requests</div>
+            <div class="emptyStateText">Save a title here when you want to search for it later.</div>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 
-  <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="init()"
+  <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrents')"
        class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Torrents</h1>
@@ -927,7 +861,7 @@
   <!-- ════════════════════════════════════════════════════════
        MUSIC TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="PiMediaLazyInit($data, 'music')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Music</h1>
       <p class="pageHdrSub">Request music · Import to library</p>
@@ -1608,7 +1542,7 @@
   <!-- ════════════════════════════════════════════════════════
        QUEUE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Queue</h1>
       <p class="pageHdrSub">Live download and import status</p>
@@ -1638,7 +1572,7 @@
       <input class="queueFilterSearch" data-main-search x-model="filterText" placeholder="Search…" />
     </div>
 
-    <div class="homePanel queueStuckPanel" x-show="stuckItems.length || stuckLoading">
+    <div class="homePanel queueStuckPanel" x-show="stuckItems.length">
       <div class="homeSectionHead compact">
         <h2 class="title">Why Is This Stuck?</h2>
         <button class="btn sm" @click="loadStuckItems()" :disabled="stuckLoading" x-text="stuckLoading ? 'Checking…' : 'Check'"></button>
@@ -1655,7 +1589,6 @@
           </button>
         </template>
       </div>
-      <div class="skel skel-line lg" x-show="stuckLoading && !stuckItems.length"></div>
     </div>
 
     <div class="stack">
@@ -1717,7 +1650,7 @@
         <div class="queueCardHeader">
           <h2 class="title">Download Queue</h2>
           <div style="display:flex;align-items:center;gap:8px;">
-            <span class="statusDot live" x-show="torrentItems.some(i => ['downloading','processing','queued','finalising','staging_missing','moving'].includes(i.status))"></span>
+            <span class="statusDot live" x-show="torrentItems.some(i => (i.ui_state || '').toLowerCase() === 'active' || ['downloading','processing','queued','finalising','moving'].includes(i.status))"></span>
             <div class="mini" x-text="filteredTorrent.length + ' item' + (filteredTorrent.length !== 1 ? 's' : '')"></div>
           </div>
         </div>
@@ -1760,7 +1693,7 @@
                       <svg x-show="torrentGroup(item)==='ready'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                       <svg x-show="torrentGroup(item)==='moved'" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                       <svg x-show="torrentGroup(item)==='failed'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                      <span class="mqRowSpinner" x-show="['queued','downloading','finalising','moving'].includes((item.status||'').toLowerCase())" aria-hidden="true"></span>
+                      <span class="mqRowSpinner" x-show="(item.ui_state || '').toLowerCase() === 'active' && ['queued','downloading','finalising','moving','processing'].includes((item.status||'').toLowerCase())" aria-hidden="true"></span>
                     </div>
                     <div class="mqRowMeta">
                       <div class="mqRowTitle" x-text="item.title || item.display_title || item.name"></div>
@@ -1772,13 +1705,14 @@
                       </div>
                       <div class="mqRowBadges">
                         <span class="musicProviderBadge" x-show="torrentBadge(item)" x-text="torrentBadge(item)"></span>
+                        <span class="musicProviderBadge muted" x-show="item.ownership_label" x-text="item.shared_request ? ('Shared · ' + item.ownership_label) : ('By ' + item.ownership_label)"></span>
                       </div>
                     </div>
                     <div class="mqRowSide">
                       <span :class="pillClass(item.status)" x-text="torrentStatusLabel(item)"></span>
-                      <button x-show="['ready','ready_for_review'].includes(item.status)"
+                      <button x-show="(item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'"
                               class="btn sm reviewBtn" @click="openReview(item)">Review</button>
-                      <button x-show="['queued','downloading','finalising','stalled'].includes(item.status)"
+                      <button x-show="(item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status||'').toLowerCase())"
                               class="btn sm"
                               @click="cancelTorrent(item.id)"
                               :disabled="isBusy('torrent-cancel:' + item.id)"
@@ -1787,14 +1721,14 @@
                         <span class="spinner sm" x-show="isBusy('torrent-cancel:' + item.id)" aria-hidden="true"></span>
                         <span x-text="isBusy('torrent-cancel:' + item.id) ? 'Cancelling…' : 'Cancel'"></span>
                       </button>
-                      <button x-show="item.status === 'failed' || item.status === 'staging_missing'"
+                      <button x-show="['retry','recheck','resume'].includes((item.primary_action || '').toLowerCase()) || item.status === 'failed' || torrentCanRecheck(item) || torrentCanResume(item)"
                               class="btn sm"
                               @click="retryTorrent(item.id)"
                               :disabled="isBusy('torrent-retry:' + item.id)"
                               :class="{'is-loading': isBusy('torrent-retry:' + item.id)}"
                               :aria-busy="isBusy('torrent-retry:' + item.id)">
                         <span class="spinner sm" x-show="isBusy('torrent-retry:' + item.id)" aria-hidden="true"></span>
-                        <span x-text="isBusy('torrent-retry:' + item.id) ? 'Checking…' : ((item.status||'') === 'staging_missing' ? 'Recheck' : 'Retry')"></span>
+                        <span x-text="isBusy('torrent-retry:' + item.id) ? 'Checking…' : torrentRetryLabel(item)"></span>
                       </button>
                       <button class="btn sm removeTorrentBtn"
                               @click="removeTorrent(item.id)"
@@ -2404,7 +2338,7 @@
   <!-- ════════════════════════════════════════════════════════
        FILES TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='files'" x-data="filesView()" x-init="init()" class="wrap"
+  <div x-show="$store.app.activeTab==='files'" x-data="filesView()" x-init="PiMediaLazyInit($data, 'files')" class="wrap"
        @keydown.window="$store.app.activeTab==='files' && handleKeyDown($event)"
        @click.window="$store.app.activeTab==='files' && ctxMenu.open && closeCtxMenu()">
     <div class="pageHdr">
@@ -2860,23 +2794,23 @@
       </div>
     </div>
 
-    <div class="modal fmPreviewModal" :class="{show: kindleChoice.open}" @click.self="closeKindleChoice()">
-      <div class="box sm" @click.stop>
+    <div class="modal fmPreviewModal kindleChoiceModal" :class="{show: kindleChoice.open}" @click.self="closeKindleChoice()">
+      <div class="box sm kindleChoiceBox" @click.stop>
         <div class="modalHeader">
-          <div>
+          <div class="kindleChoiceTitleWrap">
             <div class="title" style="margin:0;">Send to Kindle</div>
-            <div class="mini" style="color:var(--muted);margin-top:2px;" x-text="kindleChoice.item?.name || ''"></div>
+            <div class="mini kindleChoiceFileName" x-text="kindleChoice.item?.name || ''"></div>
           </div>
           <button class="btn sm" @click="closeKindleChoice()">Close</button>
         </div>
-        <div class="stack">
-          <button class="btn primary" style="justify-content:center;"
+        <div class="stack kindleChoiceList">
+          <button class="btn primary kindleChoiceButton"
                   @click="sendItemToKindle(kindleChoice.item, {send_all: true})"
                   :disabled="_kindleSending[sendKindleKey(kindleChoice.item)]">
             Send to all Kindles
           </button>
           <template x-for="acct in kindleChoice.accounts" :key="acct.email">
-            <button class="btn" style="justify-content:flex-start;"
+            <button class="btn kindleChoiceButton"
                     @click="sendItemToKindle(kindleChoice.item, {kindle_email: acct.email})"
                     :disabled="_kindleSending[sendKindleKey(kindleChoice.item)]"
                     x-text="acct.email"></button>
@@ -2932,7 +2866,7 @@
   <!-- ════════════════════════════════════════════════════════
        SETTINGS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Settings</h1>
       <p class="pageHdrSub">Service health · Storage · Account</p>
@@ -4009,7 +3943,7 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="PiMediaLazyInit($data, 'books')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Books</h1>
       <p class="pageHdrSub">Search OceanofPDF and PirateBay for ebooks</p>
@@ -4464,7 +4398,7 @@
   <!-- ════════════════════════════════════════════════════════
        AUDIOBOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='audiobooks'" x-data="audiobooksView()" x-init="init()" class="wrap">
+  <div x-show="$store.app.activeTab==='audiobooks'" x-data="audiobooksView()" x-init="PiMediaLazyInit($data, 'audiobooks')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Audiobooks</h1>
       <p class="pageHdrSub">AudioBookBay · PirateBay · 1337x</p>
@@ -5216,24 +5150,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=87"></script>
+<script src="/js/shader.js?v=96"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=87"></script>
-<script src="/js/app.js?v=87"></script>
-<script src="/js/views/activity.js?v=87"></script>
-<script src="/js/views/torrents.js?v=87"></script>
-<script src="/js/views/queue.js?v=87"></script>
-<script src="/js/views/music.js?v=87"></script>
-<script src="/js/views/files.js?v=87"></script>
-<script src="/js/views/services.js?v=87"></script>
-<script src="/js/views/books.js?v=87"></script>
-<script src="/js/views/audiobooks.js?v=87"></script>
-<script src="/js/palette.js?v=87"></script>
+<script src="/js/api.js?v=96"></script>
+<script src="/js/app.js?v=96"></script>
+<script src="/js/views/activity.js?v=96"></script>
+<script src="/js/views/torrents.js?v=96"></script>
+<script src="/js/views/queue.js?v=96"></script>
+<script src="/js/views/music.js?v=96"></script>
+<script src="/js/views/files.js?v=96"></script>
+<script src="/js/views/services.js?v=96"></script>
+<script src="/js/views/books.js?v=96"></script>
+<script src="/js/views/audiobooks.js?v=96"></script>
+<script src="/js/palette.js?v=96"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

@@ -32,9 +32,9 @@ def _base() -> str:
     return get_settings().jellyfin_url.rstrip("/")
 
 
-async def _get(path: str, **params) -> dict:
+async def _get(path: str, *, timeout: float = 10.0, **params) -> dict:
     try:
-        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             r = await client.get(f"{_base()}{path}", headers=_headers(), params=params)
         return r.json() if r.status_code < 400 else {}
     except Exception as e:
@@ -137,7 +137,9 @@ async def recently_added(parent_id: Optional[str] = None, limit: int = 20) -> li
 
 
 async def now_playing() -> list:
-    data = await _get("/Sessions")
+    # Home-screen playback is optional; avoid tying regular UI polling to an
+    # unavailable Jellyfin instance for the default 10-second client timeout.
+    data = await _get("/Sessions", timeout=1.5)
     sessions = data if isinstance(data, list) else []
     result = []
     for session in sessions:
