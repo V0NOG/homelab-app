@@ -475,6 +475,41 @@ def test_cleanup_transmission_removes_client_record_without_deleting_data(isolat
     assert item["suggested_action"] == "open"
 
 
+def test_doctor_recommends_cleanup_for_moved_torrent_with_transmission_record(isolated_queue, monkeypatch):
+    final = isolated_queue.final_tv_dir / "Doctor Show"
+    _payload(final / "Season 01", "S01E01.mkv")
+    root = isolated_queue.staging_base_dir / "doctor_Title"
+    _entry("doctor", root, status="moved", transmission_id=28, final_destination_path=str(final))
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "finished",
+        "download_dir": str(root),
+        "name": "Doctor Show",
+        "hash": "abc",
+    }))
+
+    diagnosis = asyncio.run(tq.diagnose("doctor"))
+
+    assert diagnosis["recommendation"]["action"] == "cleanup_transmission"
+    assert diagnosis["recommendation"]["label"] == "Clean Up"
+    assert diagnosis["transmission"]["found"] is True
+    assert any(check["label"] == "Library path" and check["status"] == "ok" for check in diagnosis["checks"])
+    assert any(check["label"] == "Cleanup" and check["value"] == "Available" for check in diagnosis["checks"])
+
+
+def test_doctor_reports_missing_transmission_for_failed_torrent(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "missing_Title"
+    _entry("missing", root, status="failed", transmission_id=99, error="old failure")
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {}))
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", lambda info_hash: asyncio.sleep(0, None))
+
+    diagnosis = asyncio.run(tq.diagnose("missing"))
+
+    assert diagnosis["recommendation"]["action"] == "retry"
+    assert diagnosis["transmission"]["found"] is False
+    assert any(check["label"] == "Transmission" and check["status"] == "bad" for check in diagnosis["checks"])
+
+
 @pytest.mark.parametrize("status", ["failed", "cancelled", "removed"])
 def test_revivable_terminal_status_recovers_when_complete_payload_still_staged(isolated_queue, monkeypatch, status):
     root = isolated_queue.staging_base_dir / f"terminal_{status}"

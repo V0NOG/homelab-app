@@ -1061,6 +1061,14 @@ async def cleanup_transmission_record(qid: str, claims: dict = Depends(require_a
     return JSONResponse({"success": True, "id": qid, "cleaned": result == "cleaned", "noop": result == "noop"})
 
 
+@router.get("/queue/{qid}/doctor")
+async def doctor_download(qid: str, _: None = Depends(require_auth)):
+    diagnosis = await dl_queue.diagnose(qid)
+    if not diagnosis:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    return JSONResponse(diagnosis)
+
+
 @router.delete("/queue/{qid}")
 async def delete_download(qid: str, _: None = Depends(require_auth)):
     ok = await dl_queue.delete(qid)

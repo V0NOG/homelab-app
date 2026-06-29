@@ -216,6 +216,92 @@ def _transfer_detail(item: dict[str, Any], progress: float) -> str:
     return " · ".join(parts)
 
 
+def _doctor_action_description(action: str) -> str:
+    return {
+        "review": "Open the review step so you can choose what gets moved into the library.",
+        "recheck": "Ask PiMedia to inspect Transmission and the staging folder again.",
+        "resume": "Start the existing Transmission torrent again without creating a duplicate.",
+        "retry": "Re-add the torrent to Transmission and reset the failed queue record.",
+        "cancel": "Stop the active download and remove its staging data.",
+        "cleanup_transmission": "Remove the old Transmission record without deleting library files.",
+        "open": "Open or inspect the completed library item.",
+        "wait": "No corrective action is needed yet; let the current operation continue.",
+    }.get(action or "", "Open the item details.")
+
+
+def _path_check(label: str, value: Any, *, max_files: int = 80) -> dict[str, Any]:
+    path_text = str(value or "").strip()
+    if not path_text:
+        return {"label": label, "status": "warn", "value": "Not set", "detail": ""}
+    path = Path(path_text)
+    try:
+        if not path.exists():
+            return {"label": label, "status": "bad", "value": "Missing", "detail": path_text}
+        if path.is_file():
+            return {"label": label, "status": "ok", "value": _format_bytes(path.stat().st_size), "detail": path_text}
+        count = 0
+        size = 0
+        for child in path.rglob("*"):
+            if not child.is_file():
+                continue
+            count += 1
+            if count <= max_files:
+                try:
+                    size += child.stat().st_size
+                except Exception:
+                    pass
+        label_value = f"{count} file{'s' if count != 1 else ''}"
+        if size:
+            label_value += f" · {_format_bytes(size)}"
+        return {"label": label, "status": "ok", "value": label_value, "detail": path_text}
+    except Exception as e:
+        return {"label": label, "status": "warn", "value": "Could not inspect", "detail": f"{path_text} · {e}"}
+
+
+def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: bool, final_ok: bool) -> dict[str, str]:
+    status = str(item.get("status") or "").lower()
+    action = str(item.get("suggested_action") or item.get("primary_action") or "").lower()
+    if status in _MOVED_STATUSES:
+        if item.get("transmission_cleanup_available"):
+            action = "cleanup_transmission"
+            reason = "The library files are moved, but Transmission still has a record pointing at the old download."
+        else:
+            action = "open"
+            reason = "The item is already moved to the library."
+    elif status in _READY_STATUSES:
+        action = "review"
+        reason = "PiMedia found payload files and needs you to approve where they should move."
+    elif status in {"staging_missing", "finalising"}:
+        action = "recheck"
+        reason = "Transmission says the download is complete, but PiMedia needs to verify the staging files."
+    elif status in {"stopped", "stalled"}:
+        action = "resume"
+        reason = "Transmission is not actively transferring this item."
+    elif status in {"failed", "cancelled"}:
+        action = "retry"
+        reason = "This queue item is not active; retry will create a fresh Transmission job."
+    elif status in {"queued", "downloading", "moving"}:
+        action = "wait"
+        reason = "The item is currently being handled. No corrective action is needed yet."
+    elif not tx_found and status in _POLL_STATUSES:
+        action = "recheck"
+        reason = "PiMedia has a queue record but cannot see the matching Transmission torrent."
+    elif final_ok:
+        action = "open"
+        reason = "The final library path is visible."
+    elif not staging_ok and status not in _MOVED_STATUSES:
+        action = "recheck"
+        reason = "The staging path is not visible from PiMedia."
+    else:
+        reason = item.get("health_detail") or "PiMedia has enough information to show the current queue state."
+    return {
+        "action": action or "open",
+        "label": _suggested_action_label(action),
+        "reason": reason,
+        "description": _doctor_action_description(action),
+    }
+
+
 def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
     status = str(item.get("status") or "").lower()
     display = _display_state(item)
@@ -1338,6 +1424,109 @@ async def delete(qid: str) -> bool:
         except Exception:
             pass
     return True
+
+
+async def diagnose(qid: str) -> Optional[dict[str, Any]]:
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return None
+        snapshot = entry.copy()
+    item = _serialize(snapshot)
+
+    tid = snapshot.get("transmission_id")
+    info_hash = snapshot.get("info_hash") or snapshot.get("transmission_hash") or ""
+    found_tid = tid
+    tx_info: dict[str, Any] = {}
+    tx_error = ""
+    try:
+        if found_tid is None and info_hash:
+            found_tid = await transmission.find_id_by_hash(info_hash)
+        if found_tid is not None:
+            tx_info = await transmission.get_info(found_tid)
+    except Exception as e:
+        tx_error = str(e)
+
+    tx_found = bool(found_tid is not None and any(tx_info.get(key) is not None for key in ("percent", "state", "name", "hash")))
+    tx_value = "Found" if tx_found else ("Lookup failed" if tx_error else "Missing")
+    if tx_found:
+        parts = []
+        if tx_info.get("state"):
+            parts.append(str(tx_info.get("state")).title())
+        if tx_info.get("percent") is not None:
+            parts.append(f"{round(float(tx_info.get('percent') or 0), 1)}%")
+        if tx_info.get("eta"):
+            parts.append(f"{tx_info.get('eta')} remaining")
+        tx_value = " · ".join(parts) or "Found"
+
+    staging_check = _path_check("Staging path", snapshot.get("canonical_staging_dir") or snapshot.get("staging_dir"))
+    final_check = _path_check("Library path", snapshot.get("final_destination_path"))
+    download_check = _path_check("Transmission path", tx_info.get("download_dir") or snapshot.get("download_dir"))
+    staging_ok = staging_check["status"] == "ok"
+    final_ok = final_check["status"] == "ok"
+
+    checks = [
+        {
+            "label": "Queue state",
+            "status": "ok" if item.get("health_level") != "bad" else "bad",
+            "value": item.get("ui_state_label") or item.get("status") or "Unknown",
+            "detail": item.get("health_detail") or item.get("status_message") or "",
+        },
+        {
+            "label": "Transmission",
+            "status": "ok" if tx_found else ("warn" if snapshot.get("status") in _MOVED_STATUSES else "bad"),
+            "value": tx_value,
+            "detail": tx_error or (f"ID {found_tid}" if found_tid is not None else "No matching Transmission record"),
+        },
+        staging_check,
+    ]
+    if tx_info.get("download_dir") or snapshot.get("download_dir"):
+        checks.append(download_check)
+    if snapshot.get("final_destination_path"):
+        checks.append(final_check)
+    if item.get("transmission_cleanup_available"):
+        checks.append({
+            "label": "Cleanup",
+            "status": "warn",
+            "value": "Available",
+            "detail": "Transmission can be cleaned without deleting library files.",
+        })
+    elif item.get("transmission_cleaned_at"):
+        checks.append({
+            "label": "Cleanup",
+            "status": "ok",
+            "value": "Done",
+            "detail": "The old Transmission record has already been removed.",
+        })
+
+    recommendation = _doctor_recommendation(item, tx_found, staging_ok, final_ok)
+    severity = "bad" if any(c["status"] == "bad" for c in checks) else ("warn" if any(c["status"] == "warn" for c in checks) else "ok")
+    if item.get("status") in {"queued", "downloading", "moving"}:
+        severity = "info"
+    return {
+        "id": qid,
+        "title": item.get("title") or item.get("display_title") or item.get("name") or "Torrent",
+        "status": item.get("status"),
+        "severity": severity,
+        "summary": recommendation["reason"],
+        "recommendation": recommendation,
+        "checks": checks,
+        "facts": [
+            {"label": "Progress", "value": f"{round(float(item.get('progress') or 0), 1)}%"},
+            {"label": "Suggested action", "value": recommendation["label"]},
+            {"label": "Action will", "value": recommendation["description"]},
+        ],
+        "path": item.get("final_destination_path") or item.get("canonical_staging_dir") or item.get("staging_dir") or item.get("download_dir") or "",
+        "queue_item": item,
+        "transmission": {
+            "id": found_tid,
+            "found": tx_found,
+            "state": tx_info.get("state"),
+            "percent": tx_info.get("percent"),
+            "download_dir": tx_info.get("download_dir"),
+            "eta": tx_info.get("eta"),
+        },
+    }
 
 
 async def cleanup_transmission(qid: str) -> str:

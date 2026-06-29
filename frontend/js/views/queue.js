@@ -813,7 +813,7 @@ function queueView() {
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         primary,
-        secondary: phase === 'recent' ? 'Archive' : 'Details',
+        secondary: phase === 'recent' ? 'Archive' : 'Doctor',
         ts: item.updated_at || item.moved_at || item.completed_at || item.created_at || 0,
       };
     },
@@ -941,6 +941,7 @@ function queueView() {
         if (row.type === 'torrent' && item.id) return this.removeTorrent(item.id);
         if (row.type === 'music' && (item.request_id || item.id)) return this.cancelMusic(item.request_id || item.id);
       }
+      if (row.type === 'torrent' && item.id && row.secondary === 'Doctor') return this.openTorrentDoctor(item);
       return this.toggleUnifiedDetails(row);
     },
 
@@ -1107,6 +1108,76 @@ function queueView() {
         .map(([label, value]) => ({ label, value: String(value) }));
     },
 
+    _doctorCheckValue(check) {
+      const status = String(check?.status || '').toLowerCase();
+      const prefix = status === 'ok' ? 'OK' : status === 'bad' ? 'Issue' : status === 'warn' ? 'Check' : 'Info';
+      return [prefix, check?.value, check?.detail].filter(Boolean).join(' · ');
+    },
+
+    _runDoctorAction(action, item) {
+      const id = item?.id;
+      if (!id) return;
+      if (action === 'review') return this.openReview(item);
+      if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(id);
+      if (['retry', 'recheck', 'resume'].includes(action)) return this.retryTorrent(id);
+      if (action === 'cancel') return this.cancelTorrent(id);
+      if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(id);
+      return this.openTorrentSheet(item);
+    },
+
+    async openTorrentDoctor(itemOrId) {
+      const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?.id;
+      if (!id) return;
+      const key = `torrent-doctor:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const diagnosis = await API.torrentDoctor(id);
+        const item = diagnosis.queue_item || (typeof itemOrId === 'object' ? itemOrId : {});
+        const recommendation = diagnosis.recommendation || {};
+        const action = String(recommendation.action || '').toLowerCase();
+        const facts = [
+          ...(diagnosis.facts || []),
+          ...((diagnosis.checks || []).map(check => ({
+            label: check.label || 'Check',
+            value: this._doctorCheckValue(check),
+          }))),
+        ];
+        const actions = [
+          {
+            label: recommendation.label || item.suggested_action_label || 'Open',
+            primary: true,
+            hidden: !action || action === 'wait',
+            handler: () => this._runDoctorAction(action, item),
+          },
+          {
+            label: 'Open Details',
+            handler: () => this.openTorrentSheet(item),
+          },
+          {
+            label: 'Copy Path',
+            hidden: !(diagnosis.path || item.final_destination_path || item.staging_dir || item.download_dir),
+            handler: () => this._copyText(diagnosis.path || item.final_destination_path || item.staging_dir || item.download_dir, 'Path copied'),
+          },
+        ];
+        Alpine.store('mediaDetail').show({
+          kind: 'doctor',
+          title: 'Download Doctor',
+          sub: diagnosis.title || item.title || 'Torrent diagnosis',
+          summary: diagnosis.summary || item.health_detail || '',
+          tone: diagnosis.severity || item.health_level || '',
+          progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
+          facts,
+          path: diagnosis.path || item.final_destination_path || item.staging_dir || item.download_dir || '',
+        }, actions);
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
     openTorrentSheet(item, event) {
       if (event?.target?.closest?.('button, a, input, select, textarea, .mqPreview')) return;
       const id = item?.id;
@@ -1165,6 +1236,11 @@ function queueView() {
         {
           label: 'Show Details',
           handler: () => this.toggleTorrentDetails(item),
+        },
+        {
+          label: 'Doctor',
+          hidden: !id,
+          handler: () => this.openTorrentDoctor(item),
         },
         {
           label: 'Copy Hash',
