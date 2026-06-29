@@ -397,6 +397,19 @@ async def request_track(req: Request):
         st["recommendation"] = safe_recommendation
         mq.write_status(request_id, st)
     logger.info("Track requested: %s by %s (id=%s provider=%s)", url[:80], username, request_id, provider)
+    try:
+        st = mq.read_status(request_id) or {}
+        activity.link_media_request_to_queue(
+            user_lists.owner_key(claims),
+            kind="music",
+            queue_kind="music",
+            queue_item_id=request_id,
+            title=st.get("title") or clean_ct or custom_title or filename,
+            source_url=url,
+            item={"request_id": request_id, **st},
+        )
+    except Exception:
+        logger.debug("Request link skipped for music queue item %s", request_id, exc_info=True)
     events.publish("queue.changed", {"source": "music", "id": request_id, "status": "QUEUED", "reason": "created"})
     return JSONResponse({"request_id": request_id})
 

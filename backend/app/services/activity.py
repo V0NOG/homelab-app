@@ -32,11 +32,12 @@ REQUEST_ACTIONS = {
     "download": "downloading",
     "ready": "ready",
     "done": "done",
+    "fail": "failed",
     "reject": "rejected",
     "reopen": "requested",
 }
 
-REQUEST_STATUSES = {"requested", "approved", "searching", "queued", "downloading", "ready", "done", "rejected"}
+REQUEST_STATUSES = {"requested", "approved", "searching", "queued", "downloading", "ready", "failed", "done", "rejected"}
 REQUEST_STATUS_LABELS = {
     "requested": "Requested",
     "approved": "Approved",
@@ -44,6 +45,7 @@ REQUEST_STATUS_LABELS = {
     "queued": "Queued",
     "downloading": "Downloading",
     "ready": "Ready",
+    "failed": "Needs action",
     "done": "Done",
     "rejected": "Rejected",
 }
@@ -241,6 +243,7 @@ def save_home_preferences(owner: str, body: dict[str, Any]) -> dict[str, bool]:
 
 
 def media_requests(owner: str, *, include_done: bool = True, limit: int = 120) -> list[dict[str, Any]]:
+    sync_media_requests_with_queues()
     data = _read_json_file(_requests_path(), {"requests": []})
     rows = data.get("requests") if isinstance(data, dict) else []
     if not isinstance(rows, list):
@@ -256,8 +259,9 @@ def request_summary(owner: str) -> dict[str, Any]:
     rows = media_requests(owner, include_done=True, limit=300)
     counts = {
         "open": len([r for r in rows if r.get("status") not in {"done", "rejected"}]),
-        "in_progress": len([r for r in rows if r.get("status") in {"approved", "searching", "queued", "downloading", "ready"}]),
+        "in_progress": len([r for r in rows if r.get("status") in {"approved", "searching", "queued", "downloading", "ready", "failed"}]),
         "ready": len([r for r in rows if r.get("status") == "ready"]),
+        "failed": len([r for r in rows if r.get("status") == "failed"]),
         "done": len([r for r in rows if r.get("status") == "done"]),
         "rejected": len([r for r in rows if r.get("status") == "rejected"]),
         "total": len(rows),
@@ -270,7 +274,7 @@ def _request_stage(status: str) -> str:
         return "done"
     if status in {"rejected"}:
         return "rejected"
-    if status in {"approved", "searching", "queued", "downloading", "ready"}:
+    if status in {"approved", "searching", "queued", "downloading", "ready", "failed"}:
         return "in_progress"
     return "open"
 
@@ -395,6 +399,208 @@ def action_media_request(owner: str, request_id: str, action: str, *, is_admin: 
     record = update_media_request(owner, request_id, status, is_admin=is_admin)
     log_event(record.get("owner") or owner, "request", f"Request {action}", record.get("title") or request_id, "ok")
     return record
+
+
+def _compact_match_text(value: Any) -> str:
+    text = _safe_text(value, 240).lower()
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def _request_matches_queue(row: dict[str, Any], item: dict[str, Any], queue_kind: str) -> bool:
+    queue_id = str(item.get("id") or item.get("request_id") or "").strip()
+    if row.get("queueKind") == queue_kind and row.get("queueItemId") and row.get("queueItemId") == queue_id:
+        return True
+    owner = str(row.get("owner") or row.get("requestedBy") or "").strip().lower()
+    if queue_kind == "music":
+        nav_user = str(item.get("nav_user") or "").strip().lower()
+        if owner and nav_user and owner != nav_user:
+            return False
+        if row.get("sourceUrl") and row.get("sourceUrl") == (item.get("sourceUrl") or item.get("url")):
+            return True
+    else:
+        users = [str(v or "").strip().lower() for v in (item.get("requested_by_users") or [])]
+        requested_by = str(item.get("requested_by") or "").strip().lower()
+        if owner and (users or requested_by) and owner not in users and owner != requested_by:
+            return False
+    req_title = _compact_match_text(row.get("title"))
+    item_title = _compact_match_text(item.get("title") or item.get("display_title") or item.get("name") or item.get("requested_name"))
+    if req_title and item_title and (req_title in item_title or item_title in req_title):
+        return True
+    return False
+
+
+def _request_kind_matches_queue(row: dict[str, Any], item: dict[str, Any], queue_kind: str) -> bool:
+    kind = row.get("kind")
+    if queue_kind == "music":
+        return kind == "music"
+    category = str(item.get("category") or "").lower()
+    if category == "books":
+        return kind == "books"
+    if category == "audiobooks":
+        return kind == "audiobooks"
+    return kind == "torrents"
+
+
+def _status_from_torrent(item: dict[str, Any]) -> str:
+    status = str(item.get("status") or "").lower()
+    group = str(item.get("queue_group") or "").lower()
+    lifecycle = str(item.get("lifecycle_status") or "").lower()
+    health = str(item.get("health_level") or "").lower()
+    if status in {"failed", "staging_missing"} or group == "failed" or lifecycle == "failed" or health == "bad":
+        return "failed"
+    if status in {"moved", "completed", "done"} or group == "moved" or lifecycle == "moved":
+        return "done"
+    if status in {"ready", "ready_for_review"} or group == "ready" or lifecycle == "ready_for_review":
+        return "ready"
+    if status in {"queued"} or lifecycle == "queued":
+        return "queued"
+    return "downloading"
+
+
+def _status_from_music(item: dict[str, Any]) -> str:
+    status = str(item.get("status") or "").upper()
+    if status in {"FAILED", "RETRY_LATER"}:
+        return "failed"
+    if status in {"DONE", "IMPORTED"}:
+        return "done"
+    if status == "QUEUED":
+        return "queued"
+    return "downloading"
+
+
+def _queue_final_path(item: dict[str, Any], queue_kind: str) -> str:
+    if queue_kind == "music":
+        return _safe_text(item.get("import_path"), 300)
+    return _safe_text(item.get("final_destination_path"), 300)
+
+
+def _apply_queue_state(row: dict[str, Any], item: dict[str, Any], queue_kind: str) -> bool:
+    queue_id = _safe_text(item.get("id") or item.get("request_id"), 120)
+    next_status = _status_from_music(item) if queue_kind == "music" else _status_from_torrent(item)
+    final_title = _safe_text(item.get("title") or item.get("display_title") or item.get("name") or item.get("requested_name"), 180)
+    final_path = _queue_final_path(item, queue_kind)
+    changed = False
+    old_status = row.get("status")
+    for key, value in {
+        "queueKind": queue_kind,
+        "queueItemId": queue_id,
+        "finalTitle": final_title if next_status == "done" else row.get("finalTitle", ""),
+        "finalPath": final_path if next_status == "done" else row.get("finalPath", ""),
+        "status": next_status,
+    }.items():
+        if value is not None and row.get(key) != value:
+            row[key] = value
+            changed = True
+    if changed:
+        row["updatedAt"] = time.time()
+    if changed and old_status != next_status:
+        history = row.get("history") if isinstance(row.get("history"), list) else []
+        history.append(_request_event(next_status, "queue", f"{queue_kind} {queue_id}".strip()))
+        row["history"] = history[-30:]
+    return changed
+
+
+def _music_queue_items() -> list[dict[str, Any]]:
+    try:
+        from app.services.music import queue as mq
+        mq.ensure_dirs()
+        dirs = mq._dirs()
+        items: list[dict[str, Any]] = []
+        cur = mq.read_current_processing()
+        cur_rid = (cur.get("request_id") or "").strip()
+        for fp in sorted(dirs["inbox"].glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True):
+            rid = fp.stem
+            if rid == cur_rid:
+                continue
+            items.append(mq.to_item(rid, "QUEUED", fp.stat().st_mtime, mq.read_status(rid)))
+        if cur_rid:
+            fp = dirs["inbox"] / f"{cur_rid}.txt"
+            items.append(mq.to_item(cur_rid, "PROCESSING", fp.stat().st_mtime if fp.exists() else None, mq.read_status(cur_rid)))
+        for fp in sorted(dirs["status"].glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:80]:
+            st = _read_json_file(fp, {})
+            if not isinstance(st, dict) or (st.get("status") or "") not in {"DONE", "FAILED", "RETRY_LATER"}:
+                continue
+            rid = st.get("request_id") or fp.stem
+            items.append(mq.to_item(rid, st["status"], fp.stat().st_mtime, st))
+        return items
+    except Exception:
+        return []
+
+
+def sync_media_requests_with_queues() -> int:
+    data = _read_json_file(_requests_path(), {"requests": []})
+    rows = data.get("requests") if isinstance(data, dict) else []
+    if not isinstance(rows, list) or not rows:
+        return 0
+    try:
+        from app.services.torrent import queue as torrent_queue
+        torrent_items = torrent_queue.all_items("all")
+    except Exception:
+        torrent_items = []
+    queue_items: list[tuple[str, dict[str, Any]]] = [("torrent", item) for item in torrent_items]
+    queue_items.extend(("music", item) for item in _music_queue_items())
+    changed = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        row.update(_normalise_request(row))
+        if row.get("status") in {"rejected"}:
+            continue
+        exact = None
+        if row.get("queueItemId") and row.get("queueKind"):
+            exact = next((
+                (kind, item) for kind, item in queue_items
+                if kind == row.get("queueKind") and str(item.get("id") or item.get("request_id") or "") == row.get("queueItemId")
+            ), None)
+        match = exact or next((
+            (kind, item) for kind, item in queue_items
+            if _request_kind_matches_queue(row, item, kind) and _request_matches_queue(row, item, kind)
+        ), None)
+        if match and _apply_queue_state(row, match[1], match[0]):
+            changed += 1
+    if changed:
+        _write_json_file(_requests_path(), {"requests": rows})
+        try:
+            from app.services import events
+            events.publish("activity.changed", {"reason": "request_queue_sync", "count": changed})
+        except Exception:
+            pass
+    return changed
+
+
+def link_media_request_to_queue(owner: str, *, kind: str, queue_kind: str, queue_item_id: str,
+                                title: str = "", source_url: str = "", item: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    data = _read_json_file(_requests_path(), {"requests": []})
+    rows = data.get("requests") if isinstance(data, dict) else []
+    if not isinstance(rows, list):
+        return None
+    probe = {
+        "id": queue_item_id,
+        "request_id": queue_item_id,
+        "title": title,
+        "display_title": title,
+        "sourceUrl": source_url,
+        "url": source_url,
+        **(item or {}),
+    }
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        row.update(_normalise_request(row))
+        if row.get("status") in {"done", "rejected"}:
+            continue
+        if row.get("owner") != owner and row.get("requestedBy") != owner:
+            continue
+        if row.get("kind") != kind:
+            continue
+        if source_url and row.get("sourceUrl") and row.get("sourceUrl") != source_url:
+            continue
+        if not _request_matches_queue(row, probe, queue_kind):
+            continue
+        if _apply_queue_state(row, probe, queue_kind):
+            _write_json_file(_requests_path(), {"requests": rows})
+        return _normalise_request(row)
+    return None
 
 
 def restore_preview(payload: dict[str, Any]) -> dict[str, Any]:

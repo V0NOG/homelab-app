@@ -266,6 +266,63 @@ def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
     assert "items" in stuck.json()
 
 
+def test_activity_requests_sync_from_torrent_queue(monkeypatch, tmp_path):
+    app = _app(monkeypatch, tmp_path)
+    client = TestClient(app)
+    owner = "0123456789abcdef0123456789abcdef"
+
+    created = client.post("/api/v1/activity/requests", json={
+        "kind": "books",
+        "title": "The Left Hand of Darkness",
+        "artist": "Ursula K. Le Guin",
+    })
+    assert created.status_code == 200, created.text
+
+    staging = _settings(tmp_path).staging_base_dir / "book"
+    entry = {
+        "id": "book-qid",
+        "title": "The Left Hand of Darkness",
+        "original_title": "The Left Hand of Darkness",
+        "magnet": "magnet:?xt=urn:btih:left-hand",
+        "info_hash": "left-hand",
+        "category": "books",
+        "staging_dir": str(staging),
+        "canonical_staging_dir": str(staging),
+        "download_dir": str(staging),
+        "transmission_id": 22,
+        "status": "queued",
+        "progress": 0.0,
+        "requested_by": owner,
+        "requested_by_users": [owner],
+        "created_at": 1,
+        "updated_at": 1,
+    }
+    torrent_queue._migrate_entry(entry)
+    torrent_queue._queue = {"book-qid": entry}
+    torrent_queue._order = ["book-qid"]
+    torrent_queue._btih_index = {"left-hand": "book-qid"}
+
+    queued = client.get("/api/v1/activity/requests?include_done=false")
+    assert queued.status_code == 200, queued.text
+    synced = next(row for row in queued.json()["items"] if row["id"] == created.json()["id"])
+    assert synced["status"] == "queued"
+    assert synced["queueKind"] == "torrent"
+    assert synced["queueItemId"] == "book-qid"
+
+    entry["status"] = "ready"
+    entry["progress"] = 100.0
+    entry["payload_files"] = ["book.epub"]
+    ready = client.get("/api/v1/activity/requests?include_done=false").json()["items"][0]
+    assert ready["status"] == "ready"
+
+    entry["status"] = "moved"
+    entry["final_destination_path"] = str(_settings(tmp_path).final_books_dir / "book.epub")
+    done = client.get("/api/v1/activity/requests").json()["items"][0]
+    assert done["status"] == "done"
+    assert done["finalPath"].endswith("book.epub")
+    assert any(event["actor"] == "queue" and event["status"] == "done" for event in done["history"])
+
+
 def test_activity_stuck_uses_torrent_health_diagnostics(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path)
     staging = _settings(tmp_path).staging_base_dir / "stuck"
@@ -386,4 +443,4 @@ def test_frontend_activity_contract():
     queue_js = (root / "frontend/js/views/queue.js").read_text()
     assert "unifiedQueuePanel" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
     assert "toggleUqSection" in queue_js and "hl_uq_collapsed" in queue_js
-    assert "pimedia-shell-v104" in sw
+    assert "pimedia-shell-v105" in sw

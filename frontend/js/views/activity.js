@@ -16,7 +16,7 @@ function activityView() {
     serviceCards: [],
     activeQueueItems: [],
     mediaRequests: [],
-    requestSummary: { counts: { open: 0, in_progress: 0, ready: 0, done: 0, rejected: 0, total: 0 }, recent: [] },
+    requestSummary: { counts: { open: 0, in_progress: 0, ready: 0, failed: 0, done: 0, rejected: 0, total: 0 }, recent: [] },
     requestFilter: 'open',
     requestOpenId: '',
     requestForm: { kind: 'torrents', title: '', artist: '', notes: '' },
@@ -316,8 +316,9 @@ function activityView() {
       const count = (fn) => rows.filter(fn).length;
       return {
         open: Number(counts.open ?? count(req => !['done','rejected'].includes(req.status))),
-        in_progress: Number(counts.in_progress ?? count(req => ['approved','searching','queued','downloading','ready'].includes(req.status))),
+        in_progress: Number(counts.in_progress ?? count(req => ['approved','searching','queued','downloading','ready','failed'].includes(req.status))),
         ready: Number(counts.ready ?? count(req => req.status === 'ready')),
+        failed: Number(counts.failed ?? count(req => req.status === 'failed')),
         done: Number(counts.done ?? count(req => req.status === 'done')),
         rejected: Number(counts.rejected ?? count(req => req.status === 'rejected')),
         total: Number(counts.total ?? rows.length),
@@ -338,7 +339,7 @@ function activityView() {
       const filter = this.requestFilter || 'open';
       return rows.filter(req => {
         if (filter === 'open') return !['done', 'rejected'].includes(req.status || '');
-        if (filter === 'in_progress') return ['approved','searching','queued','downloading','ready'].includes(req.status || '');
+        if (filter === 'in_progress') return ['approved','searching','queued','downloading','ready','failed'].includes(req.status || '');
         if (filter === 'done') return ['done','rejected'].includes(req.status || '');
         return true;
       }).slice(0, 8);
@@ -364,7 +365,7 @@ function activityView() {
 
     requestTone(req) {
       const status = req?.status || '';
-      if (status === 'rejected') return 'bad';
+      if (status === 'rejected' || status === 'failed') return 'bad';
       if (status === 'done') return 'ok';
       if (status === 'ready') return 'warn';
       if (['queued', 'downloading'].includes(status)) return 'info';
@@ -396,6 +397,7 @@ function activityView() {
       if (status === 'queued') return ['done', 'reopen'];
       if (status === 'downloading') return ['ready', 'done'];
       if (status === 'ready') return ['done', 'reopen'];
+      if (status === 'failed') return ['search', 'reopen'];
       if (status === 'done' || status === 'rejected') return ['reopen'];
       return ['search'];
     },
@@ -407,6 +409,7 @@ function activityView() {
         queue: 'Mark Queued',
         download: 'Downloading',
         ready: 'Ready',
+        fail: 'Needs Action',
         done: 'Done',
         reject: 'Reject',
         reopen: 'Reopen',

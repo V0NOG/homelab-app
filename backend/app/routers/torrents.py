@@ -960,6 +960,19 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         kindle_requested=bool(kindle_user_id),
         kobo_device_ids=kobo_device_ids,
     )
+    request_kind = "books" if category == "books" else ("audiobooks" if category == "audiobooks" else "torrents")
+    try:
+        activity_service.link_media_request_to_queue(
+            requested_by,
+            kind=request_kind,
+            queue_kind="torrent",
+            queue_item_id=entry["id"],
+            title=entry.get("title") or title,
+            source_url=magnet,
+            item=entry,
+        )
+    except Exception:
+        logger.debug("Request link skipped for torrent queue item %s", entry.get("id"), exc_info=True)
     return JSONResponse({
         "success": True,
         "id": entry["id"],
