@@ -5152,6 +5152,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityPanel--requests .requestMediaForm + .homeRows + .emptyState {
   margin-top: 12px;
 }
+.activityPanel--requests .emptyState.compact {
+  margin-top: 12px;
+}
 .queueStuckPanel { margin-bottom: var(--section-gap); }
 .importQualityWarning,
 .duplicateReason {
