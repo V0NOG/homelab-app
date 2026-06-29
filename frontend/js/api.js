@@ -126,6 +126,7 @@ const API = (() => {
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
+    torrentCleanupTransmission: (id) => post(`/api/v1/torrents/queue/${id}/cleanup-transmission`),
     torrentAudiobookshelfScan: (id) => post(`/api/v1/torrents/queue/${id}/audiobookshelf/scan`),
     torrentDelete:   (id)   => del(`/api/v1/torrents/queue/${id}`),
     torrentPrepare:  (id)   => get(`/api/v1/torrents/prepare/${id}`),

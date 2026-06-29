@@ -1865,6 +1865,15 @@
                         <span class="spinner sm" x-show="isBusy('torrent-retry:' + item.id)" aria-hidden="true"></span>
                         <span x-text="isBusy('torrent-retry:' + item.id) ? 'Checking…' : torrentRetryLabel(item)"></span>
                       </button>
+                      <button x-show="item.transmission_cleanup_available"
+                              class="btn sm"
+                              @click="cleanupTorrentTransmission(item.id)"
+                              :disabled="isBusy('torrent-cleanup:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-cleanup:' + item.id)}"
+                              :aria-busy="isBusy('torrent-cleanup:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-cleanup:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-cleanup:' + item.id) ? 'Cleaning…' : 'Clean up'"></span>
+                      </button>
                       <button class="btn sm removeTorrentBtn"
                               @click="removeTorrent(item.id)"
                               :disabled="isBusy('torrent-remove:' + item.id)"

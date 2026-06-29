@@ -411,6 +411,7 @@ function queueView() {
     torrentCanRecheck(item) {
       const s = (item.status || '').toLowerCase();
       const action = String(item.primary_action || '').toLowerCase();
+      if (['moved', 'completed', 'done', 'ready', 'ready_for_review'].includes(s)) return false;
       const progress = Number(item.progress || 0);
       return action === 'recheck' || ['staging_missing', 'finalising'].includes(s) || progress >= 100;
     },
@@ -461,6 +462,7 @@ function queueView() {
         ['Upload speed', item.rate_upload_kib ? `${fmtBytes(item.rate_upload_kib * 1024)}/s` : ''],
         ['ETA', item.eta],
         ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
+        ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
         ['Transmission ID', item.transmission_id],
         ['Info hash', item.info_hash || item.transmission_hash],
         ['Download directory', item.download_dir],
@@ -481,6 +483,7 @@ function queueView() {
       const action = String(item?.suggested_action || item?.primary_action || '').toLowerCase();
       if (!item) return;
       if (action === 'review') return this.openReview(item);
+      if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(item.id);
       if (['retry', 'recheck', 'resume'].includes(action)) return this.retryTorrent(item.id);
       if (action === 'cancel') return this.cancelTorrent(item.id);
       if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
@@ -792,6 +795,7 @@ function queueView() {
       const primary = phase === 'review' ? 'Review'
         : (['retry','recheck','resume'].includes(action) || group === 'failed') ? this.torrentRetryLabel(item)
         : action === 'scan_library' ? 'Scan'
+        : action === 'cleanup_transmission' ? 'Clean Up'
         : action === 'cancel' ? 'Cancel'
         : phase === 'recent' ? 'Details'
         : 'Open';
@@ -904,6 +908,7 @@ function queueView() {
       if (row.type === 'torrent') {
         if (row.phase === 'review') return this.openReview(item);
         const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(item.id);
         if (['retry','recheck','resume'].includes(action) || row.phase === 'attention') return this.retryTorrent(item.id);
         if (action === 'cancel') return this.cancelTorrent(item.id);
         if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
@@ -962,6 +967,7 @@ function queueView() {
           ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
           ['ETA', item.eta],
           ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
+          ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
           ['Files', Array.isArray(item.payload_files) && item.payload_files.length ? `${item.payload_files.length} detected` : ''],
           ['Path', item.final_destination_path || item.staging_dir || item.download_dir],
           ['Diagnostic', item.health_detail || item.diagnostic || item.error || item.status_message],
@@ -1116,6 +1122,7 @@ function queueView() {
         ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
         ['ETA', item.eta],
         ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
+        ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
         ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
       ]);
       const rows = this.torrentDetailRows(item);
@@ -1148,6 +1155,12 @@ function queueView() {
           label: 'Scan Audiobookshelf',
           hidden: item.suggested_action === 'scan_library' || !(id && this.torrentCanScanAudiobookshelf(item)),
           handler: () => this.scanAudiobookshelf(id),
+        },
+        {
+          label: 'Clean Up',
+          primary: item.suggested_action === 'cleanup_transmission',
+          hidden: !(id && item.transmission_cleanup_available),
+          handler: () => this.cleanupTorrentTransmission(id),
         },
         {
           label: 'Show Details',
@@ -1274,6 +1287,22 @@ function queueView() {
       try {
         await API.torrentDelete(id);
         Alpine.store('app').toast('Removed', 'ok');
+        await this.refreshQueueAndActivity();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
+    async cleanupTorrentTransmission(id) {
+      const key = `torrent-cleanup:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.torrentCleanupTransmission(id);
+        Alpine.store('app').toast(result?.noop ? 'Already clean' : 'Transmission cleaned up', 'ok');
         await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {

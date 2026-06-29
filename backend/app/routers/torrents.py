@@ -1015,13 +1015,15 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Queue item not found")
     status = str(entry.get("status") or "").lower()
     progress = float(entry.get("progress") or 0)
+    if status in ("moved", "completed", "done"):
+        raise HTTPException(status_code=409, detail="Download already moved to the library")
     if status in ("stopped", "stalled") and progress < 100.0:
         ok = await dl_queue.resume(qid)
         if not ok:
             raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
         activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "resumed": True})
-    if status in ("staging_missing", "finalising") or progress >= 100.0:
+    if status in ("staging_missing", "finalising"):
         await dl_queue.reconcile_once()
         activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "reconciled": True})
@@ -1032,6 +1034,31 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Queue item not found")
     activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True, "id": new_entry["id"], "retried": True})
+
+
+@router.post("/queue/{qid}/cleanup-transmission")
+async def cleanup_transmission_record(qid: str, claims: dict = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    result = await dl_queue.cleanup_transmission(qid)
+    if result == "not_found":
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    if result == "invalid_status":
+        raise HTTPException(status_code=409, detail="Only moved downloads can be cleaned up")
+    if result == "failed":
+        raise HTTPException(status_code=502, detail="Transmission cleanup failed")
+    owner = claims.get("sub") or claims.get("display_name") or "system"
+    activity_service.log_event(
+        owner,
+        "torrent",
+        "Transmission cleaned up",
+        entry.get("title") or entry.get("display_title") or "Moved torrent",
+        "ok",
+        {"queue_id": qid, "transmission_id": entry.get("transmission_id")},
+    )
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "cleaned": result == "cleaned", "noop": result == "noop"})
 
 
 @router.delete("/queue/{qid}")

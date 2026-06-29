@@ -446,6 +446,35 @@ def test_moved_terminal_torrent_statuses_are_not_reactivated_by_reconcile(isolat
     assert tq.get_item(status)["status"] == status
 
 
+def test_moved_torrent_exposes_transmission_cleanup_action(isolated_queue):
+    root = isolated_queue.staging_base_dir / "cleanup_Title"
+    _entry("cleanup", root, status="moved", transmission_id=28, final_destination_path="/media/TV/Cleanup")
+
+    item = tq.all_items("all")[0]
+    assert item["transmission_cleanup_available"] is True
+    assert item["suggested_action"] == "cleanup_transmission"
+    assert item["suggested_action_label"] == "Clean Up"
+    assert "Transmission still has the old torrent record" in item["health_detail"]
+
+
+def test_cleanup_transmission_removes_client_record_without_deleting_data(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "cleanup_Title"
+    _entry("cleanup", root, status="moved", transmission_id=28, final_destination_path="/media/TV/Cleanup")
+    removed: list[tuple[int, bool]] = []
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+
+    result = asyncio.run(tq.cleanup_transmission("cleanup"))
+    item = tq.all_items("all")[0]
+
+    assert result == "cleaned"
+    assert removed == [(28, False)]
+    assert item["status"] == "moved"
+    assert item["transmission_id"] is None
+    assert item["transmission_cleaned_at"]
+    assert item["transmission_cleanup_available"] is False
+    assert item["suggested_action"] == "open"
+
+
 @pytest.mark.parametrize("status", ["failed", "cancelled", "removed"])
 def test_revivable_terminal_status_recovers_when_complete_payload_still_staged(isolated_queue, monkeypatch, status):
     root = isolated_queue.staging_base_dir / f"terminal_{status}"

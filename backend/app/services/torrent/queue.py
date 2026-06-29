@@ -173,6 +173,7 @@ def _suggested_action_label(action: str) -> str:
         "cancel": "Cancel",
         "open": "Open",
         "scan_library": "Scan Library",
+        "cleanup_transmission": "Clean Up",
         "wait": "Wait",
     }.get(action or "", "Open")
 
@@ -255,6 +256,9 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
             detail = "PiMedia marked this moved, but the final path is not currently visible."
         else:
             detail = detail or "PiMedia marked this download as moved."
+        if transmission_id is not None and not item.get("transmission_cleaned_at"):
+            action = "cleanup_transmission"
+            detail = f"{detail} Transmission still has the old torrent record; clean it up when you no longer need to seed."
     elif status in {"ready", "ready_for_review"} or display["ui_state"] == "review":
         level = "warn"
         action = "review"
@@ -310,6 +314,8 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         facts.append({"label": "Requested by", "value": owners})
     if transmission_id is not None:
         facts.append({"label": "Transmission ID", "value": str(transmission_id)})
+    if item.get("transmission_cleaned_at"):
+        facts.append({"label": "Transmission cleanup", "value": "Done"})
     if item.get("info_hash") or item.get("transmission_hash"):
         facts.append({"label": "Info hash", "value": str(item.get("info_hash") or item.get("transmission_hash"))})
     if staging_path:
@@ -404,6 +410,11 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
     item.setdefault("final_destination_path", item.get("final_destination_path") or "")
     item.setdefault("status_message", item.get("status_message") or "")
     item.setdefault("diagnostic", item.get("diagnostic") or item.get("error") or "")
+    item["transmission_cleanup_available"] = (
+        item.get("status") in _MOVED_STATUSES
+        and item.get("transmission_id") is not None
+        and not item.get("transmission_cleaned_at")
+    )
     item.update(_health_diagnostic(item))
     return item
 
@@ -1327,6 +1338,44 @@ async def delete(qid: str) -> bool:
         except Exception:
             pass
     return True
+
+
+async def cleanup_transmission(qid: str) -> str:
+    """Remove a completed torrent from Transmission without deleting files."""
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return "not_found"
+        if entry.get("status") not in _MOVED_STATUSES:
+            return "invalid_status"
+        tid = entry.get("transmission_id")
+        if tid is None:
+            entry.setdefault("transmission_cleaned_at", _now())
+            entry["updated_at"] = _now()
+            _save_sync()
+            return "noop"
+
+    try:
+        await transmission.remove(tid, delete_data=False)
+    except Exception as e:
+        logger.warning("Transmission cleanup %s failed for qid=%s: %s", tid, qid, e)
+        return "failed"
+
+    now = _now()
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return "not_found"
+        entry["transmission_id"] = None
+        entry["transmission_cleaned_at"] = now
+        entry["transmission_cleanup_status"] = "cleaned"
+        entry["status_message"] = "Moved"
+        entry["diagnostic"] = ""
+        entry["error"] = None
+        entry["updated_at"] = now
+        _save_sync()
+    events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "transmission_cleanup"})
+    return "cleaned"
 
 
 async def poll_once() -> None:
