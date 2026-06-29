@@ -571,6 +571,69 @@ def test_archive_summary_and_queue_health_counts(isolated_queue, monkeypatch):
     assert any(action["id"] == "archived" and action["count"] == 1 for action in health["actions"])
 
 
+def test_auto_recover_reconnects_missing_transmission_id(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "reconnect_Title"
+    _entry("reconnect", root, status="queued", transmission_id=None, info_hash="abc123")
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", lambda info_hash: asyncio.sleep(0, 77))
+    monkeypatch.setattr(tq.transmission, "list_all_info", lambda: asyncio.sleep(0, []))
+
+    result = asyncio.run(tq.auto_recover({"resume_stalled": False, "recheck_completed": False, "cleanup_moved": False}))
+
+    assert result["counts"]["fixed"] == 1
+    assert tq.get_item("reconnect")["transmission_id"] == 77
+    assert any(event["label"] == "Transmission reconnected" for event in tq.all_items("all")[0]["timeline"])
+
+
+def test_auto_recover_resumes_stopped_torrent_once(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "resume_Title"
+    _entry("resume", root, status="stopped", progress=20.0, transmission_id=12)
+    started: list[int] = []
+    monkeypatch.setattr(tq.transmission, "start", lambda tid: asyncio.sleep(0, started.append(tid)))
+    monkeypatch.setattr(tq.transmission, "list_all_info", lambda: asyncio.sleep(0, []))
+
+    result = asyncio.run(tq.auto_recover({"reconnect_missing": False, "recheck_completed": False, "cleanup_moved": False}))
+
+    assert started == [12]
+    assert result["counts"]["attempted"] == 1
+    assert tq.get_item("resume")["status"] == "queued"
+    assert any(event["label"] == "Auto-resume attempted" for event in tq.all_items("all")[0]["timeline"])
+
+
+def test_auto_recover_rechecks_completed_missing_files(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "recheck_Title"
+    _entry("recheck", root, status="staging_missing", progress=100.0, transmission_id=22)
+    verified: list[int] = []
+    monkeypatch.setattr(tq.transmission, "verify", lambda tid: asyncio.sleep(0, verified.append(tid)))
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 100.0,
+        "state": "checking",
+        "download_dir": str(root),
+        "name": "Recheck Title",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "list_all_info", lambda: asyncio.sleep(0, []))
+
+    result = asyncio.run(tq.auto_recover({"reconnect_missing": False, "resume_stalled": False, "cleanup_moved": False}))
+
+    assert verified == [22]
+    assert result["counts"]["attempted"] == 1
+    assert any(event["label"] == "Recheck started" for event in tq.all_items("all")[0]["timeline"])
+
+
+def test_auto_recover_cleans_moved_transmission_record(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "autocleanup_Title"
+    _entry("autocleanup", root, status="moved", transmission_id=88, final_destination_path="/media/TV/Clean")
+    removed: list[tuple[int, bool]] = []
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+
+    result = asyncio.run(tq.auto_recover({"reconnect_missing": False, "resume_stalled": False, "recheck_completed": False}))
+
+    assert removed == [(88, False)]
+    assert result["counts"]["fixed"] == 1
+    assert tq.get_item("autocleanup")["transmission_id"] is None
+    assert any(event["label"] == "Auto-cleanup completed" for event in tq.all_items("all")[0]["timeline"])
+
+
 def test_download_profile_lookup_uses_category_aliases():
     profiles = tq.download_profiles()
     assert any(profile["id"] == "movies" for profile in profiles)

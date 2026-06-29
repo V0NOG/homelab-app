@@ -126,6 +126,7 @@ const API = (() => {
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
     torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
+    torrentRecover:  (options = {}) => post('/api/v1/torrents/queue/recover', options),
     torrentArchive: ()      => get('/api/v1/torrents/queue/archive'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),

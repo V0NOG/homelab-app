@@ -23,6 +23,14 @@ function queueView() {
     detailsOpen: false,
     archiveOpen: false,
     profilesOpen: false,
+    recoveryOpen: false,
+    recoverySettings: {
+      reconnect_missing: true,
+      resume_stalled: true,
+      recheck_completed: true,
+      cleanup_moved: true,
+    },
+    recoveryResult: null,
     dcOpen: {},
     musicRepairOpenId: '',
     musicRepairInfo: null,
@@ -62,6 +70,10 @@ function queueView() {
       try {
         const saved = localStorage.getItem('hl_uq_collapsed');
         if (saved) this.uqCollapsed = { ...this.uqCollapsed, ...JSON.parse(saved) };
+      } catch { /* ignore */ }
+      try {
+        const saved = localStorage.getItem('hl_queue_recovery');
+        if (saved) this.recoverySettings = { ...this.recoverySettings, ...JSON.parse(saved) };
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
       Alpine.store('queue').loadTorrentExtras?.();
@@ -258,6 +270,36 @@ function queueView() {
     },
     refreshQueueExtras() {
       return Alpine.store('queue').loadTorrentExtras?.();
+    },
+    saveRecoverySettings() {
+      try { localStorage.setItem('hl_queue_recovery', JSON.stringify(this.recoverySettings)); } catch {}
+    },
+    recoveryOptionLabel(key) {
+      return {
+        reconnect_missing: 'Reconnect missing Transmission rows',
+        resume_stalled: 'Auto-resume stalled downloads once',
+        recheck_completed: 'Recheck completed downloads with missing files',
+        cleanup_moved: 'Clean moved Transmission records',
+      }[key] || key;
+    },
+    async recoverQueue() {
+      const key = 'queue-recover';
+      if (this._busy[key]) return;
+      this.saveRecoverySettings();
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.torrentRecover(this.recoverySettings);
+        this.recoveryResult = result;
+        const c = result?.counts || {};
+        Alpine.store('app').toast(`Recovery: ${c.fixed || 0} fixed, ${c.attempted || 0} attempted, ${c.skipped || 0} skipped`, (c.failed || 0) ? 'warn' : 'ok', 5200);
+        await this.refreshQueueAndActivity();
+        await this.refreshQueueExtras();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
     },
     async toggleQueueNotifications() {
       const app = Alpine.store('app');

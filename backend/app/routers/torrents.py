@@ -1011,6 +1011,17 @@ async def queue_health(_: None = Depends(require_auth)):
     return JSONResponse({**snapshot, "storage": storage})
 
 
+@router.post("/queue/recover")
+async def recover_queue(req: Request, _: None = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    result = await dl_queue.auto_recover(body if isinstance(body, dict) else {})
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse(result)
+
+
 @router.get("/queue/archive")
 async def queue_archive(_: None = Depends(require_auth)):
     return JSONResponse(dl_queue.archive_summary())

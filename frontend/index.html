@@ -1645,6 +1645,34 @@
             </button>
           </template>
         </div>
+        <div class="queueRecoveryBar">
+          <button type="button"
+                  class="btn sm primary"
+                  @click="recoverQueue()"
+                  :disabled="isBusy('queue-recover')"
+                  :class="{'is-loading': isBusy('queue-recover')}"
+                  :aria-busy="isBusy('queue-recover')">
+            <span class="spinner sm" x-show="isBusy('queue-recover')" aria-hidden="true"></span>
+            <span x-text="isBusy('queue-recover') ? 'Fixing…' : 'Fix All Safe Issues'"></span>
+          </button>
+          <button type="button" class="btn sm" @click="recoveryOpen = !recoveryOpen" x-text="recoveryOpen ? 'Hide Rules' : 'Recovery Rules'"></button>
+        </div>
+        <div class="queueRecoverySettings" x-show="recoveryOpen" x-cloak>
+          <template x-for="key in ['reconnect_missing','resume_stalled','recheck_completed','cleanup_moved']" :key="key">
+            <label class="queueRecoveryToggle">
+              <input type="checkbox" x-model="recoverySettings[key]" @change="saveRecoverySettings()" />
+              <span x-text="recoveryOptionLabel(key)"></span>
+            </label>
+          </template>
+        </div>
+        <div class="queueRecoveryResults" x-show="recoveryResult?.items?.length" x-cloak>
+          <template x-for="row in (recoveryResult?.items || []).slice(0, 4)" :key="row.id + row.action">
+            <span>
+              <strong x-text="row.action"></strong>
+              <small x-text="row.status + ' · ' + row.detail"></small>
+            </span>
+          </template>
+        </div>
       </article>
 
       <article class="queueProfilesCard">

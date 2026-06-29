@@ -804,6 +804,144 @@ def queue_health_snapshot() -> dict[str, Any]:
     }
 
 
+def _recovery_attempt_count(entry: dict[str, Any], action: str) -> int:
+    data = entry.get("auto_recovery") or {}
+    try:
+        return int((data.get(action) or {}).get("attempts") or 0)
+    except Exception:
+        return 0
+
+
+async def _record_recovery(qid: str, action: str, label: str, detail: str, tone: str = "info") -> int:
+    async with _lock:
+        entry = _queue.get(qid) or _history.get(qid)
+        if not entry:
+            return 0
+        data = entry.setdefault("auto_recovery", {})
+        if not isinstance(data, dict):
+            data = {}
+            entry["auto_recovery"] = data
+        row = data.setdefault(action, {"attempts": 0})
+        row["attempts"] = int(row.get("attempts") or 0) + 1
+        row["last_at"] = _now()
+        row["last_detail"] = detail
+        _append_timeline_event(entry, action, label, detail, tone)
+        _save_sync()
+        return int(row["attempts"])
+
+
+async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    opts = {
+        "reconnect_missing": True,
+        "resume_stalled": True,
+        "recheck_completed": True,
+        "cleanup_moved": True,
+    }
+    if isinstance(options, dict):
+        for key in opts:
+            if key in options:
+                opts[key] = bool(options[key])
+
+    results: list[dict[str, Any]] = []
+    counts = {"fixed": 0, "attempted": 0, "skipped": 0, "failed": 0}
+    needs_reconcile = False
+    async with _lock:
+        items = [(qid, entry.copy()) for qid, entry in _queue.items()]
+
+    def add_result(qid: str, action: str, status: str, detail: str) -> None:
+        results.append({"id": qid, "action": action, "status": status, "detail": detail})
+        if status in counts:
+            counts[status] += 1
+        elif status == "fixed":
+            counts["fixed"] += 1
+
+    for qid, entry in items:
+        status = str(entry.get("status") or "").lower()
+        progress = float(entry.get("progress") or 0)
+        tid = entry.get("transmission_id")
+        info_hash = entry.get("info_hash") or entry.get("transmission_hash") or ""
+
+        if opts["reconnect_missing"] and tid is None and info_hash and status in _POLL_STATUSES:
+            try:
+                found_tid = await transmission.find_id_by_hash(info_hash)
+            except Exception as e:
+                await _record_recovery(qid, "auto_reconnect_failed", "Auto-reconnect failed", str(e), "warn")
+                add_result(qid, "reconnect", "failed", str(e))
+                continue
+            if found_tid is not None:
+                async with _lock:
+                    if qid in _queue:
+                        _queue[qid]["transmission_id"] = found_tid
+                        _queue[qid]["updated_at"] = _now()
+                        _save_sync()
+                await _record_recovery(qid, "auto_reconnect", "Transmission reconnected", f"Matched by info hash as Transmission #{found_tid}.", "ok")
+                events.publish("queue.changed", {"source": "torrent", "id": qid, "status": status, "reason": "auto_reconnect"})
+                tid = found_tid
+                counts["fixed"] += 1
+                results.append({"id": qid, "action": "reconnect", "status": "fixed", "detail": f"Transmission #{found_tid}"})
+
+        if opts["resume_stalled"] and status in {"stalled", "stopped"} and progress < 100:
+            if _recovery_attempt_count(entry, "auto_resume") >= 1:
+                await _record_recovery(qid, "manual_action_needed", "Manual action needed", "Auto-resume was already attempted once.", "warn")
+                add_result(qid, "resume", "skipped", "Auto-resume was already attempted once.")
+                continue
+            if tid is None and info_hash:
+                try:
+                    tid = await transmission.find_id_by_hash(info_hash)
+                except Exception:
+                    tid = None
+            if tid is None:
+                await _record_recovery(qid, "manual_action_needed", "Manual action needed", "No matching Transmission torrent was found to resume.", "warn")
+                add_result(qid, "resume", "skipped", "No Transmission torrent found.")
+                continue
+            try:
+                await transmission.start(tid)
+                await _record_recovery(qid, "auto_resume", "Auto-resume attempted", f"Started Transmission #{tid}.", "info")
+                await _update(qid, "queued", extra={"transmission_id": tid, "status_message": "Auto-resume requested", "diagnostic": "", "error": None})
+                add_result(qid, "resume", "attempted", f"Started Transmission #{tid}.")
+            except Exception as e:
+                await _record_recovery(qid, "auto_resume_failed", "Auto-resume failed", str(e), "bad")
+                add_result(qid, "resume", "failed", str(e))
+
+        if opts["recheck_completed"] and (status in {"finalising", "staging_missing"} or (progress >= 100 and status in _POLL_STATUSES)):
+            if _recovery_attempt_count(entry, "auto_recheck") >= 3:
+                await _record_recovery(qid, "manual_action_needed", "Manual action needed", "Auto-recheck has already run three times.", "warn")
+                add_result(qid, "recheck", "skipped", "Auto-recheck limit reached.")
+                continue
+            if tid is None and info_hash:
+                try:
+                    tid = await transmission.find_id_by_hash(info_hash)
+                except Exception:
+                    tid = None
+            try:
+                if tid is not None:
+                    await transmission.verify(tid)
+                    detail = f"Transmission #{tid} verify requested."
+                else:
+                    detail = "No Transmission record found; PiMedia will reconcile local staging files."
+                await _record_recovery(qid, "auto_recheck", "Recheck started", detail, "info")
+                needs_reconcile = True
+                add_result(qid, "recheck", "attempted", detail)
+            except Exception as e:
+                await _record_recovery(qid, "auto_recheck_failed", "Recheck failed", str(e), "bad")
+                add_result(qid, "recheck", "failed", str(e))
+
+        if opts["cleanup_moved"] and status in _MOVED_STATUSES and entry.get("transmission_id") is not None and not entry.get("transmission_cleaned_at"):
+            result = await cleanup_transmission(qid)
+            if result in {"cleaned", "noop"}:
+                await _record_recovery(qid, "auto_cleanup", "Auto-cleanup completed", "Moved Transmission record cleaned without deleting files.", "ok")
+                add_result(qid, "cleanup", "fixed", result)
+            else:
+                await _record_recovery(qid, "auto_cleanup_failed", "Auto-cleanup failed", result, "warn")
+                add_result(qid, "cleanup", "failed", result)
+
+    reconcile_result = {"recovered": 0, "orphaned": 0, "updated": 0}
+    if needs_reconcile:
+        reconcile_result = await reconcile_once()
+        counts["fixed"] += int(reconcile_result.get("recovered") or 0)
+    return {"ok": True, "options": opts, "counts": counts, "items": results[:80], "reconcile": reconcile_result}
+
+
 _EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
 
 

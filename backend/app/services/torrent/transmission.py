@@ -312,6 +312,10 @@ def start_sync(tid: int) -> None:
     _run("transmission-remote", _host(), "-t", str(tid), "--start")
 
 
+def verify_sync(tid: int) -> None:
+    _run("transmission-remote", _host(), "-t", str(tid), "--verify")
+
+
 # ── Async wrappers ────────────────────────────────────────────────────────────
 
 async def add_magnet(magnet: str, download_dir: str) -> str:
@@ -340,3 +344,7 @@ async def stop(tid: int) -> None:
 
 async def start(tid: int) -> None:
     await asyncio.to_thread(start_sync, tid)
+
+
+async def verify(tid: int) -> None:
+    await asyncio.to_thread(verify_sync, tid)

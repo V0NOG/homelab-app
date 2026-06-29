@@ -1205,6 +1205,59 @@ select.btn {
   margin-top: 10px;
 }
 .queueHealthActions .btn { gap: 7px; }
+.queueRecoveryBar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.queueRecoveryBar .btn { flex: 1 1 150px; justify-content: center; }
+.queueRecoverySettings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.queueRecoveryToggle {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: var(--glass-item);
+  padding: 9px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.queueRecoveryToggle span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queueRecoveryResults {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.queueRecoveryResults span {
+  min-width: 0;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-input);
+  padding: 8px;
+}
+.queueRecoveryResults strong,
+.queueRecoveryResults small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queueRecoveryResults strong { font-size: 12px; text-transform: capitalize; }
+.queueRecoveryResults small { margin-top: 2px; color: var(--text-3); font-size: 11px; }
 .queueProfileList {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4953,6 +5006,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .queueOpsHead { align-items: stretch; flex-direction: column; }
   .queueOpsHead .btn { width: 100%; justify-content: center; }
   .queueHealthStats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .queueRecoverySettings { grid-template-columns: 1fr; }
   .queueProfileList { grid-template-columns: 1fr; }
   .settingsLayout { flex-direction: column; }
   .settingsSidebar {
