@@ -177,6 +177,44 @@ def _suggested_action_label(action: str) -> str:
     }.get(action or "", "Open")
 
 
+def _format_bytes(value: Any) -> str:
+    try:
+        size = float(value)
+    except Exception:
+        return ""
+    units = ["B", "KB", "MB", "GB", "TB"]
+    idx = 0
+    while size >= 1024 and idx < len(units) - 1:
+        size /= 1024.0
+        idx += 1
+    if idx == 0:
+        return f"{int(size)} {units[idx]}"
+    return f"{size:.1f} {units[idx]}".replace(".0 ", " ")
+
+
+def _transfer_detail(item: dict[str, Any], progress: float) -> str:
+    parts: list[str] = []
+    if progress > 0:
+        parts.append(f"{round(progress)}%")
+    rate = item.get("rate_download_kib")
+    try:
+        rate_bytes = float(rate) * 1024.0 if rate is not None else 0
+    except Exception:
+        rate_bytes = 0
+    if rate_bytes > 0:
+        parts.append(f"{_format_bytes(rate_bytes)}/s")
+    eta = str(item.get("eta") or "").strip()
+    if eta:
+        parts.append(f"{eta} remaining")
+    remaining = _format_bytes(item.get("remaining_bytes")) if item.get("remaining_bytes") else ""
+    total = _format_bytes(item.get("size_bytes")) if item.get("size_bytes") else ""
+    if remaining and total:
+        parts.append(f"{remaining} of {total} left")
+    elif total:
+        parts.append(total)
+    return " · ".join(parts)
+
+
 def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
     status = str(item.get("status") or "").lower()
     display = _display_state(item)
@@ -254,10 +292,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         level = "info"
         action = "cancel"
         reason = "Downloading"
-        if progress > 0:
-            detail = detail or f"Transmission is at {round(progress)}%."
-        else:
-            detail = detail or "Transmission is still working on this download."
+        detail = detail or _transfer_detail(item, progress) or "Transmission is still working on this download."
 
     if transmission_id is None and display["queue_group"] == "active":
         level = "warn"
@@ -308,8 +343,10 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
         entry["progress"] = 0.0
         entry["transmission_id"] = None
         entry["eta"] = None
+        entry["eta_seconds"] = None
         entry["rate_download_kib"] = None
         entry["rate_upload_kib"] = None
+        entry["remaining_bytes"] = None
     entry.setdefault("created_at", _now())
     entry.setdefault("updated_at", entry.get("created_at") or _now())
     entry.setdefault("original_title", entry.get("title") or entry.get("name") or "")
@@ -1092,6 +1129,10 @@ async def _recover_orphaned_transmission(info: dict[str, Any]) -> bool:
         "rate_download_kib": info.get("rate_download_kib"),
         "rate_upload_kib": info.get("rate_upload_kib"),
         "eta": info.get("eta"),
+        "eta_seconds": info.get("eta_seconds"),
+        "size_bytes": info.get("size_bytes"),
+        "downloaded_bytes": info.get("downloaded_bytes"),
+        "remaining_bytes": info.get("remaining_bytes"),
         "error": None,
         "requested_by": "",
         "kindle_user_id": "",
@@ -1158,6 +1199,13 @@ async def reconcile_once() -> dict[str, int]:
                 "transmission_name": info.get("name") or entry.get("transmission_name") or "",
                 "transmission_hash": info.get("hash") or entry.get("transmission_hash") or entry.get("info_hash") or "",
                 "transmission_state": (info.get("state") or "").lower(),
+                "rate_download_kib": info.get("rate_download_kib"),
+                "rate_upload_kib": info.get("rate_upload_kib"),
+                "eta": _clean_eta(info.get("eta"), info.get("percent")),
+                "eta_seconds": info.get("eta_seconds"),
+                "size_bytes": info.get("size_bytes"),
+                "downloaded_bytes": info.get("downloaded_bytes"),
+                "remaining_bytes": info.get("remaining_bytes"),
             })
         if found:
             root, files = found
@@ -1283,8 +1331,10 @@ async def poll_once() -> None:
                             "status_message": "Torrent missing from Transmission",
                             "diagnostic": msg,
                             "eta": None,
+                            "eta_seconds": None,
                             "rate_download_kib": None,
                             "rate_upload_kib": None,
+                            "remaining_bytes": None,
                         },
                     )
                 continue
@@ -1313,8 +1363,10 @@ async def poll_once() -> None:
                             "status_message": "Torrent missing from Transmission",
                             "diagnostic": msg,
                             "eta": None,
+                            "eta_seconds": None,
                             "rate_download_kib": None,
                             "rate_upload_kib": None,
+                            "remaining_bytes": None,
                         },
                     )
                     continue
@@ -1326,6 +1378,10 @@ async def poll_once() -> None:
                 "rate_download_kib": info.get("rate_download_kib"),
                 "rate_upload_kib": info.get("rate_upload_kib"),
                 "eta": _clean_eta(info.get("eta"), pct),
+                "eta_seconds": info.get("eta_seconds"),
+                "size_bytes": info.get("size_bytes"),
+                "downloaded_bytes": info.get("downloaded_bytes"),
+                "remaining_bytes": info.get("remaining_bytes"),
                 "transmission_state": state,
                 "download_dir": info.get("download_dir") or entry.get("download_dir") or "",
                 "transmission_name": info.get("name") or entry.get("transmission_name") or "",

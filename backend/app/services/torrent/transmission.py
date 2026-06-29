@@ -3,6 +3,7 @@ Transmission torrent client — wraps transmission-remote CLI.
 All disk I/O via asyncio.to_thread to avoid blocking the event loop.
 """
 import asyncio
+import math
 import re
 import subprocess
 from typing import Any, Optional
@@ -29,6 +30,15 @@ def _host() -> str:
 
 def _parse_bytes(txt: str) -> Optional[int]:
     t = (txt or "").strip().lower().replace(",", "")
+    t = t.split("(", 1)[0].strip()
+    if t in {"0 b", "0 bytes"}:
+        return 0
+    m_b = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*b(?:ytes?)?$", t)
+    if m_b:
+        try:
+            return int(float(m_b.group(1)))
+        except Exception:
+            return None
     if t.endswith("bytes"):
         try:
             return int(float(t.split()[0]))
@@ -43,16 +53,85 @@ def _parse_bytes(txt: str) -> Optional[int]:
 
 
 def _parse_rate_kib(s: str) -> Optional[float]:
-    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*([KMG]i?B)\/s", s, re.I)
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*([KMGB]i?B?)\/s", s, re.I)
     if not m:
         return None
     val = float(m.group(1))
     unit = m.group(2).lower()
+    if unit.startswith("b"):
+        return val / 1024.0
     if unit.startswith("m"):
         return val * 1024.0
     if unit.startswith("g"):
         return val * 1024.0 * 1024.0
     return val
+
+
+def _parse_duration_seconds(value: str) -> Optional[int]:
+    text = (value or "").strip().lower()
+    if not text:
+        return None
+    m = re.search(r"\((\d+)\s+seconds?\)", text)
+    if m:
+        return int(m.group(1))
+    total = 0
+    units = {
+        "day": 86400,
+        "days": 86400,
+        "hour": 3600,
+        "hours": 3600,
+        "hr": 3600,
+        "hrs": 3600,
+        "minute": 60,
+        "minutes": 60,
+        "min": 60,
+        "mins": 60,
+        "second": 1,
+        "seconds": 1,
+        "sec": 1,
+        "secs": 1,
+    }
+    for amount, unit in re.findall(r"(\d+)\s*([a-z]+)", text):
+        mult = units.get(unit)
+        if mult:
+            total += int(amount) * mult
+    return total or None
+
+
+def _format_duration(seconds: int) -> str:
+    seconds = max(0, int(seconds))
+    days, rem = divmod(seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, secs = divmod(rem, 60)
+    if days:
+        return f"{days}d {hours}h" if hours else f"{days}d"
+    if hours:
+        return f"{hours}h {minutes}m" if minutes else f"{hours}h"
+    if minutes:
+        return f"{minutes}m {secs}s" if secs and minutes < 10 else f"{minutes}m"
+    return f"{secs}s"
+
+
+def _normalise_eta(raw: Optional[str], pct: Optional[float], rate_dl: Optional[float],
+                   total_size: Optional[int], downloaded: Optional[int]) -> tuple[Optional[str], Optional[int], Optional[int]]:
+    if pct is not None and pct >= 100.0:
+        return None, None, 0
+    value = str(raw or "").strip()
+    eta_seconds = _parse_duration_seconds(value)
+    if value.lower() in {"", "0", "0 seconds", "0 second", "done", "unknown", "n/a", "none", "not available"}:
+        value = ""
+        eta_seconds = None
+    remaining: Optional[int] = None
+    if total_size is not None:
+        if downloaded is not None:
+            remaining = max(0, total_size - downloaded)
+        elif pct is not None:
+            remaining = max(0, int(total_size * (100.0 - pct) / 100.0))
+    if eta_seconds is None and remaining and rate_dl and rate_dl > 0:
+        eta_seconds = max(1, math.ceil(remaining / (rate_dl * 1024.0)))
+    if eta_seconds is not None:
+        return _format_duration(eta_seconds), eta_seconds, remaining
+    return value or None, None, remaining
 
 
 def add_magnet_sync(magnet: str, download_dir: str) -> str:
@@ -89,6 +168,8 @@ def get_info_sync(tid: int) -> dict[str, Any]:
     rate_dl: Optional[float] = None
     rate_ul: Optional[float] = None
     eta: Optional[str] = None
+    total_size: Optional[int] = None
+    downloaded: Optional[int] = None
     download_dir: Optional[str] = None
     name: Optional[str] = None
     info_hash: Optional[str] = None
@@ -111,14 +192,22 @@ def get_info_sync(tid: int) -> dict[str, Any]:
                 pass
         elif lo.startswith("state:"):
             state = s.split(":", 1)[1].strip().lower()
-        elif lo.startswith("rate download:"):
+        elif lo.startswith(("rate download:", "download speed:")):
             rate_dl = _parse_rate_kib(s.split(":", 1)[1].strip())
-        elif lo.startswith("rate upload:"):
+        elif lo.startswith(("rate upload:", "upload speed:")):
             rate_ul = _parse_rate_kib(s.split(":", 1)[1].strip())
         elif lo.startswith("eta:"):
             eta = s.split(":", 1)[1].strip()
+        elif lo.startswith("total size:"):
+            total_size = _parse_bytes(s.split(":", 1)[1].strip())
+        elif lo.startswith("downloaded:"):
+            downloaded = _parse_bytes(s.split(":", 1)[1].strip())
+        elif lo.startswith("have:") and downloaded is None:
+            downloaded = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("location:"):
             download_dir = s.split(":", 1)[1].strip()
+
+    eta, eta_seconds, remaining = _normalise_eta(eta, pct, rate_dl, total_size, downloaded)
 
     return {
         "percent": pct,
@@ -126,6 +215,10 @@ def get_info_sync(tid: int) -> dict[str, Any]:
         "rate_download_kib": rate_dl,
         "rate_upload_kib": rate_ul,
         "eta": eta,
+        "eta_seconds": eta_seconds,
+        "size_bytes": total_size,
+        "downloaded_bytes": downloaded,
+        "remaining_bytes": remaining,
         "download_dir": download_dir,
         "name": name,
         "hash": info_hash,
@@ -168,16 +261,33 @@ def list_all_info_sync() -> list[dict[str, Any]]:
                 pass
         elif lo.startswith("state:"):
             cur["state"] = s.split(":", 1)[1].strip().lower()
-        elif lo.startswith("rate download:"):
+        elif lo.startswith(("rate download:", "download speed:")):
             cur["rate_download_kib"] = _parse_rate_kib(s.split(":", 1)[1].strip())
-        elif lo.startswith("rate upload:"):
+        elif lo.startswith(("rate upload:", "upload speed:")):
             cur["rate_upload_kib"] = _parse_rate_kib(s.split(":", 1)[1].strip())
         elif lo.startswith("eta:"):
             cur["eta"] = s.split(":", 1)[1].strip()
+        elif lo.startswith("total size:"):
+            cur["size_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
+        elif lo.startswith("downloaded:"):
+            cur["downloaded_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
+        elif lo.startswith("have:") and cur.get("downloaded_bytes") is None:
+            cur["downloaded_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("location:"):
             cur["download_dir"] = s.split(":", 1)[1].strip()
 
     finish()
+    for item in items:
+        eta, eta_seconds, remaining = _normalise_eta(
+            item.get("eta"),
+            item.get("percent"),
+            item.get("rate_download_kib"),
+            item.get("size_bytes"),
+            item.get("downloaded_bytes"),
+        )
+        item["eta"] = eta
+        item["eta_seconds"] = eta_seconds
+        item["remaining_bytes"] = remaining
     return items
 
 

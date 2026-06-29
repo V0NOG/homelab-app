@@ -244,6 +244,36 @@ def test_idle_incomplete_torrent_waits_for_peers_without_resume(isolated_queue, 
     assert item["status_message"] == "Waiting for peers"
 
 
+def test_active_torrent_health_includes_eta_speed_and_remaining(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "active_Title"
+    root.mkdir()
+    _entry("active", root, status="downloading", progress=0.0)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 25.0,
+        "state": "downloading",
+        "download_dir": str(root),
+        "name": "Active Torrent",
+        "hash": "abc",
+        "rate_download_kib": 2048.0,
+        "eta": "30m",
+        "eta_seconds": 1800,
+        "size_bytes": 8 * 1024**3,
+        "downloaded_bytes": 2 * 1024**3,
+        "remaining_bytes": 6 * 1024**3,
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.all_items("all")[0]
+    assert item["eta"] == "30m"
+    assert item["eta_seconds"] == 1800
+    assert item["size_bytes"] == 8 * 1024**3
+    assert item["remaining_bytes"] == 6 * 1024**3
+    assert "25%" in item["health_detail"]
+    assert "2 MB/s" in item["health_detail"]
+    assert "30m remaining" in item["health_detail"]
+    assert "6 GB of 8 GB left" in item["health_detail"]
+
+
 def test_missing_transmission_torrent_becomes_retryable_failure(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "missing_tx_Title"
     root.mkdir()

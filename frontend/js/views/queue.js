@@ -460,6 +460,7 @@ function queueView() {
         ['Download speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
         ['Upload speed', item.rate_upload_kib ? `${fmtBytes(item.rate_upload_kib * 1024)}/s` : ''],
         ['ETA', item.eta],
+        ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
         ['Transmission ID', item.transmission_id],
         ['Info hash', item.info_hash || item.transmission_hash],
         ['Download directory', item.download_dir],
@@ -960,6 +961,7 @@ function queueView() {
           ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
           ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
           ['ETA', item.eta],
+          ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
           ['Files', Array.isArray(item.payload_files) && item.payload_files.length ? `${item.payload_files.length} detected` : ''],
           ['Path', item.final_destination_path || item.staging_dir || item.download_dir],
           ['Diagnostic', item.health_detail || item.diagnostic || item.error || item.status_message],
@@ -1113,6 +1115,7 @@ function queueView() {
         ['Size', item.size_bytes ? fmtBytes(item.size_bytes) : ''],
         ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
         ['ETA', item.eta],
+        ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
         ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
       ]);
       const rows = this.torrentDetailRows(item);
