@@ -38,6 +38,7 @@ function queueView() {
       ready: false,
       moved: true,
       failed: false,
+      archived: true,
     },
     uqCollapsed: {
       action: false,
@@ -104,7 +105,7 @@ function queueView() {
       const type = String(detail.type || 'all').toLowerCase();
       const status = String(detail.status || 'all').toLowerCase();
       if (['all', 'torrent', 'music', 'video'].includes(type)) this.filterType = type;
-      if (['all', 'active', 'review', 'done', 'failed'].includes(status)) this.filterStatus = status;
+      if (['all', 'active', 'review', 'done', 'failed', 'archived'].includes(status)) this.filterStatus = status;
       if (detail.text) this.filterText = String(detail.text || '').slice(0, 80);
       Alpine.store('app').guide('Queue filtered', 'Only the relevant queue items are shown. Review or repair the highlighted section.');
       Alpine.store('app').focusHelperTarget('#queueFilterBar');
@@ -137,6 +138,9 @@ function queueView() {
     get torrentItems() {
       return Alpine.store('queue').torrentItems;
     },
+    get archivedTorrentItems() {
+      return Alpine.store('queue').archivedTorrentItems || [];
+    },
     get musicItems() {
       return Alpine.store('queue').musicItems;
     },
@@ -150,6 +154,7 @@ function queueView() {
         active: rows.filter(i => i.phase === 'active' || i.phase === 'queued').length,
         review: rows.filter(i => i.phase === 'review').length,
         history: rows.filter(i => i.phase === 'recent' || i.phase === 'idle').length,
+        archived: this.archivedTorrentItems.length,
         recent: rows.filter(i => i.phase === 'recent').length,
         stuck: this.stuckItems.length,
       };
@@ -205,11 +210,13 @@ function queueView() {
         downloading: 'active',
         review: 'review',
         history: 'done',
+        archived: 'archived',
       }[section] || 'all';
+      const visibleSection = section === 'archived' ? 'history' : section;
       this.filterStatus = filter;
       this.uqCollapsed = {
         ...this.uqCollapsed,
-        [section]: false,
+        [visibleSection]: false,
       };
       try { localStorage.setItem('hl_uq_collapsed', JSON.stringify(this.uqCollapsed)); } catch {}
     },
@@ -232,10 +239,11 @@ function queueView() {
     },
 
     get filteredTorrent() {
-      return this._filter(this.torrentItems, 'torrent');
+      const source = this.filterStatus === 'archived' ? this.archivedTorrentItems : this.torrentItems;
+      return this._filter(source, 'torrent');
     },
     get groupedTorrent() {
-      const buckets = { active: [], ready: [], moved: [], failed: [] };
+      const buckets = { active: [], ready: [], moved: [], failed: [], archived: [] };
       for (const item of this.filteredTorrent) {
         const group = this.torrentGroup(item);
         if (buckets[group]) buckets[group].push(item);
@@ -280,7 +288,8 @@ function queueView() {
         ready: inGroup('ready'),
         done: inGroup('moved'),
         failed: inGroup('failed'),
-        total: all.length,
+        archived: this.archivedTorrentItems.length,
+        total: all.length + this.archivedTorrentItems.length,
       };
     },
 
@@ -293,8 +302,9 @@ function queueView() {
       return s === 'FAILED' || s === 'RETRY_LATER';
     },
     torrentGroup(item) {
+      if (item?.archived) return 'archived';
       const group = String(item.queue_group || '').toLowerCase();
-      if (['active', 'ready', 'moved', 'failed'].includes(group)) return group;
+      if (['active', 'ready', 'moved', 'failed', 'archived'].includes(group)) return group;
       const s = (item.status || '').toLowerCase();
       const lifecycle = (item.lifecycle_status || '').toLowerCase();
       if (s === 'failed' || lifecycle === 'failed') return 'failed';
@@ -308,6 +318,7 @@ function queueView() {
         ready: 'Ready for Review',
         moved: 'Done / Moved',
         failed: 'Failed',
+        archived: 'Archived',
       }[name] || name;
     },
     torrentSectionEmpty(name) {
@@ -316,6 +327,7 @@ function queueView() {
         ready: 'No completed torrents are waiting for review.',
         moved: 'No moved torrent history yet.',
         failed: 'No failed torrent items.',
+        archived: 'No archived torrent history.',
       }[name] || 'No torrent items.';
     },
     torrentSectionClass(name) {
@@ -324,19 +336,20 @@ function queueView() {
         ready: 'mqGroup--queued',
         moved: 'mqGroup--history',
         failed: 'mqGroup--failed',
+        archived: 'mqGroup--history',
       }[name] || 'mqGroup--queued';
     },
     torrentRowClass(item) {
       const group = this.torrentGroup(item);
       if (group === 'failed') return 'mqRow--failed';
-      if (group === 'moved') return 'mqRow--history';
+      if (group === 'moved' || group === 'archived') return 'mqRow--history';
       if (group === 'active') return 'mqRow--active';
       return '';
     },
     torrentArtClass(item) {
       const group = this.torrentGroup(item);
       if (group === 'failed') return 'mqRowArt--failed';
-      if (group === 'moved' || group === 'ready') return 'mqRowArt--history';
+      if (group === 'moved' || group === 'ready' || group === 'archived') return 'mqRowArt--history';
       if (group === 'active') return 'mqRowArt--active';
       return '';
     },
@@ -344,7 +357,8 @@ function queueView() {
       const parts = [];
       const badge = this.torrentBadge(item);
       if (badge) parts.push(badge);
-      if (item.moved_at) parts.push(`moved ${this.fmtMusicWhen(item.moved_at)}`);
+      if (item.archived_at) parts.push(`archived ${this.fmtMusicWhen(item.archived_at)}`);
+      else if (item.moved_at) parts.push(`moved ${this.fmtMusicWhen(item.moved_at)}`);
       else if (item.completed_at) parts.push(`completed ${this.fmtMusicWhen(item.completed_at)}`);
       else if (item.created_at) parts.push(`created ${this.fmtMusicWhen(item.created_at)}`);
       return parts.join(' · ');
@@ -356,6 +370,7 @@ function queueView() {
       return parts.slice(0, 2).join(' · ');
     },
     torrentStatusLabel(item) {
+      if (item.archived) return 'archived';
       if (item.ui_state_label) return item.ui_state_label;
       const s = (item.status || '').toLowerCase();
       return {
@@ -376,6 +391,7 @@ function queueView() {
     },
     torrentStatusLine(item) {
       const s = (item.status || '').toLowerCase();
+      if (item.archived) return 'Archived history · restore to show in Download Center';
       if (item.audiobookshelf_scan_warning) return item.audiobookshelf_scan_warning;
       if (item.status_message) return item.status_message;
       if (s === 'downloading' || s === 'queued') return this.torrentTransferLabel(item);
@@ -426,6 +442,12 @@ function queueView() {
       if (this.torrentCanRecheck(item)) return 'Recheck';
       return 'Retry';
     },
+    torrentRemoveLabel(item) {
+      const status = String(item?.status || '').toLowerCase();
+      if (item?.archived) return 'Archived';
+      if (item?.history_entry || ['moved', 'completed', 'done'].includes(status)) return 'Archive';
+      return 'Remove';
+    },
     async refreshQueueAndActivity() {
       await Alpine.store('queue').poll();
       Alpine.store('app')._loadActivityAlerts?.(true);
@@ -462,6 +484,7 @@ function queueView() {
         ['Upload speed', item.rate_upload_kib ? `${fmtBytes(item.rate_upload_kib * 1024)}/s` : ''],
         ['ETA', item.eta],
         ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
+        ['Archived', item.archived_at ? fmtDate(item.archived_at) : ''],
         ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
         ['Transmission ID', item.transmission_id],
         ['Info hash', item.info_hash || item.transmission_hash],
@@ -788,11 +811,13 @@ function queueView() {
       const state = String(item.ui_state || '').toLowerCase();
       const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
       let phase = 'idle';
-      if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') phase = 'attention';
+      if (item.archived) phase = 'idle';
+      else if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') phase = 'attention';
       else if (group === 'ready' || state === 'review' || action === 'review') phase = 'review';
       else if (group === 'active') phase = status === 'queued' ? 'queued' : 'active';
       else if (group === 'moved') phase = 'recent';
-      const primary = phase === 'review' ? 'Review'
+      const primary = item.archived ? 'Restore'
+        : phase === 'review' ? 'Review'
         : (['retry','recheck','resume'].includes(action) || group === 'failed') ? this.torrentRetryLabel(item)
         : action === 'scan_library' ? 'Scan'
         : action === 'cleanup_transmission' ? 'Clean Up'
@@ -813,7 +838,7 @@ function queueView() {
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         primary,
-        secondary: phase === 'recent' ? 'Archive' : 'Doctor',
+        secondary: item.archived ? 'Doctor' : (phase === 'recent' ? 'Archive' : 'Doctor'),
         ts: item.updated_at || item.moved_at || item.completed_at || item.created_at || 0,
       };
     },
@@ -906,6 +931,7 @@ function queueView() {
       if (!row) return;
       const item = row.item || {};
       if (row.type === 'torrent') {
+        if (item.archived) return this.restoreTorrent(item.id);
         if (row.phase === 'review') return this.openReview(item);
         const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
         if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(item.id);
@@ -937,6 +963,7 @@ function queueView() {
     runUnifiedSecondary(row) {
       if (!row) return;
       const item = row.item || {};
+      if (row.type === 'torrent' && item.archived && item.id) return this.openTorrentDoctor(item);
       if (row.secondary === 'Archive') {
         if (row.type === 'torrent' && item.id) return this.removeTorrent(item.id);
         if (row.type === 'music' && (item.request_id || item.id)) return this.cancelMusic(item.request_id || item.id);
@@ -961,6 +988,7 @@ function queueView() {
         return this._sheetFacts([
           ['Status', row.statusLabel],
           ['Phase', this.unifiedPhaseLabel(row)],
+          ['Archived', item.archived_at ? fmtDate(item.archived_at) : ''],
           ['Suggested fix', item.suggested_action_label],
           ['Visibility', item.visibility_label],
           ['Owner', item.ownership_label || item.requested_by],
@@ -1085,6 +1113,8 @@ function queueView() {
             const s = (i.status || '').toLowerCase();
             return state === 'failed' || ['failed','retry_later','staging_missing'].includes(s) || i.health_level === 'bad';
           });
+        } else if (this.filterStatus === 'archived') {
+          result = result.filter(i => i.archived);
         }
       }
       if (this.filterText.trim()) {
@@ -1200,9 +1230,15 @@ function queueView() {
       const detailSummary = item.health_detail || this.torrentStatusLine(item) || rows.find(row => row.label === 'Diagnostic')?.value || '';
       const actions = [
         {
+          label: 'Restore',
+          primary: true,
+          hidden: !(id && item.archived),
+          handler: () => this.restoreTorrent(id),
+        },
+        {
           label: item.suggested_action_label || 'Open',
           primary: true,
-          hidden: !item.suggested_action || item.suggested_action === 'wait',
+          hidden: item.archived || !item.suggested_action || item.suggested_action === 'wait',
           handler: () => this.runTorrentSuggestedAction(item),
         },
         {
@@ -1250,7 +1286,7 @@ function queueView() {
         {
           label: 'Remove',
           danger: true,
-          hidden: !id,
+          hidden: !id || item.archived,
           handler: () => this.removeTorrent(id),
         },
       ];
@@ -1363,6 +1399,22 @@ function queueView() {
       try {
         await API.torrentDelete(id);
         Alpine.store('app').toast('Removed', 'ok');
+        await this.refreshQueueAndActivity();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
+    async restoreTorrent(id) {
+      const key = `torrent-restore:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        await API.torrentRestore(id);
+        Alpine.store('app').toast('Restored to Download Center', 'ok');
         await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {

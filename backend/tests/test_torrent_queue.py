@@ -515,6 +515,28 @@ def test_archive_moved_torrent_hides_history_without_deleting_data(isolated_queu
     assert removed == [(33, False)]
 
 
+def test_restore_archived_torrent_returns_history_without_touching_transmission(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "restore_Title"
+    _entry("restore", root, status="moved", transmission_id=44, final_destination_path="/media/TV/Restore")
+    removed: list[tuple[int, bool]] = []
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+
+    assert asyncio.run(tq.delete("restore")) is True
+    assert tq.all_items("all") == []
+    archived = tq.all_items("archived")
+    assert [item["id"] for item in archived] == ["restore"]
+    assert archived[0]["archived"] is True
+
+    assert asyncio.run(tq.restore_history("restore")) is True
+
+    rows = tq.all_items("all")
+    assert [item["id"] for item in rows] == ["restore"]
+    assert rows[0]["history_entry"] is True
+    assert rows[0]["archived"] is False
+    assert tq.all_items("archived") == []
+    assert removed == [(44, False)]
+
+
 def test_doctor_recommends_cleanup_for_moved_torrent_with_transmission_record(isolated_queue, monkeypatch):
     final = isolated_queue.final_tv_dir / "Doctor Show"
     _payload(final / "Season 01", "S01E01.mkv")

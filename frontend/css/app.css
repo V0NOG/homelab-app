@@ -4783,6 +4783,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .queueMeta { flex-wrap: wrap; gap: 4px; }
   .queueFilterControls { flex-direction: column; align-items: stretch; gap: 7px; }
   .queueFilterBar .segControl { width: 100%; }
+  .queueFilterBar .segBtn { padding: 0 5px; font-size: 11px; }
   .settingsLayout { flex-direction: column; }
   .settingsSidebar {
     flex-direction: row; flex: none; flex-wrap: nowrap; overflow-x: auto;

@@ -550,7 +550,10 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
-    if entry.get("archived_at"):
+    archived = bool(entry.get("archived_at"))
+    if state == "archived":
+        return archived
+    if archived:
         return False
     status = entry.get("status") or ""
     lifecycle = _lifecycle_for_status(status)
@@ -573,7 +576,7 @@ def _matches_state_filter(entry: dict[str, Any], state: str) -> bool:
 def all_items(state: str = "all") -> list[dict[str, Any]]:
     rows = [_serialize(_queue[qid]) for qid in _order if qid in _queue and _matches_state_filter(_queue[qid], state)]
     active_ids = set(_queue)
-    if state in {"", "all", "done", "moved", "completed", "failed", "history"}:
+    if state in {"", "all", "done", "moved", "completed", "failed", "history", "archived"}:
         rows.extend(
             _serialize(_history[qid])
             for qid in _history_order
@@ -1496,9 +1499,26 @@ async def delete(qid: str) -> bool:
     return True
 
 
+async def restore_history(qid: str) -> bool:
+    async with _lock:
+        entry = _history.get(qid)
+        if not entry:
+            return False
+        entry.pop("archived_at", None)
+        entry["history_entry"] = True
+        entry["updated_at"] = _now()
+        if qid in _history_order:
+            _history_order.remove(qid)
+        _history_order.insert(0, qid)
+        _save_sync()
+        status = entry.get("status")
+    events.publish("queue.changed", {"source": "torrent", "id": qid, "status": status, "reason": "restored"})
+    return True
+
+
 async def diagnose(qid: str) -> Optional[dict[str, Any]]:
     async with _lock:
-        entry = _queue.get(qid)
+        entry = _queue.get(qid) or _history.get(qid)
         if not entry:
             return None
         snapshot = entry.copy()

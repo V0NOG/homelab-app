@@ -1597,13 +1597,14 @@
           <button class="segBtn" :class="{active:filterType==='video'}"   @click="filterType='video'">Video</button>
         </div>
         <div class="segControl"
-             :style="'--seg-n:5;--seg-idx:' + ['all','active','review','done','failed'].indexOf(filterStatus)">
+             :style="'--seg-n:6;--seg-idx:' + ['all','active','review','done','failed','archived'].indexOf(filterStatus)">
           <div class="segPill"></div>
           <button class="segBtn" :class="{active:filterStatus==='all'}"    @click="filterStatus='all'">All</button>
           <button class="segBtn" :class="{active:filterStatus==='active'}" @click="filterStatus='active'">Active</button>
           <button class="segBtn" :class="{active:filterStatus==='review'}" @click="filterStatus='review'">Review</button>
           <button class="segBtn" :class="{active:filterStatus==='done'}"   @click="filterStatus='done'">Done</button>
           <button class="segBtn" :class="{active:filterStatus==='failed'}" @click="filterStatus='failed'">Failed</button>
+          <button class="segBtn" :class="{active:filterStatus==='archived'}" @click="filterStatus='archived'">Archived</button>
         </div>
       </div>
       <input class="queueFilterSearch" data-main-search x-model="filterText" placeholder="Search…" />
@@ -1642,6 +1643,10 @@
         <button type="button" class="unifiedStat" :class="{active: queueStats.history > 0}" @click="setDownloadCenterSection('history')">
           <span x-text="queueStats.history"></span>
           <small>History</small>
+        </button>
+        <button type="button" class="unifiedStat" :class="{active: queueStats.archived > 0}" @click="setDownloadCenterSection('archived')">
+          <span x-text="queueStats.archived"></span>
+          <small>Archived</small>
         </button>
       </div>
 
@@ -1807,9 +1812,13 @@
             <span class="mqSummaryLabel">Failed</span>
             <span class="mqSummaryNum" x-text="torrentSummary.failed"></span>
           </div>
+          <div class="mqSummaryChip" :class="{ on: torrentSummary.archived > 0 }">
+            <span class="mqSummaryLabel">Archived</span>
+            <span class="mqSummaryNum" x-text="torrentSummary.archived"></span>
+          </div>
         </div>
         <div>
-          <template x-for="section in ['active','ready','moved','failed']" :key="'torrent-section-' + section">
+          <template x-for="section in ['active','ready','moved','failed','archived']" :key="'torrent-section-' + section">
             <div class="mqGroup" :class="[torrentSectionClass(section), {'is-collapsed': tqCollapsed[section]}]" x-show="groupedTorrent[section].length > 0">
               <button type="button" class="mqGroupHeader" @click="toggleTqSection(section)" :aria-expanded="!tqCollapsed[section]">
                 <span class="mqGroupDot"></span>
@@ -1826,6 +1835,7 @@
                       <svg x-show="torrentGroup(item)==='active'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                       <svg x-show="torrentGroup(item)==='ready'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
                       <svg x-show="torrentGroup(item)==='moved'" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                      <svg x-show="torrentGroup(item)==='archived'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9"/><path d="M10 13h4"/></svg>
                       <svg x-show="torrentGroup(item)==='failed'" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                       <span class="mqRowSpinner" x-show="(item.ui_state || '').toLowerCase() === 'active' && ['queued','downloading','finalising','moving','processing'].includes((item.status||'').toLowerCase())" aria-hidden="true"></span>
                     </div>
@@ -1845,6 +1855,15 @@
                     </div>
                     <div class="mqRowSide" @click.stop>
                       <span :class="pillClass(item.status)" x-text="torrentStatusLabel(item)"></span>
+                      <button x-show="item.archived"
+                              class="btn sm primary"
+                              @click="restoreTorrent(item.id)"
+                              :disabled="isBusy('torrent-restore:' + item.id)"
+                              :class="{'is-loading': isBusy('torrent-restore:' + item.id)}"
+                              :aria-busy="isBusy('torrent-restore:' + item.id)">
+                        <span class="spinner sm" x-show="isBusy('torrent-restore:' + item.id)" aria-hidden="true"></span>
+                        <span x-text="isBusy('torrent-restore:' + item.id) ? 'Restoring…' : 'Restore'"></span>
+                      </button>
                       <button x-show="(item.ui_state || '').toLowerCase() === 'review' && (item.primary_action || 'review') === 'review'"
                               class="btn sm reviewBtn" @click="openReview(item)">Review</button>
                       <button x-show="(item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status||'').toLowerCase())"
@@ -1874,13 +1893,14 @@
                         <span class="spinner sm" x-show="isBusy('torrent-cleanup:' + item.id)" aria-hidden="true"></span>
                         <span x-text="isBusy('torrent-cleanup:' + item.id) ? 'Cleaning…' : 'Clean up'"></span>
                       </button>
-                      <button class="btn sm removeTorrentBtn"
+                      <button x-show="!item.archived"
+                              class="btn sm removeTorrentBtn"
                               @click="removeTorrent(item.id)"
                               :disabled="isBusy('torrent-remove:' + item.id)"
                               :class="{'is-loading': isBusy('torrent-remove:' + item.id)}"
                               :aria-busy="isBusy('torrent-remove:' + item.id)">
                         <span class="spinner sm" x-show="isBusy('torrent-remove:' + item.id)" aria-hidden="true"></span>
-                        <span x-text="isBusy('torrent-remove:' + item.id) ? 'Removing…' : 'Remove'"></span>
+                        <span x-text="isBusy('torrent-remove:' + item.id) ? 'Removing…' : torrentRemoveLabel(item)"></span>
                       </button>
                       <button x-show="torrentCanScanAudiobookshelf(item)"
                               class="btn sm"

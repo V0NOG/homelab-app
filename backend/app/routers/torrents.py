@@ -984,7 +984,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
 
 @router.get("/queue")
 async def get_queue(
-    state: str = Query("all", pattern="^(all|active|ready|done|moved|completed|failed)$"),
+    state: str = Query("all", pattern="^(all|active|ready|done|moved|completed|failed|history|archived)$"),
     _: None = Depends(require_auth),
 ):
     items = dl_queue.all_items(state)
@@ -997,6 +997,7 @@ async def get_queue(
         "moved": dl_queue.all_items("moved"),
         "failed": dl_queue.all_items("failed"),
         "history": dl_queue.all_items("history"),
+        "archived": dl_queue.all_items("archived"),
     })
 
 
@@ -1068,6 +1069,15 @@ async def doctor_download(qid: str, _: None = Depends(require_auth)):
     if not diagnosis:
         raise HTTPException(status_code=404, detail="Queue item not found")
     return JSONResponse(diagnosis)
+
+
+@router.post("/queue/{qid}/restore")
+async def restore_download(qid: str, _: None = Depends(require_auth)):
+    ok = await dl_queue.restore_history(qid)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "restored": True})
 
 
 @router.delete("/queue/{qid}")

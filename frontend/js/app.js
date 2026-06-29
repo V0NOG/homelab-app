@@ -480,6 +480,7 @@ document.addEventListener('alpine:init', () => {
   // Global queue store (shared between queue tab and badge)
   Alpine.store('queue', {
     torrentItems: [],
+    archivedTorrentItems: [],
     musicItems: [],
     ytItems: [],
     _lastSignature: '',
@@ -521,6 +522,7 @@ document.addEventListener('alpine:init', () => {
       ].join(':')).join('|');
       return [
         compact(this.torrentItems, i => i.id || i.info_hash || i.title || ''),
+        compact(this.archivedTorrentItems, i => i.id || i.info_hash || i.title || ''),
         compact(this.musicItems, i => i.request_id || i.id || i.url || ''),
         compact(this.ytItems, i => i.id || i.url || i.title || ''),
       ].join('||');
@@ -535,6 +537,7 @@ document.addEventListener('alpine:init', () => {
         ]);
         if (tq.status === 'fulfilled') {
           this.torrentItems = tq.value.queue || tq.value || [];
+          this.archivedTorrentItems = tq.value.archived || [];
         }
         if (mq.status === 'fulfilled') {
           const v = mq.value;
