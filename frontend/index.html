@@ -1610,6 +1610,62 @@
       <input class="queueFilterSearch" data-main-search x-model="filterText" placeholder="Search…" />
     </div>
 
+    <section class="queueOpsGrid">
+      <article class="queueHealthCard" :class="healthToneClass(torrentHealth.tone)">
+        <div class="queueOpsHead">
+          <div>
+            <h2 class="title">System Health</h2>
+            <p class="hint" x-text="torrentHealth.summary || 'Queue health is loading.'"></p>
+          </div>
+          <button class="btn sm" @click="refreshQueueExtras()">Check</button>
+        </div>
+        <div class="queueHealthStats">
+          <button type="button" @click="filterType='torrent';filterStatus='active';detailsOpen=true">
+            <strong x-text="healthCount('active')"></strong><span>Active</span>
+          </button>
+          <button type="button" @click="filterType='torrent';filterStatus='review';detailsOpen=true">
+            <strong x-text="healthCount('ready')"></strong><span>Review</span>
+          </button>
+          <button type="button" @click="filterType='torrent';filterStatus='failed';detailsOpen=true">
+            <strong x-text="healthCount('failed')"></strong><span>Failed</span>
+          </button>
+          <button type="button" @click="filterType='torrent';filterStatus='archived';archiveOpen=true;detailsOpen=true">
+            <strong x-text="healthCount('archived')"></strong><span>Archived</span>
+          </button>
+        </div>
+        <div class="queueHealthStorage" x-show="torrentHealth.storage">
+          <span x-text="torrentHealth.storage?.free_gb != null ? (torrentHealth.storage.free_gb + ' GB free') : (torrentHealth.storage?.error || 'Storage unavailable')"></span>
+          <strong x-text="torrentHealth.storage?.used_pct != null ? (torrentHealth.storage.used_pct + '% used') : ''"></strong>
+        </div>
+        <div class="queueHealthActions" x-show="(torrentHealth.actions || []).some(a => a.count > 0)">
+          <template x-for="action in (torrentHealth.actions || []).filter(a => a.count > 0)" :key="action.id">
+            <button type="button" class="btn sm" @click="openHealthAction(action)">
+              <span x-text="action.label"></span>
+              <strong x-text="action.count"></strong>
+            </button>
+          </template>
+        </div>
+      </article>
+
+      <article class="queueProfilesCard">
+        <div class="queueOpsHead">
+          <div>
+            <h2 class="title">Download Profiles</h2>
+            <p class="hint">Profiles define destination, scan target, and cleanup expectations.</p>
+          </div>
+          <button class="btn sm" @click="profilesOpen = !profilesOpen" x-text="profilesOpen ? 'Hide' : 'Show'"></button>
+        </div>
+        <div class="queueProfileList" x-show="profilesOpen || torrentProfiles.length <= 3" x-cloak>
+          <template x-for="profile in torrentProfiles" :key="profile.id">
+            <div class="queueProfileChip">
+              <strong x-text="profile.label"></strong>
+              <span x-text="[profile.destination, profile.auto_scan && profile.auto_scan !== 'none' ? profile.auto_scan : 'manual'].filter(Boolean).join(' · ')"></span>
+            </div>
+          </template>
+        </div>
+      </article>
+    </section>
+
     <section class="card unifiedQueuePanel">
       <div class="unifiedQueueHead">
         <div>
@@ -1731,6 +1787,36 @@
     </section>
 
     <div class="stack detailedQueueStack" x-show="detailsOpen" x-cloak>
+
+      <section class="card queueArchiveManager" x-show="archiveOpen || filterStatus === 'archived'" x-cloak>
+        <div class="queueCardHeader">
+          <div>
+            <h2 class="title">Archive Manager</h2>
+            <p class="hint">Archived rows are metadata only. Restore brings them back to Download Center history.</p>
+          </div>
+          <button class="btn sm" @click="archiveOpen = !archiveOpen" x-text="archiveOpen ? 'Collapse' : 'Expand'"></button>
+        </div>
+        <div class="queueArchiveSummary">
+          <span><strong x-text="torrentArchiveSummary.count || 0"></strong> archived</span>
+          <template x-for="pair in Object.entries(torrentArchiveSummary.by_category || {})" :key="pair[0]">
+            <span><strong x-text="pair[1]"></strong> <span x-text="pair[0]"></span></span>
+          </template>
+        </div>
+        <div class="queueArchiveList" x-show="archiveOpen || filterStatus === 'archived'">
+          <template x-for="item in archivedTorrentItems.slice(0, 12)" :key="'archive-' + item.id">
+            <button type="button" class="queueArchiveRow" @click="openTorrentSheet(item)">
+              <span>
+                <strong x-text="item.title || item.display_title || item.name"></strong>
+                <small x-text="torrentSubLine(item) || item.download_profile_label || 'Archived torrent'"></small>
+              </span>
+              <em x-text="item.library_scan_status?.label || item.category || 'Torrent'"></em>
+            </button>
+          </template>
+          <div x-show="!archivedTorrentItems.length" class="emptyState compact flush">
+            <div class="emptyStateText">No archived torrent history yet.</div>
+          </div>
+        </div>
+      </section>
 
       <!-- Now Playing — compact status strip.
            Mobile: hidden entirely; the global .miniPlayer at the bottom of
@@ -5064,6 +5150,18 @@
     <div class="mediaDetailPath" x-show="$store.mediaDetail.item?.path">
       <span x-text="$store.mediaDetail.item?.path"></span>
       <button class="btn sm" @click="$store.mediaDetail.copy($store.mediaDetail.item?.path, 'Path copied')">Copy</button>
+    </div>
+    <div class="mediaDetailTimeline" x-show="$store.mediaDetail.item?.timeline?.length">
+      <div class="mediaDetailTimelineTitle">Timeline</div>
+      <template x-for="event in $store.mediaDetail.item?.timeline || []" :key="event.event + event.ts">
+        <div class="mediaDetailTimelineRow" :class="'mediaDetailTimelineRow--' + (event.tone || 'info')">
+          <span></span>
+          <div>
+            <strong x-text="event.label"></strong>
+            <small x-text="[event.detail, event.ts ? fmtDate(event.ts) : ''].filter(Boolean).join(' · ')"></small>
+          </div>
+        </div>
+      </template>
     </div>
     <div class="mediaDetailActions">
       <template x-for="group in $store.mediaDetail.groups" :key="group.group">

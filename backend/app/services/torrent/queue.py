@@ -20,6 +20,7 @@ logger = logging.getLogger("torrent.queue")
 
 QUEUE_MAX_ITEMS = 200
 HISTORY_MAX_ITEMS = 100
+TIMELINE_MAX_ITEMS = 24
 _POLL_INTERVAL = 5  # seconds between status polls
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
@@ -41,6 +42,63 @@ _POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "
 _READY_STATUSES = {"ready", "ready_for_review"}
 _MOVED_STATUSES = {"moved", "completed", "done"}
 _REVIVABLE_TERMINAL_STATUSES = {"failed", "cancelled", "removed"}
+
+DOWNLOAD_PROFILES = [
+    {
+        "id": "movies",
+        "label": "Movies",
+        "category": "movies",
+        "destination": "Movies",
+        "auto_scan": "jellyfin",
+        "auto_cleanup": True,
+        "description": "Single film downloads that should appear in Jellyfin.",
+    },
+    {
+        "id": "tv",
+        "label": "TV",
+        "category": "tv",
+        "destination": "TV",
+        "auto_scan": "jellyfin",
+        "auto_cleanup": True,
+        "description": "Episodes and season packs with review before moving.",
+    },
+    {
+        "id": "anime",
+        "label": "Anime",
+        "category": "anime",
+        "destination": "TV",
+        "auto_scan": "jellyfin",
+        "auto_cleanup": True,
+        "description": "Anime torrents, usually reviewed into TV libraries.",
+    },
+    {
+        "id": "audiobooks",
+        "label": "Audiobooks",
+        "category": "audiobooks",
+        "destination": "Audiobooks",
+        "auto_scan": "audiobookshelf",
+        "auto_cleanup": True,
+        "description": "Audiobook downloads with Audiobookshelf scan status.",
+    },
+    {
+        "id": "books",
+        "label": "Books",
+        "category": "books",
+        "destination": "Books",
+        "auto_scan": "none",
+        "auto_cleanup": True,
+        "description": "eBooks and documents for ereader delivery.",
+    },
+    {
+        "id": "music",
+        "label": "Music",
+        "category": "music",
+        "destination": "Music",
+        "auto_scan": "navidrome",
+        "auto_cleanup": True,
+        "description": "Music torrents moved into the music library.",
+    },
+]
 
 # ── In-memory state ───────────────────────────────────────────────────────────
 _queue: dict[str, dict[str, Any]] = {}
@@ -235,6 +293,107 @@ def _doctor_action_description(action: str) -> str:
         "open": "Open or inspect the completed library item.",
         "wait": "No corrective action is needed yet; let the current operation continue.",
     }.get(action or "", "Open the item details.")
+
+
+def download_profiles() -> list[dict[str, Any]]:
+    return [dict(profile) for profile in DOWNLOAD_PROFILES]
+
+
+def download_profile(profile_id: str = "", category: str = "") -> dict[str, Any]:
+    wanted = (profile_id or category or "").strip().lower()
+    aliases = {"movie": "movies", "show": "tv", "television": "tv", "ebook": "books", "ebooks": "books", "audio": "audiobooks"}
+    wanted = aliases.get(wanted, wanted)
+    for profile in DOWNLOAD_PROFILES:
+        if wanted in {profile["id"], profile["category"]}:
+            return dict(profile)
+    return {
+        "id": "other",
+        "label": "Other",
+        "category": category or "other",
+        "destination": "Review",
+        "auto_scan": "none",
+        "auto_cleanup": False,
+        "description": "Manual review destination.",
+    }
+
+
+def _timeline_event(event: str, label: str, ts: Any, detail: str = "", tone: str = "info") -> dict[str, Any] | None:
+    try:
+        when = int(float(ts or 0))
+    except Exception:
+        when = 0
+    if not when:
+        return None
+    return {"event": event, "label": label, "ts": when, "detail": detail, "tone": tone}
+
+
+def _append_timeline_event(entry: dict[str, Any], event: str, label: str, detail: str = "", tone: str = "info") -> None:
+    now = _now()
+    events_list = entry.setdefault("timeline_events", [])
+    if not isinstance(events_list, list):
+        events_list = []
+        entry["timeline_events"] = events_list
+    last = events_list[-1] if events_list else {}
+    if last.get("event") == event and int(last.get("ts") or 0) == now:
+        return
+    events_list.append({"event": event, "label": label, "ts": now, "detail": detail, "tone": tone})
+    del events_list[:-TIMELINE_MAX_ITEMS]
+
+
+def _timeline_for_item(item: dict[str, Any]) -> list[dict[str, Any]]:
+    events_list: list[dict[str, Any]] = []
+    for event in item.get("timeline_events") or []:
+        if isinstance(event, dict) and event.get("label") and event.get("ts"):
+            events_list.append({
+                "event": str(event.get("event") or "event"),
+                "label": str(event.get("label") or "Updated"),
+                "ts": int(float(event.get("ts") or 0)),
+                "detail": str(event.get("detail") or ""),
+                "tone": str(event.get("tone") or "info"),
+            })
+    inferred = [
+        _timeline_event("queued", "Queued", item.get("created_at"), "Download was added to PiMedia.", "info"),
+        _timeline_event("started", "Started", item.get("started_at"), "Transmission accepted the torrent.", "info"),
+        _timeline_event("completed", "Downloaded", item.get("completed_at"), "Payload files are ready for review.", "ok"),
+        _timeline_event("reviewed", "Reviewed", item.get("reviewed_at"), "Move destination was approved.", "info"),
+        _timeline_event("moved", "Moved", item.get("moved_at"), item.get("final_destination_path") or "Moved into the library.", "ok"),
+        _timeline_event("scan", "Library scan", item.get("audiobookshelf_scanned_at") or item.get("library_scan_requested_at"), "Library scan was requested.", "ok"),
+        _timeline_event("failed", "Failed", item.get("failed_at"), item.get("error") or item.get("diagnostic") or "Needs attention.", "bad"),
+        _timeline_event("archived", "Archived", item.get("archived_at"), "Hidden from the main Download Center.", "info"),
+        _timeline_event("updated", "Updated", item.get("updated_at"), item.get("status_message") or "", "info"),
+    ]
+    events_list.extend(event for event in inferred if event)
+    seen: set[tuple[str, int]] = set()
+    out: list[dict[str, Any]] = []
+    for event in sorted(events_list, key=lambda row: int(row.get("ts") or 0)):
+        key = (str(event.get("event") or event.get("label")), int(event.get("ts") or 0))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(event)
+    return out[-TIMELINE_MAX_ITEMS:]
+
+
+def _library_scan_status(item: dict[str, Any]) -> dict[str, Any]:
+    profile = download_profile(category=str(item.get("category") or ""))
+    provider = profile.get("auto_scan") or "none"
+    status = str(item.get("status") or "").lower()
+    final_path = str(item.get("final_destination_path") or "")
+    if provider == "none":
+        return {"provider": "none", "label": "Manual", "state": "not_needed", "detail": "No automatic media scan is configured for this profile."}
+    label = {"jellyfin": "Jellyfin", "navidrome": "Navidrome", "audiobookshelf": "Audiobookshelf"}.get(provider, "Library")
+    if status not in _MOVED_STATUSES:
+        return {"provider": provider, "label": label, "state": "waiting", "detail": "Library scan will matter after the item is moved."}
+    if provider == "audiobookshelf":
+        scan = item.get("audiobookshelf_scan") or {}
+        if scan.get("ok"):
+            return {"provider": provider, "label": label, "state": "requested", "detail": "Audiobookshelf scan was requested.", "at": scan.get("at")}
+        if scan.get("error"):
+            return {"provider": provider, "label": label, "state": "failed", "detail": scan.get("error"), "at": scan.get("at")}
+        return {"provider": provider, "label": label, "state": "pending", "detail": "Moved, but no Audiobookshelf scan result is recorded yet."}
+    if final_path and _path_exists(final_path):
+        return {"provider": provider, "label": label, "state": "visible_on_disk", "detail": "Files are in the library path. The media server may still be scanning."}
+    return {"provider": provider, "label": label, "state": "check", "detail": "Moved record exists, but the final path is not currently visible."}
 
 
 def _path_check(label: str, value: Any, *, max_files: int = 80) -> dict[str, Any]:
@@ -540,6 +699,12 @@ def _serialize(entry: dict[str, Any]) -> dict[str, Any]:
     item.setdefault("diagnostic", item.get("diagnostic") or item.get("error") or "")
     item["history_entry"] = bool(item.get("history_entry"))
     item["archived"] = bool(item.get("archived_at"))
+    profile = download_profile(category=str(item.get("category") or ""))
+    item["download_profile"] = profile
+    item["download_profile_id"] = profile.get("id")
+    item["download_profile_label"] = profile.get("label")
+    item["timeline"] = _timeline_for_item(item)
+    item["library_scan_status"] = _library_scan_status(item)
     item["transmission_cleanup_available"] = (
         item.get("status") in _MOVED_STATUSES
         and item.get("transmission_id") is not None
@@ -587,6 +752,56 @@ def all_items(state: str = "all") -> list[dict[str, Any]]:
 
 def get_item(qid: str) -> Optional[dict[str, Any]]:
     return _queue.get(qid)
+
+
+def archive_summary() -> dict[str, Any]:
+    archived = all_items("archived")
+    by_category: dict[str, int] = {}
+    latest = 0
+    for item in archived:
+        category = str(item.get("category") or "other")
+        by_category[category] = by_category.get(category, 0) + 1
+        try:
+            latest = max(latest, int(item.get("archived_at") or item.get("updated_at") or 0))
+        except Exception:
+            pass
+    return {
+        "count": len(archived),
+        "by_category": by_category,
+        "latest_archived_at": latest or None,
+        "items": archived,
+    }
+
+
+def queue_health_snapshot() -> dict[str, Any]:
+    active = all_items("active")
+    ready = all_items("ready")
+    failed = all_items("failed")
+    archived = all_items("archived")
+    stalled = [item for item in active if str(item.get("status") or "").lower() in {"stalled", "stopped"}]
+    missing = [item for item in ready + failed if str(item.get("status") or "").lower() == "staging_missing"]
+    cleanup = [item for item in all_items("moved") if item.get("transmission_cleanup_available")]
+    issue_count = len(failed) + len(stalled) + len(missing)
+    tone = "bad" if failed or missing else ("warn" if stalled or ready or cleanup else "ok")
+    return {
+        "tone": tone,
+        "summary": "Needs attention" if tone == "bad" else ("Review pending" if tone == "warn" else "Queue healthy"),
+        "counts": {
+            "active": len(active),
+            "ready": len(ready),
+            "failed": len(failed),
+            "stalled": len(stalled),
+            "missing": len(missing),
+            "cleanup": len(cleanup),
+            "archived": len(archived),
+        },
+        "actions": [
+            {"id": "failed", "label": "Fix failed downloads", "count": len(failed), "status": "failed"},
+            {"id": "review", "label": "Review completed downloads", "count": len(ready), "status": "review"},
+            {"id": "cleanup", "label": "Clean moved Transmission records", "count": len(cleanup), "status": "done"},
+            {"id": "archived", "label": "Open archive", "count": len(archived), "status": "archived"},
+        ],
+    }
 
 
 _EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
@@ -794,6 +1009,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "moved_at": None,
             "failed_at": None,
         }
+        _append_timeline_event(entry, "queued", "Queued", "Download was added to PiMedia.", "info")
         _queue[qid] = entry
         _order.insert(0, qid)
         if info_hash:
@@ -856,6 +1072,8 @@ async def _start_download(qid: str) -> None:
                         _queue[qid]["download_dir"] = info.get("download_dir") or _queue[qid].get("download_dir") or ""
                         _queue[qid]["transmission_name"] = info.get("name") or _queue[qid].get("transmission_name") or ""
                         _queue[qid]["transmission_hash"] = info.get("hash") or _queue[qid].get("transmission_hash") or entry.get("info_hash") or ""
+                        _queue[qid]["started_at"] = _queue[qid].get("started_at") or _now()
+                        _append_timeline_event(_queue[qid], "started", "Started", "Transmission accepted the torrent.", "info")
                         _save_sync()
 
         await _update(qid, "downloading", progress=0.0)
@@ -1054,10 +1272,18 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
             entry.setdefault("completed_at", now)
             if not entry.get("completed_at"):
                 entry["completed_at"] = now
+            _append_timeline_event(entry, "completed", "Downloaded", "Payload files are ready for review.", "ok")
         if status == "failed":
             entry.setdefault("failed_at", now)
             if not entry.get("failed_at"):
                 entry["failed_at"] = now
+            _append_timeline_event(entry, "failed", "Failed", error or entry.get("error") or "Needs attention.", "bad")
+        if status in {"stalled", "stopped"} and old_status != status:
+            _append_timeline_event(entry, "paused", "Paused", "Transmission is not actively transferring.", "warn")
+        if status == "queued" and old_status != "queued":
+            _append_timeline_event(entry, "queued", "Queued", entry.get("status_message") or "Queued for Transmission.", "info")
+        if status == "downloading" and old_status != "downloading":
+            _append_timeline_event(entry, "downloading", "Downloading", _transfer_detail(entry, float(entry.get("progress") or 0)) or "Transfer is active.", "info")
         entry["updated_at"] = now
         if status in _TERMINAL_STATUSES:
             _remember_history_sync(entry)
@@ -1085,6 +1311,7 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
         entry["status"] = "cancelled"
         entry["lifecycle_status"] = "cancelled"
         entry["updated_at"] = _now()
+        _append_timeline_event(entry, "cancelled", "Cancelled", "Download was cancelled and removed from active work.", "warn")
         _remember_history_sync(entry)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "cancelled", "reason": "cancelled"})
@@ -1160,6 +1387,7 @@ async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
             "failed_at": None,
             "updated_at": _now(),
         })
+        _append_timeline_event(entry, "retry", "Retried", "A fresh Transmission attempt was queued.", "info")
         if info_hash:
             entry["info_hash"] = info_hash
             _btih_index[info_hash] = qid
@@ -1184,10 +1412,16 @@ async def mark_reviewed(qid: str) -> None:
         if not entry.get("reviewed_at"):
             entry["reviewed_at"] = _now()
             entry["updated_at"] = entry["reviewed_at"]
+            _append_timeline_event(entry, "reviewed", "Reviewed", "Move destination was approved.", "info")
             _save_sync()
 
 
 async def mark_moving(qid: str) -> None:
+    async with _lock:
+        entry = _queue.get(qid)
+        if entry:
+            _append_timeline_event(entry, "moving", "Moving", "PiMedia is moving files into the library.", "info")
+            _save_sync()
     await _update(qid, "moving")
 
 
@@ -1217,6 +1451,7 @@ async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[st
             entry["reviewed_at"] = now
         entry["moved_at"] = now
         entry["updated_at"] = now
+        _append_timeline_event(entry, "moved", "Moved", final_destination_path or "Moved into the library.", "ok")
         _remember_history_sync(entry)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "moved"})
@@ -1239,8 +1474,10 @@ async def record_audiobookshelf_scan(qid: str, result: dict[str, Any]) -> None:
         if scan["ok"]:
             entry["audiobookshelf_scanned_at"] = now
             entry.pop("audiobookshelf_scan_warning", None)
+            _append_timeline_event(entry, "scan", "Audiobookshelf scan", "Audiobookshelf scan was requested.", "ok")
         else:
             entry["audiobookshelf_scan_warning"] = "Audiobook moved successfully, but Audiobookshelf scan failed."
+            _append_timeline_event(entry, "scan_failed", "Audiobookshelf scan failed", scan["error"] or "Scan request failed.", "warn")
         entry["updated_at"] = now
         _remember_history_sync(entry)
         _save_sync()
@@ -1471,6 +1708,7 @@ async def delete(qid: str) -> bool:
         if qid in _history and qid not in _queue:
             _history[qid]["archived_at"] = _now()
             _history[qid]["updated_at"] = _history[qid]["archived_at"]
+            _append_timeline_event(_history[qid], "archived", "Archived", "Hidden from the main Download Center.", "info")
             _save_sync()
             events.publish("queue.changed", {"source": "torrent", "id": qid, "status": _history[qid].get("status"), "reason": "archived"})
             return True
@@ -1485,6 +1723,7 @@ async def delete(qid: str) -> bool:
         if entry.get("info_hash"):
             _btih_index.pop(entry["info_hash"], None)
         if terminal:
+            _append_timeline_event(entry, "archived", "Archived", "Hidden from the main Download Center.", "info")
             _remember_history_sync(entry, archived=True)
         _save_sync()
         events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "removed" if not terminal else entry.get("status"), "reason": "archived" if terminal else "deleted"})
@@ -1507,6 +1746,7 @@ async def restore_history(qid: str) -> bool:
         entry.pop("archived_at", None)
         entry["history_entry"] = True
         entry["updated_at"] = _now()
+        _append_timeline_event(entry, "restored", "Restored", "Returned to Download Center history.", "ok")
         if qid in _history_order:
             _history_order.remove(qid)
         _history_order.insert(0, qid)
@@ -1631,6 +1871,7 @@ async def cleanup_transmission(qid: str) -> str:
         if tid is None:
             entry.setdefault("transmission_cleaned_at", _now())
             entry["updated_at"] = _now()
+            _append_timeline_event(entry, "cleanup", "Transmission cleaned", "No active Transmission record needed cleanup.", "ok")
             _remember_history_sync(entry)
             _save_sync()
             return "noop"
@@ -1653,6 +1894,7 @@ async def cleanup_transmission(qid: str) -> str:
         entry["diagnostic"] = ""
         entry["error"] = None
         entry["updated_at"] = now
+        _append_timeline_event(entry, "cleanup", "Transmission cleaned", "Old torrent record removed without deleting library files.", "ok")
         _remember_history_sync(entry)
         _save_sync()
     events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "moved", "reason": "transmission_cleanup"})

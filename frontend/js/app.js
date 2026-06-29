@@ -481,6 +481,9 @@ document.addEventListener('alpine:init', () => {
   Alpine.store('queue', {
     torrentItems: [],
     archivedTorrentItems: [],
+    torrentHealth: null,
+    torrentProfiles: [],
+    torrentArchiveSummary: { count: 0, by_category: {}, items: [] },
     musicItems: [],
     ytItems: [],
     _lastSignature: '',
@@ -538,6 +541,8 @@ document.addEventListener('alpine:init', () => {
         if (tq.status === 'fulfilled') {
           this.torrentItems = tq.value.queue || tq.value || [];
           this.archivedTorrentItems = tq.value.archived || [];
+          this.torrentHealth = tq.value.health || this.torrentHealth;
+          this.torrentArchiveSummary = tq.value.archive_summary || this.torrentArchiveSummary;
         }
         if (mq.status === 'fulfilled') {
           const v = mq.value;
@@ -561,6 +566,20 @@ document.addEventListener('alpine:init', () => {
           window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
         }
       } catch { /* ignore poll errors */ }
+    },
+
+    async loadTorrentExtras() {
+      const [health, profiles, archive] = await Promise.allSettled([
+        API.torrentQueueHealth(),
+        API.torrentProfiles(),
+        API.torrentArchive(),
+      ]);
+      if (health.status === 'fulfilled') this.torrentHealth = health.value;
+      if (profiles.status === 'fulfilled') this.torrentProfiles = profiles.value.items || [];
+      if (archive.status === 'fulfilled') {
+        this.torrentArchiveSummary = archive.value || this.torrentArchiveSummary;
+        this.archivedTorrentItems = archive.value.items || this.archivedTorrentItems;
+      }
     },
   });
 

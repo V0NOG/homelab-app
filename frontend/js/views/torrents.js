@@ -328,7 +328,8 @@ function torrentsView() {
       if (this._dl[key]) return;
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, item.category);
+        const profile = (Alpine.store('queue').torrentProfiles || []).find(p => p.category === item.category || p.id === item.category);
+        await API.torrentDownload(item.magnet, item.title, item.category, profile ? { profile_id: profile.id } : {});
         Alpine.store('app').toast(`Queued: ${item.title}`, 'ok');
         Alpine.store('queue').poll();
       } catch (e) {

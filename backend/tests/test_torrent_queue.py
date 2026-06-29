@@ -537,6 +537,47 @@ def test_restore_archived_torrent_returns_history_without_touching_transmission(
     assert removed == [(44, False)]
 
 
+def test_queue_items_include_timeline_profile_and_scan_status(isolated_queue):
+    root = isolated_queue.staging_base_dir / "timeline_Title"
+    _entry("timeline", root, status="ready", category="audiobooks", progress=100.0)
+
+    asyncio.run(tq.mark_reviewed("timeline"))
+    asyncio.run(tq.mark_moved("timeline", "/media/Audiobooks/Author/Book", ["/media/Audiobooks/Author/Book/book.m4b"]))
+    asyncio.run(tq.record_audiobookshelf_scan("timeline", {"ok": True, "status": 200}))
+
+    item = tq.all_items("all")[0]
+    labels = [event["label"] for event in item["timeline"]]
+    assert "Queued" in labels
+    assert "Reviewed" in labels
+    assert "Moved" in labels
+    assert "Audiobookshelf scan" in labels
+    assert item["download_profile_id"] == "audiobooks"
+    assert item["library_scan_status"]["provider"] == "audiobookshelf"
+    assert item["library_scan_status"]["state"] == "requested"
+
+
+def test_archive_summary_and_queue_health_counts(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "archive_summary_Title"
+    _entry("archive_summary", root, status="moved", category="movies", transmission_id=55)
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0))
+
+    asyncio.run(tq.delete("archive_summary"))
+
+    summary = tq.archive_summary()
+    health = tq.queue_health_snapshot()
+    assert summary["count"] == 1
+    assert summary["by_category"]["movies"] == 1
+    assert health["counts"]["archived"] == 1
+    assert any(action["id"] == "archived" and action["count"] == 1 for action in health["actions"])
+
+
+def test_download_profile_lookup_uses_category_aliases():
+    profiles = tq.download_profiles()
+    assert any(profile["id"] == "movies" for profile in profiles)
+    assert tq.download_profile("movie", "")["id"] == "movies"
+    assert tq.download_profile("", "tv")["auto_scan"] == "jellyfin"
+
+
 def test_doctor_recommends_cleanup_for_moved_torrent_with_transmission_record(isolated_queue, monkeypatch):
     final = isolated_queue.final_tv_dir / "Doctor Show"
     _payload(final / "Season 01", "S01E01.mkv")

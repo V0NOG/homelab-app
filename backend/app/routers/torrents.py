@@ -898,6 +898,10 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     magnet = (body.get("magnet") or "").strip()
     title = (body.get("title") or "").strip()
     category = (body.get("category") or "other").strip()
+    profile_id = (body.get("profile_id") or body.get("download_profile") or "").strip()
+    profile = dl_queue.download_profile(profile_id, category)
+    if profile_id:
+        category = profile.get("category") or category
     kindle_send = bool(body.get("kindle_send", False))
     kindle_send_all = bool(body.get("kindle_send_all", False))
 
@@ -977,9 +981,39 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         "success": True,
         "id": entry["id"],
         "status": entry["status"],
+        "download_profile": profile,
         "kindle_send_scheduled": bool(kindle_user_id),
         "kobo_send_scheduled": bool(kobo_device_ids),
     })
+
+
+@router.get("/download-profiles")
+async def download_profiles(_: None = Depends(require_auth)):
+    return JSONResponse({"items": dl_queue.download_profiles()})
+
+
+@router.get("/queue/health")
+async def queue_health(_: None = Depends(require_auth)):
+    snapshot = dl_queue.queue_health_snapshot()
+    settings = get_settings()
+    storage = {}
+    try:
+        probe = settings.staging_base_dir if settings.staging_base_dir.exists() else settings.staging_base_dir.parent
+        usage = shutil.disk_usage(str(probe))
+        storage = {
+            "ok": usage.free / 1e9 >= settings.min_free_gb,
+            "free_gb": round(usage.free / 1e9, 1),
+            "used_pct": round((usage.used / usage.total) * 100, 1) if usage.total else 0,
+            "path": str(probe),
+        }
+    except Exception as exc:
+        storage = {"ok": False, "error": type(exc).__name__}
+    return JSONResponse({**snapshot, "storage": storage})
+
+
+@router.get("/queue/archive")
+async def queue_archive(_: None = Depends(require_auth)):
+    return JSONResponse(dl_queue.archive_summary())
 
 
 @router.get("/queue")
@@ -998,6 +1032,8 @@ async def get_queue(
         "failed": dl_queue.all_items("failed"),
         "history": dl_queue.all_items("history"),
         "archived": dl_queue.all_items("archived"),
+        "health": dl_queue.queue_health_snapshot(),
+        "archive_summary": dl_queue.archive_summary(),
     })
 
 

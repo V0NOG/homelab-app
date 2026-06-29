@@ -21,6 +21,8 @@ function queueView() {
     stuckItems: [],
     stuckLoading: false,
     detailsOpen: false,
+    archiveOpen: false,
+    profilesOpen: false,
     dcOpen: {},
     musicRepairOpenId: '',
     musicRepairInfo: null,
@@ -62,6 +64,7 @@ function queueView() {
         if (saved) this.uqCollapsed = { ...this.uqCollapsed, ...JSON.parse(saved) };
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
+      Alpine.store('queue').loadTorrentExtras?.();
       await this.loadStuckItems();
       await this._loadNowPlaying();
       if (!this._queueFocusBound) {
@@ -147,6 +150,15 @@ function queueView() {
     get ytItems() {
       return Alpine.store('queue').ytItems;
     },
+    get torrentHealth() {
+      return Alpine.store('queue').torrentHealth || {};
+    },
+    get torrentProfiles() {
+      return Alpine.store('queue').torrentProfiles || [];
+    },
+    get torrentArchiveSummary() {
+      return Alpine.store('queue').torrentArchiveSummary || { count: 0, by_category: {}, items: [] };
+    },
     get queueStats() {
       const rows = this.unifiedItems;
       return {
@@ -226,6 +238,26 @@ function queueView() {
       if (app.browserNotifications && app.notificationPermission === 'granted') return 'Notifications On';
       if (app.notificationPermission === 'denied') return 'Notifications Blocked';
       return 'Enable Notifications';
+    },
+    healthToneClass(tone) {
+      return {
+        bad: 'queueHealthCard--bad',
+        warn: 'queueHealthCard--warn',
+        ok: 'queueHealthCard--ok',
+      }[String(tone || '').toLowerCase()] || 'queueHealthCard--idle';
+    },
+    healthCount(label) {
+      return Number(this.torrentHealth?.counts?.[label] || 0);
+    },
+    openHealthAction(action) {
+      if (!action?.status) return;
+      this.filterType = 'torrent';
+      this.filterStatus = action.status;
+      if (action.status === 'archived') this.archiveOpen = true;
+      this.detailsOpen = true;
+    },
+    refreshQueueExtras() {
+      return Alpine.store('queue').loadTorrentExtras?.();
     },
     async toggleQueueNotifications() {
       const app = Alpine.store('app');
@@ -486,6 +518,8 @@ function queueView() {
         ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
         ['Archived', item.archived_at ? fmtDate(item.archived_at) : ''],
         ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
+        ['Library scan', item.library_scan_status ? [item.library_scan_status.label, item.library_scan_status.state, item.library_scan_status.detail].filter(Boolean).join(' · ') : ''],
+        ['Profile', item.download_profile_label],
         ['Transmission ID', item.transmission_id],
         ['Info hash', item.info_hash || item.transmission_hash],
         ['Download directory', item.download_dir],
@@ -997,6 +1031,7 @@ function queueView() {
           ['ETA', item.eta],
           ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
           ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
+          ['Library scan', item.library_scan_status ? [item.library_scan_status.label, item.library_scan_status.state].filter(Boolean).join(' · ') : ''],
           ['Files', Array.isArray(item.payload_files) && item.payload_files.length ? `${item.payload_files.length} detected` : ''],
           ['Path', item.final_destination_path || item.staging_dir || item.download_dir],
           ['Diagnostic', item.health_detail || item.diagnostic || item.error || item.status_message],
@@ -1215,6 +1250,7 @@ function queueView() {
         ['Health', item.health_reason],
         ['Suggested fix', item.suggested_action_label],
         ['Visibility', item.visibility_label],
+        ['Profile', item.download_profile_label],
         ['Status', this.torrentStatusLabel(item)],
         ['Category', item.category],
         ['Source', item.source],
@@ -1224,6 +1260,7 @@ function queueView() {
         ['ETA', item.eta],
         ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],
         ['Transmission cleanup', item.transmission_cleaned_at ? 'Done' : (item.transmission_cleanup_available ? 'Available' : '')],
+        ['Library scan', item.library_scan_status ? [item.library_scan_status.label, item.library_scan_status.state].filter(Boolean).join(' · ') : ''],
         ['Updated', item.updated_at ? fmtDate(item.updated_at) : ''],
       ]);
       const rows = this.torrentDetailRows(item);
@@ -1298,6 +1335,7 @@ function queueView() {
         tone: item.health_level || '',
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         facts,
+        timeline: item.timeline || [],
         path: item.final_destination_path || item.staging_dir || item.download_dir || '',
       }, actions);
     },

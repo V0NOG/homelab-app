@@ -123,7 +123,10 @@ const API = (() => {
       post('/api/v1/torrents/recommendations/seed', { seed }),
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
+    torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
     torrentQueue:    ()     => get('/api/v1/torrents/queue'),
+    torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
+    torrentArchive: ()      => get('/api/v1/torrents/queue/archive'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
     torrentCleanupTransmission: (id) => post(`/api/v1/torrents/queue/${id}/cleanup-transmission`),
