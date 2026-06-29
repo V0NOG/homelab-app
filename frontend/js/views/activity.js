@@ -16,6 +16,9 @@ function activityView() {
     serviceCards: [],
     activeQueueItems: [],
     mediaRequests: [],
+    requestSummary: { counts: { open: 0, in_progress: 0, ready: 0, done: 0, rejected: 0, total: 0 }, recent: [] },
+    requestFilter: 'open',
+    requestOpenId: '',
     requestForm: { kind: 'torrents', title: '', artist: '', notes: '' },
     requestLoading: false,
     customizeOpen: false,
@@ -84,15 +87,17 @@ function activityView() {
     },
 
     async loadQuietPanels() {
-      const [notifications, cleanup, requests, queue] = await Promise.allSettled([
+      const [notifications, cleanup, requests, requestSummary, queue] = await Promise.allSettled([
         API.activityNotifications(30),
         API.activityCleanupSuggestions(),
-        API.activityRequestList(false),
+        API.activityRequestList(true),
+        API.activityRequestSummary(),
         API.torrentQueue(),
       ]);
       if (notifications.status === 'fulfilled') this.notifications = notifications.value.items || [];
       if (cleanup.status === 'fulfilled') this.cleanupSuggestions = cleanup.value.items || [];
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
+      if (requestSummary.status === 'fulfilled') this.requestSummary = requestSummary.value || this.requestSummary;
       if (queue.status === 'fulfilled') this.activeQueueItems = this.normalizeQueueItems(queue.value);
       // Service cards probe several optional services. Keep those probes out
       // of the initial API burst and populate the card when they return.
@@ -261,8 +266,10 @@ function activityView() {
       if (!this.requestForm.title.trim() || this.requestLoading) return;
       this.requestLoading = true;
       try {
-        await API.activityRequestCreate(this.requestForm);
+        const created = await API.activityRequestCreate(this.requestForm);
+        this.mediaRequests = [created, ...(this.mediaRequests || []).filter(req => req.id !== created.id)];
         this.requestForm = { kind: this.requestForm.kind || 'torrents', title: '', artist: '', notes: '' };
+        this.requestFilter = 'open';
         Alpine.store('app').toast('Request saved', 'ok');
         await this.loadQuietPanels();
       } catch (e) {
@@ -301,12 +308,92 @@ function activityView() {
       }
     },
 
+    requestCounts() {
+      const counts = this.requestSummary?.counts || {};
+      const rows = this.mediaRequests || [];
+      const count = (fn) => rows.filter(fn).length;
+      return {
+        open: Number(counts.open ?? count(req => !['done','rejected'].includes(req.status))),
+        in_progress: Number(counts.in_progress ?? count(req => ['approved','searching','queued','downloading','ready'].includes(req.status))),
+        ready: Number(counts.ready ?? count(req => req.status === 'ready')),
+        done: Number(counts.done ?? count(req => req.status === 'done')),
+        rejected: Number(counts.rejected ?? count(req => req.status === 'rejected')),
+        total: Number(counts.total ?? rows.length),
+      };
+    },
+
+    requestTabs() {
+      const counts = this.requestCounts();
+      return [
+        { id: 'open', label: 'Open', count: counts.open },
+        { id: 'in_progress', label: 'Active', count: counts.in_progress },
+        { id: 'done', label: 'Done', count: counts.done },
+      ];
+    },
+
+    filteredRequests() {
+      const rows = this.mediaRequests || [];
+      const filter = this.requestFilter || 'open';
+      return rows.filter(req => {
+        if (filter === 'open') return !['done', 'rejected'].includes(req.status || '');
+        if (filter === 'in_progress') return ['approved','searching','queued','downloading','ready'].includes(req.status || '');
+        if (filter === 'done') return ['done','rejected'].includes(req.status || '');
+        return true;
+      }).slice(0, 8);
+    },
+
+    requestMeta(req) {
+      return [
+        this.requestKindLabel(req?.kind),
+        req?.artist,
+        req?.statusLabel || req?.status,
+        req?.requestedBy ? `by ${req.requestedBy}` : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    requestKindLabel(kind) {
+      return {
+        torrents: 'Movie / TV',
+        books: 'Book',
+        audiobooks: 'Audiobook',
+        music: 'Music',
+      }[kind] || kind || 'Request';
+    },
+
+    requestTone(req) {
+      const status = req?.status || '';
+      if (status === 'rejected') return 'bad';
+      if (status === 'done') return 'ok';
+      if (status === 'ready') return 'warn';
+      if (['queued', 'downloading'].includes(status)) return 'info';
+      return 'neutral';
+    },
+
+    requestIcon(req) {
+      return req?.kind === 'music' ? 'M' : (req?.kind === 'books' ? 'B' : (req?.kind === 'audiobooks' ? 'A' : 'T'));
+    },
+
+    requestDetailsOpen(req) {
+      return !!req?.id && this.requestOpenId === req.id;
+    },
+
+    toggleRequestDetails(req) {
+      if (!req?.id) return;
+      this.requestOpenId = this.requestOpenId === req.id ? '' : req.id;
+    },
+
+    requestTimeline(req) {
+      return Array.isArray(req?.history) ? req.history.slice().sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0)).slice(0, 5) : [];
+    },
+
     requestActions(req) {
       const status = req?.status || 'requested';
       if (status === 'requested') return ['approve', 'search'];
       if (status === 'approved') return ['search', 'reject'];
       if (status === 'searching') return ['queue', 'done'];
       if (status === 'queued') return ['done', 'reopen'];
+      if (status === 'downloading') return ['ready', 'done'];
+      if (status === 'ready') return ['done', 'reopen'];
       if (status === 'done' || status === 'rejected') return ['reopen'];
       return ['search'];
     },
@@ -316,6 +403,8 @@ function activityView() {
         approve: 'Approve',
         search: 'Search',
         queue: 'Mark Queued',
+        download: 'Downloading',
+        ready: 'Ready',
         done: 'Done',
         reject: 'Reject',
         reopen: 'Reopen',

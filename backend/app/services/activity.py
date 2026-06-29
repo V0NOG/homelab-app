@@ -29,9 +29,23 @@ REQUEST_ACTIONS = {
     "approve": "approved",
     "search": "searching",
     "queue": "queued",
+    "download": "downloading",
+    "ready": "ready",
     "done": "done",
     "reject": "rejected",
     "reopen": "requested",
+}
+
+REQUEST_STATUSES = {"requested", "approved", "searching", "queued", "downloading", "ready", "done", "rejected"}
+REQUEST_STATUS_LABELS = {
+    "requested": "Requested",
+    "approved": "Approved",
+    "searching": "Searching",
+    "queued": "Queued",
+    "downloading": "Downloading",
+    "ready": "Ready",
+    "done": "Done",
+    "rejected": "Rejected",
 }
 
 DEFAULT_HOME_PREFS = {
@@ -220,11 +234,72 @@ def media_requests(owner: str, *, include_done: bool = True, limit: int = 120) -
     rows = data.get("requests") if isinstance(data, dict) else []
     if not isinstance(rows, list):
         rows = []
-    out = [row for row in rows if row.get("owner") == owner or row.get("visibility") == "admin"]
+    out = [_normalise_request(row) for row in rows if row.get("owner") == owner or row.get("visibility") == "admin"]
     if not include_done:
         out = [row for row in out if row.get("status") not in {"done", "rejected"}]
     out.sort(key=lambda row: float(row.get("updatedAt") or row.get("createdAt") or 0), reverse=True)
     return out[: max(1, min(limit, 300))]
+
+
+def request_summary(owner: str) -> dict[str, Any]:
+    rows = media_requests(owner, include_done=True, limit=300)
+    counts = {
+        "open": len([r for r in rows if r.get("status") not in {"done", "rejected"}]),
+        "in_progress": len([r for r in rows if r.get("status") in {"approved", "searching", "queued", "downloading", "ready"}]),
+        "ready": len([r for r in rows if r.get("status") == "ready"]),
+        "done": len([r for r in rows if r.get("status") == "done"]),
+        "rejected": len([r for r in rows if r.get("status") == "rejected"]),
+        "total": len(rows),
+    }
+    return {"counts": counts, "recent": rows[:6]}
+
+
+def _request_stage(status: str) -> str:
+    if status in {"done"}:
+        return "done"
+    if status in {"rejected"}:
+        return "rejected"
+    if status in {"approved", "searching", "queued", "downloading", "ready"}:
+        return "in_progress"
+    return "open"
+
+
+def _normalise_request(row: dict[str, Any]) -> dict[str, Any]:
+    now = time.time()
+    status = _safe_text(row.get("status") or "requested", 24)
+    if status not in REQUEST_STATUSES:
+        status = "requested"
+    record = dict(row)
+    record.setdefault("id", f"req-{int(now * 1000)}")
+    record["owner"] = _safe_text(record.get("owner"), 100)
+    record["kind"] = _safe_text(record.get("kind"), 24) if _safe_text(record.get("kind"), 24) in REQUEST_KINDS else "torrents"
+    record["title"] = _safe_text(record.get("title"), 180)
+    record["artist"] = _safe_text(record.get("artist") or record.get("author"), 120)
+    record["notes"] = _safe_text(record.get("notes"), 600)
+    record["status"] = status
+    record["statusLabel"] = REQUEST_STATUS_LABELS.get(status, status.title())
+    record["stage"] = _request_stage(status)
+    record["requestedBy"] = record.get("requestedBy") or record["owner"]
+    record.setdefault("sourceUrl", "")
+    record.setdefault("queueItemId", "")
+    record.setdefault("queueKind", "")
+    record.setdefault("finalTitle", "")
+    record.setdefault("finalPath", "")
+    record.setdefault("createdAt", now)
+    record.setdefault("updatedAt", record["createdAt"])
+    history = record.get("history")
+    record["history"] = history if isinstance(history, list) else []
+    return record
+
+
+def _request_event(status: str, actor: str, message: str = "") -> dict[str, Any]:
+    return {
+        "status": status,
+        "label": REQUEST_STATUS_LABELS.get(status, status.title()),
+        "actor": _safe_text(actor, 100),
+        "message": _safe_text(message, 240),
+        "ts": time.time(),
+    }
 
 
 def create_media_request(owner: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -241,13 +316,20 @@ def create_media_request(owner: str, body: dict[str, Any]) -> dict[str, Any]:
     record = {
         "id": req_id,
         "owner": _safe_text(owner, 100),
+        "requestedBy": _safe_text(owner, 100),
         "kind": kind,
         "title": title,
         "artist": artist,
         "notes": notes,
         "status": "requested",
+        "sourceUrl": _safe_text(body.get("sourceUrl") or body.get("source_url"), 300),
+        "queueItemId": "",
+        "queueKind": "",
+        "finalTitle": "",
+        "finalPath": "",
         "createdAt": now,
         "updatedAt": now,
+        "history": [_request_event("requested", owner, "Request created")],
     }
     data = _read_json_file(_requests_path(), {"requests": []})
     if not isinstance(data, dict) or not isinstance(data.get("requests"), list):
@@ -255,12 +337,12 @@ def create_media_request(owner: str, body: dict[str, Any]) -> dict[str, Any]:
     data["requests"].append(record)
     _write_json_file(_requests_path(), data)
     log_event(owner, "request", f"{title} requested", kind, "info")
-    return record
+    return _normalise_request(record)
 
 
-def update_media_request(owner: str, request_id: str, status: str, *, is_admin: bool = False) -> dict[str, Any]:
+def update_media_request(owner: str, request_id: str, status: str, *, is_admin: bool = False, patch: dict[str, Any] | None = None) -> dict[str, Any]:
     status = _safe_text(status, 24)
-    if status not in {"requested", "approved", "searching", "queued", "done", "rejected"}:
+    if status not in REQUEST_STATUSES:
         raise ValueError("Unsupported request status")
     data = _read_json_file(_requests_path(), {"requests": []})
     rows = data.get("requests") if isinstance(data, dict) else []
@@ -271,11 +353,26 @@ def update_media_request(owner: str, request_id: str, status: str, *, is_admin: 
             continue
         if row.get("owner") != owner and not is_admin:
             raise PermissionError("Request belongs to another user")
+        row.update(_normalise_request(row))
         row["status"] = status
+        if patch:
+            for key, max_len in {
+                "notes": 600,
+                "sourceUrl": 300,
+                "queueItemId": 120,
+                "queueKind": 40,
+                "finalTitle": 180,
+                "finalPath": 300,
+            }.items():
+                if key in patch:
+                    row[key] = _safe_text(patch.get(key), max_len)
         row["updatedAt"] = time.time()
+        history = row.get("history") if isinstance(row.get("history"), list) else []
+        history.append(_request_event(status, owner, patch.get("message", "") if patch else ""))
+        row["history"] = history[-30:]
         _write_json_file(_requests_path(), {"requests": rows})
         log_event(row.get("owner") or owner, "request", f"Request marked {status}", row.get("title") or request_id, "ok")
-        return row
+        return _normalise_request(row)
     raise FileNotFoundError("Request not found")
 
 

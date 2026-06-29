@@ -636,6 +636,11 @@ async def media_requests(include_done: bool = True, claims: dict = Depends(requi
     return JSONResponse({"items": activity.media_requests(_owner(claims), include_done=include_done)})
 
 
+@router.get("/requests/summary")
+async def media_requests_summary(claims: dict = Depends(require_auth)):
+    return JSONResponse(activity.request_summary(_owner(claims)))
+
+
 @router.post("/requests")
 async def create_media_request(req: Request, claims: dict = Depends(require_auth)):
     try:
@@ -662,6 +667,7 @@ async def update_media_request(request_id: str, req: Request, claims: dict = Dep
             request_id,
             status,
             is_admin=claims.get("role") == "admin",
+            patch=body if isinstance(body, dict) else {},
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

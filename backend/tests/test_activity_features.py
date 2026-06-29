@@ -177,18 +177,32 @@ def test_activity_requests_restore_and_assistants(monkeypatch, tmp_path):
     })
     assert created.status_code == 200, created.text
     req_id = created.json()["id"]
+    assert created.json()["statusLabel"] == "Requested"
+    assert created.json()["stage"] == "open"
+    assert created.json()["history"]
 
     requests = client.get("/api/v1/activity/requests?include_done=false")
     assert requests.status_code == 200
     assert any(row["id"] == req_id for row in requests.json()["items"])
 
-    updated = client.post(f"/api/v1/activity/requests/{req_id}/status", json={"status": "approved"})
+    updated = client.post(f"/api/v1/activity/requests/{req_id}/status", json={
+        "status": "approved",
+        "notes": "Use a clean ebook source",
+        "sourceUrl": "https://example.test/book",
+    })
     assert updated.status_code == 200, updated.text
     assert updated.json()["status"] == "approved"
+    assert updated.json()["notes"] == "Use a clean ebook source"
+    assert updated.json()["sourceUrl"] == "https://example.test/book"
 
     actioned = client.post(f"/api/v1/activity/requests/{req_id}/action", json={"action": "search"})
     assert actioned.status_code == 200, actioned.text
     assert actioned.json()["status"] == "searching"
+    assert actioned.json()["stage"] == "in_progress"
+
+    summary = client.get("/api/v1/activity/requests/summary")
+    assert summary.status_code == 200, summary.text
+    assert summary.json()["counts"]["open"] == 1
 
     restore_payload = {
         "recommendation_preferences": {"mode": "rediscover", "hide_seen": True},
@@ -271,12 +285,14 @@ def test_frontend_activity_contract():
     assert "activityRequestCreate" in api and "settingsRestorePreview" in api
     assert "activityCleanupSuggestions" in api and "activityStuckItems" in api
     assert "activityDashboard" in api and "activitySummary" in api and "activityNeedsReview" in api
+    assert "activityRequestSummary" in api
     assert "activityHomePreferencesSave" in api and "activityServiceCards" in api and "activityAudit" in api
     assert "activityRequestAction" in api
     assert "recommendationPreferencesSave" in api and "settingsExport" in api
     assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
     assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
     assert "Requests" in html and "Service Health" in html and "Shortcuts" in html
+    assert "requestStatusTabs" in html and "requestDetailPanel" in html
     assert "Service Health" in html and "Audit Log" in html
     assert "Mark Queued" in activity_js
     assert "Why Is This Stuck?" in html and "Restore" in html
@@ -287,4 +303,4 @@ def test_frontend_activity_contract():
     assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
     assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
-    assert "pimedia-shell-v97" in sw
+    assert "pimedia-shell-v98" in sw

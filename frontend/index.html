@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=97" />
-  <script>window.PIMEDIA_ASSET_VERSION = '97';</script>
+  <link rel="stylesheet" href="/css/app.css?v=98" />
+  <script>window.PIMEDIA_ASSET_VERSION = '98';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -453,7 +453,10 @@
 
         <section class="activityPanel activityPanel--requests">
           <div class="homeSectionHead compact">
-            <h2 class="title">Requests</h2>
+            <div>
+              <h2 class="title">Requests</h2>
+              <p class="hint" x-text="requestCounts().open ? (requestCounts().open + ' open request' + (requestCounts().open === 1 ? '' : 's')) : 'No open requests'"></p>
+            </div>
           </div>
           <div class="requestMediaForm compact">
             <select class="btn" x-model="requestForm.kind">
@@ -467,22 +470,48 @@
               <span x-text="requestLoading ? 'Saving…' : 'Save'"></span>
             </button>
           </div>
-          <div class="homeRows requestMediaList" x-show="mediaRequests.length">
-            <template x-for="req in mediaRequests.slice(0, 4)" :key="req.id">
-              <div class="homeRow requestMediaRow">
-                <span class="homeRowIcon" x-text="req.kind === 'music' ? 'M' : (req.kind === 'books' ? 'B' : (req.kind === 'audiobooks' ? 'A' : 'T'))"></span>
-                <span><strong x-text="req.title"></strong><small x-text="[req.kind, req.artist, req.status].filter(Boolean).join(' · ')"></small></span>
+          <div class="requestStatusTabs" x-show="mediaRequests.length">
+            <template x-for="tab in requestTabs()" :key="tab.id">
+              <button type="button" class="requestStatusTab" :class="{active: requestFilter === tab.id}" @click="requestFilter = tab.id">
+                <span x-text="tab.label"></span>
+                <strong x-text="tab.count"></strong>
+              </button>
+            </template>
+          </div>
+          <div class="homeRows requestMediaList" x-show="filteredRequests().length">
+            <template x-for="req in filteredRequests()" :key="req.id">
+              <div class="homeRow requestMediaRow" :class="'requestMediaRow--' + requestTone(req)">
+                <span class="homeRowIcon" x-text="requestIcon(req)"></span>
+                <span>
+                  <strong x-text="req.title"></strong>
+                  <small x-text="requestMeta(req)"></small>
+                </span>
                 <span class="requestMediaActions">
+                  <button type="button" class="btn sm" @click.stop="toggleRequestDetails(req)" x-text="requestDetailsOpen(req) ? 'Less' : 'Details'"></button>
                   <template x-for="action in requestActions(req).slice(0, 2)" :key="action">
                     <button type="button" class="btn sm" :class="{primary: action === 'search' || action === 'done'}"
                             @click.stop="action === 'search' ? openMediaRequest(req) : advanceMediaRequest(req, action)"
                             x-text="requestActionLabel(action)"></button>
                   </template>
                 </span>
+                <div class="requestDetailPanel" x-show="requestDetailsOpen(req)" x-cloak>
+                  <div class="requestDetailGrid">
+                    <div><span>Status</span><strong x-text="req.statusLabel || req.status"></strong></div>
+                    <div><span>Requested by</span><strong x-text="req.requestedBy || req.owner || 'Unknown'"></strong></div>
+                    <div x-show="req.queueItemId"><span>Queue</span><strong x-text="[req.queueKind, req.queueItemId].filter(Boolean).join(' · ')"></strong></div>
+                    <div x-show="req.finalTitle || req.finalPath"><span>Completed as</span><strong x-text="req.finalTitle || req.finalPath"></strong></div>
+                  </div>
+                  <p class="requestNotes" x-show="req.notes" x-text="req.notes"></p>
+                  <div class="requestTimeline" x-show="requestTimeline(req).length">
+                    <template x-for="event in requestTimeline(req)" :key="event.ts + event.status">
+                      <div><span x-text="event.label || event.status"></span><small x-text="[event.actor, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></div>
+                    </template>
+                  </div>
+                </div>
               </div>
             </template>
           </div>
-          <div class="emptyState compact" x-show="!mediaRequests.length">
+          <div class="emptyState compact" x-show="!mediaRequests.length || !filteredRequests().length">
             <div class="emptyStateTitle">No open requests</div>
             <div class="emptyStateText">Save a title here when you want to search for it later.</div>
           </div>
@@ -5150,24 +5179,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=97"></script>
+<script src="/js/shader.js?v=98"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=97"></script>
-<script src="/js/app.js?v=97"></script>
-<script src="/js/views/activity.js?v=97"></script>
-<script src="/js/views/torrents.js?v=97"></script>
-<script src="/js/views/queue.js?v=97"></script>
-<script src="/js/views/music.js?v=97"></script>
-<script src="/js/views/files.js?v=97"></script>
-<script src="/js/views/services.js?v=97"></script>
-<script src="/js/views/books.js?v=97"></script>
-<script src="/js/views/audiobooks.js?v=97"></script>
-<script src="/js/palette.js?v=97"></script>
+<script src="/js/api.js?v=98"></script>
+<script src="/js/app.js?v=98"></script>
+<script src="/js/views/activity.js?v=98"></script>
+<script src="/js/views/torrents.js?v=98"></script>
+<script src="/js/views/queue.js?v=98"></script>
+<script src="/js/views/music.js?v=98"></script>
+<script src="/js/views/files.js?v=98"></script>
+<script src="/js/views/services.js?v=98"></script>
+<script src="/js/views/books.js?v=98"></script>
+<script src="/js/views/audiobooks.js?v=98"></script>
+<script src="/js/palette.js?v=98"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

@@ -5013,6 +5013,93 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   margin-left: auto; display: flex; align-items: center; justify-content: flex-end;
   gap: 6px; flex-wrap: wrap; flex: 0 0 auto;
 }
+.requestStatusTabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.requestStatusTab {
+  min-width: 0;
+  min-height: 34px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-input);
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.requestStatusTab span,
+.requestStatusTab strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.requestStatusTab span { font-size: 11.5px; font-weight: 750; }
+.requestStatusTab strong { font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.requestStatusTab.active {
+  border-color: rgba(0,122,255,0.42);
+  background: var(--blue-dim);
+  color: var(--blue);
+}
+.requestMediaRow--ok { border-left: 2px solid var(--green); }
+.requestMediaRow--bad { border-left: 2px solid var(--red); }
+.requestMediaRow--warn { border-left: 2px solid var(--orange); }
+.requestMediaRow--info { border-left: 2px solid var(--blue); }
+.requestMediaRow--neutral { border-left: 2px solid var(--purple); }
+.requestDetailPanel {
+  grid-column: 2 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 9px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: var(--glass-input);
+}
+.requestDetailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.requestDetailGrid div,
+.requestTimeline div {
+  min-width: 0;
+}
+.requestDetailGrid span,
+.requestTimeline span {
+  display: block;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 750;
+}
+.requestDetailGrid strong,
+.requestTimeline small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.requestNotes {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.requestTimeline {
+  display: grid;
+  gap: 6px;
+  padding-top: 2px;
+}
 
 .adminControlGrid {
   display: grid;
@@ -5270,6 +5357,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     justify-content: stretch;
   }
   .requestMediaActions .btn { flex: 1 1 0; justify-content: center; }
+  .requestStatusTabs,
+  .requestDetailGrid { grid-template-columns: 1fr; }
+  .requestDetailPanel { grid-column: 1 / -1; }
   .adminControlGrid,
   .adminScheduleGrid,
   .activityTuneGrid,
