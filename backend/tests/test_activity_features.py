@@ -370,7 +370,7 @@ def test_frontend_activity_contract():
     assert "requestStatusTabs" in html and "requestDetailPanel" in html
     assert "Service Health" in html and "Audit Log" in html
     assert "Mark Queued" in activity_js
-    assert "Why Is This Stuck?" in html and "Restore" in html
+    assert "Stuck Resolver" in html and "Restore" in html
     assert "Scan Navidrome" in (root / "frontend/js/palette.js").read_text()
     assert ".homeHero" in css and ".attentionItem" in css and ".adminControlGrid" in css
     assert ".requestMediaForm" in css and ".restorePanel" in css and ".activityServiceGrid" in css and ".activityAuditList" in css
@@ -383,4 +383,5 @@ def test_frontend_activity_contract():
     assert "realtimeStatus" in html and "EventSource" in app_js
     assert "queue.changed" in app_js and "activity.changed" in app_js and "files.changed" in app_js
     assert "pimedia:files-changed" in app_js and "handleFilesChanged" in (root / "frontend/js/views/files.js").read_text()
-    assert "pimedia-shell-v102" in sw
+    assert "unifiedQueuePanel" in html and "Stuck Resolver" in html and "unifiedItems" in (root / "frontend/js/views/queue.js").read_text()
+    assert "pimedia-shell-v103" in sw

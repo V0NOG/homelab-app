@@ -75,7 +75,7 @@ document.addEventListener('alpine:init', () => {
     },
     {
       id: 'act-stuck-queue',
-      label: 'Why Is This Stuck?',
+      label: 'Open Stuck Resolver',
       hint: 'Open Queue with failed, review, and repairable items highlighted',
       icon: 'queue',
       action() {

@@ -71,14 +71,15 @@ test('smoke: login, activity, queue, search, and admin panels', async ({ page, b
   await page.getByLabel('Password').fill('password');
   await page.getByRole('button', { name: /sign in/i }).click();
 
-  await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Needs Attention' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Action Queue' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Service Health' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Request Media' })).toBeVisible();
 
   const nav = page.locator('.sidebar-nav');
   await nav.getByRole('button', { name: 'Queue' }).click();
   await expect(page.getByRole('heading', { name: 'Queue', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.locator('.unifiedQueuePanel').getByText('Nothing needs attention')).toBeVisible();
 
   await page.evaluate(() => Alpine.store('app').showTab('torrents'));
   await page.locator('[data-main-search]').first().fill('Dune');

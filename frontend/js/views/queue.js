@@ -127,6 +127,34 @@ function queueView() {
     get ytItems() {
       return Alpine.store('queue').ytItems;
     },
+    get queueStats() {
+      const rows = this.unifiedItems;
+      return {
+        needsAction: rows.filter(i => i.phase === 'attention' || i.phase === 'review').length,
+        active: rows.filter(i => i.phase === 'active' || i.phase === 'queued').length,
+        recent: rows.filter(i => i.phase === 'recent').length,
+        stuck: this.stuckItems.length,
+      };
+    },
+    get unifiedItems() {
+      const rows = []
+        .concat(this.filteredTorrent.map(item => this._unifiedTorrent(item)))
+        .concat(this.filteredMusic.map(item => this._unifiedMusic(item)))
+        .concat(this.filteredYt.map(item => this._unifiedVideo(item)))
+        .filter(Boolean);
+      const priority = { attention: 0, review: 1, active: 2, queued: 3, recent: 4, idle: 5 };
+      return rows.sort((a, b) => {
+        const byPhase = (priority[a.phase] ?? 9) - (priority[b.phase] ?? 9);
+        if (byPhase) return byPhase;
+        return Number(b.ts || 0) - Number(a.ts || 0);
+      });
+    },
+    get unifiedVisibleItems() {
+      return this.unifiedItems.slice(0, 10);
+    },
+    get unifiedHiddenCount() {
+      return Math.max(0, this.unifiedItems.length - this.unifiedVisibleItems.length);
+    },
 
     get filteredTorrent() {
       return this._filter(this.torrentItems, 'torrent');
@@ -673,6 +701,221 @@ function queueView() {
     },
     get filteredYt() {
       return this._filter(this.ytItems, 'video');
+    },
+
+    _unifiedTorrent(item) {
+      const group = this.torrentGroup(item);
+      const status = String(item.status || '').toLowerCase();
+      const state = String(item.ui_state || '').toLowerCase();
+      const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+      let phase = 'idle';
+      if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') phase = 'attention';
+      else if (group === 'ready' || state === 'review' || action === 'review') phase = 'review';
+      else if (group === 'active') phase = status === 'queued' ? 'queued' : 'active';
+      else if (group === 'moved') phase = 'recent';
+      const primary = phase === 'review' ? 'Review'
+        : (['retry','recheck','resume'].includes(action) || group === 'failed') ? this.torrentRetryLabel(item)
+        : action === 'scan_library' ? 'Scan'
+        : action === 'cancel' ? 'Cancel'
+        : phase === 'recent' ? 'Details'
+        : 'Open';
+      return {
+        key: `torrent:${item.id || item.info_hash || item.title}`,
+        type: 'torrent',
+        media: item.category || 'torrent',
+        phase,
+        item,
+        title: item.title || item.display_title || item.name || 'Torrent',
+        sub: this.torrentSubLine(item) || item.visibility_label || 'Torrent',
+        message: item.health_detail || this.torrentStatusLine(item) || item.status_message || '',
+        status: item.status || item.ui_state || '',
+        statusLabel: this.torrentStatusLabel(item),
+        tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
+        progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
+        primary,
+        secondary: phase === 'recent' ? 'Archive' : 'Details',
+        ts: item.updated_at || item.moved_at || item.completed_at || item.created_at || 0,
+      };
+    },
+
+    _unifiedMusic(item) {
+      const status = String(item.status || '').toUpperCase();
+      let phase = 'idle';
+      if (status === 'FAILED' || status === 'RETRY_LATER') phase = 'attention';
+      else if (status === 'PROCESSING') phase = 'active';
+      else if (status === 'QUEUED') phase = 'queued';
+      else if (status === 'DONE' || status === 'IMPORTED') phase = 'recent';
+      const primary = this.musicRetryable(status) ? 'Retry'
+        : (phase === 'attention' ? 'Repair' : (item.previewAvailable ? 'Preview' : 'Open'));
+      return {
+        key: `music:${item.request_id || item.id || item.url}`,
+        type: 'music',
+        media: 'music',
+        phase,
+        item,
+        title: item.title || item.requested_name || item.url || 'Music request',
+        sub: this.musicSubLine(item) || this.musicProviderLabel(item),
+        message: item.message || this.musicQualityWarning(item) || this.musicTransferLabel(item) || '',
+        status,
+        statusLabel: status || 'MUSIC',
+        tone: phase === 'attention' ? 'bad' : '',
+        progress: item.downloadPercent !== undefined && item.downloadPercent !== null ? Number(item.downloadPercent) : null,
+        primary,
+        secondary: phase === 'recent' ? 'Archive' : 'Details',
+        ts: item.updated_at || item.created_at || 0,
+      };
+    },
+
+    _unifiedVideo(item) {
+      const status = String(item.status || '').toLowerCase();
+      const phase = status === 'failed' ? 'attention'
+        : status === 'downloading' ? 'active'
+        : ['done','completed'].includes(status) ? 'recent'
+        : 'queued';
+      return {
+        key: `video:${item.id || item.url || item.title}`,
+        type: 'video',
+        media: 'video',
+        phase,
+        item,
+        title: item.title || item.url || 'Video download',
+        sub: item.dest || item.url || 'Video',
+        message: item.error || '',
+        status,
+        statusLabel: status || 'video',
+        tone: phase === 'attention' ? 'bad' : '',
+        progress: item.progress !== undefined && item.progress !== null ? Number(item.progress) : null,
+        primary: 'Open',
+        secondary: 'Details',
+        ts: item.updated_at || item.created_at || 0,
+      };
+    },
+
+    unifiedPhaseLabel(row) {
+      return {
+        attention: 'Needs action',
+        review: 'Ready',
+        active: 'Downloading',
+        queued: 'Queued',
+        recent: 'Completed',
+        idle: 'Waiting',
+      }[row?.phase] || 'Waiting';
+    },
+
+    unifiedPhaseClass(row) {
+      return `unifiedQueueItem--${row?.phase || 'idle'}`;
+    },
+
+    unifiedMediaLabel(row) {
+      return {
+        torrent: 'Torrent',
+        music: 'Music',
+        video: 'Video',
+      }[row?.type] || 'Item';
+    },
+
+    unifiedIcon(row) {
+      if (row?.type === 'music') return '♪';
+      if (row?.type === 'video') return '▶';
+      if (row?.phase === 'review') return '✓';
+      if (row?.phase === 'attention') return '!';
+      return '↓';
+    },
+
+    runUnifiedPrimary(row) {
+      if (!row) return;
+      const item = row.item || {};
+      if (row.type === 'torrent') {
+        if (row.phase === 'review') return this.openReview(item);
+        const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (['retry','recheck','resume'].includes(action) || row.phase === 'attention') return this.retryTorrent(item.id);
+        if (action === 'cancel') return this.cancelTorrent(item.id);
+        if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
+        return this.openTorrentSheet(item);
+      }
+      if (row.type === 'music') {
+        const requestId = item.request_id || item.id;
+        if (this.musicRetryable(item.status)) return this.retryMusic(requestId);
+        if (row.phase === 'attention') return this.openMusicRepair(item);
+        if (item.previewAvailable) return this.onMusicPreviewButton(item);
+        return this.openMusicSheet(item);
+      }
+      Alpine.store('mediaDetail').show({
+        kind: 'video',
+        title: row.title,
+        sub: row.sub,
+        summary: row.message,
+        facts: this._sheetFacts([
+          ['Status', row.statusLabel],
+          ['Destination', item.dest],
+          ['URL', item.url],
+        ]),
+      }, []);
+    },
+
+    runUnifiedSecondary(row) {
+      if (!row) return;
+      const item = row.item || {};
+      if (row.secondary === 'Archive') {
+        if (row.type === 'torrent' && item.id) return this.removeTorrent(item.id);
+        if (row.type === 'music' && (item.request_id || item.id)) return this.cancelMusic(item.request_id || item.id);
+      }
+      if (row.type === 'torrent') return this.openTorrentSheet(item);
+      if (row.type === 'music') return this.openMusicSheet(item);
+      return this.runUnifiedPrimary(row);
+    },
+
+    stuckToneClass(item) {
+      const sev = String(item?.severity || item?.stage || '').toLowerCase();
+      if (sev.includes('fail') || sev.includes('error')) return 'bad';
+      if (sev.includes('ready') || sev.includes('review')) return 'ok';
+      return 'warn';
+    },
+
+    stuckPrimaryLabel(item) {
+      const target = item?.target || {};
+      const match = this._findTargetItem(target);
+      if (target.type === 'torrent' && match) {
+        const action = String(match.suggested_action || match.primary_action || '').toLowerCase();
+        if (action === 'review') return 'Review';
+        if (['retry','recheck','resume'].includes(action) || this.torrentGroup(match) === 'failed') return this.torrentRetryLabel(match);
+      }
+      if (target.type === 'music' && match) {
+        if (this.musicRetryable(match.status)) return 'Retry';
+        return 'Repair';
+      }
+      return item?.primary_action || 'Open';
+    },
+
+    _findTargetItem(target = {}) {
+      const id = String(target.id || '').trim();
+      if (target.type === 'torrent' && id) return this.torrentItems.find(row => String(row.id) === id);
+      if (target.type === 'music') {
+        if (id) {
+          const direct = this.musicItems.find(row => String(row.request_id || row.id) === id);
+          if (direct) return direct;
+        }
+        const needle = String(target.text || '').toLowerCase();
+        if (needle) return this.musicItems.find(row => [row.title, row.url, row.request_id].filter(Boolean).join(' ').toLowerCase().includes(needle));
+      }
+      return null;
+    },
+
+    runStuckPrimary(item) {
+      const target = item?.target || {};
+      const match = this._findTargetItem(target);
+      if (target.type === 'torrent' && match) {
+        const action = String(match.suggested_action || match.primary_action || '').toLowerCase();
+        if (action === 'review') return this.openReview(match);
+        if (['retry','recheck','resume'].includes(action) || this.torrentGroup(match) === 'failed') return this.retryTorrent(match.id);
+        return this.openTorrentSheet(match);
+      }
+      if (target.type === 'music' && match) {
+        const requestId = match.request_id || match.id;
+        if (this.musicRetryable(match.status)) return this.retryMusic(requestId);
+        return this.openMusicRepair(match);
+      }
+      return this.openStuckItem(item);
     },
 
     get hasNowPlaying() {

@@ -1142,6 +1142,224 @@ select.btn {
 .queueFilterSearch::placeholder { color: var(--text-3); }
 [data-theme="light"] .queueFilterSearch { background: rgba(255,255,255,0.90); border-color: rgba(0,0,0,0.08); }
 
+.unifiedQueuePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: var(--section-gap);
+}
+.unifiedQueueHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.unifiedQueueHead .title { margin: 0 0 4px; }
+.unifiedQueueHead .hint { margin: 0; max-width: 680px; }
+.unifiedQueueStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.unifiedStat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 0.5px solid var(--gb);
+  background: var(--glass-item);
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+}
+.unifiedStat span {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.unifiedStat small {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.unifiedStat.active {
+  border-color: rgba(10,132,255,0.28);
+  background: rgba(10,132,255,0.10);
+}
+.unifiedQueueList {
+  display: grid;
+  gap: 9px;
+}
+.unifiedQueueItem {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 14px;
+  border: 0.5px solid var(--gb);
+  background: var(--card-2);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.unifiedQueueItem--attention { border-color: rgba(255,69,58,0.24); }
+.unifiedQueueItem--review { border-color: rgba(48,209,88,0.24); }
+.unifiedQueueItem--active { border-color: rgba(10,132,255,0.24); }
+.unifiedQueueItem--queued { border-color: rgba(255,159,10,0.22); }
+.unifiedQueueIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid var(--gb);
+  background: var(--glass-item);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 800;
+}
+.unifiedQueueItem--attention .unifiedQueueIcon { color: var(--red); background: rgba(255,69,58,0.10); border-color: rgba(255,69,58,0.24); }
+.unifiedQueueItem--review .unifiedQueueIcon { color: var(--green); background: rgba(48,209,88,0.10); border-color: rgba(48,209,88,0.24); }
+.unifiedQueueItem--active .unifiedQueueIcon { color: var(--blue); background: rgba(10,132,255,0.10); border-color: rgba(10,132,255,0.24); }
+.unifiedQueueItem--queued .unifiedQueueIcon { color: var(--orange); background: rgba(255,159,10,0.10); border-color: rgba(255,159,10,0.24); }
+.unifiedQueueMain {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.unifiedQueueTopline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.unifiedQueueTopline span + span::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+.unifiedQueueMain h3 {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unifiedQueueMain p,
+.unifiedQueueMessage {
+  margin: 0;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.unifiedQueueMessage {
+  color: var(--text-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.unifiedQueueProgress { max-width: 280px; margin-top: 4px; }
+.unifiedQueueActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.unifiedQueueMore {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.queueStuckGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.queueStuckCard {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 0.5px solid var(--gb);
+  background: var(--card-2);
+  box-shadow: var(--shadow-sm);
+}
+.queueStuckIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid rgba(255,159,10,0.28);
+  background: rgba(255,159,10,0.10);
+  color: var(--orange);
+  font-weight: 800;
+}
+.queueStuckCard--bad .queueStuckIcon { border-color: rgba(255,69,58,0.28); background: rgba(255,69,58,0.10); color: var(--red); }
+.queueStuckCard--ok .queueStuckIcon { border-color: rgba(48,209,88,0.28); background: rgba(48,209,88,0.10); color: var(--green); }
+.queueStuckMain {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.queueStuckMain strong {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queueStuckMain small {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+}
+.queueStuckMain p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.queueStuckActions {
+  grid-column: 2;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
 .queueCardHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .queueCardHeader .title { margin: 0; }
 
@@ -3508,6 +3726,34 @@ body.has-mini-player .toastHost { bottom: 106px; }
   .mqPreviewPanel { width: 100%; }
   .tqDetailGrid { grid-template-columns: minmax(0, 1fr); }
   .tqDetailRow { grid-template-columns: minmax(84px, 0.42fr) minmax(0, 1fr); }
+  .unifiedQueueHead { align-items: stretch; flex-direction: column; }
+  .unifiedQueueHead .btn { width: fit-content; }
+  .unifiedQueueStats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .unifiedQueueItem {
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: start;
+    padding: 11px;
+  }
+  .unifiedQueueIcon {
+    width: 34px;
+    height: 34px;
+  }
+  .unifiedQueueMain h3 {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+  .unifiedQueueMain p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+  }
+  .unifiedQueueActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    padding-left: 44px;
+  }
+  .queueStuckGrid { grid-template-columns: 1fr; }
   .mqRowTitle { white-space: normal; overflow: visible; text-overflow: unset; line-height: 1.35; }
   .mqRowSub   { white-space: normal; overflow: visible; text-overflow: unset; }
   .mqSummary  { gap: 5px; }
@@ -4313,10 +4559,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .realtimeStatus {
     right: 12px;
     bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 18px);
+    padding: 8px;
+    gap: 0;
+    pointer-events: none;
   }
   body.has-mini-player .realtimeStatus {
     bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 82px);
   }
+  .realtimeStatus span:last-child { display: none; }
   .helperCoach {
     top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 10px);
     right: 10px;
