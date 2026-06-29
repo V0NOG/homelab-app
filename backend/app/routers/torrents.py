@@ -1027,12 +1027,11 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         return JSONResponse({"success": True, "id": qid, "reconciled": True})
     if status not in ("failed", "cancelled"):
         raise HTTPException(status_code=409, detail="Only failed/cancelled items can be retried")
-    new_entry = await dl_queue.add(
-        entry["title"], entry["magnet"], entry["info_hash"],
-        entry.get("category", "other"), entry.get("requested_by", "")
-    )
+    new_entry = await dl_queue.retry_existing(qid)
+    if not new_entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
     activity_router.invalidate_alerts_cache()
-    return JSONResponse({"success": True, "id": new_entry["id"]})
+    return JSONResponse({"success": True, "id": new_entry["id"], "retried": True})
 
 
 @router.delete("/queue/{qid}")

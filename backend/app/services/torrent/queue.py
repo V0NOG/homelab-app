@@ -36,7 +36,7 @@ _IGNORED_EXTS = {
 }
 _TERMINAL_STATUSES = {"moved", "completed", "done", "failed", "cancelled", "removed"}
 _ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "staging_missing", "moving"}
-_POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "staging_missing"}
+_POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "staging_missing"}
 _READY_STATUSES = {"ready", "ready_for_review"}
 _MOVED_STATUSES = {"moved", "completed", "done"}
 _REVIVABLE_TERMINAL_STATUSES = {"failed", "cancelled", "removed"}
@@ -922,6 +922,49 @@ async def resume(qid: str) -> bool:
     return True
 
 
+async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
+    old_tid = None
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return None
+        old_tid = entry.get("transmission_id")
+        info_hash = (entry.get("info_hash") or entry.get("transmission_hash") or "").lower()
+        entry.update({
+            "status": "queued",
+            "lifecycle_status": "queued",
+            "progress": 0.0,
+            "rate_download_kib": None,
+            "rate_upload_kib": None,
+            "eta": None,
+            "error": None,
+            "status_message": "Retry queued",
+            "diagnostic": "",
+            "transmission_id": None,
+            "transmission_state": "",
+            "payload_files": [],
+            "ready_missing_count": 0,
+            "ready_missing_first_seen_at": None,
+            "ready_missing_last_log_at": None,
+            "failed_at": None,
+            "updated_at": _now(),
+        })
+        if info_hash:
+            entry["info_hash"] = info_hash
+            _btih_index[info_hash] = qid
+        _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "queued", "reason": "retry"})
+
+    if old_tid is not None:
+        try:
+            await transmission.remove(old_tid, delete_data=False)
+        except Exception as e:
+            logger.warning("Transmission remove before retry %s failed: %s", old_tid, e)
+
+    asyncio.create_task(_start_download(qid))
+    return get_item(qid)
+
+
 async def mark_reviewed(qid: str) -> None:
     async with _lock:
         entry = _queue.get(qid)
@@ -1290,10 +1333,12 @@ async def poll_once() -> None:
                 extra["diagnostic"] = ""
                 extra["error"] = None
             elif state == "idle" and (pct or 0) < 100.0:
-                new_status = "stalled"
+                new_status = "downloading"
                 extra["eta"] = None
-                extra["status_message"] = "Transfer stalled before completion. It may have no active peers."
-                extra["diagnostic"] = "Transmission reports this incomplete torrent as idle."
+                extra["ready_missing_count"] = 0
+                extra["ready_missing_first_seen_at"] = None
+                extra["status_message"] = "Waiting for peers"
+                extra["diagnostic"] = ""
                 extra["error"] = None
 
             await _update(qid, new_status, progress=pct, extra=extra)

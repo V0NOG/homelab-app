@@ -1167,7 +1167,8 @@ function queueView() {
       this._busy = { ...this._busy, [key]: true };
       try {
         const result = await API.torrentRetry(id);
-        Alpine.store('app').toast(result?.resumed ? 'Resume requested' : 'Checking torrent…', 'ok');
+        const message = result?.resumed ? 'Resume requested' : (result?.retried ? 'Retry queued' : 'Checking torrent...');
+        Alpine.store('app').toast(message, 'ok');
         await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {

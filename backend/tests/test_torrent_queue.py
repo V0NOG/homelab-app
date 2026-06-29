@@ -224,6 +224,26 @@ def test_single_file_dig_m4b_payload_works(isolated_queue, monkeypatch):
     assert item["payload_files"] == ["Dig.m4b"]
 
 
+def test_idle_incomplete_torrent_waits_for_peers_without_resume(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "idle_Title"
+    root.mkdir()
+    _entry("idle", root, status="downloading", progress=12.0)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 12.0,
+        "state": "idle",
+        "download_dir": str(root),
+        "name": "Idle Torrent",
+        "hash": "abc",
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.all_items("active")[0]
+    assert item["status"] == "downloading"
+    assert item["ui_state"] == "active"
+    assert item["primary_action"] == "cancel"
+    assert item["status_message"] == "Waiting for peers"
+
+
 def test_nested_anime_folder_payload_works(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "anime_God of High School"
     _payload(root / "[Group] The God of High School [1080p]", "[Group] The God of High School - 01 [1080p].mkv")
@@ -350,6 +370,28 @@ def test_reconcile_existing_records_without_duplication(isolated_queue, monkeypa
     asyncio.run(tq.reconcile_once())
     assert tq._order == ["dedupe"]
     assert list(tq._queue) == ["dedupe"]
+
+
+def test_retry_failed_torrent_reuses_existing_queue_item(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "retry_Title"
+    root.mkdir()
+    _entry("retry", root, status="failed", progress=24.0, error="old failure", failed_at=1234)
+    removed = []
+    started = []
+
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+    monkeypatch.setattr(tq, "_start_download", lambda qid: asyncio.sleep(0, started.append(qid)))
+
+    item = asyncio.run(tq.retry_existing("retry"))
+    assert item["id"] == "retry"
+    assert item["status"] == "queued"
+    assert item["error"] is None
+    assert item["failed_at"] is None
+    assert item["progress"] == 0.0
+    assert tq._order == ["retry"]
+    assert list(tq._queue) == ["retry"]
+    assert removed == [(15, False)]
+    assert started == ["retry"]
 
 
 def test_queue_state_filtering(isolated_queue):

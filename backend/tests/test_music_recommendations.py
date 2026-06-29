@@ -3,10 +3,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from app.services.music import duplicates
 from app.services.music import recommendations as recs
 from app.services.music.track_identity import clean_youtube_title
+from app.routers import music as music_router
 
 
 def repo_root() -> Path:
@@ -71,6 +73,13 @@ def test_normalized_library_matching_is_case_insensitive(monkeypatch):
     result = asyncio.run(recs.library_match(item))
     assert result["status"] == "in_library"
     assert result["trackId"] == "s1"
+
+
+def test_music_request_ids_accept_generated_soulseek_names():
+    rid = "d82b9d363628_slskdmarx2kElvis_Presley_-_If_I_Can_Dream_-_01_-_Burning_Lovemp3"
+    assert music_router._validate_rid(rid) == rid
+    with pytest.raises(HTTPException):
+        music_router._validate_rid("../bad")
 
 
 def test_library_matching_handles_empty_album_object(monkeypatch):
@@ -387,6 +396,9 @@ def test_frontend_music_recommendations_navigation_and_preview_reuse():
     root = repo_root()
     html = (root / "frontend" / "index.html").read_text()
     js = (root / "frontend" / "js" / "views" / "music.js").read_text()
+    local_duplicates = root / "backend" / "app" / "services" / "music" / "duplicates.py"
+    deployed_duplicates = root / "app" / "services" / "music" / "duplicates.py"
+    duplicates_py = local_duplicates if local_duplicates.exists() else deployed_duplicates
     assert "section==='recommendations'" in html
     assert "Recommendations" in html
     assert "recFilterLabel()" in html
@@ -428,9 +440,9 @@ def test_frontend_music_recommendations_navigation_and_preview_reuse():
     assert "cached_only" in (root / "frontend" / "js" / "api.js").read_text()
     assert "dup in group.items" in html
     assert "storageCacheText()" in html
-    assert "allow_scan=refresh" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
-    assert "start_background_scan" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
-    assert "queue_repair" in (root / "backend" / "app" / "services" / "music" / "duplicates.py").read_text()
+    assert "allow_scan=refresh" in duplicates_py.read_text()
+    assert "start_background_scan" in duplicates_py.read_text()
+    assert "queue_repair" in duplicates_py.read_text()
     assert "Repair queued in background" in (root / "frontend" / "js" / "views" / "services.js").read_text()
     assert "indexing in background" in (root / "frontend" / "js" / "views" / "services.js").read_text()
     assert "libraryRepairDropdown" in html

@@ -49,7 +49,7 @@ logger = logging.getLogger("routers.music")
 router = APIRouter()
 
 _STOP_WORDS = {"the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "&"}
-_RID_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,64}$')
+_RID_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,200}$')
 _AUDIO_CONTENT_TYPES = {
     ".mp3": "audio/mpeg",
     ".flac": "audio/flac",
