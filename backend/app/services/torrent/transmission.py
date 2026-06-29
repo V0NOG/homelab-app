@@ -121,6 +121,9 @@ def _normalise_eta(raw: Optional[str], pct: Optional[float], rate_dl: Optional[f
     if value.lower() in {"", "0", "0 seconds", "0 second", "done", "unknown", "n/a", "none", "not available"}:
         value = ""
         eta_seconds = None
+    if eta_seconds == 0:
+        value = ""
+        eta_seconds = None
     remaining: Optional[int] = None
     if total_size is not None:
         if downloaded is not None:
@@ -201,7 +204,9 @@ def get_info_sync(tid: int) -> dict[str, Any]:
         elif lo.startswith("total size:"):
             total_size = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("downloaded:"):
-            downloaded = _parse_bytes(s.split(":", 1)[1].strip())
+            parsed = _parse_bytes(s.split(":", 1)[1].strip())
+            if parsed is not None:
+                downloaded = parsed
         elif lo.startswith("have:") and downloaded is None:
             downloaded = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("location:"):
@@ -270,7 +275,9 @@ def list_all_info_sync() -> list[dict[str, Any]]:
         elif lo.startswith("total size:"):
             cur["size_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("downloaded:"):
-            cur["downloaded_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
+            parsed = _parse_bytes(s.split(":", 1)[1].strip())
+            if parsed is not None:
+                cur["downloaded_bytes"] = parsed
         elif lo.startswith("have:") and cur.get("downloaded_bytes") is None:
             cur["downloaded_bytes"] = _parse_bytes(s.split(":", 1)[1].strip())
         elif lo.startswith("location:"):

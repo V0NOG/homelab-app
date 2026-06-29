@@ -274,6 +274,33 @@ def test_active_torrent_health_includes_eta_speed_and_remaining(isolated_queue, 
     assert "6 GB of 8 GB left" in item["health_detail"]
 
 
+def test_recheck_verifying_torrent_recovers_from_staging_missing(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "verify_Title"
+    root.mkdir()
+    _entry("verify", root, status="staging_missing", progress=100.0, ready_missing_count=4)
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 38.4,
+        "state": "verifying (38%)",
+        "download_dir": str(root),
+        "name": "Verifying Torrent",
+        "hash": "abc",
+        "rate_download_kib": 0.0,
+        "eta": None,
+        "size_bytes": 10 * 1024**3,
+        "downloaded_bytes": 4 * 1024**3,
+        "remaining_bytes": 6 * 1024**3,
+    }))
+
+    asyncio.run(tq.poll_once())
+    item = tq.all_items("all")[0]
+    assert item["status"] == "downloading"
+    assert item["ui_state"] == "active"
+    assert item["progress"] == 38.4
+    assert item["status_message"] == "Verifying local data"
+    assert item["ready_missing_count"] == 0
+    assert item["primary_action"] == "cancel"
+
+
 def test_missing_transmission_torrent_becomes_retryable_failure(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "missing_tx_Title"
     root.mkdir()

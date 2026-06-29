@@ -56,3 +56,30 @@ TRANSFER
     assert info["eta_seconds"] == 1024
     assert info["eta"] == "17m"
     assert info["remaining_bytes"] == 4 * 1024**3
+
+
+def test_get_info_keeps_have_bytes_when_downloaded_is_none(monkeypatch):
+    monkeypatch.setattr(tx, "_host", lambda: "127.0.0.1:9091")
+    monkeypatch.setattr(tx, "_run", lambda *args: """
+NAME
+  Id: 28
+  Name: Rechecking Anime
+  Hash: fedcba4321
+
+TRANSFER
+  State: Verifying (38%)
+  Percent Done: 38.4%
+  ETA: 0 seconds (0 seconds)
+  Download Speed: 0 B/s
+  Have: 4.02 GB (4.02 GB verified)
+  Total size: 10.46 GB (10.46 GB wanted)
+  Downloaded: None
+""")
+
+    info = tx.get_info_sync(28)
+
+    assert info["state"] == "verifying (38%)"
+    assert info["percent"] == 38.4
+    assert info["eta"] is None
+    assert info["downloaded_bytes"] == int(4.02 * 1024**3)
+    assert info["remaining_bytes"] == info["size_bytes"] - info["downloaded_bytes"]

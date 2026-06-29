@@ -772,9 +772,13 @@ def _clean_eta(eta: Any, pct: Optional[float]) -> Optional[str]:
     value = str(eta or "").strip()
     if not value:
         return None
-    if value.lower() in {"0", "0 seconds", "0 second", "done", "unknown", "n/a", "none"}:
+    if value.lower() in {"0", "0s", "0 sec", "0 secs", "0 second", "0 seconds", "done", "unknown", "n/a", "none"}:
         return None
     return value
+
+
+def _is_verifying_state(state: str) -> bool:
+    return state.startswith("verif") or state in {"check waiting", "checking"}
 
 
 async def _handle_duplicate(qid: str, entry: dict, staging_dir: Path) -> bool:
@@ -1221,7 +1225,47 @@ async def reconcile_once() -> dict[str, int]:
 
         pct = info.get("percent") if info else entry.get("progress")
         is_complete = pct is not None and pct >= 100.0
-        if found and is_complete and status not in _READY_STATUSES:
+        state = (info.get("state") or "").lower() if info else ""
+        if info and status in _POLL_STATUSES and not is_complete and _is_verifying_state(state):
+            extra.update({
+                "ready_missing_count": 0,
+                "ready_missing_first_seen_at": None,
+                "status_message": "Verifying local data",
+                "diagnostic": "",
+                "error": None,
+                "eta": None,
+            })
+            await _update(qid, "downloading", progress=pct, extra=extra)
+            updated += 1
+        elif info and status in _POLL_STATUSES and not is_complete and state == "downloading":
+            extra.update({
+                "ready_missing_count": 0,
+                "ready_missing_first_seen_at": None,
+                "status_message": "",
+                "diagnostic": "",
+                "error": None,
+            })
+            await _update(qid, "downloading", progress=pct, extra=extra)
+            updated += 1
+        elif info and status in _POLL_STATUSES and not is_complete and state == "idle":
+            extra.update({
+                "ready_missing_count": 0,
+                "ready_missing_first_seen_at": None,
+                "status_message": "Waiting for peers",
+                "diagnostic": "",
+                "error": None,
+                "eta": None,
+            })
+            await _update(qid, "downloading", progress=pct, extra=extra)
+            updated += 1
+        elif info and status in _POLL_STATUSES and not is_complete and state == "stopped":
+            extra.update({
+                "status_message": "Stopped",
+                "eta": None,
+            })
+            await _update(qid, "stopped", progress=pct, extra=extra)
+            updated += 1
+        elif found and is_complete and status not in _READY_STATUSES:
             repair_extra = {**extra, "error": None, "status_message": "Ready for review", "diagnostic": ""}
             if status in _REVIVABLE_TERMINAL_STATUSES:
                 repair_extra.update({"recovered_from_terminal_status": status, "recovered_at": _now()})
@@ -1436,7 +1480,15 @@ async def poll_once() -> None:
             elif state == "stopped":
                 new_status = "stopped"
                 extra["status_message"] = "Stopped"
-            elif state in ("downloading", "check waiting", "checking"):
+            elif _is_verifying_state(state):
+                new_status = "downloading"
+                extra["ready_missing_count"] = 0
+                extra["ready_missing_first_seen_at"] = None
+                extra["status_message"] = "Verifying local data"
+                extra["diagnostic"] = ""
+                extra["error"] = None
+                extra["eta"] = None
+            elif state == "downloading":
                 new_status = "downloading"
                 extra["ready_missing_count"] = 0
                 extra["ready_missing_first_seen_at"] = None
