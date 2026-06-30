@@ -148,11 +148,20 @@ function torrentsView() {
     listsStatus: '',
     newListName: '',
     listAddTarget: {},
+    downloadRules: {
+      confirm_downloads: true,
+      warn_large_gb: 20,
+      auto_profile: true,
+    },
     confirmDeleteListId: '',
     draggedListItem: null,
     _dl: {},
 
     async init() {
+      try {
+        this.downloadRules = { ...this.downloadRules, ...JSON.parse(localStorage.getItem('hl_torrent_download_rules') || '{}') };
+      } catch {}
+      Alpine.store('queue').loadTorrentExtras?.();
       await this._loadSources();
       await this._loadRecentlyAdded();
       if (!this._smartSearchBound) {
@@ -326,9 +335,53 @@ function torrentsView() {
     async download(item) {
       const key = this.dlKey(item);
       if (this._dl[key]) return;
+      if (this.downloadRules.confirm_downloads) return this.confirmDownload(item);
+      return this.queueDownload(item);
+    },
+
+    profileForItem(item) {
+      const profiles = Alpine.store('queue').torrentProfiles || [];
+      return profiles.find(p => p.category === item.category || p.id === item.category) || profiles.find(p => p.id === 'movies') || null;
+    },
+
+    downloadWarning(item) {
+      const sizeGb = Number(item?.size_bytes || 0) / 1e9;
+      const threshold = Number(this.downloadRules.warn_large_gb || 0);
+      if (threshold && sizeGb >= threshold) return `Large download: ${sizeGb.toFixed(1)} GB.`;
+      const storage = Alpine.store('queue').torrentHealth?.storage || {};
+      if (storage.free_gb != null && sizeGb && Number(storage.free_gb) < sizeGb + 5) return `Storage warning: ${storage.free_gb} GB free.`;
+      return '';
+    },
+
+    confirmDownload(item) {
+      const profile = this.profileForItem(item);
+      const storage = Alpine.store('queue').torrentHealth?.storage || {};
+      const warning = this.downloadWarning(item);
+      Alpine.store('mediaDetail').show({
+        kind: item.category || 'torrent',
+        title: item.title || 'Download',
+        sub: [item.source, item.category, item.size_bytes ? fmtBytes(item.size_bytes) : ''].filter(Boolean).join(' · '),
+        summary: warning || 'Confirm the profile and queue this torrent into Transmission.',
+        tone: warning ? 'warn' : '',
+        facts: [
+          { label: 'Profile', value: profile?.label || item.category || 'Torrent' },
+          { label: 'Destination', value: profile?.destination || 'Review' },
+          { label: 'Library scan', value: profile?.auto_scan && profile.auto_scan !== 'none' ? profile.auto_scan : 'Manual' },
+          { label: 'Free space', value: storage.free_gb != null ? `${storage.free_gb} GB` : 'Unknown' },
+          { label: 'Seeders', value: String(item.seeders ?? '') },
+        ].filter(row => row.value !== ''),
+      }, [
+        { label: 'Queue Download', primary: true, handler: () => this.queueDownload(item) },
+        { label: 'Do Not Confirm Again', handler: () => { this.downloadRules.confirm_downloads = false; localStorage.setItem('hl_torrent_download_rules', JSON.stringify(this.downloadRules)); this.queueDownload(item); } },
+      ]);
+    },
+
+    async queueDownload(item) {
+      const key = this.dlKey(item);
+      if (this._dl[key]) return;
       this._dl = { ...this._dl, [key]: true };
       try {
-        const profile = (Alpine.store('queue').torrentProfiles || []).find(p => p.category === item.category || p.id === item.category);
+        const profile = this.downloadRules.auto_profile ? this.profileForItem(item) : null;
         await API.torrentDownload(item.magnet, item.title, item.category, profile ? { profile_id: profile.id } : {});
         Alpine.store('app').toast(`Queued: ${item.title}`, 'ok');
         Alpine.store('queue').poll();

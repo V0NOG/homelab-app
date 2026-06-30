@@ -58,6 +58,7 @@ def isolated_queue(tmp_path, monkeypatch):
     tq._history = {}
     tq._history_order = []
     tq._btih_index = {}
+    settings.app_user_data_dir = settings.staging_base_dir.parent / "userdata"
     yield settings
     tq._queue = {}
     tq._order = []
@@ -632,6 +633,21 @@ def test_auto_recover_cleans_moved_transmission_record(isolated_queue, monkeypat
     assert result["counts"]["fixed"] == 1
     assert tq.get_item("autocleanup")["transmission_id"] is None
     assert any(event["label"] == "Auto-cleanup completed" for event in tq.all_items("all")[0]["timeline"])
+
+
+def test_recovery_settings_persist_and_queue_events_include_timelines(isolated_queue):
+    root = isolated_queue.staging_base_dir / "events_Title"
+    _entry("events", root, status="ready", progress=100.0)
+    asyncio.run(tq.mark_reviewed("events"))
+
+    saved = tq.save_recovery_settings({"enabled": True, "interval_minutes": 3, "cleanup_moved": True})
+    loaded = tq.recovery_settings()
+    events = tq.queue_events(10)
+
+    assert saved["enabled"] is True
+    assert loaded["interval_minutes"] == 3
+    assert loaded["cleanup_moved"] is True
+    assert any(row["queue_id"] == "events" and row["label"] == "Reviewed" for row in events)
 
 
 def test_download_profile_lookup_uses_category_aliases():

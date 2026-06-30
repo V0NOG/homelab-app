@@ -1597,7 +1597,7 @@
           <button class="segBtn" :class="{active:filterType==='video'}"   @click="filterType='video'">Video</button>
         </div>
         <div class="segControl"
-             :style="'--seg-n:6;--seg-idx:' + ['all','active','review','done','failed','archived'].indexOf(filterStatus)">
+             :style="'--seg-n:6;--seg-idx:' + Math.max(0, ['all','active','review','done','failed','archived'].indexOf(filterStatus))">
           <div class="segPill"></div>
           <button class="segBtn" :class="{active:filterStatus==='all'}"    @click="filterStatus='all'">All</button>
           <button class="segBtn" :class="{active:filterStatus==='active'}" @click="filterStatus='active'">Active</button>
@@ -1608,6 +1608,11 @@
         </div>
       </div>
       <input class="queueFilterSearch" data-main-search x-model="filterText" placeholder="Search…" />
+      <div class="queueSavedFilters">
+        <button type="button" class="btn sm" :class="{primary: filterStatus==='waiting-library'}" @click="filterStatus='waiting-library'">Waiting Library</button>
+        <button type="button" class="btn sm" :class="{primary: filterStatus==='mine'}" @click="filterStatus='mine'">Mine</button>
+        <button type="button" class="btn sm" :class="{primary: filterStatus==='shared'}" @click="filterStatus='shared'">Shared</button>
+      </div>
     </div>
 
     <section class="queueOpsGrid">
@@ -1660,10 +1665,18 @@
         <div class="queueRecoverySettings" x-show="recoveryOpen" x-cloak>
           <template x-for="key in ['reconnect_missing','resume_stalled','recheck_completed','cleanup_moved']" :key="key">
             <label class="queueRecoveryToggle">
-              <input type="checkbox" x-model="recoverySettings[key]" @change="saveRecoverySettings()" />
+              <input type="checkbox" x-model="recoverySettings[key]" @change="persistRecoverySettings()" />
               <span x-text="recoveryOptionLabel(key)"></span>
             </label>
           </template>
+          <label class="queueRecoveryToggle">
+            <input type="checkbox" x-model="recoverySettings.enabled" @change="persistRecoverySettings()" />
+            <span>Run safe recovery automatically</span>
+          </label>
+          <label class="queueRecoveryToggle">
+            <input type="number" min="2" max="180" x-model.number="recoverySettings.interval_minutes" @change="persistRecoverySettings()" />
+            <span>Every minutes</span>
+          </label>
         </div>
         <div class="queueRecoveryResults" x-show="recoveryResult?.items?.length" x-cloak>
           <template x-for="row in (recoveryResult?.items || []).slice(0, 4)" :key="row.id + row.action">
@@ -1843,6 +1856,51 @@
           <div x-show="!archivedTorrentItems.length" class="emptyState compact flush">
             <div class="emptyStateText">No archived torrent history yet.</div>
           </div>
+        </div>
+      </section>
+
+      <section class="card queueEventLogPanel">
+        <div class="queueCardHeader">
+          <div>
+            <h2 class="title">Queue Event Log</h2>
+            <p class="hint">Recent queue, recovery, archive, restore, and move events.</p>
+          </div>
+          <div class="queueHeaderActions">
+            <button class="btn sm" @click="loadQueueEvents()" :disabled="queueEventsLoading" x-text="queueEventsLoading ? 'Loading…' : 'Refresh'"></button>
+            <button class="btn sm" @click="eventLogOpen = !eventLogOpen" x-text="eventLogOpen ? 'Collapse' : 'Expand'"></button>
+          </div>
+        </div>
+        <div class="queueEventList" x-show="eventLogOpen" x-cloak>
+          <template x-for="event in queueEvents.slice(0, 40)" :key="event.id">
+            <button type="button" class="queueEventRow" :class="'queueEventRow--' + (event.tone || 'info')" @click="filterType='torrent'; filterText=event.title || ''; detailsOpen=true">
+              <span class="queueEventDot"></span>
+              <span>
+                <strong x-text="event.label"></strong>
+                <small x-text="[event.title, event.detail, event.ts ? fmtDate(event.ts) : ''].filter(Boolean).join(' · ')"></small>
+              </span>
+            </button>
+          </template>
+          <div x-show="!queueEvents.length" class="emptyState compact flush">
+            <div class="emptyStateText">No queue events yet.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card queueAdminPanel" x-show="$store.app.isAdmin" x-cloak>
+        <div class="queueCardHeader">
+          <div>
+            <h2 class="title">Admin Maintenance</h2>
+            <p class="hint">Safe maintenance shortcuts for scans and cache refreshes.</p>
+          </div>
+          <button class="btn sm" @click="adminMaintenanceOpen = !adminMaintenanceOpen" x-text="adminMaintenanceOpen ? 'Hide' : 'Show'"></button>
+        </div>
+        <div class="queueAdminGrid" x-show="adminMaintenanceOpen" x-cloak>
+          <button class="btn sm" @click="runQueueMaintenance('storage_scan')" :disabled="adminMaintenanceLoading">Storage Scan</button>
+          <button class="btn sm" @click="runQueueMaintenance('duplicate_scan')" :disabled="adminMaintenanceLoading">Duplicate Scan</button>
+          <button class="btn sm" @click="runQueueMaintenance('recommendations_refresh')" :disabled="adminMaintenanceLoading">Refresh Recs</button>
+          <button class="btn sm" @click="runQueueMaintenance('navidrome_scan')" :disabled="adminMaintenanceLoading">Navidrome Scan</button>
+          <button class="btn sm" @click="runQueueMaintenance('jellyfin_scan')" :disabled="adminMaintenanceLoading">Jellyfin Scan</button>
+          <button class="btn sm" @click="runQueueMaintenance('audiobookshelf_scan')" :disabled="adminMaintenanceLoading">Audiobookshelf</button>
         </div>
       </section>
 

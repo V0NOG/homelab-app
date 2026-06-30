@@ -1022,6 +1022,25 @@ async def recover_queue(req: Request, _: None = Depends(require_auth)):
     return JSONResponse(result)
 
 
+@router.get("/queue/recovery-settings")
+async def get_recovery_settings(_: None = Depends(require_auth)):
+    return JSONResponse(dl_queue.recovery_settings())
+
+
+@router.post("/queue/recovery-settings")
+async def save_recovery_settings(req: Request, _: None = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    return JSONResponse(dl_queue.save_recovery_settings(body if isinstance(body, dict) else {}))
+
+
+@router.get("/queue/events")
+async def queue_events(limit: int = 120, _: None = Depends(require_auth)):
+    return JSONResponse({"items": dl_queue.queue_events(limit)})
+
+
 @router.get("/queue/archive")
 async def queue_archive(_: None = Depends(require_auth)):
     return JSONResponse(dl_queue.archive_summary())

@@ -37,6 +37,7 @@ async def lifespan(app: FastAPI):
 
     # Start Transmission status poller
     poller_task = asyncio.create_task(dl_queue.poll_loop())
+    recovery_task = asyncio.create_task(dl_queue.recovery_loop())
 
     # Music worker (replaces bash download.sh + separate systemd service)
     from app.services.music import worker as music_worker
@@ -70,6 +71,7 @@ async def lifespan(app: FastAPI):
     yield
 
     poller_task.cancel()
+    recovery_task.cancel()
     music_task.cancel()
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()

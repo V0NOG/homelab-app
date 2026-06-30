@@ -24,7 +24,15 @@ function queueView() {
     archiveOpen: false,
     profilesOpen: false,
     recoveryOpen: false,
+    eventLogOpen: false,
+    adminMaintenanceOpen: false,
+    queueEvents: [],
+    queueEventsLoading: false,
+    adminMaintenanceLoading: false,
     recoverySettings: {
+      enabled: false,
+      interval_minutes: 10,
+      cooldown_minutes: 20,
       reconnect_missing: true,
       resume_stalled: true,
       recheck_completed: true,
@@ -77,6 +85,8 @@ function queueView() {
       } catch { /* ignore */ }
       await Alpine.store('queue').poll();
       Alpine.store('queue').loadTorrentExtras?.();
+      this.loadRecoverySettings();
+      this.loadQueueEvents();
       await this.loadStuckItems();
       await this._loadNowPlaying();
       if (!this._queueFocusBound) {
@@ -120,7 +130,7 @@ function queueView() {
       const type = String(detail.type || 'all').toLowerCase();
       const status = String(detail.status || 'all').toLowerCase();
       if (['all', 'torrent', 'music', 'video'].includes(type)) this.filterType = type;
-      if (['all', 'active', 'review', 'done', 'failed', 'archived'].includes(status)) this.filterStatus = status;
+      if (['all', 'active', 'review', 'done', 'failed', 'archived', 'waiting-library', 'mine', 'shared'].includes(status)) this.filterStatus = status;
       if (detail.text) this.filterText = String(detail.text || '').slice(0, 80);
       Alpine.store('app').guide('Queue filtered', 'Only the relevant queue items are shown. Review or repair the highlighted section.');
       Alpine.store('app').focusHelperTarget('#queueFilterBar');
@@ -274,8 +284,23 @@ function queueView() {
     saveRecoverySettings() {
       try { localStorage.setItem('hl_queue_recovery', JSON.stringify(this.recoverySettings)); } catch {}
     },
+    async loadRecoverySettings() {
+      try {
+        const data = await API.torrentRecoverySettings();
+        this.recoverySettings = { ...this.recoverySettings, ...data };
+        this.saveRecoverySettings();
+      } catch { /* local fallback is fine */ }
+    },
+    async persistRecoverySettings() {
+      this.saveRecoverySettings();
+      try {
+        this.recoverySettings = { ...this.recoverySettings, ...(await API.torrentRecoverySettingsSave(this.recoverySettings)) };
+        Alpine.store('app').toast('Recovery rules saved', 'ok');
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
     recoveryOptionLabel(key) {
       return {
+        enabled: 'Run safe recovery automatically',
         reconnect_missing: 'Reconnect missing Transmission rows',
         resume_stalled: 'Auto-resume stalled downloads once',
         recheck_completed: 'Recheck completed downloads with missing files',
@@ -294,12 +319,35 @@ function queueView() {
         Alpine.store('app').toast(`Recovery: ${c.fixed || 0} fixed, ${c.attempted || 0} attempted, ${c.skipped || 0} skipped`, (c.failed || 0) ? 'warn' : 'ok', 5200);
         await this.refreshQueueAndActivity();
         await this.refreshQueueExtras();
+        await this.loadQueueEvents();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {
         const b = { ...this._busy };
         delete b[key];
         this._busy = b;
       }
+    },
+    async loadQueueEvents() {
+      this.queueEventsLoading = true;
+      try {
+        const data = await API.torrentEvents(160);
+        this.queueEvents = data.items || [];
+      } catch {
+        this.queueEvents = [];
+      } finally {
+        this.queueEventsLoading = false;
+      }
+    },
+    async runQueueMaintenance(action) {
+      if (!Alpine.store('app').isAdmin || this.adminMaintenanceLoading) return;
+      this.adminMaintenanceLoading = true;
+      try {
+        const result = await API.activityMaintenanceRun(action);
+        Alpine.store('app').toast(result.message || 'Maintenance started', 'ok');
+        await this.refreshQueueAndActivity();
+        await this.refreshQueueExtras();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally { this.adminMaintenanceLoading = false; }
     },
     async toggleQueueNotifications() {
       const app = Alpine.store('app');
@@ -1192,6 +1240,16 @@ function queueView() {
           });
         } else if (this.filterStatus === 'archived') {
           result = result.filter(i => i.archived);
+        } else if (this.filterStatus === 'waiting-library') {
+          result = result.filter(i => {
+            const state = String(i.library_scan_status?.state || '').toLowerCase();
+            return ['waiting', 'pending', 'visible_on_disk', 'check', 'failed'].includes(state);
+          });
+        } else if (this.filterStatus === 'mine') {
+          const user = String(Alpine.store('app')?.user?.username || Alpine.store('app')?.user?.sub || '').toLowerCase();
+          result = result.filter(i => (i.requested_by_users || [i.requested_by]).filter(Boolean).map(x => String(x).toLowerCase()).includes(user));
+        } else if (this.filterStatus === 'shared') {
+          result = result.filter(i => i.shared_request || (i.requested_by_users || []).length > 1);
         }
       }
       if (this.filterText.trim()) {

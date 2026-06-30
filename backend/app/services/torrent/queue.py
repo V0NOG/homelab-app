@@ -100,6 +100,19 @@ DOWNLOAD_PROFILES = [
     },
 ]
 
+DEFAULT_RECOVERY_SETTINGS = {
+    "enabled": False,
+    "interval_minutes": 10,
+    "cooldown_minutes": 20,
+    "reconnect_missing": True,
+    "resume_stalled": True,
+    "recheck_completed": True,
+    "cleanup_moved": False,
+    "notify_manual_action": True,
+    "last_run_at": 0,
+    "last_result": {},
+}
+
 # ── In-memory state ───────────────────────────────────────────────────────────
 _queue: dict[str, dict[str, Any]] = {}
 _order: list[str] = []
@@ -804,6 +817,87 @@ def queue_health_snapshot() -> dict[str, Any]:
     }
 
 
+def _settings_dir() -> Path:
+    path = get_settings().app_user_data_dir / "settings"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _recovery_settings_path() -> Path:
+    return _settings_dir() / "queue_recovery.json"
+
+
+def recovery_settings() -> dict[str, Any]:
+    data = dict(DEFAULT_RECOVERY_SETTINGS)
+    try:
+        fp = _recovery_settings_path()
+        if fp.exists():
+            raw = json.loads(fp.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                data.update(raw)
+    except Exception:
+        pass
+    data["interval_minutes"] = max(2, min(180, int(data.get("interval_minutes") or DEFAULT_RECOVERY_SETTINGS["interval_minutes"])))
+    data["cooldown_minutes"] = max(0, min(1440, int(data.get("cooldown_minutes") or DEFAULT_RECOVERY_SETTINGS["cooldown_minutes"])))
+    for key in ("enabled", "reconnect_missing", "resume_stalled", "recheck_completed", "cleanup_moved", "notify_manual_action"):
+        data[key] = bool(data.get(key))
+    return data
+
+
+def save_recovery_settings(patch: dict[str, Any]) -> dict[str, Any]:
+    data = recovery_settings()
+    for key in DEFAULT_RECOVERY_SETTINGS:
+        if key in {"last_run_at", "last_result"}:
+            continue
+        if key in patch:
+            data[key] = patch[key]
+    data["interval_minutes"] = max(2, min(180, int(data.get("interval_minutes") or DEFAULT_RECOVERY_SETTINGS["interval_minutes"])))
+    data["cooldown_minutes"] = max(0, min(1440, int(data.get("cooldown_minutes") or DEFAULT_RECOVERY_SETTINGS["cooldown_minutes"])))
+    for key in ("enabled", "reconnect_missing", "resume_stalled", "recheck_completed", "cleanup_moved", "notify_manual_action"):
+        data[key] = bool(data.get(key))
+    fp = _recovery_settings_path()
+    tmp = fp.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.replace(fp)
+    return data
+
+
+def _save_recovery_run(result: dict[str, Any]) -> None:
+    data = recovery_settings()
+    data["last_run_at"] = _now()
+    data["last_result"] = {
+        "counts": result.get("counts") or {},
+        "items": (result.get("items") or [])[:12],
+        "reconcile": result.get("reconcile") or {},
+    }
+    fp = _recovery_settings_path()
+    tmp = fp.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.replace(fp)
+
+
+def queue_events(limit: int = 120) -> list[dict[str, Any]]:
+    limit = max(1, min(int(limit or 120), 300))
+    rows: list[dict[str, Any]] = []
+    items = all_items("all") + all_items("archived")
+    for item in items:
+        title = item.get("title") or item.get("display_title") or item.get("name") or "Torrent"
+        for event in item.get("timeline") or []:
+            rows.append({
+                "id": f"{item.get('id')}:{event.get('event')}:{event.get('ts')}",
+                "queue_id": item.get("id"),
+                "title": title,
+                "category": item.get("category") or "",
+                "event": event.get("event") or "",
+                "label": event.get("label") or "Updated",
+                "detail": event.get("detail") or "",
+                "tone": event.get("tone") or "info",
+                "ts": int(event.get("ts") or 0),
+            })
+    rows.sort(key=lambda row: int(row.get("ts") or 0), reverse=True)
+    return rows[:limit]
+
+
 def _recovery_attempt_count(entry: dict[str, Any], action: str) -> int:
     data = entry.get("auto_recovery") or {}
     try:
@@ -939,7 +1033,31 @@ async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, An
     if needs_reconcile:
         reconcile_result = await reconcile_once()
         counts["fixed"] += int(reconcile_result.get("recovered") or 0)
-    return {"ok": True, "options": opts, "counts": counts, "items": results[:80], "reconcile": reconcile_result}
+    result = {"ok": True, "options": opts, "counts": counts, "items": results[:80], "reconcile": reconcile_result}
+    _save_recovery_run(result)
+    return result
+
+
+async def recovery_loop() -> None:
+    while True:
+        try:
+            settings = recovery_settings()
+            interval = int(settings.get("interval_minutes") or DEFAULT_RECOVERY_SETTINGS["interval_minutes"]) * 60
+            if settings.get("enabled"):
+                last_run = int(settings.get("last_run_at") or 0)
+                cooldown = int(settings.get("cooldown_minutes") or 0) * 60
+                now = _now()
+                if not last_run or now - last_run >= max(interval, cooldown):
+                    result = await auto_recover(settings)
+                    counts = result.get("counts") or {}
+                    if counts.get("fixed") or counts.get("attempted") or counts.get("failed"):
+                        logger.info("Queue auto-recovery run counts=%s", counts)
+            await asyncio.sleep(max(120, interval if "interval" in locals() else 600))
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("Queue recovery loop error: %s", e)
+            await asyncio.sleep(300)
 
 
 _EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
