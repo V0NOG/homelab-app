@@ -622,9 +622,9 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button class="btn" @click="addSearchResultToList(item)">Add to List</button>
-                <button class="btn primary"
-                        @click="download(item)"
+                <button type="button" class="btn" @click.stop="addSearchResultToList(item)">Add to List</button>
+                <button type="button" class="btn primary"
+                        @click.stop="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
                         :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
@@ -4819,9 +4819,9 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button class="btn" @click="addSearchResultToList(item)">Add to List</button>
-                <button class="btn primary"
-                        @click="download(item)"
+                <button type="button" class="btn" @click.stop="addSearchResultToList(item)">Add to List</button>
+                <button type="button" class="btn primary"
+                        @click.stop="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
                         :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
