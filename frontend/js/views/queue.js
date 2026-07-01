@@ -26,9 +26,12 @@ function queueView() {
     recoveryOpen: false,
     eventLogOpen: false,
     adminMaintenanceOpen: false,
+    diagnosticsOpen: false,
     queueEvents: [],
     queueEventsLoading: false,
     adminMaintenanceLoading: false,
+    diagnostics: {},
+    lastFullCheckAt: 0,
     recoverySettings: {
       enabled: false,
       interval_minutes: 10,
@@ -89,10 +92,102 @@ function queueView() {
       this.loadQueueEvents();
       await this.loadStuckItems();
       await this._loadNowPlaying();
+      this.refreshDiagnostics();
       if (!this._queueFocusBound) {
         this._queueFocusBound = true;
         window.addEventListener('pimedia:queue-focus', (event) => this.focusQueue(event.detail || {}));
-        window.addEventListener('pimedia:queue-updated', () => this.loadStuckItems());
+        window.addEventListener('pimedia:queue-updated', () => {
+          this.loadStuckItems();
+          this.refreshDiagnostics();
+        });
+      }
+    },
+
+    refreshDiagnostics() {
+      const app = Alpine.store('app') || {};
+      const controller = navigator.serviceWorker?.controller;
+      const standalone = Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone);
+      this.diagnostics = {
+        assetVersion: window.PIMEDIA_ASSET_VERSION || '',
+        standalone,
+        online: navigator.onLine,
+        serviceWorker: controller ? 'controlled' : ('serviceWorker' in navigator ? 'readying' : 'unsupported'),
+        realtime: app.realtimeState || 'idle',
+        notifications: app.notificationPermission || 'unknown',
+        activeDownloads: this.queueStats.active,
+        needsAction: this.queueStats.needsAction,
+        stuck: this.queueStats.stuck,
+        lastFullCheckAt: this.lastFullCheckAt,
+      };
+    },
+
+    diagnosticsRows() {
+      const d = this.diagnostics || {};
+      return [
+        ['App version', d.assetVersion],
+        ['PWA mode', d.standalone ? 'Installed app' : 'Browser tab'],
+        ['Service worker', d.serviceWorker],
+        ['Network', d.online ? 'Online' : 'Offline'],
+        ['Realtime', d.realtime],
+        ['Notifications', d.notifications],
+        ['Queue state', `${d.activeDownloads || 0} active · ${d.needsAction || 0} need action · ${d.stuck || 0} stuck`],
+        ['Last full check', d.lastFullCheckAt ? fmtDate(d.lastFullCheckAt / 1000) : 'Not run this session'],
+      ].filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '');
+    },
+
+    async copyQueueDiagnostics() {
+      this.refreshDiagnostics();
+      const payload = {
+        diagnostics: this.diagnostics,
+        torrentHealth: this.torrentHealth,
+        queueStats: this.queueStats,
+        recoverySettings: this.recoverySettings,
+        recoveryResult: this.recoveryResult,
+      };
+      const text = JSON.stringify(payload, null, 2);
+      try {
+        await navigator.clipboard?.writeText(text);
+        Alpine.store('app').toast('Diagnostics copied', 'ok');
+      } catch {
+        Alpine.store('app').toast(text, 'info', 9000);
+      }
+    },
+
+    async resetPwaCache() {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key)));
+        }
+        const regs = await navigator.serviceWorker?.getRegistrations?.();
+        if (regs?.length) await Promise.all(regs.map(reg => reg.update?.()));
+        Alpine.store('app').toast('PWA cache cleared', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not clear cache', 'bad');
+      }
+    },
+
+    async runFullCheck() {
+      const key = 'queue-full-check';
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        await this.refreshQueueAndActivity();
+        await this.refreshQueueExtras();
+        await Promise.allSettled([
+          this.loadStuckItems(),
+          this.loadQueueEvents(),
+          this._loadNowPlaying(),
+        ]);
+        this.lastFullCheckAt = Date.now();
+        this.refreshDiagnostics();
+        Alpine.store('app').toast('Queue checked', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Full check failed', 'bad');
+      } finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
       }
     },
 
@@ -532,6 +627,21 @@ function queueView() {
       if (s === 'failed') return 'Failed';
       return '';
     },
+    torrentTruthChips(item) {
+      const chips = [];
+      const pct = Number(item.progress);
+      const status = String(item.status || '').toLowerCase();
+      const state = String(item.transmission_state || item.ui_state || '').toLowerCase();
+      if (Number.isFinite(pct)) chips.push(`${Math.round(pct)}%`);
+      if (item.downloaded_bytes || item.size_bytes) {
+        chips.push(`${item.downloaded_bytes ? fmtBytes(item.downloaded_bytes) : '0 B'} / ${item.size_bytes ? fmtBytes(item.size_bytes) : 'unknown'}`);
+      }
+      if (item.rate_download_kib) chips.push(`${fmtBytes(item.rate_download_kib * 1024)}/s`);
+      if (item.eta && !['0', 'done', 'unknown'].includes(String(item.eta).toLowerCase())) chips.push(`ETA ${item.eta}`);
+      if (state && state !== status) chips.push(state);
+      if (item.health_reason && item.health_level !== 'ok') chips.push(item.health_reason);
+      return chips.slice(0, 5);
+    },
     torrentTransferLabel(item) {
       const parts = [];
       const progress = Number(item.progress);
@@ -667,6 +777,16 @@ function queueView() {
       if (pct !== undefined && pct !== null && pct !== '') return `${status} ${Math.round(Number(pct))}%`;
       if (item.downloadBytes && item.downloadSize) return `${status} ${fmtBytes(item.downloadBytes)} / ${fmtBytes(item.downloadSize)}`;
       return status;
+    },
+    musicTruthChips(item) {
+      const chips = [];
+      const status = String(item.status || '').toUpperCase();
+      if (status) chips.push(status);
+      if (item.downloadPercent !== undefined && item.downloadPercent !== null && item.downloadPercent !== '') chips.push(`${Math.round(Number(item.downloadPercent))}%`);
+      if (item.downloadBytes || item.downloadSize) chips.push(`${item.downloadBytes ? fmtBytes(item.downloadBytes) : '0 B'} / ${item.downloadSize ? fmtBytes(item.downloadSize) : 'unknown'}`);
+      if (item.beetsStatus) chips.push(`beets ${item.beetsStatus}`);
+      if (this.musicQualityWarning(item)) chips.push('repair suggested');
+      return chips.slice(0, 5);
     },
     musicQualityWarning(item) {
       const text = `${item?.title || ''} ${item?.sourceFilename || ''} ${item?.requested_name || ''}`.toLowerCase();
@@ -961,6 +1081,7 @@ function queueView() {
         statusLabel: this.torrentStatusLabel(item),
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
+        truth: this.torrentTruthChips(item),
         primary,
         secondary: item.archived ? 'Doctor' : (phase === 'recent' ? 'Archive' : 'Doctor'),
         ts: item.updated_at || item.moved_at || item.completed_at || item.created_at || 0,
@@ -989,6 +1110,7 @@ function queueView() {
         statusLabel: status || 'MUSIC',
         tone: phase === 'attention' ? 'bad' : '',
         progress: item.downloadPercent !== undefined && item.downloadPercent !== null ? Number(item.downloadPercent) : null,
+        truth: this.musicTruthChips(item),
         primary,
         secondary: phase === 'recent' ? 'Archive' : 'Details',
         ts: item.updated_at || item.created_at || 0,
@@ -1014,6 +1136,10 @@ function queueView() {
         statusLabel: status || 'video',
         tone: phase === 'attention' ? 'bad' : '',
         progress: item.progress !== undefined && item.progress !== null ? Number(item.progress) : null,
+        truth: [
+          item.progress !== undefined && item.progress !== null ? `${Math.round(Number(item.progress))}%` : '',
+          item.dest ? 'destination set' : '',
+        ].filter(Boolean),
         primary: 'Open',
         secondary: 'Details',
         ts: item.updated_at || item.created_at || 0,

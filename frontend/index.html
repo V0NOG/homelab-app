@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=110" />
-  <script>window.PIMEDIA_ASSET_VERSION = '110';</script>
+  <link rel="stylesheet" href="/css/app.css?v=111" />
+  <script>window.PIMEDIA_ASSET_VERSION = '111';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1657,6 +1657,15 @@
         </div>
         <div class="queueRecoveryBar">
           <button type="button"
+                  class="btn sm"
+                  @click="runFullCheck()"
+                  :disabled="isBusy('queue-full-check')"
+                  :class="{'is-loading': isBusy('queue-full-check')}"
+                  :aria-busy="isBusy('queue-full-check')">
+            <span class="spinner sm" x-show="isBusy('queue-full-check')" aria-hidden="true"></span>
+            <span x-text="isBusy('queue-full-check') ? 'Checking…' : 'Run Full Check'"></span>
+          </button>
+          <button type="button"
                   class="btn sm primary"
                   @click="recoverQueue()"
                   :disabled="isBusy('queue-recover')"
@@ -1708,6 +1717,33 @@
               <span x-text="[profile.destination, profile.auto_scan && profile.auto_scan !== 'none' ? profile.auto_scan : 'manual'].filter(Boolean).join(' · ')"></span>
             </div>
           </template>
+        </div>
+      </article>
+
+      <article class="queueDiagnosticsCard">
+        <div class="queueOpsHead">
+          <div>
+            <h2 class="title">App Diagnostics</h2>
+            <p class="hint">PWA, cache, realtime, and queue state for mobile troubleshooting.</p>
+          </div>
+          <button class="btn sm" @click="diagnosticsOpen = !diagnosticsOpen; refreshDiagnostics()" x-text="diagnosticsOpen ? 'Hide' : 'Show'"></button>
+        </div>
+        <div class="queueDiagnosticSummary">
+          <span x-text="'v' + (diagnostics.assetVersion || window.PIMEDIA_ASSET_VERSION || '—')"></span>
+          <span x-text="diagnostics.serviceWorker || 'checking'"></span>
+          <span x-text="diagnostics.online === false ? 'offline' : 'online'"></span>
+        </div>
+        <div class="queueDiagnosticRows" x-show="diagnosticsOpen" x-cloak>
+          <template x-for="row in diagnosticsRows()" :key="row[0]">
+            <div class="queueDiagnosticRow">
+              <span x-text="row[0]"></span>
+              <strong x-text="row[1]"></strong>
+            </div>
+          </template>
+          <div class="queueDiagnosticActions">
+            <button type="button" class="btn sm" @click="copyQueueDiagnostics()">Copy Diagnostics</button>
+            <button type="button" class="btn sm" @click="resetPwaCache()">Reset PWA Cache</button>
+          </div>
         </div>
       </article>
     </section>
@@ -1778,6 +1814,11 @@
                       <h3 x-text="row.title"></h3>
                       <p x-show="row.sub" x-text="row.sub"></p>
                       <div class="unifiedQueueMessage" x-show="row.message" x-text="row.message"></div>
+                      <div class="queueTruthStrip" x-show="row.truth && row.truth.length">
+                        <template x-for="chip in row.truth" :key="chip">
+                          <span x-text="chip"></span>
+                        </template>
+                      </div>
                       <div class="progressBar unifiedQueueProgress" x-show="row.progress !== null && row.progress !== undefined">
                         <div :style="'width:' + Math.max(0, Math.min(100, row.progress || 0)) + '%'"></div>
                       </div>
@@ -2021,6 +2062,11 @@
                       <div class="mqRowSub" x-text="torrentSubLine(item)"></div>
                       <div class="mqRowMsg" :class="{'mqRowMsg--err': (item.status||'').toLowerCase()==='staging_missing'}"
                            x-show="torrentStatusLine(item)" x-text="torrentStatusLine(item)"></div>
+                      <div class="queueTruthStrip" x-show="torrentTruthChips(item).length">
+                        <template x-for="chip in torrentTruthChips(item)" :key="chip">
+                          <span x-text="chip"></span>
+                        </template>
+                      </div>
                       <div class="progressBar tqRowProgress" x-show="torrentShowProgress(item)" :title="Math.round(item.progress || 0) + '%'">
                         <div :style="'width:' + Math.max(0, Math.min(100, item.progress || 0)) + '%'"></div>
                       </div>
@@ -5547,24 +5593,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=110"></script>
+<script src="/js/shader.js?v=111"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=110"></script>
-<script src="/js/app.js?v=110"></script>
-<script src="/js/views/activity.js?v=110"></script>
-<script src="/js/views/torrents.js?v=110"></script>
-<script src="/js/views/queue.js?v=110"></script>
-<script src="/js/views/music.js?v=110"></script>
-<script src="/js/views/files.js?v=110"></script>
-<script src="/js/views/services.js?v=110"></script>
-<script src="/js/views/books.js?v=110"></script>
-<script src="/js/views/audiobooks.js?v=110"></script>
-<script src="/js/palette.js?v=110"></script>
+<script src="/js/api.js?v=111"></script>
+<script src="/js/app.js?v=111"></script>
+<script src="/js/views/activity.js?v=111"></script>
+<script src="/js/views/torrents.js?v=111"></script>
+<script src="/js/views/queue.js?v=111"></script>
+<script src="/js/views/music.js?v=111"></script>
+<script src="/js/views/files.js?v=111"></script>
+<script src="/js/views/services.js?v=111"></script>
+<script src="/js/views/books.js?v=111"></script>
+<script src="/js/views/audiobooks.js?v=111"></script>
+<script src="/js/palette.js?v=111"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */
