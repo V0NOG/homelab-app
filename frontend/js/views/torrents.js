@@ -34,7 +34,7 @@ function reviewModal() {
       this.customSubfolder = '';
       try {
         const data = await API.torrentPrepare(queueItem.id);
-        this.reviewFiles = (data.files || []).map(f => ({ ...f, keep: f.default_action === 'keep' && !f.is_sample }));
+        this.reviewFiles = this._defaultReviewFiles(data.files || []);
         this.tmdbMatches = data.tmdb_matches || data.candidates || [];
         this.detectedSeasons = data.seasons || [];
         const sug = data.suggested || {};
@@ -72,6 +72,21 @@ function reviewModal() {
         return author ? `${base}/${author}/${title}${year}/` : `${base}/${title}${year}/`;
       }
       return `${base}/${title}${year}/`;
+    },
+
+    _defaultReviewFiles(files) {
+      const videoExts = new Set(['.mkv', '.mp4', '.avi', '.mov', '.m4v', '.wmv']);
+      const rows = files.map(f => ({ ...f, ext: (f.ext || (f.name || f.rel || '').match(/\.[^.]+$/)?.[0] || '').toLowerCase() }));
+      const videoSizes = rows.filter(f => videoExts.has(f.ext)).map(f => Number(f.size || 0));
+      const largestVideo = Math.max(0, ...videoSizes);
+      return rows.map(f => {
+        const isVideo = videoExts.has(f.ext);
+        const isSmallSample = isVideo && f.is_sample && largestVideo > 0 && Number(f.size || 0) < Math.max(250 * 1024 * 1024, largestVideo * 0.35);
+        return {
+          ...f,
+          keep: f.default_action === 'keep' && !isSmallSample,
+        };
+      });
     },
 
     async approveMove() {

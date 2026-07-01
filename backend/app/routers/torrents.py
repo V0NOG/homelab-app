@@ -1227,6 +1227,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             "rel": f["rel"],
             "name": Path(f["rel"]).name,
             "size": f["size"],
+            "ext": f.get("ext") or Path(f["rel"]).suffix.lower(),
             "default_action": f["default_action"],
             "is_sample": is_sample,
         })

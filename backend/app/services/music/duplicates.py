@@ -34,6 +34,8 @@ _REPAIR_STATE: dict[str, dict[str, Any]] = {}
 _SEARCH_LOCK = threading.Lock()
 _SEARCH_CACHE: dict[str, dict[str, Any]] = {}
 _SEARCH_CACHE_TTL_SECONDS = 5 * 60
+_COVER_SCAN_LOCK = threading.Lock()
+_COVER_SCAN_STATE: dict[str, Any] = {"running": False, "started_at": 0.0, "finished_at": 0.0, "error": ""}
 
 
 def _file_id(path: Path) -> str:
@@ -52,6 +54,10 @@ def _cache_file() -> Path:
 
 def _cover_ignore_file() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "music_cover_ignore.json"
+
+
+def _cover_issues_file() -> Path:
+    return get_settings().musicreq_base_dir / "cache" / "music_cover_issues.json"
 
 
 def _is_under(path: Path, root: Path) -> bool:
@@ -481,10 +487,9 @@ def set_cover_issue_ignored(issue_id: str, ignored: bool = True) -> dict[str, An
     return {"ok": True, "id": issue_id, "ignored": bool(ignored)}
 
 
-def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: bool = False) -> dict[str, Any]:
-    rows = _dedupe_rows(_cache_rows(refresh=refresh, allow_scan=refresh))
+def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
+    rows = _dedupe_rows(_cache_rows(refresh=False, allow_scan=False))
     rows.sort(key=lambda row: float(row.get("mtime") or 0), reverse=True)
-    ignored = _cover_ignore_map()
     issues: list[dict[str, Any]] = []
     album_groups: dict[str, dict[str, Any]] = {}
     inspected = 0
@@ -494,9 +499,7 @@ def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: boo
         issue_id = str(issue.get("id") or "")
         if not issue_id:
             return
-        issue["ignored"] = issue_id in ignored
-        if issue["ignored"] and not include_ignored:
-            return
+        issue["ignored"] = False
         issues.append(issue)
 
     for row in rows:
@@ -657,13 +660,12 @@ def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: boo
         0 if item.get("kind") == "album" else 1,
         str((item.get("album") or {}).get("album") or (item.get("item") or {}).get("title") or ""),
     ))
-    visible = issues[: max(1, min(int(limit or 80), 200))]
     return {
-        "items": visible,
+        "items": issues,
         "summary": {
             "issues": len(issues),
-            "shown": len(visible),
-            "ignored": len(ignored),
+            "shown": len(issues),
+            "ignored": 0,
             "tracks_scanned": inspected,
             "track_total": len(rows),
             "partial": inspected < len(rows),
@@ -672,6 +674,109 @@ def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: boo
         },
         "cache": cache_info(),
     }
+
+
+def _cover_scan_info() -> dict[str, Any]:
+    with _COVER_SCAN_LOCK:
+        return {
+            "refreshing": bool(_COVER_SCAN_STATE.get("running")),
+            "refresh_started_at": float(_COVER_SCAN_STATE.get("started_at") or 0) or None,
+            "last_finished_at": float(_COVER_SCAN_STATE.get("finished_at") or 0) or None,
+            "error": _COVER_SCAN_STATE.get("error") or "",
+        }
+
+
+def _read_cover_issues_cache() -> dict[str, Any] | None:
+    data = _read_json_file(_cover_issues_file(), None)
+    if isinstance(data, dict) and isinstance(data.get("items"), list):
+        return data
+    return None
+
+
+def _write_cover_issues_cache(payload: dict[str, Any]) -> None:
+    payload = {**payload, "scanned_at": time.time()}
+    _write_json_file(_cover_issues_file(), payload)
+
+
+def _cover_empty_payload() -> dict[str, Any]:
+    return {
+        "items": [],
+        "summary": {
+            "issues": 0,
+            "shown": 0,
+            "ignored": len(_cover_ignore_map()),
+            "tracks_scanned": 0,
+            "track_total": len(_dedupe_rows(_cache_rows(allow_scan=False))),
+            "partial": False,
+            "scan_limit": 0,
+            "albums_scanned": 0,
+        },
+        "cache": cache_info(),
+        "scanned_at": None,
+    }
+
+
+def _filter_cover_payload(payload: dict[str, Any], limit: int, include_ignored: bool) -> dict[str, Any]:
+    ignored = _cover_ignore_map()
+    max_items = max(1, min(int(limit or 80), 200))
+    all_items = []
+    for issue in payload.get("items") or []:
+        if not isinstance(issue, dict):
+            continue
+        item = {**issue, "ignored": str(issue.get("id") or "") in ignored}
+        if item["ignored"] and not include_ignored:
+            continue
+        all_items.append(item)
+    visible = all_items[:max_items]
+    summary = dict(payload.get("summary") or {})
+    summary.update({
+        "issues": len(all_items),
+        "shown": len(visible),
+        "ignored": len(ignored),
+    })
+    cache = dict(payload.get("cache") or cache_info())
+    cache.update({
+        "cover_issues_cached": bool(payload.get("scanned_at")),
+        "cover_issues_scanned_at": payload.get("scanned_at"),
+        **_cover_scan_info(),
+    })
+    return {
+        "items": visible,
+        "summary": summary,
+        "cache": cache,
+        "scanned_at": payload.get("scanned_at"),
+    }
+
+
+def start_cover_issue_scan(limit: int = 80) -> bool:
+    with _COVER_SCAN_LOCK:
+        if _COVER_SCAN_STATE.get("running"):
+            return False
+        _COVER_SCAN_STATE.update({"running": True, "started_at": time.time(), "error": ""})
+
+    def _run() -> None:
+        try:
+            payload = _build_cover_issues(limit)
+            _write_cover_issues_cache(payload)
+            with _COVER_SCAN_LOCK:
+                _COVER_SCAN_STATE.update({"running": False, "finished_at": time.time(), "error": ""})
+        except Exception as e:
+            with _COVER_SCAN_LOCK:
+                _COVER_SCAN_STATE.update({"running": False, "finished_at": time.time(), "error": str(e)[:240]})
+
+    threading.Thread(target=_run, name="music-cover-issues-scan", daemon=True).start()
+    return True
+
+
+def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: bool = False) -> dict[str, Any]:
+    limit = max(1, min(int(limit or 80), 200))
+    if refresh:
+        start_cover_issue_scan(limit)
+    payload = _read_cover_issues_cache()
+    if not payload:
+        start_cover_issue_scan(limit)
+        payload = _cover_empty_payload()
+    return _filter_cover_payload(payload, limit, include_ignored)
 
 
 def _search_text(value: str) -> str:

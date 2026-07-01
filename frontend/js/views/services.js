@@ -40,6 +40,8 @@ function servicesView() {
     navCoverShowIgnored: false,
     navCoverIgnoring: {},
     navAlbumNormalizing: {},
+    navCoverRefreshing: false,
+    _navCoverPollTimer: null,
     navDuplicatesLoading: false,
     navDuplicateGroups: [],
     navDuplicateStatus: '',
@@ -414,24 +416,43 @@ function servicesView() {
 
     async loadCoverIssues(refresh = false) {
       this.navCoverIssuesLoading = true;
-      this.navCoverStatus = refresh ? 'Scanning artwork...' : 'Loading artwork issues...';
+      this.navCoverStatus = refresh ? 'Starting artwork scan...' : 'Loading artwork issues...';
       try {
         const data = await API.musicCoverIssues(120, refresh, this.navCoverShowIgnored);
         this.navCoverIssues = data.items || [];
         this.navCoverSummary = data.summary || {};
+        this.navCoverRefreshing = !!data.cache?.refreshing;
         const count = Number(this.navCoverSummary.issues || this.navCoverIssues.length || 0);
         const ignored = Number(this.navCoverSummary.ignored || 0);
         const scanned = Number(this.navCoverSummary.tracks_scanned || 0);
         const total = Number(this.navCoverSummary.track_total || 0);
         const scope = this.navCoverSummary.partial && total ? ` of ${total}` : '';
-        this.navCoverStatus = count
-          ? `${count} artwork issue${count !== 1 ? 's' : ''} found across ${scanned}${scope} tracks${ignored ? ` · ${ignored} ignored` : ''}`
-          : `No artwork issues found${scanned ? ` across ${scanned}${scope} tracks` : ''}`;
+        const suffix = this.navCoverRefreshing ? ' · scan running in background' : '';
+        this.navCoverStatus = this.navCoverRefreshing && !scanned
+          ? `Artwork scan running in background${total ? ` across ${total} tracks` : ''}`
+          : count
+            ? `${count} artwork issue${count !== 1 ? 's' : ''} found across ${scanned}${scope} tracks${ignored ? ` · ${ignored} ignored` : ''}`
+            : `No artwork issues found${scanned ? ` across ${scanned}${scope} tracks` : ''}`;
+        this.navCoverStatus += suffix;
+        this._scheduleCoverIssuePoll();
       } catch (e) {
         this.navCoverStatus = e.message || 'Artwork scan failed';
+        this.navCoverRefreshing = false;
       } finally {
         this.navCoverIssuesLoading = false;
       }
+    },
+
+    _scheduleCoverIssuePoll() {
+      if (this._navCoverPollTimer) {
+        clearTimeout(this._navCoverPollTimer);
+        this._navCoverPollTimer = null;
+      }
+      if (!this.navCoverRefreshing) return;
+      this._navCoverPollTimer = setTimeout(() => {
+        this._navCoverPollTimer = null;
+        this.loadCoverIssues(false);
+      }, 5000);
     },
 
     toggleCoverIgnoredFilter() {

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=117" />
-  <script>window.PIMEDIA_ASSET_VERSION = '117';</script>
+  <link rel="stylesheet" href="/css/app.css?v=119" />
+  <script>window.PIMEDIA_ASSET_VERSION = '119';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3669,8 +3669,10 @@
                   <button class="btn sm" :class="{primary: navCoverShowIgnored}" @click="toggleCoverIgnoredFilter()">
                     Ignored
                   </button>
-                  <button class="btn sm" @click="loadCoverIssues(true)" :disabled="navCoverIssuesLoading">
-                    <span x-text="navCoverIssuesLoading ? 'Scanning…' : 'Scan'"></span>
+                  <button class="btn sm" @click="loadCoverIssues(true)" :disabled="navCoverIssuesLoading || navCoverRefreshing"
+                          :class="{'is-loading': navCoverRefreshing}" :aria-busy="navCoverRefreshing">
+                    <span class="spinner sm" x-show="navCoverRefreshing" aria-hidden="true"></span>
+                    <span x-text="navCoverRefreshing ? 'Scanning…' : (navCoverIssuesLoading ? 'Loading…' : 'Scan')"></span>
                   </button>
                 </div>
               </div>
@@ -5669,24 +5671,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=117"></script>
+<script src="/js/shader.js?v=119"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=117"></script>
-<script src="/js/app.js?v=117"></script>
-<script src="/js/views/activity.js?v=117"></script>
-<script src="/js/views/torrents.js?v=117"></script>
-<script src="/js/views/queue.js?v=117"></script>
-<script src="/js/views/music.js?v=117"></script>
-<script src="/js/views/files.js?v=117"></script>
-<script src="/js/views/services.js?v=117"></script>
-<script src="/js/views/books.js?v=117"></script>
-<script src="/js/views/audiobooks.js?v=117"></script>
-<script src="/js/palette.js?v=117"></script>
+<script src="/js/api.js?v=119"></script>
+<script src="/js/app.js?v=119"></script>
+<script src="/js/views/activity.js?v=119"></script>
+<script src="/js/views/torrents.js?v=119"></script>
+<script src="/js/views/queue.js?v=119"></script>
+<script src="/js/views/music.js?v=119"></script>
+<script src="/js/views/files.js?v=119"></script>
+<script src="/js/views/services.js?v=119"></script>
+<script src="/js/views/books.js?v=119"></script>
+<script src="/js/views/audiobooks.js?v=119"></script>
+<script src="/js/palette.js?v=119"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */
