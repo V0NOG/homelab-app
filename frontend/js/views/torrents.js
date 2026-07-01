@@ -149,7 +149,7 @@ function torrentsView() {
     newListName: '',
     listAddTarget: {},
     downloadRules: {
-      confirm_downloads: true,
+      confirm_downloads: false,
       warn_large_gb: 20,
       auto_profile: true,
     },
@@ -335,8 +335,16 @@ function torrentsView() {
     async download(item) {
       const key = this.dlKey(item);
       if (this._dl[key]) return;
+      if (!this.hasValidMagnet(item)) {
+        Alpine.store('app').toast('This result did not include a valid magnet link. Try another source/result.', 'bad', 7000);
+        return;
+      }
       if (this.downloadRules.confirm_downloads) return this.confirmDownload(item);
       return this.queueDownload(item);
+    },
+
+    hasValidMagnet(item) {
+      return String(item?.magnet || '').trim().startsWith('magnet:');
     },
 
     profileForItem(item) {
@@ -357,28 +365,34 @@ function torrentsView() {
       const profile = this.profileForItem(item);
       const storage = Alpine.store('queue').torrentHealth?.storage || {};
       const warning = this.downloadWarning(item);
+      const canQueue = this.hasValidMagnet(item);
       Alpine.store('mediaDetail').show({
         kind: item.category || 'torrent',
         title: item.title || 'Download',
         sub: [item.source, item.category, item.size_bytes ? fmtBytes(item.size_bytes) : ''].filter(Boolean).join(' · '),
-        summary: warning || 'Confirm the profile and queue this torrent into Transmission.',
-        tone: warning ? 'warn' : '',
+        summary: !canQueue ? 'This search result is missing a valid magnet link. Pick another result or source.' : (warning || 'Confirm the profile and queue this torrent into Transmission.'),
+        tone: !canQueue ? 'bad' : (warning ? 'warn' : ''),
         facts: [
           { label: 'Profile', value: profile?.label || item.category || 'Torrent' },
           { label: 'Destination', value: profile?.destination || 'Review' },
           { label: 'Library scan', value: profile?.auto_scan && profile.auto_scan !== 'none' ? profile.auto_scan : 'Manual' },
           { label: 'Free space', value: storage.free_gb != null ? `${storage.free_gb} GB` : 'Unknown' },
           { label: 'Seeders', value: String(item.seeders ?? '') },
+          { label: 'Magnet', value: canQueue ? 'Available' : 'Missing' },
         ].filter(row => row.value !== ''),
       }, [
-        { label: 'Queue Download', primary: true, handler: () => this.queueDownload(item) },
-        { label: 'Do Not Confirm Again', handler: () => { this.downloadRules.confirm_downloads = false; localStorage.setItem('hl_torrent_download_rules', JSON.stringify(this.downloadRules)); this.queueDownload(item); } },
+        { label: 'Queue Download', primary: true, disabled: !canQueue, handler: () => this.queueDownload(item) },
+        { label: 'Do Not Confirm Again', disabled: !canQueue, handler: () => { this.downloadRules.confirm_downloads = false; localStorage.setItem('hl_torrent_download_rules', JSON.stringify(this.downloadRules)); this.queueDownload(item); } },
       ]);
     },
 
     async queueDownload(item) {
       const key = this.dlKey(item);
       if (this._dl[key]) return;
+      if (!this.hasValidMagnet(item)) {
+        Alpine.store('app').toast('This result did not include a valid magnet link. Try another source/result.', 'bad', 7000);
+        return;
+      }
       this._dl = { ...this._dl, [key]: true };
       try {
         const profile = this.downloadRules.auto_profile ? this.profileForItem(item) : null;
@@ -527,7 +541,7 @@ function torrentsView() {
     },
 
     dlKey(item) {
-      return item.info_hash || item.title;
+      return item.info_hash || item.magnet || item.title;
     },
 
     sourceLabel(name) {
