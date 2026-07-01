@@ -1416,6 +1416,68 @@ function queueView() {
       return this.openTorrentSheet(item);
     },
 
+    _flowStep(label, detail = '', state = 'pending') {
+      return { label, detail, state };
+    },
+
+    torrentFlowSteps(item = {}) {
+      const status = String(item.status || '').toLowerCase();
+      const group = this.torrentGroup(item);
+      const state = String(item.transmission_state || '').toLowerCase();
+      const pct = Number(item.progress || 0);
+      const hasTransmission = item.transmission_id !== undefined && item.transmission_id !== null;
+      const hasPayload = Array.isArray(item.payload_files) && item.payload_files.length > 0;
+      const moved = group === 'moved' || ['moved', 'completed', 'done'].includes(status);
+      const failed = group === 'failed' || status === 'failed';
+      const missing = status === 'staging_missing';
+      const ready = group === 'ready' || ['ready', 'ready_for_review'].includes(status);
+      const active = group === 'active' && !failed && !ready && !moved;
+
+      const queuedState = failed && !hasTransmission ? 'bad' : 'ok';
+      const transmissionState = hasTransmission ? 'ok' : (failed || missing ? 'bad' : active ? 'current' : 'pending');
+      const downloadState = failed ? 'bad'
+        : missing ? 'warn'
+        : (moved || ready || pct >= 100) ? 'ok'
+        : active ? 'current'
+        : 'pending';
+      const reviewState = failed ? 'pending'
+        : missing ? 'bad'
+        : moved ? 'ok'
+        : ready ? 'current'
+        : 'pending';
+      const movedState = moved ? 'ok' : 'pending';
+      const libraryState = moved
+        ? (String(item.library_scan_status?.state || '').toLowerCase() === 'failed' ? 'warn' : 'current')
+        : 'pending';
+
+      return [
+        this._flowStep('Queued', item.created_at ? fmtDate(item.created_at) : 'Saved in PiMedia', queuedState),
+        this._flowStep('Transmission', hasTransmission ? `Linked as #${item.transmission_id}` : 'Waiting for Transmission link', transmissionState),
+        this._flowStep('Downloading', this.torrentTransferLabel(item) || (state || status || 'Waiting'), downloadState),
+        this._flowStep('Review', hasPayload ? `${item.payload_files.length} file${item.payload_files.length === 1 ? '' : 's'} ready` : (missing ? 'Files not visible yet' : 'Waiting for completed payload'), reviewState),
+        this._flowStep('Moved', item.final_destination_path || 'Waiting for approval/move', movedState),
+        this._flowStep('Library', item.library_scan_status?.label || (moved ? 'Scan may still be catching up' : 'Pending move'), libraryState),
+      ];
+    },
+
+    musicFlowSteps(item = {}) {
+      const status = String(item.status || '').toUpperCase();
+      const failed = ['FAILED', 'RETRY_LATER'].includes(status);
+      const queued = status === 'QUEUED';
+      const processing = status === 'PROCESSING';
+      const done = ['DONE', 'IMPORTED'].includes(status);
+      const pct = item.downloadPercent !== undefined && item.downloadPercent !== null && item.downloadPercent !== ''
+        ? `${Math.round(Number(item.downloadPercent))}%`
+        : '';
+      return [
+        this._flowStep('Queued', item.created_at ? fmtDate(item.created_at) : 'Request saved', failed || processing || done ? 'ok' : queued ? 'current' : 'pending'),
+        this._flowStep('Downloading', this.musicTransferLabel(item) || pct || 'Waiting for provider', failed ? 'bad' : done ? 'ok' : processing ? 'current' : 'pending'),
+        this._flowStep('Importing', item.beetsStatus ? `beets ${item.beetsStatus}` : 'Metadata import', failed ? 'bad' : done ? 'ok' : processing ? 'current' : 'pending'),
+        this._flowStep('Library', item.sourceFilename || item.dest || 'Waiting for import', done ? 'ok' : 'pending'),
+        this._flowStep('Repair', this.musicQualityWarning(item) || item.message || 'Only needed when import fails', failed ? 'current' : 'pending'),
+      ];
+    },
+
     async openTorrentDoctor(itemOrId) {
       const id = typeof itemOrId === 'string' ? itemOrId : itemOrId?.id;
       if (!id) return;
@@ -1554,6 +1616,7 @@ function queueView() {
         },
       ];
       Alpine.store('mediaDetail').show({
+        actionSheet: true,
         kind: item.category || 'torrent',
         title: item.title || item.display_title || item.name || 'Torrent',
         sub: item.visibility_label || this.torrentSubLine(item) || this.torrentBadge(item) || 'Torrent queue item',
@@ -1561,6 +1624,7 @@ function queueView() {
         tone: item.health_level || '',
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         facts,
+        flow: this.torrentFlowSteps(item),
         timeline: item.timeline || [],
         path: item.final_destination_path || item.staging_dir || item.download_dir || '',
       }, actions);
@@ -1613,12 +1677,14 @@ function queueView() {
         },
       ];
       Alpine.store('mediaDetail').show({
+        actionSheet: true,
         kind: 'music',
         title: item.title || item.url || item.request_id || 'Music item',
         sub: this.musicSubLine(item) || this.musicProviderLabel(item),
         summary: item.message || this.musicQualityWarning(item) || '',
         coverUrl: item.coverArtUrl || '',
         facts,
+        flow: this.musicFlowSteps(item),
         path: item.sourceFilename || item.dest || '',
       }, actions);
     },

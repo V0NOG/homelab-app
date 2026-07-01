@@ -2285,12 +2285,88 @@ select.btn {
   border-top: 0.5px solid var(--separator);
   padding-top: 12px;
 }
+.mediaDetailFlow {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 11px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: var(--glass-item);
+}
+.mediaDetailFlowTitle,
 .mediaDetailTimelineTitle {
   color: var(--text-3);
   font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: .08em;
+}
+.mediaDetailFlowStep {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 9px;
+  position: relative;
+  min-width: 0;
+}
+.mediaDetailFlowStep:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 20px;
+  bottom: -10px;
+  width: 1px;
+  background: var(--separator);
+}
+.mediaDetailFlowStep > span {
+  position: relative;
+  z-index: 1;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  border-radius: 999px;
+  border: 0.5px solid var(--gb);
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 4px var(--glass-item);
+}
+.mediaDetailFlowStep--ok > span {
+  background: var(--green);
+  border-color: color-mix(in srgb, var(--green) 52%, var(--gb));
+}
+.mediaDetailFlowStep--current > span {
+  background: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 55%, var(--gb));
+  box-shadow: 0 0 0 4px var(--blue-dim);
+}
+.mediaDetailFlowStep--warn > span {
+  background: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 55%, var(--gb));
+  box-shadow: 0 0 0 4px var(--orange-dim);
+}
+.mediaDetailFlowStep--bad > span {
+  background: var(--red);
+  border-color: color-mix(in srgb, var(--red) 55%, var(--gb));
+  box-shadow: 0 0 0 4px var(--red-dim);
+}
+.mediaDetailFlowStep strong,
+.mediaDetailFlowStep small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mediaDetailFlowStep strong {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.mediaDetailFlowStep small {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .mediaDetailTimelineRow {
   display: grid;
@@ -2358,6 +2434,9 @@ select.btn {
   .mediaDetailFacts { grid-template-columns: 1fr; }
   .mediaDetailActionGroup { grid-template-columns: 1fr; }
   .mediaDetailActions .btn { min-height: 42px; }
+  .mediaDetailSheet--actions {
+    border-radius: 24px 24px 0 0;
+  }
   .miniPlayer {
     bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + var(--mobile-dock-gap));
     left: 12px; right: 12px; width: auto;
@@ -4175,6 +4254,16 @@ body.has-mini-player .toastHost { bottom: 106px; }
   }
   .mqRow { grid-template-columns: 28px minmax(0,1fr); padding: 8px 0; gap: 10px; }
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }
+  .mqRowSide .btn,
+  .mqRowSide .mqDetailToggle {
+    display: none;
+  }
+  .mqRowSide::after {
+    content: "Tap for actions";
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 700;
+  }
   .mqPreview { grid-column: 1 / -1; padding-left: 38px; }
   .mqPreviewPanel { width: 100%; }
   .tqDetailGrid { grid-template-columns: minmax(0, 1fr); }
@@ -4207,6 +4296,15 @@ body.has-mini-player .toastHost { bottom: 106px; }
     grid-column: 1 / -1;
     justify-content: flex-start;
     padding-left: 44px;
+  }
+  .unifiedQueueActions .btn {
+    display: none;
+  }
+  .unifiedQueueActions::after {
+    content: "Tap for actions";
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 700;
   }
   .downloadCenterDetail {
     grid-column: 1 / -1;

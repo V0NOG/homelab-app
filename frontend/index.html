@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=111" />
-  <script>window.PIMEDIA_ASSET_VERSION = '111';</script>
+  <link rel="stylesheet" href="/css/app.css?v=112" />
+  <script>window.PIMEDIA_ASSET_VERSION = '112';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5271,7 +5271,9 @@
      @click.self="$store.mediaDetail.close()"
      @keydown.escape.window="$store.mediaDetail.open && $store.mediaDetail.close()"
      x-transition.opacity>
-  <aside class="mediaDetailSheet" :class="$store.mediaDetail.item?.tone ? 'mediaDetailSheet--' + $store.mediaDetail.item.tone : ''" role="dialog" aria-modal="true" aria-label="Media details">
+  <aside class="mediaDetailSheet"
+         :class="[$store.mediaDetail.item?.tone ? 'mediaDetailSheet--' + $store.mediaDetail.item.tone : '', $store.mediaDetail.item?.actionSheet ? 'mediaDetailSheet--actions' : '']"
+         role="dialog" aria-modal="true" aria-label="Media details">
     <div class="mediaDetailHandle"></div>
     <div class="mediaDetailHead">
       <div class="mediaDetailArt" :class="{'is-empty': !$store.mediaDetail.item?.coverUrl}">
@@ -5291,6 +5293,18 @@
       <div><i :style="'width:' + Math.max(0, Math.min(100, $store.mediaDetail.item?.progress || 0)) + '%'"></i></div>
     </div>
     <p class="mediaDetailSummary" x-show="$store.mediaDetail.item?.summary" x-text="$store.mediaDetail.item?.summary"></p>
+    <div class="mediaDetailFlow" x-show="$store.mediaDetail.item?.flow?.length">
+      <div class="mediaDetailFlowTitle">Progress</div>
+      <template x-for="step in $store.mediaDetail.item?.flow || []" :key="step.label">
+        <div class="mediaDetailFlowStep" :class="'mediaDetailFlowStep--' + (step.state || 'pending')">
+          <span></span>
+          <div>
+            <strong x-text="step.label"></strong>
+            <small x-text="step.detail || ''"></small>
+          </div>
+        </div>
+      </template>
+    </div>
     <div class="mediaDetailFacts" x-show="$store.mediaDetail.item?.facts?.length">
       <template x-for="fact in $store.mediaDetail.item?.facts || []" :key="fact.label + fact.value">
         <div class="mediaDetailFact">
@@ -5304,7 +5318,7 @@
       <button class="btn sm" @click="$store.mediaDetail.copy($store.mediaDetail.item?.path, 'Path copied')">Copy</button>
     </div>
     <div class="mediaDetailTimeline" x-show="$store.mediaDetail.item?.timeline?.length">
-      <div class="mediaDetailTimelineTitle">Timeline</div>
+      <div class="mediaDetailTimelineTitle">Event Log</div>
       <template x-for="event in $store.mediaDetail.item?.timeline || []" :key="event.event + event.ts">
         <div class="mediaDetailTimelineRow" :class="'mediaDetailTimelineRow--' + (event.tone || 'info')">
           <span></span>
@@ -5593,24 +5607,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=111"></script>
+<script src="/js/shader.js?v=112"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=111"></script>
-<script src="/js/app.js?v=111"></script>
-<script src="/js/views/activity.js?v=111"></script>
-<script src="/js/views/torrents.js?v=111"></script>
-<script src="/js/views/queue.js?v=111"></script>
-<script src="/js/views/music.js?v=111"></script>
-<script src="/js/views/files.js?v=111"></script>
-<script src="/js/views/services.js?v=111"></script>
-<script src="/js/views/books.js?v=111"></script>
-<script src="/js/views/audiobooks.js?v=111"></script>
-<script src="/js/palette.js?v=111"></script>
+<script src="/js/api.js?v=112"></script>
+<script src="/js/app.js?v=112"></script>
+<script src="/js/views/activity.js?v=112"></script>
+<script src="/js/views/torrents.js?v=112"></script>
+<script src="/js/views/queue.js?v=112"></script>
+<script src="/js/views/music.js?v=112"></script>
+<script src="/js/views/files.js?v=112"></script>
+<script src="/js/views/services.js?v=112"></script>
+<script src="/js/views/books.js?v=112"></script>
+<script src="/js/views/audiobooks.js?v=112"></script>
+<script src="/js/palette.js?v=112"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */
