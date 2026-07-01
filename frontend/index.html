@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=116" />
-  <script>window.PIMEDIA_ASSET_VERSION = '116';</script>
+  <link rel="stylesheet" href="/css/app.css?v=117" />
+  <script>window.PIMEDIA_ASSET_VERSION = '117';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3666,10 +3666,9 @@
                   <div class="mini" x-text="navCoverStatus || 'Find missing, non-square, or inconsistent album artwork before opening Navidrome'"></div>
                 </div>
                 <div class="queueHeaderActions">
-                  <label class="queueRecoveryToggle compact">
-                    <input type="checkbox" x-model="navCoverShowIgnored" @change="loadCoverIssues(false)" />
-                    <span>Ignored</span>
-                  </label>
+                  <button class="btn sm" :class="{primary: navCoverShowIgnored}" @click="toggleCoverIgnoredFilter()">
+                    Ignored
+                  </button>
                   <button class="btn sm" @click="loadCoverIssues(true)" :disabled="navCoverIssuesLoading">
                     <span x-text="navCoverIssuesLoading ? 'Scanning…' : 'Scan'"></span>
                   </button>
@@ -3679,7 +3678,7 @@
               <div class="musicSourceResults" x-show="navCoverIssues.length">
                 <template x-for="issue in navCoverIssues" :key="issue.id">
                   <div class="musicSourceRow duplicateFileRow coverIssueRow" :class="'coverIssueRow--' + coverIssueTone(issue)">
-                    <div class="musicSourceProvider" x-text="issue.kind === 'album' ? 'ALBUM' : 'SONG'"></div>
+                    <div class="musicSourceProvider" x-text="issue.kind === 'split_album' ? 'SPLIT' : (issue.kind === 'album' ? 'ALBUM' : 'SONG')"></div>
                     <div class="musicSourceMeta">
                       <p class="musicSourceTitle" x-text="coverIssueTitle(issue)"></p>
                       <p class="musicSourceSub" x-text="coverIssueSubLine(issue)"></p>
@@ -3687,9 +3686,12 @@
                     </div>
                     <div class="musicSourceActions">
                       <button class="btn sm"
-                              @click="repairCoverIssue(issue)"
-                              :disabled="!issue.item?.repairSupported">
-                        Repair
+                              @click="runCoverIssuePrimary(issue)"
+                              :disabled="coverIssuePrimaryDisabled(issue)"
+                              :class="{'is-loading': !!navAlbumNormalizing[issue.id]}"
+                              :aria-busy="!!navAlbumNormalizing[issue.id]">
+                        <span class="spinner sm" x-show="!!navAlbumNormalizing[issue.id]" aria-hidden="true"></span>
+                        <span x-text="!!navAlbumNormalizing[issue.id] ? 'Merging…' : coverIssuePrimaryLabel(issue)"></span>
                       </button>
                       <button class="btn sm"
                               @click="ignoreCoverIssue(issue, !issue.ignored)"
@@ -5667,24 +5669,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=116"></script>
+<script src="/js/shader.js?v=117"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=116"></script>
-<script src="/js/app.js?v=116"></script>
-<script src="/js/views/activity.js?v=116"></script>
-<script src="/js/views/torrents.js?v=116"></script>
-<script src="/js/views/queue.js?v=116"></script>
-<script src="/js/views/music.js?v=116"></script>
-<script src="/js/views/files.js?v=116"></script>
-<script src="/js/views/services.js?v=116"></script>
-<script src="/js/views/books.js?v=116"></script>
-<script src="/js/views/audiobooks.js?v=116"></script>
-<script src="/js/palette.js?v=116"></script>
+<script src="/js/api.js?v=117"></script>
+<script src="/js/app.js?v=117"></script>
+<script src="/js/views/activity.js?v=117"></script>
+<script src="/js/views/torrents.js?v=117"></script>
+<script src="/js/views/queue.js?v=117"></script>
+<script src="/js/views/music.js?v=117"></script>
+<script src="/js/views/files.js?v=117"></script>
+<script src="/js/views/services.js?v=117"></script>
+<script src="/js/views/books.js?v=117"></script>
+<script src="/js/views/audiobooks.js?v=117"></script>
+<script src="/js/palette.js?v=117"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

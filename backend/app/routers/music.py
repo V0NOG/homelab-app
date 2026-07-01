@@ -798,6 +798,27 @@ async def music_library_cover_issue_ignore(req: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.post("/library/album/normalize")
+async def music_library_album_normalize(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    artist = str((body or {}).get("artist") or "").strip()
+    target_album = str((body or {}).get("target_album") or (body or {}).get("targetAlbum") or "").strip()
+    variants_raw = (body or {}).get("variants") or []
+    variants = [str(v).strip() for v in variants_raw if str(v).strip()] if isinstance(variants_raw, list) else []
+    try:
+        result = await music_dupes.normalize_album_tags(artist, variants, target_album)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Album tags normalized", result.get("targetAlbum") or target_album, "ok")
+    return JSONResponse(result)
+
+
 @router.get("/duplicates/{file_id}/preview")
 def music_duplicate_preview(req: Request, file_id: str):
     _require_preview_auth(req)

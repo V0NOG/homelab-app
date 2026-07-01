@@ -256,6 +256,7 @@ const API = (() => {
       get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
     musicCoverIssueIgnore: (id, ignored = true) =>
       post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
+    musicAlbumNormalize: (body) => post('/api/v1/music/library/album/normalize', body),
     musicDuplicates: (limit = 50, refresh = false, cached_only = false) =>
       get('/api/v1/music/duplicates?' + qs({ limit, refresh, cached_only })),
     musicDuplicatePreviewUrl: (id)  => {

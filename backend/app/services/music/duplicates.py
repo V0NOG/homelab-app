@@ -14,7 +14,7 @@ from typing import Any
 from mutagen import File as MutagenFile
 
 from app.config import get_settings
-from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_title_hint
+from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_album_hint, write_title_hint
 from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 _AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff"}
@@ -443,6 +443,26 @@ def _cover_info(path: Path) -> dict[str, Any]:
     }
 
 
+def _album_compare_text(value: str) -> str:
+    text = _search_text(value)
+    text = re.sub(
+        r"\b(deluxe|edition|expanded|remaster(?:ed)?|anniversary|bonus|explicit|clean|single|ep|album|version)\b",
+        " ",
+        text,
+    )
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _similar_album_name(a: str, b: str) -> bool:
+    a_cmp, b_cmp = _album_compare_text(a), _album_compare_text(b)
+    if not a_cmp or not b_cmp or a_cmp == b_cmp:
+        return bool(a_cmp and b_cmp)
+    shorter, longer = sorted((a_cmp, b_cmp), key=len)
+    if len(shorter) >= 6 and (shorter in longer or longer in shorter):
+        return True
+    return SequenceMatcher(None, a_cmp, b_cmp).ratio() >= 0.86
+
+
 def _cover_ignore_map() -> dict[str, Any]:
     data = _read_json_file(_cover_ignore_file(), {})
     return data if isinstance(data, dict) else {}
@@ -582,6 +602,52 @@ def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: boo
                 "suggestion": "Repair artwork so the album uses square cover art.",
                 "album": {k: album[k] for k in ("artist", "album", "folder")},
                 "count": total,
+                "item": repair_item,
+            })
+
+    by_artist: dict[str, list[dict[str, Any]]] = {}
+    for album in album_groups.values():
+        artist_key = _search_text(str(album.get("artist") or ""))
+        album_name = str(album.get("album") or "").strip()
+        if not artist_key or not album_name:
+            continue
+        by_artist.setdefault(artist_key, []).append(album)
+
+    for _artist_key, albums in by_artist.items():
+        clusters: list[list[dict[str, Any]]] = []
+        for album in albums:
+            placed = False
+            for cluster in clusters:
+                if any(_similar_album_name(str(album.get("album") or ""), str(existing.get("album") or "")) for existing in cluster):
+                    cluster.append(album)
+                    placed = True
+                    break
+            if not placed:
+                clusters.append([album])
+        for cluster in clusters:
+            names = [str(album.get("album") or "").strip() for album in cluster if str(album.get("album") or "").strip()]
+            variants = sorted(set(names), key=lambda name: name.lower())
+            if len(variants) < 2:
+                continue
+            counts = {name: sum(len(album["items"]) for album in cluster if album.get("album") == name) for name in variants}
+            target_album = sorted(variants, key=lambda name: (-counts.get(name, 0), len(name), name.lower()))[0]
+            all_items = [item for album in cluster for item in album["items"]]
+            repair_item = next((item for item in all_items if item.get("repairSupported")), all_items[0])
+            issue_key = hashlib.blake2s("|".join(variants).encode("utf-8"), digest_size=8).hexdigest()
+            artist = str(cluster[0].get("artist") or "")
+            add_issue({
+                "id": f"split-album:{_search_text(artist)}:{issue_key}",
+                "kind": "split_album",
+                "severity": "warn",
+                "reason": f"Similar album tags may appear as {len(variants)} albums in Navidrome",
+                "suggestion": f"Merge these tracks to the album tag: {target_album}",
+                "album": {
+                    "artist": artist,
+                    "album": target_album,
+                    "variants": variants,
+                    "targetAlbum": target_album,
+                },
+                "count": len(all_items),
                 "item": repair_item,
             })
 
@@ -941,3 +1007,54 @@ def queue_repair(file_id: str, title: str = "") -> dict[str, Any]:
 
     threading.Thread(target=_run, name=f"music-repair-{file_id[:8]}", daemon=True).start()
     return {"ok": True, "queued": True, "file_id": file_id, "status": "running"}
+
+
+async def normalize_album_tags(artist: str, variants: list[str], target_album: str) -> dict[str, Any]:
+    artist_key = _search_text(artist or "")
+    variant_keys = {_search_text(v) for v in variants if _search_text(v)}
+    target_album = (target_album or "").strip()
+    if not artist_key:
+        raise ValueError("Artist is required")
+    if not variant_keys:
+        raise ValueError("Album variants are required")
+    if not target_album:
+        raise ValueError("Target album is required")
+
+    updated: list[dict[str, Any]] = []
+    skipped = 0
+    for row in _dedupe_rows(_cache_rows(allow_scan=False)):
+        if _search_text(str(row.get("artist") or "")) != artist_key:
+            continue
+        if _search_text(str(row.get("album") or "")) not in variant_keys:
+            continue
+        path = Path(str(row.get("path") or "")).resolve()
+        if not path.exists() or path.suffix.lower() not in _REPAIR_EXTS:
+            skipped += 1
+            continue
+        if await write_album_hint(path, target_album):
+            _replace_cached_file_id(str(row.get("id") or ""), path)
+            fresh = _row_for_path(path)
+            if fresh:
+                updated.append(_public_item(fresh))
+        else:
+            skipped += 1
+
+    if not updated:
+        raise FileNotFoundError("No matching album files were updated")
+
+    scan_requested = False
+    try:
+        from app.services.media import navidrome as nav
+        scan_requested = bool(await nav.start_scan())
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "updated": len(updated),
+        "skipped": skipped,
+        "artist": artist,
+        "targetAlbum": target_album,
+        "items": updated[:50],
+        "navidromeScanRequested": scan_requested,
+    }

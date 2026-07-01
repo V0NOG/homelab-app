@@ -39,6 +39,7 @@ function servicesView() {
     navCoverStatus: '',
     navCoverShowIgnored: false,
     navCoverIgnoring: {},
+    navAlbumNormalizing: {},
     navDuplicatesLoading: false,
     navDuplicateGroups: [],
     navDuplicateStatus: '',
@@ -389,17 +390,19 @@ function servicesView() {
     coverIssueTitle(issue) {
       const album = issue?.album || {};
       const item = issue?.item || {};
-      if (issue?.kind === 'album') {
+      if (issue?.kind === 'album' || issue?.kind === 'split_album') {
         const bits = [album.artist, album.album].filter(Boolean);
-        return bits.join(' - ') || album.folder || 'Album artwork issue';
+        return bits.join(' - ') || album.folder || 'Album issue';
       }
       return this.libraryDisplayTitle(item);
     },
 
     coverIssueSubLine(issue) {
+      const variants = issue?.album?.variants?.length ? `variants: ${issue.album.variants.join(' / ')}` : '';
       const parts = [
         issue?.reason,
-        issue?.kind === 'album' && issue?.count ? `${issue.count} tracks` : '',
+        (issue?.kind === 'album' || issue?.kind === 'split_album') && issue?.count ? `${issue.count} tracks` : '',
+        variants,
         issue?.item?.filename || '',
       ];
       return parts.filter(Boolean).join(' · ');
@@ -431,6 +434,25 @@ function servicesView() {
       }
     },
 
+    toggleCoverIgnoredFilter() {
+      this.navCoverShowIgnored = !this.navCoverShowIgnored;
+      this.loadCoverIssues(false);
+    },
+
+    coverIssuePrimaryLabel(issue) {
+      return issue?.kind === 'split_album' ? 'Merge' : 'Repair';
+    },
+
+    coverIssuePrimaryDisabled(issue) {
+      if (issue?.kind === 'split_album') return !!this.navAlbumNormalizing[issue.id];
+      return !issue?.item?.repairSupported;
+    },
+
+    runCoverIssuePrimary(issue) {
+      if (issue?.kind === 'split_album') return this.normalizeCoverAlbum(issue);
+      return this.repairCoverIssue(issue);
+    },
+
     repairCoverIssue(issue) {
       const item = issue?.item;
       if (!item?.id) return;
@@ -438,6 +460,32 @@ function servicesView() {
       this.navLibraryRepairOpenId = item.id;
       this.navLibraryRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
       this.navLibraryStatus = issue?.suggestion || 'Repair this file, then trigger a Navidrome scan.';
+    },
+
+    async normalizeCoverAlbum(issue) {
+      const album = issue?.album || {};
+      const variants = Array.isArray(album.variants) ? album.variants : [];
+      const targetAlbum = album.targetAlbum || album.album || variants[0] || '';
+      if (!issue?.id || !album.artist || !targetAlbum || variants.length < 2) return;
+      this.navAlbumNormalizing = { ...this.navAlbumNormalizing, [issue.id]: true };
+      try {
+        const result = await API.musicAlbumNormalize({
+          artist: album.artist,
+          variants,
+          target_album: targetAlbum,
+        });
+        Alpine.store('app').toast(`Merged ${result.updated || 0} track${Number(result.updated || 0) === 1 ? '' : 's'} into one album`, 'ok');
+        this.navCoverStatus = result.navidromeScanRequested
+          ? 'Album tags updated; Navidrome scan requested'
+          : 'Album tags updated; trigger a Navidrome scan if the album is still split';
+        await this.loadCoverIssues(false);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not merge album tags', 'bad');
+      } finally {
+        const next = { ...this.navAlbumNormalizing };
+        delete next[issue.id];
+        this.navAlbumNormalizing = next;
+      }
     },
 
     async ignoreCoverIssue(issue, ignored = true) {
