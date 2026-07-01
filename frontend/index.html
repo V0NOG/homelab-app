@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=109" />
-  <script>window.PIMEDIA_ASSET_VERSION = '109';</script>
+  <link rel="stylesheet" href="/css/app.css?v=110" />
+  <script>window.PIMEDIA_ASSET_VERSION = '110';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -622,8 +622,9 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button type="button" class="btn" @click.stop="addSearchResultToList(item)">Add to List</button>
+                <button type="button" class="btn" @pointerdown.stop @click.stop="addSearchResultToList(item)">Add to List</button>
                 <button type="button" class="btn primary"
+                        @pointerdown.stop
                         @click.stop="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
                         :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
@@ -1133,12 +1134,14 @@
                             <div class="musicSourceActions">
                               <button class="musicPreviewToggle" type="button" x-show="canPreview(r)"
                                       :class="{ active: isPreviewOpen(r), playing: previewState(r)==='playing', loading: previewState(r)==='loading' }"
-                                      @click="onPlayButton(r)">
+                                      @pointerdown.stop
+                                      @click.stop="onPlayButton(r)">
                                 <span class="musicPreviewToggleIcon" aria-hidden="true"><span></span><span></span><span></span></span>
                                 <span class="musicPreviewToggleText" x-text="previewState(r)==='playing' ? 'Playing' : (isPreviewOpen(r) ? 'Pause' : 'Preview')"></span>
                               </button>
-                              <button class="btn sm primary" x-show="recSourceMode === 'download'"
-                                      @click="requestFromSearch(r, item, recSourceType)"
+                              <button type="button" class="btn sm primary" x-show="recSourceMode === 'download'"
+                                      @pointerdown.stop
+                                      @click.stop="requestFromSearch(r, item, recSourceType)"
                                       :disabled="!!_requesting[requestKey(r)]">
                                 <span x-text="_requesting[requestKey(r)] ? 'Queuing...' : 'Queue'"></span>
                               </button>
@@ -1328,7 +1331,8 @@
                           type="button"
                           x-show="canPreview(r)"
                           :class="{ active: isPreviewOpen(r), playing: previewState(r)==='playing', loading: previewState(r)==='loading' }"
-                          @click="onPlayButton(r)"
+                          @pointerdown.stop
+                          @click.stop="onPlayButton(r)"
                           :aria-label="previewState(r)==='playing' ? 'Pause preview' : (previewState(r)==='loading' ? 'Loading preview' : 'Preview track')">
                     <span class="musicPreviewToggleIcon" aria-hidden="true">
                       <span></span><span></span><span></span>
@@ -1336,8 +1340,9 @@
                     <span class="musicPreviewToggleText"
                           x-text="previewState(r)==='loading' ? 'Loading' : (previewState(r)==='playing' ? 'Playing' : (isPreviewOpen(r) ? 'Pause' : 'Preview'))"></span>
                   </button>
-                  <button class="btn primary"
-                          @click="requestFromSearch(r)"
+                  <button type="button" class="btn primary"
+                          @pointerdown.stop
+                          @click.stop="requestFromSearch(r)"
                           :disabled="!!_requesting[requestKey(r)]"
                           :class="{'is-loading': !!_requesting[requestKey(r)]}" :aria-busy="!!_requesting[requestKey(r)]">
                     <span class="spinner sm" x-show="_requesting[requestKey(r)]" aria-hidden="true"></span>
@@ -4378,13 +4383,14 @@
                 </template>
               </div>
               <div class="rightActions">
-                <button type="button" class="btn sm" @click="addSearchResultToList(item)">
+                <button type="button" class="btn sm" @pointerdown.stop @click.stop="addSearchResultToList(item)">
                   Add to List
                 </button>
                 <!-- Direct download: save to Books library -->
                 <button type="button" x-show="item._src !== 'piratebay'"
                         class="btn sm primary"
-                        @click="downloadBook(item)"
+                        @pointerdown.stop
+                        @click.stop="downloadBook(item)"
                         :disabled="_dl[dlKey(item)]"
                         :class="{'is-loading': _dl[dlKey(item)]}" :aria-busy="_dl[dlKey(item)]">
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
@@ -4397,7 +4403,8 @@
                      @click.outside="closeKindleDropdown(item); closeKoboDropdown(item)"
                      @keydown.escape="closeKindleDropdown(item); closeKoboDropdown(item)">
                   <button type="button" class="btn sm kindleDropdownTrigger"
-                          @click="toggleEReaderDropdown(item)"
+                          @pointerdown.stop
+                          @click.stop="toggleEReaderDropdown(item)"
                           :disabled="_dl[sendKey(item)] || _dl[koboKey(item)]"
                           :class="{'is-loading': _dl[sendKey(item)] || _dl[koboKey(item)]}"
                           :aria-busy="_dl[sendKey(item)] || _dl[koboKey(item)]"
@@ -4410,29 +4417,35 @@
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
                     <div class="glassDropdownHeader" x-show="hasKindle()">Kindle</div>
                     <button x-show="kindleAccounts().length > 1" class="glassDropdownItem" type="button" role="menuitem"
-                            @click="sendToKindle(item, {send_all: true})">Send to all Kindles</button>
+                            @pointerdown.stop
+                            @click.stop="sendToKindle(item, {send_all: true})">Send to all Kindles</button>
                     <template x-for="acct in kindleAccounts()" :key="acct.email">
                       <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="sendToKindle(item, {kindle_email: acct.email})" x-text="'Send to ' + acct.email"></button>
+                              @pointerdown.stop
+                              @click.stop="sendToKindle(item, {kindle_email: acct.email})" x-text="'Send to ' + acct.email"></button>
                     </template>
                     <div class="glassDropdownHeader" x-show="hasKobo()">Kobo</div>
                     <button x-show="koboDevices().length" class="glassDropdownItem" type="button" role="menuitem"
-                            @click="sendToKobo(item, {send_all: true, online_only: true})">Send to all online Kobos</button>
+                            @pointerdown.stop
+                            @click.stop="sendToKobo(item, {send_all: true, online_only: true})">Send to all online Kobos</button>
                     <template x-for="d in koboDevices()" :key="d.id">
                       <button class="glassDropdownItem" type="button" role="menuitem"
                               :disabled="!d.online"
-                              @click="sendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
+                              @pointerdown.stop
+                              @click.stop="sendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
                     </template>
                     <div class="glassDropdownHeader" x-show="_koboStatus?.public_enabled">One-time delivery</div>
                     <button x-show="_koboStatus?.public_enabled" class="glassDropdownItem" type="button" role="menuitem"
-                            @click="createKoboFriendLink(item)">Create friend link</button>
+                            @pointerdown.stop
+                            @click.stop="createKoboFriendLink(item)">Create friend link</button>
                   </div>
                 </div>
 
                 <!-- PirateBay: queue torrent -->
                 <button type="button" x-show="item._src === 'piratebay'"
                         class="btn primary"
-                        @click="queueTorrent(item)"
+                        @pointerdown.stop
+                        @click.stop="queueTorrent(item)"
                         :disabled="_dl[dlKey(item)]"
                         :class="{'is-loading': _dl[dlKey(item)]}" :aria-busy="_dl[dlKey(item)]">
                   <span class="spinner sm" x-show="_dl[dlKey(item)]" aria-hidden="true"></span>
@@ -4444,7 +4457,8 @@
                      class="glassDropdown kindleSendDropdown"
                      @click.outside="closeKindleDropdown(item)" @keydown.escape="closeKindleDropdown(item)">
                   <button type="button" class="btn sm kindleDropdownTrigger"
-                          @click="togglePirateBayKindleDropdown(item)"
+                          @pointerdown.stop
+                          @click.stop="togglePirateBayKindleDropdown(item)"
                           :disabled="_dl[pbKindleKey(item)]"
                           :class="{'is-loading': _dl[pbKindleKey(item)]}" :aria-busy="_dl[pbKindleKey(item)]"
                           :aria-expanded="isKindleDropdownOpen(item)">
@@ -4455,10 +4469,12 @@
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKindleDropdownOpen(item)" role="menu">
                     <button class="glassDropdownItem" type="button" role="menuitem"
-                            @click="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all Kindles</button>
+                            @pointerdown.stop
+                            @click.stop="pirateBaySendToKindle(item, {kindle_send_all: true})">Send to all Kindles</button>
                     <template x-for="acct in kindleAccounts()" :key="acct.email">
                       <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="pirateBaySendToKindle(item, {kindle_email: acct.email})" x-text="acct.email"></button>
+                              @pointerdown.stop
+                              @click.stop="pirateBaySendToKindle(item, {kindle_email: acct.email})" x-text="acct.email"></button>
                     </template>
                   </div>
                 </div>
@@ -4468,7 +4484,8 @@
                      class="glassDropdown kindleSendDropdown"
                      @click.outside="closeKoboDropdown(item)" @keydown.escape="closeKoboDropdown(item)">
                   <button type="button" class="btn sm kindleDropdownTrigger"
-                          @click="togglePirateBayKoboDropdown(item)"
+                          @pointerdown.stop
+                          @click.stop="togglePirateBayKoboDropdown(item)"
                           :disabled="_dl[pbKoboKey(item)]"
                           :class="{'is-loading': _dl[pbKoboKey(item)]}" :aria-busy="_dl[pbKoboKey(item)]"
                           :aria-expanded="isKoboDropdownOpen(item)">
@@ -4479,10 +4496,12 @@
                   </button>
                   <div class="glassDropdownMenu kindleSendMenu" x-show="isKoboDropdownOpen(item)" role="menu">
                     <button class="glassDropdownItem" type="button" role="menuitem"
-                            @click="pirateBaySendToKobo(item, {send_all: true})">Send to all Kobos</button>
+                            @pointerdown.stop
+                            @click.stop="pirateBaySendToKobo(item, {send_all: true})">Send to all Kobos</button>
                     <template x-for="d in koboDevices()" :key="d.id">
                       <button class="glassDropdownItem" type="button" role="menuitem"
-                              @click="pirateBaySendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
+                              @pointerdown.stop
+                              @click.stop="pirateBaySendToKobo(item, {device_id: d.id})" x-text="koboLabel(d)"></button>
                     </template>
                   </div>
                 </div>
@@ -4819,8 +4838,9 @@
                 </p>
               </div>
               <div class="rightActions">
-                <button type="button" class="btn" @click.stop="addSearchResultToList(item)">Add to List</button>
+                <button type="button" class="btn" @pointerdown.stop @click.stop="addSearchResultToList(item)">Add to List</button>
                 <button type="button" class="btn primary"
+                        @pointerdown.stop
                         @click.stop="download(item)"
                         :disabled="!!_dl[dlKey(item)]"
                         :class="{'is-loading': !!_dl[dlKey(item)]}" :aria-busy="!!_dl[dlKey(item)]">
@@ -5253,10 +5273,11 @@
       <template x-for="group in $store.mediaDetail.groups" :key="group.group">
         <div class="mediaDetailActionGroup" :class="'mediaDetailActionGroup--' + group.group">
           <template x-for="action in group.actions" :key="action.label">
-            <button class="btn"
+            <button type="button" class="btn"
                     :class="{primary: action.primary, musicCancelBtn: action.danger}"
                     :disabled="action.disabled"
-                    @click="$store.mediaDetail.run(action)"
+                    @pointerdown.stop
+                    @click.stop="$store.mediaDetail.run(action)"
                     x-text="action.label"></button>
           </template>
         </div>
@@ -5526,24 +5547,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=109"></script>
+<script src="/js/shader.js?v=110"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=109"></script>
-<script src="/js/app.js?v=109"></script>
-<script src="/js/views/activity.js?v=109"></script>
-<script src="/js/views/torrents.js?v=109"></script>
-<script src="/js/views/queue.js?v=109"></script>
-<script src="/js/views/music.js?v=109"></script>
-<script src="/js/views/files.js?v=109"></script>
-<script src="/js/views/services.js?v=109"></script>
-<script src="/js/views/books.js?v=109"></script>
-<script src="/js/views/audiobooks.js?v=109"></script>
-<script src="/js/palette.js?v=109"></script>
+<script src="/js/api.js?v=110"></script>
+<script src="/js/app.js?v=110"></script>
+<script src="/js/views/activity.js?v=110"></script>
+<script src="/js/views/torrents.js?v=110"></script>
+<script src="/js/views/queue.js?v=110"></script>
+<script src="/js/views/music.js?v=110"></script>
+<script src="/js/views/files.js?v=110"></script>
+<script src="/js/views/services.js?v=110"></script>
+<script src="/js/views/books.js?v=110"></script>
+<script src="/js/views/audiobooks.js?v=110"></script>
+<script src="/js/palette.js?v=110"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

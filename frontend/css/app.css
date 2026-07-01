@@ -1029,7 +1029,12 @@ select.btn {
 [data-theme="light"] .track:hover { background: rgba(255,255,255,0.78); }
 .track.dd-lifted { z-index: var(--z-dropdown); }
 
-.track .meta      { flex: 1 1 auto; min-width: 0; }
+.track .meta      {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .track .t         { margin: 0; font-weight: 600; font-size: 13px; word-break: break-word; line-height: 1.35; }
 .track .a         { margin: 3px 0 0; color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .track .mini      { font-size: 11.5px; color: var(--text-3); }
@@ -1041,12 +1046,21 @@ select.btn {
   gap: 6px;
   flex-shrink: 0;
   flex-wrap: wrap;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .track .rightActions .btn {
   position: relative;
   z-index: 3;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  .track .meta,
+  .torrentRecRow {
+    -webkit-user-select: none;
+    user-select: none;
+  }
 }
 .track .url       { margin-top: 4px; color: var(--text-3); font-family: ui-monospace,'SF Mono',Menlo,monospace; font-size: 11px; word-break: break-all; }
 .track.already-downloaded { opacity: 0.32; }
