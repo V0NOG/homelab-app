@@ -271,6 +271,10 @@ const API = (() => {
       get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
     musicCoverIssueIgnore: (id, ignored = true) =>
       post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
+    musicArtworkSearch: (q, limit = 8) =>
+      get('/api/v1/music/library/artwork/search?' + qs({ q, limit })),
+    musicArtworkApply: (body) =>
+      post('/api/v1/music/library/artwork/apply', body),
     musicAlbumNormalize: (body) => post('/api/v1/music/library/album/normalize', body),
     musicAlbumCover: (body) => post('/api/v1/music/library/album/cover', body),
     musicDuplicates: (limit = 50, refresh = false, cached_only = false) =>

@@ -6,10 +6,14 @@ Cover Art Archive, and embeds it into the file with mutagen.
 Used for files that bypass beets (user-folder downloads and beets fallback).
 """
 import asyncio
+import hashlib
+import ipaddress
 import logging
 import re
+import socket
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -307,6 +311,98 @@ def _looks_like_match(result: dict, metadata: dict[str, str], *, album_query: bo
 
 def _hires_itunes_art_url(url: str) -> str:
     return re.sub(r"/\d+x\d+bb\.(jpg|png)$", r"/1200x1200bb.\1", url or "")
+
+
+def _public_http_url(url: str) -> bool:
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        for info in infos:
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+                return False
+    except Exception:
+        return False
+    return True
+
+
+async def artwork_candidates(query: str, limit: int = 8) -> list[dict[str, str]]:
+    """Search public artwork candidates that a user can manually review."""
+    query = re.sub(r"\s+", " ", (query or "").strip())
+    if not query:
+        return []
+    limit = max(1, min(int(limit or 8), 12))
+    timeout = httpx.Timeout(_ARTWORK_TIMEOUT, connect=3.0)
+    candidates: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        for entity in ("album", "song"):
+            if len(candidates) >= limit:
+                break
+            try:
+                r = await client.get(
+                    _ITUNES_SEARCH,
+                    params={"term": query, "media": "music", "entity": entity, "limit": str(limit)},
+                )
+                r.raise_for_status()
+                results = r.json().get("results") or []
+            except Exception as e:
+                logger.debug("manual artwork search failed for %r entity=%s: %s", query, entity, e)
+                continue
+
+            for result in results:
+                if len(candidates) >= limit:
+                    break
+                if not isinstance(result, dict):
+                    continue
+                raw_art = result.get("artworkUrl100") or ""
+                image_url = _hires_itunes_art_url(raw_art)
+                if not image_url or image_url in seen:
+                    continue
+                seen.add(image_url)
+                title = (result.get("collectionName") or result.get("trackName") or "").strip()
+                artist = (result.get("artistName") or "").strip()
+                album = (result.get("collectionName") or "").strip()
+                candidates.append({
+                    "id": hashlib.blake2s(image_url.encode("utf-8"), digest_size=8).hexdigest(),
+                    "title": title or query,
+                    "artist": artist,
+                    "album": album,
+                    "source": "Apple Music",
+                    "imageUrl": image_url,
+                    "thumbUrl": raw_art or image_url,
+                })
+    return candidates
+
+
+async def fetch_artwork_url(url: str, max_bytes: int = 12_000_000) -> tuple[bytes, str]:
+    """Fetch a user-selected public image URL for manual embedding."""
+    url = (url or "").strip()
+    if not _public_http_url(url):
+        raise ValueError("Use a public http or https image URL")
+    timeout = httpx.Timeout(_ARTWORK_TIMEOUT, connect=3.0)
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        r = await client.get(url)
+        r.raise_for_status()
+        if not _public_http_url(str(r.url)):
+            raise ValueError("Artwork URL redirected to a private or unsupported address")
+        content = r.content or b""
+        if len(content) > max_bytes:
+            raise ValueError("Artwork image is too large")
+        content_type = (r.headers.get("content-type") or "").split(";", 1)[0].lower()
+        is_jpeg = content.startswith(b"\xff\xd8")
+        is_png = content.startswith(b"\x89PNG")
+        if not (is_jpeg or is_png):
+            raise ValueError("Use a JPEG or PNG artwork image")
+        if content_type and content_type not in {"image/jpeg", "image/jpg", "image/png"}:
+            raise ValueError("Use a JPEG or PNG artwork image")
+        return content, "image/png" if is_png else "image/jpeg"
 
 
 async def _itunes_lookup_artwork(metadata: dict[str, str]) -> tuple[Optional[bytes], str]:

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=124" />
-  <script>window.PIMEDIA_ASSET_VERSION = '124';</script>
+  <link rel="stylesheet" href="/css/app.css?v=125" />
+  <script>window.PIMEDIA_ASSET_VERSION = '125';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3738,6 +3738,56 @@
                               <span class="spinner sm" x-show="!!navCoverRepairing[issue.id]" aria-hidden="true"></span>
                               <span x-text="navCoverRepairing[issue.id] ? 'Repairing…' : 'Repair artwork'"></span>
                             </button>
+                          </div>
+                          <div class="manualArtworkPanel">
+                            <div class="manualArtworkHead">
+                              <strong>Manual artwork</strong>
+                              <small x-text="navCoverManualStatus[issue.id] || 'Use this when automatic repair cannot find the correct cover.'"></small>
+                            </div>
+                            <div class="duplicateRepairControls">
+                              <input type="text"
+                                     x-model="navCoverManualQuery[issue.id]"
+                                     :placeholder="coverIssueManualDefaultQuery(issue) || 'Artist album or song'"
+                                     @keydown.enter.prevent="searchManualCoverIssue(issue)" />
+                              <button class="btn sm"
+                                      @click="searchManualCoverIssue(issue)"
+                                      :disabled="!!navCoverManualSearching[issue.id]"
+                                      :class="{'is-loading': !!navCoverManualSearching[issue.id]}"
+                                      :aria-busy="!!navCoverManualSearching[issue.id]">
+                                <span class="spinner sm" x-show="!!navCoverManualSearching[issue.id]" aria-hidden="true"></span>
+                                <span x-text="navCoverManualSearching[issue.id] ? 'Searching…' : 'Find covers'"></span>
+                              </button>
+                            </div>
+                            <div class="manualArtworkGrid" x-show="(navCoverManualCandidates[issue.id] || []).length" x-cloak>
+                              <template x-for="candidate in navCoverManualCandidates[issue.id] || []" :key="candidate.id">
+                                <button type="button"
+                                        class="manualArtworkOption"
+                                        @click="applyManualCoverIssue(issue, candidate.imageUrl, manualCoverApplyKey(issue, candidate))"
+                                        :disabled="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]"
+                                        :class="{'is-applying': !!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]}"
+                                        :aria-busy="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]">
+                                  <span class="manualArtworkThumb">
+                                    <img :src="candidate.thumbUrl || candidate.imageUrl" alt="" loading="lazy" />
+                                  </span>
+                                  <span class="manualArtworkMeta">
+                                    <strong x-text="candidate.title || 'Artwork option'"></strong>
+                                    <small x-text="[candidate.artist, candidate.album, candidate.source].filter(Boolean).join(' · ')"></small>
+                                  </span>
+                                  <span class="coverChoiceSpinner" x-show="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]" aria-hidden="true"></span>
+                                </button>
+                              </template>
+                            </div>
+                            <div class="duplicateRepairControls">
+                              <input type="url" x-model="navCoverManualUrl[issue.id]" placeholder="Paste direct cover image URL" @keydown.enter.prevent="applyManualCoverUrl(issue)" />
+                              <button class="btn sm"
+                                      @click="applyManualCoverUrl(issue)"
+                                      :disabled="!!navCoverManualApplying[issue.id + ':manual-url']"
+                                      :class="{'is-loading': !!navCoverManualApplying[issue.id + ':manual-url']}"
+                                      :aria-busy="!!navCoverManualApplying[issue.id + ':manual-url']">
+                                <span class="spinner sm" x-show="!!navCoverManualApplying[issue.id + ':manual-url']" aria-hidden="true"></span>
+                                <span x-text="navCoverManualApplying[issue.id + ':manual-url'] ? 'Applying…' : 'Apply URL'"></span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </template>

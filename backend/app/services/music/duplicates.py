@@ -16,7 +16,15 @@ from typing import Any
 from mutagen import File as MutagenFile
 
 from app.config import get_settings
-from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_album_hint, write_cover_art, write_title_hint
+from app.services.music.tagger import (
+    artwork_candidates,
+    ensure_cover_art,
+    fetch_artwork_url,
+    tag_audio_file,
+    write_album_hint,
+    write_cover_art,
+    write_title_hint,
+)
 from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 _AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff"}
@@ -696,6 +704,7 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                     "severity": "bad",
                     "reason": "No embedded or folder cover art",
                     "suggestion": "Repair this song with a clean Artist - Track title, then rescan Navidrome.",
+                    "targetFileIds": [public["id"]],
                     "item": public,
                 })
             elif cover.get("width") and cover.get("height") and not cover.get("square"):
@@ -706,6 +715,7 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                     "severity": "warn",
                     "reason": f"Cover is {cover['width']}x{cover['height']}, not square",
                     "suggestion": "Repair artwork so Navidrome has a clean square album cover.",
+                    "targetFileIds": [public["id"]],
                     "item": public,
                 })
         except Exception:
@@ -729,6 +739,7 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                 "suggestion": "Repair one or more tracks in the album, then trigger a Navidrome scan.",
                 "album": {k: album[k] for k in ("artist", "album", "folder")},
                 "count": total,
+                "targetFileIds": [item["id"] for item in items if item.get("id")],
                 "item": repair_item,
             })
         elif missing:
@@ -740,6 +751,7 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                 "suggestion": "Repair the missing tracks so Navidrome does not fall back to a default album image.",
                 "album": {k: album[k] for k in ("artist", "album", "folder")},
                 "count": total,
+                "targetFileIds": [item["id"] for item in items if item.get("id")],
                 "item": repair_item,
             })
         if len(cover_hashes) > 1:
@@ -784,6 +796,7 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                 "suggestion": "Repair artwork so the album uses square cover art.",
                 "album": {k: album[k] for k in ("artist", "album", "folder")},
                 "count": total,
+                "targetFileIds": [item["id"] for item in items if item.get("id")],
                 "item": repair_item,
             })
 
@@ -1406,6 +1419,87 @@ async def apply_album_cover(source_file_id: str, target_file_ids: list[str]) -> 
         "skipped": skipped,
         "source": source,
         "sourceFileId": source_file_id,
+        "items": updated[:50],
+        "navidromeScanRequested": scan_requested,
+    }
+
+
+async def search_artwork(query: str, limit: int = 8) -> dict[str, Any]:
+    candidates = await artwork_candidates(query, limit=limit)
+    return {"ok": True, "query": query, "items": candidates}
+
+
+def _album_target_file_ids(album: dict[str, Any]) -> list[str]:
+    if not isinstance(album, dict):
+        return []
+    artist_key = _search_text(str(album.get("artist") or ""))
+    album_key = _search_text(str(album.get("album") or ""))
+    folder_key = _search_text(str(album.get("folder") or ""))
+    if not album_key and not folder_key:
+        return []
+    ids: list[str] = []
+    for row in _dedupe_rows(_cache_rows(allow_scan=False)):
+        row_artist = _search_text(str(row.get("artist") or ""))
+        row_album = _search_text(str(row.get("album") or ""))
+        row_folder = _search_text(str(row.get("folder") or ""))
+        if artist_key and row_artist and row_artist != artist_key:
+            continue
+        if album_key and row_album == album_key:
+            ids.append(str(row.get("id") or ""))
+        elif folder_key and row_folder == folder_key:
+            ids.append(str(row.get("id") or ""))
+    return [file_id for file_id in dict.fromkeys(ids) if file_id]
+
+
+async def apply_artwork_url(
+    image_url: str,
+    target_file_ids: list[str],
+    *,
+    album: dict[str, Any] | None = None,
+    apply_scope: str = "",
+) -> dict[str, Any]:
+    ids = [str(file_id or "").strip() for file_id in (target_file_ids or []) if str(file_id or "").strip()]
+    if str(apply_scope or "").lower() in {"album", "split_album"}:
+        album_ids = _album_target_file_ids(album or {})
+        if album_ids:
+            ids = album_ids
+    ids = list(dict.fromkeys(ids))[:200]
+    if not ids:
+        raise ValueError("Select at least one song to update")
+    data, mime = await fetch_artwork_url(image_url)
+    updated: list[dict[str, Any]] = []
+    skipped = 0
+    for file_id in ids:
+        path = resolve_file_id(file_id)
+        if not path or not path.exists() or path.suffix.lower() not in _REPAIR_EXTS:
+            skipped += 1
+            continue
+        if await write_cover_art(path, data):
+            _replace_cached_file_id(file_id, path)
+            fresh = _row_for_path(path)
+            if fresh:
+                public = _public_item(fresh)
+                cover = _cover_info(path)
+                public["cover"] = {k: cover[k] for k in ("present", "source", "width", "height", "square")}
+                updated.append(public)
+        else:
+            skipped += 1
+
+    if not updated:
+        raise FileNotFoundError("No songs were updated")
+
+    scan_requested = False
+    try:
+        from app.services.media import navidrome as nav
+        scan_requested = bool(await nav.start_scan())
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "updated": len(updated),
+        "skipped": skipped,
+        "source": image_url,
+        "mime": mime,
         "items": updated[:50],
         "navidromeScanRequested": scan_requested,
     }

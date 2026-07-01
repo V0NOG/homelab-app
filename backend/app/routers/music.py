@@ -818,6 +818,39 @@ async def music_library_cover_issue_ignore(req: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.get("/library/artwork/search")
+async def music_library_artwork_search(req: Request, q: str = "", limit: int = 8):
+    require_auth(req)
+    try:
+        return JSONResponse(await music_dupes.search_artwork(q, limit=limit))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/library/artwork/apply")
+async def music_library_artwork_apply(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    image_url = str((body or {}).get("image_url") or (body or {}).get("imageUrl") or "").strip()
+    target_file_ids_raw = (body or {}).get("target_file_ids") or (body or {}).get("targetFileIds") or []
+    target_file_ids = [str(v).strip() for v in target_file_ids_raw if str(v).strip()] if isinstance(target_file_ids_raw, list) else []
+    album = (body or {}).get("album") if isinstance((body or {}).get("album"), dict) else {}
+    apply_scope = str((body or {}).get("apply_scope") or (body or {}).get("applyScope") or "").strip()
+    try:
+        result = await music_dupes.apply_artwork_url(image_url, target_file_ids, album=album, apply_scope=apply_scope)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not fetch artwork: {str(e)[:160]}")
+    activity.log_event(user_lists.owner_key(claims), "music", "Manual artwork applied", f"{result.get('updated') or 0} tracks", "ok")
+    return JSONResponse(result)
+
+
 @router.post("/library/album/normalize")
 async def music_library_album_normalize(req: Request):
     claims = require_auth(req)

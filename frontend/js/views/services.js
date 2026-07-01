@@ -44,6 +44,12 @@ function servicesView() {
     navCoverRepairing: {},
     navCoverApplying: {},
     navCoverApplyingChoice: {},
+    navCoverManualQuery: {},
+    navCoverManualUrl: {},
+    navCoverManualCandidates: {},
+    navCoverManualSearching: {},
+    navCoverManualApplying: {},
+    navCoverManualStatus: {},
     navCoverDismissedIssues: {},
     navCoverLastScanKey: '',
     navAlbumNormalizing: {},
@@ -525,9 +531,19 @@ function servicesView() {
 
     openCoverIssueRepair(issue) {
       if (!issue?.id) return;
-      this.navCoverRepairOpenId = this.navCoverRepairOpenId === issue.id ? '' : issue.id;
+      const opening = this.navCoverRepairOpenId !== issue.id;
+      this.navCoverRepairOpenId = opening ? issue.id : '';
       const item = issue.item || {};
       this.navCoverRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
+      if (opening) {
+        const defaultQuery = this.coverIssueManualDefaultQuery(issue);
+        if (!this.navCoverManualQuery[issue.id]) {
+          this.navCoverManualQuery = { ...this.navCoverManualQuery, [issue.id]: defaultQuery };
+        }
+        if (!this.navCoverManualUrl[issue.id]) {
+          this.navCoverManualUrl = { ...this.navCoverManualUrl, [issue.id]: '' };
+        }
+      }
     },
 
     repairCoverIssue(issue) {
@@ -547,6 +563,88 @@ function servicesView() {
       return !!this.navCoverApplying[issue.id] && this.navCoverApplyingChoice[issue.id] === (choice?.hash || choice?.item?.id || '');
     },
 
+    coverIssueManualDefaultQuery(issue) {
+      const album = issue?.album || {};
+      const item = issue?.item || {};
+      const albumQuery = [album.artist, album.album].filter(Boolean).join(' ');
+      return albumQuery || item.repairTitle || this.libraryDisplayTitle(item) || '';
+    },
+
+    coverIssueManualTargetIds(issue) {
+      const ids = Array.isArray(issue?.targetFileIds) ? issue.targetFileIds : [];
+      if (ids.length) return ids.filter(Boolean);
+      return issue?.item?.id ? [issue.item.id] : [];
+    },
+
+    manualCoverApplyKey(issue, candidate) {
+      return `${issue?.id || ''}:${candidate?.id || candidate?.imageUrl || candidate || ''}`;
+    },
+
+    async searchManualCoverIssue(issue) {
+      if (!issue?.id) return;
+      const query = (this.navCoverManualQuery[issue.id] || this.coverIssueManualDefaultQuery(issue)).trim();
+      if (!query) {
+        Alpine.store('app').toast('Enter an artist, song, or album to search', 'warn');
+        return;
+      }
+      this.navCoverManualSearching = { ...this.navCoverManualSearching, [issue.id]: true };
+      this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Searching artwork options...' };
+      try {
+        const data = await API.musicArtworkSearch(query, 8);
+        this.navCoverManualCandidates = { ...this.navCoverManualCandidates, [issue.id]: data.items || [] };
+        this.navCoverManualStatus = {
+          ...this.navCoverManualStatus,
+          [issue.id]: (data.items || []).length ? `${(data.items || []).length} cover option${(data.items || []).length === 1 ? '' : 's'} found` : 'No cover options found. Try an album name or paste an image URL.',
+        };
+      } catch (e) {
+        this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: e.message || 'Artwork search failed' };
+      } finally {
+        const next = { ...this.navCoverManualSearching };
+        delete next[issue.id];
+        this.navCoverManualSearching = next;
+      }
+    },
+
+    async applyManualCoverIssue(issue, imageUrl, applyKey = '') {
+      const targetIds = this.coverIssueManualTargetIds(issue);
+      if (!issue?.id || !imageUrl || !targetIds.length) return;
+      const key = applyKey || this.manualCoverApplyKey(issue, imageUrl);
+      this.navCoverManualApplying = { ...this.navCoverManualApplying, [key]: true };
+      this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Applying artwork...' };
+      try {
+        const result = await API.musicArtworkApply({
+          image_url: imageUrl,
+          target_file_ids: targetIds,
+          album: issue.album || {},
+          apply_scope: issue.kind || '',
+        });
+        Alpine.store('app').toast(`Applied artwork to ${result.updated || 0} track${Number(result.updated || 0) === 1 ? '' : 's'}`, 'ok');
+        this.navCoverStatus = result.navidromeScanRequested
+          ? 'Manual artwork applied; Navidrome scan requested'
+          : 'Manual artwork applied; trigger a Navidrome scan if the old cover remains visible';
+        this.navCoverRepairOpenId = '';
+        this._dismissCoverIssue(issue);
+        await this.loadCoverIssues(false);
+        this._dismissCoverIssue(issue);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not apply artwork', 'bad');
+        this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: e.message || 'Could not apply artwork' };
+      } finally {
+        const next = { ...this.navCoverManualApplying };
+        delete next[key];
+        this.navCoverManualApplying = next;
+      }
+    },
+
+    applyManualCoverUrl(issue) {
+      const url = (this.navCoverManualUrl[issue?.id] || '').trim();
+      if (!url) {
+        Alpine.store('app').toast('Paste a direct image URL first', 'warn');
+        return;
+      }
+      return this.applyManualCoverIssue(issue, url, `${issue.id}:manual-url`);
+    },
+
     async repairCoverIssueInline(issue) {
       const item = issue?.item;
       if (!issue?.id || !item?.id) return;
@@ -556,24 +654,30 @@ function servicesView() {
         return;
       }
       this.navCoverRepairing = { ...this.navCoverRepairing, [issue.id]: true };
-      this.navCoverRepairOpenId = '';
-      this._dismissCoverIssue(issue);
+      this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Automatic repair is checking tags and artwork...' };
       try {
         const result = await API.musicLibraryRepair(item.id, { title });
         this._applyLibraryRepairResult(item.id, this._optimisticLibraryRepairItem(item, title), title);
+        let finalState = result;
         if (result.queued) {
-          Alpine.store('app').toast('Repair started; this issue was removed while PiMedia updates artwork', 'ok');
-          this._waitForLibraryRepair(item.id, title)
-            .then(() => this.loadCoverIssues(false))
-            .catch(e => Alpine.store('app').toast(e.message || 'Repair status check failed', 'bad'));
+          Alpine.store('app').toast('Automatic repair started', 'ok');
+          finalState = await this._waitForLibraryRepair(item.id, title);
         } else {
           this._applyLibraryRepairResult(item.id, result, title);
-          await this.loadCoverIssues(false);
         }
+        const repairResult = finalState?.result || finalState || {};
+        if (repairResult.coverArtAvailable === false) {
+          this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Automatic repair could not find cover art. Search options below or paste a direct image URL.' };
+          this.navCoverRepairOpenId = issue.id;
+          return;
+        }
+        this.navCoverRepairOpenId = '';
+        await this.loadCoverIssues(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
-        await this.loadCoverIssues(false);
+        this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Automatic repair failed. Search options below or paste a direct image URL.' };
+        this.navCoverRepairOpenId = issue.id;
       } finally {
         const next = { ...this.navCoverRepairing };
         delete next[issue.id];
