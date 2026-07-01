@@ -188,6 +188,8 @@ def get_info_sync(tid: int) -> dict[str, Any]:
             v = s.split(":", 1)[1].strip().replace("%", "")
             try:
                 f = float(v)
+                if not math.isfinite(f):
+                    continue
                 if f <= 1.0:
                     f = f * 100.0
                 pct = max(0.0, min(100.0, f))
@@ -259,6 +261,8 @@ def list_all_info_sync() -> list[dict[str, Any]]:
             v = s.split(":", 1)[1].strip().replace("%", "")
             try:
                 f = float(v)
+                if not math.isfinite(f):
+                    continue
                 if f <= 1.0:
                     f = f * 100.0
                 cur["percent"] = max(0.0, min(100.0, f))

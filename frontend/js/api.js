@@ -250,6 +250,13 @@ const API = (() => {
       }
       return `/api/v1/music/library/${encodeURIComponent(id)}/preview`;
     },
+    musicLibraryCoverUrl: (id)      => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/library`;
+      }
+      return `/api/v1/music/library/${encodeURIComponent(id)}/cover`;
+    },
     musicLibraryRepair: (id, body)  => post(`/api/v1/music/library/${encodeURIComponent(id)}/repair`, body),
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
     musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>
@@ -257,6 +264,7 @@ const API = (() => {
     musicCoverIssueIgnore: (id, ignored = true) =>
       post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
     musicAlbumNormalize: (body) => post('/api/v1/music/library/album/normalize', body),
+    musicAlbumCover: (body) => post('/api/v1/music/library/album/cover', body),
     musicDuplicates: (limit = 50, refresh = false, cached_only = false) =>
       get('/api/v1/music/duplicates?' + qs({ limit, refresh, cached_only })),
     musicDuplicatePreviewUrl: (id)  => {

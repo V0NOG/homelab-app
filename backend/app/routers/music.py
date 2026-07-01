@@ -752,6 +752,16 @@ def music_library_preview(req: Request, file_id: str):
     return _stream_file_range(path, req.headers.get("range") or "")
 
 
+@router.get("/library/{file_id}/cover")
+def music_library_cover(req: Request, file_id: str):
+    _require_preview_auth(req)
+    try:
+        data, mime, source = music_dupes.cover_blob_for_file(file_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return StreamingResponse(iter([data]), media_type=mime, headers={"X-Cover-Source": source})
+
+
 @router.post("/library/{file_id}/repair")
 async def music_library_repair(req: Request, file_id: str):
     claims = require_auth(req)
@@ -816,6 +826,26 @@ async def music_library_album_normalize(req: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     activity.log_event(user_lists.owner_key(claims), "music", "Album tags normalized", result.get("targetAlbum") or target_album, "ok")
+    return JSONResponse(result)
+
+
+@router.post("/library/album/cover")
+async def music_library_album_cover(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    source_file_id = str((body or {}).get("source_file_id") or (body or {}).get("sourceFileId") or "").strip()
+    target_file_ids_raw = (body or {}).get("target_file_ids") or (body or {}).get("targetFileIds") or []
+    target_file_ids = [str(v).strip() for v in target_file_ids_raw if str(v).strip()] if isinstance(target_file_ids_raw, list) else []
+    try:
+        result = await music_dupes.apply_album_cover(source_file_id, target_file_ids)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Album cover unified", f"{result.get('updated') or 0} tracks", "ok")
     return JSONResponse(result)
 
 

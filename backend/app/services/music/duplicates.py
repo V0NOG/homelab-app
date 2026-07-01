@@ -14,7 +14,7 @@ from typing import Any
 from mutagen import File as MutagenFile
 
 from app.config import get_settings
-from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_album_hint, write_title_hint
+from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_album_hint, write_cover_art, write_title_hint
 from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 _AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff"}
@@ -432,6 +432,17 @@ def _cover_blob(path: Path) -> tuple[bytes, str]:
     return b"", ""
 
 
+def cover_blob_for_file(file_id: str) -> tuple[bytes, str, str]:
+    path = resolve_file_id(file_id)
+    if not path or not path.exists() or not path.is_file():
+        raise FileNotFoundError("Library file not found")
+    data, source = _cover_blob(path)
+    if not data:
+        raise FileNotFoundError("Cover art not found")
+    mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+    return data, mime, source
+
+
 def _cover_info(path: Path) -> dict[str, Any]:
     data, source = _cover_blob(path)
     if not data:
@@ -447,6 +458,14 @@ def _cover_info(path: Path) -> dict[str, Any]:
         "square": ratio_ok,
         "hash": hashlib.blake2s(data, digest_size=8).hexdigest(),
     }
+
+
+def _cover_choice_label(item: dict[str, Any], count: int) -> str:
+    title = str(item.get("title") or item.get("filename") or "Cover").strip()
+    dims = item.get("cover") or {}
+    size = f"{dims.get('width')}x{dims.get('height')}" if dims.get("width") and dims.get("height") else ""
+    suffix = f"{count} track{'s' if count != 1 else ''}"
+    return " · ".join(part for part in (title, size, suffix) if part)
 
 
 def _album_compare_text(value: str) -> str:
@@ -586,14 +605,28 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                 "item": repair_item,
             })
         if len(cover_hashes) > 1:
+            grouped_choices: list[dict[str, Any]] = []
+            for cover_hash in sorted(cover_hashes):
+                cover_items = [item for item in items if item.get("coverHash") == cover_hash]
+                if not cover_items:
+                    continue
+                representative = next((item for item in cover_items if item.get("repairSupported")), cover_items[0])
+                grouped_choices.append({
+                    "hash": cover_hash,
+                    "count": len(cover_items),
+                    "item": representative,
+                    "label": _cover_choice_label(representative, len(cover_items)),
+                })
             add_issue({
                 "id": f"{album['id']}:mixed-covers",
                 "kind": "album",
                 "severity": "warn",
                 "reason": f"Album has {len(cover_hashes)} different embedded covers",
-                "suggestion": "Repair the album tracks to make artwork consistent, then rescan Navidrome.",
+                "suggestion": "Pick the correct embedded cover and apply it to every track in this album.",
                 "album": {k: album[k] for k in ("artist", "album", "folder")},
                 "count": total,
+                "coverChoices": grouped_choices,
+                "targetFileIds": [item["id"] for item in items if item.get("id")],
                 "item": repair_item,
             })
         if non_square:
@@ -1160,6 +1193,59 @@ async def normalize_album_tags(artist: str, variants: list[str], target_album: s
         "skipped": skipped,
         "artist": artist,
         "targetAlbum": target_album,
+        "items": updated[:50],
+        "navidromeScanRequested": scan_requested,
+    }
+
+
+async def apply_album_cover(source_file_id: str, target_file_ids: list[str]) -> dict[str, Any]:
+    source_path = resolve_file_id(source_file_id)
+    if not source_path or not source_path.exists() or not source_path.is_file():
+        raise FileNotFoundError("Source cover file not found")
+    data, source = _cover_blob(source_path)
+    if not data:
+        raise ValueError("Selected file does not have embedded or folder cover art")
+
+    ids = [str(file_id or "").strip() for file_id in (target_file_ids or []) if str(file_id or "").strip()]
+    if not ids:
+        raise ValueError("Album files are required")
+    ids = list(dict.fromkeys(ids))[:200]
+
+    updated: list[dict[str, Any]] = []
+    skipped = 0
+    for file_id in ids:
+        path = resolve_file_id(file_id)
+        if not path or not path.exists() or path.suffix.lower() not in _REPAIR_EXTS:
+            skipped += 1
+            continue
+        if await write_cover_art(path, data):
+            _replace_cached_file_id(file_id, path)
+            fresh = _row_for_path(path)
+            if fresh:
+                public = _public_item(fresh)
+                cover = _cover_info(path)
+                public["cover"] = {k: cover[k] for k in ("present", "source", "width", "height", "square")}
+                updated.append(public)
+        else:
+            skipped += 1
+
+    if not updated:
+        raise FileNotFoundError("No album files were updated")
+
+    scan_requested = False
+    try:
+        from app.services.media import navidrome as nav
+        scan_requested = bool(await nav.start_scan())
+    except Exception:
+        pass
+    start_cover_issue_scan(120)
+
+    return {
+        "ok": True,
+        "updated": len(updated),
+        "skipped": skipped,
+        "source": source,
+        "sourceFileId": source_file_id,
         "items": updated[:50],
         "navidromeScanRequested": scan_requested,
     }

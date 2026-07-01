@@ -1195,6 +1195,7 @@ function queueView() {
         if (item.archived) return this.restoreTorrent(item.id);
         if (row.phase === 'review') return this.openReview(item);
         const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (row.phase === 'attention' && action === 'recheck') return this.openTorrentDoctor(item);
         if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(item.id);
         if (['retry','recheck','resume'].includes(action) || row.phase === 'attention') return this.retryTorrent(item.id);
         if (action === 'cancel') return this.cancelTorrent(item.id);
@@ -1500,6 +1501,7 @@ function queueView() {
       try {
         const diagnosis = await API.torrentDoctor(id);
         const item = diagnosis.queue_item || (typeof itemOrId === 'object' ? itemOrId : {});
+        const status = String(item.status || '').toLowerCase();
         const recommendation = diagnosis.recommendation || {};
         const action = String(recommendation.action || '').toLowerCase();
         const facts = [
@@ -1524,6 +1526,12 @@ function queueView() {
             label: 'Copy Path',
             hidden: !(diagnosis.path || item.final_destination_path || item.staging_dir || item.download_dir),
             handler: () => this._copyText(diagnosis.path || item.final_destination_path || item.staging_dir || item.download_dir, 'Path copied'),
+          },
+          {
+            label: status === 'staging_missing' ? 'Remove Stuck Entry' : this.torrentRemoveLabel(item),
+            danger: true,
+            hidden: !id || item.archived,
+            handler: () => this.removeTorrent(id),
           },
         ];
         Alpine.store('mediaDetail').show({

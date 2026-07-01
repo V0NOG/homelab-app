@@ -16,7 +16,7 @@
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="/css/app.css?v=119" />
-  <script>window.PIMEDIA_ASSET_VERSION = '119';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '120';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3703,6 +3703,42 @@
                         <span class="spinner sm" x-show="!!navCoverIgnoring[issue.id]" aria-hidden="true"></span>
                         <span x-text="issue.ignored ? 'Restore' : 'Ignore'"></span>
                       </button>
+                    </div>
+                    <div class="coverIssueRepairPanel" x-show="navCoverRepairOpenId === issue.id" x-cloak>
+                      <template x-if="coverIssueIsMixedCover(issue)">
+                        <div class="coverChoiceGrid">
+                          <template x-for="choice in issue.coverChoices || []" :key="choice.hash">
+                            <button type="button"
+                                    class="coverChoiceButton"
+                                    @click="applyCoverChoice(issue, choice)"
+                                    :disabled="!!navCoverApplying[issue.id]"
+                                    :class="{'is-loading': !!navCoverApplying[issue.id]}"
+                                    :aria-busy="!!navCoverApplying[issue.id]">
+                              <span class="coverChoiceThumb" :style="'background-image:url(' + coverChoicePreviewUrl(choice) + ')'"></span>
+                              <span>
+                                <strong x-text="choice.label || 'Use this cover'"></strong>
+                                <small>Use this cover for the whole album</small>
+                              </span>
+                            </button>
+                          </template>
+                        </div>
+                      </template>
+                      <template x-if="!coverIssueIsMixedCover(issue)">
+                        <div>
+                          <p class="mini">Clean the title, then PiMedia will rerun tags and artwork for this file.</p>
+                          <div class="duplicateRepairControls">
+                            <input type="text" x-model="navCoverRepairTitle" placeholder="Artist - Song title" @keydown.enter.prevent="repairCoverIssueInline(issue)" />
+                            <button class="btn sm primary"
+                                    @click="repairCoverIssueInline(issue)"
+                                    :disabled="!!navCoverRepairing[issue.id]"
+                                    :class="{'is-loading': !!navCoverRepairing[issue.id]}"
+                                    :aria-busy="!!navCoverRepairing[issue.id]">
+                              <span class="spinner sm" x-show="!!navCoverRepairing[issue.id]" aria-hidden="true"></span>
+                              <span x-text="navCoverRepairing[issue.id] ? 'Repairing…' : 'Repair artwork'"></span>
+                            </button>
+                          </div>
+                        </div>
+                      </template>
                     </div>
                   </div>
                 </template>

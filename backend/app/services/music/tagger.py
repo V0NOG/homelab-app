@@ -276,6 +276,14 @@ def _embed(path: Path, data: bytes) -> bool:
         return False
 
 
+async def write_cover_art(path: Path, data: bytes) -> bool:
+    """Replace embedded cover art with caller-provided image bytes."""
+    path = Path(path)
+    if not data:
+        return False
+    return await asyncio.to_thread(_embed, path, data)
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 

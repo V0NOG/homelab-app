@@ -2246,6 +2246,7 @@ async def poll_once() -> None:
             pct = info.get("percent")
 
             new_status = entry["status"]
+            update_progress = pct
             extra = {
                 "rate_download_kib": info.get("rate_download_kib"),
                 "rate_upload_kib": info.get("rate_upload_kib"),
@@ -2260,7 +2261,26 @@ async def poll_once() -> None:
                 "transmission_hash": info.get("hash") or entry.get("transmission_hash") or entry.get("info_hash") or "",
             }
 
-            if pct is not None and pct >= 100.0:
+            metadata_unavailable = (
+                pct is None
+                and info.get("size_bytes") is None
+                and info.get("downloaded_bytes") is None
+                and state in {"", "idle", "stopped"}
+            )
+
+            if metadata_unavailable:
+                new_status = "stalled"
+                update_progress = 0.0
+                extra["ready_missing_count"] = 0
+                extra["ready_missing_first_seen_at"] = None
+                extra["eta"] = None
+                extra["eta_seconds"] = None
+                extra["remaining_bytes"] = None
+                extra["payload_files"] = []
+                extra["status_message"] = "Waiting for torrent metadata"
+                extra["diagnostic"] = "Transmission has the torrent, but it has no file list or size yet. Resume/retry can ask Transmission to fetch metadata again, or remove the entry if the magnet is bad."
+                extra["error"] = None
+            elif pct is not None and pct >= 100.0:
                 found = _find_payload_root(entry, info)
                 if found:
                     root, files = found
@@ -2332,7 +2352,7 @@ async def poll_once() -> None:
                 extra["diagnostic"] = ""
                 extra["error"] = None
 
-            await _update(qid, new_status, progress=pct, extra=extra)
+            await _update(qid, new_status, progress=update_progress, extra=extra)
 
             # Auto-send-to-Kindle hook: if this transition just made
             # the torrent ready AND it carries a per-user Kindle flag,

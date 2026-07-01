@@ -3209,11 +3209,70 @@ body.has-mini-player .toastHost { bottom: 106px; }
   padding-top: 8px;
   border-top: 0.5px solid var(--gb);
 }
+.coverIssueRepairPanel {
+  grid-column: 2 / -1;
+  min-width: 0;
+  margin-top: 3px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--gb);
+}
 .duplicateRepairControls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   margin-top: 5px;
+}
+.coverChoiceGrid {
+  display: grid;
+  gap: 8px;
+}
+.coverChoiceButton {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: rgba(255,255,255,0.045);
+  color: var(--text);
+  padding: 8px;
+  cursor: pointer;
+}
+.coverChoiceButton:hover {
+  border-color: rgba(0,122,255,0.32);
+  background: rgba(0,122,255,0.08);
+}
+.coverChoiceButton:disabled {
+  opacity: .65;
+  cursor: progress;
+}
+.coverChoiceThumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--surface-3) center/cover no-repeat;
+  box-shadow: inset 0 0 0 1px var(--gb);
+}
+.coverChoiceButton strong,
+.coverChoiceButton small {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.coverChoiceButton strong {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.coverChoiceButton small {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+[data-theme="light"] .coverChoiceButton {
+  background: rgba(255,255,255,0.72);
 }
 .musicSourceResult .musicPreviewPanel {
   margin-top: 7px;
@@ -4256,6 +4315,10 @@ body.has-mini-player .toastHost { bottom: 106px; }
     width: 42px;
   }
   .duplicateRepairPanel {
+    grid-column: 1 / -1;
+    padding-left: 0;
+  }
+  .coverIssueRepairPanel {
     grid-column: 1 / -1;
     padding-left: 0;
   }
