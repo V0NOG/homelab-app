@@ -1498,9 +1498,22 @@ function queueView() {
       const key = `torrent-doctor:${id}`;
       if (this._busy[key]) return;
       this._busy = { ...this._busy, [key]: true };
+      const fallbackItem = typeof itemOrId === 'object' ? itemOrId : {};
+      Alpine.store('mediaDetail').show({
+        kind: 'doctor',
+        title: 'Download Doctor',
+        sub: fallbackItem.title || fallbackItem.display_title || fallbackItem.name || 'Checking torrent',
+        summary: 'Checking Transmission, staging files, and queue state...',
+        tone: 'info',
+        progress: this.torrentShowProgress(fallbackItem) ? Number(fallbackItem.progress || 0) : null,
+        facts: this._sheetFacts([
+          ['Status', fallbackItem.status ? this.torrentStatusLabel(fallbackItem) : 'Loading'],
+          ['Queue item', id],
+        ]),
+      }, []);
       try {
         const diagnosis = await API.torrentDoctor(id);
-        const item = diagnosis.queue_item || (typeof itemOrId === 'object' ? itemOrId : {});
+        const item = diagnosis.queue_item || fallbackItem;
         const status = String(item.status || '').toLowerCase();
         const recommendation = diagnosis.recommendation || {};
         const action = String(recommendation.action || '').toLowerCase();

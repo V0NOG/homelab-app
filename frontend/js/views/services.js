@@ -43,6 +43,8 @@ function servicesView() {
     navCoverRepairTitle: '',
     navCoverRepairing: {},
     navCoverApplying: {},
+    navCoverDismissedIssues: {},
+    navCoverLastScanKey: '',
     navAlbumNormalizing: {},
     navCoverRefreshing: false,
     _navCoverPollTimer: null,
@@ -423,10 +425,12 @@ function servicesView() {
       this.navCoverStatus = refresh ? 'Starting artwork scan...' : 'Loading artwork issues...';
       try {
         const data = await API.musicCoverIssues(120, refresh, this.navCoverShowIgnored);
-        this.navCoverIssues = data.items || [];
+        const scanKey = String(data.scanned_at || data.cache?.cover_issues_scanned_at || '');
+        this.navCoverLastScanKey = scanKey;
+        this.navCoverIssues = this._filterDismissedCoverIssues(data.items || [], scanKey);
         this.navCoverSummary = data.summary || {};
         this.navCoverRefreshing = !!data.cache?.refreshing;
-        const count = Number(this.navCoverSummary.issues || this.navCoverIssues.length || 0);
+        const count = Number(this.navCoverIssues.length || 0);
         const ignored = Number(this.navCoverSummary.ignored || 0);
         const scanned = Number(this.navCoverSummary.tracks_scanned || 0);
         const total = Number(this.navCoverSummary.track_total || 0);
@@ -445,6 +449,32 @@ function servicesView() {
       } finally {
         this.navCoverIssuesLoading = false;
       }
+    },
+
+    _filterDismissedCoverIssues(items, scanKey = '') {
+      const dismissed = { ...(this.navCoverDismissedIssues || {}) };
+      let changed = false;
+      for (const [id, dismissedScan] of Object.entries(dismissed)) {
+        if (scanKey && dismissedScan && dismissedScan !== scanKey) {
+          delete dismissed[id];
+          changed = true;
+        }
+      }
+      if (changed) this.navCoverDismissedIssues = dismissed;
+      return (items || []).filter(issue => {
+        const id = issue?.id;
+        return !(id && dismissed[id] && (!scanKey || dismissed[id] === scanKey));
+      });
+    },
+
+    _dismissCoverIssue(issue) {
+      const id = issue?.id || issue;
+      if (!id) return;
+      this.navCoverDismissedIssues = {
+        ...(this.navCoverDismissedIssues || {}),
+        [id]: this.navCoverLastScanKey || 'current',
+      };
+      this.navCoverIssues = (this.navCoverIssues || []).filter(row => row.id !== id);
     },
 
     _scheduleCoverIssuePoll() {
@@ -523,8 +553,9 @@ function servicesView() {
           this._applyLibraryRepairResult(item.id, result, title);
         }
         this.navCoverRepairOpenId = '';
-        this.navCoverIssues = this.navCoverIssues.filter(row => row.id !== issue.id);
-        await this.loadCoverIssues(false);
+        this._dismissCoverIssue(issue);
+        await this.loadCoverIssues(true);
+        this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
       } finally {
@@ -549,8 +580,9 @@ function servicesView() {
         this.navCoverStatus = result.navidromeScanRequested
           ? 'Album cover updated; Navidrome scan requested'
           : 'Album cover updated; trigger a Navidrome scan if the old cover remains visible';
-        this.navCoverIssues = this.navCoverIssues.filter(row => row.id !== issue.id);
-        await this.loadCoverIssues(false);
+        this._dismissCoverIssue(issue);
+        await this.loadCoverIssues(true);
+        this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not apply album cover', 'bad');
       } finally {
@@ -576,7 +608,9 @@ function servicesView() {
         this.navCoverStatus = result.navidromeScanRequested
           ? 'Album tags updated; Navidrome scan requested'
           : 'Album tags updated; trigger a Navidrome scan if the album is still split';
-        await this.loadCoverIssues(false);
+        this._dismissCoverIssue(issue);
+        await this.loadCoverIssues(true);
+        this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not merge album tags', 'bad');
       } finally {

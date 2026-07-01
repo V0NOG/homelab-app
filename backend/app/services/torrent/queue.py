@@ -421,6 +421,7 @@ def _path_check(label: str, value: Any, *, max_files: int = 80) -> dict[str, Any
             return {"label": label, "status": "ok", "value": _format_bytes(path.stat().st_size), "detail": path_text}
         count = 0
         size = 0
+        capped = False
         for child in path.rglob("*"):
             if not child.is_file():
                 continue
@@ -430,7 +431,10 @@ def _path_check(label: str, value: Any, *, max_files: int = 80) -> dict[str, Any
                     size += child.stat().st_size
                 except Exception:
                     pass
-        label_value = f"{count} file{'s' if count != 1 else ''}"
+            if count >= max_files:
+                capped = True
+                break
+        label_value = f"{count}{'+' if capped else ''} file{'s' if count != 1 else ''}"
         if size:
             label_value += f" · {_format_bytes(size)}"
         return {"label": label, "status": "ok", "value": label_value, "detail": path_text}
