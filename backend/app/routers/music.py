@@ -762,6 +762,16 @@ def music_library_cover(req: Request, file_id: str):
     return StreamingResponse(iter([data]), media_type=mime, headers={"X-Cover-Source": source})
 
 
+@router.get("/library/cover-cache/{cover_hash}")
+def music_library_cover_cache(req: Request, cover_hash: str, file_id: str = ""):
+    _require_preview_auth(req)
+    try:
+        data, mime, source = music_dupes.cover_blob_for_hash(cover_hash, file_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return StreamingResponse(iter([data]), media_type=mime, headers={"X-Cover-Source": source})
+
+
 @router.post("/library/{file_id}/repair")
 async def music_library_repair(req: Request, file_id: str):
     claims = require_auth(req)

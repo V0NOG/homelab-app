@@ -60,6 +60,10 @@ def _cover_issues_file() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "music_cover_issues.json"
 
 
+def _cover_art_cache_dir() -> Path:
+    return get_settings().musicreq_base_dir / "cache" / "cover_art"
+
+
 def _is_under(path: Path, root: Path) -> bool:
     try:
         resolved = path.resolve()
@@ -432,6 +436,42 @@ def _cover_blob(path: Path) -> tuple[bytes, str]:
     return b"", ""
 
 
+def _cover_mime(data: bytes) -> str:
+    return "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+
+
+def _cover_cache_path(cover_hash: str, mime: str = "image/jpeg") -> Path:
+    suffix = ".png" if mime == "image/png" else ".jpg"
+    return _cover_art_cache_dir() / f"{cover_hash}{suffix}"
+
+
+def _write_cover_cache(cover_hash: str, data: bytes, mime: str) -> None:
+    if not cover_hash or not data:
+        return
+    try:
+        cache_dir = _cover_art_cache_dir()
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        target = _cover_cache_path(cover_hash, mime)
+        if not target.exists():
+            target.write_bytes(data)
+    except Exception:
+        pass
+
+
+def _read_cover_cache(cover_hash: str) -> tuple[bytes, str] | None:
+    cover_hash = re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower())
+    if not cover_hash:
+        return None
+    for mime in ("image/jpeg", "image/png"):
+        path = _cover_cache_path(cover_hash, mime)
+        try:
+            if path.exists() and path.is_file():
+                return path.read_bytes(), mime
+        except Exception:
+            continue
+    return None
+
+
 def cover_blob_for_file(file_id: str) -> tuple[bytes, str, str]:
     path = resolve_file_id(file_id)
     if not path or not path.exists() or not path.is_file():
@@ -439,8 +479,23 @@ def cover_blob_for_file(file_id: str) -> tuple[bytes, str, str]:
     data, source = _cover_blob(path)
     if not data:
         raise FileNotFoundError("Cover art not found")
-    mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+    mime = _cover_mime(data)
+    cover_hash = hashlib.blake2s(data, digest_size=8).hexdigest()
+    _write_cover_cache(cover_hash, data, mime)
     return data, mime, source
+
+
+def cover_blob_for_hash(cover_hash: str, fallback_file_id: str = "") -> tuple[bytes, str, str]:
+    cached = _read_cover_cache(cover_hash)
+    if cached:
+        data, mime = cached
+        return data, mime, "cache"
+    if fallback_file_id:
+        data, mime, source = cover_blob_for_file(fallback_file_id)
+        actual_hash = hashlib.blake2s(data, digest_size=8).hexdigest()
+        if actual_hash == re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower()):
+            return data, mime, source
+    raise FileNotFoundError("Cached cover art not found")
 
 
 def _cover_info(path: Path) -> dict[str, Any]:
@@ -450,13 +505,17 @@ def _cover_info(path: Path) -> dict[str, Any]:
     dims = _image_dimensions(data) or (0, 0)
     width, height = dims
     ratio_ok = bool(width and height and abs(width - height) <= max(2, int(max(width, height) * 0.02)))
+    mime = _cover_mime(data)
+    cover_hash = hashlib.blake2s(data, digest_size=8).hexdigest()
+    _write_cover_cache(cover_hash, data, mime)
     return {
         "present": True,
         "source": source,
         "width": width,
         "height": height,
         "square": ratio_ok,
-        "hash": hashlib.blake2s(data, digest_size=8).hexdigest(),
+        "hash": cover_hash,
+        "mime": mime,
     }
 
 
@@ -466,6 +525,18 @@ def _cover_choice_label(item: dict[str, Any], count: int) -> str:
     size = f"{dims.get('width')}x{dims.get('height')}" if dims.get("width") and dims.get("height") else ""
     suffix = f"{count} track{'s' if count != 1 else ''}"
     return " · ".join(part for part in (title, size, suffix) if part)
+
+
+def _cover_choice_score(choice: dict[str, Any]) -> tuple[int, int, int, int]:
+    cover = (choice.get("item") or {}).get("cover") or {}
+    width = int(cover.get("width") or 0)
+    height = int(cover.get("height") or 0)
+    return (
+        int(choice.get("count") or 0),
+        1 if cover.get("square") else 0,
+        min(width, height),
+        max(width, height),
+    )
 
 
 def _album_compare_text(value: str) -> str:
@@ -617,6 +688,14 @@ def _build_cover_issues(limit: int = 80) -> dict[str, Any]:
                     "item": representative,
                     "label": _cover_choice_label(representative, len(cover_items)),
                 })
+            if grouped_choices:
+                recommended = max(grouped_choices, key=_cover_choice_score)
+                for choice in grouped_choices:
+                    choice["recommended"] = choice.get("hash") == recommended.get("hash")
+                    if choice["recommended"]:
+                        score = _cover_choice_score(choice)
+                        choice["recommendation"] = "Recommended - used by most tracks" if score[0] > 1 else "Recommended - best square artwork"
+                grouped_choices.sort(key=lambda choice: (not choice.get("recommended"),) + tuple(-v for v in _cover_choice_score(choice)))
             add_issue({
                 "id": f"{album['id']}:mixed-covers",
                 "kind": "album",

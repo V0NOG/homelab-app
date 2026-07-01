@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=122" />
-  <script>window.PIMEDIA_ASSET_VERSION = '122';</script>
+  <link rel="stylesheet" href="/css/app.css?v=123" />
+  <script>window.PIMEDIA_ASSET_VERSION = '123';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3716,6 +3716,7 @@
                                     :aria-busy="!!navCoverApplying[issue.id]">
                               <span class="coverChoiceThumb" :style="'background-image:url(' + coverChoicePreviewUrl(choice) + ')'"></span>
                               <span>
+                                <em class="coverChoiceBadge" x-show="choice.recommended" x-text="choice.recommendation || 'Recommended'"></em>
                                 <strong x-text="choice.label || 'Use this cover'"></strong>
                                 <small>Use this cover for the whole album</small>
                               </span>

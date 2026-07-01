@@ -257,6 +257,14 @@ const API = (() => {
       }
       return `/api/v1/music/library/${encodeURIComponent(id)}/cover`;
     },
+    musicLibraryCoverCacheUrl: (hash, id = '') => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music/library`;
+      }
+      const suffix = id ? `?${qs({ file_id: id })}` : '';
+      return `/api/v1/music/library/cover-cache/${encodeURIComponent(hash)}${suffix}`;
+    },
     musicLibraryRepair: (id, body)  => post(`/api/v1/music/library/${encodeURIComponent(id)}/repair`, body),
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
     musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>

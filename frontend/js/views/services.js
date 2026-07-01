@@ -531,6 +531,7 @@ function servicesView() {
     },
 
     coverChoicePreviewUrl(choice) {
+      if (choice?.hash) return API.musicLibraryCoverCacheUrl(choice.hash, choice?.item?.id || '');
       return choice?.item?.id ? API.musicLibraryCoverUrl(choice.item.id) : '';
     },
 
@@ -543,21 +544,24 @@ function servicesView() {
         return;
       }
       this.navCoverRepairing = { ...this.navCoverRepairing, [issue.id]: true };
+      this.navCoverRepairOpenId = '';
+      this._dismissCoverIssue(issue);
       try {
         const result = await API.musicLibraryRepair(item.id, { title });
         this._applyLibraryRepairResult(item.id, this._optimisticLibraryRepairItem(item, title), title);
         if (result.queued) {
-          Alpine.store('app').toast('Repair running; updating artwork issues when it finishes', 'ok');
-          await this._waitForLibraryRepair(item.id, title);
+          Alpine.store('app').toast('Repair started; this issue was removed while PiMedia updates artwork', 'ok');
+          this._waitForLibraryRepair(item.id, title)
+            .then(() => this.loadCoverIssues(true))
+            .catch(e => Alpine.store('app').toast(e.message || 'Repair status check failed', 'bad'));
         } else {
           this._applyLibraryRepairResult(item.id, result, title);
+          await this.loadCoverIssues(true);
         }
-        this.navCoverRepairOpenId = '';
-        this._dismissCoverIssue(issue);
-        await this.loadCoverIssues(true);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
+        await this.loadCoverIssues(true);
       } finally {
         const next = { ...this.navCoverRepairing };
         delete next[issue.id];
