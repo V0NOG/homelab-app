@@ -31,6 +31,7 @@ def _dirs() -> dict[str, Path]:
         "done":    b / "done",
         "failed":  b / "failed",
         "retry":   b / "retry",
+        "archive": b / "archive",
         "status":  b / "status",
         "staging": b / "staging",
         "uploads": b / "uploads",
@@ -184,7 +185,7 @@ def read_current_processing() -> dict:
 
 def read_request_url(request_id: str) -> str:
     d = _dirs()
-    for folder in [d["inbox"], d["done"], d["failed"], d["retry"]]:
+    for folder in [d["inbox"], d["done"], d["failed"], d["retry"], d["archive"]]:
         fp = folder / f"{request_id}.txt"
         if fp.exists():
             try:
@@ -256,6 +257,8 @@ def to_item(request_id: str, status: str, mtime: Optional[float], st_json: dict)
     return {
         "request_id": request_id, "title": title, "url": url, "status": status,
         "updated_at": updated_at or mtime, "import_path": '',
+        "archived": bool((st_json or {}).get("archived_at")),
+        "archived_at": (st_json or {}).get("archived_at"),
         "message": (st_json.get("message") or '') if st_json else '',
         "nav_user": (st_json.get("nav_user") or '') if st_json else '',
         "provider": provider,

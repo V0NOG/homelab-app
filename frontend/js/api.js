@@ -237,6 +237,7 @@ const API = (() => {
     musicRecent:  ()                => get('/api/v1/music/recent'),
     musicHealth:  ()                => get('/api/v1/music/health'),
     musicCancel:  (id)              => post('/api/v1/music/queue/cancel', { request_id: id }),
+    musicRestore: (id)              => post('/api/v1/music/queue/restore', { request_id: id }),
     musicRetry:   (id)              => post('/api/v1/music/retry', { request_id: id }),
     musicReorder: (ids)             => post('/api/v1/music/queue/reorder', { ids }),
     musicRepairInfo: (id)           => get(`/api/v1/music/repair/${encodeURIComponent(id)}`),

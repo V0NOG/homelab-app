@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=113" />
-  <script>window.PIMEDIA_ASSET_VERSION = '113';</script>
+  <link rel="stylesheet" href="/css/app.css?v=114" />
+  <script>window.PIMEDIA_ASSET_VERSION = '114';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1617,6 +1617,7 @@
         <button type="button" class="btn sm" :class="{primary: filterStatus==='waiting-library'}" @click="filterStatus='waiting-library'">Waiting Library</button>
         <button type="button" class="btn sm" :class="{primary: filterStatus==='mine'}" @click="filterStatus='mine'">Mine</button>
         <button type="button" class="btn sm" :class="{primary: filterStatus==='shared'}" @click="filterStatus='shared'">Shared</button>
+        <button type="button" class="btn sm" @click="openLibraryRepair()">Library Repair</button>
       </div>
     </div>
 
@@ -1884,7 +1885,8 @@
           <button class="btn sm" @click="archiveOpen = !archiveOpen" x-text="archiveOpen ? 'Collapse' : 'Expand'"></button>
         </div>
         <div class="queueArchiveSummary">
-          <span><strong x-text="torrentArchiveSummary.count || 0"></strong> archived</span>
+          <span><strong x-text="torrentArchiveSummary.count || 0"></strong> torrent archived</span>
+          <span><strong x-text="archivedMusicItems.length"></strong> music archived</span>
           <template x-for="pair in Object.entries(torrentArchiveSummary.by_category || {})" :key="pair[0]">
             <span><strong x-text="pair[1]"></strong> <span x-text="pair[0]"></span></span>
           </template>
@@ -1900,7 +1902,8 @@
             </button>
           </template>
           <div x-show="!archivedTorrentItems.length" class="emptyState compact flush">
-            <div class="emptyStateText">No archived torrent history yet.</div>
+            <div class="emptyStateText">No archived torrent history yet. Music archives appear in Music Queue below. For older archived songs, search the library file directly.</div>
+            <button type="button" class="btn sm" @click="openLibraryRepair()">Find Song in Library</button>
           </div>
         </div>
       </section>
@@ -2569,6 +2572,15 @@
               </div>
               <div class="mqRowSide" @click.stop>
                 <span :class="pillClass((item.status||'').toLowerCase())" x-text="item.status"></span>
+                <button class="btn sm primary"
+                        x-show="item.archived"
+                        :disabled="isBusy('music-restore:' + (item.request_id || item.id))"
+                        :class="{'is-loading': isBusy('music-restore:' + (item.request_id || item.id))}"
+                        :aria-busy="isBusy('music-restore:' + (item.request_id || item.id))"
+                        @click="restoreMusic(item.request_id || item.id)">
+                  <span class="spinner sm" x-show="isBusy('music-restore:' + (item.request_id || item.id))" aria-hidden="true"></span>
+                  <span x-text="isBusy('music-restore:' + (item.request_id || item.id)) ? 'Restoring…' : 'Restore'"></span>
+                </button>
                 <button class="btn sm"
                         x-show="['DONE','IMPORTED'].includes((item.status||'').toUpperCase())"
                         @click="openMusicRepair(item)"
@@ -2576,7 +2588,7 @@
                   Repair
                 </button>
                 <button class="btn sm musicCancelBtn"
-                        x-show="musicCancelable(item.status)"
+                        x-show="!item.archived && musicCancelable(item.status)"
                         :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
                         :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
                         :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
@@ -5607,24 +5619,24 @@
 </div>
 
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
-<script src="/js/shader.js?v=113"></script>
+<script src="/js/shader.js?v=114"></script>
 
 <!-- Alpine.js CDN -->
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=113"></script>
-<script src="/js/app.js?v=113"></script>
-<script src="/js/views/activity.js?v=113"></script>
-<script src="/js/views/torrents.js?v=113"></script>
-<script src="/js/views/queue.js?v=113"></script>
-<script src="/js/views/music.js?v=113"></script>
-<script src="/js/views/files.js?v=113"></script>
-<script src="/js/views/services.js?v=113"></script>
-<script src="/js/views/books.js?v=113"></script>
-<script src="/js/views/audiobooks.js?v=113"></script>
-<script src="/js/palette.js?v=113"></script>
+<script src="/js/api.js?v=114"></script>
+<script src="/js/app.js?v=114"></script>
+<script src="/js/views/activity.js?v=114"></script>
+<script src="/js/views/torrents.js?v=114"></script>
+<script src="/js/views/queue.js?v=114"></script>
+<script src="/js/views/music.js?v=114"></script>
+<script src="/js/views/files.js?v=114"></script>
+<script src="/js/views/services.js?v=114"></script>
+<script src="/js/views/books.js?v=114"></script>
+<script src="/js/views/audiobooks.js?v=114"></script>
+<script src="/js/palette.js?v=114"></script>
 
 <script>
 /* Inline icon map used by the palette x-html binding */

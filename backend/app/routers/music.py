@@ -9,6 +9,7 @@ GET  /health        — disk + worker state
 POST /request       — submit a single URL for download
 POST /requests/csv  — upload CSV playlist for bulk download
 POST /queue/cancel  — cancel a queued request
+POST /queue/restore — restore an archived terminal request
 POST /queue/reorder — reorder the inbox queue
 POST /retry         — move a retry-later request back to inbox
 GET  /search        — YouTube search via yt-dlp
@@ -673,7 +674,7 @@ def music_queue(req: Request):
             st = json.loads(fp.read_text(encoding="utf-8"))
         except Exception:
             continue
-        if (st.get("status") or "") not in ("DONE", "FAILED", "RETRY_LATER"):
+        if (st.get("status") or "") not in ("DONE", "IMPORTED", "FAILED", "RETRY_LATER"):
             continue
         rid = st.get("request_id") or fp.stem
         history.append(mq.to_item(rid, st["status"], fp.stat().st_mtime, st))
@@ -694,7 +695,7 @@ def music_preview(req: Request, request_id: str):
     st = mq.read_status(request_id)
     request_exists = bool(st)
     if not request_exists:
-        for folder in ("inbox", "done", "failed", "retry"):
+        for folder in ("inbox", "done", "failed", "retry", "archive"):
             if (dirs[folder] / f"{request_id}.txt").exists():
                 request_exists = True
                 break
@@ -1028,7 +1029,7 @@ async def cancel_request(req: Request):
 
     # Find which lifecycle folder owns this request.
     location = None
-    for folder in ("inbox", "failed", "retry", "done"):
+    for folder in ("inbox", "failed", "retry", "done", "archive"):
         candidate = dirs[folder] / f"{rid}.txt"
         if candidate.exists():
             location = (folder, candidate)
@@ -1047,19 +1048,48 @@ async def cancel_request(req: Request):
         events.publish("queue.changed", {"source": "music", "id": rid, "status": "FAILED", "reason": "cancelled"})
         return JSONResponse({"ok": True, "request_id": rid, "action": "cancelled"})
 
-    # Terminal state (failed / retry / done) — dismiss it entirely.
-    try:
-        src.unlink()
-    except FileNotFoundError:
-        pass
-    status_fp = dirs["status"] / f"{rid}.json"
-    if status_fp.exists():
+    # Terminal state (failed / retry / done) — archive metadata so repair stays possible.
+    if folder != "archive":
+        dirs["archive"].mkdir(parents=True, exist_ok=True)
         try:
-            status_fp.unlink()
-        except Exception:
+            src.replace(dirs["archive"] / f"{rid}.txt")
+        except FileNotFoundError:
             pass
-    events.publish("queue.changed", {"source": "music", "id": rid, "status": "removed", "reason": "removed"})
-    return JSONResponse({"ok": True, "request_id": rid, "action": "removed"})
+    st = mq.read_status(rid) or {}
+    st.setdefault("request_id", rid)
+    st.setdefault("status", "DONE" if folder == "done" else ("RETRY_LATER" if folder == "retry" else "FAILED"))
+    st["archived_at"] = time.time()
+    st["updated_at"] = st["archived_at"]
+    mq.write_status(rid, st)
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": st.get("status") or "archived", "reason": "archived"})
+    return JSONResponse({"ok": True, "request_id": rid, "action": "archived"})
+
+
+@router.post("/queue/restore")
+async def restore_request(req: Request):
+    require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    rid = _validate_rid((body or {}).get("request_id") or (body or {}).get("id") or "")
+    dirs = mq._dirs()
+    src = dirs["archive"] / f"{rid}.txt"
+    st = mq.read_status(rid) or {}
+    if not src.exists() and not st.get("archived_at"):
+        raise HTTPException(status_code=404, detail="Archived request not found")
+
+    status = (st.get("status") or "DONE").upper()
+    dest_folder = "done" if status in {"DONE", "IMPORTED"} else ("retry" if status == "RETRY_LATER" else "failed")
+    dirs[dest_folder].mkdir(parents=True, exist_ok=True)
+    if src.exists():
+        src.replace(dirs[dest_folder] / f"{rid}.txt")
+    st.pop("archived_at", None)
+    st["updated_at"] = time.time()
+    st.setdefault("request_id", rid)
+    mq.write_status(rid, st)
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": status, "reason": "restored"})
+    return JSONResponse({"ok": True, "request_id": rid, "action": "restored"})
 
 
 @router.post("/queue/reorder")

@@ -231,6 +231,12 @@ function queueView() {
       Alpine.store('app').focusHelperTarget('#queueFilterBar');
     },
 
+    openLibraryRepair() {
+      Alpine.store('app').pendingSettingsSection = 'library';
+      Alpine.store('app').showTab('settings');
+      Alpine.store('app').guide('Search library songs', 'Use Navidrome Library Repair to find the imported song and refresh metadata or artwork.');
+    },
+
     toggleMqSection(name) {
       this.mqCollapsed = { ...this.mqCollapsed, [name]: !this.mqCollapsed[name] };
       try { localStorage.setItem('hl_mq_collapsed', JSON.stringify(this.mqCollapsed)); } catch {}
@@ -264,6 +270,9 @@ function queueView() {
     get musicItems() {
       return Alpine.store('queue').musicItems;
     },
+    get archivedMusicItems() {
+      return this.musicItems.filter(i => i.archived);
+    },
     get ytItems() {
       return Alpine.store('queue').ytItems;
     },
@@ -283,7 +292,7 @@ function queueView() {
         active: rows.filter(i => i.phase === 'active' || i.phase === 'queued').length,
         review: rows.filter(i => i.phase === 'review').length,
         history: rows.filter(i => i.phase === 'recent' || i.phase === 'idle').length,
-        archived: this.archivedTorrentItems.length,
+        archived: this.archivedTorrentItems.length + this.archivedMusicItems.length,
         recent: rows.filter(i => i.phase === 'recent').length,
         stuck: this.stuckItems.length,
       };
@@ -487,7 +496,7 @@ function queueView() {
     },
 
     get musicSummary() {
-      const all = this.musicItems;
+      const all = this.musicItems.filter(i => !i.archived);
       const has = (...statuses) => all.filter(i => statuses.includes((i.status || '').toUpperCase()));
       return {
         active: has('PROCESSING').length,
@@ -748,7 +757,7 @@ function queueView() {
     },
     musicDismissLabel(status) {
       const s = (status || '').toUpperCase();
-      return s === 'QUEUED' ? 'Cancel' : 'Remove';
+      return s === 'QUEUED' ? 'Cancel' : 'Archive';
     },
 
     fmtMusicWhen(ts) {
@@ -1091,11 +1100,13 @@ function queueView() {
     _unifiedMusic(item) {
       const status = String(item.status || '').toUpperCase();
       let phase = 'idle';
-      if (status === 'FAILED' || status === 'RETRY_LATER') phase = 'attention';
+      if (item.archived) phase = 'idle';
+      else if (status === 'FAILED' || status === 'RETRY_LATER') phase = 'attention';
       else if (status === 'PROCESSING') phase = 'active';
       else if (status === 'QUEUED') phase = 'queued';
       else if (status === 'DONE' || status === 'IMPORTED') phase = 'recent';
-      const primary = this.musicRetryable(status) ? 'Retry'
+      const primary = item.archived ? 'Restore'
+        : this.musicRetryable(status) ? 'Retry'
         : (phase === 'attention' ? 'Repair' : (item.previewAvailable ? 'Preview' : 'Open'));
       return {
         key: `music:${item.request_id || item.id || item.url}`,
@@ -1107,12 +1118,12 @@ function queueView() {
         sub: this.musicSubLine(item) || this.musicProviderLabel(item),
         message: item.message || this.musicQualityWarning(item) || this.musicTransferLabel(item) || '',
         status,
-        statusLabel: status || 'MUSIC',
+        statusLabel: item.archived ? 'ARCHIVED' : (status || 'MUSIC'),
         tone: phase === 'attention' ? 'bad' : '',
         progress: item.downloadPercent !== undefined && item.downloadPercent !== null ? Number(item.downloadPercent) : null,
         truth: this.musicTruthChips(item),
         primary,
-        secondary: phase === 'recent' ? 'Archive' : 'Details',
+        secondary: item.archived ? 'Restore' : (phase === 'recent' ? 'Archive' : 'Details'),
         ts: item.updated_at || item.created_at || 0,
       };
     },
@@ -1218,6 +1229,7 @@ function queueView() {
         if (row.type === 'torrent' && item.id) return this.removeTorrent(item.id);
         if (row.type === 'music' && (item.request_id || item.id)) return this.cancelMusic(item.request_id || item.id);
       }
+      if (row.type === 'music' && row.secondary === 'Restore' && (item.request_id || item.id)) return this.restoreMusic(item.request_id || item.id);
       if (row.type === 'torrent' && item.id && row.secondary === 'Doctor') return this.openTorrentDoctor(item);
       return this.toggleUnifiedDetails(row);
     },
@@ -1378,6 +1390,7 @@ function queueView() {
           result = result.filter(i => i.shared_request || (i.requested_by_users || []).length > 1);
         }
       }
+      if (this.filterStatus !== 'archived') result = result.filter(i => !i.archived);
       if (this.filterText.trim()) {
         const q = this.filterText.trim().toLowerCase();
         result = result.filter(i =>
@@ -1644,6 +1657,12 @@ function queueView() {
       ]);
       const actions = [
         {
+          label: 'Restore',
+          primary: true,
+          hidden: !(requestId && item.archived),
+          handler: () => this.restoreMusic(requestId),
+        },
+        {
           label: this.previewState(item) === 'playing' ? 'Pause Preview' : 'Preview',
           primary: true,
           hidden: !item.previewAvailable,
@@ -1672,7 +1691,7 @@ function queueView() {
         {
           label: this.musicDismissLabel(item.status),
           danger: true,
-          hidden: !(requestId && this.musicCancelable(status)),
+          hidden: item.archived || !(requestId && this.musicCancelable(status)),
           handler: () => this.cancelMusic(requestId),
         },
       ];
@@ -1795,6 +1814,22 @@ function queueView() {
         await API.musicCancel(requestId);
         if (Alpine.store('previewPlayer')?.openKey === requestId) this._closeMusicPreview();
         Alpine.store('app').toast('Cancelled', 'ok');
+        await Alpine.store('queue').poll();
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
+    async restoreMusic(requestId) {
+      const key = `music-restore:${requestId}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        await API.musicRestore(requestId);
+        Alpine.store('app').toast('Restored to Recent', 'ok');
         await Alpine.store('queue').poll();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
       finally {

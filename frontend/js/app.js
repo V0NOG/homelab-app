@@ -520,6 +520,7 @@ document.addEventListener('alpine:init', () => {
         keyFn(i),
         i.status || '',
         i.ui_state || '',
+        i.archived ? 'archived' : '',
         Math.round(Number(i.progress || i.downloadPercent || 0)),
         i.updated_at || '',
       ].join(':')).join('|');
