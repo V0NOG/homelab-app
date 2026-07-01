@@ -689,7 +689,8 @@ function servicesView() {
     },
 
     async _waitForLibraryRepair(fileId, title) {
-      for (let attempt = 0; attempt < 120; attempt += 1) {
+      let idleCount = 0;
+      for (let attempt = 0; attempt < 36; attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, attempt < 3 ? 1200 : 2500));
         const state = await API.musicLibraryRepairStatus(fileId);
         const status = String(state?.status || '').toLowerCase();
@@ -701,8 +702,17 @@ function servicesView() {
         if (status === 'failed') {
           throw new Error(state?.error || 'Repair failed');
         }
+        if (status === 'idle') {
+          idleCount += 1;
+          if (idleCount >= 3) {
+            this.navLibraryStatus = 'Repair status is no longer active; refreshing the library view';
+            return { status: 'unknown' };
+          }
+        } else {
+          idleCount = 0;
+        }
       }
-      this.navLibraryStatus = 'Repair is still running; refresh search in a moment';
+      this.navLibraryStatus = 'Repair is still running in the background; refresh artwork issues in a moment';
       return null;
     },
 

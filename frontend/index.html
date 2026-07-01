@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=119" />
-  <script>window.PIMEDIA_ASSET_VERSION = '120';</script>
+  <link rel="stylesheet" href="/css/app.css?v=121" />
+  <script>window.PIMEDIA_ASSET_VERSION = '121';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5249,7 +5249,7 @@
           <div>
             <div class="mini" style="color:var(--muted);margin-bottom:6px;">Destination type</div>
             <div class="segControl reviewDestTypeControl" style="width:100%;"
-                 :style="'--seg-n:5;--seg-idx:' + ['movies','tv','music','audiobooks','other'].indexOf(destType)">
+                 :style="'--seg-n:5;--seg-idx:' + Math.max(0, ['movies','tv','music','audiobooks','other'].indexOf(destType))">
               <div class="segPill"></div>
               <button class="segBtn" :class="{active:destType==='movies'}" @click="setDestType('movies')">Movies</button>
               <button class="segBtn" :class="{active:destType==='tv'}"     @click="setDestType('tv')">TV</button>

@@ -1606,11 +1606,15 @@ async def resume(qid: str) -> bool:
     await _update(
         qid,
         "queued",
+        progress=0.0,
         extra={
             "transmission_id": tid,
-            "status_message": "Resume requested",
-            "diagnostic": "",
+            "status_message": "Resume requested - waiting for Transmission metadata",
+            "diagnostic": "Transmission was asked to resume. If no peers or file list appear, this magnet may be unavailable.",
             "error": None,
+            "eta": None,
+            "eta_seconds": None,
+            "remaining_bytes": None,
         },
     )
     return True

@@ -591,7 +591,10 @@ document.addEventListener('alpine:init', () => {
     groups: [],
     show(item = {}, actions = []) {
       this.item = item || {};
-      this.actions = Array.isArray(actions) ? actions : [];
+      this.actions = (Array.isArray(actions) ? actions : []).map(action => ({
+        ...action,
+        disabled: action?.disabled === true,
+      }));
       this.groups = this._groupActions(this.actions);
       this.open = true;
     },
@@ -615,7 +618,7 @@ document.addEventListener('alpine:init', () => {
         .map(group => ({ group, actions: grouped[group] }));
     },
     run(action) {
-      if (!action || action.disabled) return;
+      if (!action || action.disabled === true) return;
       const item = this.item;
       this.close();
       if (typeof action.handler === 'function') action.handler(item);

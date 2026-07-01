@@ -1738,7 +1738,10 @@ function queueView() {
       this._busy = { ...this._busy, [key]: true };
       try {
         const result = await API.torrentRetry(id);
-        const message = result?.resumed ? 'Resume requested' : (result?.retried ? 'Retry queued' : 'Checking torrent...');
+        if (result?.item?.id) this._upsertTorrentItem(result.item);
+        const message = result?.resumed
+          ? (result?.item?.status_message || 'Resume requested - waiting for metadata')
+          : (result?.retried ? 'Retry queued' : 'Checking torrent...');
         Alpine.store('app').toast(message, 'ok');
         await this.refreshQueueAndActivity();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
@@ -1747,6 +1750,15 @@ function queueView() {
         delete b[key];
         this._busy = b;
       }
+    },
+
+    _upsertTorrentItem(item) {
+      if (!item?.id) return;
+      const rows = this.torrentItems || [];
+      this.torrentItems = [item, ...rows.filter(row => row.id !== item.id)];
+      try {
+        Alpine.store('queue').torrentItems = this.torrentItems;
+      } catch {}
     },
 
     async removeTorrent(id) {

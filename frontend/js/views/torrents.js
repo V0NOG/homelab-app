@@ -16,6 +16,21 @@ function reviewModal() {
     tmdbMatches: [],
     selectedTmdb: null,
 
+    normalizeDestType(value) {
+      const key = String(value || '').toLowerCase().trim();
+      return {
+        movie: 'movies',
+        movies: 'movies',
+        tv: 'tv',
+        show: 'tv',
+        series: 'tv',
+        music: 'music',
+        audiobook: 'audiobooks',
+        audiobooks: 'audiobooks',
+        other: 'other',
+      }[key] || 'movies';
+    },
+
     async openReview(queueItem) {
       this.reviewOpen = true;
       this.reviewLoading = true;
@@ -38,7 +53,7 @@ function reviewModal() {
         this.tmdbMatches = data.tmdb_matches || data.candidates || [];
         this.detectedSeasons = data.seasons || [];
         const sug = data.suggested || {};
-        this.destType = data.suggested_dest || sug.kind || 'movies';
+        this.destType = this.normalizeDestType(data.suggested_dest || sug.kind || data.category || 'movies');
         this.titleInput = data.suggested_title || sug.title || sug.show || queueItem.title || queueItem.name || '';
         this.yearInput = data.suggested_year || sug.year ? String(data.suggested_year || sug.year) : '';
         if (this.destType === 'tv') this.seasonInput = String(sug.season || (this.detectedSeasons[0] ?? 1));
@@ -127,7 +142,7 @@ function reviewModal() {
       }
     },
 
-    setDestType(t) { this.destType = t; },
+    setDestType(t) { this.destType = this.normalizeDestType(t); },
     fmtSize: fmtBytes,
   };
 }

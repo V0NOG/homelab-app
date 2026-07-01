@@ -517,6 +517,25 @@ def _guess_category(title: str, files: list[dict]) -> str:
     return "other"
 
 
+def _normalise_dest_type(value: str) -> str:
+    value = (value or "").strip().lower()
+    aliases = {
+        "movie": "movies",
+        "movies": "movies",
+        "tv": "tv",
+        "show": "tv",
+        "series": "tv",
+        "music": "music",
+        "audiobook": "audiobooks",
+        "audiobooks": "audiobooks",
+        "book": "books",
+        "books": "books",
+        "youtube": "youtube",
+        "other": "other",
+    }
+    return aliases.get(value, value)
+
+
 def _resolve_under(base: Path, rel: str) -> Path:
     clean = (rel or "").lstrip("/").replace("\\", "/")
     p = (base / clean).resolve()
@@ -1090,7 +1109,7 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         if not ok:
             raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
         activity_router.invalidate_alerts_cache()
-        return JSONResponse({"success": True, "id": qid, "resumed": True})
+        return JSONResponse({"success": True, "id": qid, "resumed": True, "item": dl_queue.get_item(qid)})
     if status in ("staging_missing", "finalising"):
         await dl_queue.reconcile_once()
         activity_router.invalidate_alerts_cache()
@@ -1173,10 +1192,9 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     detected_seasons = _detect_seasons(files)
     raw_title = entry.get("title") or ""
     clean_title = _clean_title(raw_title)   # strip brackets, season markers, quality markers
-    stored_cat = entry.get("category", "")
-    # Trust stored category for audiobooks (no TMDB, no ambiguity)
-    if stored_cat == "audiobooks":
-        category = "audiobooks"
+    stored_cat = _normalise_dest_type(str(entry.get("category") or ""))
+    if stored_cat in {"movies", "tv", "music", "audiobooks"}:
+        category = stored_cat
     else:
         category = _guess_category(raw_title, files)
     show_guess, season_guess = _guess_tv_show_season(raw_title)
@@ -1245,7 +1263,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "candidates": candidates,
         # Frontend-expected flat aliases
         "tmdb_matches": candidates,
-        "suggested_dest": suggested.get("kind", category),
+        "suggested_dest": _normalise_dest_type(str(suggested.get("kind") or category)),
         "suggested_title": final_title,
         "suggested_year": suggested.get("year"),
         "tmdb_debug": tmdb_debug,
@@ -1279,13 +1297,14 @@ async def process(req: Request, _: None = Depends(require_auth)):
     await dl_queue.mark_moving(qid)
 
     settings = get_settings()
-    dest_type = (body.get("dest_type") or "movies").lower().strip()
+    dest_type = _normalise_dest_type(str(body.get("dest_type") or "movies"))
     dest_map = {
         "movies": settings.final_movies_dir,
         "tv": settings.final_tv_dir,
         "music": settings.final_music_dir,
         "audiobooks": settings.final_audiobooks_dir,
         "youtube": settings.youtube_base_dir,
+        "other": settings.media_root_dir,
     }
     dest_base = dest_map.get(dest_type, settings.final_movies_dir)
 

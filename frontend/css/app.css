@@ -3362,8 +3362,11 @@ body.has-mini-player .toastHost { bottom: 106px; }
 
 /* Review modal — season auto-split card */
 .reviewDestTypeControl .segBtn {
-  padding: 0 7px;
-  font-size: 11px;
+  min-width: 0;
+  padding: 0 5px;
+  font-size: clamp(9.5px, 1.55vw, 11px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .seasonSplitCard {
   display: flex; flex-direction: column; gap: 8px;
