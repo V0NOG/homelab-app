@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
 import shutil
+import subprocess
 import threading
 import time
 import unicodedata
@@ -62,6 +64,10 @@ def _cover_issues_file() -> Path:
 
 def _cover_art_cache_dir() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "cover_art"
+
+
+def _cover_thumb_cache_dir() -> Path:
+    return get_settings().musicreq_base_dir / "cache" / "cover_art_thumbs"
 
 
 def _is_under(path: Path, root: Path) -> bool:
@@ -458,7 +464,7 @@ def _write_cover_cache(cover_hash: str, data: bytes, mime: str) -> None:
         pass
 
 
-def _read_cover_cache(cover_hash: str) -> tuple[bytes, str] | None:
+def _read_cover_cache_entry(cover_hash: str) -> tuple[bytes, str, Path] | None:
     cover_hash = re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower())
     if not cover_hash:
         return None
@@ -466,10 +472,18 @@ def _read_cover_cache(cover_hash: str) -> tuple[bytes, str] | None:
         path = _cover_cache_path(cover_hash, mime)
         try:
             if path.exists() and path.is_file():
-                return path.read_bytes(), mime
+                return path.read_bytes(), mime, path
         except Exception:
             continue
     return None
+
+
+def _read_cover_cache(cover_hash: str) -> tuple[bytes, str] | None:
+    cached = _read_cover_cache_entry(cover_hash)
+    if not cached:
+        return None
+    data, mime, _path = cached
+    return data, mime
 
 
 def cover_blob_for_file(file_id: str) -> tuple[bytes, str, str]:
@@ -496,6 +510,59 @@ def cover_blob_for_hash(cover_hash: str, fallback_file_id: str = "") -> tuple[by
         if actual_hash == re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower()):
             return data, mime, source
     raise FileNotFoundError("Cached cover art not found")
+
+
+def _cover_thumb_path(cover_hash: str) -> Path:
+    safe_hash = re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower())
+    return _cover_thumb_cache_dir() / f"{safe_hash}.jpg"
+
+
+def _cover_thumb_blob(cover_hash: str) -> tuple[bytes, str] | None:
+    cover_hash = re.sub(r"[^a-f0-9]", "", (cover_hash or "").lower())
+    if not cover_hash:
+        return None
+    thumb = _cover_thumb_path(cover_hash)
+    try:
+        if thumb.exists() and thumb.is_file():
+            return thumb.read_bytes(), "image/jpeg"
+    except Exception:
+        pass
+    cached = _read_cover_cache_entry(cover_hash)
+    if not cached:
+        return None
+    _data, _mime, source = cached
+    try:
+        thumb.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loglevel", "error",
+                "-i", str(source),
+                "-vf", "scale=160:160:force_original_aspect_ratio=decrease,pad=160:160:(ow-iw)/2:(oh-ih)/2:color=black",
+                "-frames:v", "1",
+                str(thumb),
+            ],
+            check=True,
+            timeout=8,
+        )
+        if thumb.exists() and thumb.is_file():
+            return thumb.read_bytes(), "image/jpeg"
+    except Exception:
+        return None
+    return None
+
+
+def _cover_data_url(cover_hash: str, max_bytes: int = 360_000) -> str:
+    thumb = _cover_thumb_blob(cover_hash)
+    if thumb:
+        data, mime = thumb
+    else:
+        cached = _read_cover_cache(cover_hash)
+        if not cached:
+            return ""
+        data, mime = cached
+    if not data or len(data) > max_bytes:
+        return ""
+    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 def _cover_info(path: Path) -> dict[str, Any]:
@@ -840,6 +907,22 @@ def _filter_cover_payload(payload: dict[str, Any], limit: int, include_ignored: 
             continue
         all_items.append(item)
     visible = all_items[:max_items]
+    for issue in visible:
+        choices = issue.get("coverChoices")
+        if not isinstance(choices, list):
+            continue
+        enriched: list[dict[str, Any]] = []
+        for choice in choices:
+            if not isinstance(choice, dict):
+                continue
+            cover_hash = str(choice.get("hash") or "")
+            data_url = str(choice.get("thumbDataUrl") or "") or _cover_data_url(cover_hash)
+            enriched.append({
+                **choice,
+                "thumbDataUrl": data_url,
+                "coverCacheReady": bool(data_url),
+            })
+        issue["coverChoices"] = enriched
     summary = dict(payload.get("summary") or {})
     summary.update({
         "issues": len(all_items),
@@ -1317,8 +1400,6 @@ async def apply_album_cover(source_file_id: str, target_file_ids: list[str]) -> 
         scan_requested = bool(await nav.start_scan())
     except Exception:
         pass
-    start_cover_issue_scan(120)
-
     return {
         "ok": True,
         "updated": len(updated),

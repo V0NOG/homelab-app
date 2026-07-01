@@ -43,6 +43,7 @@ function servicesView() {
     navCoverRepairTitle: '',
     navCoverRepairing: {},
     navCoverApplying: {},
+    navCoverApplyingChoice: {},
     navCoverDismissedIssues: {},
     navCoverLastScanKey: '',
     navAlbumNormalizing: {},
@@ -453,9 +454,14 @@ function servicesView() {
 
     _filterDismissedCoverIssues(items, scanKey = '') {
       const dismissed = { ...(this.navCoverDismissedIssues || {}) };
+      const now = Date.now();
+      const ttlMs = 15 * 60 * 1000;
       let changed = false;
-      for (const [id, dismissedScan] of Object.entries(dismissed)) {
-        if (scanKey && dismissedScan && dismissedScan !== scanKey) {
+      for (const [id, dismissedAt] of Object.entries(dismissed)) {
+        const legacyAt = Number(dismissedAt || 0);
+        const value = typeof dismissedAt === 'object' ? dismissedAt : { at: Number.isFinite(legacyAt) && legacyAt > 0 ? legacyAt : now, scanKey: dismissedAt };
+        const at = Number(value.at || 0);
+        if (at && now - at > ttlMs) {
           delete dismissed[id];
           changed = true;
         }
@@ -463,7 +469,7 @@ function servicesView() {
       if (changed) this.navCoverDismissedIssues = dismissed;
       return (items || []).filter(issue => {
         const id = issue?.id;
-        return !(id && dismissed[id] && (!scanKey || dismissed[id] === scanKey));
+        return !(id && dismissed[id]);
       });
     },
 
@@ -472,7 +478,7 @@ function servicesView() {
       if (!id) return;
       this.navCoverDismissedIssues = {
         ...(this.navCoverDismissedIssues || {}),
-        [id]: this.navCoverLastScanKey || 'current',
+        [id]: { at: Date.now(), scanKey: this.navCoverLastScanKey || 'current' },
       };
       this.navCoverIssues = (this.navCoverIssues || []).filter(row => row.id !== id);
     },
@@ -531,8 +537,14 @@ function servicesView() {
     },
 
     coverChoicePreviewUrl(choice) {
+      if (choice?.thumbDataUrl) return choice.thumbDataUrl;
       if (choice?.hash) return API.musicLibraryCoverCacheUrl(choice.hash, choice?.item?.id || '');
       return choice?.item?.id ? API.musicLibraryCoverUrl(choice.item.id) : '';
+    },
+
+    coverChoiceApplying(issue, choice) {
+      if (!issue?.id) return false;
+      return !!this.navCoverApplying[issue.id] && this.navCoverApplyingChoice[issue.id] === (choice?.hash || choice?.item?.id || '');
     },
 
     async repairCoverIssueInline(issue) {
@@ -552,16 +564,16 @@ function servicesView() {
         if (result.queued) {
           Alpine.store('app').toast('Repair started; this issue was removed while PiMedia updates artwork', 'ok');
           this._waitForLibraryRepair(item.id, title)
-            .then(() => this.loadCoverIssues(true))
+            .then(() => this.loadCoverIssues(false))
             .catch(e => Alpine.store('app').toast(e.message || 'Repair status check failed', 'bad'));
         } else {
           this._applyLibraryRepairResult(item.id, result, title);
-          await this.loadCoverIssues(true);
+          await this.loadCoverIssues(false);
         }
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
-        await this.loadCoverIssues(true);
+        await this.loadCoverIssues(false);
       } finally {
         const next = { ...this.navCoverRepairing };
         delete next[issue.id];
@@ -574,6 +586,7 @@ function servicesView() {
       const targetIds = Array.isArray(issue?.targetFileIds) ? issue.targetFileIds : [];
       if (!issue?.id || !sourceId || !targetIds.length) return;
       this.navCoverApplying = { ...this.navCoverApplying, [issue.id]: true };
+      this.navCoverApplyingChoice = { ...this.navCoverApplyingChoice, [issue.id]: choice?.hash || sourceId };
       try {
         const result = await API.musicAlbumCover({
           source_file_id: sourceId,
@@ -585,7 +598,7 @@ function servicesView() {
           ? 'Album cover updated; Navidrome scan requested'
           : 'Album cover updated; trigger a Navidrome scan if the old cover remains visible';
         this._dismissCoverIssue(issue);
-        await this.loadCoverIssues(true);
+        await this.loadCoverIssues(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not apply album cover', 'bad');
@@ -593,6 +606,9 @@ function servicesView() {
         const next = { ...this.navCoverApplying };
         delete next[issue.id];
         this.navCoverApplying = next;
+        const nextChoice = { ...this.navCoverApplyingChoice };
+        delete nextChoice[issue.id];
+        this.navCoverApplyingChoice = nextChoice;
       }
     },
 
@@ -613,7 +629,7 @@ function servicesView() {
           ? 'Album tags updated; Navidrome scan requested'
           : 'Album tags updated; trigger a Navidrome scan if the album is still split';
         this._dismissCoverIssue(issue);
-        await this.loadCoverIssues(true);
+        await this.loadCoverIssues(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not merge album tags', 'bad');
@@ -1197,6 +1213,7 @@ function servicesView() {
         if (!this.navLibraryStatus) this.navLibraryStatus = 'Enter a song, artist or album to search';
         if (!this.navDuplicateGroups.length && !this.navDuplicateStatus) this.loadNavDuplicates(false);
         if (this.isAdmin && !this.navQuarantineItems.length && !this.navQuarantineStatus) this.loadNavQuarantine();
+        if (!this.navCoverIssues.length && !this.navCoverStatus) this.loadCoverIssues(false);
       }
       if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();
