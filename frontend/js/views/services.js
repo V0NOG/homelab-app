@@ -33,6 +33,12 @@ function servicesView() {
     navLibraryRepairing: {},
     _navLibrarySearchSeq: 0,
     _navLibrarySearchCache: {},
+    navCoverIssuesLoading: false,
+    navCoverIssues: [],
+    navCoverSummary: null,
+    navCoverStatus: '',
+    navCoverShowIgnored: false,
+    navCoverIgnoring: {},
     navDuplicatesLoading: false,
     navDuplicateGroups: [],
     navDuplicateStatus: '',
@@ -378,6 +384,80 @@ function servicesView() {
 
     librarySubLine(item) {
       return this.duplicateSubLine(item);
+    },
+
+    coverIssueTitle(issue) {
+      const album = issue?.album || {};
+      const item = issue?.item || {};
+      if (issue?.kind === 'album') {
+        const bits = [album.artist, album.album].filter(Boolean);
+        return bits.join(' - ') || album.folder || 'Album artwork issue';
+      }
+      return this.libraryDisplayTitle(item);
+    },
+
+    coverIssueSubLine(issue) {
+      const parts = [
+        issue?.reason,
+        issue?.kind === 'album' && issue?.count ? `${issue.count} tracks` : '',
+        issue?.item?.filename || '',
+      ];
+      return parts.filter(Boolean).join(' · ');
+    },
+
+    coverIssueTone(issue) {
+      return issue?.severity === 'bad' ? 'bad' : 'warn';
+    },
+
+    async loadCoverIssues(refresh = false) {
+      this.navCoverIssuesLoading = true;
+      this.navCoverStatus = refresh ? 'Scanning artwork...' : 'Loading artwork issues...';
+      try {
+        const data = await API.musicCoverIssues(120, refresh, this.navCoverShowIgnored);
+        this.navCoverIssues = data.items || [];
+        this.navCoverSummary = data.summary || {};
+        const count = Number(this.navCoverSummary.issues || this.navCoverIssues.length || 0);
+        const ignored = Number(this.navCoverSummary.ignored || 0);
+        const scanned = Number(this.navCoverSummary.tracks_scanned || 0);
+        const total = Number(this.navCoverSummary.track_total || 0);
+        const scope = this.navCoverSummary.partial && total ? ` of ${total}` : '';
+        this.navCoverStatus = count
+          ? `${count} artwork issue${count !== 1 ? 's' : ''} found across ${scanned}${scope} tracks${ignored ? ` · ${ignored} ignored` : ''}`
+          : `No artwork issues found${scanned ? ` across ${scanned}${scope} tracks` : ''}`;
+      } catch (e) {
+        this.navCoverStatus = e.message || 'Artwork scan failed';
+      } finally {
+        this.navCoverIssuesLoading = false;
+      }
+    },
+
+    repairCoverIssue(issue) {
+      const item = issue?.item;
+      if (!item?.id) return;
+      this.navLibrarySelected = item;
+      this.navLibraryRepairOpenId = item.id;
+      this.navLibraryRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
+      this.navLibraryStatus = issue?.suggestion || 'Repair this file, then trigger a Navidrome scan.';
+    },
+
+    async ignoreCoverIssue(issue, ignored = true) {
+      if (!issue?.id) return;
+      this.navCoverIgnoring = { ...this.navCoverIgnoring, [issue.id]: true };
+      try {
+        await API.musicCoverIssueIgnore(issue.id, ignored);
+        if (ignored && !this.navCoverShowIgnored) {
+          this.navCoverIssues = this.navCoverIssues.filter(row => row.id !== issue.id);
+        } else {
+          this.navCoverIssues = this.navCoverIssues.map(row => row.id === issue.id ? { ...row, ignored } : row);
+        }
+        Alpine.store('app').toast(ignored ? 'Artwork issue ignored' : 'Artwork issue restored', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not update artwork issue', 'bad');
+      } finally {
+        const next = { ...this.navCoverIgnoring };
+        delete next[issue.id];
+        this.navCoverIgnoring = next;
+      }
     },
 
     previewLibraryFile(item) {

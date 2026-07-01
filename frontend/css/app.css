@@ -3132,6 +3132,16 @@ body.has-mini-player .toastHost { bottom: 106px; }
   border-color: rgba(0,122,255,0.28);
   background: linear-gradient(180deg, rgba(0,122,255,0.08), rgba(255,255,255,0.045));
 }
+.coverIssueRow--bad {
+  border-color: rgba(255,69,58,0.24);
+}
+.coverIssueRow--warn {
+  border-color: rgba(255,214,10,0.22);
+}
+.coverIssueRow .musicSourceSub,
+.coverIssueRow .mini {
+  overflow-wrap: anywhere;
+}
 .musicSearchResult.is-previewing .musicSourceRow {
   border-color: rgba(0,122,255,0.24);
   background: linear-gradient(180deg, rgba(0,122,255,0.075), rgba(255,255,255,0.045));

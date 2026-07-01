@@ -14,6 +14,7 @@ POST /queue/reorder — reorder the inbox queue
 POST /retry         — move a retry-later request back to inbox
 GET  /search        — YouTube search via yt-dlp
 GET  /resolve       — resolve a YouTube URL to metadata
+GET  /library/cover-issues — local artwork quality issues
 """
 import asyncio
 import csv
@@ -774,6 +775,27 @@ async def music_library_repair(req: Request, file_id: str):
 def music_library_repair_status(req: Request, file_id: str):
     require_auth(req)
     return JSONResponse(music_dupes.repair_status(file_id))
+
+
+@router.get("/library/cover-issues")
+def music_library_cover_issues(req: Request, limit: int = 80, refresh: bool = False, include_ignored: bool = False):
+    require_auth(req)
+    return JSONResponse(music_dupes.cover_issues(limit, refresh=refresh, include_ignored=include_ignored))
+
+
+@router.post("/library/cover-issues/ignore")
+async def music_library_cover_issue_ignore(req: Request):
+    require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    issue_id = str((body or {}).get("id") or "").strip()
+    ignored = bool((body or {}).get("ignored", True))
+    try:
+        return JSONResponse(music_dupes.set_cover_issue_ignored(issue_id, ignored))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/duplicates/{file_id}/preview")

@@ -19,6 +19,11 @@ from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 _AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".aiff"}
 _REPAIR_EXTS = {".mp3", ".flac", ".m4a"}
+_SIDECAR_NAMES = {
+    "cover.jpg", "cover.jpeg", "cover.png",
+    "folder.jpg", "folder.jpeg", "folder.png",
+    "front.jpg", "front.jpeg", "front.png",
+}
 _CACHE_TTL_SECONDS = 15 * 60
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict[str, Any] = {"rows": None, "scanned_at": 0.0}
@@ -43,6 +48,10 @@ def _safe_roots() -> list[Path]:
 
 def _cache_file() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "music_library_index.json"
+
+
+def _cover_ignore_file() -> Path:
+    return get_settings().musicreq_base_dir / "cache" / "music_cover_ignore.json"
 
 
 def _is_under(path: Path, root: Path) -> bool:
@@ -174,6 +183,25 @@ def _write_disk_cache(rows: list[dict[str, Any]], scanned_at: float) -> None:
 def _clear_search_cache() -> None:
     with _SEARCH_LOCK:
         _SEARCH_CACHE.clear()
+
+
+def _read_json_file(path: Path, fallback: Any) -> Any:
+    try:
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return fallback
+
+
+def _write_json_file(path: Path, data: Any) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
 
 
 def _cache_rows(*, refresh: bool = False, allow_scan: bool = True) -> list[dict[str, Any]]:
@@ -333,6 +361,250 @@ def _public_item(item: dict[str, Any]) -> dict[str, Any]:
         "mtime": item.get("mtime") or 0,
         "repairTitle": _repair_title(item),
         "repairSupported": Path(item.get("filename") or "").suffix.lower() in _REPAIR_EXTS,
+    }
+
+
+def _jpeg_dimensions(data: bytes) -> tuple[int, int] | None:
+    if len(data) < 4 or not data.startswith(b"\xff\xd8"):
+        return None
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        i += 2
+        if marker in {0xD8, 0xD9}:
+            continue
+        if marker == 0xDA or i + 2 > len(data):
+            break
+        size = int.from_bytes(data[i:i + 2], "big")
+        if size < 2:
+            break
+        if marker in {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF} and i + 7 < len(data):
+            height = int.from_bytes(data[i + 3:i + 5], "big")
+            width = int.from_bytes(data[i + 5:i + 7], "big")
+            return width, height
+        i += size
+    return None
+
+
+def _image_dimensions(data: bytes) -> tuple[int, int] | None:
+    if len(data) >= 24 and data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    return _jpeg_dimensions(data)
+
+
+def _cover_blob(path: Path) -> tuple[bytes, str]:
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".mp3":
+            from mutagen.id3 import ID3
+            tags = ID3(str(path))
+            frames = tags.getall("APIC")
+            if frames:
+                return bytes(frames[0].data), "embedded"
+        if suffix == ".flac":
+            from mutagen.flac import FLAC
+            pictures = FLAC(str(path)).pictures
+            if pictures:
+                return bytes(pictures[0].data), "embedded"
+        if suffix == ".m4a":
+            from mutagen.mp4 import MP4
+            covers = MP4(str(path)).get("covr") or []
+            if covers:
+                return bytes(covers[0]), "embedded"
+    except Exception:
+        pass
+    try:
+        for name in _SIDECAR_NAMES:
+            candidate = path.parent / name
+            if candidate.exists() and candidate.is_file():
+                return candidate.read_bytes(), "sidecar"
+    except Exception:
+        pass
+    return b"", ""
+
+
+def _cover_info(path: Path) -> dict[str, Any]:
+    data, source = _cover_blob(path)
+    if not data:
+        return {"present": False, "source": "", "width": 0, "height": 0, "square": False, "hash": ""}
+    dims = _image_dimensions(data) or (0, 0)
+    width, height = dims
+    ratio_ok = bool(width and height and abs(width - height) <= max(2, int(max(width, height) * 0.02)))
+    return {
+        "present": True,
+        "source": source,
+        "width": width,
+        "height": height,
+        "square": ratio_ok,
+        "hash": hashlib.blake2s(data, digest_size=8).hexdigest(),
+    }
+
+
+def _cover_ignore_map() -> dict[str, Any]:
+    data = _read_json_file(_cover_ignore_file(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def set_cover_issue_ignored(issue_id: str, ignored: bool = True) -> dict[str, Any]:
+    issue_id = (issue_id or "").strip()
+    if not issue_id:
+        raise ValueError("Issue id is required")
+    data = _cover_ignore_map()
+    if ignored:
+        data[issue_id] = {"ignored_at": time.time()}
+    else:
+        data.pop(issue_id, None)
+    _write_json_file(_cover_ignore_file(), data)
+    return {"ok": True, "id": issue_id, "ignored": bool(ignored)}
+
+
+def cover_issues(limit: int = 80, *, refresh: bool = False, include_ignored: bool = False) -> dict[str, Any]:
+    rows = _dedupe_rows(_cache_rows(refresh=refresh, allow_scan=refresh))
+    rows.sort(key=lambda row: float(row.get("mtime") or 0), reverse=True)
+    ignored = _cover_ignore_map()
+    issues: list[dict[str, Any]] = []
+    album_groups: dict[str, dict[str, Any]] = {}
+    inspected = 0
+    max_tracks = max(120, min(max(1, int(limit or 80)) * 8, 500))
+
+    def add_issue(issue: dict[str, Any]) -> None:
+        issue_id = str(issue.get("id") or "")
+        if not issue_id:
+            return
+        issue["ignored"] = issue_id in ignored
+        if issue["ignored"] and not include_ignored:
+            return
+        issues.append(issue)
+
+    for row in rows:
+        if inspected >= max_tracks:
+            break
+        try:
+            path = Path(str(row.get("path") or "")).resolve()
+            if not _is_audio_candidate(path) or not any(_is_under(path, root) for root in _safe_roots()):
+                continue
+            inspected += 1
+            public = _public_item(row)
+            cover = _cover_info(path)
+            public["cover"] = {k: cover[k] for k in ("present", "source", "width", "height", "square")}
+            album_name = str(row.get("album") or row.get("folder") or "").strip()
+            artist_name = str(row.get("artist") or "").strip()
+            album_key_raw = f"{artist_name.lower()}|{album_name.lower()}" if album_name else f"folder|{path.parent}"
+            album_key = hashlib.blake2s(album_key_raw.encode("utf-8"), digest_size=8).hexdigest()
+            album = album_groups.setdefault(album_key, {
+                "id": f"album:{album_key}",
+                "kind": "album",
+                "artist": artist_name,
+                "album": album_name or path.parent.name,
+                "folder": path.parent.name,
+                "items": [],
+                "cover_hashes": set(),
+                "missing": 0,
+                "non_square": 0,
+            })
+            album["items"].append({**public, "coverHash": cover.get("hash") or ""})
+            if cover.get("hash"):
+                album["cover_hashes"].add(cover["hash"])
+            if not cover.get("present"):
+                album["missing"] += 1
+                add_issue({
+                    "id": f"track:{row['id']}:missing-cover",
+                    "kind": "track",
+                    "severity": "bad",
+                    "reason": "No embedded or folder cover art",
+                    "suggestion": "Repair this song with a clean Artist - Track title, then rescan Navidrome.",
+                    "item": public,
+                })
+            elif cover.get("width") and cover.get("height") and not cover.get("square"):
+                album["non_square"] += 1
+                add_issue({
+                    "id": f"track:{row['id']}:non-square-cover",
+                    "kind": "track",
+                    "severity": "warn",
+                    "reason": f"Cover is {cover['width']}x{cover['height']}, not square",
+                    "suggestion": "Repair artwork so Navidrome has a clean square album cover.",
+                    "item": public,
+                })
+        except Exception:
+            continue
+
+    for album in album_groups.values():
+        items = album["items"]
+        if len(items) < 2:
+            continue
+        repair_item = next((item for item in items if item.get("repairSupported")), items[0])
+        cover_hashes = {h for h in album["cover_hashes"] if h}
+        missing = int(album["missing"])
+        non_square = int(album["non_square"])
+        total = len(items)
+        if missing == total:
+            add_issue({
+                "id": f"{album['id']}:missing-cover",
+                "kind": "album",
+                "severity": "bad",
+                "reason": "Album has no embedded cover art on any track",
+                "suggestion": "Repair one or more tracks in the album, then trigger a Navidrome scan.",
+                "album": {k: album[k] for k in ("artist", "album", "folder")},
+                "count": total,
+                "item": repair_item,
+            })
+        elif missing:
+            add_issue({
+                "id": f"{album['id']}:partial-cover",
+                "kind": "album",
+                "severity": "warn",
+                "reason": f"{missing} of {total} tracks are missing cover art",
+                "suggestion": "Repair the missing tracks so Navidrome does not fall back to a default album image.",
+                "album": {k: album[k] for k in ("artist", "album", "folder")},
+                "count": total,
+                "item": repair_item,
+            })
+        if len(cover_hashes) > 1:
+            add_issue({
+                "id": f"{album['id']}:mixed-covers",
+                "kind": "album",
+                "severity": "warn",
+                "reason": f"Album has {len(cover_hashes)} different embedded covers",
+                "suggestion": "Repair the album tracks to make artwork consistent, then rescan Navidrome.",
+                "album": {k: album[k] for k in ("artist", "album", "folder")},
+                "count": total,
+                "item": repair_item,
+            })
+        if non_square:
+            add_issue({
+                "id": f"{album['id']}:non-square-cover",
+                "kind": "album",
+                "severity": "warn",
+                "reason": f"{non_square} of {total} tracks have non-square cover art",
+                "suggestion": "Repair artwork so the album uses square cover art.",
+                "album": {k: album[k] for k in ("artist", "album", "folder")},
+                "count": total,
+                "item": repair_item,
+            })
+
+    severity_order = {"bad": 0, "warn": 1, "info": 2}
+    issues.sort(key=lambda item: (
+        severity_order.get(str(item.get("severity") or ""), 9),
+        0 if item.get("kind") == "album" else 1,
+        str((item.get("album") or {}).get("album") or (item.get("item") or {}).get("title") or ""),
+    ))
+    visible = issues[: max(1, min(int(limit or 80), 200))]
+    return {
+        "items": visible,
+        "summary": {
+            "issues": len(issues),
+            "shown": len(visible),
+            "ignored": len(ignored),
+            "tracks_scanned": inspected,
+            "track_total": len(rows),
+            "partial": inspected < len(rows),
+            "scan_limit": max_tracks,
+            "albums_scanned": len(album_groups),
+        },
+        "cache": cache_info(),
     }
 
 

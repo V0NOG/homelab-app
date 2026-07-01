@@ -252,6 +252,10 @@ const API = (() => {
     },
     musicLibraryRepair: (id, body)  => post(`/api/v1/music/library/${encodeURIComponent(id)}/repair`, body),
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
+    musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>
+      get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
+    musicCoverIssueIgnore: (id, ignored = true) =>
+      post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
     musicDuplicates: (limit = 50, refresh = false, cached_only = false) =>
       get('/api/v1/music/duplicates?' + qs({ limit, refresh, cached_only })),
     musicDuplicatePreviewUrl: (id)  => {
