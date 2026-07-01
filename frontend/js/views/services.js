@@ -421,6 +421,65 @@ function servicesView() {
       this.navLibraryRepairTitle = item.repairTitle || this.libraryDisplayTitle(item);
     },
 
+    _repairTitleParts(title) {
+      const clean = String(title || '').trim();
+      for (const sep of [' - ', ' – ', ' — ']) {
+        if (clean.includes(sep)) {
+          const [artist, ...rest] = clean.split(sep);
+          const track = rest.join(sep).trim();
+          if (artist.trim() && track) return { artist: artist.trim(), title: track };
+        }
+      }
+      return { artist: '', title: clean };
+    },
+
+    _optimisticLibraryRepairItem(item, title) {
+      const parts = this._repairTitleParts(title);
+      return {
+        ...item,
+        artist: parts.artist || item.artist || '',
+        title: parts.title || item.title || title,
+        repairTitle: title,
+      };
+    },
+
+    _applyLibraryRepairResult(oldId, result, fallbackTitle = '') {
+      if (!oldId || !result) return;
+      const optimistic = fallbackTitle ? this._optimisticLibraryRepairItem({ id: oldId }, fallbackTitle) : {};
+      const nextItem = {
+        ...optimistic,
+        ...result,
+        id: result.id || oldId,
+        old_id: result.old_id || oldId,
+        repairTitle: result.repairTitle || fallbackTitle || result.title || '',
+      };
+      const matches = row => row?.id === oldId || row?.id === nextItem.id || row?.old_id === oldId;
+      this.navLibraryResults = (this.navLibraryResults || []).map(row => matches(row) ? { ...row, ...nextItem } : row);
+      if (!this.navLibraryResults.some(matches)) this.navLibraryResults = [nextItem, ...(this.navLibraryResults || [])];
+      if (this.navLibrarySelected && matches(this.navLibrarySelected)) {
+        this.navLibrarySelected = { ...this.navLibrarySelected, ...nextItem };
+      }
+      this._navLibrarySearchCache = {};
+    },
+
+    async _waitForLibraryRepair(fileId, title) {
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, attempt < 3 ? 1200 : 2500));
+        const state = await API.musicLibraryRepairStatus(fileId);
+        const status = String(state?.status || '').toLowerCase();
+        if (status === 'done') {
+          this._applyLibraryRepairResult(fileId, state.result || {}, title);
+          this.navLibraryStatus = 'Metadata updated; Navidrome scan requested';
+          return state;
+        }
+        if (status === 'failed') {
+          throw new Error(state?.error || 'Repair failed');
+        }
+      }
+      this.navLibraryStatus = 'Repair is still running; refresh search in a moment';
+      return null;
+    },
+
     async repairLibraryFile(item) {
       if (!item?.id) return;
       const title = (this.navLibraryRepairTitle || '').trim();
@@ -431,14 +490,16 @@ function servicesView() {
       this.navLibraryRepairing = { ...this.navLibraryRepairing, [item.id]: true };
       try {
         const result = await API.musicLibraryRepair(item.id, { title });
-        Alpine.store('app').toast(result.queued ? 'Repair queued in background' : 'Library file repaired', 'ok');
+        this._applyLibraryRepairResult(item.id, this._optimisticLibraryRepairItem(item, title), title);
         this.navLibraryRepairOpenId = '';
-        if (!result.queued && this.navLibrarySelected?.id === item.id) {
-          this.navLibrarySelected = {
-            ...this.navLibrarySelected,
-            ...result,
-            repairTitle: result.repairTitle || title,
-          };
+        if (result.queued) {
+          Alpine.store('app').toast('Repair running; updating this row when it finishes', 'ok');
+          this.navLibraryStatus = 'Refreshing tags and artwork...';
+          await this._waitForLibraryRepair(item.id, title);
+          Alpine.store('app').toast('Metadata updated; Navidrome scan requested', 'ok');
+        } else {
+          this._applyLibraryRepairResult(item.id, result, title);
+          Alpine.store('app').toast('Library file repaired', 'ok');
         }
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
