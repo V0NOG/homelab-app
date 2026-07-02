@@ -387,40 +387,68 @@ function filesView() {
       return !!(standalone || coarse);
     },
 
+    isIosStandalonePwa() {
+      const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+      const platform = navigator.platform || '';
+      const ua = navigator.userAgent || '';
+      const ios = /iPad|iPhone|iPod/.test(ua) || (platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      return !!(ios && standalone);
+    },
+
     showDownloadReady(item, data = {}) {
       const pageUrl = this.absoluteDownloadUrl(data.page_url || data.url || data.direct_url);
       const directUrl = this.absoluteDownloadUrl(data.direct_url || data.url || data.page_url);
       const openUrl = this.absoluteDownloadUrl(data.open_url || data.direct_url || data.url);
+      const iosPwa = this.isIosStandalonePwa();
       const facts = [
         { label: 'File', value: data.filename || item.name || 'Download' },
         { label: 'Size', value: this.fmtSize(item.size || 0) },
         { label: 'Expires', value: `${Math.round((data.expires_in || 600) / 60)} minutes` },
       ];
+      const actions = iosPwa
+        ? [
+            {
+              label: 'Copy Safari Link',
+              primary: true,
+              handler: () => this.copyDownloadLink(pageUrl || directUrl, 'Safari download link copied'),
+            },
+            {
+              label: 'Try in PWA',
+              handler: () => this.openDownloadUrl(pageUrl || directUrl),
+            },
+            {
+              label: 'Open/Stream',
+              handler: () => this.openDownloadUrl(openUrl || directUrl || pageUrl),
+            },
+          ]
+        : [
+            {
+              label: 'Open Download',
+              primary: true,
+              handler: () => this.openDownloadUrl(pageUrl || directUrl),
+            },
+            {
+              label: 'Open/Stream',
+              handler: () => this.openDownloadUrl(openUrl || directUrl || pageUrl),
+            },
+            {
+              label: 'Direct Download',
+              handler: () => this.openDownloadUrl(directUrl || pageUrl),
+            },
+            {
+              label: 'Copy Link',
+              handler: () => this.copyDownloadLink(pageUrl || directUrl),
+            },
+          ];
       Alpine.store('mediaDetail').show({
         kind: 'download',
-        title: 'Download ready',
+        title: iosPwa ? 'Open in Safari' : 'Download ready',
         sub: data.filename || item.name || 'File',
-        summary: 'Tap Open Download. iPhone may save it through Safari Downloads or Files instead of showing a PiMedia notification.',
+        summary: iosPwa
+          ? 'iOS installed apps do not reliably save large movie files. Copy this link, open Safari, paste it, then use Safari Downloads or Files.'
+          : 'Tap Open Download. iPhone may save it through Safari Downloads or Files instead of showing a PiMedia notification.',
         facts,
-      }, [
-        {
-          label: 'Open Download',
-          primary: true,
-          handler: () => this.openDownloadUrl(pageUrl || directUrl),
-        },
-        {
-          label: 'Open/Stream',
-          handler: () => this.openDownloadUrl(openUrl || directUrl || pageUrl),
-        },
-        {
-          label: 'Direct Download',
-          handler: () => this.openDownloadUrl(directUrl || pageUrl),
-        },
-        {
-          label: 'Copy Link',
-          handler: () => this.copyDownloadLink(pageUrl || directUrl),
-        },
-      ]);
+      }, actions);
     },
 
     absoluteDownloadUrl(url) {
@@ -441,11 +469,11 @@ function filesView() {
       Alpine.store('app').toast('Opened download page', 'ok');
     },
 
-    copyDownloadLink(url) {
+    copyDownloadLink(url, label = 'Download link copied') {
       if (!url) return;
       if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(url)
-          .then(() => Alpine.store('app').toast('Download link copied', 'ok'))
+          .then(() => Alpine.store('app').toast(label, 'ok', 6000))
           .catch(() => Alpine.store('app').toast(url, 'info', 8000));
       } else {
         Alpine.store('app').toast(url, 'info', 8000);
