@@ -1525,6 +1525,8 @@ async def apply_artwork_url(
     *,
     album: dict[str, Any] | None = None,
     apply_scope: str = "",
+    title_hint: str = "",
+    album_hint: str = "",
 ) -> dict[str, Any]:
     ids = [str(file_id or "").strip() for file_id in (target_file_ids or []) if str(file_id or "").strip()]
     if str(apply_scope or "").lower() in {"album", "split_album"}:
@@ -1537,11 +1539,21 @@ async def apply_artwork_url(
     data, mime = await fetch_artwork_url(image_url)
     updated: list[dict[str, Any]] = []
     skipped = 0
+    metadata_updates = 0
+    title_hint = (title_hint or "").strip()
+    album_hint = (album_hint or "").strip()
     for file_id in ids:
         path = resolve_file_id(file_id)
         if not path or not path.exists() or path.suffix.lower() not in _REPAIR_EXTS:
             skipped += 1
             continue
+        try:
+            if title_hint and await write_title_hint(path, title_hint):
+                metadata_updates += 1
+            if album_hint and await write_album_hint(path, album_hint):
+                metadata_updates += 1
+        except Exception:
+            pass
         if await write_cover_art(path, data):
             _replace_cached_file_id(file_id, path)
             fresh = _row_for_path(path)
@@ -1565,7 +1577,7 @@ async def apply_artwork_url(
     _record_artwork_history(
         "manual_artwork",
         "Manual artwork applied",
-        f"{len(updated)} track{'s' if len(updated) != 1 else ''} updated",
+        f"{len(updated)} track{'s' if len(updated) != 1 else ''} updated" + (f" · {metadata_updates} metadata change{'s' if metadata_updates != 1 else ''}" if metadata_updates else ""),
         severity="ok",
         updated=len(updated),
         items=updated,
@@ -1577,6 +1589,7 @@ async def apply_artwork_url(
         "skipped": skipped,
         "source": image_url,
         "mime": mime,
+        "metadataUpdated": metadata_updates,
         "items": updated[:50],
         "navidromeScanRequested": scan_requested,
     }
@@ -1588,6 +1601,8 @@ def queue_artwork_url(
     *,
     album: dict[str, Any] | None = None,
     apply_scope: str = "",
+    title_hint: str = "",
+    album_hint: str = "",
 ) -> dict[str, Any]:
     image_url = (image_url or "").strip()
     ids = [str(file_id or "").strip() for file_id in (target_file_ids or []) if str(file_id or "").strip()]
@@ -1605,7 +1620,14 @@ def queue_artwork_url(
     def _run() -> None:
         try:
             import asyncio as _asyncio
-            _asyncio.run(apply_artwork_url(image_url, ids, album=album, apply_scope=apply_scope))
+            _asyncio.run(apply_artwork_url(
+                image_url,
+                ids,
+                album=album,
+                apply_scope=apply_scope,
+                title_hint=title_hint,
+                album_hint=album_hint,
+            ))
         except Exception as e:
             _record_artwork_history(
                 "manual_artwork",

@@ -845,8 +845,17 @@ async def music_library_artwork_apply(req: Request):
     target_file_ids = [str(v).strip() for v in target_file_ids_raw if str(v).strip()] if isinstance(target_file_ids_raw, list) else []
     album = (body or {}).get("album") if isinstance((body or {}).get("album"), dict) else {}
     apply_scope = str((body or {}).get("apply_scope") or (body or {}).get("applyScope") or "").strip()
+    title_hint = str((body or {}).get("title_hint") or (body or {}).get("titleHint") or "").strip()
+    album_hint = str((body or {}).get("album_hint") or (body or {}).get("albumHint") or "").strip()
     try:
-        result = music_dupes.queue_artwork_url(image_url, target_file_ids, album=album, apply_scope=apply_scope)
+        result = music_dupes.queue_artwork_url(
+            image_url,
+            target_file_ids,
+            album=album,
+            apply_scope=apply_scope,
+            title_hint=title_hint,
+            album_hint=album_hint,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     activity.log_event(user_lists.owner_key(claims), "music", "Manual artwork update started", result.get("job_id") or "", "info")

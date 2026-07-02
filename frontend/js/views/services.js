@@ -604,6 +604,44 @@ function servicesView() {
       return `${issue?.id || ''}:${candidate?.id || candidate?.imageUrl || candidate || ''}`;
     },
 
+    manualCoverTitleHint(issue, candidate = {}) {
+      if (issue?.kind !== 'track') return '';
+      const repairTitle = (this.navCoverRepairTitle || '').trim();
+      if (repairTitle && repairTitle !== this.coverIssueManualDefaultQuery(issue)) return repairTitle;
+      const query = (this.navCoverManualQuery[issue?.id] || '').trim();
+      if (issue?.kind === 'track' && /\s[-–—]\s/.test(query)) return query;
+      if (candidate?.artist && candidate?.trackTitle) return `${candidate.artist} - ${candidate.trackTitle}`;
+      return '';
+    },
+
+    manualCoverAlbumHint(issue, candidate = {}) {
+      const query = (this.navCoverManualQuery[issue?.id] || '').trim();
+      if (candidate?.album) return candidate.album;
+      if ((issue?.kind === 'album' || issue?.kind === 'split_album') && query) return query;
+      return issue?.album?.album || '';
+    },
+
+    _keepManualArtworkFeedback(issue, key) {
+      const refresh = () => {
+        this.loadArtworkHistory(false);
+        this.loadCoverIssues(false);
+      };
+      setTimeout(refresh, 3500);
+      setTimeout(refresh, 9000);
+      setTimeout(() => {
+        refresh();
+        const next = { ...this.navCoverManualApplying };
+        delete next[key];
+        this.navCoverManualApplying = next;
+        if (issue?.id) {
+          this.navCoverManualStatus = {
+            ...this.navCoverManualStatus,
+            [issue.id]: 'Artwork update requested. Check Recent Artwork Updates for the result.',
+          };
+        }
+      }, 16000);
+    },
+
     async searchManualCoverIssue(issue) {
       if (!issue?.id) return;
       const query = (this.navCoverManualQuery[issue.id] || this.coverIssueManualDefaultQuery(issue)).trim();
@@ -629,7 +667,7 @@ function servicesView() {
       }
     },
 
-    async applyManualCoverIssue(issue, imageUrl, applyKey = '') {
+    async applyManualCoverIssue(issue, imageUrl, applyKey = '', candidate = {}) {
       const targetIds = this.coverIssueManualTargetIds(issue);
       if (!issue?.id || !imageUrl || !targetIds.length) return;
       const key = applyKey || this.manualCoverApplyKey(issue, imageUrl);
@@ -641,15 +679,14 @@ function servicesView() {
           target_file_ids: targetIds,
           album: issue.album || {},
           apply_scope: issue.kind || '',
+          title_hint: this.manualCoverTitleHint(issue, candidate),
+          album_hint: this.manualCoverAlbumHint(issue, candidate),
         });
         if (result.queued) {
           Alpine.store('app').toast('Artwork update started', 'ok');
           this.navCoverStatus = 'Manual artwork update is running in the background';
-          this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Artwork update is running. Recent Artwork Updates will show the result.' };
-          setTimeout(() => {
-            this.loadArtworkHistory(false);
-            this.loadCoverIssues(false);
-          }, 5000);
+          this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Artwork and metadata update is running. Recent Artwork Updates will show the result.' };
+          this._keepManualArtworkFeedback(issue, key);
           return;
         }
         Alpine.store('app').toast(`Applied artwork to ${result.updated || 0} track${Number(result.updated || 0) === 1 ? '' : 's'}`, 'ok');
@@ -665,6 +702,7 @@ function servicesView() {
         Alpine.store('app').toast(e.message || 'Could not apply artwork', 'bad');
         this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: e.message || 'Could not apply artwork' };
       } finally {
+        if (this.navCoverManualApplying[key] && this.navCoverManualStatus[issue.id]?.includes('running')) return;
         const next = { ...this.navCoverManualApplying };
         delete next[key];
         this.navCoverManualApplying = next;

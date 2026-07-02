@@ -366,14 +366,17 @@ async def artwork_candidates(query: str, limit: int = 8) -> list[dict[str, str]]
                 if not image_url or image_url in seen:
                     continue
                 seen.add(image_url)
-                title = (result.get("collectionName") or result.get("trackName") or "").strip()
+                track_title = (result.get("trackName") or "").strip()
+                collection = (result.get("collectionName") or "").strip()
+                title = collection or track_title
                 artist = (result.get("artistName") or "").strip()
-                album = (result.get("collectionName") or "").strip()
                 candidates.append({
                     "id": hashlib.blake2s(image_url.encode("utf-8"), digest_size=8).hexdigest(),
+                    "kind": entity,
                     "title": title or query,
+                    "trackTitle": track_title,
                     "artist": artist,
-                    "album": album,
+                    "album": collection,
                     "source": "Apple Music",
                     "imageUrl": image_url,
                     "thumbUrl": raw_art or image_url,

@@ -3762,18 +3762,18 @@
                               <template x-for="candidate in navCoverManualCandidates[issue.id] || []" :key="candidate.id">
                                 <button type="button"
                                         class="manualArtworkOption"
-                                        @click="applyManualCoverIssue(issue, candidate.imageUrl, manualCoverApplyKey(issue, candidate))"
+                                        @click="applyManualCoverIssue(issue, candidate.imageUrl, manualCoverApplyKey(issue, candidate), candidate)"
                                         :disabled="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]"
                                         :class="{'is-applying': !!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]}"
                                         :aria-busy="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]">
+                                  <span class="coverChoiceSpinner" x-show="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]" aria-hidden="true"></span>
                                   <span class="manualArtworkThumb">
                                     <img :src="candidate.thumbUrl || candidate.imageUrl" alt="" loading="lazy" />
                                   </span>
                                   <span class="manualArtworkMeta">
                                     <strong x-text="candidate.title || 'Artwork option'"></strong>
-                                    <small x-text="[candidate.artist, candidate.album, candidate.source].filter(Boolean).join(' · ')"></small>
+                                    <small x-text="navCoverManualApplying[manualCoverApplyKey(issue, candidate)] ? 'Applying artwork and metadata...' : [candidate.artist, candidate.album, candidate.source].filter(Boolean).join(' · ')"></small>
                                   </span>
-                                  <span class="coverChoiceSpinner" x-show="!!navCoverManualApplying[manualCoverApplyKey(issue, candidate)]" aria-hidden="true"></span>
                                 </button>
                               </template>
                             </div>
