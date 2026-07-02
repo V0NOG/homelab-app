@@ -10,9 +10,14 @@ DELETE /delete                        — delete file/directory
 POST   /mkdir                         — create directory
 """
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
 import logging
 import re
 import shutil
+import time
 from pathlib import Path
 from urllib.parse import quote as _urlquote
 
@@ -28,6 +33,43 @@ from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.files")
 router = APIRouter()
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode((data or "") + padding)
+
+
+def _download_secret() -> bytes:
+    settings = get_settings()
+    secret = settings.jwt_secret or settings.torrent_api_key
+    if not secret:
+        raise HTTPException(status_code=500, detail="Download signing is not configured")
+    return secret.encode("utf-8")
+
+
+def _sign_download_payload(payload: dict) -> str:
+    body = _b64url(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8"))
+    sig = hmac.new(_download_secret(), body.encode("ascii"), hashlib.sha256).digest()
+    return f"{body}.{_b64url(sig)}"
+
+
+def _verify_download_token(token: str) -> dict:
+    try:
+        body, sig = (token or "").split(".", 1)
+        expected = _b64url(hmac.new(_download_secret(), body.encode("ascii"), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expected):
+            raise ValueError("bad signature")
+        payload = json.loads(_b64url_decode(body))
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid download link")
+    if float(payload.get("exp") or 0) < time.time():
+        raise HTTPException(status_code=401, detail="Download link expired")
+    return payload
 
 
 def _require_file_auth(req: Request) -> dict:
@@ -87,6 +129,31 @@ def _selected_roots(claims: dict, root: str = "") -> list[Path]:
     return fm.allowed_roots(claims)
 
 
+def _download_response(claims: dict, path: str, root: str = ""):
+    roots = _selected_roots(claims, root)
+    if not path.strip():
+        raise HTTPException(status_code=400, detail="path required")
+    try:
+        target = fm.resolve_safe(roots, path)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not target.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    if not target.is_file():
+        raise HTTPException(status_code=400, detail="Path is a directory")
+    encoded_name = _urlquote(target.name, safe='')
+    ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
+    return FileResponse(
+        path=str(target),
+        filename=target.name,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+            "X-Download-Filename": encoded_name,
+        },
+    )
+
+
 @router.get("/roots")
 async def list_roots(req: Request):
     """List available named roots for the current user."""
@@ -132,27 +199,47 @@ async def search_files(req: Request, q: str = "", limit: int = 100):
     return JSONResponse({"results": results, "total": len(results)})
 
 
+@router.post("/download-link")
+async def create_download_link(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = _exact_body_path(body)
+    root = str((body or {}).get("root") or "").strip()
+    _download_response(claims, path, root)
+    payload = {
+        "sub": claims.get("sub") or "unknown",
+        "role": claims.get("role") or "",
+        "path": path,
+        "root": root,
+        "exp": time.time() + 600,
+    }
+    token = _sign_download_payload(payload)
+    return JSONResponse({
+        "url": f"/api/v1/files/download-token/{token}",
+        "expires_in": 600,
+        "filename": path.split("/")[-1] or "download",
+    })
+
+
+@router.get("/download-token/{token:path}")
+async def download_file_token(token: str):
+    payload = _verify_download_token(token)
+    claims = {
+        "sub": payload.get("sub") or "unknown",
+        "role": payload.get("role") or "",
+    }
+    return _download_response(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+
+
 @router.get("/download")
 async def download_file(req: Request, path: str = "", root: str = ""):
     claims = _require_file_auth(req)
-    roots = _selected_roots(claims, root)
-    if not path.strip():
-        raise HTTPException(status_code=400, detail="path required")
-    try:
-        target = fm.resolve_safe(roots, path)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    if not target.exists():
-        raise HTTPException(status_code=404, detail="File not found")
-    if not target.is_file():
-        raise HTTPException(status_code=400, detail="Path is a directory")
-    encoded_name = _urlquote(target.name, safe='')
-    return FileResponse(
-        path=str(target),
-        filename=target.name,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
-    )
+    return _download_response(claims, path, root)
 
 
 @router.post("/upload")

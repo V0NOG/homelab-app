@@ -169,7 +169,26 @@ const API = (() => {
     filesDelete: (path, root)           => del('/api/v1/files/delete', { path, root }),
     filesMkdir:  (path, name, root)     => post('/api/v1/files/mkdir', { path, name, root }),
     filesDownloadUrl: (path, root)      => `/api/v1/files/download?${qs({ path, root })}`,
-    filesDownloadDirect: (path, root)   => {
+    filesDownloadLink: (path, root)     => post('/api/v1/files/download-link', { path, root }),
+    filesDownloadDirect: async (path, root, options = {})   => {
+      const data = await post('/api/v1/files/download-link', { path, root });
+      const url = new URL(data.url || `/api/v1/files/download?${qs({ path, root })}`, location.origin).href;
+      const popup = options.popup;
+      if (popup && !popup.closed) {
+        popup.location.replace(url);
+        return data;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = data.filename || path.split('/').pop() || 'download';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      return data;
+    },
+    filesDownloadCookieDirect: (path, root)   => {
       const t = token();
       if (t) {
         document.cookie = `hl_file_token=${encodeURIComponent(t)}; Max-Age=1800; SameSite=Lax; Path=/api/v1/files`;
