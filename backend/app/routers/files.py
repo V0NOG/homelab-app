@@ -16,6 +16,7 @@ import html
 import hmac
 import json
 import logging
+import mimetypes
 import re
 import shutil
 import time
@@ -147,14 +148,21 @@ def _download_target(claims: dict, path: str, root: str = "") -> Path:
 
 def _download_response(claims: dict, path: str, root: str = ""):
     target = _download_target(claims, path, root)
+    return _file_response(target, disposition="attachment")
+
+
+def _file_response(target: Path, *, disposition: str = "attachment"):
     encoded_name = _urlquote(target.name, safe='')
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
+    media_type = "application/octet-stream"
+    if disposition == "inline":
+        media_type = mimetypes.guess_type(target.name)[0] or media_type
     return FileResponse(
         path=str(target),
         filename=target.name,
-        media_type="application/octet-stream",
+        media_type=media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+            "Content-Disposition": f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
             "X-Download-Filename": encoded_name,
         },
     )
@@ -225,25 +233,42 @@ async def create_download_link(req: Request):
         "exp": time.time() + 600,
     }
     token = _sign_download_payload(payload)
+    filename = path.split("/")[-1] or "download"
+    filename_url = _urlquote(filename, safe='')
     return JSONResponse({
-        "url": f"/api/v1/files/download-token/{token}",
-        "page_url": f"/api/v1/files/download-page/{token}",
+        "url": f"/api/v1/files/download-file/{token}/{filename_url}",
+        "direct_url": f"/api/v1/files/download-file/{token}/{filename_url}",
+        "legacy_url": f"/api/v1/files/download-token/{token}",
+        "open_url": f"/api/v1/files/open-file/{token}/{filename_url}",
+        "page_url": f"/api/v1/files/download-page/{token}/{filename_url}",
         "expires_in": 600,
-        "filename": path.split("/")[-1] or "download",
+        "filename": filename,
     })
+
+
+@router.get("/download-page/{token}/{filename:path}")
+async def download_file_page_named(token: str, filename: str = ""):
+    return await _download_file_page(token)
 
 
 @router.get("/download-page/{token:path}")
 async def download_file_page(token: str):
+    return await _download_file_page(token)
+
+
+async def _download_file_page(token: str):
     payload = _verify_download_token(token)
     claims = {
         "sub": payload.get("sub") or "unknown",
         "role": payload.get("role") or "",
     }
     target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
-    direct_url = f"/api/v1/files/download-token/{token}"
+    filename_url = _urlquote(target.name, safe='')
+    direct_url = f"/api/v1/files/download-file/{token}/{filename_url}"
+    open_url = f"/api/v1/files/open-file/{token}/{filename_url}"
     filename = html.escape(target.name)
     direct_attr = html.escape(direct_url, quote=True)
+    open_attr = html.escape(open_url, quote=True)
     size_gb = target.stat().st_size / (1024 * 1024 * 1024)
     size = f"{size_gb:.2f} GB" if size_gb >= 1 else f"{target.stat().st_size / (1024 * 1024):.1f} MB"
     return HTMLResponse(
@@ -286,13 +311,30 @@ async def download_file_page(token: str):
     </section>
     <nav class="actions" aria-label="Download actions">
       <a class="primary" href="{direct_attr}" download="{filename}">Download file</a>
-      <a class="secondary" href="{direct_attr}" target="_blank" rel="noopener">Open direct link</a>
+      <a class="secondary" href="{open_attr}" target="_blank" rel="noopener">Open/stream file</a>
+      <a class="secondary" href="{direct_attr}" target="_blank" rel="noopener">Open direct download</a>
     </nav>
   </main>
 </body>
 </html>""",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@router.get("/download-file/{token}/{filename:path}")
+async def download_file_token_named(token: str, filename: str = ""):
+    return await download_file_token(token)
+
+
+@router.get("/open-file/{token}/{filename:path}")
+async def open_file_token_named(token: str, filename: str = ""):
+    payload = _verify_download_token(token)
+    claims = {
+        "sub": payload.get("sub") or "unknown",
+        "role": payload.get("role") or "",
+    }
+    target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+    return _file_response(target, disposition="inline")
 
 
 @router.get("/download-token/{token:path}")

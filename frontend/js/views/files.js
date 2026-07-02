@@ -388,8 +388,9 @@ function filesView() {
     },
 
     showDownloadReady(item, data = {}) {
-      const pageUrl = this.absoluteDownloadUrl(data.page_url || data.url);
-      const directUrl = this.absoluteDownloadUrl(data.url || data.page_url);
+      const pageUrl = this.absoluteDownloadUrl(data.page_url || data.url || data.direct_url);
+      const directUrl = this.absoluteDownloadUrl(data.direct_url || data.url || data.page_url);
+      const openUrl = this.absoluteDownloadUrl(data.open_url || data.direct_url || data.url);
       const facts = [
         { label: 'File', value: data.filename || item.name || 'Download' },
         { label: 'Size', value: this.fmtSize(item.size || 0) },
@@ -408,7 +409,11 @@ function filesView() {
           handler: () => this.openDownloadUrl(pageUrl || directUrl),
         },
         {
-          label: 'Open Direct Link',
+          label: 'Open/Stream',
+          handler: () => this.openDownloadUrl(openUrl || directUrl || pageUrl),
+        },
+        {
+          label: 'Direct Download',
           handler: () => this.openDownloadUrl(directUrl || pageUrl),
         },
         {
