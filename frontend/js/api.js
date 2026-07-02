@@ -168,6 +168,21 @@ const API = (() => {
     filesRename: (path, new_name, root) => post('/api/v1/files/rename', { path, new_name, root }),
     filesDelete: (path, root)           => del('/api/v1/files/delete', { path, root }),
     filesMkdir:  (path, name, root)     => post('/api/v1/files/mkdir', { path, name, root }),
+    filesDownloadUrl: (path, root)      => `/api/v1/files/download?${qs({ path, root })}`,
+    filesDownloadDirect: (path, root)   => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_file_token=${encodeURIComponent(t)}; Max-Age=1800; SameSite=Lax; Path=/api/v1/files`;
+      }
+      const url = `/api/v1/files/download?${qs({ path, root })}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = path.split('/').pop() || 'download';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    },
     filesDownload: async (path, root) => {
       const res = await fetch(`/api/v1/files/download?${qs({ path, root })}`, {
         headers: { Authorization: `Bearer ${token()}` },
@@ -269,6 +284,8 @@ const API = (() => {
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
     musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>
       get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
+    musicArtworkHistory: (limit = 12) =>
+      get('/api/v1/music/library/artwork/history?' + qs({ limit })),
     musicCoverIssueIgnore: (id, ignored = true) =>
       post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
     musicArtworkSearch: (q, limit = 8) =>

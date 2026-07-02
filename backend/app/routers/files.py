@@ -20,6 +20,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth.deps import require_auth
+from app.auth.jwt import verify_token
 from app.auth import user_preferences
 from app.config import get_settings
 from app.services import events
@@ -27,6 +28,19 @@ from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.files")
 router = APIRouter()
+
+
+def _require_file_auth(req: Request) -> dict:
+    try:
+        return require_auth(req)
+    except HTTPException as e:
+        if e.status_code != 401:
+            raise
+    token = (req.cookies.get("hl_file_token") or "").strip()
+    claims = verify_token(token) if token else None
+    if not claims:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return claims
 
 
 def _exact_body_path(body: dict, key: str = "path") -> str:
@@ -120,7 +134,7 @@ async def search_files(req: Request, q: str = "", limit: int = 100):
 
 @router.get("/download")
 async def download_file(req: Request, path: str = "", root: str = ""):
-    claims = require_auth(req)
+    claims = _require_file_auth(req)
     roots = _selected_roots(claims, root)
     if not path.strip():
         raise HTTPException(status_code=400, detail="path required")

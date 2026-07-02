@@ -70,6 +70,10 @@ def _cover_issues_file() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "music_cover_issues.json"
 
 
+def _artwork_history_file() -> Path:
+    return get_settings().musicreq_base_dir / "cache" / "music_artwork_history.json"
+
+
 def _cover_art_cache_dir() -> Path:
     return get_settings().musicreq_base_dir / "cache" / "cover_art"
 
@@ -226,6 +230,50 @@ def _write_json_file(path: Path, data: Any) -> None:
         tmp.replace(path)
     except Exception:
         pass
+
+
+def _record_artwork_history(
+    action: str,
+    title: str,
+    message: str = "",
+    *,
+    severity: str = "ok",
+    updated: int = 0,
+    items: list[dict[str, Any]] | None = None,
+    source: str = "",
+) -> None:
+    event = {
+        "id": f"art-{int(time.time() * 1000)}-{hashlib.blake2s((title + message + source).encode('utf-8'), digest_size=4).hexdigest()}",
+        "ts": time.time(),
+        "action": str(action or "artwork")[:60],
+        "title": str(title or "Artwork updated")[:180],
+        "message": str(message or "")[:300],
+        "severity": severity if severity in {"info", "ok", "warn", "bad"} else "info",
+        "updated": max(0, int(updated or 0)),
+        "source": str(source or "")[:300],
+        "items": [
+            {
+                "id": str(item.get("id") or "")[:80],
+                "filename": str(item.get("filename") or "")[:180],
+                "artist": str(item.get("artist") or "")[:120],
+                "title": str(item.get("title") or "")[:160],
+                "album": str(item.get("album") or "")[:160],
+            }
+            for item in (items or [])[:12]
+            if isinstance(item, dict)
+        ],
+    }
+    data = _read_json_file(_artwork_history_file(), [])
+    rows = data if isinstance(data, list) else []
+    rows.insert(0, event)
+    _write_json_file(_artwork_history_file(), rows[:80])
+
+
+def artwork_history(limit: int = 12) -> dict[str, Any]:
+    data = _read_json_file(_artwork_history_file(), [])
+    rows = data if isinstance(data, list) else []
+    max_items = max(1, min(int(limit or 12), 40))
+    return {"items": rows[:max_items]}
 
 
 def _cache_rows(*, refresh: bool = False, allow_scan: bool = True) -> list[dict[str, Any]]:
@@ -1254,7 +1302,7 @@ async def repair_duplicate(file_id: str, title: str = "") -> dict[str, Any]:
     stat = target.stat()
     new_artist, new_title, album = _tags(target)
     _replace_cached_file_id(file_id, target)
-    return {
+    result = {
         "ok": True,
         "id": _file_id(target),
         "old_id": file_id,
@@ -1269,6 +1317,15 @@ async def repair_duplicate(file_id: str, title: str = "") -> dict[str, Any]:
         "renamed": renamed,
         "coverArtAvailable": bool(cover),
     }
+    _record_artwork_history(
+        "automatic_repair",
+        "Automatic artwork repair finished" if cover else "Automatic repair found no artwork",
+        result.get("filename") or target.name,
+        severity="ok" if cover else "warn",
+        updated=1 if cover else 0,
+        items=[result],
+    )
+    return result
 
 
 def repair_status(file_id: str) -> dict[str, Any]:
@@ -1413,6 +1470,15 @@ async def apply_album_cover(source_file_id: str, target_file_ids: list[str]) -> 
         scan_requested = bool(await nav.start_scan())
     except Exception:
         pass
+    _record_artwork_history(
+        "album_cover",
+        "Album cover unified",
+        f"{len(updated)} track{'s' if len(updated) != 1 else ''} updated",
+        severity="ok",
+        updated=len(updated),
+        items=updated,
+        source=source,
+    )
     return {
         "ok": True,
         "updated": len(updated),
@@ -1494,6 +1560,15 @@ async def apply_artwork_url(
         scan_requested = bool(await nav.start_scan())
     except Exception:
         pass
+    _record_artwork_history(
+        "manual_artwork",
+        "Manual artwork applied",
+        f"{len(updated)} track{'s' if len(updated) != 1 else ''} updated",
+        severity="ok",
+        updated=len(updated),
+        items=updated,
+        source=image_url,
+    )
     return {
         "ok": True,
         "updated": len(updated),

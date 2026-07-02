@@ -50,6 +50,8 @@ function servicesView() {
     navCoverManualSearching: {},
     navCoverManualApplying: {},
     navCoverManualStatus: {},
+    navArtworkHistory: [],
+    navArtworkHistoryLoading: false,
     navCoverDismissedIssues: {},
     navCoverLastScanKey: '',
     navAlbumNormalizing: {},
@@ -450,12 +452,34 @@ function servicesView() {
             : `No artwork issues found${scanned ? ` across ${scanned}${scope} tracks` : ''}`;
         this.navCoverStatus += suffix;
         this._scheduleCoverIssuePoll();
+        this.loadArtworkHistory(false);
       } catch (e) {
         this.navCoverStatus = e.message || 'Artwork scan failed';
         this.navCoverRefreshing = false;
       } finally {
         this.navCoverIssuesLoading = false;
       }
+    },
+
+    async loadArtworkHistory(showLoading = true) {
+      if (showLoading) this.navArtworkHistoryLoading = true;
+      try {
+        const data = await API.musicArtworkHistory(12);
+        this.navArtworkHistory = data.items || [];
+      } catch {
+        if (showLoading) this.navArtworkHistory = [];
+      } finally {
+        this.navArtworkHistoryLoading = false;
+      }
+    },
+
+    artworkHistoryLine(row) {
+      const message = row?.message || '';
+      const bits = [
+        message,
+        row?.updated && !String(message).toLowerCase().includes('updated') ? `${row.updated} updated` : '',
+      ];
+      return bits.filter(Boolean).join(' · ');
     },
 
     _filterDismissedCoverIssues(items, scanKey = '') {
@@ -625,6 +649,7 @@ function servicesView() {
         this.navCoverRepairOpenId = '';
         this._dismissCoverIssue(issue);
         await this.loadCoverIssues(false);
+        await this.loadArtworkHistory(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not apply artwork', 'bad');
@@ -673,6 +698,7 @@ function servicesView() {
         }
         this.navCoverRepairOpenId = '';
         await this.loadCoverIssues(false);
+        await this.loadArtworkHistory(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Repair failed', 'bad');
@@ -703,6 +729,7 @@ function servicesView() {
           : 'Album cover updated; trigger a Navidrome scan if the old cover remains visible';
         this._dismissCoverIssue(issue);
         await this.loadCoverIssues(false);
+        await this.loadArtworkHistory(false);
         this._dismissCoverIssue(issue);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not apply album cover', 'bad');
@@ -956,6 +983,12 @@ function servicesView() {
       if (n < 3600) return `${Math.round(n / 60)}m`;
       if (n < 86400) return `${Math.round(n / 3600)}h`;
       return `${Math.round(n / 86400)}d`;
+    },
+
+    fmtWhen(ts) {
+      const n = Number(ts || 0);
+      if (!n) return '';
+      return `${this._relativeAge(Math.max(0, Date.now() / 1000 - n))} ago`;
     },
 
     previewDuplicate(item) {
@@ -1318,6 +1351,7 @@ function servicesView() {
         if (!this.navDuplicateGroups.length && !this.navDuplicateStatus) this.loadNavDuplicates(false);
         if (this.isAdmin && !this.navQuarantineItems.length && !this.navQuarantineStatus) this.loadNavQuarantine();
         if (!this.navCoverIssues.length && !this.navCoverStatus) this.loadCoverIssues(false);
+        if (!this.navArtworkHistory.length) this.loadArtworkHistory(false);
       }
       if (s === 'ereaders') await this.loadEReaders();
       if (s === 'users') await this.loadAdminUsers();

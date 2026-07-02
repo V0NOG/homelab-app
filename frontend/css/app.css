@@ -3389,6 +3389,79 @@ body.has-mini-player .toastHost { bottom: 106px; }
 [data-theme="light"] .manualArtworkOption {
   background: rgba(255,255,255,0.78);
 }
+.artworkHistoryPanel {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 0.5px solid var(--gb);
+}
+.artworkHistoryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.artworkHistoryHead span {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 800;
+}
+.artworkHistoryList {
+  display: grid;
+  gap: 6px;
+}
+.artworkHistoryRow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-md);
+  background: rgba(255,255,255,0.04);
+}
+.artworkHistoryDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--blue);
+}
+.artworkHistoryRow--ok .artworkHistoryDot { background: var(--green); }
+.artworkHistoryRow--warn .artworkHistoryDot { background: var(--orange); }
+.artworkHistoryRow--bad .artworkHistoryDot { background: var(--red); }
+.artworkHistoryRow strong,
+.artworkHistoryRow small {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.artworkHistoryRow strong {
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.24;
+}
+.artworkHistoryRow small,
+.artworkHistoryRow time {
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.artworkHistoryRow time {
+  white-space: nowrap;
+}
+.artworkHistoryEmpty {
+  padding: 9px;
+  border: 0.5px dashed var(--gb);
+  border-radius: var(--r-md);
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+[data-theme="light"] .artworkHistoryRow {
+  background: rgba(255,255,255,0.72);
+}
 .musicSourceResult .musicPreviewPanel {
   margin-top: 7px;
 }
@@ -4445,6 +4518,13 @@ body.has-mini-player .toastHost { bottom: 106px; }
   }
   .manualArtworkGrid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .artworkHistoryRow {
+    grid-template-columns: 8px minmax(0, 1fr);
+  }
+  .artworkHistoryRow time {
+    grid-column: 2;
+    justify-self: start;
   }
   .mqRow { grid-template-columns: 28px minmax(0,1fr); padding: 8px 0; gap: 10px; }
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }

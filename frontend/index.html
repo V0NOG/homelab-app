@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=125" />
-  <script>window.PIMEDIA_ASSET_VERSION = '125';</script>
+  <link rel="stylesheet" href="/css/app.css?v=126" />
+  <script>window.PIMEDIA_ASSET_VERSION = '126';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3797,6 +3797,31 @@
               </div>
               <div class="emptyState compact flush" x-show="!navCoverIssuesLoading && navCoverStatus && !navCoverIssues.length">
                 <div class="emptyStateText" x-text="navCoverStatus"></div>
+              </div>
+              <div class="artworkHistoryPanel" x-show="navArtworkHistory.length || navArtworkHistoryLoading || navCoverStatus" x-cloak>
+                <div class="artworkHistoryHead">
+                  <span>Recent Artwork Updates</span>
+                  <button class="btn sm" @click="loadArtworkHistory(true)" :disabled="navArtworkHistoryLoading"
+                          :class="{'is-loading': navArtworkHistoryLoading}" :aria-busy="navArtworkHistoryLoading">
+                    <span class="spinner sm" x-show="navArtworkHistoryLoading" aria-hidden="true"></span>
+                    <span x-text="navArtworkHistoryLoading ? 'Loading…' : 'Refresh'"></span>
+                  </button>
+                </div>
+                <div class="artworkHistoryList">
+                  <template x-for="row in navArtworkHistory" :key="row.id">
+                    <div class="artworkHistoryRow" :class="'artworkHistoryRow--' + (row.severity || 'info')">
+                      <span class="artworkHistoryDot"></span>
+                      <div>
+                        <strong x-text="row.title || 'Artwork updated'"></strong>
+                        <small x-text="artworkHistoryLine(row)"></small>
+                      </div>
+                      <time x-text="fmtWhen(row.ts)"></time>
+                    </div>
+                  </template>
+                  <div class="artworkHistoryEmpty" x-show="!navArtworkHistoryLoading && !navArtworkHistory.length" x-cloak>
+                    Artwork repairs and manual cover updates will appear here.
+                  </div>
+                </div>
               </div>
             </div>
             <div class="musicRecChooser" style="margin-top:16px;">

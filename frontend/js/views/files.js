@@ -362,13 +362,16 @@ function filesView() {
       if (this._downloading[key]) return;
       this._downloading = { ...this._downloading, [key]: true };
       try {
-        await API.filesDownload(item.rel, this.rootForItem(item));
+        API.filesDownloadDirect(item.rel, this.rootForItem(item));
+        Alpine.store('app').toast('Download started', 'ok');
       } catch (err) {
         Alpine.store('app').toast(err.message, 'bad');
       } finally {
-        const d = { ...this._downloading };
-        delete d[key];
-        this._downloading = d;
+        setTimeout(() => {
+          const d = { ...this._downloading };
+          delete d[key];
+          this._downloading = d;
+        }, 900);
       }
     },
 

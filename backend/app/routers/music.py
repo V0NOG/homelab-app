@@ -803,6 +803,12 @@ def music_library_cover_issues(req: Request, limit: int = 80, refresh: bool = Fa
     return JSONResponse(music_dupes.cover_issues(limit, refresh=refresh, include_ignored=include_ignored))
 
 
+@router.get("/library/artwork/history")
+def music_library_artwork_history(req: Request, limit: int = 12):
+    require_auth(req)
+    return JSONResponse(music_dupes.artwork_history(limit=limit))
+
+
 @router.post("/library/cover-issues/ignore")
 async def music_library_cover_issue_ignore(req: Request):
     require_auth(req)
