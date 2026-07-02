@@ -46,6 +46,8 @@ _SEARCH_CACHE: dict[str, dict[str, Any]] = {}
 _SEARCH_CACHE_TTL_SECONDS = 5 * 60
 _COVER_SCAN_LOCK = threading.Lock()
 _COVER_SCAN_STATE: dict[str, Any] = {"running": False, "started_at": 0.0, "finished_at": 0.0, "error": ""}
+_ARTWORK_APPLY_LOCK = threading.Lock()
+_ARTWORK_APPLY_RUNNING: set[str] = set()
 
 
 def _file_id(path: Path) -> str:
@@ -1578,3 +1580,44 @@ async def apply_artwork_url(
         "items": updated[:50],
         "navidromeScanRequested": scan_requested,
     }
+
+
+def queue_artwork_url(
+    image_url: str,
+    target_file_ids: list[str],
+    *,
+    album: dict[str, Any] | None = None,
+    apply_scope: str = "",
+) -> dict[str, Any]:
+    image_url = (image_url or "").strip()
+    ids = [str(file_id or "").strip() for file_id in (target_file_ids or []) if str(file_id or "").strip()]
+    if not image_url:
+        raise ValueError("Artwork image URL is required")
+    if not ids and str(apply_scope or "").lower() not in {"album", "split_album"}:
+        raise ValueError("Select at least one song to update")
+    job_seed = f"{image_url}|{'|'.join(ids)}|{time.time()}"
+    job_id = hashlib.blake2s(job_seed.encode("utf-8"), digest_size=8).hexdigest()
+    with _ARTWORK_APPLY_LOCK:
+        if len(_ARTWORK_APPLY_RUNNING) >= 2:
+            raise ValueError("Artwork updates are already running. Wait for the current update to finish.")
+        _ARTWORK_APPLY_RUNNING.add(job_id)
+
+    def _run() -> None:
+        try:
+            import asyncio as _asyncio
+            _asyncio.run(apply_artwork_url(image_url, ids, album=album, apply_scope=apply_scope))
+        except Exception as e:
+            _record_artwork_history(
+                "manual_artwork",
+                "Manual artwork failed",
+                str(e)[:240],
+                severity="bad",
+                updated=0,
+                source=image_url,
+            )
+        finally:
+            with _ARTWORK_APPLY_LOCK:
+                _ARTWORK_APPLY_RUNNING.discard(job_id)
+
+    threading.Thread(target=_run, name=f"music-artwork-apply-{job_id[:8]}", daemon=True).start()
+    return {"ok": True, "queued": True, "job_id": job_id, "status": "running"}

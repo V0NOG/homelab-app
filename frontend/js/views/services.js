@@ -642,6 +642,16 @@ function servicesView() {
           album: issue.album || {},
           apply_scope: issue.kind || '',
         });
+        if (result.queued) {
+          Alpine.store('app').toast('Artwork update started', 'ok');
+          this.navCoverStatus = 'Manual artwork update is running in the background';
+          this.navCoverManualStatus = { ...this.navCoverManualStatus, [issue.id]: 'Artwork update is running. Recent Artwork Updates will show the result.' };
+          setTimeout(() => {
+            this.loadArtworkHistory(false);
+            this.loadCoverIssues(false);
+          }, 5000);
+          return;
+        }
         Alpine.store('app').toast(`Applied artwork to ${result.updated || 0} track${Number(result.updated || 0) === 1 ? '' : 's'}`, 'ok');
         this.navCoverStatus = result.navidromeScanRequested
           ? 'Manual artwork applied; Navidrome scan requested'

@@ -846,14 +846,10 @@ async def music_library_artwork_apply(req: Request):
     album = (body or {}).get("album") if isinstance((body or {}).get("album"), dict) else {}
     apply_scope = str((body or {}).get("apply_scope") or (body or {}).get("applyScope") or "").strip()
     try:
-        result = await music_dupes.apply_artwork_url(image_url, target_file_ids, album=album, apply_scope=apply_scope)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        result = music_dupes.queue_artwork_url(image_url, target_file_ids, album=album, apply_scope=apply_scope)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not fetch artwork: {str(e)[:160]}")
-    activity.log_event(user_lists.owner_key(claims), "music", "Manual artwork applied", f"{result.get('updated') or 0} tracks", "ok")
+    activity.log_event(user_lists.owner_key(claims), "music", "Manual artwork update started", result.get("job_id") or "", "info")
     return JSONResponse(result)
 
 
