@@ -243,7 +243,9 @@ def _record_artwork_history(
     updated: int = 0,
     items: list[dict[str, Any]] | None = None,
     source: str = "",
+    details: list[dict[str, Any]] | None = None,
 ) -> None:
+    source = str(source or "")[:300]
     event = {
         "id": f"art-{int(time.time() * 1000)}-{hashlib.blake2s((title + message + source).encode('utf-8'), digest_size=4).hexdigest()}",
         "ts": time.time(),
@@ -252,7 +254,8 @@ def _record_artwork_history(
         "message": str(message or "")[:300],
         "severity": severity if severity in {"info", "ok", "warn", "bad"} else "info",
         "updated": max(0, int(updated or 0)),
-        "source": str(source or "")[:300],
+        "source": source,
+        "sourceThumbUrl": source if source.startswith(("http://", "https://")) else "",
         "items": [
             {
                 "id": str(item.get("id") or "")[:80],
@@ -263,6 +266,24 @@ def _record_artwork_history(
             }
             for item in (items or [])[:12]
             if isinstance(item, dict)
+        ],
+        "details": [
+            {
+                "id": str(detail.get("id") or "")[:80],
+                "filename": str(detail.get("filename") or "")[:180],
+                "artistBefore": str(detail.get("artistBefore") or "")[:120],
+                "artistAfter": str(detail.get("artistAfter") or "")[:120],
+                "titleBefore": str(detail.get("titleBefore") or "")[:160],
+                "titleAfter": str(detail.get("titleAfter") or "")[:160],
+                "albumBefore": str(detail.get("albumBefore") or "")[:160],
+                "albumAfter": str(detail.get("albumAfter") or "")[:160],
+                "coverBefore": detail.get("coverBefore") if isinstance(detail.get("coverBefore"), dict) else {},
+                "coverAfter": detail.get("coverAfter") if isinstance(detail.get("coverAfter"), dict) else {},
+                "metadataChanged": bool(detail.get("metadataChanged")),
+                "coverChanged": bool(detail.get("coverChanged")),
+            }
+            for detail in (details or [])[:12]
+            if isinstance(detail, dict)
         ],
     }
     data = _read_json_file(_artwork_history_file(), [])
@@ -1538,6 +1559,7 @@ async def apply_artwork_url(
         raise ValueError("Select at least one song to update")
     data, mime = await fetch_artwork_url(image_url)
     updated: list[dict[str, Any]] = []
+    details: list[dict[str, Any]] = []
     skipped = 0
     metadata_updates = 0
     title_hint = (title_hint or "").strip()
@@ -1547,6 +1569,8 @@ async def apply_artwork_url(
         if not path or not path.exists() or path.suffix.lower() not in _REPAIR_EXTS:
             skipped += 1
             continue
+        before_artist, before_title, before_album = _tags(path)
+        before_cover = _cover_info(path)
         try:
             if title_hint and await write_title_hint(path, title_hint):
                 metadata_updates += 1
@@ -1562,6 +1586,24 @@ async def apply_artwork_url(
                 cover = _cover_info(path)
                 public["cover"] = {k: cover[k] for k in ("present", "source", "width", "height", "square")}
                 updated.append(public)
+                details.append({
+                    "id": public.get("id") or file_id,
+                    "filename": public.get("filename") or path.name,
+                    "artistBefore": before_artist,
+                    "artistAfter": public.get("artist") or "",
+                    "titleBefore": clean_youtube_title(before_title) or before_title,
+                    "titleAfter": public.get("title") or "",
+                    "albumBefore": before_album,
+                    "albumAfter": public.get("album") or "",
+                    "coverBefore": {k: before_cover.get(k) for k in ("present", "source", "width", "height", "square", "hash")},
+                    "coverAfter": {k: cover.get(k) for k in ("present", "source", "width", "height", "square", "hash")},
+                    "metadataChanged": any([
+                        (clean_youtube_title(before_title) or before_title) != (public.get("title") or ""),
+                        (before_album or "") != (public.get("album") or ""),
+                        (before_artist or "") != (public.get("artist") or ""),
+                    ]),
+                    "coverChanged": (before_cover.get("hash") or "") != (cover.get("hash") or ""),
+                })
         else:
             skipped += 1
 
@@ -1582,6 +1624,7 @@ async def apply_artwork_url(
         updated=len(updated),
         items=updated,
         source=image_url,
+        details=details,
     )
     return {
         "ok": True,

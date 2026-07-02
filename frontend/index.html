@@ -3811,11 +3811,24 @@
                   <template x-for="row in navArtworkHistory" :key="row.id">
                     <div class="artworkHistoryRow" :class="'artworkHistoryRow--' + (row.severity || 'info')">
                       <span class="artworkHistoryDot"></span>
+                      <span class="artworkHistoryArt" :class="{'is-empty': !artworkHistoryThumb(row)}">
+                        <img x-show="artworkHistoryThumb(row)" :src="artworkHistoryThumb(row)" alt="" loading="lazy" />
+                      </span>
                       <div>
-                        <strong x-text="row.title || 'Artwork updated'"></strong>
+                        <div class="artworkHistoryTop">
+                          <strong x-text="row.title || 'Artwork updated'"></strong>
+                          <time x-text="fmtWhen(row.ts)"></time>
+                        </div>
                         <small x-text="artworkHistoryLine(row)"></small>
+                        <div class="artworkHistoryTracks" x-show="artworkHistoryRows(row).length">
+                          <template x-for="item in artworkHistoryRows(row)" :key="item.id || item.filename">
+                            <div class="artworkHistoryTrack">
+                              <span x-text="artworkHistoryTrackTitle(item)"></span>
+                              <em x-text="artworkHistoryChangeLine(item)"></em>
+                            </div>
+                          </template>
+                        </div>
                       </div>
-                      <time x-text="fmtWhen(row.ts)"></time>
                     </div>
                   </template>
                   <div class="artworkHistoryEmpty" x-show="!navArtworkHistoryLoading && !navArtworkHistory.length" x-cloak>

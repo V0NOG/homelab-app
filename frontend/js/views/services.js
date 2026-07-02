@@ -482,6 +482,48 @@ function servicesView() {
       return bits.filter(Boolean).join(' · ');
     },
 
+    artworkHistoryThumb(row) {
+      const url = row?.sourceThumbUrl || row?.source || '';
+      if (!/^https?:\/\//.test(url)) return '';
+      return url.replace(/\/\d+x\d+bb\.(jpg|png)$/i, '/180x180bb.$1');
+    },
+
+    artworkHistoryRows(row) {
+      const details = Array.isArray(row?.details) ? row.details : [];
+      if (details.length) return details.slice(0, 4);
+      const items = Array.isArray(row?.items) ? row.items : [];
+      return items.slice(0, 4).map(item => ({
+        id: item.id,
+        filename: item.filename,
+        artistAfter: item.artist,
+        titleAfter: item.title,
+        albumAfter: item.album,
+        metadataChanged: false,
+        coverChanged: true,
+      }));
+    },
+
+    artworkHistoryTrackTitle(item) {
+      const after = [item?.artistAfter, item?.titleAfter].filter(Boolean).join(' - ');
+      return after || item?.filename || 'Updated track';
+    },
+
+    artworkHistoryChangeLine(item) {
+      const changes = [];
+      if (item?.titleBefore && item?.titleAfter && item.titleBefore !== item.titleAfter) {
+        changes.push(`Title: ${item.titleBefore} -> ${item.titleAfter}`);
+      }
+      if (item?.albumBefore && item?.albumAfter && item.albumBefore !== item.albumAfter) {
+        changes.push(`Album: ${item.albumBefore} -> ${item.albumAfter}`);
+      } else if (!item?.albumBefore && item?.albumAfter) {
+        changes.push(`Album added: ${item.albumAfter}`);
+      }
+      const cover = item?.coverAfter || {};
+      if (cover.width && cover.height) changes.push(`Cover: ${cover.width}x${cover.height}`);
+      else if (item?.coverChanged) changes.push('Cover updated');
+      return changes.join(' · ') || item?.filename || '';
+    },
+
     _filterDismissedCoverIssues(items, scanKey = '') {
       const dismissed = { ...(this.navCoverDismissedIssues || {}) };
       const now = Date.now();

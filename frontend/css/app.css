@@ -3414,10 +3414,10 @@ body.has-mini-player .toastHost { bottom: 106px; }
 .artworkHistoryRow {
   min-width: 0;
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: 8px 44px minmax(0, 1fr);
+  align-items: start;
   gap: 9px;
-  padding: 8px 9px;
+  padding: 9px;
   border: 0.5px solid var(--gb);
   border-radius: var(--r-md);
   background: rgba(255,255,255,0.04);
@@ -3427,12 +3427,45 @@ body.has-mini-player .toastHost { bottom: 106px; }
   height: 8px;
   border-radius: 999px;
   background: var(--blue);
+  margin-top: 18px;
 }
 .artworkHistoryRow--ok .artworkHistoryDot { background: var(--green); }
 .artworkHistoryRow--warn .artworkHistoryDot { background: var(--orange); }
 .artworkHistoryRow--bad .artworkHistoryDot { background: var(--red); }
+.artworkHistoryArt {
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--gb);
+}
+.artworkHistoryArt img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.artworkHistoryArt.is-empty::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 13px auto;
+  border-radius: 4px;
+  background: rgba(255,255,255,0.12);
+}
+.artworkHistoryTop {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
 .artworkHistoryRow strong,
-.artworkHistoryRow small {
+.artworkHistoryRow small,
+.artworkHistoryTrack span,
+.artworkHistoryTrack em {
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -3451,6 +3484,31 @@ body.has-mini-player .toastHost { bottom: 106px; }
 .artworkHistoryRow time {
   white-space: nowrap;
 }
+.artworkHistoryTracks {
+  display: grid;
+  gap: 5px;
+  margin-top: 7px;
+}
+.artworkHistoryTrack {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: rgba(255,255,255,0.035);
+}
+.artworkHistoryTrack span {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.25;
+}
+.artworkHistoryTrack em {
+  color: var(--text-3);
+  font-size: 10.8px;
+  font-style: normal;
+  line-height: 1.3;
+}
 .artworkHistoryEmpty {
   padding: 9px;
   border: 0.5px dashed var(--gb);
@@ -3461,6 +3519,9 @@ body.has-mini-player .toastHost { bottom: 106px; }
 }
 [data-theme="light"] .artworkHistoryRow {
   background: rgba(255,255,255,0.72);
+}
+[data-theme="light"] .artworkHistoryTrack {
+  background: rgba(0,0,0,0.035);
 }
 .musicSourceResult .musicPreviewPanel {
   margin-top: 7px;
@@ -4520,11 +4581,16 @@ body.has-mini-player .toastHost { bottom: 106px; }
     grid-template-columns: minmax(0, 1fr);
   }
   .artworkHistoryRow {
-    grid-template-columns: 8px minmax(0, 1fr);
+    grid-template-columns: 8px 40px minmax(0, 1fr);
   }
-  .artworkHistoryRow time {
-    grid-column: 2;
-    justify-self: start;
+  .artworkHistoryArt {
+    width: 40px;
+    height: 40px;
+  }
+  .artworkHistoryTop {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
   }
   .mqRow { grid-template-columns: 28px minmax(0,1fr); padding: 8px 0; gap: 10px; }
   .mqRowSide { grid-column: 1 / -1; padding-left: 38px; justify-content: flex-start; flex-wrap: wrap; }
