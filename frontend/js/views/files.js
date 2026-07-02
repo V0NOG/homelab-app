@@ -360,13 +360,17 @@ function filesView() {
       if (!item || item.is_dir) return;
       const key = this.downloadKey(item);
       if (this._downloading[key]) return;
-      const popup = this.shouldOpenDownloadWindow() ? this.openDownloadWindow(item) : null;
       this._downloading = { ...this._downloading, [key]: true };
       try {
-        await API.filesDownloadDirect(item.rel, this.rootForItem(item), { popup });
-        Alpine.store('app').toast(popup ? 'Download opened' : 'Download started', 'ok');
+        if (this.shouldShowDownloadSheet()) {
+          const data = await API.filesDownloadLink(item.rel, this.rootForItem(item));
+          this.showDownloadReady(item, data);
+          Alpine.store('app').toast('Download link ready', 'ok');
+        } else {
+          await API.filesDownloadDirect(item.rel, this.rootForItem(item));
+          Alpine.store('app').toast('Download started', 'ok');
+        }
       } catch (err) {
-        if (popup && !popup.closed) popup.close();
         Alpine.store('app').toast(err.message, 'bad');
       } finally {
         setTimeout(() => {
@@ -377,35 +381,70 @@ function filesView() {
       }
     },
 
-    shouldOpenDownloadWindow() {
+    shouldShowDownloadSheet() {
       const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
       const coarse = window.matchMedia?.('(pointer: coarse)').matches || window.matchMedia?.('(max-width: 700px)').matches;
       return !!(standalone || coarse);
     },
 
-    openDownloadWindow(item) {
-      const win = window.open('', '_blank');
-      try {
-        if (win?.document) {
-          win.document.title = 'Preparing download';
-          win.document.body.style.margin = '0';
-          win.document.body.style.font = '16px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-          win.document.body.style.background = '#0b0f17';
-          win.document.body.style.color = '#f7f8fb';
-          win.document.body.innerHTML = `<main style="min-height:100vh;display:grid;place-items:center;padding:24px;text-align:center"><div><strong>Preparing download</strong><p style="margin:10px 0 0;color:#aeb7c8">${this.escapeHtml(item?.name || 'File')}</p></div></main>`;
-        }
-      } catch {}
-      return win;
+    showDownloadReady(item, data = {}) {
+      const pageUrl = this.absoluteDownloadUrl(data.page_url || data.url);
+      const directUrl = this.absoluteDownloadUrl(data.url || data.page_url);
+      const facts = [
+        { label: 'File', value: data.filename || item.name || 'Download' },
+        { label: 'Size', value: this.fmtSize(item.size || 0) },
+        { label: 'Expires', value: `${Math.round((data.expires_in || 600) / 60)} minutes` },
+      ];
+      Alpine.store('mediaDetail').show({
+        kind: 'download',
+        title: 'Download ready',
+        sub: data.filename || item.name || 'File',
+        summary: 'Tap Open Download. iPhone may save it through Safari Downloads or Files instead of showing a PiMedia notification.',
+        facts,
+      }, [
+        {
+          label: 'Open Download',
+          primary: true,
+          handler: () => this.openDownloadUrl(pageUrl || directUrl),
+        },
+        {
+          label: 'Open Direct Link',
+          handler: () => this.openDownloadUrl(directUrl || pageUrl),
+        },
+        {
+          label: 'Copy Link',
+          handler: () => this.copyDownloadLink(pageUrl || directUrl),
+        },
+      ]);
     },
 
-    escapeHtml(value) {
-      return String(value || '').replace(/[&<>"']/g, ch => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-      }[ch]));
+    absoluteDownloadUrl(url) {
+      if (!url) return '';
+      try { return new URL(url, location.origin).href; }
+      catch { return String(url || ''); }
+    },
+
+    openDownloadUrl(url) {
+      if (!url) return;
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      Alpine.store('app').toast('Opened download page', 'ok');
+    },
+
+    copyDownloadLink(url) {
+      if (!url) return;
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(url)
+          .then(() => Alpine.store('app').toast('Download link copied', 'ok'))
+          .catch(() => Alpine.store('app').toast(url, 'info', 8000));
+      } else {
+        Alpine.store('app').toast(url, 'info', 8000);
+      }
     },
 
     downloadKey(item) {

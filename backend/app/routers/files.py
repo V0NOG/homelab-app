@@ -12,6 +12,7 @@ POST   /mkdir                         — create directory
 import asyncio
 import base64
 import hashlib
+import html
 import hmac
 import json
 import logging
@@ -22,7 +23,7 @@ from pathlib import Path
 from urllib.parse import quote as _urlquote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from app.auth.deps import require_auth
 from app.auth.jwt import verify_token
@@ -129,7 +130,7 @@ def _selected_roots(claims: dict, root: str = "") -> list[Path]:
     return fm.allowed_roots(claims)
 
 
-def _download_response(claims: dict, path: str, root: str = ""):
+def _download_target(claims: dict, path: str, root: str = "") -> Path:
     roots = _selected_roots(claims, root)
     if not path.strip():
         raise HTTPException(status_code=400, detail="path required")
@@ -141,6 +142,11 @@ def _download_response(claims: dict, path: str, root: str = ""):
         raise HTTPException(status_code=404, detail="File not found")
     if not target.is_file():
         raise HTTPException(status_code=400, detail="Path is a directory")
+    return target
+
+
+def _download_response(claims: dict, path: str, root: str = ""):
+    target = _download_target(claims, path, root)
     encoded_name = _urlquote(target.name, safe='')
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
     return FileResponse(
@@ -221,9 +227,72 @@ async def create_download_link(req: Request):
     token = _sign_download_payload(payload)
     return JSONResponse({
         "url": f"/api/v1/files/download-token/{token}",
+        "page_url": f"/api/v1/files/download-page/{token}",
         "expires_in": 600,
         "filename": path.split("/")[-1] or "download",
     })
+
+
+@router.get("/download-page/{token:path}")
+async def download_file_page(token: str):
+    payload = _verify_download_token(token)
+    claims = {
+        "sub": payload.get("sub") or "unknown",
+        "role": payload.get("role") or "",
+    }
+    target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+    direct_url = f"/api/v1/files/download-token/{token}"
+    filename = html.escape(target.name)
+    direct_attr = html.escape(direct_url, quote=True)
+    size_gb = target.stat().st_size / (1024 * 1024 * 1024)
+    size = f"{size_gb:.2f} GB" if size_gb >= 1 else f"{target.stat().st_size / (1024 * 1024):.1f} MB"
+    return HTMLResponse(
+        f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Download Ready</title>
+  <style>
+    :root {{ color-scheme: dark light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }}
+    body {{ min-height: 100vh; margin: 0; display: grid; place-items: center; background: #080b12; color: #f7f8fb; }}
+    main {{ width: min(520px, calc(100vw - 32px)); padding: 28px 0; }}
+    h1 {{ margin: 0 0 10px; font-size: 28px; line-height: 1.08; letter-spacing: 0; }}
+    p {{ margin: 0 0 18px; color: #aeb7c8; line-height: 1.45; overflow-wrap: anywhere; }}
+    .file {{ padding: 14px 16px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(255,255,255,.06); }}
+    .meta {{ margin-top: 8px; font-size: 14px; color: #8d98aa; }}
+    .actions {{ display: grid; gap: 10px; margin-top: 18px; }}
+    a {{ display: flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 12px; text-decoration: none; font-weight: 750; }}
+    .primary {{ background: #f7f8fb; color: #080b12; }}
+    .secondary {{ color: #f7f8fb; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); }}
+    @media (prefers-color-scheme: light) {{
+      body {{ background: #f2f4f8; color: #111827; }}
+      p {{ color: #4b5565; }}
+      .file {{ background: #fff; border-color: rgba(17,24,39,.12); }}
+      .meta {{ color: #6b7280; }}
+      .primary {{ background: #111827; color: #fff; }}
+      .secondary {{ color: #111827; border-color: rgba(17,24,39,.14); background: #fff; }}
+    }}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Download ready</h1>
+    <p>Tap the button below. On iPhone, the file may appear in Safari Downloads or Files instead of as a PiMedia notification.</p>
+    <section class="file">
+      <strong>{filename}</strong>
+      <div class="meta">{html.escape(size)} · link expires in 10 minutes</div>
+    </section>
+    <nav class="actions" aria-label="Download actions">
+      <a class="primary" href="{direct_attr}" download="{filename}">Download file</a>
+      <a class="secondary" href="{direct_attr}" target="_blank" rel="noopener">Open direct link</a>
+    </nav>
+  </main>
+</body>
+</html>""",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/download-token/{token:path}")
