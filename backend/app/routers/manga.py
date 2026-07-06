@@ -34,16 +34,32 @@ def _allowed_image_host(hostname: str) -> bool:
     return any(host == suffix or host.endswith(f".{suffix}") for suffix in suffixes)
 
 
+def _image_referer(parsed) -> str:
+    host = (parsed.hostname or "").lower().strip(".")
+    if host == "mgeko.cc" or host.endswith(".mgeko.cc"):
+        return "https://www.mgeko.cc/"
+    if host == "hivetoons.org" or host.endswith(".hivetoons.org"):
+        return "https://hivetoons.org/"
+    return f"{parsed.scheme}://{parsed.netloc}/"
+
+
+def _image_headers(parsed) -> dict[str, str]:
+    host = (parsed.hostname or "").lower().strip(".")
+    headers = {"Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}
+    if host == "mangadex.org" or host.endswith(".mangadex.org"):
+        headers["User-Agent"] = "curl/8.0"
+        return headers
+    headers["Referer"] = _image_referer(parsed)
+    headers["User-Agent"] = "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)"
+    return headers
+
+
 @router.get("/image")
 async def manga_image_proxy(url: str = Query("", max_length=2000)):
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not _allowed_image_host(parsed.hostname or ""):
         raise HTTPException(status_code=400, detail="Unsupported manga image host")
-    headers = {
-        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-        "Referer": f"{parsed.scheme}://{parsed.netloc}/",
-        "User-Agent": "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)",
-    }
+    headers = _image_headers(parsed)
     try:
         async with httpx.AsyncClient(timeout=18.0, follow_redirects=True, trust_env=False, headers=headers) as client:
             res = await client.get(url)
@@ -90,8 +106,12 @@ async def manga_search(
 async def manga_series(source: str, source_id: str, refresh: bool = Query(False), _claims=Depends(require_auth)):
     try:
         series = await registry.get_series(source, source_id, refresh=refresh)
-        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=200)
-        return {**series, "chapters": chapters.get("chapters") or []}
+        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=500)
+        return {
+            **series,
+            "chapters": chapters.get("chapters") or [],
+            "chapter_status": chapters.get("chapter_status") or {},
+        }
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:

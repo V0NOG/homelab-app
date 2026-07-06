@@ -166,13 +166,43 @@ def _parse_series(source_id: str, html: str) -> MangaSearchResult:
 
 
 async def _get_all_chapters_html(source_id: str) -> str:
+    pages: list[str] = []
     try:
         html = await _get_text(f"/manga/{source_id}/all-chapters/")
         if "/reader/" in html:
-            return html
+            pages.append(html)
+            for path in _chapter_page_paths(source_id, html)[:12]:
+                try:
+                    extra = await _get_text(path)
+                    if "/reader/" in extra:
+                        pages.append(extra)
+                except Exception as exc:
+                    logger.info("Mgeko paged chapters skipped source_id=%s path=%s: %s", source_id, path, exc)
+            return "\n".join(pages)
     except Exception as exc:
         logger.info("Mgeko all-chapters fallback source_id=%s: %s", source_id, exc)
     return await _get_text(f"/manga/{source_id}/")
+
+
+def _chapter_page_paths(source_id: str, html: str) -> list[str]:
+    soup = BeautifulSoup(html, "html.parser")
+    current = f"/manga/{source_id}/all-chapters/"
+    paths: list[str] = []
+    seen = {current.rstrip("/")}
+    for link in soup.select("a[href]"):
+        href = link.get("href") or ""
+        parsed = urlparse(_absolute(href))
+        if f"/manga/{source_id}/all-chapters" not in parsed.path:
+            continue
+        path = parsed.path
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+        key = path.rstrip("/")
+        if key in seen:
+            continue
+        seen.add(key)
+        paths.append(path)
+    return paths
 
 
 def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]:

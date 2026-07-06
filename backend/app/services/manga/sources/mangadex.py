@@ -37,8 +37,12 @@ def _rel_names(item: dict[str, Any], rel_type: str) -> list[str]:
 
 def _cover_file(item: dict[str, Any]) -> str:
     for rel in item.get("relationships") or []:
-        if rel.get("type") == "cover_art":
-            return str((rel.get("attributes") or {}).get("fileName") or "")
+        if rel.get("type") != "cover_art":
+            continue
+        attrs = rel.get("attributes") or {}
+        for key in ("fileName", "filename", "file_name"):
+            if attrs.get(key):
+                return str(attrs.get(key) or "")
     return ""
 
 

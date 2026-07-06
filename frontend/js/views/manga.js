@@ -13,6 +13,7 @@ function mangaView() {
     selectedSources: {},
     selected: null,
     chapters: [],
+    chapterStatus: null,
     chapterFilter: '',
     readerChapterFilter: '',
     selectedReaderChapterId: '',
@@ -144,16 +145,21 @@ function mangaView() {
       if (!item) return;
       this.detailLoading = true;
       this.detailStatus = 'Loading series...';
+      this.chapterStatus = null;
       this.closeReader();
       this.setSection('search');
       try {
         const data = await API.mangaSeries(item.source, item.source_id, refresh);
         this.selected = data;
         this.chapters = data.chapters || [];
+        this.chapterStatus = data.chapter_status || data.chapterStatus || null;
         this.chapterFilter = '';
         this.readerChapterFilter = '';
+        const range = this.chapterStatus?.min_chapter && this.chapterStatus?.max_chapter
+          ? ` · Ch. ${this.chapterStatus.min_chapter}-${this.chapterStatus.max_chapter}`
+          : '';
         this.detailStatus = this.chapters.length
-          ? `${this.chapters.length} chapter${this.chapters.length === 1 ? '' : 's'} from ${this.sourceLabel(item.source)}`
+          ? `${this.chapters.length} chapter${this.chapters.length === 1 ? '' : 's'} from ${this.sourceLabel(item.source)}${range}`
           : 'No chapters returned by this source';
       } catch (e) {
         this.detailStatus = e.message || 'Series detail unavailable';
@@ -390,6 +396,14 @@ function mangaView() {
       return later[0] || null;
     },
 
+    firstReadableChapter() {
+      if (!this.chapters.length) return null;
+      const numeric = this.chapters
+        .filter(row => this.chapterNumber(row.chapter) !== null)
+        .sort((a, b) => this.chapterNumber(a.chapter) - this.chapterNumber(b.chapter));
+      return numeric[0] || this.chapters[this.chapters.length - 1] || null;
+    },
+
     chapterForProgress(item) {
       if (!this.chapters.length) return null;
       const lastId = item?.last_read_chapter_id || '';
@@ -404,12 +418,23 @@ function mangaView() {
           .sort((a, b) => this.chapterNumber(b.chapter) - this.chapterNumber(a.chapter))[0];
         if (closest) return closest;
       }
-      return [...this.chapters].sort((a, b) => this.chapterNumber(a.chapter) - this.chapterNumber(b.chapter))[0] || this.chapters[this.chapters.length - 1] || null;
+      return this.firstReadableChapter();
     },
 
     continueLabel(item) {
       const chapter = item?.last_read_chapter || item?.current_chapter || '';
-      return chapter ? `Continue · Ch. ${chapter}` : 'Start Reading';
+      return chapter ? `Continue · Ch. ${chapter}` : 'Start';
+    },
+
+    selectedContinueLabel() {
+      return this.continueLabel(this.libraryItemForSeries(this.selected) || this.selected);
+    },
+
+    chapterStatusLine() {
+      if (!this.chapterStatus?.has_gap) return '';
+      const ranges = (this.chapterStatus.missing_ranges || []).join(', ');
+      if (!ranges) return 'This source may be missing chapters in its listing.';
+      return `This source appears to be missing chapters ${ranges}. Refresh tried to load the full listing; if they remain missing, the provider is not exposing them.`;
     },
 
     libraryItemForSeries(series = this.selected) {

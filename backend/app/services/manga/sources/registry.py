@@ -66,6 +66,59 @@ def _chapter_value(value: Any) -> float:
         return -1.0
 
 
+def _format_chapter_number(value: float | int) -> str:
+    number = float(value)
+    return str(int(number)) if number.is_integer() else f"{number:g}"
+
+
+def _format_range(start: int, end: int) -> str:
+    return str(start) if start == end else f"{start}-{end}"
+
+
+def _chapter_status(chapters: list[dict[str, Any]]) -> dict[str, Any]:
+    numbers: list[float] = []
+    for row in chapters:
+        value = row.get("chapter_number")
+        if value in (None, ""):
+            value = row.get("chapter")
+        number = _chapter_value(value)
+        if number > 0:
+            numbers.append(number)
+    unique = sorted(set(numbers))
+    if not unique:
+        return {"count": len(chapters), "has_gap": False, "missing_ranges": []}
+
+    missing_ranges: list[str] = []
+    minimum = unique[0]
+    maximum = unique[-1]
+    if minimum >= 2:
+        missing_ranges.append(_format_range(1, max(1, int(minimum) - 1)))
+
+    covered_whole_chapters = {int(number) for number in unique}
+    gap_start: int | None = None
+    gap_end: int | None = None
+    for chapter in range(max(1, int(minimum)), int(maximum) + 1):
+        if chapter in covered_whole_chapters:
+            if gap_start is not None and gap_end is not None:
+                missing_ranges.append(_format_range(gap_start, gap_end))
+            gap_start = None
+            gap_end = None
+            continue
+        if gap_start is None:
+            gap_start = chapter
+        gap_end = chapter
+    if gap_start is not None and gap_end is not None:
+        missing_ranges.append(_format_range(gap_start, gap_end))
+
+    return {
+        "count": len(chapters),
+        "min_chapter": _format_chapter_number(minimum),
+        "max_chapter": _format_chapter_number(maximum),
+        "has_gap": bool(missing_ranges),
+        "missing_ranges": missing_ranges[:8],
+    }
+
+
 def _cover_url(row: dict[str, Any]) -> str:
     url = str(row.get("cover_url") or row.get("coverUrl") or "").strip()
     lowered = url.lower()
@@ -210,13 +263,28 @@ async def get_series(source: str, source_id: str, refresh: bool = False) -> dict
 async def get_chapters(source: str, source_id: str, refresh: bool = False, limit: int = 200) -> dict[str, Any]:
     cached = store.get_chapters(source, source_id)
     if cached and not refresh:
-        return {"chapters": cached, "source": source, "source_id": source_id, "cached": True}
+        status = _chapter_status(cached)
+        should_refresh_gap = source == "mgeko" and status.get("has_gap") and len(cached) < min(limit, 500)
+        if not should_refresh_gap:
+            return {
+                "chapters": cached,
+                "source": source,
+                "source_id": source_id,
+                "cached": True,
+                "chapter_status": status,
+            }
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")
     chapters = await SOURCES[source].get_chapters(source_id, limit=limit)
     payload = [chapter.asdict() for chapter in chapters]
     store.replace_chapters(source, source_id, payload)
-    return {"chapters": payload, "source": source, "source_id": source_id, "cached": False}
+    return {
+        "chapters": payload,
+        "source": source,
+        "source_id": source_id,
+        "cached": False,
+        "chapter_status": _chapter_status(payload),
+    }
 
 
 async def check_latest_for_mapping(source: str, source_id: str) -> dict[str, Any]:

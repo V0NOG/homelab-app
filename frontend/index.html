@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=140" />
-  <script>window.PIMEDIA_ASSET_VERSION = '140';</script>
+  <link rel="stylesheet" href="/css/app.css?v=141" />
+  <script>window.PIMEDIA_ASSET_VERSION = '141';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4783,11 +4783,12 @@
             <p class="mangaDescription" x-text="selected.description || 'No description available.'"></p>
             <div class="mangaActions">
               <button class="btn primary" @click="follow(selected)">Follow</button>
-              <button class="btn" @click="openSelectedContinue()" x-show="chapters.length">Continue</button>
+              <button class="btn" @click="openSelectedContinue()" x-show="chapters.length" x-text="selectedContinueLabel()"></button>
               <button class="btn" @click="openSeries(selected, true)" :disabled="detailLoading">Refresh</button>
               <a class="btn" :href="selected.url" target="_blank" rel="noopener noreferrer" x-show="selected.url">Open Source</a>
             </div>
             <div class="mini" x-text="detailStatus"></div>
+            <div class="mangaChapterNotice" x-show="chapterStatusLine()" x-text="chapterStatusLine()"></div>
             <div class="field mangaInlineFilter" x-show="chapters.length">
               <input x-model="chapterFilter" placeholder="Filter chapters by number, title, or group" />
             </div>
@@ -6256,14 +6257,14 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/js/api.js?v=140"></script>
-<script src="/js/app.js?v=140"></script>
+<script src="/js/app.js?v=141"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=140"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=140"></script>
+<script src="/js/views/manga.js?v=141"></script>
 <script src="/js/views/books.js?v=140"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>

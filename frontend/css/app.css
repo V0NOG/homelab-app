@@ -6973,6 +6973,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   margin-bottom: 10px;
 }
 
+.mangaChapterNotice {
+  margin: 8px 0 10px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--orange) 38%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--orange) 10%, var(--card2));
+  color: color-mix(in srgb, var(--orange) 78%, var(--text));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .mangaChapterList {
   display: grid;
   gap: 6px;
