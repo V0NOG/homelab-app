@@ -12,6 +12,12 @@ function booksView() {
     _koboStatus: null,
     _koboDd: {},
     friendTransfers: [],
+    oceanSession: {},
+    oceanCookie: '',
+    oceanReferer: 'https://oceanofpdf.com/',
+    oceanProxy: '',
+    oceanSessionLoading: false,
+    oceanSessionStatus: '',
 
     recentlyAdded: [],
     recentLoading: false,
@@ -44,6 +50,7 @@ function booksView() {
         this._loadRecentlyAdded(),
         this._loadKindleStatus(),
         this._loadKoboStatus(),
+        this._loadOceanSession(),
       ]);
       if (!this._eReaderRefreshBound) {
         this._eReaderRefreshBound = true;
@@ -64,6 +71,75 @@ function booksView() {
 
     async refreshEReaderStatus() {
       await Promise.all([this._loadKindleStatus(), this._loadKoboStatus()]);
+    },
+
+    async _loadOceanSession() {
+      if (!Alpine.store('app')?.isAdmin) return;
+      try {
+        const data = await API.oceanofpdfSession();
+        this.oceanSession = data || {};
+        this.oceanReferer = data?.referer || 'https://oceanofpdf.com/';
+        this.oceanSessionStatus = data?.configured
+          ? `OceanofPDF session saved${data.has_cf_clearance ? ' with Cloudflare clearance' : ''}.`
+          : 'OceanofPDF session not configured.';
+      } catch {
+        this.oceanSession = {};
+      }
+    },
+
+    async saveOceanSession() {
+      if (!this.oceanCookie.trim()) {
+        Alpine.store('app').toast('Paste an OceanofPDF browser cookie first', 'warn');
+        return;
+      }
+      this.oceanSessionLoading = true;
+      try {
+        const data = await API.oceanofpdfSessionSet({
+          cookie: this.oceanCookie.trim(),
+          referer: this.oceanReferer || 'https://oceanofpdf.com/',
+          proxy: this.oceanProxy || '',
+        });
+        this.oceanSession = data || {};
+        this.oceanCookie = '';
+        this.oceanSessionStatus = 'OceanofPDF session saved.';
+        Alpine.store('app').toast('OceanofPDF session saved', 'ok');
+      } catch (e) {
+        this.oceanSessionStatus = e.message || 'Could not save OceanofPDF session';
+        Alpine.store('app').toast(this.oceanSessionStatus, 'bad');
+      } finally {
+        this.oceanSessionLoading = false;
+      }
+    },
+
+    async testOceanSession() {
+      this.oceanSessionLoading = true;
+      try {
+        const data = await API.oceanofpdfSessionTest(this.query || 'dune');
+        this.oceanSession = data || {};
+        this.oceanSessionStatus = data.ok
+          ? `OceanofPDF test passed: ${data.count || 0} result${data.count === 1 ? '' : 's'}.`
+          : `OceanofPDF test failed: ${data.message || data.last_error || 'no results'}`;
+        Alpine.store('app').toast(this.oceanSessionStatus, data.ok ? 'ok' : 'warn');
+      } catch (e) {
+        this.oceanSessionStatus = e.message || 'OceanofPDF test failed';
+        Alpine.store('app').toast(this.oceanSessionStatus, 'bad');
+      } finally {
+        this.oceanSessionLoading = false;
+      }
+    },
+
+    async clearOceanSession() {
+      this.oceanSessionLoading = true;
+      try {
+        const data = await API.oceanofpdfSessionClear();
+        this.oceanSession = data || {};
+        this.oceanSessionStatus = 'OceanofPDF session cleared.';
+        Alpine.store('app').toast('OceanofPDF session cleared', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not clear OceanofPDF session', 'bad');
+      } finally {
+        this.oceanSessionLoading = false;
+      }
     },
 
     handleSmartSearch(detail) {

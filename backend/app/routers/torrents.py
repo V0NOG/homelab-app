@@ -1065,6 +1065,22 @@ async def queue_archive(_: None = Depends(require_auth)):
     return JSONResponse(dl_queue.archive_summary())
 
 
+@router.post("/queue/archive")
+async def archive_completed_queue(claims: dict = Depends(require_auth)):
+    result = await dl_queue.archive_terminal_history()
+    if result.get("archived"):
+        activity_service.log_event(
+            claims.get("sub") or claims.get("display_name") or "system",
+            "torrent",
+            "Queue history archived",
+            f"{result.get('archived')} completed item(s)",
+            "ok",
+            {"archived": result.get("archived"), "skipped": result.get("skipped")},
+        )
+        activity_router.invalidate_alerts_cache()
+    return JSONResponse(result)
+
+
 @router.get("/queue")
 async def get_queue(
     state: str = Query("all", pattern="^(all|active|ready|done|moved|completed|failed|history|archived)$"),

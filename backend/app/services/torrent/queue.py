@@ -790,6 +790,50 @@ def archive_summary() -> dict[str, Any]:
     }
 
 
+async def archive_terminal_history() -> dict[str, Any]:
+    """Archive terminal torrent items that are already in history/completed groups.
+    Active downloads, failed items, and ready-for-review items are intentionally
+    left visible because they still need user action.
+    """
+    archived_ids: list[str] = []
+    skipped = 0
+    now = _now()
+    async with _lock:
+        for qid in list(_order):
+            entry = _queue.get(qid)
+            if not entry:
+                continue
+            if entry.get("archived_at"):
+                skipped += 1
+                continue
+            if _display_state(entry).get("queue_group") != "moved":
+                skipped += 1
+                continue
+            entry["archived_at"] = now
+            entry["updated_at"] = now
+            _append_timeline_event(entry, "archived", "Archived", "Hidden from the main Download Center.", "info")
+            _remember_history_sync(entry, archived=True)
+            archived_ids.append(qid)
+        for qid in list(_history_order):
+            entry = _history.get(qid)
+            if not entry:
+                continue
+            if entry.get("archived_at"):
+                skipped += 1
+                continue
+            if _display_state(entry).get("queue_group") != "moved":
+                skipped += 1
+                continue
+            entry["archived_at"] = now
+            entry["updated_at"] = now
+            _append_timeline_event(entry, "archived", "Archived", "Hidden from the main Download Center.", "info")
+            archived_ids.append(qid)
+        _save_sync()
+    if archived_ids:
+        events.publish("queue.changed", {"source": "torrent", "status": "archived", "reason": "bulk_archive", "count": len(archived_ids)})
+    return {"success": True, "archived": len(archived_ids), "skipped": skipped, "ids": archived_ids}
+
+
 def queue_health_snapshot() -> dict[str, Any]:
     active = all_items("active")
     ready = all_items("ready")

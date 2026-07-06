@@ -131,6 +131,7 @@ const API = (() => {
     torrentRecoverySettingsSave: (body) => post('/api/v1/torrents/queue/recovery-settings', body),
     torrentEvents: (limit = 120) => get(`/api/v1/torrents/queue/events?${qs({ limit })}`),
     torrentArchive: ()      => get('/api/v1/torrents/queue/archive'),
+    torrentArchiveAll: ()   => post('/api/v1/torrents/queue/archive'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
     torrentCleanupTransmission: (id) => post(`/api/v1/torrents/queue/${id}/cleanup-transmission`),
@@ -353,6 +354,10 @@ const API = (() => {
 
     // Books
     booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
+    oceanofpdfSession: () => get('/api/v1/books/oceanofpdf/session'),
+    oceanofpdfSessionSet: (body) => post('/api/v1/books/oceanofpdf/session', body),
+    oceanofpdfSessionClear: () => del('/api/v1/books/oceanofpdf/session'),
+    oceanofpdfSessionTest: (q = 'dune') => post('/api/v1/books/oceanofpdf/session/test', { q }),
     bookRecommendations: (kind = 'books', refresh = false) =>
       get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`),
     bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>

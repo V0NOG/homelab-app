@@ -6706,6 +6706,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .friendShareActions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bookSourceSession {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 10px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+}
+.bookSourceSession summary { cursor: pointer; font-weight: 750; }
+.bookSourceSession textarea { width: 100%; min-height: 62px; resize: vertical; }
 .glassDropdownHeader {
   padding: 7px 10px 4px; color: var(--muted); font-size: 11px;
   font-weight: 750; text-transform: uppercase; letter-spacing: .4px;

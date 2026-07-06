@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=143" />
-  <script>window.PIMEDIA_ASSET_VERSION = '143';</script>
+  <link rel="stylesheet" href="/css/app.css?v=144" />
+  <script>window.PIMEDIA_ASSET_VERSION = '144';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1764,6 +1764,11 @@
         </div>
         <div class="downloadCenterActions">
           <button class="btn sm" @click="toggleQueueNotifications()" x-text="queueNotificationLabel()"></button>
+          <button class="btn sm" @click="archiveAllCompleted()" :disabled="isBusy('queue-archive-all') || queueStats.recent <= 0"
+                  :class="{'is-loading': isBusy('queue-archive-all')}" :aria-busy="isBusy('queue-archive-all')">
+            <span class="spinner sm" x-show="isBusy('queue-archive-all')" aria-hidden="true"></span>
+            <span x-text="isBusy('queue-archive-all') ? 'Archiving…' : 'Archive All'"></span>
+          </button>
           <button class="btn sm" @click="detailsOpen = !detailsOpen" :aria-expanded="detailsOpen" x-text="detailsOpen ? 'Hide Detailed Queues' : 'Detailed Queues'"></button>
           <button class="btn sm" @click="refreshQueueAndActivity()" title="Refresh queue">
             <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -5019,6 +5024,29 @@
           </div>
         </div>
         <p class="hint" x-show="source === 'oceanofpdf'">Search OceanofPDF — PDF or EPUB downloads save directly to your Books library.</p>
+        <div class="bookSourceSession" x-show="source === 'oceanofpdf' && $store.app.isAdmin" x-cloak>
+          <div class="mini" x-text="oceanSessionStatus"></div>
+          <details>
+            <summary class="mini">OceanofPDF browser session</summary>
+            <div class="field">
+              <label class="mini">Cookie header</label>
+              <textarea x-model="oceanCookie" rows="2" placeholder="cf_clearance=...; other_cookie=..."></textarea>
+            </div>
+            <div class="field">
+              <label class="mini">Referer</label>
+              <input x-model="oceanReferer" placeholder="https://oceanofpdf.com/" />
+            </div>
+            <div class="field">
+              <label class="mini">Proxy optional</label>
+              <input x-model="oceanProxy" placeholder="http://user:pass@host:port" />
+            </div>
+            <div class="searchButtonRow">
+              <button class="btn sm primary" @click="saveOceanSession()" :disabled="oceanSessionLoading">Save Session</button>
+              <button class="btn sm" @click="testOceanSession()" :disabled="oceanSessionLoading || !oceanSession.configured">Test</button>
+              <button class="btn sm musicCancelBtn" @click="clearOceanSession()" :disabled="oceanSessionLoading || !oceanSession.configured">Clear</button>
+            </div>
+          </details>
+        </div>
         <p class="hint" x-show="source === 'piratebay'">Search PirateBay for ebook torrents — queues directly to Transmission.</p>
         <div class="field">
           <input x-model="query" data-main-search data-books-search placeholder="e.g., Dune Frank Herbert" @keydown.enter="search()" />
@@ -6264,16 +6292,16 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=140"></script>
-<script src="/js/app.js?v=143"></script>
+<script src="/js/api.js?v=144"></script>
+<script src="/js/app.js?v=144"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
-<script src="/js/views/queue.js?v=140"></script>
+<script src="/js/views/queue.js?v=144"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=143"></script>
-<script src="/js/views/books.js?v=143"></script>
+<script src="/js/views/manga.js?v=144"></script>
+<script src="/js/views/books.js?v=144"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

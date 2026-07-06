@@ -1790,6 +1790,37 @@ function queueView() {
       }
     },
 
+    async archiveAllCompleted() {
+      const key = 'queue-archive-all';
+      if (this._busy[key]) return;
+      const musicRows = this.musicItems.filter(item => {
+        const status = String(item.status || '').toUpperCase();
+        return !item.archived && ['DONE', 'IMPORTED'].includes(status) && (item.request_id || item.id);
+      });
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const torrentResult = await API.torrentArchiveAll().catch(() => ({ archived: 0 }));
+        let musicArchived = 0;
+        for (const item of musicRows) {
+          try {
+            await API.musicCancel(item.request_id || item.id);
+            musicArchived += 1;
+          } catch {}
+        }
+        const total = Number(torrentResult?.archived || 0) + musicArchived;
+        Alpine.store('app').toast(total ? `Archived ${total} completed item${total === 1 ? '' : 's'}` : 'No completed items to archive', total ? 'ok' : 'info');
+        await this.refreshQueueAndActivity();
+        await this.refreshQueueExtras();
+        await this.loadQueueEvents();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Archive all failed', 'bad');
+      } finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+
     async restoreTorrent(id) {
       const key = `torrent-restore:${id}`;
       if (this._busy[key]) return;

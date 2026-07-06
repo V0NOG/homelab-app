@@ -4,6 +4,7 @@ via the torrent flow.
 """
 import logging
 import re
+import asyncio
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
-from app.auth.deps import require_auth
+from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
 from app.services import activity
 from app.services import kindle as kindle_service
@@ -75,6 +76,42 @@ async def books_search(
         "query": q,
         "source": source,
     }
+
+
+@router.get("/oceanofpdf/session")
+async def oceanofpdf_session_status(_claims: dict = Depends(require_admin)):
+    return oceanofpdf.session_status()
+
+
+@router.post("/oceanofpdf/session")
+async def oceanofpdf_session_save(req: Request, _claims: dict = Depends(require_admin)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    try:
+        return oceanofpdf.save_session(
+            cookie=str((body or {}).get("cookie") or ""),
+            referer=str((body or {}).get("referer") or ""),
+            proxy=str((body or {}).get("proxy") or ""),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.delete("/oceanofpdf/session")
+async def oceanofpdf_session_clear(_claims: dict = Depends(require_admin)):
+    return oceanofpdf.clear_session()
+
+
+@router.post("/oceanofpdf/session/test")
+async def oceanofpdf_session_test(req: Request, _claims: dict = Depends(require_admin)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    query = str((body or {}).get("q") or "dune").strip() or "dune"
+    return await asyncio.to_thread(oceanofpdf.test_session, query)
 
 
 @router.get("/recommendations")

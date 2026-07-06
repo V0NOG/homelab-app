@@ -15,27 +15,41 @@ curl_cffi is sync, so call wrappers run inside asyncio.to_thread.
 """
 import asyncio
 import html as _html
+import json
 import logging
+import os
 import re
 import threading
 from dataclasses import dataclass
+from pathlib import Path
+from time import time
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
+
+from app.config import get_settings
 
 logger = logging.getLogger("services.books.oceanofpdf")
 
 _BASE = "https://oceanofpdf.com"
 _SEARCH_URL = f"{_BASE}/"
 _FETCH_RESOURCE = f"{_BASE}/Fetching_Resource.php"
-_IMPERSONATE = "chrome124"
+_IMPERSONATE = os.getenv("OCEANOFPDF_IMPERSONATE", "chrome124").strip() or "chrome124"
 _CDN_HOST_RE = re.compile(r"^fs\d+\.oceanofpdf\.com$")
 _CDN_URL_RE = re.compile(r'https?://fs\d+\.oceanofpdf\.com/[^"\'\s<>]+', re.IGNORECASE)
 _AUTHOR_RE = re.compile(r"Author:\s*(.+?)(?=\s+(?:Language|Genre|\[|$))", re.IGNORECASE)
 _LANG_RE = re.compile(r"Language:\s*([A-Za-z]+)", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(20\d{2}|19\d{2})\b")
 _FORMAT_TAG_RE = re.compile(r"\[(PDF|EPUB|MOBI)\]", re.IGNORECASE)
+_CHALLENGE_MARKERS = (
+    "cf-mitigated",
+    "challenge-platform",
+    "challenges.cloudflare.com",
+    "turnstile",
+    "/cdn-cgi/challenge-platform/",
+)
 
 
 @dataclass
@@ -65,6 +79,141 @@ def _session() -> "cffi_requests.Session":
         sess = cffi_requests.Session(impersonate=_IMPERSONATE)
         _session_local.value = sess
     return sess
+
+
+def _session_path() -> Path:
+    path = get_settings().app_user_data_dir / "settings" / "oceanofpdf_session.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _read_session_config() -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    try:
+        fp = _session_path()
+        if fp.exists():
+            parsed = json.loads(fp.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                data.update(parsed)
+    except Exception as e:
+        logger.warning("OceanofPDF session config read failed: %s", e)
+    env_cookie = os.getenv("OCEANOFPDF_COOKIE", "").strip()
+    env_referer = os.getenv("OCEANOFPDF_REFERER", "").strip()
+    env_proxy = os.getenv("OCEANOFPDF_PROXY", "").strip()
+    if env_cookie:
+        data["cookie"] = env_cookie
+        data["cookie_source"] = "env"
+    if env_referer:
+        data["referer"] = env_referer
+    if env_proxy:
+        data["proxy"] = env_proxy
+    return data
+
+
+def session_status() -> dict[str, Any]:
+    data = _read_session_config()
+    cookie = str(data.get("cookie") or "").strip()
+    return {
+        "configured": bool(cookie),
+        "cookie_source": data.get("cookie_source") or ("stored" if cookie else ""),
+        "cookie_length": len(cookie),
+        "has_cf_clearance": "cf_clearance=" in cookie,
+        "referer": data.get("referer") or _BASE,
+        "proxy_configured": bool(data.get("proxy")),
+        "updated_at": data.get("updated_at"),
+        "last_test_at": data.get("last_test_at"),
+        "last_test_ok": data.get("last_test_ok"),
+        "last_error": data.get("last_error") or "",
+        "impersonate": _IMPERSONATE,
+    }
+
+
+def save_session(cookie: str, referer: str = "", proxy: str = "") -> dict[str, Any]:
+    cookie = (cookie or "").strip()
+    if not cookie:
+        raise ValueError("cookie required")
+    data = {
+        "cookie": cookie,
+        "referer": (referer or _BASE).strip() or _BASE,
+        "proxy": (proxy or "").strip(),
+        "updated_at": time(),
+        "cookie_source": "stored",
+    }
+    _session_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
+    _session_local.value = None
+    return session_status()
+
+
+def clear_session() -> dict[str, Any]:
+    try:
+        _session_path().unlink(missing_ok=True)
+    except Exception as e:
+        logger.warning("OceanofPDF session config clear failed: %s", e)
+    _session_local.value = None
+    return session_status()
+
+
+def _request_kwargs(extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
+    data = _read_session_config()
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
+        "Upgrade-Insecure-Requests": "1",
+    }
+    cookie = str(data.get("cookie") or "").strip()
+    referer = str(data.get("referer") or _BASE).strip()
+    if cookie:
+        headers["Cookie"] = cookie
+    if referer:
+        headers["Referer"] = referer
+    if extra_headers:
+        headers.update(extra_headers)
+    kwargs: dict[str, Any] = {"headers": headers}
+    proxy = str(data.get("proxy") or "").strip()
+    if proxy:
+        kwargs["proxies"] = {"http": proxy, "https": proxy}
+    return kwargs
+
+
+def _is_challenge_response(resp) -> bool:
+    headers = {str(k).lower(): str(v).lower() for k, v in (getattr(resp, "headers", {}) or {}).items()}
+    text = (getattr(resp, "text", "") or "")[:12000].lower()
+    if headers.get("cf-mitigated") == "challenge":
+        return True
+    return any(marker in text for marker in _CHALLENGE_MARKERS)
+
+
+def _record_test(ok: bool, error: str = "") -> None:
+    try:
+        fp = _session_path()
+        data = {}
+        if fp.exists():
+            parsed = json.loads(fp.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                data = parsed
+        data["last_test_at"] = time()
+        data["last_test_ok"] = bool(ok)
+        data["last_error"] = error
+        fp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def test_session(q: str = "dune") -> dict[str, Any]:
+    try:
+        rows = _search_sync(q, 3)
+        ok = bool(rows)
+        message = f"{len(rows)} result(s)" if ok else "No results returned"
+        _record_test(ok, "" if ok else message)
+        return {"ok": ok, "message": message, "count": len(rows), "results": [r.__dict__ for r in rows[:3]], **session_status()}
+    except Exception as e:
+        _record_test(False, str(e))
+        return {"ok": False, "message": str(e), "count": 0, "results": [], **session_status()}
 
 
 def _clean(value: str) -> str:
@@ -125,7 +274,9 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
 def _search_sync(q: str, limit: int) -> list[BookResult]:
     sess = _session()
     try:
-        r = sess.get(_SEARCH_URL, params={"s": q}, timeout=20)
+        r = sess.get(_SEARCH_URL, params={"s": q}, timeout=20, **_request_kwargs())
+        if _is_challenge_response(r):
+            raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
         r.raise_for_status()
     except Exception as e:
         logger.warning("OceanofPDF search failed q=%r: %s", q, e)
@@ -175,7 +326,9 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
     data = dict(start_data)
     seen_actions: set[str] = set()
     for _ in range(max_hops):
-        r = sess.post(action, data=data, timeout=30, headers={"Referer": referer})
+        r = sess.post(action, data=data, timeout=30, **_request_kwargs({"Referer": referer}))
+        if _is_challenge_response(r):
+            raise RuntimeError("OceanofPDF Cloudflare challenge during download resolution. Update the OceanofPDF session cookie.")
         r.raise_for_status()
         text = r.text or ""
         match = _CDN_URL_RE.search(text)
@@ -208,7 +361,9 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
     if not _is_book_link(detail_url):
         raise ValueError("Detail URL must be an oceanofpdf.com /authors/ page")
     sess = _session()
-    r = sess.get(detail_url, timeout=30)
+    r = sess.get(detail_url, timeout=30, **_request_kwargs())
+    if _is_challenge_response(r):
+        raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
     r.raise_for_status()
     filename, server_id = _pick_download_form(r.text, preferred_ext)
     signed = _follow_form_chain(
@@ -226,7 +381,7 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
 def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:
     signed, filename = _resolve_sync(detail_url, preferred_ext)
     sess = _session()
-    r = sess.get(signed, stream=True, timeout=60)
+    r = sess.get(signed, stream=True, timeout=60, **_request_kwargs())
     try:
         r.raise_for_status()
         total = 0
