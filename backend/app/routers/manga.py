@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+from io import BytesIO
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+
+from app.auth.deps import require_auth
+from app.services import user_lists
+from app.services.manga import store, updater
+from app.services.manga.sources import registry
+
+router = APIRouter()
+
+
+def _owner(claims: dict) -> str:
+    return user_lists.owner_key(claims)
+
+
+def _allowed_image_host(hostname: str) -> bool:
+    host = (hostname or "").lower().strip(".")
+    suffixes = (
+        "mgeko.cc",
+        "imgsrv4.com",
+        "mgekocdn.com",
+        "mangageko.com",
+        "hivetoons.org",
+        "hivetoon.com",
+        "mangadex.org",
+        "comick.pictures",
+    )
+    return any(host == suffix or host.endswith(f".{suffix}") for suffix in suffixes)
+
+
+@router.get("/image")
+async def manga_image_proxy(url: str = Query("", max_length=2000)):
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not _allowed_image_host(parsed.hostname or ""):
+        raise HTTPException(status_code=400, detail="Unsupported manga image host")
+    headers = {
+        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Referer": f"{parsed.scheme}://{parsed.netloc}/",
+        "User-Agent": "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=18.0, follow_redirects=True, trust_env=False, headers=headers) as client:
+            res = await client.get(url)
+            res.raise_for_status()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Image request failed: {exc}")
+    content_type = res.headers.get("content-type", "image/jpeg").split(";", 1)[0].strip()
+    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=502, detail="Provider returned a non-image response")
+    return StreamingResponse(
+        BytesIO(res.content),
+        media_type=content_type,
+        headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"},
+    )
+
+
+@router.get("/sources")
+async def manga_sources(_claims=Depends(require_auth)):
+    return {"sources": registry.list_sources()}
+
+
+@router.post("/sources")
+async def manga_save_sources(body: dict, _claims=Depends(require_auth)):
+    rows = body.get("sources") if isinstance(body.get("sources"), list) else []
+    store.set_source_settings(rows)
+    return {"sources": registry.list_sources()}
+
+
+@router.get("/search")
+async def manga_search(
+    q: str = Query("", max_length=200),
+    limit: int = Query(24, ge=1, le=60),
+    sources: str = Query(""),
+    _claims=Depends(require_auth),
+):
+    query = q.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="Query required")
+    source_keys = [s.strip().lower() for s in sources.split(",") if s.strip()] if sources else None
+    return await registry.search_all(query, limit=limit, source_keys=source_keys)
+
+
+@router.get("/series/{source}/{source_id}")
+async def manga_series(source: str, source_id: str, refresh: bool = Query(False), _claims=Depends(require_auth)):
+    try:
+        series = await registry.get_series(source, source_id, refresh=refresh)
+        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=200)
+        return {**series, "chapters": chapters.get("chapters") or []}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Source request failed: {exc}")
+
+
+@router.get("/series/{source}/{source_id}/chapters")
+async def manga_chapters(
+    source: str,
+    source_id: str,
+    refresh: bool = Query(False),
+    limit: int = Query(200, ge=1, le=500),
+    _claims=Depends(require_auth),
+):
+    try:
+        return await registry.get_chapters(source, source_id, refresh=refresh, limit=limit)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Source request failed: {exc}")
+
+
+@router.get("/chapters/{source}/{chapter_id}/pages")
+async def manga_chapter_pages(
+    source: str,
+    chapter_id: str,
+    data_saver: bool = Query(True),
+    _claims=Depends(require_auth),
+):
+    try:
+        return await registry.get_chapter_pages(source, chapter_id, data_saver=data_saver)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Source request failed: {exc}")
+
+
+@router.get("/library")
+async def manga_library(claims=Depends(require_auth)):
+    owner = _owner(claims)
+    items = store.list_library(owner)
+    return {"items": items, "recent_updates": store.recent_updates(owner), "history": store.read_history(owner)}
+
+
+@router.get("/history")
+async def manga_history(limit: int = Query(30, ge=1, le=100), claims=Depends(require_auth)):
+    return {"items": store.read_history(_owner(claims), limit=limit)}
+
+
+@router.post("/history")
+async def manga_record_history(body: dict, claims=Depends(require_auth)):
+    series = body.get("series") if isinstance(body.get("series"), dict) else {}
+    chapter = body.get("chapter") if isinstance(body.get("chapter"), dict) else {}
+    if not series or not chapter:
+        raise HTTPException(status_code=400, detail="series and chapter required")
+    return {"item": store.record_read(_owner(claims), series, chapter, int(body.get("page_index") or 0))}
+
+
+@router.get("/recommendations")
+async def manga_recommendations(limit: int = Query(16, ge=1, le=40), claims=Depends(require_auth)):
+    return await registry.recommendations(store.list_library(_owner(claims)), limit=limit)
+
+
+@router.post("/library")
+async def manga_follow(body: dict, claims=Depends(require_auth)):
+    owner = _owner(claims)
+    source = str(body.get("source") or "").strip().lower()
+    source_id = str(body.get("source_id") or body.get("id") or "").strip()
+    if not source or not source_id:
+        raise HTTPException(status_code=400, detail="source and source_id required")
+    try:
+        series = await registry.get_series(source, source_id, refresh=not bool(store.get_series(source, source_id)))
+    except Exception:
+        series = {
+            "source": source,
+            "source_id": source_id,
+            "title": body.get("title") or "Untitled",
+            "cover_url": body.get("cover_url") or body.get("coverUrl") or "",
+            "latest_chapter": body.get("latest_chapter") or "",
+        }
+    return {"item": store.add_library_item(owner, series)}
+
+
+@router.delete("/library/{library_id}")
+async def manga_unfollow(library_id: int, claims=Depends(require_auth)):
+    if not store.remove_library_item(_owner(claims), library_id):
+        raise HTTPException(status_code=404, detail="Library item not found")
+    return {"success": True}
+
+
+@router.patch("/library/{library_id}")
+async def manga_update_progress(library_id: int, body: dict, claims=Depends(require_auth)):
+    item = store.update_progress(
+        _owner(claims),
+        library_id,
+        str(body.get("current_chapter") or body.get("chapter") or ""),
+        str(body.get("status") or "") or None,
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Library item not found")
+    return {"item": item}
+
+
+@router.post("/library/{library_id}/check")
+async def manga_check_item(library_id: int, claims=Depends(require_auth)):
+    try:
+        return await updater.check_library_item(_owner(claims), library_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Library item not found")
+
+
+@router.post("/check-updates")
+async def manga_check_updates(claims=Depends(require_auth)):
+    return await updater.check_owner_library(_owner(claims), stale_seconds=0)

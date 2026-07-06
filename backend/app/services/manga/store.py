@@ -1,0 +1,578 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+from app.config import get_settings
+
+
+def _db_path() -> Path:
+    root = get_settings().app_user_data_dir / "manga"
+    root.mkdir(parents=True, exist_ok=True)
+    return root / "manga.sqlite3"
+
+
+@contextmanager
+def _conn() -> Iterator[sqlite3.Connection]:
+    db = _db_path()
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        _migrate(conn)
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS manga_source_settings (
+            source TEXT PRIMARY KEY,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            priority INTEGER NOT NULL DEFAULT 50,
+            updated_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS manga_series (
+            source TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            cover_url TEXT,
+            description TEXT,
+            authors_json TEXT NOT NULL DEFAULT '[]',
+            artists_json TEXT NOT NULL DEFAULT '[]',
+            aliases_json TEXT NOT NULL DEFAULT '[]',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT,
+            latest_chapter TEXT,
+            chapter_count INTEGER NOT NULL DEFAULT 0,
+            original_language TEXT,
+            content_rating TEXT,
+            year INTEGER,
+            url TEXT,
+            raw_json TEXT NOT NULL DEFAULT '{}',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (source, source_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS manga_chapters (
+            source TEXT NOT NULL,
+            series_source_id TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            title TEXT,
+            chapter TEXT,
+            chapter_number REAL,
+            volume TEXT,
+            language TEXT,
+            groups_json TEXT NOT NULL DEFAULT '[]',
+            readable_at TEXT,
+            external_url TEXT,
+            published_at TEXT,
+            pages INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (source, source_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_manga_chapters_series
+            ON manga_chapters(source, series_source_id, chapter_number DESC, published_at DESC);
+
+        CREATE TABLE IF NOT EXISTS manga_source_mappings (
+            canonical_source TEXT NOT NULL,
+            canonical_source_id TEXT NOT NULL,
+            source TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 0.5,
+            title TEXT NOT NULL DEFAULT '',
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (canonical_source, canonical_source_id, source, source_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS manga_library (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            source TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            cover_url TEXT,
+            status TEXT NOT NULL DEFAULT 'following',
+            current_chapter TEXT NOT NULL DEFAULT '',
+            latest_chapter TEXT NOT NULL DEFAULT '',
+            latest_source TEXT NOT NULL DEFAULT '',
+            latest_chapter_id TEXT NOT NULL DEFAULT '',
+            last_checked_at INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(owner, source, source_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS manga_update_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            library_id INTEGER NOT NULL,
+            source TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            ok INTEGER NOT NULL DEFAULT 0,
+            latest_chapter TEXT NOT NULL DEFAULT '',
+            latest_chapter_id TEXT NOT NULL DEFAULT '',
+            message TEXT NOT NULL DEFAULT '',
+            checked_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS manga_read_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            source TEXT NOT NULL,
+            series_source_id TEXT NOT NULL,
+            chapter_source_id TEXT NOT NULL,
+            series_title TEXT NOT NULL DEFAULT '',
+            cover_url TEXT NOT NULL DEFAULT '',
+            chapter TEXT NOT NULL DEFAULT '',
+            chapter_title TEXT NOT NULL DEFAULT '',
+            page_index INTEGER NOT NULL DEFAULT 0,
+            read_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_manga_read_history_owner
+            ON manga_read_history(owner, read_at DESC);
+
+        CREATE INDEX IF NOT EXISTS idx_manga_read_history_series
+            ON manga_read_history(owner, source, series_source_id, read_at DESC);
+        """
+    )
+    now = int(time.time())
+    conn.execute(
+        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mgeko', 1, 5, ?)",
+        (now,),
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mangadex', 1, 10, ?)",
+        (now,),
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('comick', 1, 20, ?)",
+        (now,),
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('hivetoons', 1, 30, ?)",
+        (now,),
+    )
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value if value is not None else [], ensure_ascii=False, sort_keys=True)
+
+
+def _loads(value: Any, fallback: Any) -> Any:
+    try:
+        return json.loads(value or "")
+    except Exception:
+        return fallback
+
+
+def _row_series(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "source": row["source"],
+        "source_id": row["source_id"],
+        "id": f"{row['source']}:{row['source_id']}",
+        "title": row["title"],
+        "cover_url": row["cover_url"] or "",
+        "coverUrl": row["cover_url"] or "",
+        "description": row["description"] or "",
+        "authors": _loads(row["authors_json"], []),
+        "artists": _loads(row["artists_json"], []),
+        "aliases": _loads(row["aliases_json"], []),
+        "tags": _loads(row["tags_json"], []),
+        "status": row["status"] or "",
+        "latest_chapter": row["latest_chapter"] or "",
+        "chapter_count": row["chapter_count"] or 0,
+        "original_language": row["original_language"] or "",
+        "content_rating": row["content_rating"] or "",
+        "year": row["year"],
+        "url": row["url"] or "",
+        "updated_at": row["updated_at"],
+    }
+
+
+def _row_chapter(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "source": row["source"],
+        "source_id": row["source_id"],
+        "id": f"{row['source']}:{row['source_id']}",
+        "series_source_id": row["series_source_id"],
+        "title": row["title"] or "",
+        "chapter": row["chapter"] or "",
+        "chapter_number": row["chapter_number"],
+        "volume": row["volume"] or "",
+        "language": row["language"] or "",
+        "groups": _loads(row["groups_json"], []),
+        "readable_at": row["readable_at"] or "",
+        "external_url": row["external_url"] or "",
+        "published_at": row["published_at"] or "",
+        "pages": row["pages"] or 0,
+    }
+
+
+def get_source_settings() -> dict[str, dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT source, enabled, priority FROM manga_source_settings").fetchall()
+    return {row["source"]: {"enabled": bool(row["enabled"]), "priority": row["priority"]} for row in rows}
+
+
+def set_source_settings(settings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    now = int(time.time())
+    with _conn() as conn:
+        for row in settings:
+            source = str(row.get("source") or row.get("key") or "").strip().lower()
+            if not source:
+                continue
+            conn.execute(
+                """
+                INSERT INTO manga_source_settings(source, enabled, priority, updated_at)
+                VALUES(?, ?, ?, ?)
+                ON CONFLICT(source) DO UPDATE SET enabled=excluded.enabled, priority=excluded.priority, updated_at=excluded.updated_at
+                """,
+                (source, 1 if row.get("enabled", True) else 0, int(row.get("priority") or 50), now),
+            )
+    return [{"source": k, **v} for k, v in get_source_settings().items()]
+
+
+def upsert_series(series: dict[str, Any]) -> None:
+    now = int(time.time())
+    with _conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO manga_series(
+                source, source_id, title, cover_url, description, authors_json, artists_json,
+                aliases_json, tags_json, status, latest_chapter, chapter_count,
+                original_language, content_rating, year, url, raw_json, updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(source, source_id) DO UPDATE SET
+                title=excluded.title, cover_url=excluded.cover_url, description=excluded.description,
+                authors_json=excluded.authors_json, artists_json=excluded.artists_json,
+                aliases_json=excluded.aliases_json, tags_json=excluded.tags_json, status=excluded.status,
+                latest_chapter=excluded.latest_chapter, chapter_count=excluded.chapter_count,
+                original_language=excluded.original_language, content_rating=excluded.content_rating,
+                year=excluded.year, url=excluded.url, raw_json=excluded.raw_json, updated_at=excluded.updated_at
+            """,
+            (
+                series.get("source"),
+                series.get("source_id"),
+                series.get("title") or "Untitled",
+                series.get("cover_url") or series.get("coverUrl") or "",
+                series.get("description") or "",
+                _json(series.get("authors") or []),
+                _json(series.get("artists") or []),
+                _json(series.get("aliases") or []),
+                _json(series.get("tags") or []),
+                series.get("status") or "",
+                series.get("latest_chapter") or "",
+                int(series.get("chapter_count") or 0),
+                series.get("original_language") or "",
+                series.get("content_rating") or "",
+                series.get("year"),
+                series.get("url") or "",
+                _json(series.get("raw") or {}),
+                now,
+            ),
+        )
+
+
+def get_series(source: str, source_id: str) -> dict[str, Any] | None:
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM manga_series WHERE source=? AND source_id=?",
+            (source, source_id),
+        ).fetchone()
+    return _row_series(row) if row else None
+
+
+def replace_chapters(source: str, source_id: str, chapters: list[dict[str, Any]]) -> None:
+    now = int(time.time())
+    with _conn() as conn:
+        conn.execute("DELETE FROM manga_chapters WHERE source=? AND series_source_id=?", (source, source_id))
+        for chapter in chapters:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO manga_chapters(
+                    source, series_source_id, source_id, title, chapter, chapter_number,
+                    volume, language, groups_json, readable_at, external_url, published_at, pages, updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    source,
+                    source_id,
+                    chapter.get("source_id"),
+                    chapter.get("title") or "",
+                    chapter.get("chapter") or "",
+                    chapter.get("chapter_number"),
+                    chapter.get("volume") or "",
+                    chapter.get("language") or "",
+                    _json(chapter.get("groups") or []),
+                    chapter.get("readable_at") or "",
+                    chapter.get("external_url") or "",
+                    chapter.get("published_at") or "",
+                    int(chapter.get("pages") or 0),
+                    now,
+                ),
+            )
+
+
+def get_chapters(source: str, source_id: str) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM manga_chapters
+            WHERE source=? AND series_source_id=?
+            ORDER BY chapter_number DESC, published_at DESC
+            LIMIT 500
+            """,
+            (source, source_id),
+        ).fetchall()
+    return [_row_chapter(row) for row in rows]
+
+
+def upsert_source_mapping(
+    canonical_source: str,
+    canonical_source_id: str,
+    source: str,
+    source_id: str,
+    title: str = "",
+    confidence: float = 0.5,
+) -> None:
+    now = int(time.time())
+    with _conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO manga_source_mappings(canonical_source, canonical_source_id, source, source_id, confidence, title, updated_at)
+            VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(canonical_source, canonical_source_id, source, source_id) DO UPDATE SET
+                confidence=excluded.confidence, title=excluded.title, updated_at=excluded.updated_at
+            """,
+            (canonical_source, canonical_source_id, source, source_id, float(confidence), title[:300], now),
+        )
+
+
+def add_library_item(owner: str, series: dict[str, Any]) -> dict[str, Any]:
+    now = int(time.time())
+    upsert_series(series)
+    with _conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO manga_library(owner, source, source_id, title, cover_url, status, latest_chapter, latest_source, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(owner, source, source_id) DO UPDATE SET
+                title=excluded.title, cover_url=excluded.cover_url, updated_at=excluded.updated_at
+            """,
+            (
+                owner,
+                series.get("source"),
+                series.get("source_id"),
+                series.get("title") or "Untitled",
+                series.get("cover_url") or series.get("coverUrl") or "",
+                "following",
+                series.get("latest_chapter") or "",
+                series.get("source") or "",
+                now,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM manga_library WHERE owner=? AND source=? AND source_id=?",
+            (owner, series.get("source"), series.get("source_id")),
+        ).fetchone()
+    return dict(row) if row else {}
+
+
+def list_library(owner: str) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT lib.*,
+                   hist.chapter_source_id AS last_read_chapter_id,
+                   hist.chapter AS last_read_chapter,
+                   hist.chapter_title AS last_read_chapter_title,
+                   hist.page_index AS last_read_page_index,
+                   hist.read_at AS last_read_at
+            FROM manga_library lib
+            LEFT JOIN manga_read_history hist ON hist.id = (
+                SELECT id FROM manga_read_history
+                WHERE owner=lib.owner AND source=lib.source AND series_source_id=lib.source_id
+                ORDER BY read_at DESC
+                LIMIT 1
+            )
+            WHERE lib.owner=?
+            ORDER BY COALESCE(hist.read_at, lib.updated_at) DESC, lib.created_at DESC
+            """,
+            (owner,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_owners() -> list[str]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT DISTINCT owner FROM manga_library ORDER BY owner").fetchall()
+    return [str(row["owner"]) for row in rows if row["owner"]]
+
+
+def get_library_item(owner: str, library_id: int) -> dict[str, Any] | None:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM manga_library WHERE owner=? AND id=?", (owner, library_id)).fetchone()
+    return dict(row) if row else None
+
+
+def remove_library_item(owner: str, library_id: int) -> bool:
+    with _conn() as conn:
+        cur = conn.execute("DELETE FROM manga_library WHERE owner=? AND id=?", (owner, library_id))
+    return cur.rowcount > 0
+
+
+def update_progress(owner: str, library_id: int, current_chapter: str, status: str | None = None) -> dict[str, Any] | None:
+    now = int(time.time())
+    with _conn() as conn:
+        if status:
+            conn.execute(
+                "UPDATE manga_library SET current_chapter=?, status=?, updated_at=? WHERE owner=? AND id=?",
+                (current_chapter, status, now, owner, library_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE manga_library SET current_chapter=?, updated_at=? WHERE owner=? AND id=?",
+                (current_chapter, now, owner, library_id),
+            )
+        row = conn.execute("SELECT * FROM manga_library WHERE owner=? AND id=?", (owner, library_id)).fetchone()
+    return dict(row) if row else None
+
+
+def record_check(owner: str, library_id: int, source: str, source_id: str, result: dict[str, Any], ok: bool, message: str = "") -> None:
+    now = int(time.time())
+    latest = str(result.get("latest_chapter") or "")
+    latest_id = str(result.get("latest_chapter_id") or "")
+    with _conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO manga_update_checks(owner, library_id, source, source_id, ok, latest_chapter, latest_chapter_id, message, checked_at)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            """,
+            (owner, library_id, source, source_id, 1 if ok else 0, latest, latest_id, message[:500], now),
+        )
+
+
+def update_library_latest(owner: str, library_id: int, latest: dict[str, Any]) -> dict[str, Any] | None:
+    now = int(time.time())
+    with _conn() as conn:
+        conn.execute(
+            """
+            UPDATE manga_library
+            SET latest_chapter=?, latest_source=?, latest_chapter_id=?, last_checked_at=?, updated_at=?
+            WHERE owner=? AND id=?
+            """,
+            (
+                latest.get("latest_chapter") or "",
+                latest.get("source") or "",
+                latest.get("latest_chapter_id") or "",
+                now,
+                now,
+                owner,
+                library_id,
+            ),
+        )
+        row = conn.execute("SELECT * FROM manga_library WHERE owner=? AND id=?", (owner, library_id)).fetchone()
+    return dict(row) if row else None
+
+
+def recent_updates(owner: str, limit: int = 20) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM manga_library
+            WHERE owner=? AND latest_chapter != ''
+            ORDER BY last_checked_at DESC, updated_at DESC
+            LIMIT ?
+            """,
+            (owner, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def record_read(
+    owner: str,
+    series: dict[str, Any],
+    chapter: dict[str, Any],
+    page_index: int = 0,
+) -> dict[str, Any]:
+    now = int(time.time())
+    source = str(chapter.get("source") or series.get("source") or "").strip().lower()
+    series_source_id = str(chapter.get("series_source_id") or series.get("source_id") or "").strip()
+    chapter_source_id = str(chapter.get("source_id") or "").strip()
+    chapter_number = str(chapter.get("chapter") or "")
+    with _conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO manga_read_history(
+                owner, source, series_source_id, chapter_source_id, series_title,
+                cover_url, chapter, chapter_title, page_index, read_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                owner,
+                source,
+                series_source_id,
+                chapter_source_id,
+                str(series.get("title") or ""),
+                str(series.get("cover_url") or series.get("coverUrl") or ""),
+                chapter_number,
+                str(chapter.get("title") or ""),
+                max(0, int(page_index or 0)),
+                now,
+            ),
+        )
+        conn.execute(
+            """
+            UPDATE manga_library
+            SET current_chapter=?, status=CASE WHEN status='' THEN 'reading' ELSE status END, updated_at=?
+            WHERE owner=? AND source=? AND source_id=?
+            """,
+            (chapter_number, now, owner, source, series_source_id),
+        )
+        row = conn.execute(
+            """
+            SELECT * FROM manga_read_history
+            WHERE owner=? AND source=? AND series_source_id=? AND chapter_source_id=?
+            ORDER BY read_at DESC
+            LIMIT 1
+            """,
+            (owner, source, series_source_id, chapter_source_id),
+        ).fetchone()
+    return dict(row) if row else {}
+
+
+def read_history(owner: str, limit: int = 30) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT h.*
+            FROM manga_read_history h
+            INNER JOIN (
+                SELECT source, series_source_id, MAX(read_at) AS read_at
+                FROM manga_read_history
+                WHERE owner=?
+                GROUP BY source, series_source_id
+            ) latest
+              ON latest.source=h.source
+             AND latest.series_source_id=h.series_source_id
+             AND latest.read_at=h.read_at
+            WHERE h.owner=?
+            ORDER BY h.read_at DESC
+            LIMIT ?
+            """,
+            (owner, owner, limit),
+        ).fetchall()
+    return [dict(row) for row in rows]

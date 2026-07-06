@@ -364,6 +364,27 @@ const API = (() => {
     bookSendToKobo: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo', { path, title, ...opts }),
     bookSendToKoboFriend: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo-friend', { path, title, ...opts }),
 
+    // Manga / manhwa / webtoon tracking
+    mangaSources: () => get('/api/v1/manga/sources'),
+    mangaSourcesSave: (sources) => post('/api/v1/manga/sources', { sources }),
+    mangaSearch: (q, sources = '', limit = 24) =>
+      get(`/api/v1/manga/search?${qs({ q, sources, limit })}`, { timeoutMs: 45000 }),
+    mangaSeries: (source, sourceId, refresh = false) =>
+      get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}?${qs({ refresh })}`, { timeoutMs: 45000 }),
+    mangaChapters: (source, sourceId, refresh = false, limit = 200) =>
+      get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}/chapters?${qs({ refresh, limit })}`, { timeoutMs: 45000 }),
+    mangaChapterPages: (source, chapterId, data_saver = true) =>
+      get(`/api/v1/manga/chapters/${encodeURIComponent(source)}/${encodeURIComponent(chapterId)}/pages?${qs({ data_saver })}`, { timeoutMs: 45000 }),
+    mangaLibrary: () => get('/api/v1/manga/library'),
+    mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
+    mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
+    mangaRecommendations: (limit = 16) => get(`/api/v1/manga/recommendations?${qs({ limit })}`, { timeoutMs: 45000 }),
+    mangaFollow: (item) => post('/api/v1/manga/library', item),
+    mangaUnfollow: (libraryId) => del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`),
+    mangaProgress: (libraryId, body) => req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body),
+    mangaCheckItem: (libraryId) => post(`/api/v1/manga/library/${encodeURIComponent(libraryId)}/check`),
+    mangaCheckUpdates: () => post('/api/v1/manga/check-updates'),
+
     // Activity / dashboard
     activityDashboard: () => get('/api/v1/activity/dashboard'),
     activitySummary: () => get('/api/v1/activity/summary'),

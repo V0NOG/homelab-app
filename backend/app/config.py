@@ -78,6 +78,9 @@ class Settings(BaseSettings):
     tmdb_api_key: str = ""
     google_books_api_key: str = ""
 
+    # Manga tracker
+    manga_update_interval_seconds: int = 6 * 60 * 60
+
     # Send to Kindle (admin-configured shared SMTP sender)
     kindle_smtp_host: str = ""
     kindle_smtp_port: int = 587

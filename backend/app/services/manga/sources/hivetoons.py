@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import asyncio
+import base64
+import logging
+import re
+from typing import Any
+from urllib.parse import quote_plus, urljoin, urlparse
+
+import httpx
+from bs4 import BeautifulSoup
+
+from app.services.manga.schemas import MangaChapter, MangaSearchResult
+from app.services.manga.sources.base import MangaSource
+
+logger = logging.getLogger("services.manga.hivetoons")
+
+_BASE = "https://hivetoons.org"
+_HEADERS = {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "User-Agent": "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)",
+}
+
+
+def _clean(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _absolute(url: str) -> str:
+    if not url:
+        return ""
+    return urljoin(_BASE, url)
+
+
+def _meta(soup: BeautifulSoup, name: str) -> str:
+    node = soup.find("meta", attrs={"name": name}) or soup.find("meta", attrs={"property": name})
+    return _clean(node.get("content") if node else "")
+
+
+def _series_slug(url_or_slug: str) -> str:
+    value = str(url_or_slug or "").strip()
+    path = urlparse(value).path if value.startswith("http") else value
+    match = re.search(r"/series/([^/?#]+)/?", path)
+    if match:
+        return match.group(1)
+    return value.strip("/")
+
+
+def _valid_series_slug(value: str) -> bool:
+    return bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{2,}", value or ""))
+
+
+def _chapter_number(value: str) -> str:
+    match = re.search(r"chapter\s*[-:]?\s*([0-9]+(?:\.[0-9]+)?)", value, re.I)
+    if match:
+        return match.group(1)
+    match = re.search(r"(?:chapter-|/)([0-9]+(?:\.[0-9]+)?)(?:[/?#-]|$)", value, re.I)
+    return match.group(1) if match else ""
+
+
+def _encode_path(path_or_url: str) -> str:
+    path = urlparse(path_or_url).path if str(path_or_url).startswith("http") else str(path_or_url or "")
+    return base64.urlsafe_b64encode(path.strip().encode("utf-8")).decode("ascii").rstrip("=")
+
+
+def _decode_path(chapter_id: str) -> str:
+    value = str(chapter_id or "").strip()
+    padded = value + ("=" * (-len(value) % 4))
+    try:
+        return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+    except Exception:
+        return value
+
+
+async def _get_text(path: str) -> str:
+    async with httpx.AsyncClient(timeout=18.0, follow_redirects=True, trust_env=False, headers=_HEADERS) as client:
+        res = await client.get(_absolute(path))
+        res.raise_for_status()
+        return res.text
+
+
+def _best_img(node) -> str:
+    if not node:
+        return ""
+    img = node.select_one("img")
+    if not img:
+        return ""
+    for attr in ("src", "data-src", "data-lazy-src", "data-original"):
+        value = img.get(attr)
+        if value:
+            return _absolute(value)
+    srcset = img.get("srcset") or img.get("data-srcset") or ""
+    if srcset:
+        first = srcset.split(",", 1)[0].strip().split(" ", 1)[0]
+        return _absolute(first)
+    return ""
+
+
+def _card_for_link(link):
+    node = link
+    for _ in range(6):
+        node = node.parent
+        if not node:
+            break
+        if node.select_one("img") and node.select('a[href*="/series/"]'):
+            return node
+    return link.parent
+
+
+def _parse_listing(html: str, limit: int) -> list[MangaSearchResult]:
+    soup = BeautifulSoup(html, "html.parser")
+    rows: list[MangaSearchResult] = []
+    seen: set[str] = set()
+    for link in soup.select('a[href*="/series/"]'):
+        href = link.get("href") or ""
+        slug = _series_slug(href)
+        if not _valid_series_slug(slug) or slug in seen:
+            continue
+        title = _clean(link.get_text(" ")) or _clean(link.get("title")) or slug.replace("-", " ").title()
+        if title.lower() in {"series", "series archive"}:
+            continue
+        seen.add(slug)
+        card = _card_for_link(link)
+        text = _clean(card.get_text(" ")) if card else title
+        chapters = re.findall(r"Chapter\s+([0-9]+(?:\.[0-9]+)?)", text, re.I)
+        latest = chapters[0] if chapters else ""
+        status = ""
+        for candidate in ("Ongoing", "Completed", "Cancelled", "Dropped", "Mass Released", "Coming Soon", "Hiatus"):
+            if re.search(rf"\b{re.escape(candidate)}\b", text, re.I):
+                status = candidate
+                break
+        rows.append(MangaSearchResult(
+            source="hivetoons",
+            source_id=slug,
+            title=title,
+            url=f"{_BASE}/series/{slug}",
+            cover_url=_best_img(card),
+            status=status,
+            latest_chapter=latest,
+            tags=["HiveToons"],
+            raw={"listing_text": text[:500]},
+        ))
+        if len(rows) >= limit:
+            break
+    return rows
+
+
+def _parse_series(source_id: str, html: str) -> MangaSearchResult:
+    soup = BeautifulSoup(html, "html.parser")
+    title = _meta(soup, "og:title") or _meta(soup, "title") or source_id.replace("-", " ").title()
+    title = re.sub(r"\s*[-|]\s*Hive\s*Toon.*$", "", title, flags=re.I).strip() or title
+    description = _meta(soup, "description") or _meta(soup, "og:description")
+    cover = _meta(soup, "og:image") or _best_img(soup)
+    text = _clean(soup.get_text(" "))
+    chapters = re.findall(r"Chapter\s+([0-9]+(?:\.[0-9]+)?)", text, re.I)
+    latest = chapters[0] if chapters else ""
+    status = ""
+    for candidate in ("Ongoing", "Completed", "Cancelled", "Dropped", "Mass Released", "Coming Soon", "Hiatus"):
+        if re.search(rf"\b{re.escape(candidate)}\b", text, re.I):
+            status = candidate
+            break
+    tags = []
+    for link in soup.select('a[href*="genre"], a[href*="type="]'):
+        tag = _clean(link.get_text(" "))
+        if tag and tag not in tags:
+            tags.append(tag)
+    return MangaSearchResult(
+        source="hivetoons",
+        source_id=source_id,
+        title=title,
+        url=f"{_BASE}/series/{source_id}",
+        cover_url=_absolute(cover),
+        description=description,
+        status=status,
+        latest_chapter=latest,
+        chapter_count=len(set(chapters)),
+        tags=tags[:20] or ["HiveToons"],
+    )
+
+
+def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]:
+    soup = BeautifulSoup(html, "html.parser")
+    chapters: list[MangaChapter] = []
+    seen: set[str] = set()
+    selector = 'a[href*="chapter"], a[href*="/read/"], a[href*="/reader/"]'
+    for link in soup.select(selector):
+        href = link.get("href") or ""
+        path = urlparse(href).path if href.startswith("http") else href
+        if not path or path in seen:
+            continue
+        if f"/series/{source_id}" not in path and "/chapter" not in path and "/read/" not in path and "/reader/" not in path:
+            continue
+        label = _clean(link.get_text(" "))
+        chapter = _chapter_number(label) or _chapter_number(path)
+        if not chapter:
+            continue
+        seen.add(path)
+        title = re.sub(r"^Chapter\s+[0-9.]+\s*", "", label, flags=re.I).strip()
+        chapters.append(MangaChapter(
+            source="hivetoons",
+            source_id=_encode_path(path),
+            series_source_id=source_id,
+            title=title,
+            chapter=chapter,
+            language="en",
+            groups=["HiveToons"],
+            readable_at=_absolute(path),
+            pages=0,
+        ))
+        if len(chapters) >= limit:
+            break
+    chapters.sort(key=lambda c: (c.numeric_chapter(), c.source_id), reverse=True)
+    return chapters
+
+
+def _parse_pages(html: str) -> list[dict[str, Any]]:
+    soup = BeautifulSoup(html, "html.parser")
+    pages: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for img in soup.select("img"):
+        url = ""
+        for attr in ("src", "data-src", "data-lazy-src", "data-original"):
+            if img.get(attr):
+                url = img.get(attr)
+                break
+        if not url:
+            continue
+        absolute = _absolute(url)
+        lowered = absolute.lower()
+        if any(part in lowered for part in ("logo", "avatar", "favicon", "openGraphImage".lower())):
+            continue
+        if absolute in seen:
+            continue
+        seen.add(absolute)
+        pages.append({"index": len(pages), "url": absolute, "filename": absolute.rsplit("/", 1)[-1]})
+    return pages
+
+
+class HiveToonsSource(MangaSource):
+    key = "hivetoons"
+    label = "HiveToons"
+    homepage = _BASE
+    default_enabled = True
+
+    async def search(self, query: str, limit: int = 20) -> list[MangaSearchResult]:
+        html = await _get_text(f"/series?searchTerm={quote_plus(query)}")
+        rows = await asyncio.to_thread(_parse_listing, html, max(1, min(limit, 60)))
+        q = query.lower()
+        return [row for row in rows if q in row.title.lower()][:limit] or rows[:limit]
+
+    async def get_series(self, source_id: str) -> MangaSearchResult:
+        slug = _series_slug(source_id)
+        html = await _get_text(f"/series/{slug}")
+        series = await asyncio.to_thread(_parse_series, slug, html)
+        try:
+            chapters = await asyncio.to_thread(_parse_chapters, slug, html, 1000)
+            if chapters:
+                series.latest_chapter = chapters[0].chapter
+                series.chapter_count = len(chapters)
+        except Exception as exc:
+            logger.info("HiveToons chapter count fallback source_id=%s: %s", slug, exc)
+        return series
+
+    async def get_chapters(self, source_id: str, limit: int = 200) -> list[MangaChapter]:
+        slug = _series_slug(source_id)
+        html = await _get_text(f"/series/{slug}")
+        return await asyncio.to_thread(_parse_chapters, slug, html, max(1, min(limit, 500)))
+
+    async def popular(self, limit: int = 20) -> list[MangaSearchResult]:
+        html = await _get_text("/series")
+        return await asyncio.to_thread(_parse_listing, html, max(1, min(limit, 60)))
+
+    async def get_chapter_pages(self, chapter_id: str, data_saver: bool = True) -> dict:
+        path = _decode_path(chapter_id)
+        html = await _get_text(path)
+        pages = await asyncio.to_thread(_parse_pages, html)
+        return {
+            "source": self.key,
+            "chapter_id": chapter_id,
+            "data_saver": data_saver,
+            "pages": pages,
+            "cache_policy": "URLs are returned for reading; images are not stored by PiMedia.",
+        }

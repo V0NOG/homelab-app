@@ -6718,3 +6718,661 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 .diagPanel .mini { color: var(--muted); word-break: break-all; }
+/* Manga tracker */
+.mangaHdr {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.mangaSearchBar {
+  display: block;
+  margin-top: 14px;
+}
+
+.mangaSearchControl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  box-shadow: 0 10px 28px rgba(0,0,0,.08);
+}
+
+.mangaSearchControl input {
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mangaSearchControl input:focus {
+  outline: none;
+}
+
+.mangaSearchControl .btn {
+  min-height: 42px;
+  border-radius: 12px;
+  padding-inline: 18px;
+}
+
+.mangaSourceChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+
+.mangaSourceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 760;
+  cursor: pointer;
+  user-select: none;
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+
+.mangaSourceChip.active {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--blue) 58%, var(--line));
+  background: color-mix(in srgb, var(--blue) 13%, var(--card));
+}
+
+.mangaSourceChip:hover {
+  transform: translateY(-1px);
+}
+
+.mangaSourceChip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mangaSourceDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 40%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 28%, transparent);
+}
+
+.mangaSourceChip.active .mangaSourceDot {
+  background: var(--blue);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 14%, transparent);
+}
+
+.mangaSourceSummary {
+  color: color-mix(in srgb, var(--blue) 72%, var(--muted));
+}
+
+.mangaDashboardGrid,
+.mangaContentGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, .9fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.mangaDashboardWide {
+  grid-column: 1 / -1;
+}
+
+.mangaPanel {
+  min-width: 0;
+}
+
+.mangaSectionPanel {
+  margin-top: 14px;
+}
+
+.mangaSkeletonRow,
+.mangaSkeletonCard,
+.mangaSkeletonChapter {
+  pointer-events: none;
+}
+
+.mangaSkeletonCard .skelTextStack,
+.mangaSkeletonRow .skelTextStack {
+  min-width: 0;
+  justify-content: center;
+}
+
+.mangaReaderPage {
+  margin-top: 14px;
+}
+
+.mangaResultGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.mangaInlineFilter {
+  margin: 10px 0 12px;
+}
+
+.mangaResultCard {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  cursor: pointer;
+}
+
+.mangaResultCard:hover,
+.mangaChapterRow:hover {
+  border-color: color-mix(in srgb, var(--blue) 52%, var(--line));
+}
+
+.mangaCover,
+.mangaDetailCover,
+.mangaThumb {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+  background: var(--card2);
+  border: 1px solid var(--line);
+}
+
+.mangaCover {
+  aspect-ratio: 2 / 3;
+}
+
+.mangaCover.empty,
+.mangaDetailCover.empty,
+.mangaThumb.empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.mangaResultBody {
+  min-width: 0;
+}
+
+.mangaResultTitle,
+.mangaRowTitle {
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.mangaResultMeta,
+.mangaRowSub {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.mangaResultBody p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mangaTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.mangaDetailPanel {
+  position: sticky;
+  top: 14px;
+}
+
+.mangaDetailHero {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.mangaDetailCover {
+  aspect-ratio: 2 / 3;
+}
+
+.mangaDescription {
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 12px 0;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.mangaActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mangaChapterList {
+  display: grid;
+  gap: 6px;
+  max-height: 440px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.mangaChapterRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card2) 84%, transparent);
+  color: var(--text);
+}
+
+.mangaChapterRow span,
+.mangaChapterRow small {
+  min-width: 0;
+}
+
+.mangaChapterRow strong,
+.mangaChapterRow em,
+.mangaChapterRow small {
+  display: block;
+}
+
+.mangaChapterRow em,
+.mangaChapterRow small {
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mangaReaderShell {
+  width: 100%;
+  max-width: var(--manga-reader-max, 1040px);
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card2) 92%, #000);
+  overflow: hidden;
+}
+
+.mangaReaderShell[data-layout="compact"] {
+  --manga-reader-max: 820px;
+  --manga-page-max: 760px;
+}
+
+.mangaReaderShell[data-layout="balanced"] {
+  --manga-reader-max: 1040px;
+  --manga-page-max: 960px;
+}
+
+.mangaReaderShell[data-layout="full"] {
+  --manga-reader-max: 100%;
+  --manga-page-max: 1180px;
+}
+
+.mangaReaderBar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+}
+
+.mangaReaderBar h2,
+.mangaReaderBar h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.mangaReaderBar p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mangaReaderActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.mangaReaderControls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card2) 86%, transparent);
+}
+
+.mangaReaderSeg {
+  width: min(280px, 100%);
+}
+
+.mangaReaderLayout {
+  display: grid;
+  grid-template-columns: auto minmax(280px, 390px);
+  align-items: center;
+  gap: 10px;
+}
+
+.mangaReaderLayoutSeg {
+  width: 100%;
+}
+
+.mangaReaderChapterPicker {
+  display: grid;
+  grid-template-columns: minmax(180px, .45fr) minmax(240px, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+}
+
+.mangaReaderChapterPicker input,
+.mangaReaderChapterPicker select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--card2) 92%, transparent);
+  color: var(--text);
+  padding: 8px 10px;
+}
+
+.mangaReaderLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mangaReaderPageSkels {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px;
+  background: #08090b;
+}
+
+.mangaReaderPageSkel {
+  width: min(100%, 760px);
+  height: min(62vh, 680px);
+  border-radius: 8px;
+}
+
+.mangaReaderPages {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  overflow: visible;
+  background: #08090b;
+}
+
+.mangaReaderPages img {
+  display: block;
+  width: 100%;
+  max-width: var(--manga-page-max, 960px);
+  height: auto;
+  border: 0;
+  background: #111;
+}
+
+.mangaBookReader {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  min-height: auto;
+  padding: 16px 48px;
+  background: #08090b;
+}
+
+.mangaBookReader img {
+  display: block;
+  width: min(100%, var(--manga-page-max, 960px));
+  max-width: 100%;
+  max-height: none;
+  height: auto;
+  background: #111;
+  cursor: pointer;
+}
+
+.mangaPageNav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 64px;
+  border: 1px solid color-mix(in srgb, #fff 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, #000 48%, transparent);
+  color: #fff;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.mangaPageNav.left {
+  left: 10px;
+}
+
+.mangaPageNav.right {
+  right: 10px;
+}
+
+.mangaPageCount {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #000 55%, transparent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mangaLibraryList,
+.mangaSourceSettings {
+  display: grid;
+  gap: 8px;
+}
+
+.mangaLibraryRow,
+.mangaSourceSetting {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto auto auto auto;
+  gap: 9px;
+  align-items: center;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+
+.mangaLibraryRow {
+  cursor: pointer;
+}
+
+.mangaLibraryRow.updated {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+}
+
+.mangaLibraryHistory {
+  margin-top: 16px;
+}
+
+.mangaLibraryHistory h3 {
+  margin-bottom: 8px;
+}
+
+.mangaThumb {
+  width: 46px;
+  height: 62px;
+}
+
+.mangaProgressInput,
+.mangaPriorityInput {
+  width: 86px;
+  min-width: 0;
+}
+
+.mangaSourceSetting {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.mangaToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mangaToggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mangaSwitch {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 28%, var(--card2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 82%, transparent);
+  transition: background .18s ease, box-shadow .18s ease;
+}
+
+.mangaSwitch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.22);
+  transition: transform .18s ease;
+}
+
+.mangaToggle input:checked + .mangaSwitch {
+  background: var(--blue);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 80%, transparent);
+}
+
+.mangaToggle input:checked + .mangaSwitch::after {
+  transform: translateX(18px);
+}
+
+@media (max-width: 980px) {
+  .mangaDashboardGrid,
+  .mangaContentGrid {
+    grid-template-columns: 1fr;
+  }
+  .mangaDetailPanel {
+    position: static;
+  }
+}
+
+@media (max-width: 680px) {
+  .mangaHdr,
+  .mangaSearchBar {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+  .mangaSearchControl {
+    grid-template-columns: 1fr;
+  }
+  .mangaSearchControl .btn {
+    width: 100%;
+  }
+  .mangaResultGrid {
+    grid-template-columns: 1fr;
+  }
+  .mangaLibraryRow {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .mangaLibraryRow .mangaRowMeta {
+    align-self: center;
+  }
+  .mangaLibraryRow .btn {
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .mangaLibraryRow .mangaPrimaryAction {
+    grid-column: 2 / 4;
+    width: 100%;
+  }
+  .mangaReaderBar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .mangaReaderActions {
+    justify-content: stretch;
+  }
+  .mangaReaderActions .btn {
+    flex: 1 1 auto;
+  }
+  .mangaReaderControls {
+    flex-direction: column;
+  }
+  .mangaReaderSeg {
+    width: 100%;
+  }
+  .mangaReaderLayout,
+  .mangaReaderChapterPicker {
+    grid-template-columns: 1fr;
+  }
+  .mangaReaderShell {
+    max-width: 100% !important;
+  }
+  .mangaReaderPages img {
+    max-width: 100%;
+  }
+  .mangaBookReader {
+    padding: 12px 38px 76px;
+  }
+}

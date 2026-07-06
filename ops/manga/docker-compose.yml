@@ -1,0 +1,22 @@
+services:
+  manga:
+    build:
+      context: ../..
+      dockerfile: ops/manga/Dockerfile
+    container_name: pimedia-manga
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      APP_USER_DATA_DIR: /data
+      ENABLE_DOCS: "true"
+      CORS_ORIGINS: "*"
+      MANGA_UPDATE_INTERVAL_SECONDS: "21600"
+      JWT_SECRET: "${JWT_SECRET:-dev-change-me}"
+      JELLYFIN_URL: "${JELLYFIN_URL:-}"
+      JELLYFIN_API_KEY: "${JELLYFIN_API_KEY:-}"
+    volumes:
+      - manga-data:/data
+
+volumes:
+  manga-data:

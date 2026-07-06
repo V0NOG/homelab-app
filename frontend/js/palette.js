@@ -14,6 +14,7 @@ document.addEventListener('alpine:init', () => {
     { id: 'nav-activity',   label: 'Activity',    hint: 'Dashboard, alerts and review queue', icon: 'queue',      tab: 'activity'   },
     { id: 'nav-torrents',   label: 'Torrents',    hint: 'Search & download torrents',   icon: 'torrents',   tab: 'torrents'   },
     { id: 'nav-music',      label: 'Music',       hint: 'Request music from YouTube',    icon: 'music',      tab: 'music'      },
+    { id: 'nav-manga',      label: 'Manga',       hint: 'Track manga, manhwa and webtoons', icon: 'manga',      tab: 'manga'      },
     { id: 'nav-books',      label: 'Books',       hint: 'Search ebooks on OceanofPDF and PirateBay', icon: 'books',      tab: 'books'      },
     { id: 'nav-audiobooks', label: 'Audiobooks',  hint: 'Search audiobook torrents',     icon: 'audiobooks', tab: 'audiobooks' },
     { id: 'nav-files',      label: 'Files',       hint: 'Browse and manage media files', icon: 'files',      tab: 'files'      },
@@ -144,6 +145,11 @@ document.addEventListener('alpine:init', () => {
         title: 'Music search',
         text: 'The Music search field is filled in. Preview results first, then choose the download source.',
       },
+      manga: {
+        tab: 'manga',
+        title: 'Manga search',
+        text: 'The Manga search field is filled in. Select sources, then search across adapters.',
+      },
       books: {
         tab: 'books',
         title: 'Book search',
@@ -178,6 +184,7 @@ document.addEventListener('alpine:init', () => {
     if (!q) return [];
     const low = q.toLowerCase();
     const mediaIntent = /(movie|film|show|series|tv|anime|torrent)/.test(low);
+    const mangaIntent = /(manga|manhwa|manhua|webtoon|comic|chapter|scanlation)/.test(low);
     const bookIntent = /(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/.test(low);
     const audioIntent = /(audiobook|audio book|narrator|audible)/.test(low);
     const musicIntent = /(music|song|track|album|artist|navidrome)/.test(low);
@@ -185,7 +192,8 @@ document.addEventListener('alpine:init', () => {
     const routes = [
       { id: 'smart-torrents', label: `Search torrents for “${q}”`, hint: 'Movies, TV, anime and general torrents', icon: 'torrents', target: 'torrents', score: mediaIntent ? 0 : 3 },
       { id: 'smart-music', label: `Search music for “${q}”`, hint: 'Songs, artists, albums and Navidrome adds', icon: 'music', target: 'music', score: musicIntent ? 0 : 4 },
-      { id: 'smart-books', label: `Search books for “${q}”`, hint: 'Ebooks, Kindle/Kobo files and Goodreads ideas', icon: 'books', target: 'books', score: bookIntent ? 0 : 5 },
+      { id: 'smart-manga', label: `Search manga for “${q}”`, hint: 'Manga, manhwa, webtoons and chapter tracking', icon: 'manga', target: 'manga', score: mangaIntent ? 0 : 5 },
+      { id: 'smart-books', label: `Search books for “${q}”`, hint: 'Ebooks, Kindle/Kobo files and Goodreads ideas', icon: 'books', target: 'books', score: bookIntent ? 0 : 6 },
       { id: 'smart-audiobooks', label: `Search audiobooks for “${q}”`, hint: 'Audiobook torrents and audiobook library adds', icon: 'audiobooks', target: 'audiobooks', score: audioIntent ? 0 : 6 },
       { id: 'smart-files', label: `Search files for “${q}”`, hint: 'Find files and folders across PiMedia roots', icon: 'files', target: 'files', score: fileIntent ? 0 : 7 },
     ].sort((a, b) => a.score - b.score).slice(0, 5);
@@ -291,7 +299,7 @@ document.addEventListener('alpine:init', () => {
   let gTimer     = null;
   const G_WINDOW = 700; // ms to complete "g X" sequence
 
-  const tabKeys = { t: 'torrents', m: 'music', f: 'files', q: 'queue', s: 'settings', b: 'books', a: 'audiobooks' };
+  const tabKeys = { t: 'torrents', m: 'music', f: 'files', q: 'queue', s: 'settings', b: 'books', n: 'manga', a: 'audiobooks' };
 
   function inInput(el) {
     if (!el) return false;

@@ -1,0 +1,33 @@
+services:
+  homelab:
+    build:
+      context: ../..
+      dockerfile: ops/pimedia/Dockerfile
+    image: pimedia-homelab:latest
+    container_name: pimedia-homelab
+    restart: unless-stopped
+    # PiMedia's existing service config uses localhost for Jellyfin,
+    # Transmission, Navidrome, Tor, and slskd. Host networking preserves that.
+    network_mode: host
+    extra_hosts:
+      - "pimedia.local:192.168.1.202"
+      - "pinas.local:192.168.1.201"
+    user: "1000:1000"
+    env_file:
+      - path: ${PIMEDIA_ENV_FILE:-/home/von/homelab-app/.env.docker}
+        required: false
+    environment:
+      APP_USER_DATA_DIR: /home/von/homelab-app/user_data
+      MUSICREQ_BASE_DIR: /home/von/music-requests
+      SEARCH_JOBS_DIR: /home/von/homelab-app/runtime/search_jobs
+      MUSICREQ_YTDLP: /usr/local/bin/yt-dlp
+      MUSICREQ_BEETS: /usr/bin/beet
+      MUSIC_BEET_BIN: /usr/bin/beet
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://pimedia.local:8009}
+    volumes:
+      - /mnt/media:/mnt/media
+      - /home/von/music-requests:/home/von/music-requests
+      - /home/von/homelab-app/user_data:/home/von/homelab-app/user_data
+      - /home/von/homelab-app/runtime:/home/von/homelab-app/runtime
+      - /home/von/slskd/downloads:/home/von/slskd/downloads
+      - /home/von/.config/beets:/home/von/.config/beets

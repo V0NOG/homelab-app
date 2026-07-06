@@ -101,7 +101,7 @@ document.addEventListener('alpine:init', () => {
     _applyInitialRoute() {
       try {
         const tab = new URLSearchParams(window.location.search).get('tab');
-        if (['activity','torrents','music','queue','files','settings','books','audiobooks'].includes(tab)) {
+        if (['activity','torrents','music','queue','files','settings','books','manga','audiobooks'].includes(tab)) {
           this.activeTab = tab;
           window.dispatchEvent(new CustomEvent('app-tab-change', { detail: tab }));
         }

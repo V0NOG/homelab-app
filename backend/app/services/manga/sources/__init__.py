@@ -1,0 +1,2 @@
+"""Manga source adapter package."""
+

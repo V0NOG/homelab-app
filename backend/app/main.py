@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, events, files, kobo, lists, music, services, torrents, youtube
+from app.routers import activity, admin, auth, books, events, files, kobo, lists, manga, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -68,6 +68,9 @@ async def lifespan(app: FastAPI):
     from app.services import activity as activity_service
     activity_task = asyncio.create_task(activity_service.automation_loop())
 
+    from app.services.manga import updater as manga_updater
+    manga_task = asyncio.create_task(manga_updater.update_loop())
+
     yield
 
     poller_task.cancel()
@@ -76,6 +79,7 @@ async def lifespan(app: FastAPI):
     library_loop_task.cancel()
     kobo_cleanup_task.cancel()
     activity_task.cancel()
+    manga_task.cancel()
     event_service.set_loop(None)
     logger.info("Homelab shutting down")
 
@@ -128,7 +132,7 @@ def create_app() -> FastAPI:
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
+                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://uploads.mangadex.org https://meo.comick.pictures https://*.comick.pictures https://www.mgeko.cc https://imgsrv4.com https://mgekocdn.com https://cdn.mangageko.com https://*.mangageko.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
             )
             return response
 
@@ -155,6 +159,7 @@ def create_app() -> FastAPI:
     app.include_router(events.router, prefix="/api/v1/events", tags=["events"])
     app.include_router(kobo.router, prefix="/api/v1/kobo", tags=["kobo"])
     app.include_router(kobo.receiver_router, tags=["kobo"])
+    app.include_router(manga.router, prefix="/api/v1/manga", tags=["manga"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
     app.include_router(lists.router, prefix="/api/v1/lists", tags=["lists"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
