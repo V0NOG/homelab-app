@@ -8,6 +8,7 @@ from typing import Any
 
 from app.services.manga.schemas import MangaChapter, MangaSearchResult
 from app.services.manga.sources.base import MangaSource
+from app.services.manga.sources.asurascans import AsuraScansSource
 from app.services.manga.sources.comick import ComickSource
 from app.services.manga.sources.hivetoons import HiveToonsSource
 from app.services.manga.sources.mangadex import MangaDexSource
@@ -19,6 +20,7 @@ logger = logging.getLogger("services.manga.registry")
 
 SOURCES: dict[str, MangaSource] = {
     "mgeko": MgekoSource(),
+    "asurascans": AsuraScansSource(),
     "mangadex": MangaDexSource(),
     "comick": ComickSource(),
     "hivetoons": HiveToonsSource(),

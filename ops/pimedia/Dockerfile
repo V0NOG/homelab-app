@@ -17,6 +17,7 @@ RUN apt-get update \
         curl \
         ffmpeg \
         beets \
+        transmission-cli \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /app/backend/requirements.txt

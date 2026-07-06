@@ -7108,6 +7108,47 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   width: 100%;
 }
 
+.mangaReaderScale {
+  display: grid;
+  grid-template-columns: auto max-content;
+  align-items: center;
+  gap: 10px;
+}
+
+.mangaScaleStepper {
+  display: inline-grid;
+  grid-template-columns: 34px minmax(58px, auto) 34px;
+  align-items: center;
+  min-height: 34px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.mangaScaleStepper button {
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 850;
+}
+
+.mangaScaleStepper button:disabled {
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.mangaScaleStepper .mangaScaleValue {
+  padding: 0 9px;
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 850;
+}
+
 .mangaReaderChapterPicker {
   display: grid;
   grid-template-columns: minmax(180px, .45fr) minmax(240px, 1fr);
@@ -7161,7 +7202,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaReaderPages img {
   display: block;
   width: 100%;
-  max-width: var(--manga-page-max, 960px);
+  max-width: var(--manga-page-current-max, var(--manga-page-max, 960px));
   height: auto;
   border: 0;
   background: #111;
@@ -7179,7 +7220,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 
 .mangaBookReader img {
   display: block;
-  width: min(100%, var(--manga-page-max, 960px));
+  width: min(100%, var(--manga-page-current-max, var(--manga-page-max, 960px)));
   max-width: 100%;
   max-height: none;
   height: auto;
@@ -7374,6 +7415,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     width: 100%;
   }
   .mangaReaderLayout,
+  .mangaReaderScale,
   .mangaReaderChapterPicker {
     grid-template-columns: 1fr;
   }

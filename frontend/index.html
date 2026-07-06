@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=141" />
-  <script>window.PIMEDIA_ASSET_VERSION = '141';</script>
+  <link rel="stylesheet" href="/css/app.css?v=143" />
+  <script>window.PIMEDIA_ASSET_VERSION = '143';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4531,7 +4531,7 @@
     <div class="pageHdr mangaHdr">
       <div>
         <h1 class="pageHdrTitle">Manga</h1>
-        <p class="pageHdrSub">Track manga, manhwa, and webtoons across MangaDex, Comick, Mgeko, and HiveToons</p>
+        <p class="pageHdrSub">Track manga, manhwa, and webtoons across AsuraScans, MangaDex, Comick, Mgeko, and HiveToons</p>
       </div>
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
@@ -4813,7 +4813,7 @@
     </div>
 
     <section class="mangaReaderPage" x-show="section==='reader'">
-      <div class="card mangaPanel mangaReaderShell" :data-layout="readerLayout">
+      <div class="card mangaPanel mangaReaderShell" :data-layout="readerLayout" :style="readerStyle()">
         <div class="mangaReaderBar">
           <div>
             <h2 class="title" x-text="readerTitle()"></h2>
@@ -4839,6 +4839,14 @@
               <button class="segBtn" :class="{active:readerLayout==='compact'}" @click="setReaderLayout('compact')">Compact</button>
               <button class="segBtn" :class="{active:readerLayout==='balanced'}" @click="setReaderLayout('balanced')">Balanced</button>
               <button class="segBtn" :class="{active:readerLayout==='full'}" @click="setReaderLayout('full')">Full</button>
+            </div>
+          </div>
+          <div class="mangaReaderScale">
+            <span class="mini">Scale</span>
+            <div class="mangaScaleStepper" role="group" aria-label="Reader page scale">
+              <button type="button" @click="bumpReaderScale(-5)" :disabled="readerScale <= 45" aria-label="Shrink pages">&minus;</button>
+              <button type="button" class="mangaScaleValue" @click="resetReaderScale()" title="Reset scale" x-text="readerScale + '%'"></button>
+              <button type="button" @click="bumpReaderScale(5)" :disabled="readerScale >= 125" aria-label="Enlarge pages">+</button>
             </div>
           </div>
         </div>
@@ -6257,15 +6265,15 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/js/api.js?v=140"></script>
-<script src="/js/app.js?v=141"></script>
+<script src="/js/app.js?v=143"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=140"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=141"></script>
-<script src="/js/views/books.js?v=140"></script>
+<script src="/js/views/manga.js?v=143"></script>
+<script src="/js/views/books.js?v=143"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

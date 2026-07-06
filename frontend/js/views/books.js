@@ -360,6 +360,17 @@ function booksView() {
         } else {
           const data = await API.booksSearch(q, this.source);
           this.results = (data.results || []).map(r => ({ ...r, _src: this.source }));
+          if (!this.results.length && this.source === 'oceanofpdf') {
+            const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
+            const rows = (fallback.results || []).map(r => ({ ...r, _src: 'piratebay' }));
+            if (rows.length) {
+              this.results = rows;
+              this.status = `OceanofPDF is unavailable or empty. Showing ${rows.length} PirateBay ebook result${rows.length !== 1 ? 's' : ''}`;
+              return;
+            }
+            this.status = 'OceanofPDF is currently unavailable, and the ebook fallback did not find matches.';
+            return;
+          }
         }
         this.status = this.results.length
           ? `${this.results.length} result${this.results.length !== 1 ? 's' : ''}`

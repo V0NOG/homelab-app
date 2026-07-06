@@ -28,6 +28,7 @@ def _allowed_image_host(hostname: str) -> bool:
         "mangageko.com",
         "hivetoons.org",
         "hivetoon.com",
+        "asurascans.com",
         "mangadex.org",
         "comick.pictures",
     )
@@ -40,6 +41,8 @@ def _image_referer(parsed) -> str:
         return "https://www.mgeko.cc/"
     if host == "hivetoons.org" or host.endswith(".hivetoons.org"):
         return "https://hivetoons.org/"
+    if host == "asurascans.com" or host.endswith(".asurascans.com"):
+        return "https://asurascans.com/"
     return f"{parsed.scheme}://{parsed.netloc}/"
 
 

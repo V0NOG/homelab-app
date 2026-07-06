@@ -32,10 +32,12 @@ function mangaView() {
     readerStatus: '',
     readerMode: 'scroll',
     readerLayout: 'balanced',
+    readerScale: 100,
     readerPageIndex: 0,
 
     async init() {
       this.restoreSection();
+      this.restoreReaderPrefs();
       await Promise.all([this.loadSources(), this.loadLibrary()]);
       this.loadRecommendations();
       if (!this._smartSearchBound) {
@@ -77,6 +79,7 @@ function mangaView() {
 
     sourceTone(key) {
       if (key === 'mgeko') return 'type-book';
+      if (key === 'asurascans') return 'type-video';
       if (key === 'comick') return 'type-music';
       return key === 'hivetoons' ? 'type-video' : 'type-torrent';
     },
@@ -556,10 +559,40 @@ function mangaView() {
 
     setReaderLayout(layout) {
       this.readerLayout = ['compact', 'balanced', 'full'].includes(layout) ? layout : 'balanced';
+      try { localStorage.setItem('hl_manga_reader_layout', this.readerLayout); } catch {}
     },
 
     readerLayoutIndex() {
       return ['compact', 'balanced', 'full'].indexOf(this.readerLayout);
+    },
+
+    restoreReaderPrefs() {
+      try {
+        const layout = localStorage.getItem('hl_manga_reader_layout') || '';
+        if (['compact', 'balanced', 'full'].includes(layout)) this.readerLayout = layout;
+        const scale = Number.parseInt(localStorage.getItem('hl_manga_reader_scale') || '', 10);
+        if (Number.isFinite(scale)) this.readerScale = Math.max(45, Math.min(125, scale));
+      } catch {}
+    },
+
+    setReaderScale(value) {
+      const next = Math.max(45, Math.min(125, Number.parseInt(value, 10) || 100));
+      this.readerScale = next;
+      try { localStorage.setItem('hl_manga_reader_scale', String(next)); } catch {}
+    },
+
+    bumpReaderScale(delta) {
+      this.setReaderScale(this.readerScale + delta);
+    },
+
+    resetReaderScale() {
+      this.setReaderScale(100);
+    },
+
+    readerStyle() {
+      const base = { compact: 760, balanced: 960, full: 1180 }[this.readerLayout] || 960;
+      const pageMax = Math.max(320, Math.round(base * (this.readerScale / 100)));
+      return `--manga-page-current-max:${pageMax}px;`;
     },
 
     selectReaderChapter() {

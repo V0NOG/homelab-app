@@ -1,7 +1,9 @@
 """
 The Pirate Bay via apibay.org (official JSON API, no scraping).
 """
+import asyncio
 import logging
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -29,6 +31,12 @@ _CATEGORIES: dict[str, str] = {
 
 # apibay returns "0" seeders for no-data; "No results" sentinel has id "0"
 _NO_RESULTS_ID = "0"
+_EBOOK_QUERY_SUFFIXES = ("epub", "pdf", "ebook")
+_EBOOK_TITLE_RE = re.compile(r"\b(epub|pdf|mobi|azw3|kindle|ebook|e-book|ebooks)\b", re.I)
+_VIDEO_TITLE_RE = re.compile(
+    r"\b(2160p|1080p|720p|480p|brrip|bluray|blu-?ray|web[- .]?dl|webrip|hdtv|x264|x265|h264|h265|hevc|yify|rarbg)\b",
+    re.I,
+)
 
 
 def _parse_result(item: dict) -> TorrentResult | None:
@@ -56,19 +64,27 @@ def _parse_result(item: dict) -> TorrentResult | None:
     )
 
 
+def _looks_like_ebook(result: TorrentResult) -> bool:
+    title = result.title or ""
+    if result.category == _CATEGORIES["ebooks"]:
+        return True
+    if _VIDEO_TITLE_RE.search(title):
+        return False
+    return bool(_EBOOK_TITLE_RE.search(title))
+
+
 class PirateBaySource(TorrentSource):
     name = "piratebay"
     categories = _CATEGORIES
 
-    async def search(self, query: str, category: str = "all", page: int = 1) -> list[TorrentResult]:
-        cat_code = _CATEGORIES.get(category, "0")
+    async def _search_category(self, query: str, cat_code: str, timeout: float = 8.0) -> list[TorrentResult]:
         try:
-            async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
                 r = await client.get(f"{_BASE}/q.php", params={"q": query, "cat": cat_code})
             r.raise_for_status()
             items = r.json()
         except Exception as e:
-            logger.warning("PirateBay search failed: %s", e)
+            logger.warning("PirateBay search failed q=%r cat=%s: %r", query, cat_code, e)
             return []
 
         results = []
@@ -77,6 +93,42 @@ class PirateBaySource(TorrentSource):
             if parsed:
                 results.append(parsed)
         return results
+
+    async def _ebook_fallback_search(self, query: str) -> list[TorrentResult]:
+        """apibay's ebook category endpoint occasionally returns Cloudflare 522s.
+        Retry unfiltered with ebook-specific query terms, then keep likely books.
+        """
+        seen: set[str] = set()
+        results: list[TorrentResult] = []
+        terms = []
+        lowered = query.lower()
+        for suffix in _EBOOK_QUERY_SUFFIXES:
+            if suffix not in lowered:
+                terms.append(f"{query} {suffix}")
+        if not terms:
+            terms = [query]
+        batches = await asyncio.gather(
+            *(self._search_category(term, "0", timeout=5.0) for term in terms),
+            return_exceptions=True,
+        )
+        for rows in batches:
+            if isinstance(rows, Exception):
+                logger.warning("PirateBay ebook fallback failed: %r", rows)
+                continue
+            for row in rows:
+                key = row.info_hash or row.magnet
+                if key in seen or not _looks_like_ebook(row):
+                    continue
+                seen.add(key)
+                results.append(row)
+        results.sort(key=lambda row: (row.seeders, row.leechers), reverse=True)
+        return results[:50]
+
+    async def search(self, query: str, category: str = "all", page: int = 1) -> list[TorrentResult]:
+        if category == "ebooks":
+            return await self._ebook_fallback_search(query)
+        cat_code = _CATEGORIES.get(category, "0")
+        return await self._search_category(query, cat_code)
 
     async def top(self, category: str = "all") -> list[TorrentResult]:
         # Top 100 all or per-category
