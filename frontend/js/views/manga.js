@@ -34,6 +34,7 @@ function mangaView() {
     readerPageIndex: 0,
 
     async init() {
+      this.restoreSection();
       await Promise.all([this.loadSources(), this.loadLibrary()]);
       this.loadRecommendations();
       if (!this._smartSearchBound) {
@@ -55,8 +56,18 @@ function mangaView() {
 
     setSection(name) {
       this.section = ['dashboard', 'search', 'reader', 'library', 'sources'].includes(name) ? name : 'dashboard';
+      try { localStorage.setItem('hl_manga_section', this.section); } catch {}
       if (this.section === 'library') this.loadLibrary();
       if (this.section === 'sources') this.loadSources();
+    },
+
+    restoreSection() {
+      try {
+        const saved = localStorage.getItem('hl_manga_section') || '';
+        if (['dashboard', 'search', 'reader', 'library', 'sources'].includes(saved)) {
+          this.section = saved;
+        }
+      } catch {}
     },
 
     sourceLabel(key) {
@@ -360,7 +371,8 @@ function mangaView() {
     },
 
     chapterNumber(value) {
-      const n = Number.parseFloat(String(value || '').trim());
+      const match = String(value || '').trim().match(/(\d+(?:\.\d+)?)/);
+      const n = match ? Number.parseFloat(match[1]) : Number.NaN;
       return Number.isFinite(n) ? n : null;
     },
 
@@ -382,25 +394,22 @@ function mangaView() {
       if (!this.chapters.length) return null;
       const lastId = item?.last_read_chapter_id || '';
       const byHistory = lastId ? this.chapters.find(row => row.source_id === lastId || this.chapterIdentity(row) === lastId) : null;
-      if (byHistory) return this.nextChapterAfter(byHistory) || byHistory;
+      if (byHistory) return byHistory;
       const current = this.chapterNumber(item?.current_chapter);
       if (current !== null) {
         const exact = this.chapters.find(row => this.chapterNumber(row.chapter) === current);
-        if (exact) return this.nextChapterAfter(exact) || exact;
-        const next = this.chapters
-          .filter(row => this.chapterNumber(row.chapter) !== null && this.chapterNumber(row.chapter) > current)
-          .sort((a, b) => this.chapterNumber(a.chapter) - this.chapterNumber(b.chapter))[0];
-        if (next) return next;
+        if (exact) return exact;
+        const closest = this.chapters
+          .filter(row => this.chapterNumber(row.chapter) !== null && this.chapterNumber(row.chapter) <= current)
+          .sort((a, b) => this.chapterNumber(b.chapter) - this.chapterNumber(a.chapter))[0];
+        if (closest) return closest;
       }
       return [...this.chapters].sort((a, b) => this.chapterNumber(a.chapter) - this.chapterNumber(b.chapter))[0] || this.chapters[this.chapters.length - 1] || null;
     },
 
     continueLabel(item) {
       const chapter = item?.last_read_chapter || item?.current_chapter || '';
-      if (!chapter) return 'Start Reading';
-      const latest = this.chapterNumber(item.latest_chapter);
-      const current = this.chapterNumber(chapter);
-      return latest !== null && current !== null && latest > current ? `Continue after ${chapter}` : `Resume ${chapter}`;
+      return chapter ? `Continue · Ch. ${chapter}` : 'Start Reading';
     },
 
     libraryItemForSeries(series = this.selected) {

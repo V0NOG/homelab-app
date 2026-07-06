@@ -60,6 +60,7 @@ document.addEventListener('alpine:init', () => {
 
     // Tab routing
     activeTab: 'activity',
+    allowedTabs: ['activity','torrents','music','queue','files','settings','books','manga','audiobooks'],
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.
@@ -100,9 +101,11 @@ document.addEventListener('alpine:init', () => {
 
     _applyInitialRoute() {
       try {
-        const tab = new URLSearchParams(window.location.search).get('tab');
-        if (['activity','torrents','music','queue','files','settings','books','manga','audiobooks'].includes(tab)) {
+        const params = new URLSearchParams(window.location.search);
+        const tab = params.get('tab') || localStorage.getItem('hl_active_tab') || '';
+        if (this.allowedTabs.includes(tab)) {
           this.activeTab = tab;
+          localStorage.setItem('hl_active_tab', tab);
           window.dispatchEvent(new CustomEvent('app-tab-change', { detail: tab }));
         }
       } catch {}
@@ -143,11 +146,14 @@ document.addEventListener('alpine:init', () => {
       this.activitySummary = { alerts: 0, needs_review: 0 };
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
+      localStorage.removeItem('hl_active_tab');
       this._stopEventStream();
       this.activeTab = 'activity';
     },
 
     showTab(tab) {
+      if (!this.allowedTabs.includes(tab)) return;
+      localStorage.setItem('hl_active_tab', tab);
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
