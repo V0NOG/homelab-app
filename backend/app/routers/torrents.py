@@ -413,6 +413,46 @@ def _extract_year(title: str) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
+def _valid_release_year(year: int | str | None) -> Optional[int]:
+    try:
+        value = int(year or 0)
+    except Exception:
+        return None
+    current_year = time.localtime().tm_year
+    if 1900 <= value <= current_year + 2:
+        return value
+    return None
+
+
+def _split_title_year(title: str, fallback_year: int | str | None = None) -> tuple[str, Optional[int]]:
+    """Separate a release year from a movie/show title.
+
+    Handles common torrent/review cases like "Title 2026", "Title (2026)",
+    and "Title [2026]" while avoiding far-future title years such as
+    "Blade Runner 2049".
+    """
+    text = " ".join(str(title or "").replace("_", " ").split()).strip()
+    year = _valid_release_year(fallback_year)
+    if not text:
+        return "", year
+
+    patterns = [
+        r"^(?P<title>.+?)\s*[\(\[](?P<year>19\d{2}|20\d{2})[\)\]]\s*$",
+        r"^(?P<title>.+?)\s+(?P<year>19\d{2}|20\d{2})\s*$",
+    ]
+    for pattern in patterns:
+        match = re.match(pattern, text)
+        if not match:
+            continue
+        found_year = _valid_release_year(match.group("year"))
+        if not found_year:
+            continue
+        clean = match.group("title").strip(" .-_")
+        if clean:
+            return clean, year or found_year
+    return text, year
+
+
 _SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E\d{1,2}\b", re.I)
 _SEASON_WORD_RE = re.compile(r"\bSeason[\s._\-]*(\d{1,2})\b", re.I)
 _SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})(?:[^0-9A-Za-z]|$)", re.I)
@@ -1208,12 +1248,16 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     detected_seasons = _detect_seasons(files)
     raw_title = entry.get("title") or ""
     clean_title = _clean_title(raw_title)   # strip brackets, season markers, quality markers
+    raw_year = _extract_year(raw_title)
+    clean_title, fallback_year = _split_title_year(clean_title, raw_year)
     stored_cat = _normalise_dest_type(str(entry.get("category") or ""))
     if stored_cat in {"movies", "tv", "music", "audiobooks"}:
         category = stored_cat
     else:
         category = _guess_category(raw_title, files)
     show_guess, season_guess = _guess_tv_show_season(raw_title)
+    if show_guess:
+        show_guess, _ = _split_title_year(show_guess, fallback_year)
     suggested: dict = {"kind": category}
     candidates: list = []
     tmdb_debug = ""
@@ -1222,7 +1266,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     tmdb_query = show_guess or clean_title
 
     if category == "movies":
-        year = _extract_year(raw_title)
+        year = fallback_year
         results, tmdb_debug = await tmdb.search_movie(clean_title, year)
         for m in results:
             candidates.append({
@@ -1268,6 +1312,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
 
     # Prefer TMDB title → _clean_title fallback (strips brackets/season markers/codecs)
     final_title = suggested.get("title") or suggested.get("show") or clean_title
+    final_title, final_year = _split_title_year(final_title, suggested.get("year") or fallback_year)
 
     return JSONResponse({
         "success": True,
@@ -1281,7 +1326,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "tmdb_matches": candidates,
         "suggested_dest": _normalise_dest_type(str(suggested.get("kind") or category)),
         "suggested_title": final_title,
-        "suggested_year": suggested.get("year"),
+        "suggested_year": suggested.get("year") or final_year,
         "tmdb_debug": tmdb_debug,
         # Seasons detected across the staged files — lets the UI show
         # "N seasons detected" and decide whether auto-split is useful.
@@ -1328,6 +1373,13 @@ async def process(req: Request, _: None = Depends(require_auth)):
     user_title = (body.get("title") or "").strip()
     user_custom = (body.get("custom_subfolder") or "").strip()
     user_year = body.get("year")
+    if dest_type in {"movies", "tv"}:
+        title_for_year = user_title or ("" if user_custom else (entry.get("title") or entry.get("transmission_name") or ""))
+        clean_user_title, clean_user_year = _split_title_year(title_for_year, user_year)
+        if clean_user_title:
+            user_title = clean_user_title
+        if clean_user_year:
+            user_year = clean_user_year
     if dest_type == "audiobooks":
         book_name = user_title or entry.get("title") or entry.get("transmission_name") or "Unknown"
         if user_year and user_title:

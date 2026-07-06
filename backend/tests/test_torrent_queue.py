@@ -967,6 +967,55 @@ def test_non_audiobook_move_does_not_trigger_audiobookshelf_scan(isolated_queue,
     assert scans == []
 
 
+def test_movie_move_splits_year_out_of_title(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "movie_Year"
+    _payload(root, "movie.mkv")
+    _entry("movie_year", root, status="ready", category="movies", title="Example Movie 2026")
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "movie_year",
+        "dest_type": "movies",
+        "title": "Example Movie 2026",
+        "keep_files": ["movie.mkv"],
+    })
+    assert res.status_code == 200, res.text
+    body = res.json()
+    expected = isolated_queue.final_movies_dir / "Example Movie (2026)"
+    assert body["dest_dir"] == str(expected)
+    assert (expected / "movie.mkv").is_file()
+
+
+def test_tv_move_splits_year_out_of_show_title(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "show_Year"
+    _payload(root, "Example.Show.S01E01.mkv")
+    _entry("show_year", root, status="ready", category="tv", title="Example Show 2026")
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "show_year",
+        "dest_type": "tv",
+        "title": "Example Show 2026",
+        "season": 1,
+        "keep_files": ["Example.Show.S01E01.mkv"],
+    })
+    assert res.status_code == 200, res.text
+    body = res.json()
+    expected = isolated_queue.final_tv_dir / "Example Show (2026)"
+    assert body["dest_dir"] == str(expected)
+    assert (expected / "Season 01" / "Example.Show.S01E01.mkv").is_file()
+
+
+def test_title_year_split_does_not_strip_far_future_title_year():
+    title, year = torrents._split_title_year("Blade Runner 2049", None)
+    assert title == "Blade Runner 2049"
+    assert year is None
+
+
 def test_frontend_torrent_queue_uses_music_queue_card_pattern():
     repo = repo_root()
     html = (repo / "frontend/index.html").read_text()
