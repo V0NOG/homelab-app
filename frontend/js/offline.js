@@ -53,6 +53,14 @@ const PiMediaOffline = (() => {
     });
   }
 
+  function plainJson(value, fallback = null) {
+    try {
+      return JSON.parse(JSON.stringify(value ?? fallback));
+    } catch {
+      return fallback;
+    }
+  }
+
   function cacheApi() {
     return typeof globalThis !== 'undefined' && globalThis.caches ? globalThis.caches : null;
   }
@@ -88,8 +96,21 @@ const PiMediaOffline = (() => {
       content_type: response.headers.get('content-type') || blob.type || 'application/octet-stream',
       saved_at: Math.floor(Date.now() / 1000),
     };
-    await storeOp(BLOB_STORE, 'readwrite', store => store.put(record));
-    return record;
+    try {
+      await storeOp(BLOB_STORE, 'readwrite', store => store.put(record));
+      return record;
+    } catch (e) {
+      const buffer = await blob.arrayBuffer();
+      const fallback = {
+        id: url,
+        buffer,
+        size: blob.size,
+        content_type: record.content_type,
+        saved_at: record.saved_at,
+      };
+      await storeOp(BLOB_STORE, 'readwrite', store => store.put(fallback));
+      return fallback;
+    }
   }
 
   async function getMediaBlob(url) {
@@ -104,9 +125,10 @@ const PiMediaOffline = (() => {
     const cached = await cacheMatch(url);
     if (cached) return cached;
     const record = await getMediaBlob(url);
-    if (!record?.blob) return null;
-    return new Response(record.blob, {
-      headers: { 'Content-Type': record.content_type || record.blob.type || 'application/octet-stream' },
+    const body = record?.blob || record?.buffer;
+    if (!body) return null;
+    return new Response(body, {
+      headers: { 'Content-Type': record.content_type || record.blob?.type || 'application/octet-stream' },
     });
   }
 
@@ -166,14 +188,19 @@ const PiMediaOffline = (() => {
         title: series?.title || 'Manga',
         cover_url: series?.cover_url || series?.coverUrl || '',
       },
-      chapter: { ...chapter },
-      pages: (pages || []).map((page, index) => ({ ...page, index, offline_url: urls[index] || imageUrl(page.url) })),
+      chapter: plainJson(chapter, {}),
+      pages: (pages || []).map((page, index) => ({
+        ...plainJson(page, {}),
+        index,
+        offline_url: urls[index] || imageUrl(page.url),
+      })),
       page_count: urls.length,
       saved_at: now,
       updated_at: now,
     };
-    await storeOp(MANGA_STORE, 'readwrite', store => store.put(record));
-    return record;
+    const cleanRecord = plainJson(record, record);
+    await storeOp(MANGA_STORE, 'readwrite', store => store.put(cleanRecord));
+    return cleanRecord;
   }
 
   async function getMangaChapter(source, chapterId) {
@@ -230,9 +257,10 @@ const PiMediaOffline = (() => {
       saved_at: now,
       updated_at: now,
     };
-    await storeOp(BOOK_STORE, 'readwrite', store => store.put(record));
+    const cleanRecord = plainJson(record, record);
+    await storeOp(BOOK_STORE, 'readwrite', store => store.put(cleanRecord));
     onProgress?.({ saved: 1, total: 1, bytes: record.size || 0 });
-    return record;
+    return cleanRecord;
   }
 
   async function getBook(pathOrId) {
