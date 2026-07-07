@@ -343,7 +343,7 @@ const PiMediaOffline = (() => {
     return blob;
   }
 
-  async function saveFile(item, url, onProgress) {
+  async function saveFile(item, url, onProgress, options = {}) {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel) throw new Error('File path is missing');
     if (!url) throw new Error('Offline file link is missing');
@@ -352,7 +352,23 @@ const PiMediaOffline = (() => {
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
     const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
     if (!res.ok) throw new Error('Could not save file offline');
+    const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+    const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
+    if (blockedTypes.some(type => contentType.startsWith(type))) {
+      throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
+    }
     const blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
+    if (options.validateSize) {
+      const minBytes = Number(options.minBytes || 0);
+      const expectedSize = Number(options.expectedSize || item?.size || 0);
+      const ratio = Number(options.minExpectedRatio || 0);
+      if (minBytes > 0 && blob.size > 0 && blob.size < minBytes) {
+        throw new Error(options.invalidMessage || 'The saved file is too small to be the selected media');
+      }
+      if (expectedSize > 1024 * 1024 && ratio > 0 && blob.size < expectedSize * ratio) {
+        throw new Error(options.invalidMessage || 'The saved file does not match the selected media size');
+      }
+    }
     const blobRecord = await putMediaBlobRecord(stableUrl, blob, res.headers.get('content-type') || blob.type || '');
     await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
     const now = Math.floor(Date.now() / 1000);

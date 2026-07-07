@@ -339,6 +339,10 @@ function torrentsView() {
 
     async saveBrowseItemOffline(item) {
       if (!item || item.is_dir || !window.PiMediaOffline?.saveFile) return;
+      if (!this.isOfflineVideoItem(item)) {
+        Alpine.store('app').toast('Only video files can be saved offline from Torrents.', 'bad', 6000);
+        return;
+      }
       const key = this.offlineBrowseKey(item);
       if (!key || this.offlineSaving[key]) return;
       const label = item.name || 'Video';
@@ -368,6 +372,13 @@ function torrentsView() {
             total,
             progress: Math.round((done / Math.max(1, total)) * 100),
           });
+        }, {
+          validateSize: true,
+          expectedSize: Number(item.size || 0),
+          minExpectedRatio: 0.75,
+          minBytes: 128 * 1024,
+          blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
+          invalidMessage: 'PiMedia received metadata or an error page instead of the video file.',
         });
         await this.loadOfflineItems();
         Alpine.store('app')._refreshOfflineCounts?.();
@@ -383,11 +394,16 @@ function torrentsView() {
       }
     },
 
+    offlineVideoExt(item) {
+      const raw = String(item?.ext || item?.filename || item?.name || item?.rel || '').toLowerCase();
+      return raw.includes('.') ? raw.split('.').pop() : raw.replace(/^\./, '');
+    },
+
     isOfflineVideoItem(item) {
-      const ext = String(item?.ext || item?.filename?.split('.').pop() || '').toLowerCase();
-      const root = String(item?.root || '').toLowerCase();
+      if (!item || item.is_dir) return false;
+      const ext = this.offlineVideoExt(item);
       const type = String(item?.type || '').toLowerCase();
-      return type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi'].includes(ext) || ['movies', 'tv'].includes(root);
+      return type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi', 'wmv', 'mpg', 'mpeg', 'ts', 'm2ts'].includes(ext);
     },
 
     offlineMeta(item) {
@@ -399,9 +415,9 @@ function torrentsView() {
     },
 
     offlinePlayable(item) {
-      const ext = String(item?.ext || '').toLowerCase();
+      const ext = this.offlineVideoExt(item);
       const type = String(item?.type || '').toLowerCase();
-      return type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov'].includes(ext);
+      return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes(type) || ['mp4', 'm4v', 'webm', 'mov'].includes(ext);
     },
 
     async openOfflineItem(item) {
