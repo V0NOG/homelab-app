@@ -313,6 +313,9 @@ body {
   gap: 7px;
   flex: 0 0 auto;
 }
+.app-shell.offline-mode .app-main > .wrap {
+  padding-top: calc(var(--sp-6) + 62px);
+}
 .offlineModeActions .btn span {
   margin-left: 4px;
   color: inherit;
@@ -3743,6 +3746,23 @@ body.has-mini-player .toastHost { bottom: 106px; }
   border: 0;
   background: #fff;
 }
+.offlineBookReaderActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -4px 0 10px;
+}
+.offlineBookEpubWrap {
+  background: var(--card);
+}
+.offlineBookEpubHost {
+  width: 100%;
+  height: 100%;
+}
+.offlineBookEpubHost iframe {
+  border: 0 !important;
+  background: var(--card) !important;
+}
 
 .torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
 .torrentSeedBox {
@@ -5616,6 +5636,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .offlineModeActions .btn {
     flex: 1;
     justify-content: center;
+  }
+  .app-shell.offline-mode .app-main > .wrap {
+    padding-top: calc(var(--sp-6) + 118px);
   }
   .kindleChoiceModal.show {
     align-items: flex-end;

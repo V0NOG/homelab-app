@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v148';
+const CACHE_NAME = 'pimedia-shell-v149';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',
@@ -16,6 +16,8 @@ const STATIC_ASSETS = [
   '/icons/maskable-192.png',
   '/icons/maskable-512.png',
   '/vendor/alpine-3.14.1.min.js',
+  '/vendor/jszip-3.10.1.min.js',
+  '/vendor/epub-0.3.93.min.js',
   '/js/api.js',
   '/js/offline.js',
   '/js/app.js',

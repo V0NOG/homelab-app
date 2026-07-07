@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=148" />
-  <script>window.PIMEDIA_ASSET_VERSION = '148';</script>
+  <link rel="stylesheet" href="/css/app.css?v=149" />
+  <script>window.PIMEDIA_ASSET_VERSION = '149';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -75,12 +75,12 @@
 <!-- ════════════════════════════════════════════════════════
      MAIN APP
 ════════════════════════════════════════════════════════ -->
-<div x-show="$store.app.authed" x-cloak class="app-shell" :class="{'sidebar-collapsed': $store.app.sidebarCollapsed}">
+<div x-show="$store.app.authed" x-cloak class="app-shell" :class="{'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
   </div>
-  <div class="offlineModeBanner" x-show="$store.app.offlineMode" x-cloak>
+  <div class="offlineModeBanner" x-show="$store.app.offlineMode && !$store.app.offlineBannerDismissed" x-cloak>
     <div>
       <strong>Offline Mode</strong>
       <span x-text="$store.app.offlineReason || 'PiMedia is unreachable'"></span>
@@ -92,6 +92,7 @@
       <button class="btn sm primary" @click="$store.app.showTab('books'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }))">
         Books <span x-text="$store.app.offlineMediaCounts.books"></span>
       </button>
+      <button class="btn sm" @click="$store.app.dismissOfflineBanner()">Hide</button>
     </div>
   </div>
 
@@ -5402,12 +5403,19 @@
           </div>
           <button class="btn sm" type="button" @click="closeBookReader()">Close</button>
         </div>
-        <div class="offlineBookFrameWrap" x-show="bookReaderUrl">
+        <div class="offlineBookReaderActions" x-show="bookReaderKind === 'epub'">
+          <button class="btn sm" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy">Previous</button>
+          <button class="btn sm primary" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy">Next</button>
+        </div>
+        <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'">
           <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
+        </div>
+        <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="bookReaderUrl && bookReaderKind === 'epub'">
+          <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
         </div>
         <div class="emptyState compact flush" x-show="!bookReaderUrl">
           <div class="emptyStateTitle">No book open</div>
-          <div class="emptyStateText">Open a saved PDF from Offline Books.</div>
+          <div class="emptyStateText">Open a saved PDF, EPUB, text, or HTML book from Offline Books.</div>
         </div>
       </div>
 
@@ -6415,21 +6423,23 @@
 <script src="/js/shader.js?v=140"></script>
 
 <!-- Alpine.js vendored locally so the PWA can boot offline. -->
-<script defer src="/vendor/alpine-3.14.1.min.js?v=148"></script>
+<script defer src="/vendor/alpine-3.14.1.min.js"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=148"></script>
-<script src="/js/offline.js?v=148"></script>
-<script src="/js/app.js?v=148"></script>
+<script src="/vendor/jszip-3.10.1.min.js"></script>
+<script src="/vendor/epub-0.3.93.min.js"></script>
+<script src="/js/api.js?v=149"></script>
+<script src="/js/offline.js?v=149"></script>
+<script src="/js/app.js?v=149"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=148"></script>
-<script src="/js/views/books.js?v=148"></script>
+<script src="/js/views/manga.js?v=149"></script>
+<script src="/js/views/books.js?v=149"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

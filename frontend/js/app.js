@@ -43,6 +43,7 @@ document.addEventListener('alpine:init', () => {
     serverOnline: null,
     offlineMode: false,
     offlineReason: '',
+    offlineBannerDismissed: false,
     offlineMediaCounts: { manga: 0, books: 0 },
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
@@ -159,8 +160,10 @@ document.addEventListener('alpine:init', () => {
     _enterOfflineMode(reason = 'Offline') {
       this.browserOnline = navigator.onLine !== false;
       this.serverOnline = false;
+      const wasOffline = this.offlineMode;
       this.offlineMode = true;
       this.offlineReason = reason;
+      if (!wasOffline) this.offlineBannerDismissed = false;
       const snapshot = this._offlineUserSnapshot();
       this.user = this.user || snapshot || { username: 'offline' };
       this.role = this.role || snapshot.role || '';
@@ -176,10 +179,15 @@ document.addEventListener('alpine:init', () => {
       this.serverOnline = true;
       this.offlineMode = false;
       this.offlineReason = '';
+      this.offlineBannerDismissed = false;
       if (wasOffline) {
         window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
         this.toast('PiMedia is back online', 'ok');
       }
+    },
+
+    dismissOfflineBanner() {
+      this.offlineBannerDismissed = true;
     },
 
     async _checkServerReachable() {

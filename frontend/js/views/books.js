@@ -28,7 +28,11 @@ function booksView() {
     offlineProgress: {},
     bookReaderItem: null,
     bookReaderUrl: '',
+    bookReaderKind: '',
     bookReaderStatus: '',
+    bookReaderBusy: false,
+    _bookReaderBook: null,
+    _bookReaderRendition: null,
     section: 'search',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
@@ -261,15 +265,18 @@ function booksView() {
       try {
         const record = item.id ? item : await window.PiMediaOffline.getBook(item.rel || item.path);
         const ext = String(record?.ext || item?.ext || '').toLowerCase();
-        if (['pdf', 'txt', 'html', 'htm'].includes(ext)) {
+        if (['pdf', 'txt', 'html', 'htm', 'epub'].includes(ext)) {
           const result = await window.PiMediaOffline.bookObjectUrl(record);
+          this.destroyBookReader(false);
           if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
           this.bookReaderItem = result.item;
           this.bookReaderUrl = result.url;
-          this.bookReaderStatus = ext === 'pdf'
-            ? 'PDF loaded from offline storage'
-            : 'Book loaded from offline storage';
+          this.bookReaderKind = ext === 'epub' ? 'epub' : 'frame';
+          this.bookReaderStatus = ext === 'epub'
+            ? 'Opening EPUB from offline storage...'
+            : (ext === 'pdf' ? 'PDF loaded from offline storage' : 'Book loaded from offline storage');
           this.setSection('reader');
+          if (ext === 'epub') await this.renderEpubReader();
           return;
         }
         await window.PiMediaOffline.openBook(record || item);
@@ -278,10 +285,73 @@ function booksView() {
       }
     },
 
+    destroyBookReader(revokeUrl = true) {
+      try { this._bookReaderRendition?.destroy?.(); } catch {}
+      try { this._bookReaderBook?.destroy?.(); } catch {}
+      this._bookReaderRendition = null;
+      this._bookReaderBook = null;
+      if (revokeUrl && this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+    },
+
+    async renderEpubReader() {
+      if (!this.bookReaderUrl) return;
+      await Alpine.nextTick();
+      const host = this.$refs?.bookReaderHost;
+      if (!host) return;
+      if (!window.ePub) {
+        this.bookReaderStatus = 'EPUB reader is not loaded. Refresh once online to update the app shell.';
+        return;
+      }
+      this.bookReaderBusy = true;
+      try {
+        host.innerHTML = '';
+        const book = window.ePub(this.bookReaderUrl);
+        const rendition = book.renderTo(host, {
+          width: '100%',
+          height: '100%',
+          spread: 'none',
+          flow: 'paginated',
+          manager: 'default',
+        });
+        this._bookReaderBook = book;
+        this._bookReaderRendition = rendition;
+        rendition.themes?.default?.({
+          body: {
+            color: getComputedStyle(document.documentElement).getPropertyValue('--text') || '#f7f8fb',
+            background: getComputedStyle(document.documentElement).getPropertyValue('--card') || '#111827',
+            'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            'line-height': '1.55',
+          },
+        });
+        await rendition.display();
+        this.bookReaderStatus = 'EPUB loaded from offline storage';
+      } catch (e) {
+        this.bookReaderStatus = e.message || 'Could not open EPUB in the reader';
+        Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
+      } finally {
+        this.bookReaderBusy = false;
+      }
+    },
+
+    async bookReaderPrev() {
+      if (!this._bookReaderRendition || this.bookReaderBusy) return;
+      this.bookReaderBusy = true;
+      try { await this._bookReaderRendition.prev(); }
+      finally { this.bookReaderBusy = false; }
+    },
+
+    async bookReaderNext() {
+      if (!this._bookReaderRendition || this.bookReaderBusy) return;
+      this.bookReaderBusy = true;
+      try { await this._bookReaderRendition.next(); }
+      finally { this.bookReaderBusy = false; }
+    },
+
     closeBookReader() {
-      if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+      this.destroyBookReader(true);
       this.bookReaderUrl = '';
       this.bookReaderItem = null;
+      this.bookReaderKind = '';
       this.bookReaderStatus = '';
       this.setSection('offline');
     },
