@@ -24,6 +24,9 @@ function filesView() {
     searchQ: '',
     searchResults: [],
     searching: false,
+    offlineItems: [],
+    offlineLoading: false,
+    offlineStatus: '',
 
     // Skeleton placeholder count for loading states
     skeletonItems: Array.from({ length: 36 }, (_, i) => i),
@@ -76,7 +79,13 @@ function filesView() {
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
         window.addEventListener('pimedia:files-changed', (event) => this.handleFilesChanged(event.detail || {}));
       }
+      if (!this._offlineModeBound) {
+        this._offlineModeBound = true;
+        window.addEventListener('pimedia:offline-mode-change', () => this.loadOfflineItems());
+        window.addEventListener('pimedia:offline-downloads-changed', () => this.loadOfflineItems());
+      }
       await this.ensureLoaded();
+      await this.loadOfflineItems();
     },
 
     handleSmartSearch(detail) {
@@ -97,6 +106,10 @@ function filesView() {
     },
 
     async ensureLoaded() {
+      if (Alpine.store('app')?.offlineMode) {
+        await this.loadOfflineItems();
+        return;
+      }
       if (this.rootsLoaded || this.rootsLoading || !Alpine.store('app').authed) return;
       this.rootsLoading = true;
       try {
@@ -110,6 +123,41 @@ function filesView() {
         this.rootsLoaded = false;
       } finally {
         this.rootsLoading = false;
+      }
+    },
+
+    async loadOfflineItems() {
+      this.offlineLoading = true;
+      try {
+        await window.PiMediaOffline?.init?.();
+        const [books, manga] = await Promise.all([
+          window.PiMediaOffline?.listBooks?.().catch(() => []) || [],
+          window.PiMediaOffline?.listMangaChapters?.().catch(() => []) || [],
+        ]);
+        this.offlineItems = [
+          ...(books || []).map(item => ({ ...item, offlineKind: 'book', label: item.title || item.filename || 'Book' })),
+          ...(manga || []).map(item => ({ ...item, offlineKind: 'manga', label: `${item.series?.title || 'Manga'} · Chapter ${item.chapter?.chapter || '?'}` })),
+        ].sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0));
+        this.offlineStatus = this.offlineItems.length
+          ? `${this.offlineItems.length} local file${this.offlineItems.length === 1 ? '' : 's'} saved on this device`
+          : 'No local offline files saved on this device yet.';
+      } catch (e) {
+        this.offlineItems = [];
+        this.offlineStatus = e.message || 'Offline files unavailable';
+      } finally {
+        this.offlineLoading = false;
+      }
+    },
+
+    openOfflineItem(item) {
+      if (item.offlineKind === 'book') {
+        Alpine.store('app').showTab('books');
+        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }));
+        return;
+      }
+      if (item.offlineKind === 'manga') {
+        Alpine.store('app').showTab('manga');
+        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'manga', section: 'offline' } }));
       }
     },
 

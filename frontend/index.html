@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=152" />
-  <script>window.PIMEDIA_ASSET_VERSION = '152';</script>
+  <link rel="stylesheet" href="/css/app.css?v=153" />
+  <script>window.PIMEDIA_ASSET_VERSION = '153';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1771,6 +1771,30 @@
       </article>
     </section>
 
+    <section class="card offlineDownloadsPanel" x-show="$store.offlineDownloads.items.length">
+      <div class="recentCardHeader">
+        <div>
+          <h2 class="title">Offline Downloads</h2>
+          <p class="hint">Manga chapters and books being saved to this device.</p>
+        </div>
+        <button class="btn sm" type="button" @click="$store.offlineDownloads.clearDone()">Clear Done</button>
+      </div>
+      <div class="offlineDownloadList">
+        <template x-for="job in $store.offlineDownloads.items" :key="job.id">
+          <article class="offlineDownloadRow" :class="job.status">
+            <div>
+              <div class="offlineDownloadTitle" x-text="job.title"></div>
+              <div class="offlineDownloadMeta" x-text="[job.kind, job.subtitle, job.error].filter(Boolean).join(' · ')"></div>
+              <div class="progressBar" x-show="job.status === 'active' || job.progress">
+                <span :style="'width:' + Math.max(0, Math.min(100, job.progress || 0)) + '%'"></span>
+              </div>
+            </div>
+            <strong x-text="job.status === 'active' ? ((job.done || 0) + '/' + (job.total || '?')) : job.status"></strong>
+          </article>
+        </template>
+      </div>
+    </section>
+
     <section class="card unifiedQueuePanel">
       <div class="unifiedQueueHead">
         <div>
@@ -2771,7 +2795,33 @@
       <h1 class="pageHdrTitle">Files</h1>
       <p class="pageHdrSub">Browse, manage and transfer media files</p>
     </div>
-    <div class="card">
+    <div class="card offlineFilesCard" x-show="$store.app.offlineMode">
+      <div class="recentCardHeader">
+        <div>
+          <h2 class="title">Offline Files</h2>
+          <p class="hint">Files saved locally on this device. Online server browsing is hidden until reception returns.</p>
+        </div>
+        <button class="btn sm" @click="loadOfflineItems()" :disabled="offlineLoading">Refresh</button>
+      </div>
+      <div class="mini" x-text="offlineStatus"></div>
+      <div class="offlineFileList" x-show="offlineItems.length">
+        <template x-for="item in offlineItems" :key="item.id">
+          <article class="offlineFileRow" @click="openOfflineItem(item)">
+            <div class="offlineFileIcon" x-text="item.offlineKind === 'book' ? 'Book' : 'Manga'"></div>
+            <div>
+              <div class="offlineFileTitle" x-text="item.label"></div>
+              <div class="offlineFileMeta" x-text="[item.ext ? item.ext.toUpperCase() : '', item.page_count ? item.page_count + ' pages' : '', item.size ? fmtSize(item.size) : ''].filter(Boolean).join(' · ')"></div>
+            </div>
+            <button class="btn sm primary" type="button" @click.stop="openOfflineItem(item)">Open</button>
+          </article>
+        </template>
+      </div>
+      <div class="emptyState compact flush" x-show="!offlineLoading && !offlineItems.length">
+        <div class="emptyStateTitle">No offline files yet</div>
+        <div class="emptyStateText">Save manga chapters or books offline while you have reception, then they appear here.</div>
+      </div>
+    </div>
+    <div class="card" x-show="!$store.app.offlineMode">
       <!-- Sticky toolbar -->
       <div class="fmToolbar">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
@@ -4813,6 +4863,16 @@
             <div class="field mangaInlineFilter" x-show="chapters.length">
               <input x-model="chapterFilter" placeholder="Filter chapters by number, title, or group" />
             </div>
+            <div class="mangaBulkActions" x-show="chapters.length">
+              <button class="btn sm primary"
+                      @click="saveAllFilteredChapters()"
+                      :disabled="bulkSaving || !filteredChapters().some(ch => !isChapterOffline(ch))"
+                      :class="{'is-loading': bulkSaving}" :aria-busy="bulkSaving">
+                <span class="spinner sm" x-show="bulkSaving" aria-hidden="true"></span>
+                <span x-text="bulkSaving ? 'Saving...' : 'Download All Offline'"></span>
+              </button>
+              <span class="mini" x-text="filteredChapters().filter(ch => !isChapterOffline(ch)).length + ' not saved'"></span>
+            </div>
             <div class="mangaChapterList">
               <template x-for="chapter in filteredChapters().slice(0, 120)" :key="chapter.id">
                 <article class="mangaChapterRow" :class="{saved:isChapterOffline(chapter), saving:isChapterSaving(chapter)}" @click="openChapter(chapter)" role="button" tabindex="0" @keydown.enter.prevent="openChapter(chapter)" @keydown.space.prevent="openChapter(chapter)">
@@ -6429,17 +6489,17 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=152"></script>
-<script src="/js/offline.js?v=152"></script>
-<script src="/js/app.js?v=152"></script>
+<script src="/js/api.js?v=153"></script>
+<script src="/js/offline.js?v=153"></script>
+<script src="/js/app.js?v=153"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
-<script src="/js/views/files.js?v=140"></script>
+<script src="/js/views/files.js?v=153"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=152"></script>
-<script src="/js/views/books.js?v=152"></script>
+<script src="/js/views/manga.js?v=153"></script>
+<script src="/js/views/books.js?v=153"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

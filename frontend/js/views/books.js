@@ -31,6 +31,7 @@ function booksView() {
     bookReaderKind: '',
     bookReaderStatus: '',
     bookReaderBusy: false,
+    bookReaderBuffer: null,
     _bookReaderBook: null,
     _bookReaderRendition: null,
     _sectionHistory: [],
@@ -255,17 +256,37 @@ function booksView() {
 
     async saveBookOffline(item) {
       if (!item?.rel || this.offlineProgress[item.rel]) return;
+      const jobId = `book:${item.rel}`;
+      Alpine.store('offlineDownloads')?.upsert({
+        id: jobId,
+        kind: 'book',
+        title: item.name || item.filename || 'Book',
+        subtitle: 'Saving book offline',
+        status: 'active',
+      });
       this.offlineProgress = { ...this.offlineProgress, [item.rel]: 'Saving…' };
       try {
         await window.PiMediaOffline.saveBook(item, (progress) => {
+          Alpine.store('offlineDownloads')?.upsert({
+            id: jobId,
+            kind: 'book',
+            title: item.name || item.filename || 'Book',
+            subtitle: 'Saving book offline',
+            status: 'active',
+            done: progress.saved || 0,
+            total: progress.total || 1,
+            progress: Math.round(((progress.saved || 0) / Math.max(1, progress.total || 1)) * 100),
+          });
           this.offlineProgress = {
             ...this.offlineProgress,
             [item.rel]: progress?.total ? `Saving ${progress.saved}/${progress.total}` : 'Saving…',
           };
         });
         await this._loadOfflineBooks();
+        Alpine.store('offlineDownloads')?.complete(jobId, { title: item.name || item.filename || 'Book', subtitle: 'Saved offline' });
         Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
       } catch (e) {
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save book offline', { title: item.name || item.filename || 'Book' });
         Alpine.store('app').toast(e.message || 'Could not save book offline', 'bad', 7000);
       } finally {
         const next = { ...this.offlineProgress };
@@ -279,11 +300,14 @@ function booksView() {
         const record = item.id ? item : await window.PiMediaOffline.getBook(item.rel || item.path);
         const ext = String(record?.ext || item?.ext || '').toLowerCase();
         if (['pdf', 'txt', 'html', 'htm', 'epub'].includes(ext)) {
-          const result = await window.PiMediaOffline.bookObjectUrl(record);
+          const result = ext === 'epub'
+            ? await window.PiMediaOffline.bookArrayBuffer(record)
+            : await window.PiMediaOffline.bookObjectUrl(record);
           this.destroyBookReader(false);
           if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
           this.bookReaderItem = result.item;
-          this.bookReaderUrl = result.url;
+          this.bookReaderUrl = result.url || '';
+          this.bookReaderBuffer = result.buffer || null;
           this.bookReaderKind = ext === 'epub' ? 'epub' : 'frame';
           this.bookReaderStatus = ext === 'epub'
             ? 'Opening EPUB from offline storage...'
@@ -307,10 +331,14 @@ function booksView() {
     },
 
     async renderEpubReader() {
-      if (!this.bookReaderUrl) return;
+      if (!this.bookReaderUrl && !this.bookReaderBuffer) return;
       await Alpine.nextTick();
+      await new Promise(resolve => requestAnimationFrame(resolve));
       const host = this.$refs?.bookReaderHost;
-      if (!host) return;
+      if (!host) {
+        this.bookReaderStatus = 'Reader surface is not ready. Close and open the book again.';
+        return;
+      }
       if (!window.ePub) {
         this.bookReaderStatus = 'EPUB reader is not loaded. Refresh once online to update the app shell.';
         return;
@@ -318,7 +346,7 @@ function booksView() {
       this.bookReaderBusy = true;
       try {
         host.innerHTML = '';
-        const book = window.ePub(this.bookReaderUrl);
+        const book = window.ePub(this.bookReaderBuffer || this.bookReaderUrl, { openAs: 'epub' });
         const rendition = book.renderTo(host, {
           width: '100%',
           height: '100%',
@@ -363,6 +391,7 @@ function booksView() {
     closeBookReader() {
       this.destroyBookReader(true);
       this.bookReaderUrl = '';
+      this.bookReaderBuffer = null;
       this.bookReaderItem = null;
       this.bookReaderKind = '';
       this.bookReaderStatus = '';

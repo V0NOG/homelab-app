@@ -3764,6 +3764,89 @@ body.has-mini-player .toastHost { bottom: 106px; }
   background: var(--card) !important;
 }
 
+.offlineDownloadsPanel,
+.offlineFilesCard {
+  margin-bottom: 14px;
+}
+
+.offlineDownloadList,
+.offlineFileList {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.offlineDownloadRow,
+.offlineFileRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card2) 86%, transparent);
+}
+
+.offlineDownloadRow.active {
+  border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
+}
+
+.offlineDownloadRow.done {
+  border-color: color-mix(in srgb, var(--green) 30%, var(--line));
+}
+
+.offlineDownloadRow.failed {
+  border-color: color-mix(in srgb, var(--red) 34%, var(--line));
+}
+
+.offlineDownloadTitle,
+.offlineFileTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 750;
+}
+
+.offlineDownloadMeta,
+.offlineFileMeta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.offlineDownloadRow .progressBar {
+  margin-top: 8px;
+  height: 5px;
+}
+
+.offlineDownloadRow .progressBar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+}
+
+.offlineFileRow {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.offlineFileIcon {
+  min-width: 46px;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  font-size: 11px;
+  font-weight: 800;
+}
+
 .torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
 .torrentSeedBox {
   margin: 0 0 14px;

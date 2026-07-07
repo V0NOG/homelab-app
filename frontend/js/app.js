@@ -175,6 +175,7 @@ document.addEventListener('alpine:init', () => {
       this.role = this.role || snapshot.role || '';
       this.isAdmin = this.isAdmin || !!snapshot.is_admin || snapshot.role === 'admin';
       this._stopEventStream();
+      try { Alpine.store('nowPlaying')?.clearMedia?.(); } catch {}
       this._refreshOfflineCounts();
       window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: true, reason } }));
     },
@@ -762,6 +763,52 @@ document.addEventListener('alpine:init', () => {
     },
   });
 
+  Alpine.store('offlineDownloads', {
+    items: [],
+    init() {
+      try { this.items = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || []; }
+      catch { this.items = []; }
+    },
+    persist() {
+      try { localStorage.setItem('hl_offline_downloads', JSON.stringify(this.items.slice(0, 80))); } catch {}
+    },
+    upsert(item = {}) {
+      const id = item.id || `offline:${Date.now()}:${Math.random()}`;
+      const now = Math.floor(Date.now() / 1000);
+      const existing = this.items.find(row => row.id === id);
+      const next = {
+        id,
+        kind: item.kind || 'offline',
+        title: item.title || 'Offline download',
+        subtitle: item.subtitle || '',
+        status: item.status || 'queued',
+        progress: Number(item.progress || 0),
+        done: Number(item.done || 0),
+        total: Number(item.total || 0),
+        error: item.error || '',
+        updated_at: now,
+        created_at: existing?.created_at || now,
+      };
+      if (existing) Object.assign(existing, next);
+      else this.items.unshift(next);
+      this.items = this.items.slice(0, 80);
+      this.persist();
+      window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));
+      return next;
+    },
+    complete(id, patch = {}) {
+      return this.upsert({ id, status: 'done', progress: 100, ...patch });
+    },
+    fail(id, error, patch = {}) {
+      return this.upsert({ id, status: 'failed', error: String(error || 'Failed'), ...patch });
+    },
+    clearDone() {
+      this.items = this.items.filter(item => !['done', 'failed'].includes(item.status));
+      this.persist();
+    },
+  });
+  Alpine.store('offlineDownloads').init();
+
   Alpine.store('mediaDetail', {
     open: false,
     item: null,
@@ -1125,6 +1172,12 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       Alpine.store('app').showTab(this.navItem ? 'music' : 'queue');
+    },
+
+    clearMedia() {
+      this.jfItem = null;
+      this.navItem = null;
+      if (this.surface === 'media') this.surface = 'auto';
     },
 
     swipeStyle() {
