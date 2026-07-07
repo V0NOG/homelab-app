@@ -15,8 +15,10 @@ window.PiMediaLazyInit = (view, tab) => {
   const start = () => {
     const app = Alpine.store('app');
     const token = app?.token || '';
-    if (!token || initializedForToken === token) return;
-    initializedForToken = token;
+    const offlineAllowed = !!app?.offlineMode && ['files', 'books', 'manga'].includes(tab);
+    const initKey = token || (offlineAllowed ? 'offline' : '');
+    if (!initKey || initializedForToken === initKey) return;
+    initializedForToken = initKey;
     Promise.resolve(view.init()).catch(() => {});
   };
   const startIfActive = () => {
@@ -63,7 +65,7 @@ document.addEventListener('alpine:init', () => {
     _needsReviewNoticeReady: false,
     _queueNotifyReady: false,
     _queueNotifySeen: {},
-    get authed() { return !!this.token; },
+    get authed() { return !!this.token || !!this.offlineMode; },
     get attentionCount() {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
     },
@@ -111,6 +113,11 @@ document.addEventListener('alpine:init', () => {
         this._loadBrowserNotificationPreference();
         if (!this.offlineMode) this._startEventStream();
         else this._enterOfflineMode('No network connection');
+      } else if (this.offlineMode) {
+        this._enterOfflineMode('No network connection');
+        this.showTab('files');
+      } else {
+        this._enterOfflineIfServerUnavailable();
       }
       this._startQueuePoll();
       this._applyInitialRoute();
@@ -212,10 +219,19 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
+    async _enterOfflineIfServerUnavailable() {
+      const reachable = await this._checkServerReachable();
+      if (!reachable && !this.token) {
+        this._enterOfflineMode('PiMedia is unreachable');
+        this.showTab('files');
+      }
+    },
+
     async _handleNetworkChange(isOnline) {
       this.browserOnline = !!isOnline;
       if (!isOnline) {
         this._enterOfflineMode('No network connection');
+        if (!this.token) this.showTab('files');
         return;
       }
       const reachable = await this._checkServerReachable();
