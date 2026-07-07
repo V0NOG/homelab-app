@@ -44,7 +44,7 @@ document.addEventListener('alpine:init', () => {
     offlineMode: false,
     offlineReason: '',
     offlineBannerDismissed: false,
-    offlineMediaCounts: { manga: 0, books: 0 },
+    offlineMediaCounts: { manga: 0, books: 0, files: 0 },
     _navStack: [],
     _forwardStack: [],
     _suppressNavPush: false,
@@ -155,11 +155,12 @@ document.addEventListener('alpine:init', () => {
       if (!window.PiMediaOffline) return;
       try {
         await window.PiMediaOffline.init();
-        const [manga, books] = await Promise.all([
+        const [manga, books, files] = await Promise.all([
           window.PiMediaOffline.listMangaChapters().catch(() => []),
           window.PiMediaOffline.listBooks().catch(() => []),
+          window.PiMediaOffline.listFiles?.().catch(() => []) || [],
         ]);
-        this.offlineMediaCounts = { manga: manga.length, books: books.length };
+        this.offlineMediaCounts = { manga: manga.length, books: books.length, files: files.length };
       } catch {}
     },
 

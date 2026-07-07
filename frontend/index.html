@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=154" />
-  <script>window.PIMEDIA_ASSET_VERSION = '154';</script>
+  <link rel="stylesheet" href="/css/app.css?v=155" />
+  <script>window.PIMEDIA_ASSET_VERSION = '155';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -91,6 +91,9 @@
       </button>
       <button class="btn sm primary" @click="$store.app.showTab('books'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }))">
         Books <span x-text="$store.app.offlineMediaCounts.books"></span>
+      </button>
+      <button class="btn sm primary" @click="$store.app.showTab('files')">
+        Files <span x-text="$store.app.offlineMediaCounts.files"></span>
       </button>
       <button class="btn sm" @click="$store.app.dismissOfflineBanner()">Hide</button>
     </div>
@@ -2807,18 +2810,43 @@
       <div class="offlineFileList" x-show="offlineItems.length">
         <template x-for="item in offlineItems" :key="item.id">
           <article class="offlineFileRow" @click="openOfflineItem(item)">
-            <div class="offlineFileIcon" x-text="item.offlineKind === 'book' ? 'Book' : 'Manga'"></div>
+            <div class="offlineFileIcon" x-text="offlineFileIcon(item)"></div>
             <div>
               <div class="offlineFileTitle" x-text="item.label"></div>
-              <div class="offlineFileMeta" x-text="[item.ext ? item.ext.toUpperCase() : '', item.page_count ? item.page_count + ' pages' : '', item.size ? fmtSize(item.size) : ''].filter(Boolean).join(' · ')"></div>
+              <div class="offlineFileMeta" x-text="offlineFileMeta(item)"></div>
             </div>
-            <button class="btn sm primary" type="button" @click.stop="openOfflineItem(item)">Open</button>
+            <div class="row gap wrap" @click.stop>
+              <button class="btn sm primary" type="button" @click="openOfflineItem(item)">Open</button>
+              <button class="btn sm musicCancelBtn" type="button" @click="removeOfflineItem(item)">Remove</button>
+            </div>
           </article>
         </template>
       </div>
       <div class="emptyState compact flush" x-show="!offlineLoading && !offlineItems.length">
         <div class="emptyStateTitle">No offline files yet</div>
-        <div class="emptyStateText">Save manga chapters or books offline while you have reception, then they appear here.</div>
+        <div class="emptyStateText">Save movies, audio, books, or manga while you have reception, then they appear here.</div>
+      </div>
+    </div>
+    <div class="card offlineFilesCard offlineFilePlayerCard" x-show="$store.app.offlineMode && offlinePlayer.open" x-cloak>
+      <div class="recentCardHeader">
+        <div>
+          <h2 class="title" x-text="offlinePlayer.item?.title || offlinePlayer.item?.filename || 'Offline file'"></h2>
+          <p class="hint" x-text="offlinePlayer.status || 'Loaded from this device.'"></p>
+        </div>
+        <div class="row gap wrap">
+          <button class="btn sm" type="button" @click="openOfflineFileOutside()">Open Outside App</button>
+          <button class="btn sm" type="button" @click="closeOfflinePlayer()">Close</button>
+        </div>
+      </div>
+      <div class="offlineMediaStage">
+        <video x-show="offlinePlayer.kind === 'video'" :src="offlinePlayer.url" controls playsinline preload="metadata"></video>
+        <audio x-show="offlinePlayer.kind === 'audio'" :src="offlinePlayer.url" controls preload="metadata"></audio>
+        <img x-show="offlinePlayer.kind === 'image'" :src="offlinePlayer.url" alt="" />
+        <iframe x-show="offlinePlayer.kind === 'pdf'" :src="offlinePlayer.url" title="Offline PDF"></iframe>
+        <div class="emptyState compact flush" x-show="offlinePlayer.kind === 'download'">
+          <div class="emptyStateTitle">Preview unavailable</div>
+          <div class="emptyStateText">This file is saved locally. Use Open Outside App to view it with the system app.</div>
+        </div>
       </div>
     </div>
     <div class="card" x-show="!$store.app.offlineMode">
@@ -3172,6 +3200,12 @@
         <span class="spinner sm" x-show="ctxMenu.item && _downloading[downloadKey(ctxMenu.item)]" aria-hidden="true"></span>
         <span x-text="ctxMenu.item && _downloading[downloadKey(ctxMenu.item)] ? 'Downloading…' : 'Download'"></span>
       </button>
+      <button class="fmContextItem" x-show="ctxMenu.item && !ctxMenu.item.is_dir"
+              @click="saveFileOffline(ctxMenu.item, $event); closeCtxMenu()"
+              :disabled="!ctxMenu.item || isFileOffline(ctxMenu.item) || isFileSavingOffline(ctxMenu.item)">
+        <span class="spinner sm" x-show="ctxMenu.item && isFileSavingOffline(ctxMenu.item)" aria-hidden="true"></span>
+        <span x-text="ctxMenu.item && isFileSavingOffline(ctxMenu.item) ? 'Saving…' : (ctxMenu.item && isFileOffline(ctxMenu.item) ? 'Saved Offline' : 'Save Offline')"></span>
+      </button>
       <button class="fmContextItem" x-show="ctxMenu.item && isEbook(ctxMenu.item)"
               @click="prepareSendItemToKindle(ctxMenu.item)"
               :disabled="!ctxMenu.item || _kindleSending[sendKindleKey(ctxMenu.item)]">
@@ -3220,6 +3254,13 @@
                     :class="{'is-loading': _downloading[downloadKey(preview.item)]}" :aria-busy="_downloading[downloadKey(preview.item)]">
               <span class="spinner sm" x-show="_downloading[downloadKey(preview.item)]" aria-hidden="true"></span>
               <span x-text="_downloading[downloadKey(preview.item)] ? 'Downloading…' : 'Download'"></span>
+            </button>
+            <button class="btn sm" x-show="preview.item && !preview.item.is_dir"
+                    @click="saveFileOffline(preview.item, $event)"
+                    :disabled="isFileOffline(preview.item) || isFileSavingOffline(preview.item)"
+                    :class="{'is-loading': isFileSavingOffline(preview.item)}" :aria-busy="isFileSavingOffline(preview.item)">
+              <span class="spinner sm" x-show="isFileSavingOffline(preview.item)" aria-hidden="true"></span>
+              <span x-text="isFileSavingOffline(preview.item) ? 'Saving…' : (isFileOffline(preview.item) ? 'Saved Offline' : 'Save Offline')"></span>
             </button>
             <button class="btn sm" x-show="preview.item && isEbook(preview.item)"
                     @click="prepareSendItemToKindle(preview.item)"
@@ -6524,13 +6565,13 @@
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=153"></script>
-<script src="/js/offline.js?v=154"></script>
-<script src="/js/app.js?v=153"></script>
+<script src="/js/offline.js?v=155"></script>
+<script src="/js/app.js?v=155"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
-<script src="/js/views/files.js?v=153"></script>
+<script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=154"></script>
 <script src="/js/views/books.js?v=154"></script>

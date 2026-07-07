@@ -3847,6 +3847,49 @@ body.has-mini-player .toastHost { bottom: 106px; }
   font-weight: 800;
 }
 
+.offlineFilePlayerCard {
+  display: grid;
+  gap: 12px;
+}
+
+.offlineMediaStage {
+  display: grid;
+  place-items: center;
+  min-height: min(62vh, 620px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #050608;
+}
+
+.offlineMediaStage video,
+.offlineMediaStage audio,
+.offlineMediaStage img,
+.offlineMediaStage iframe {
+  width: 100%;
+  max-width: 100%;
+}
+
+.offlineMediaStage video,
+.offlineMediaStage img,
+.offlineMediaStage iframe {
+  height: min(62vh, 620px);
+}
+
+.offlineMediaStage video,
+.offlineMediaStage img {
+  object-fit: contain;
+}
+
+.offlineMediaStage iframe {
+  border: 0;
+  background: #fff;
+}
+
+.offlineMediaStage audio {
+  width: min(720px, calc(100% - 28px));
+}
+
 .torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
 .torrentSeedBox {
   margin: 0 0 14px;

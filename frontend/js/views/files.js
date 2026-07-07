@@ -14,6 +14,7 @@ function filesView() {
     renameLoading: false,
     mkdirLoading: false,
     _downloading: {},
+    _offlineSaving: {},
     _kindleSending: {},
     _filesChangedTimer: null,
     breadcrumbs: [],
@@ -27,6 +28,7 @@ function filesView() {
     offlineItems: [],
     offlineLoading: false,
     offlineStatus: '',
+    offlinePlayer: { open: false, item: null, url: '', kind: '', status: '' },
 
     // Skeleton placeholder count for loading states
     skeletonItems: Array.from({ length: 36 }, (_, i) => i),
@@ -130,11 +132,13 @@ function filesView() {
       this.offlineLoading = true;
       try {
         await window.PiMediaOffline?.init?.();
-        const [books, manga] = await Promise.all([
+        const [books, manga, files] = await Promise.all([
           window.PiMediaOffline?.listBooks?.().catch(() => []) || [],
           window.PiMediaOffline?.listMangaChapters?.().catch(() => []) || [],
+          window.PiMediaOffline?.listFiles?.().catch(() => []) || [],
         ]);
         this.offlineItems = [
+          ...(files || []).map(item => ({ ...item, offlineKind: 'file', label: item.title || item.filename || 'File' })),
           ...(books || []).map(item => ({ ...item, offlineKind: 'book', label: item.title || item.filename || 'Book' })),
           ...(manga || []).map(item => ({ ...item, offlineKind: 'manga', label: `${item.series?.title || 'Manga'} · Chapter ${item.chapter?.chapter || '?'}` })),
         ].sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0));
@@ -150,6 +154,10 @@ function filesView() {
     },
 
     openOfflineItem(item) {
+      if (item.offlineKind === 'file') {
+        this.openOfflineFile(item);
+        return;
+      }
       if (item.offlineKind === 'book') {
         Alpine.store('app').showTab('books');
         window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }));
@@ -158,6 +166,89 @@ function filesView() {
       if (item.offlineKind === 'manga') {
         Alpine.store('app').showTab('manga');
         window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'manga', section: 'offline' } }));
+      }
+    },
+
+    offlineFileKind(item) {
+      const ext = String(item?.ext || item?.filename?.split('.').pop() || item?.name?.split('.').pop() || '').toLowerCase();
+      const type = String(item?.type || '').toLowerCase();
+      if (type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi'].includes(ext)) return 'video';
+      if (type.startsWith('audio/') || ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'opus'].includes(ext)) return 'audio';
+      if (type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext)) return 'image';
+      if (type === 'application/pdf' || ext === 'pdf') return 'pdf';
+      return 'download';
+    },
+
+    offlineFileIcon(item) {
+      if (item.offlineKind === 'book') return 'Book';
+      if (item.offlineKind === 'manga') return 'Manga';
+      return { video: 'Video', audio: 'Audio', image: 'Image', pdf: 'PDF', download: 'File' }[this.offlineFileKind(item)] || 'File';
+    },
+
+    offlineFileMeta(item) {
+      if (!item) return '';
+      if (item.offlineKind === 'manga') {
+        return [item.page_count ? `${item.page_count} pages` : '', item.saved_at ? `Saved ${this.fmtDate(item.saved_at)}` : ''].filter(Boolean).join(' · ');
+      }
+      return [
+        item.root ? String(item.root).toUpperCase() : '',
+        item.ext ? String(item.ext).toUpperCase() : '',
+        item.size ? this.fmtSize(item.size) : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    async openOfflineFile(item) {
+      if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
+      try {
+        this.closeOfflinePlayer();
+        const result = await window.PiMediaOffline.fileObjectUrl(item);
+        this.offlinePlayer = {
+          open: true,
+          item: result.item,
+          url: result.url,
+          kind: this.offlineFileKind({ ...result.item, type: result.type || result.item?.type }),
+          status: 'Loaded from offline storage',
+        };
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open offline file', 'bad', 7000);
+      }
+    },
+
+    closeOfflinePlayer() {
+      if (this.offlinePlayer.url) {
+        try { URL.revokeObjectURL(this.offlinePlayer.url); } catch {}
+      }
+      this.offlinePlayer = { open: false, item: null, url: '', kind: '', status: '' };
+    },
+
+    openOfflineFileOutside() {
+      if (!this.offlinePlayer.url) return;
+      const a = document.createElement('a');
+      a.href = this.offlinePlayer.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.download = this.offlinePlayer.item?.filename || this.offlinePlayer.item?.title || 'offline-file';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+
+    async removeOfflineItem(item) {
+      if (!item) return;
+      try {
+        if (item.offlineKind === 'file') {
+          await window.PiMediaOffline.removeFile(item.id);
+          if (this.offlinePlayer.item?.id === item.id) this.closeOfflinePlayer();
+        } else if (item.offlineKind === 'book') {
+          await window.PiMediaOffline.removeBook(item.id || item.rel);
+        } else if (item.offlineKind === 'manga') {
+          await window.PiMediaOffline.removeMangaChapter(item.chapter?.source || item.source, item.chapter?.source_id || item.chapter_id);
+        }
+        await this.loadOfflineItems();
+        Alpine.store('app')._refreshOfflineCounts?.();
+        Alpine.store('app').toast('Removed offline item', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove offline item', 'bad');
       }
     },
 
@@ -532,8 +623,82 @@ function filesView() {
       return item?.root ? `${item.root}:${item.rel}` : (item?.rel || item?.name || '');
     },
 
+    offlineKey(item) {
+      if (!item || item.is_dir) return '';
+      return window.PiMediaOffline?.fileKey
+        ? window.PiMediaOffline.fileKey(this.rootNameForItem(item), item.rel)
+        : `file:${this.rootNameForItem(item)}:${item.rel}`;
+    },
+
+    isFileOffline(item) {
+      const key = this.offlineKey(item);
+      return !!key && this.offlineItems.some(row => row.offlineKind === 'file' && row.id === key);
+    },
+
+    isFileSavingOffline(item) {
+      const key = this.offlineKey(item);
+      return !!key && !!this._offlineSaving[key];
+    },
+
+    async saveFileOffline(item, e) {
+      e?.stopPropagation?.();
+      if (!item || item.is_dir || !window.PiMediaOffline?.saveFile) return;
+      const key = this.offlineKey(item);
+      if (!key || this._offlineSaving[key]) return;
+      const label = item.name || item.filename || 'File';
+      const rootName = this.rootNameForItem(item);
+      const jobId = `file:${rootName}:${item.rel || label}`;
+      this._offlineSaving = { ...this._offlineSaving, [key]: true };
+      Alpine.store('offlineDownloads')?.upsert({
+        id: jobId,
+        kind: 'file',
+        title: label,
+        subtitle: 'Saving file offline',
+        status: 'active',
+        total: item.size || 1,
+      });
+      try {
+        const data = await API.filesDownloadLink(item.rel, this.rootForItem(item));
+        const url = this.absoluteDownloadUrl(data.open_url || data.direct_url || data.url);
+        await window.PiMediaOffline.saveFile({ ...item, root: rootName }, url, (progress) => {
+          const total = Number(progress.total || item.size || 1);
+          const done = Number(progress.saved || progress.bytes || 0);
+          Alpine.store('offlineDownloads')?.upsert({
+            id: jobId,
+            kind: 'file',
+            title: label,
+            subtitle: total ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving file offline',
+            status: 'active',
+            done,
+            total,
+            progress: Math.round((done / Math.max(1, total)) * 100),
+          });
+        });
+        await this.loadOfflineItems();
+        Alpine.store('app')._refreshOfflineCounts?.();
+        Alpine.store('offlineDownloads')?.complete(jobId, { title: label, subtitle: 'Saved offline' });
+        Alpine.store('app').toast(`Saved offline: ${label}`, 'ok', 6000);
+      } catch (err) {
+        Alpine.store('offlineDownloads')?.fail(jobId, err.message || 'Could not save file offline', { title: label });
+        Alpine.store('app').toast(err.message || 'Could not save file offline', 'bad', 7000);
+      } finally {
+        const next = { ...this._offlineSaving };
+        delete next[key];
+        this._offlineSaving = next;
+      }
+    },
+
     rootForItem(item) {
       return item?.root ? '' : this.root;
+    },
+
+    rootNameForItem(item) {
+      if (!item) return this.root || 'files';
+      const rawRoot = String(item.root || '');
+      const named = rawRoot
+        ? this.roots.find(root => String(root.path || '') === rawRoot || String(root.name || '') === rawRoot)
+        : null;
+      return named?.name || rawRoot || this.root || 'files';
     },
 
     triggerUpload() {
@@ -739,6 +904,11 @@ function filesView() {
           label: 'Download',
           hidden: item.is_dir,
           handler: () => this.downloadFile(item, null),
+        },
+        {
+          label: this.isFileOffline(item) ? 'Saved Offline' : 'Save Offline',
+          hidden: item.is_dir || this.isFileOffline(item),
+          handler: () => this.saveFileOffline(item, null),
         },
         {
           label: 'Send to Kindle',

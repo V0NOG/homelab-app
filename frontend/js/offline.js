@@ -1,8 +1,9 @@
 const PiMediaOffline = (() => {
   const DB_NAME = 'pimedia-offline-v1';
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
   const MANGA_STORE = 'manga_chapters';
   const BOOK_STORE = 'books';
+  const FILE_STORE = 'files';
   const BLOB_STORE = 'media_blobs';
   const CACHE_NAME = 'pimedia-offline-media-v1';
   let dbPromise = null;
@@ -21,6 +22,12 @@ const PiMediaOffline = (() => {
         if (!db.objectStoreNames.contains(BOOK_STORE)) {
           const store = db.createObjectStore(BOOK_STORE, { keyPath: 'id' });
           store.createIndex('saved_at', 'saved_at');
+          store.createIndex('title', 'title');
+        }
+        if (!db.objectStoreNames.contains(FILE_STORE)) {
+          const store = db.createObjectStore(FILE_STORE, { keyPath: 'id' });
+          store.createIndex('saved_at', 'saved_at');
+          store.createIndex('root', 'root');
           store.createIndex('title', 'title');
         }
         if (!db.objectStoreNames.contains(BLOB_STORE)) {
@@ -89,11 +96,15 @@ const PiMediaOffline = (() => {
 
   async function putMediaBlob(url, response) {
     const blob = await response.blob();
+    return await putMediaBlobRecord(url, blob, response.headers.get('content-type') || blob.type || 'application/octet-stream');
+  }
+
+  async function putMediaBlobRecord(url, blob, contentType = '') {
     const record = {
       id: url,
       blob,
       size: blob.size,
-      content_type: response.headers.get('content-type') || blob.type || 'application/octet-stream',
+      content_type: contentType || blob.type || 'application/octet-stream',
       saved_at: Math.floor(Date.now() / 1000),
     };
     try {
@@ -145,6 +156,23 @@ const PiMediaOffline = (() => {
 
   function bookKey(path) {
     return `book:${String(path || '').replace(/\\/g, '/').replace(/^\/+/, '')}`;
+  }
+
+  function fileKey(root, path) {
+    const safeRoot = String(root || 'files').replace(/[:/\\]+/g, '-').trim() || 'files';
+    const rel = String(path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    return `file:${safeRoot}:${rel}`;
+  }
+
+  function offlineFileBlobKey(root, path) {
+    const safeRoot = encodeURIComponent(String(root || 'files'));
+    const rel = encodeURIComponent(String(path || '').replace(/\\/g, '/').replace(/^\/+/, ''));
+    return `/__offline_files/${safeRoot}/${rel}`;
+  }
+
+  function extFromName(name = '') {
+    const bits = String(name || '').split('.');
+    return bits.length > 1 ? bits.pop().toLowerCase() : '';
   }
 
   function imageUrl(url) {
@@ -291,6 +319,93 @@ const PiMediaOffline = (() => {
     return true;
   }
 
+  async function blobWithProgress(response, onProgress, totalHint = 0) {
+    const total = Number(response.headers.get('content-length') || totalHint || 0);
+    if (!response.body?.getReader) {
+      const blob = await response.blob();
+      onProgress?.({ saved: blob.size || 1, total: total || blob.size || 1, bytes: blob.size || 0 });
+      return blob;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let saved = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        saved += value.byteLength || value.length || 0;
+        onProgress?.({ saved, total: total || saved || 1, bytes: saved });
+      }
+    }
+    const blob = new Blob(chunks, { type: response.headers.get('content-type') || 'application/octet-stream' });
+    onProgress?.({ saved: blob.size || saved || 1, total: total || blob.size || saved || 1, bytes: blob.size || saved || 0 });
+    return blob;
+  }
+
+  async function saveFile(item, url, onProgress) {
+    const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!rel) throw new Error('File path is missing');
+    if (!url) throw new Error('Offline file link is missing');
+    const root = String(item?.root || item?.rootName || item?.sourceRoot || 'files');
+    const stableUrl = offlineFileBlobKey(root, rel);
+    onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
+    const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Could not save file offline');
+    const blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
+    const blobRecord = await putMediaBlobRecord(stableUrl, blob, res.headers.get('content-type') || blob.type || '');
+    await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
+    const now = Math.floor(Date.now() / 1000);
+    const filename = item?.name || item?.filename || rel.split('/').pop() || 'Offline file';
+    const record = {
+      id: fileKey(root, rel),
+      kind: 'file',
+      title: item?.title || filename,
+      filename,
+      rel,
+      root,
+      ext: item?.ext || extFromName(filename),
+      size: Number(item?.size || blobRecord.size || blob.size || 0),
+      mtime: Number(item?.mtime || 0),
+      type: blobRecord.content_type || blob.type || '',
+      url: stableUrl,
+      saved_at: now,
+      updated_at: now,
+    };
+    const cleanRecord = plainJson(record, record);
+    await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+    return cleanRecord;
+  }
+
+  async function getFile(rootOrId, path = '') {
+    const id = String(rootOrId || '').startsWith('file:') ? rootOrId : fileKey(rootOrId, path);
+    return await storeOp(FILE_STORE, 'readonly', store => requestResult(store.get(id)));
+  }
+
+  async function listFiles() {
+    return await storeOp(FILE_STORE, 'readonly', store => requestResult(store.getAll()))
+      .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
+  }
+
+  async function removeFile(rootOrId, path = '') {
+    const existing = await getFile(rootOrId, path);
+    if (!existing) return false;
+    const url = existing.url || offlineFileBlobKey(existing.root, existing.rel);
+    await cacheDelete(url).catch(() => false);
+    await deleteMediaBlob(url).catch(() => false);
+    await storeOp(FILE_STORE, 'readwrite', store => store.delete(existing.id));
+    return true;
+  }
+
+  async function fileObjectUrl(record) {
+    const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
+    if (!item) throw new Error('Offline file is not saved');
+    const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
+    if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
+    const blob = await cached.blob();
+    return { item, url: URL.createObjectURL(blob), type: blob.type || item.type || '' };
+  }
+
   async function openBook(record) {
     const item = record?.id ? record : await getBook(record?.rel || record);
     if (!item) throw new Error('Offline book is not saved');
@@ -338,6 +453,7 @@ const PiMediaOffline = (() => {
     imageUrl,
     mangaKey,
     bookKey,
+    fileKey,
     bookUrl,
     mediaObjectUrl,
     saveMangaChapter,
@@ -348,6 +464,11 @@ const PiMediaOffline = (() => {
     getBook,
     listBooks,
     removeBook,
+    saveFile,
+    getFile,
+    listFiles,
+    removeFile,
+    fileObjectUrl,
     openBook,
     bookObjectUrl,
     bookArrayBuffer,
