@@ -11,7 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
@@ -246,6 +246,51 @@ def _is_within(path: Path, root: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+@router.get("/file")
+async def books_file(
+    req: Request,
+    path: str = Query("", max_length=1200),
+    disposition: str = Query("inline", pattern="^(inline|attachment)$"),
+):
+    require_auth(req)
+    settings = get_settings()
+    rel = str(path or "").replace("\\", "/").lstrip("/")
+    if not rel:
+        raise HTTPException(status_code=400, detail="path required")
+    try:
+        target = (settings.final_books_dir / rel).resolve()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid path")
+    root = settings.final_books_dir.resolve()
+    if not _is_within(target, root):
+        raise HTTPException(status_code=400, detail="Path outside Books library")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Book not found")
+    if target.suffix.lower() not in _BOOK_EXTS:
+        raise HTTPException(status_code=400, detail="Unsupported book file")
+
+    filename = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
+    media_type = {
+        ".epub": "application/epub+zip",
+        ".pdf": "application/pdf",
+        ".mobi": "application/x-mobipocket-ebook",
+        ".azw": "application/vnd.amazon.ebook",
+        ".azw3": "application/vnd.amazon.ebook",
+        ".txt": "text/plain; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
+        ".htm": "text/html; charset=utf-8",
+    }.get(target.suffix.lower(), "application/octet-stream")
+    return FileResponse(
+        path=str(target),
+        filename=target.name,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'{disposition}; filename="{filename}"',
+            "Cache-Control": "private, max-age=31536000, immutable",
+        },
+    )
 
 
 @router.post("/send-to-kindle")

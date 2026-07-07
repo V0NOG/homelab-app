@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v145';
+const CACHE_NAME = 'pimedia-shell-v146';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname === '/api/v1/manga/image') {
+  if (url.pathname === '/api/v1/manga/image' || url.pathname === '/api/v1/books/file') {
     event.respondWith((async () => {
       const cache = await caches.open(OFFLINE_MEDIA_CACHE);
       const cached = await cache.match(request);

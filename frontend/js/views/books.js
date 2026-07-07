@@ -21,6 +21,11 @@ function booksView() {
 
     recentlyAdded: [],
     recentLoading: false,
+    offlineBooks: [],
+    offlineLoading: false,
+    offlineStatus: '',
+    offlineBookMap: {},
+    offlineProgress: {},
     section: 'search',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
@@ -48,6 +53,7 @@ function booksView() {
     async init() {
       await Promise.all([
         this._loadRecentlyAdded(),
+        this._loadOfflineBooks(),
         this._loadKindleStatus(),
         this._loadKoboStatus(),
         this._loadOceanSession(),
@@ -156,6 +162,7 @@ function booksView() {
       try {
         const data = await API.booksRecentlyAdded();
         this.recentlyAdded = (data.items || []).slice(0, 12);
+        await this._loadOfflineBooks();
       } catch { this.recentlyAdded = []; }
       finally { this.recentLoading = false; }
     },
@@ -169,6 +176,101 @@ function booksView() {
       return new Date(ts * 1000).toLocaleDateString();
     },
 
+    async _loadOfflineBooks() {
+      this.offlineLoading = true;
+      try {
+        await window.PiMediaOffline?.init?.();
+        this.offlineBooks = await window.PiMediaOffline.listBooks();
+        this._syncOfflineBookMap();
+        this.offlineStatus = this.offlineBooks.length
+          ? `${this.offlineBooks.length} saved book${this.offlineBooks.length === 1 ? '' : 's'} available offline.`
+          : 'No books saved offline yet.';
+      } catch (e) {
+        this.offlineBooks = [];
+        this.offlineBookMap = {};
+        this.offlineStatus = e.message || 'Offline storage unavailable';
+      } finally {
+        this.offlineLoading = false;
+      }
+    },
+
+    _syncOfflineBookMap() {
+      const next = {};
+      for (const book of this.offlineBooks || []) {
+        if (book?.rel) next[book.rel] = true;
+        if (book?.id) next[book.id] = true;
+      }
+      this.offlineBookMap = next;
+    },
+
+    bookOfflineKey(item) {
+      return window.PiMediaOffline?.bookKey?.(item?.rel || item?.path || item?.id || '') || '';
+    },
+
+    isBookOffline(item) {
+      const rel = item?.rel || item?.path || '';
+      const key = this.bookOfflineKey(item);
+      return !!(this.offlineBookMap[rel] || this.offlineBookMap[key]);
+    },
+
+    offlineBookMeta(item) {
+      const bits = [
+        (item.ext || '').toUpperCase(),
+        item.size ? this.fmtSize(item.size) : '',
+        item.saved_at ? `Saved ${this.fmtRecentWhen(item.saved_at)}` : '',
+      ].filter(Boolean);
+      return bits.join(' · ') || 'Saved offline';
+    },
+
+    async saveBookOffline(item) {
+      if (!item?.rel || this.offlineProgress[item.rel]) return;
+      this.offlineProgress = { ...this.offlineProgress, [item.rel]: 'Saving…' };
+      try {
+        await window.PiMediaOffline.saveBook(item, (progress) => {
+          this.offlineProgress = {
+            ...this.offlineProgress,
+            [item.rel]: progress?.total ? `Saving ${progress.saved}/${progress.total}` : 'Saving…',
+          };
+        });
+        await this._loadOfflineBooks();
+        Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not save book offline', 'bad', 7000);
+      } finally {
+        const next = { ...this.offlineProgress };
+        delete next[item.rel];
+        this.offlineProgress = next;
+      }
+    },
+
+    async openOfflineBook(item) {
+      try {
+        await window.PiMediaOffline.openBook(item.id ? item : (item.rel || item.path));
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
+      }
+    },
+
+    async removeOfflineBook(item) {
+      try {
+        await window.PiMediaOffline.removeBook(item.id || item.rel || item.path);
+        await this._loadOfflineBooks();
+        Alpine.store('app').toast('Removed offline book', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove offline book', 'bad');
+      }
+    },
+
+    async openBookOnline(item) {
+      if (!item?.rel) return;
+      try {
+        const data = await API.filesDownloadLink(item.rel, 'books');
+        window.open(data.open_url || data.page_url || data.url, '_blank', 'noopener,noreferrer');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open book', 'bad');
+      }
+    },
+
     sourceLabel() {
       return {
         oceanofpdf: 'OceanofPDF',
@@ -177,8 +279,9 @@ function booksView() {
     },
 
     setSection(name) {
-      this.section = ['search', 'recommendations', 'lists'].includes(name) ? name : 'search';
+      this.section = ['search', 'recommendations', 'lists', 'offline'].includes(name) ? name : 'search';
       if (this.section === 'lists') this._loadLists();
+      if (this.section === 'offline') this._loadOfflineBooks();
     },
 
     async _loadRecommendations(refresh = false) {
@@ -481,6 +584,7 @@ function booksView() {
           });
           const size = res.size ? ` · ${fmtBytes(res.size)}` : '';
           Alpine.store('app').toast(`Added to Books: ${item.title}${size}`, 'ok', 5000);
+          await this._loadRecentlyAdded();
         } catch (e) {
           Alpine.store('app').toast(e.message, 'bad');
         } finally {
