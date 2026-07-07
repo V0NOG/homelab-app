@@ -192,6 +192,7 @@ function torrentsView() {
     offlinePlayer: { open: false, item: null, url: '', kind: '', status: '' },
     offlineBrowseRoot: 'movies',
     offlineBrowsePath: '',
+    offlineBrowseFilter: '',
     offlineBrowseItems: [],
     offlineBrowseLoading: false,
     offlineBrowseStatus: '',
@@ -290,8 +291,28 @@ function torrentsView() {
       }
     },
 
+    offlineBrowseTitle() {
+      return this.offlineBrowseRoot === 'tv' ? 'TV Shows' : 'Movies';
+    },
+
+    offlineBrowseBreadcrumbs() {
+      const parts = String(this.offlineBrowsePath || '').split('/').filter(Boolean);
+      return parts.map((name, index) => ({
+        name,
+        path: parts.slice(0, index + 1).join('/'),
+      }));
+    },
+
+    filteredOfflineBrowseItems() {
+      const q = this.offlineBrowseFilter.trim().toLowerCase();
+      const rows = this.offlineBrowseItems || [];
+      if (!q) return rows;
+      return rows.filter(item => [item.name, item.rel].filter(Boolean).join(' ').toLowerCase().includes(q));
+    },
+
     switchOfflineBrowseRoot(root) {
       this.offlineBrowseRoot = root === 'tv' ? 'tv' : 'movies';
+      this.offlineBrowseFilter = '';
       this.loadOfflineBrowse('');
     },
 

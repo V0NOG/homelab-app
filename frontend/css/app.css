@@ -3861,10 +3861,188 @@ body.has-mini-player .toastHost { bottom: 106px; }
 
 .torrentOfflinePicker {
   margin-top: 12px;
-  padding: 10px;
-  border: 1px solid var(--line);
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 86%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--card2) 72%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--card2) 88%, transparent), color-mix(in srgb, var(--card) 84%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.torrentOfflinePickerHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 260px);
+  gap: 14px;
+  align-items: start;
+}
+
+.torrentOfflinePickerHero h3 {
+  margin: 8px 0 4px;
+  font-size: clamp(22px, 4vw, 34px);
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.torrentOfflinePickerHero p {
+  margin: 0;
+  max-width: 650px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.torrentOfflineRootSwitch {
+  width: 100%;
+}
+
+.torrentOfflineToolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.torrentOfflineCrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 74%, transparent);
+}
+
+.torrentOfflineCrumbs button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 4px 6px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentOfflineCrumbs button.active,
+.torrentOfflineCrumbs button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+.torrentOfflineSep {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.torrentOfflineActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.torrentOfflineActions input {
+  width: min(260px, 42vw);
+}
+
+.torrentOfflineStatus,
+.torrentOfflineSavedHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.torrentOfflineBrowser {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.torrentOfflineMediaRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  cursor: pointer;
+  transition: transform .14s ease, border-color .14s ease, background .14s ease;
+}
+
+.torrentOfflineMediaRow:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
+  background: color-mix(in srgb, var(--card2) 92%, transparent);
+}
+
+.torrentOfflineMediaRow.saved {
+  border-color: color-mix(in srgb, var(--green) 32%, var(--line));
+}
+
+.torrentOfflineMediaIcon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+.torrentOfflineMediaIcon.folder {
+  color: var(--orange);
+  background: color-mix(in srgb, var(--orange) 12%, transparent);
+}
+
+.torrentOfflineMediaIcon.saved {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 13%, transparent);
+}
+
+.torrentOfflineMediaTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 850;
+}
+
+.torrentOfflineMediaSub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.torrentOfflineMediaActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.torrentOfflineSavedHead {
+  margin-top: 16px;
+}
+
+.torrentOfflineSavedHead h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.torrentOfflineSavedList {
+  margin-top: 8px;
 }
 
 .offlineMediaStage {
@@ -7717,6 +7895,28 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 }
 
 @media (max-width: 680px) {
+  .torrentOfflinePickerHero,
+  .torrentOfflineToolbar,
+  .torrentOfflineMediaRow {
+    grid-template-columns: 1fr;
+  }
+  .torrentOfflineRootSwitch,
+  .torrentOfflineActions,
+  .torrentOfflineActions input,
+  .torrentOfflineMediaActions,
+  .torrentOfflineMediaActions .btn {
+    width: 100%;
+  }
+  .torrentOfflineActions {
+    justify-content: stretch;
+  }
+  .torrentOfflineMediaIcon {
+    width: 38px;
+    height: 38px;
+  }
+  .torrentOfflineMediaRow {
+    align-items: stretch;
+  }
   .mangaHdr,
   .mangaSearchBar {
     grid-template-columns: 1fr;
