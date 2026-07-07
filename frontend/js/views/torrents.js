@@ -190,6 +190,12 @@ function torrentsView() {
     offlineLoading: false,
     offlineStatus: '',
     offlinePlayer: { open: false, item: null, url: '', kind: '', status: '' },
+    offlineBrowseRoot: 'movies',
+    offlineBrowsePath: '',
+    offlineBrowseItems: [],
+    offlineBrowseLoading: false,
+    offlineBrowseStatus: '',
+    offlineSaving: {},
 
     async init() {
       try {
@@ -238,7 +244,10 @@ function torrentsView() {
       if (!['search', 'recommendations', 'lists', 'offline'].includes(name)) return;
       this.section = name;
       if (name === 'lists') this._loadLists();
-      if (name === 'offline') this.loadOfflineItems();
+      if (name === 'offline') {
+        this.loadOfflineItems();
+        this.loadOfflineBrowse();
+      }
     },
 
     async loadOfflineItems() {
@@ -255,6 +264,101 @@ function torrentsView() {
         this.offlineStatus = e.message || 'Offline movie/TV library unavailable';
       } finally {
         this.offlineLoading = false;
+      }
+    },
+
+    async loadOfflineBrowse(path = this.offlineBrowsePath) {
+      if (Alpine.store('app')?.offlineMode) {
+        this.offlineBrowseItems = [];
+        this.offlineBrowseStatus = 'Connect to PiMedia to choose more movies or episodes to save offline.';
+        return;
+      }
+      this.offlineBrowseLoading = true;
+      this.offlineBrowsePath = path || '';
+      try {
+        const data = await API.filesList(this.offlineBrowsePath, this.offlineBrowseRoot);
+        const rows = data.items || [];
+        this.offlineBrowseItems = rows.filter(item => item.is_dir || this.isOfflineVideoItem({ ...item, root: this.offlineBrowseRoot }));
+        this.offlineBrowseStatus = this.offlineBrowseItems.length
+          ? `${this.offlineBrowseItems.length} folder/video item${this.offlineBrowseItems.length === 1 ? '' : 's'}`
+          : 'No folders or video files found here.';
+      } catch (e) {
+        this.offlineBrowseItems = [];
+        this.offlineBrowseStatus = e.message || 'Could not load media files.';
+      } finally {
+        this.offlineBrowseLoading = false;
+      }
+    },
+
+    switchOfflineBrowseRoot(root) {
+      this.offlineBrowseRoot = root === 'tv' ? 'tv' : 'movies';
+      this.loadOfflineBrowse('');
+    },
+
+    offlineBrowseParent() {
+      const parts = String(this.offlineBrowsePath || '').split('/').filter(Boolean);
+      parts.pop();
+      return parts.join('/');
+    },
+
+    offlineBrowseKey(item) {
+      if (!item || item.is_dir) return '';
+      return window.PiMediaOffline?.fileKey?.(this.offlineBrowseRoot, item.rel) || `file:${this.offlineBrowseRoot}:${item.rel}`;
+    },
+
+    isBrowseItemOffline(item) {
+      const key = this.offlineBrowseKey(item);
+      return !!key && this.offlineItems.some(row => row.id === key);
+    },
+
+    isBrowseItemSaving(item) {
+      const key = this.offlineBrowseKey(item);
+      return !!key && !!this.offlineSaving[key];
+    },
+
+    async saveBrowseItemOffline(item) {
+      if (!item || item.is_dir || !window.PiMediaOffline?.saveFile) return;
+      const key = this.offlineBrowseKey(item);
+      if (!key || this.offlineSaving[key]) return;
+      const label = item.name || 'Video';
+      const jobId = `torrent-offline:${this.offlineBrowseRoot}:${item.rel || label}`;
+      this.offlineSaving = { ...this.offlineSaving, [key]: true };
+      Alpine.store('offlineDownloads')?.upsert({
+        id: jobId,
+        kind: 'video',
+        title: label,
+        subtitle: 'Saving movie/TV offline',
+        status: 'active',
+        total: item.size || 1,
+      });
+      try {
+        const data = await API.filesDownloadLink(item.rel, this.offlineBrowseRoot);
+        const url = new URL(data.open_url || data.direct_url || data.url, location.origin).href;
+        await window.PiMediaOffline.saveFile({ ...item, root: this.offlineBrowseRoot }, url, progress => {
+          const total = Number(progress.total || item.size || 1);
+          const done = Number(progress.saved || progress.bytes || 0);
+          Alpine.store('offlineDownloads')?.upsert({
+            id: jobId,
+            kind: 'video',
+            title: label,
+            subtitle: total ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving movie/TV offline',
+            status: 'active',
+            done,
+            total,
+            progress: Math.round((done / Math.max(1, total)) * 100),
+          });
+        });
+        await this.loadOfflineItems();
+        Alpine.store('app')._refreshOfflineCounts?.();
+        Alpine.store('offlineDownloads')?.complete(jobId, { title: label, subtitle: 'Saved offline' });
+        Alpine.store('app').toast(`Saved offline: ${label}`, 'ok', 6000);
+      } catch (e) {
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save offline', { title: label });
+        Alpine.store('app').toast(e.message || 'Could not save offline', 'bad', 7000);
+      } finally {
+        const next = { ...this.offlineSaving };
+        delete next[key];
+        this.offlineSaving = next;
       }
     },
 

@@ -3859,6 +3859,14 @@ body.has-mini-player .toastHost { bottom: 106px; }
   gap: 12px;
 }
 
+.torrentOfflinePicker {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--card2) 72%, transparent);
+}
+
 .offlineMediaStage {
   display: grid;
   place-items: center;

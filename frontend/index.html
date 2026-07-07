@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=158" />
-  <script>window.PIMEDIA_ASSET_VERSION = '158';</script>
+  <link rel="stylesheet" href="/css/app.css?v=159" />
+  <script>window.PIMEDIA_ASSET_VERSION = '159';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -831,6 +831,48 @@
           </button>
         </div>
         <div class="mini" x-text="offlineStatus"></div>
+        <div class="torrentOfflinePicker">
+          <div class="recentCardHeader compact">
+            <div>
+              <h3 class="title">Add Movies/TV Offline</h3>
+              <p class="hint">Pick a downloaded movie or episode from your library and save it to this device.</p>
+            </div>
+            <div class="row gap wrap">
+              <button class="btn sm" :class="{primary: offlineBrowseRoot==='movies'}" @click="switchOfflineBrowseRoot('movies')">Movies</button>
+              <button class="btn sm" :class="{primary: offlineBrowseRoot==='tv'}" @click="switchOfflineBrowseRoot('tv')">TV</button>
+            </div>
+          </div>
+          <div class="row gap wrap" style="margin:8px 0;">
+            <button class="btn sm" type="button" @click="loadOfflineBrowse(offlineBrowseParent())" :disabled="offlineBrowseLoading || !offlineBrowsePath">Back</button>
+            <button class="btn sm" type="button" @click="loadOfflineBrowse()" :disabled="offlineBrowseLoading">
+              <span class="spinner sm" x-show="offlineBrowseLoading" aria-hidden="true"></span>
+              <span x-text="offlineBrowseLoading ? 'Loading…' : 'Refresh Library'"></span>
+            </button>
+            <span class="mini" x-text="(offlineBrowseRoot === 'tv' ? 'TV' : 'Movies') + (offlineBrowsePath ? ' / ' + offlineBrowsePath : '')"></span>
+          </div>
+          <div class="mini" x-text="offlineBrowseStatus"></div>
+          <div class="offlineFileList" x-show="offlineBrowseItems.length">
+            <template x-for="item in offlineBrowseItems" :key="offlineBrowseRoot + ':' + item.rel">
+              <article class="offlineFileRow" @click="item.is_dir ? loadOfflineBrowse(item.rel) : saveBrowseItemOffline(item)">
+                <div class="offlineFileIcon" x-text="item.is_dir ? 'Folder' : (offlineBrowseRoot === 'tv' ? 'TV' : 'Movie')"></div>
+                <div>
+                  <div class="offlineFileTitle" x-text="item.name"></div>
+                  <div class="offlineFileMeta" x-text="item.is_dir ? 'Folder' : [item.name.split('.').pop().toUpperCase(), item.size ? fmtSize(item.size) : ''].filter(Boolean).join(' · ')"></div>
+                </div>
+                <div class="row gap wrap" @click.stop>
+                  <button class="btn sm" type="button" x-show="item.is_dir" @click="loadOfflineBrowse(item.rel)">Open</button>
+                  <button class="btn sm primary" type="button" x-show="!item.is_dir"
+                          @click="saveBrowseItemOffline(item)"
+                          :disabled="isBrowseItemOffline(item) || isBrowseItemSaving(item)"
+                          :class="{'is-loading': isBrowseItemSaving(item)}">
+                    <span class="spinner sm" x-show="isBrowseItemSaving(item)" aria-hidden="true"></span>
+                    <span x-text="isBrowseItemSaving(item) ? 'Saving…' : (isBrowseItemOffline(item) ? 'Saved' : 'Save Offline')"></span>
+                  </button>
+                </div>
+              </article>
+            </template>
+          </div>
+        </div>
         <div class="offlineFileList" x-show="offlineItems.length">
           <template x-for="item in offlineItems" :key="item.id">
             <article class="offlineFileRow" @click="openOfflineItem(item)">
@@ -6641,7 +6683,7 @@
 <script src="/js/offline.js?v=155"></script>
 <script src="/js/app.js?v=158"></script>
 <script src="/js/views/activity.js?v=140"></script>
-<script src="/js/views/torrents.js?v=158"></script>
+<script src="/js/views/torrents.js?v=159"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
