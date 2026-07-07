@@ -7139,6 +7139,19 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   border-radius: 8px;
   background: color-mix(in srgb, var(--card2) 84%, transparent);
   color: var(--text);
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+
+.mangaChapterRow.saved {
+  border-color: color-mix(in srgb, var(--green) 34%, var(--line));
+  background: color-mix(in srgb, var(--green) 8%, var(--card2));
+}
+
+.mangaChapterRow.saving {
+  border-color: color-mix(in srgb, var(--blue) 38%, var(--line));
+  background: color-mix(in srgb, var(--blue) 9%, var(--card2));
+  box-shadow: inset 3px 0 0 var(--blue);
 }
 
 .mangaChapterRow span,
@@ -7181,8 +7194,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 }
 
 .mangaChapterSave {
+  border: 0;
   color: var(--blue);
   background: color-mix(in srgb, var(--blue) 12%, transparent);
+  cursor: pointer;
+}
+
+.mangaChapterSave:disabled {
+  opacity: .72;
+  cursor: wait;
 }
 
 .mangaOfflineProgress {

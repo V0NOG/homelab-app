@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=149" />
-  <script>window.PIMEDIA_ASSET_VERSION = '149';</script>
+  <link rel="stylesheet" href="/css/app.css?v=150" />
+  <script>window.PIMEDIA_ASSET_VERSION = '150';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4815,15 +4815,15 @@
             </div>
             <div class="mangaChapterList">
               <template x-for="chapter in filteredChapters().slice(0, 120)" :key="chapter.id">
-                <button class="mangaChapterRow" @click="openChapter(chapter)">
+                <article class="mangaChapterRow" :class="{saved:isChapterOffline(chapter), saving:isChapterSaving(chapter)}" @click="openChapter(chapter)" role="button" tabindex="0" @keydown.enter.prevent="openChapter(chapter)" @keydown.space.prevent="openChapter(chapter)">
                   <span>
                     <strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong>
                     <em x-text="chapter.title"></em>
                   </span>
                   <small x-text="[chapter.source, chapter.groups?.[0], chapter.published_at?.slice(0,10)].filter(Boolean).join(' · ')"></small>
                   <span class="mangaOfflineBadge" x-show="isChapterOffline(chapter)">Saved</span>
-                  <span class="mangaChapterSave" @click.stop="isChapterOffline(chapter) ? removeOfflineChapter(chapter) : saveOfflineChapter(chapter)" x-text="isChapterOffline(chapter) ? 'Remove' : 'Save'"></span>
-                </button>
+                  <button type="button" class="mangaChapterSave" @click.stop="isChapterOffline(chapter) ? removeOfflineChapter(chapter) : saveOfflineChapter(chapter)" :disabled="isChapterSaving(chapter)" x-text="saveChapterLabel(chapter)"></button>
+                </article>
               </template>
             </div>
           </div>
@@ -6429,17 +6429,17 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=149"></script>
-<script src="/js/offline.js?v=149"></script>
-<script src="/js/app.js?v=149"></script>
+<script src="/js/api.js?v=150"></script>
+<script src="/js/offline.js?v=150"></script>
+<script src="/js/app.js?v=150"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=149"></script>
-<script src="/js/views/books.js?v=149"></script>
+<script src="/js/views/manga.js?v=150"></script>
+<script src="/js/views/books.js?v=150"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

@@ -45,6 +45,9 @@ document.addEventListener('alpine:init', () => {
     offlineReason: '',
     offlineBannerDismissed: false,
     offlineMediaCounts: { manga: 0, books: 0 },
+    _navStack: [],
+    _suppressNavPush: false,
+    _edgeSwipe: null,
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
     helper: { show: false, title: '', text: '' },
@@ -98,6 +101,8 @@ document.addEventListener('alpine:init', () => {
       this.offlineMode = !this.browserOnline;
       window.addEventListener('online', () => this._handleNetworkChange(true));
       window.addEventListener('offline', () => this._handleNetworkChange(false));
+      window.addEventListener('touchstart', (event) => this._handleEdgeSwipeStart(event), { passive: true });
+      window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
       if (this.token) {
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
@@ -261,6 +266,10 @@ document.addEventListener('alpine:init', () => {
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
+      if (!this._suppressNavPush && this.activeTab) {
+        this._navStack.push({ tab: this.activeTab });
+        if (this._navStack.length > 24) this._navStack.shift();
+      }
       this.activeTab = tab;
       window.dispatchEvent(new CustomEvent('app-tab-change', { detail: tab }));
       // Restore the saved scroll position for the incoming tab (or 0).
@@ -271,6 +280,43 @@ document.addEventListener('alpine:init', () => {
         try { window.scrollTo({ top: target, left: 0, behavior: 'instant' }); }
         catch { window.scrollTo(0, target); }
       });
+    },
+
+    goBack() {
+      const detail = { handled: false, handle: () => { detail.handled = true; } };
+      window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
+      if (detail.handled) return true;
+      const prev = this._navStack.pop();
+      if (!prev?.tab || !this.allowedTabs.includes(prev.tab) || prev.tab === this.activeTab) return false;
+      this._suppressNavPush = true;
+      try { this.showTab(prev.tab); }
+      finally { this._suppressNavPush = false; }
+      return true;
+    },
+
+    _touchTargetAllowsEdgeBack(target) {
+      const el = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], .mangaReaderPage, .offlineBookFrameWrap, .glassDropdownMenu');
+      return !el;
+    },
+
+    _handleEdgeSwipeStart(event) {
+      const touch = event.touches?.[0];
+      if (!touch || touch.clientX > 28 || !this._touchTargetAllowsEdgeBack(event.target)) {
+        this._edgeSwipe = null;
+        return;
+      }
+      this._edgeSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    },
+
+    _handleEdgeSwipeEnd(event) {
+      const start = this._edgeSwipe;
+      this._edgeSwipe = null;
+      const touch = event.changedTouches?.[0];
+      if (!start || !touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = Math.abs(touch.clientY - start.y);
+      const elapsed = Date.now() - start.t;
+      if (dx >= 78 && dy <= 55 && elapsed <= 900) this.goBack();
     },
 
     setTheme(t) {

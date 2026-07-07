@@ -33,6 +33,8 @@ function booksView() {
     bookReaderBusy: false,
     _bookReaderBook: null,
     _bookReaderRendition: null,
+    _sectionHistory: [],
+    _suppressSectionHistory: false,
     section: 'search',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
@@ -89,6 +91,13 @@ function booksView() {
         window.addEventListener('pimedia:media-section', (event) => {
           const detail = event.detail || {};
           if (detail.tab === 'books') this.setSection(detail.section || 'search');
+        });
+      }
+      if (!this._backBound) {
+        this._backBound = true;
+        window.addEventListener('pimedia:app-back', (event) => {
+          if (Alpine.store('app')?.activeTab !== 'books') return;
+          if (this.goBackSection()) event.detail?.handle?.();
         });
       }
     },
@@ -384,9 +393,23 @@ function booksView() {
     },
 
     setSection(name) {
-      this.section = ['search', 'recommendations', 'lists', 'offline', 'reader'].includes(name) ? name : 'search';
+      const next = ['search', 'recommendations', 'lists', 'offline', 'reader'].includes(name) ? name : 'search';
+      if (next !== this.section && !this._suppressSectionHistory) {
+        this._sectionHistory.push(this.section);
+        if (this._sectionHistory.length > 20) this._sectionHistory.shift();
+      }
+      this.section = next;
       if (this.section === 'lists') this._loadLists();
       if (this.section === 'offline') this._loadOfflineBooks();
+    },
+
+    goBackSection() {
+      const prev = this._sectionHistory.pop();
+      if (!prev || prev === this.section) return false;
+      this._suppressSectionHistory = true;
+      try { this.setSection(prev); }
+      finally { this._suppressSectionHistory = false; }
+      return true;
     },
 
     async _loadRecommendations(refresh = false) {

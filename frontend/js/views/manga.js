@@ -38,6 +38,9 @@ function mangaView() {
     offlineLoading: false,
     offlineStatus: '',
     offlineProgress: null,
+    savingChapterIds: {},
+    _sectionHistory: [],
+    _suppressSectionHistory: false,
 
     async init() {
       this.restoreSection();
@@ -70,6 +73,13 @@ function mangaView() {
         this._readerKeysBound = true;
         window.addEventListener('keydown', (event) => this.handleReaderKey(event));
       }
+      if (!this._backBound) {
+        this._backBound = true;
+        window.addEventListener('pimedia:app-back', (event) => {
+          if (Alpine.store('app')?.activeTab !== 'manga') return;
+          if (this.goBackSection()) event.detail?.handle?.();
+        });
+      }
     },
 
     handleSmartSearch(detail) {
@@ -80,11 +90,25 @@ function mangaView() {
     },
 
     setSection(name) {
-      this.section = ['dashboard', 'search', 'reader', 'library', 'offline', 'sources'].includes(name) ? name : 'dashboard';
+      const next = ['dashboard', 'search', 'reader', 'library', 'offline', 'sources'].includes(name) ? name : 'dashboard';
+      if (next !== this.section && !this._suppressSectionHistory) {
+        this._sectionHistory.push(this.section);
+        if (this._sectionHistory.length > 20) this._sectionHistory.shift();
+      }
+      this.section = next;
       try { localStorage.setItem('hl_manga_section', this.section); } catch {}
       if (this.section === 'library') this.loadLibrary();
       if (this.section === 'offline') this.loadOfflineItems();
       if (this.section === 'sources') this.loadSources();
+    },
+
+    goBackSection() {
+      const prev = this._sectionHistory.pop();
+      if (!prev || prev === this.section) return false;
+      this._suppressSectionHistory = true;
+      try { this.setSection(prev); }
+      finally { this._suppressSectionHistory = false; }
+      return true;
     },
 
     restoreSection() {
@@ -416,6 +440,16 @@ function mangaView() {
       return !!key && this.offlineItems.some(item => item.id === key);
     },
 
+    isChapterSaving(chapter) {
+      const key = this.offlineKeyForChapter(chapter);
+      return !!key && !!this.savingChapterIds[key];
+    },
+
+    saveChapterLabel(chapter) {
+      if (this.isChapterSaving(chapter)) return 'Saving...';
+      return this.isChapterOffline(chapter) ? 'Remove' : 'Save';
+    },
+
     offlineMeta(item) {
       const chapter = item?.chapter?.chapter ? `Chapter ${item.chapter.chapter}` : 'Chapter';
       const pages = item?.page_count ? `${item.page_count} pages` : '';
@@ -621,8 +655,12 @@ function mangaView() {
         return;
       }
       if (!chapter) return;
+      const savingKey = this.offlineKeyForChapter(chapter);
+      if (savingKey && this.savingChapterIds[savingKey]) return;
+      if (savingKey) this.savingChapterIds = { ...this.savingChapterIds, [savingKey]: true };
       this.offlineProgress = { saved: 0, total: 0 };
       this.offlineStatus = `Saving chapter ${chapter.chapter || ''}...`;
+      Alpine.store('app').toast(`Saving chapter ${chapter.chapter || ''} offline...`, 'info', 2500);
       try {
         let pages = [];
         if (this.readerChapter?.source === chapter.source && this.readerChapter?.source_id === chapter.source_id && this.readerPages.length) {
@@ -647,6 +685,11 @@ function mangaView() {
         Alpine.store('app').toast(this.offlineStatus, 'bad');
       } finally {
         this.offlineProgress = null;
+        if (savingKey) {
+          const next = { ...this.savingChapterIds };
+          delete next[savingKey];
+          this.savingChapterIds = next;
+        }
       }
     },
 
