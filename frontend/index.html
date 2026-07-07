@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=155" />
-  <script>window.PIMEDIA_ASSET_VERSION = '155';</script>
+  <link rel="stylesheet" href="/css/app.css?v=156" />
+  <script>window.PIMEDIA_ASSET_VERSION = '156';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5538,8 +5538,8 @@
           <button class="btn sm" type="button" @click="closeBookReader()">Close</button>
         </div>
         <div class="offlineBookReaderActions" x-show="bookReaderKind === 'epub'">
-          <button class="btn sm" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy">Previous</button>
-          <button class="btn sm primary" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy">Next</button>
+          <button class="btn sm" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()">Previous</button>
+          <button class="btn sm primary" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy || !canBookReaderNext()">Next</button>
           <button class="btn sm" type="button" @click="openBookFallback()" :disabled="bookReaderBusy">Open Outside App</button>
         </div>
         <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'">
@@ -6574,7 +6574,7 @@
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=154"></script>
-<script src="/js/views/books.js?v=154"></script>
+<script src="/js/views/books.js?v=156"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

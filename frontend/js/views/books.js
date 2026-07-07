@@ -32,8 +32,13 @@ function booksView() {
     bookReaderStatus: '',
     bookReaderBusy: false,
     bookReaderBuffer: null,
+    bookReaderRenderer: '',
+    bookReaderSpine: [],
+    bookReaderSpineIndex: 0,
     _bookReaderBook: null,
     _bookReaderRendition: null,
+    _bookReaderZip: null,
+    _bookReaderObjectUrls: [],
     _sectionHistory: [],
     _sectionForward: [],
     _suppressSectionHistory: false,
@@ -332,6 +337,11 @@ function booksView() {
       try { this._bookReaderBook?.destroy?.(); } catch {}
       this._bookReaderRendition = null;
       this._bookReaderBook = null;
+      this._bookReaderZip = null;
+      this.bookReaderSpine = [];
+      this.bookReaderSpineIndex = 0;
+      this.bookReaderRenderer = '';
+      this.clearBookReaderObjectUrls();
       if (revokeUrl && this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
     },
 
@@ -344,8 +354,18 @@ function booksView() {
         this.bookReaderStatus = 'Reader surface is not ready. Close and open the book again.';
         return;
       }
+      if (this.bookReaderBuffer && window.JSZip) {
+        try {
+          await this.renderZipEpubReader(host);
+          return;
+        } catch (e) {
+          this.bookReaderStatus = e.message || 'Could not render EPUB directly. Trying fallback reader...';
+        }
+      }
       if (!window.ePub) {
-        this.bookReaderStatus = 'EPUB reader is not loaded. Refresh once online to update the app shell.';
+        this.bookReaderStatus = window.JSZip
+          ? 'Could not open this EPUB in the in-app reader. Try Open Outside App.'
+          : 'EPUB reader is not loaded. Refresh once online to update the app shell.';
         return;
       }
       this.bookReaderBusy = true;
@@ -399,6 +419,199 @@ function booksView() {
       }
     },
 
+    clearBookReaderObjectUrls() {
+      for (const url of this._bookReaderObjectUrls || []) {
+        try { URL.revokeObjectURL(url); } catch {}
+      }
+      this._bookReaderObjectUrls = [];
+    },
+
+    epubDir(path = '') {
+      const clean = String(path || '').replace(/\\/g, '/');
+      const idx = clean.lastIndexOf('/');
+      return idx >= 0 ? clean.slice(0, idx) : '';
+    },
+
+    epubJoin(base = '', href = '') {
+      const raw = String(href || '').split('#')[0].split('?')[0].replace(/\\/g, '/');
+      if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('data:') || raw.startsWith('#')) return raw;
+      const parts = `${base ? base.replace(/\/+$/, '') + '/' : ''}${raw}`.split('/');
+      const out = [];
+      for (const part of parts) {
+        if (!part || part === '.') continue;
+        if (part === '..') out.pop();
+        else out.push(part);
+      }
+      return out.join('/');
+    },
+
+    epubZipFile(zip, path) {
+      const clean = String(path || '').replace(/^\/+/, '');
+      return zip.file(clean) || zip.file(decodeURIComponent(clean));
+    },
+
+    epubElements(doc, localName) {
+      return Array.from(doc.getElementsByTagName('*')).filter(el => el.localName === localName);
+    },
+
+    epubMime(path = '') {
+      const ext = String(path || '').split('.').pop().toLowerCase();
+      const map = {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        gif: 'image/gif',
+        webp: 'image/webp',
+        svg: 'image/svg+xml',
+        css: 'text/css',
+        html: 'text/html',
+        xhtml: 'application/xhtml+xml',
+      };
+      return map[ext] || 'application/octet-stream';
+    },
+
+    async epubAssetUrl(zip, path) {
+      const file = this.epubZipFile(zip, path);
+      if (!file) return '';
+      const blob = await file.async('blob');
+      const typed = blob.type ? blob : new Blob([blob], { type: this.epubMime(path) });
+      const url = URL.createObjectURL(typed);
+      this._bookReaderObjectUrls.push(url);
+      return url;
+    },
+
+    async rewriteEpubCss(zip, basePath, css = '') {
+      const matches = Array.from(css.matchAll(/url\((['"]?)(?!data:|https?:|blob:|#)([^'")]+)\1\)/gi));
+      let out = css;
+      for (const match of matches) {
+        const assetPath = this.epubJoin(basePath, match[2]);
+        const url = await this.epubAssetUrl(zip, assetPath).catch(() => '');
+        if (url) out = out.replace(match[0], `url("${url}")`);
+      }
+      return out;
+    },
+
+    async renderZipEpubReader(host) {
+      if (!this.bookReaderBuffer || !window.JSZip) throw new Error('EPUB contents are not available offline.');
+      this.bookReaderBusy = true;
+      this.bookReaderStatus = 'Preparing EPUB chapters from offline storage...';
+      try {
+        const zip = await window.JSZip.loadAsync(this.bookReaderBuffer.slice(0));
+        const containerFile = this.epubZipFile(zip, 'META-INF/container.xml');
+        if (!containerFile) throw new Error('EPUB container metadata is missing.');
+        const containerText = await containerFile.async('text');
+        const containerDoc = new DOMParser().parseFromString(containerText, 'application/xml');
+        const rootfile = this.epubElements(containerDoc, 'rootfile')[0];
+        const opfPath = rootfile?.getAttribute('full-path') || '';
+        if (!opfPath) throw new Error('EPUB package path is missing.');
+        const opfFile = this.epubZipFile(zip, opfPath);
+        if (!opfFile) throw new Error('EPUB package file is missing.');
+        const opfText = await opfFile.async('text');
+        const opfDoc = new DOMParser().parseFromString(opfText, 'application/xml');
+        const opfBase = this.epubDir(opfPath);
+        const manifest = {};
+        for (const item of this.epubElements(opfDoc, 'item')) {
+          const id = item.getAttribute('id') || '';
+          const href = item.getAttribute('href') || '';
+          if (!id || !href) continue;
+          manifest[id] = {
+            id,
+            href,
+            path: this.epubJoin(opfBase, href),
+            mediaType: item.getAttribute('media-type') || '',
+          };
+        }
+        let spine = this.epubElements(opfDoc, 'itemref')
+          .map(ref => manifest[ref.getAttribute('idref') || ''])
+          .filter(Boolean)
+          .filter(item => /x?html/i.test(item.mediaType) || /\.(xhtml|html?)$/i.test(item.path));
+        if (!spine.length) {
+          spine = Object.values(manifest).filter(item => /x?html/i.test(item.mediaType) || /\.(xhtml|html?)$/i.test(item.path));
+        }
+        if (!spine.length) throw new Error('No readable EPUB chapters were found.');
+        this._bookReaderZip = zip;
+        this.bookReaderRenderer = 'zip';
+        this.bookReaderSpine = spine;
+        this.bookReaderSpineIndex = 0;
+        host.innerHTML = '';
+        await this.displayZipEpubChapter(0);
+      } finally {
+        this.bookReaderBusy = false;
+      }
+    },
+
+    async displayZipEpubChapter(index) {
+      const zip = this._bookReaderZip;
+      const chapter = this.bookReaderSpine[index];
+      const host = this.$refs?.bookReaderHost;
+      if (!zip || !chapter || !host) return;
+      this.bookReaderBusy = true;
+      try {
+        this.clearBookReaderObjectUrls();
+        const file = this.epubZipFile(zip, chapter.path);
+        if (!file) throw new Error('EPUB chapter file is missing.');
+        const text = await file.async('text');
+        const doc = new DOMParser().parseFromString(text, 'text/html');
+        doc.querySelectorAll('script').forEach(node => node.remove());
+        const basePath = this.epubDir(chapter.path);
+        for (const link of Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'))) {
+          const cssPath = this.epubJoin(basePath, link.getAttribute('href'));
+          const cssFile = this.epubZipFile(zip, cssPath);
+          if (!cssFile) {
+            link.remove();
+            continue;
+          }
+          const style = doc.createElement('style');
+          style.textContent = await this.rewriteEpubCss(zip, this.epubDir(cssPath), await cssFile.async('text'));
+          link.replaceWith(style);
+        }
+        for (const el of Array.from(doc.querySelectorAll('[src], [href], [xlink\\:href]'))) {
+          for (const attr of ['src', 'href', 'xlink:href']) {
+            const value = el.getAttribute(attr);
+            if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('data:') || value.startsWith('#')) continue;
+            const assetPath = this.epubJoin(basePath, value);
+            const url = await this.epubAssetUrl(zip, assetPath).catch(() => '');
+            if (url) el.setAttribute(attr, url);
+          }
+        }
+        const title = doc.querySelector('title')?.textContent?.trim() || chapter.href || 'Chapter';
+        const styles = Array.from(doc.querySelectorAll('style')).map(style => style.textContent || '').join('\n');
+        const body = doc.body?.innerHTML || text;
+        const iframe = document.createElement('iframe');
+        iframe.className = 'offlineBookZipFrame';
+        iframe.setAttribute('sandbox', 'allow-same-origin');
+        iframe.title = title;
+        iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+          :root{color-scheme:light dark;}
+          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:#fbfbfd;color:#16171a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:18px;line-height:1.62;overflow-wrap:anywhere;}
+          img,svg{max-width:100%;height:auto;}
+          a{color:#0a84ff;}
+          p{margin:0 0 1em;}
+          h1,h2,h3{line-height:1.2;}
+          @media (prefers-color-scheme:dark){body{background:#111318;color:#f5f5f7;} a{color:#64a8ff;}}
+        </style><style>${styles}</style></head><body>${body}</body></html>`;
+        host.innerHTML = '';
+        host.appendChild(iframe);
+        this.bookReaderSpineIndex = index;
+        this.bookReaderStatus = `EPUB loaded · Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
+      } catch (e) {
+        this.bookReaderStatus = e.message || 'Could not display EPUB chapter.';
+        Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
+      } finally {
+        this.bookReaderBusy = false;
+      }
+    },
+
+    canBookReaderPrev() {
+      return this.bookReaderRenderer === 'zip' ? this.bookReaderSpineIndex > 0 : !!this._bookReaderRendition;
+    },
+
+    canBookReaderNext() {
+      return this.bookReaderRenderer === 'zip'
+        ? this.bookReaderSpineIndex < this.bookReaderSpine.length - 1
+        : !!this._bookReaderRendition;
+    },
+
     async openBookFallback() {
       if (!this.bookReaderItem || !window.PiMediaOffline) return;
       try {
@@ -409,6 +622,11 @@ function booksView() {
     },
 
     async bookReaderPrev() {
+      if (this.bookReaderRenderer === 'zip') {
+        if (this.bookReaderBusy || this.bookReaderSpineIndex <= 0) return;
+        await this.displayZipEpubChapter(this.bookReaderSpineIndex - 1);
+        return;
+      }
       if (!this._bookReaderRendition || this.bookReaderBusy) return;
       this.bookReaderBusy = true;
       try { await this._bookReaderRendition.prev(); }
@@ -416,6 +634,11 @@ function booksView() {
     },
 
     async bookReaderNext() {
+      if (this.bookReaderRenderer === 'zip') {
+        if (this.bookReaderBusy || this.bookReaderSpineIndex >= this.bookReaderSpine.length - 1) return;
+        await this.displayZipEpubChapter(this.bookReaderSpineIndex + 1);
+        return;
+      }
       if (!this._bookReaderRendition || this.bookReaderBusy) return;
       this.bookReaderBusy = true;
       try { await this._bookReaderRendition.next(); }
@@ -428,6 +651,9 @@ function booksView() {
       this.bookReaderBuffer = null;
       this.bookReaderItem = null;
       this.bookReaderKind = '';
+      this.bookReaderRenderer = '';
+      this.bookReaderSpine = [];
+      this.bookReaderSpineIndex = 0;
       this.bookReaderStatus = '';
       this.setSection('offline');
     },
