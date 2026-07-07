@@ -383,6 +383,7 @@ function mangaView() {
     pageSrc(page) {
       if (!page) return '';
       const url = page.offline_url || page.url || '';
+      if (String(url).startsWith('blob:')) return url;
       return window.PiMediaOffline?.imageUrl ? window.PiMediaOffline.imageUrl(url) : url;
     },
 
@@ -583,7 +584,13 @@ function mangaView() {
       if (!this.chapters.some(ch => ch.source === this.readerChapter?.source && ch.source_id === this.readerChapter?.source_id)) {
         this.chapters = this.readerChapter ? [this.readerChapter] : [];
       }
-      this.readerPages = (record.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
+      this.readerPages = await Promise.all((record.pages || []).map(async (page) => {
+        const savedUrl = page.offline_url || page.url || '';
+        const objectUrl = savedUrl && window.PiMediaOffline?.mediaObjectUrl
+          ? await window.PiMediaOffline.mediaObjectUrl(savedUrl).catch(() => '')
+          : '';
+        return { ...page, offline_url: objectUrl || this.pageSrc(page) };
+      }));
       this.readerPageIndex = 0;
       this.readerStatus = `${this.readerPages.length} saved page${this.readerPages.length === 1 ? '' : 's'} available offline`;
       this.setSection('reader');

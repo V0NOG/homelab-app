@@ -1,8 +1,9 @@
 const PiMediaOffline = (() => {
   const DB_NAME = 'pimedia-offline-v1';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   const MANGA_STORE = 'manga_chapters';
   const BOOK_STORE = 'books';
+  const BLOB_STORE = 'media_blobs';
   const CACHE_NAME = 'pimedia-offline-media-v1';
   let dbPromise = null;
 
@@ -21,6 +22,10 @@ const PiMediaOffline = (() => {
           const store = db.createObjectStore(BOOK_STORE, { keyPath: 'id' });
           store.createIndex('saved_at', 'saved_at');
           store.createIndex('title', 'title');
+        }
+        if (!db.objectStoreNames.contains(BLOB_STORE)) {
+          const store = db.createObjectStore(BLOB_STORE, { keyPath: 'id' });
+          store.createIndex('saved_at', 'saved_at');
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -48,6 +53,70 @@ const PiMediaOffline = (() => {
     });
   }
 
+  function cacheApi() {
+    return typeof globalThis !== 'undefined' && globalThis.caches ? globalThis.caches : null;
+  }
+
+  async function cachePut(url, response) {
+    const api = cacheApi();
+    if (!api) return false;
+    const cache = await api.open(CACHE_NAME);
+    await cache.put(url, response.clone());
+    return true;
+  }
+
+  async function cacheDelete(url) {
+    const api = cacheApi();
+    if (!api) return false;
+    const cache = await api.open(CACHE_NAME);
+    return await cache.delete(url);
+  }
+
+  async function cacheMatch(url) {
+    const api = cacheApi();
+    if (!api) return null;
+    const cache = await api.open(CACHE_NAME);
+    return await cache.match(url);
+  }
+
+  async function putMediaBlob(url, response) {
+    const blob = await response.blob();
+    const record = {
+      id: url,
+      blob,
+      size: blob.size,
+      content_type: response.headers.get('content-type') || blob.type || 'application/octet-stream',
+      saved_at: Math.floor(Date.now() / 1000),
+    };
+    await storeOp(BLOB_STORE, 'readwrite', store => store.put(record));
+    return record;
+  }
+
+  async function getMediaBlob(url) {
+    return await storeOp(BLOB_STORE, 'readonly', store => requestResult(store.get(url)));
+  }
+
+  async function deleteMediaBlob(url) {
+    await storeOp(BLOB_STORE, 'readwrite', store => store.delete(url));
+  }
+
+  async function mediaResponse(url) {
+    const cached = await cacheMatch(url);
+    if (cached) return cached;
+    const record = await getMediaBlob(url);
+    if (!record?.blob) return null;
+    return new Response(record.blob, {
+      headers: { 'Content-Type': record.content_type || record.blob.type || 'application/octet-stream' },
+    });
+  }
+
+  async function mediaObjectUrl(url) {
+    const response = await mediaResponse(url);
+    if (!response) return '';
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  }
+
   function mangaKey(source, chapterId) {
     return `manga:${source}:${chapterId}`;
   }
@@ -58,6 +127,7 @@ const PiMediaOffline = (() => {
 
   function imageUrl(url) {
     if (!url) return '';
+    if (String(url).startsWith('blob:') || String(url).startsWith('data:')) return url;
     try {
       const parsed = new URL(url, location.origin);
       if (parsed.origin === location.origin) return parsed.pathname + parsed.search;
@@ -75,12 +145,12 @@ const PiMediaOffline = (() => {
     if (!chapter?.source || !chapter?.source_id) throw new Error('Chapter is missing source metadata');
     if (!Array.isArray(pages) || !pages.length) throw new Error('Open the chapter online before saving it offline');
     const urls = pageUrls(pages);
-    const cache = await caches.open(CACHE_NAME);
     let saved = 0;
     for (const url of urls) {
       const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
       if (!res.ok) throw new Error(`Could not save page ${saved + 1}`);
-      await cache.put(url, res.clone());
+      await cachePut(url, res).catch(() => false);
+      await putMediaBlob(url, res);
       saved += 1;
       onProgress?.({ saved, total: urls.length });
     }
@@ -118,8 +188,10 @@ const PiMediaOffline = (() => {
   async function removeMangaChapter(source, chapterId) {
     const existing = await getMangaChapter(source, chapterId);
     if (!existing) return false;
-    const cache = await caches.open(CACHE_NAME);
-    await Promise.all(pageUrls(existing.pages).map(url => cache.delete(url)));
+    await Promise.all(pageUrls(existing.pages).map(async (url) => {
+      await cacheDelete(url).catch(() => false);
+      await deleteMediaBlob(url).catch(() => false);
+    }));
     await storeOp(MANGA_STORE, 'readwrite', store => store.delete(mangaKey(source, chapterId)));
     return true;
   }
@@ -142,8 +214,8 @@ const PiMediaOffline = (() => {
     onProgress?.({ saved: 0, total: 1, bytes: 0 });
     const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', headers });
     if (!res.ok) throw new Error('Could not save book offline');
-    const cache = await caches.open(CACHE_NAME);
-    await cache.put(url, res.clone());
+    await cachePut(url, res).catch(() => false);
+    const blobRecord = await putMediaBlob(url, res);
     const now = Math.floor(Date.now() / 1000);
     const record = {
       id: bookKey(rel),
@@ -152,7 +224,7 @@ const PiMediaOffline = (() => {
       filename: item?.filename || rel.split('/').pop() || bookTitle(item),
       rel,
       ext: item?.ext || (rel.split('.').pop() || '').toLowerCase(),
-      size: Number(item?.size || 0),
+      size: Number(item?.size || blobRecord.size || 0),
       mtime: Number(item?.mtime || 0),
       url,
       saved_at: now,
@@ -176,8 +248,9 @@ const PiMediaOffline = (() => {
   async function removeBook(pathOrId) {
     const existing = await getBook(pathOrId);
     if (!existing) return false;
-    const cache = await caches.open(CACHE_NAME);
-    await cache.delete(existing.url || bookUrl(existing.rel));
+    const url = existing.url || bookUrl(existing.rel);
+    await cacheDelete(url).catch(() => false);
+    await deleteMediaBlob(url).catch(() => false);
     await storeOp(BOOK_STORE, 'readwrite', store => store.delete(existing.id));
     return true;
   }
@@ -185,8 +258,7 @@ const PiMediaOffline = (() => {
   async function openBook(record) {
     const item = record?.id ? record : await getBook(record?.rel || record);
     if (!item) throw new Error('Offline book is not saved');
-    const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(item.url || bookUrl(item.rel));
+    const cached = await mediaResponse(item.url || bookUrl(item.rel));
     if (!cached) throw new Error('Offline book file is missing. Save it again while online.');
     const blob = await cached.blob();
     const objectUrl = URL.createObjectURL(blob);
@@ -214,6 +286,7 @@ const PiMediaOffline = (() => {
     mangaKey,
     bookKey,
     bookUrl,
+    mediaObjectUrl,
     saveMangaChapter,
     getMangaChapter,
     listMangaChapters,
