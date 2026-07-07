@@ -175,6 +175,36 @@ const PiMediaOffline = (() => {
     return bits.length > 1 ? bits.pop().toLowerCase() : '';
   }
 
+  function mimeFromExt(ext = '') {
+    const clean = String(ext || '').replace(/^\./, '').toLowerCase();
+    return {
+      mp4: 'video/mp4',
+      m4v: 'video/mp4',
+      mov: 'video/quicktime',
+      webm: 'video/webm',
+      mkv: 'video/x-matroska',
+      avi: 'video/x-msvideo',
+      wmv: 'video/x-ms-wmv',
+      mpg: 'video/mpeg',
+      mpeg: 'video/mpeg',
+      ts: 'video/mp2t',
+      m2ts: 'video/mp2t',
+      mp3: 'audio/mpeg',
+      m4a: 'audio/mp4',
+      aac: 'audio/aac',
+      flac: 'audio/flac',
+      wav: 'audio/wav',
+      ogg: 'audio/ogg',
+      pdf: 'application/pdf',
+      epub: 'application/epub+zip',
+    }[clean] || '';
+  }
+
+  function preferredFileType(item, fallback = '') {
+    const ext = item?.ext || extFromName(item?.filename || item?.name || item?.rel || item?.path || '');
+    return item?.contentType || item?.content_type || mimeFromExt(ext) || fallback || '';
+  }
+
   function imageUrl(url) {
     if (!url) return '';
     if (String(url).startsWith('blob:') || String(url).startsWith('data:')) return url;
@@ -352,12 +382,12 @@ const PiMediaOffline = (() => {
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
     const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
     if (!res.ok) throw new Error('Could not save file offline');
-    const contentType = String(res.headers.get('content-type') || '').toLowerCase();
+    const responseContentType = String(res.headers.get('content-type') || '').toLowerCase();
     const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
-    if (blockedTypes.some(type => contentType.startsWith(type))) {
+    if (blockedTypes.some(type => responseContentType.startsWith(type))) {
       throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
     }
-    const blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
+    let blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
     if (options.validateSize) {
       const minBytes = Number(options.minBytes || 0);
       const expectedSize = Number(options.expectedSize || item?.size || 0);
@@ -369,7 +399,11 @@ const PiMediaOffline = (() => {
         throw new Error(options.invalidMessage || 'The saved file does not match the selected media size');
       }
     }
-    const blobRecord = await putMediaBlobRecord(stableUrl, blob, res.headers.get('content-type') || blob.type || '');
+    const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || blob.type || '');
+    if (contentType && blob.type !== contentType) {
+      blob = new Blob([blob], { type: contentType });
+    }
+    const blobRecord = await putMediaBlobRecord(stableUrl, blob, contentType);
     await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
     const now = Math.floor(Date.now() / 1000);
     const filename = item?.name || item?.filename || rel.split('/').pop() || 'Offline file';
@@ -418,8 +452,12 @@ const PiMediaOffline = (() => {
     if (!item) throw new Error('Offline file is not saved');
     const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
     if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
-    const blob = await cached.blob();
-    return { item, url: URL.createObjectURL(blob), type: blob.type || item.type || '' };
+    let blob = await cached.blob();
+    const type = preferredFileType(item, blob.type || item.type || '');
+    if (type && blob.type !== type) {
+      blob = new Blob([blob], { type });
+    }
+    return { item, url: URL.createObjectURL(blob), type: blob.type || type || item.type || '' };
   }
 
   async function openBook(record) {

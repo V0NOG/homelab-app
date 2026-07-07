@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=161" />
-  <script>window.PIMEDIA_ASSET_VERSION = '161';</script>
+  <link rel="stylesheet" href="/css/app.css?v=162" />
+  <script>window.PIMEDIA_ASSET_VERSION = '162';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -933,7 +933,7 @@
           </div>
         </div>
         <div class="offlineMediaStage">
-          <video x-show="offlinePlayer.kind === 'video'" :src="offlinePlayer.url" controls playsinline preload="metadata"></video>
+          <video x-show="offlinePlayer.kind === 'video'" :src="offlinePlayer.url" :type="offlinePlayer.type" controls playsinline preload="metadata" @error="offlinePlaybackFailed()"></video>
           <div class="emptyState compact flush" x-show="offlinePlayer.kind === 'download'">
             <div class="emptyStateTitle">External player may be needed</div>
             <div class="emptyStateText">This file is saved locally, but this browser may not play its format. Try Open Outside App.</div>
@@ -6707,10 +6707,10 @@
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=153"></script>
-<script src="/js/offline.js?v=161"></script>
+<script src="/js/offline.js?v=162"></script>
 <script src="/js/app.js?v=158"></script>
 <script src="/js/views/activity.js?v=140"></script>
-<script src="/js/views/torrents.js?v=161"></script>
+<script src="/js/views/torrents.js?v=162"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>

@@ -189,7 +189,7 @@ function torrentsView() {
     offlineItems: [],
     offlineLoading: false,
     offlineStatus: '',
-    offlinePlayer: { open: false, item: null, url: '', kind: '', status: '' },
+    offlinePlayer: { open: false, item: null, url: '', kind: '', type: '', status: '' },
     offlineBrowseRoot: 'movies',
     offlineBrowsePath: '',
     offlineBrowseFilter: '',
@@ -425,12 +425,15 @@ function torrentsView() {
       try {
         this.closeOfflinePlayer();
         const result = await window.PiMediaOffline.fileObjectUrl(item);
+        const resolvedType = result.type || result.item?.type || '';
+        const playable = this.offlinePlayable({ ...result.item, type: resolvedType });
         this.offlinePlayer = {
           open: true,
           item: result.item,
           url: result.url,
-          kind: this.offlinePlayable({ ...result.item, type: result.type || result.item?.type }) ? 'video' : 'download',
-          status: this.offlinePlayable({ ...result.item, type: result.type || result.item?.type })
+          kind: playable ? 'video' : 'download',
+          type: resolvedType,
+          status: playable
             ? 'Loaded from offline storage'
             : 'Saved offline. This format may need an external player on this device.',
         };
@@ -443,7 +446,16 @@ function torrentsView() {
       if (this.offlinePlayer.url) {
         try { URL.revokeObjectURL(this.offlinePlayer.url); } catch {}
       }
-      this.offlinePlayer = { open: false, item: null, url: '', kind: '', status: '' };
+      this.offlinePlayer = { open: false, item: null, url: '', kind: '', type: '', status: '' };
+    },
+
+    offlinePlaybackFailed() {
+      if (!this.offlinePlayer.open) return;
+      this.offlinePlayer = {
+        ...this.offlinePlayer,
+        kind: 'download',
+        status: 'This Mac/browser cannot play this codec from offline storage. The file is still saved locally.',
+      };
     },
 
     openOfflineOutside() {
