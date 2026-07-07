@@ -186,14 +186,15 @@ function torrentsView() {
     confirmDeleteListId: '',
     draggedListItem: null,
     _dl: {},
+    offlineItems: [],
+    offlineLoading: false,
+    offlineStatus: '',
+    offlinePlayer: { open: false, item: null, url: '', kind: '', status: '' },
 
     async init() {
       try {
         this.downloadRules = { ...this.downloadRules, ...JSON.parse(localStorage.getItem('hl_torrent_download_rules') || '{}') };
       } catch {}
-      Alpine.store('queue').loadTorrentExtras?.();
-      await this._loadSources();
-      await this._loadRecentlyAdded();
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
@@ -205,6 +206,22 @@ function torrentsView() {
           if (detail.tab === 'torrents') this.setSection(detail.section || 'search');
         });
       }
+      if (!this._offlineModeBound) {
+        this._offlineModeBound = true;
+        window.addEventListener('pimedia:offline-mode-change', (event) => {
+          this.loadOfflineItems();
+          if (event.detail?.offline) this.setSection('offline');
+        });
+        window.addEventListener('pimedia:offline-downloads-changed', () => this.loadOfflineItems());
+      }
+      await this.loadOfflineItems();
+      if (Alpine.store('app')?.offlineMode) {
+        this.section = 'offline';
+        return;
+      }
+      Alpine.store('queue').loadTorrentExtras?.();
+      await this._loadSources();
+      await this._loadRecentlyAdded();
     },
 
     handleSmartSearch(detail) {
@@ -218,9 +235,99 @@ function torrentsView() {
     },
 
     setSection(name) {
-      if (!['search', 'recommendations', 'lists'].includes(name)) return;
+      if (!['search', 'recommendations', 'lists', 'offline'].includes(name)) return;
       this.section = name;
       if (name === 'lists') this._loadLists();
+      if (name === 'offline') this.loadOfflineItems();
+    },
+
+    async loadOfflineItems() {
+      this.offlineLoading = true;
+      try {
+        await window.PiMediaOffline?.init?.();
+        const rows = await window.PiMediaOffline?.listFiles?.().catch(() => []) || [];
+        this.offlineItems = (rows || []).filter(item => this.isOfflineVideoItem(item));
+        this.offlineStatus = this.offlineItems.length
+          ? `${this.offlineItems.length} movie/TV file${this.offlineItems.length === 1 ? '' : 's'} saved on this device`
+          : 'No movies or TV episodes saved offline on this device yet.';
+      } catch (e) {
+        this.offlineItems = [];
+        this.offlineStatus = e.message || 'Offline movie/TV library unavailable';
+      } finally {
+        this.offlineLoading = false;
+      }
+    },
+
+    isOfflineVideoItem(item) {
+      const ext = String(item?.ext || item?.filename?.split('.').pop() || '').toLowerCase();
+      const root = String(item?.root || '').toLowerCase();
+      const type = String(item?.type || '').toLowerCase();
+      return type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov', 'mkv', 'avi'].includes(ext) || ['movies', 'tv'].includes(root);
+    },
+
+    offlineMeta(item) {
+      return [
+        item?.root ? String(item.root).toUpperCase() : '',
+        item?.ext ? String(item.ext).toUpperCase() : '',
+        item?.size ? this.fmtSize(item.size) : '',
+      ].filter(Boolean).join(' · ') || 'Saved offline';
+    },
+
+    offlinePlayable(item) {
+      const ext = String(item?.ext || '').toLowerCase();
+      const type = String(item?.type || '').toLowerCase();
+      return type.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov'].includes(ext);
+    },
+
+    async openOfflineItem(item) {
+      if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
+      try {
+        this.closeOfflinePlayer();
+        const result = await window.PiMediaOffline.fileObjectUrl(item);
+        this.offlinePlayer = {
+          open: true,
+          item: result.item,
+          url: result.url,
+          kind: this.offlinePlayable({ ...result.item, type: result.type || result.item?.type }) ? 'video' : 'download',
+          status: this.offlinePlayable({ ...result.item, type: result.type || result.item?.type })
+            ? 'Loaded from offline storage'
+            : 'Saved offline. This format may need an external player on this device.',
+        };
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
+      }
+    },
+
+    closeOfflinePlayer() {
+      if (this.offlinePlayer.url) {
+        try { URL.revokeObjectURL(this.offlinePlayer.url); } catch {}
+      }
+      this.offlinePlayer = { open: false, item: null, url: '', kind: '', status: '' };
+    },
+
+    openOfflineOutside() {
+      if (!this.offlinePlayer.url) return;
+      const a = document.createElement('a');
+      a.href = this.offlinePlayer.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.download = this.offlinePlayer.item?.filename || this.offlinePlayer.item?.title || 'offline-video';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+
+    async removeOfflineItem(item) {
+      if (!item || !window.PiMediaOffline?.removeFile) return;
+      try {
+        await window.PiMediaOffline.removeFile(item.id);
+        if (this.offlinePlayer.item?.id === item.id) this.closeOfflinePlayer();
+        await this.loadOfflineItems();
+        Alpine.store('app')._refreshOfflineCounts?.();
+        Alpine.store('app').toast('Removed offline movie/TV file', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove offline file', 'bad');
+      }
     },
 
     async _loadSources() {

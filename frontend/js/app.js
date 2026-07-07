@@ -15,7 +15,7 @@ window.PiMediaLazyInit = (view, tab) => {
   const start = () => {
     const app = Alpine.store('app');
     const token = app?.token || '';
-    const offlineAllowed = !!app?.offlineMode && ['files', 'books', 'manga'].includes(tab);
+    const offlineAllowed = !!app?.offlineMode && ['torrents', 'files', 'books', 'manga'].includes(tab);
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
@@ -115,7 +115,8 @@ document.addEventListener('alpine:init', () => {
         else this._enterOfflineMode('No network connection');
       } else if (this.offlineMode) {
         this._enterOfflineMode('No network connection');
-        this.showTab('files');
+        this.showTab('torrents');
+        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
       } else {
         this._enterOfflineIfServerUnavailable();
       }
@@ -223,7 +224,8 @@ document.addEventListener('alpine:init', () => {
       const reachable = await this._checkServerReachable();
       if (!reachable && !this.token) {
         this._enterOfflineMode('PiMedia is unreachable');
-        this.showTab('files');
+        this.showTab('torrents');
+        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
       }
     },
 
@@ -231,7 +233,10 @@ document.addEventListener('alpine:init', () => {
       this.browserOnline = !!isOnline;
       if (!isOnline) {
         this._enterOfflineMode('No network connection');
-        if (!this.token) this.showTab('files');
+        if (!this.token) {
+          this.showTab('torrents');
+          window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
+        }
         return;
       }
       const reachable = await this._checkServerReachable();

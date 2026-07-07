@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=157" />
-  <script>window.PIMEDIA_ASSET_VERSION = '157';</script>
+  <link rel="stylesheet" href="/css/app.css?v=158" />
+  <script>window.PIMEDIA_ASSET_VERSION = '158';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -92,8 +92,8 @@
       <button class="btn sm primary" @click="$store.app.showTab('books'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }))">
         Books <span x-text="$store.app.offlineMediaCounts.books"></span>
       </button>
-      <button class="btn sm primary" @click="$store.app.showTab('files')">
-        Files <span x-text="$store.app.offlineMediaCounts.files"></span>
+      <button class="btn sm primary" @click="$store.app.showTab('torrents'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }))">
+        Movies/TV <span x-text="$store.app.offlineMediaCounts.files"></span>
       </button>
       <button class="btn sm" @click="$store.app.dismissOfflineBanner()">Hide</button>
     </div>
@@ -561,12 +561,13 @@
     </div>
     <div class="musicPillNav">
       <div class="segControl"
-           :style="'--seg-n:3;--seg-idx:' + ['search','recommendations','lists'].indexOf(section)">
+           :style="'--seg-n:4;--seg-idx:' + ['search','recommendations','offline','lists'].indexOf(section)">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
         <button class="segBtn" :class="{active:section==='recommendations'}" @click="section='recommendations'; _loadRecommendations(false)">
           <span class="navFull">Recommendations</span><span class="navShort">Recs</span>
         </button>
+        <button class="segBtn" :class="{active:section==='offline'}" @click="setSection('offline')">Offline</button>
         <button class="segBtn" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
       </div>
     </div>
@@ -814,6 +815,60 @@
               </div>
             </section>
           </template>
+        </div>
+      </div>
+
+      <!-- Offline Movies / TV -->
+      <div class="card torrentRecCard" x-show="section==='offline'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Offline Movies & TV</h2>
+            <p class="hint">Saved torrent media available on this device for watching without reception.</p>
+          </div>
+          <button class="btn sm" @click="loadOfflineItems()" :disabled="offlineLoading">
+            <span class="spinner sm" x-show="offlineLoading" aria-hidden="true"></span>
+            <span x-text="offlineLoading ? 'Checking…' : 'Refresh'"></span>
+          </button>
+        </div>
+        <div class="mini" x-text="offlineStatus"></div>
+        <div class="offlineFileList" x-show="offlineItems.length">
+          <template x-for="item in offlineItems" :key="item.id">
+            <article class="offlineFileRow" @click="openOfflineItem(item)">
+              <div class="offlineFileIcon" x-text="String(item.root || '').toLowerCase() === 'tv' ? 'TV' : 'Movie'"></div>
+              <div>
+                <div class="offlineFileTitle" x-text="item.title || item.filename || 'Offline video'"></div>
+                <div class="offlineFileMeta" x-text="offlineMeta(item)"></div>
+              </div>
+              <div class="row gap wrap" @click.stop>
+                <button class="btn sm primary" type="button" @click="openOfflineItem(item)">Watch</button>
+                <button class="btn sm musicCancelBtn" type="button" @click="removeOfflineItem(item)">Remove</button>
+              </div>
+            </article>
+          </template>
+        </div>
+        <div class="emptyState compact flush" x-show="!offlineLoading && !offlineItems.length">
+          <div class="emptyStateTitle">No offline movies or episodes</div>
+          <div class="emptyStateText">Download a movie or show, then use Save Offline from the file row/action sheet before travelling.</div>
+        </div>
+      </div>
+
+      <div class="card torrentRecCard offlineFilePlayerCard" x-show="section==='offline' && offlinePlayer.open" x-cloak>
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title" x-text="offlinePlayer.item?.title || offlinePlayer.item?.filename || 'Offline video'"></h2>
+            <p class="hint" x-text="offlinePlayer.status || 'Loaded from this device.'"></p>
+          </div>
+          <div class="row gap wrap">
+            <button class="btn sm" type="button" @click="openOfflineOutside()">Open Outside App</button>
+            <button class="btn sm" type="button" @click="closeOfflinePlayer()">Close</button>
+          </div>
+        </div>
+        <div class="offlineMediaStage">
+          <video x-show="offlinePlayer.kind === 'video'" :src="offlinePlayer.url" controls playsinline preload="metadata"></video>
+          <div class="emptyState compact flush" x-show="offlinePlayer.kind === 'download'">
+            <div class="emptyStateTitle">External player may be needed</div>
+            <div class="emptyStateText">This file is saved locally, but this browser may not play its format. Try Open Outside App.</div>
+          </div>
         </div>
       </div>
 
@@ -6584,9 +6639,9 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=153"></script>
 <script src="/js/offline.js?v=155"></script>
-<script src="/js/app.js?v=157"></script>
+<script src="/js/app.js?v=158"></script>
 <script src="/js/views/activity.js?v=140"></script>
-<script src="/js/views/torrents.js?v=140"></script>
+<script src="/js/views/torrents.js?v=158"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
