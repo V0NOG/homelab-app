@@ -275,6 +275,15 @@ const PiMediaOffline = (() => {
     return item;
   }
 
+  async function bookObjectUrl(record) {
+    const item = record?.id ? record : await getBook(record?.rel || record);
+    if (!item) throw new Error('Offline book is not saved');
+    const cached = await mediaResponse(item.url || bookUrl(item.rel));
+    if (!cached) throw new Error('Offline book file is missing. Save it again while online.');
+    const blob = await cached.blob();
+    return { item, url: URL.createObjectURL(blob), type: blob.type || '' };
+  }
+
   async function estimate() {
     if (!navigator.storage?.estimate) return null;
     return await navigator.storage.estimate();
@@ -296,6 +305,7 @@ const PiMediaOffline = (() => {
     listBooks,
     removeBook,
     openBook,
+    bookObjectUrl,
     estimate,
   };
 })();

@@ -39,6 +39,11 @@ document.addEventListener('alpine:init', () => {
     authNotice: '',
     updateAvailable: false,
     waitingServiceWorker: null,
+    browserOnline: navigator.onLine !== false,
+    serverOnline: null,
+    offlineMode: false,
+    offlineReason: '',
+    offlineMediaCounts: { manga: 0, books: 0 },
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
     helper: { show: false, title: '', text: '' },
@@ -88,12 +93,17 @@ document.addEventListener('alpine:init', () => {
       document.documentElement.setAttribute('data-theme', theme);
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.content = theme === 'dark' ? '#070A10' : '#f2f2f7';
+      this.browserOnline = navigator.onLine !== false;
+      this.offlineMode = !this.browserOnline;
+      window.addEventListener('online', () => this._handleNetworkChange(true));
+      window.addEventListener('offline', () => this._handleNetworkChange(false));
       if (this.token) {
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
         this._loadActivityAlerts(true);
         this._loadBrowserNotificationPreference();
-        this._startEventStream();
+        if (!this.offlineMode) this._startEventStream();
+        else this._enterOfflineMode('No network connection');
       }
       this._startQueuePoll();
       this._applyInitialRoute();
@@ -117,8 +127,94 @@ document.addEventListener('alpine:init', () => {
         this.user = data;
         this.role = data.role || '';
         this.isAdmin = !!data.is_admin || data.role === 'admin';
+        this.serverOnline = true;
+        this._leaveOfflineMode();
+        try { localStorage.setItem('hl_user_snapshot', JSON.stringify(data)); } catch {}
+      } catch (e) {
+        if (e?.auth || e?.status === 401) {
+          this.logout('expired');
+          return;
+        }
+        this._enterOfflineMode(e?.code === 'TIMEOUT' ? 'Server timed out' : 'PiMedia is unreachable');
+      }
+    },
+
+    _offlineUserSnapshot() {
+      try { return JSON.parse(localStorage.getItem('hl_user_snapshot') || '{}') || {}; }
+      catch { return {}; }
+    },
+
+    async _refreshOfflineCounts() {
+      if (!window.PiMediaOffline) return;
+      try {
+        await window.PiMediaOffline.init();
+        const [manga, books] = await Promise.all([
+          window.PiMediaOffline.listMangaChapters().catch(() => []),
+          window.PiMediaOffline.listBooks().catch(() => []),
+        ]);
+        this.offlineMediaCounts = { manga: manga.length, books: books.length };
+      } catch {}
+    },
+
+    _enterOfflineMode(reason = 'Offline') {
+      this.browserOnline = navigator.onLine !== false;
+      this.serverOnline = false;
+      this.offlineMode = true;
+      this.offlineReason = reason;
+      const snapshot = this._offlineUserSnapshot();
+      this.user = this.user || snapshot || { username: 'offline' };
+      this.role = this.role || snapshot.role || '';
+      this.isAdmin = this.isAdmin || !!snapshot.is_admin || snapshot.role === 'admin';
+      this._stopEventStream();
+      this._refreshOfflineCounts();
+      window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: true, reason } }));
+    },
+
+    _leaveOfflineMode() {
+      const wasOffline = this.offlineMode;
+      this.browserOnline = navigator.onLine !== false;
+      this.serverOnline = true;
+      this.offlineMode = false;
+      this.offlineReason = '';
+      if (wasOffline) {
+        window.dispatchEvent(new CustomEvent('pimedia:offline-mode-change', { detail: { offline: false } }));
+        this.toast('PiMedia is back online', 'ok');
+      }
+    },
+
+    async _checkServerReachable() {
+      if (navigator.onLine === false) return false;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeout = controller ? setTimeout(() => controller.abort(), 4500) : null;
+      try {
+        const res = await fetch('/health', { cache: 'no-store', signal: controller?.signal });
+        return res.ok;
       } catch {
-        this.logout();
+        return false;
+      } finally {
+        if (timeout) clearTimeout(timeout);
+      }
+    },
+
+    async _handleNetworkChange(isOnline) {
+      this.browserOnline = !!isOnline;
+      if (!isOnline) {
+        this._enterOfflineMode('No network connection');
+        return;
+      }
+      const reachable = await this._checkServerReachable();
+      if (!reachable) {
+        this._enterOfflineMode('PiMedia is unreachable');
+        return;
+      }
+      if (this.token) {
+        await this._loadMe();
+        this._startEventStream();
+        Alpine.store('queue').poll();
+        Alpine.store('nowPlaying')._poll();
+        this._loadActivityAlerts(true);
+      } else {
+        this._leaveOfflineMode();
       }
     },
 
@@ -243,7 +339,7 @@ document.addEventListener('alpine:init', () => {
     _startQueuePoll() {
       clearInterval(this._queuePollTimer);
       this._queuePollTimer = setInterval(() => {
-        if (!this.token || document.hidden) return;
+        if (!this.token || document.hidden || this.offlineMode) return;
         Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
         Alpine.store('nowPlaying')._poll();
         this._loadActivityAlerts(false);
@@ -252,7 +348,7 @@ document.addEventListener('alpine:init', () => {
 
     _startEventStream() {
       this._stopEventStream();
-      if (!this.token || typeof EventSource === 'undefined') {
+      if (!this.token || this.offlineMode || typeof EventSource === 'undefined') {
         this.realtimeState = 'idle';
         return;
       }
@@ -346,7 +442,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _loadActivityAlerts(force = false) {
-      if (!this.token) return;
+      if (!this.token || this.offlineMode) return;
       const now = Date.now();
       if (!force && now - this._lastAlertCheck < 30000) return;
       this._lastAlertCheck = now;
@@ -360,7 +456,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _loadBrowserNotificationPreference() {
-      if (!this.token || !API.notificationPreferences) return;
+      if (!this.token || this.offlineMode || !API.notificationPreferences) return;
       try {
         const prefs = await API.notificationPreferences();
         this.browserNotifications = !!prefs.browser_notifications && this.notificationPermission !== 'denied';
@@ -980,7 +1076,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     async _poll() {
-      if (!Alpine.store('app').authed || document.hidden || this._pollInFlight) return;
+      if (!Alpine.store('app').authed || Alpine.store('app').offlineMode || document.hidden || this._pollInFlight) return;
       this._pollInFlight = true;
       try {
         const [jf, nav] = await Promise.allSettled([

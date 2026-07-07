@@ -26,6 +26,9 @@ function booksView() {
     offlineStatus: '',
     offlineBookMap: {},
     offlineProgress: {},
+    bookReaderItem: null,
+    bookReaderUrl: '',
+    bookReaderStatus: '',
     section: 'search',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
@@ -51,16 +54,27 @@ function booksView() {
     goodreadsStatus: '',
 
     async init() {
-      await Promise.all([
-        this._loadRecentlyAdded(),
-        this._loadOfflineBooks(),
-        this._loadKindleStatus(),
-        this._loadKoboStatus(),
-        this._loadOceanSession(),
-      ]);
+      if (Alpine.store('app')?.offlineMode) {
+        this.section = 'offline';
+        await this._loadOfflineBooks();
+      } else {
+        await Promise.all([
+          this._loadRecentlyAdded(),
+          this._loadOfflineBooks(),
+          this._loadKindleStatus(),
+          this._loadKoboStatus(),
+          this._loadOceanSession(),
+        ]);
+      }
       if (!this._eReaderRefreshBound) {
         this._eReaderRefreshBound = true;
         window.addEventListener('pimedia:ereaders-changed', () => this.refreshEReaderStatus());
+      }
+      if (!this._offlineModeBound) {
+        this._offlineModeBound = true;
+        window.addEventListener('pimedia:offline-mode-change', (event) => {
+          if (event.detail?.offline) this.setSection('offline');
+        });
       }
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
@@ -245,10 +259,31 @@ function booksView() {
 
     async openOfflineBook(item) {
       try {
-        await window.PiMediaOffline.openBook(item.id ? item : (item.rel || item.path));
+        const record = item.id ? item : await window.PiMediaOffline.getBook(item.rel || item.path);
+        const ext = String(record?.ext || item?.ext || '').toLowerCase();
+        if (['pdf', 'txt', 'html', 'htm'].includes(ext)) {
+          const result = await window.PiMediaOffline.bookObjectUrl(record);
+          if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+          this.bookReaderItem = result.item;
+          this.bookReaderUrl = result.url;
+          this.bookReaderStatus = ext === 'pdf'
+            ? 'PDF loaded from offline storage'
+            : 'Book loaded from offline storage';
+          this.setSection('reader');
+          return;
+        }
+        await window.PiMediaOffline.openBook(record || item);
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
       }
+    },
+
+    closeBookReader() {
+      if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+      this.bookReaderUrl = '';
+      this.bookReaderItem = null;
+      this.bookReaderStatus = '';
+      this.setSection('offline');
     },
 
     async removeOfflineBook(item) {
@@ -279,7 +314,7 @@ function booksView() {
     },
 
     setSection(name) {
-      this.section = ['search', 'recommendations', 'lists', 'offline'].includes(name) ? name : 'search';
+      this.section = ['search', 'recommendations', 'lists', 'offline', 'reader'].includes(name) ? name : 'search';
       if (this.section === 'lists') this._loadLists();
       if (this.section === 'offline') this._loadOfflineBooks();
     },

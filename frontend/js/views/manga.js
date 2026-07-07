@@ -43,11 +43,28 @@ function mangaView() {
       this.restoreSection();
       this.restoreReaderPrefs();
       await this.initOffline();
-      await Promise.all([this.loadSources(), this.loadLibrary()]);
-      this.loadRecommendations();
+      if (Alpine.store('app')?.offlineMode) {
+        this.setSection('offline');
+      } else {
+        await Promise.all([this.loadSources(), this.loadLibrary()]);
+        this.loadRecommendations();
+      }
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+      }
+      if (!this._offlineModeBound) {
+        this._offlineModeBound = true;
+        window.addEventListener('pimedia:offline-mode-change', (event) => {
+          if (event.detail?.offline) this.setSection('offline');
+        });
+      }
+      if (!this._mediaSectionBound) {
+        this._mediaSectionBound = true;
+        window.addEventListener('pimedia:media-section', (event) => {
+          const detail = event.detail || {};
+          if (detail.tab === 'manga') this.setSection(detail.section || 'dashboard');
+        });
       }
       if (!this._readerKeysBound) {
         this._readerKeysBound = true;

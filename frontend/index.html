@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=147" />
-  <script>window.PIMEDIA_ASSET_VERSION = '147';</script>
+  <link rel="stylesheet" href="/css/app.css?v=148" />
+  <script>window.PIMEDIA_ASSET_VERSION = '148';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -79,6 +79,20 @@
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
+  </div>
+  <div class="offlineModeBanner" x-show="$store.app.offlineMode" x-cloak>
+    <div>
+      <strong>Offline Mode</strong>
+      <span x-text="$store.app.offlineReason || 'PiMedia is unreachable'"></span>
+    </div>
+    <div class="offlineModeActions">
+      <button class="btn sm primary" @click="$store.app.showTab('manga'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'manga', section: 'offline' } }))">
+        Manga <span x-text="$store.app.offlineMediaCounts.manga"></span>
+      </button>
+      <button class="btn sm primary" @click="$store.app.showTab('books'); window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'offline' } }))">
+        Books <span x-text="$store.app.offlineMediaCounts.books"></span>
+      </button>
+    </div>
   </div>
 
   <div class="helperCoach"
@@ -5029,7 +5043,7 @@
     </div>
     <div class="musicPillNav">
       <div class="segControl"
-           :style="'--seg-n:4;--seg-idx:' + ['search','offline','recommendations','lists'].indexOf(section)">
+           :style="'--seg-n:4;--seg-idx:' + Math.max(0, ['search','offline','recommendations','lists'].indexOf(section))">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
         <button class="segBtn" :class="{active:section==='offline'}" @click="setSection('offline')">Offline</button>
@@ -5376,6 +5390,24 @@
         <div x-show="!offlineLoading && !offlineBooks.length" class="emptyState compact flush">
           <div class="emptyStateTitle">No offline books yet</div>
           <div class="emptyStateText">Download or add books to your library, then use Save Offline from Recently Added.</div>
+        </div>
+      </div>
+
+      <!-- Offline Book Reader -->
+      <div class="card torrentRecCard offlineBookReaderCard" x-show="section==='reader'">
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title" x-text="bookReaderItem?.title || bookReaderItem?.filename || 'Offline Book'"></h2>
+            <p class="hint" x-text="bookReaderStatus || 'Loaded from offline storage.'"></p>
+          </div>
+          <button class="btn sm" type="button" @click="closeBookReader()">Close</button>
+        </div>
+        <div class="offlineBookFrameWrap" x-show="bookReaderUrl">
+          <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
+        </div>
+        <div class="emptyState compact flush" x-show="!bookReaderUrl">
+          <div class="emptyStateTitle">No book open</div>
+          <div class="emptyStateText">Open a saved PDF from Offline Books.</div>
         </div>
       </div>
 
@@ -6382,22 +6414,22 @@
 <!-- Ambient background shader (runs before Alpine to set body bg transparent) -->
 <script src="/js/shader.js?v=140"></script>
 
-<!-- Alpine.js CDN -->
-<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<!-- Alpine.js vendored locally so the PWA can boot offline. -->
+<script defer src="/vendor/alpine-3.14.1.min.js?v=148"></script>
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=147"></script>
-<script src="/js/offline.js?v=147"></script>
-<script src="/js/app.js?v=147"></script>
+<script src="/js/api.js?v=148"></script>
+<script src="/js/offline.js?v=148"></script>
+<script src="/js/app.js?v=148"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=147"></script>
-<script src="/js/views/books.js?v=147"></script>
+<script src="/js/views/manga.js?v=148"></script>
+<script src="/js/views/books.js?v=148"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 
