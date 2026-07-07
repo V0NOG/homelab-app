@@ -1,4 +1,5 @@
-const CACHE_NAME = 'pimedia-shell-v130';
+const CACHE_NAME = 'pimedia-shell-v145';
+const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -15,6 +16,7 @@ const STATIC_ASSETS = [
   '/icons/maskable-192.png',
   '/icons/maskable-512.png',
   '/js/api.js',
+  '/js/offline.js',
   '/js/app.js',
   '/js/shader.js',
   '/js/views/torrents.js',
@@ -37,7 +39,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.map(key => key === CACHE_NAME ? null : caches.delete(key))))
+      .then(keys => Promise.all(keys.map(key => (key === CACHE_NAME || key === OFFLINE_MEDIA_CACHE) ? null : caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
@@ -46,7 +48,27 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/health') {
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/health') {
+    return;
+  }
+
+  if (url.pathname === '/api/v1/manga/image') {
+    event.respondWith((async () => {
+      const cache = await caches.open(OFFLINE_MEDIA_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response.clone());
+        return response;
+      } catch {
+        return cached || Response.error();
+      }
+    })());
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/')) {
     return;
   }
 

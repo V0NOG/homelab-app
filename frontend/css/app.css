@@ -7004,8 +7004,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 }
 
 .mangaChapterRow {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, .38fr) auto auto;
+  align-items: center;
   gap: 10px;
   width: 100%;
   text-align: left;
@@ -7035,6 +7036,43 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mangaOfflineBadge,
+.mangaChapterSave {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.mangaOfflineBadge {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+}
+
+.mangaChapterSave {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+
+.mangaOfflineProgress {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.mangaOfflineProgress .progressBar > span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  border-radius: inherit;
+  transition: width .2s ease;
 }
 
 .mangaReaderShell {
@@ -7408,6 +7446,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .mangaLibraryRow .mangaPrimaryAction {
     grid-column: 2 / 4;
     width: 100%;
+  }
+  .mangaChapterRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mangaChapterRow small {
+    grid-column: 1 / 3;
+  }
+  .mangaChapterSave {
+    grid-column: 1 / 3;
   }
   .mangaReaderBar {
     align-items: stretch;

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=144" />
-  <script>window.PIMEDIA_ASSET_VERSION = '144';</script>
+  <link rel="stylesheet" href="/css/app.css?v=145" />
+  <script>window.PIMEDIA_ASSET_VERSION = '145';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4543,12 +4543,13 @@
 
     <div class="musicPillNav">
       <div class="segControl"
-           :style="'--seg-n:5;--seg-idx:' + ['dashboard','search','reader','library','sources'].indexOf(section)">
+           :style="'--seg-n:6;--seg-idx:' + ['dashboard','search','reader','library','offline','sources'].indexOf(section)">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='dashboard'}" @click="setSection('dashboard')">Dashboard</button>
         <button class="segBtn" :class="{active:section==='search'}" @click="setSection('search')">Search</button>
         <button class="segBtn" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
         <button class="segBtn" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
+        <button class="segBtn" :class="{active:section==='offline'}" @click="setSection('offline')">Offline</button>
         <button class="segBtn" :class="{active:section==='sources'}" @click="setSection('sources')">Sources</button>
       </div>
     </div>
@@ -4805,6 +4806,8 @@
                     <em x-text="chapter.title"></em>
                   </span>
                   <small x-text="[chapter.source, chapter.groups?.[0], chapter.published_at?.slice(0,10)].filter(Boolean).join(' · ')"></small>
+                  <span class="mangaOfflineBadge" x-show="isChapterOffline(chapter)">Saved</span>
+                  <span class="mangaChapterSave" @click.stop="isChapterOffline(chapter) ? removeOfflineChapter(chapter) : saveOfflineChapter(chapter)" x-text="isChapterOffline(chapter) ? 'Remove' : 'Save'"></span>
                 </button>
               </template>
             </div>
@@ -4827,6 +4830,7 @@
           <div class="mangaReaderActions">
             <button class="btn sm" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
             <button class="btn sm" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
+            <button class="btn sm" @click="isChapterOffline(readerChapter) ? removeOfflineChapter(readerChapter) : saveOfflineChapter(readerChapter)" :disabled="!readerChapter || readerLoading" x-text="isChapterOffline(readerChapter) ? 'Remove Offline' : 'Save Offline'"></button>
             <button class="btn sm" @click="openReaderSource()" x-show="readerChapter?.readable_at || readerChapter?.external_url">Source</button>
           </div>
         </div>
@@ -4882,16 +4886,49 @@
 
         <div class="mangaReaderPages" x-show="readerOpen && readerMode==='scroll' && readerPages.length">
           <template x-for="page in readerPages" :key="page.url || page.index">
-            <img :src="page.url" :alt="'Page ' + ((page.index || 0) + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleReaderImageClick($event)" />
+            <img :src="pageSrc(page)" :alt="'Page ' + ((page.index || 0) + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleReaderImageClick($event)" />
           </template>
         </div>
 
         <div class="mangaBookReader" x-show="readerOpen && readerMode==='paged' && readerPages.length">
           <button class="mangaPageNav left" @click="prevReaderStep()" aria-label="Previous page">‹</button>
-          <img :src="currentReaderPage()?.url" :alt="'Page ' + (readerPageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleReaderImageClick($event)" />
+          <img :src="pageSrc(currentReaderPage())" :alt="'Page ' + (readerPageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleReaderImageClick($event)" />
           <button class="mangaPageNav right" @click="nextReaderStep()" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
         </div>
+      </div>
+    </section>
+
+    <section class="card mangaPanel mangaSectionPanel" x-show="section==='offline'">
+      <div class="recentCardHeader">
+        <div>
+          <h2 class="title">Offline Manga</h2>
+          <p class="hint">Saved chapters are stored in this browser for reading without reception.</p>
+        </div>
+        <button class="btn sm" @click="loadOfflineItems()" :disabled="offlineLoading" x-text="offlineLoading ? 'Checking…' : 'Refresh'"></button>
+      </div>
+      <div class="mini" x-text="offlineStatus"></div>
+      <div class="mangaOfflineProgress" x-show="offlineProgress" x-cloak>
+        <div class="progressBar"><span :style="'width:' + (offlineProgress && offlineProgress.total ? Math.round((offlineProgress.saved / offlineProgress.total) * 100) : 0) + '%'"></span></div>
+        <span class="mini" x-text="offlineProgress ? (offlineProgress.saved + ' / ' + offlineProgress.total + ' pages') : ''"></span>
+      </div>
+      <div class="mangaLibraryList" x-show="offlineItems.length">
+        <template x-for="item in offlineItems" :key="item.id">
+          <article class="mangaLibraryRow" @click="openOfflineRecord(item)">
+            <img class="mangaThumb" :src="coverSrc(item.series)" alt="" loading="lazy" x-show="cover(item.series)" />
+            <div class="mangaThumb empty" x-show="!cover(item.series)">M</div>
+            <div class="mangaRowMeta">
+              <div class="mangaRowTitle" x-text="item.series?.title || 'Saved manga'"></div>
+              <div class="mangaRowSub" x-text="offlineMeta(item)"></div>
+            </div>
+            <button class="btn sm primary mangaPrimaryAction" @click.stop="openOfflineRecord(item)">Read</button>
+            <button class="btn sm musicCancelBtn" @click.stop="removeOfflineChapter(item)">Remove</button>
+          </article>
+        </template>
+      </div>
+      <div class="emptyState compact flush" x-show="!offlineLoading && !offlineItems.length">
+        <div class="emptyStateTitle">No saved chapters</div>
+        <div class="emptyStateText">Open a chapter while online, then tap Save Offline in the reader.</div>
       </div>
     </section>
 
@@ -6292,16 +6329,17 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script src="/js/api.js?v=144"></script>
-<script src="/js/app.js?v=144"></script>
+<script src="/js/api.js?v=145"></script>
+<script src="/js/offline.js?v=145"></script>
+<script src="/js/app.js?v=145"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
-<script src="/js/views/queue.js?v=144"></script>
+<script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=140"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=144"></script>
-<script src="/js/views/books.js?v=144"></script>
+<script src="/js/views/manga.js?v=145"></script>
+<script src="/js/views/books.js?v=145"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 
