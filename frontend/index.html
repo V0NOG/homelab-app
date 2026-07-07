@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=153" />
-  <script>window.PIMEDIA_ASSET_VERSION = '153';</script>
+  <link rel="stylesheet" href="/css/app.css?v=154" />
+  <script>window.PIMEDIA_ASSET_VERSION = '154';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4903,6 +4903,7 @@
             <p x-text="readerStatus || 'Open a chapter from Search to start reading.'"></p>
           </div>
           <div class="mangaReaderActions">
+            <button class="btn sm" @click="backToChapterList()" :disabled="readerLoading">Chapters</button>
             <button class="btn sm" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
             <button class="btn sm" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
             <button class="btn sm" @click="isChapterOffline(readerChapter) ? removeOfflineChapter(readerChapter) : saveOfflineChapter(readerChapter)" :disabled="!readerChapter || readerLoading" x-text="isChapterOffline(readerChapter) ? 'Remove Offline' : 'Save Offline'"></button>
@@ -4980,27 +4981,59 @@
           <h2 class="title">Offline Manga</h2>
           <p class="hint">Saved chapters are stored in this browser for reading without reception.</p>
         </div>
-        <button class="btn sm" @click="loadOfflineItems()" :disabled="offlineLoading" x-text="offlineLoading ? 'Checking…' : 'Refresh'"></button>
+        <div class="row gap wrap">
+          <button class="btn sm" x-show="selectedOfflineGroup()" @click="backToOfflineSeriesList()">All Titles</button>
+          <button class="btn sm" @click="loadOfflineItems()" :disabled="offlineLoading" x-text="offlineLoading ? 'Checking…' : 'Refresh'"></button>
+        </div>
       </div>
       <div class="mini" x-text="offlineStatus"></div>
       <div class="mangaOfflineProgress" x-show="offlineProgress" x-cloak>
         <div class="progressBar"><span :style="'width:' + (offlineProgress && offlineProgress.total ? Math.round((offlineProgress.saved / offlineProgress.total) * 100) : 0) + '%'"></span></div>
         <span class="mini" x-text="offlineProgress ? (offlineProgress.saved + ' / ' + offlineProgress.total + ' pages') : ''"></span>
       </div>
-      <div class="mangaLibraryList" x-show="offlineItems.length">
-        <template x-for="item in offlineItems" :key="item.id">
-          <article class="mangaLibraryRow" @click="openOfflineRecord(item)">
-            <img class="mangaThumb" :src="coverSrc(item.series)" alt="" loading="lazy" x-show="cover(item.series)" />
-            <div class="mangaThumb empty" x-show="!cover(item.series)">M</div>
+      <div class="mangaLibraryList" x-show="offlineItems.length && !selectedOfflineGroup()">
+        <template x-for="group in offlineSeriesGroups()" :key="group.key">
+          <article class="mangaLibraryRow" @click="openOfflineSeries(group)">
+            <img class="mangaThumb" :src="coverSrc(group.series)" alt="" loading="lazy" x-show="cover(group.series)" />
+            <div class="mangaThumb empty" x-show="!cover(group.series)">M</div>
             <div class="mangaRowMeta">
-              <div class="mangaRowTitle" x-text="item.series?.title || 'Saved manga'"></div>
-              <div class="mangaRowSub" x-text="offlineMeta(item)"></div>
+              <div class="mangaRowTitle" x-text="group.series?.title || 'Saved manga'"></div>
+              <div class="mangaRowSub" x-text="offlineGroupMeta(group)"></div>
             </div>
-            <button class="btn sm primary mangaPrimaryAction" @click.stop="openOfflineRecord(item)">Read</button>
-            <button class="btn sm musicCancelBtn" @click.stop="removeOfflineChapter(item)">Remove</button>
+            <button class="btn sm primary mangaPrimaryAction" @click.stop="openOfflineSeries(group)">Chapters</button>
           </article>
         </template>
       </div>
+      <template x-if="selectedOfflineGroup()">
+        <div class="mangaOfflineDetail">
+          <div class="mangaDetailHero">
+            <img class="mangaDetailCover" :src="coverSrc(selected)" alt="" x-show="cover(selected)" />
+            <div class="mangaDetailCover empty" x-show="!cover(selected)">M</div>
+            <div>
+              <h2 class="title" x-text="selected?.title || 'Saved manga'"></h2>
+              <div class="mangaResultMeta" x-text="offlineGroupMeta(selectedOfflineGroup())"></div>
+              <div class="mangaTags">
+                <span class="pill sm" :class="sourceTone(selected?.source)" x-text="sourceLabel(selected?.source)"></span>
+                <template x-for="tag in (selected?.tags || []).slice(0, 6)" :key="tag"><span class="pill sm" x-text="tag"></span></template>
+              </div>
+            </div>
+          </div>
+          <p class="mangaDescription" x-text="selected?.description || 'This title is saved locally with the downloaded chapters below.'"></p>
+          <div class="mangaChapterList">
+            <template x-for="record in offlineChapterRecordsForSelected()" :key="record.id">
+              <article class="mangaChapterRow saved" @click="openOfflineRecord(record)" role="button" tabindex="0" @keydown.enter.prevent="openOfflineRecord(record)" @keydown.space.prevent="openOfflineRecord(record)">
+                <span>
+                  <strong x-text="'Chapter ' + (record.chapter?.chapter || '?')"></strong>
+                  <em x-text="record.chapter?.title || ''"></em>
+                </span>
+                <small x-text="offlineMeta(record)"></small>
+                <span class="mangaOfflineBadge">Saved</span>
+                <button type="button" class="mangaChapterSave" @click.stop="removeOfflineChapter(record)">Remove</button>
+              </article>
+            </template>
+          </div>
+        </div>
+      </template>
       <div class="emptyState compact flush" x-show="!offlineLoading && !offlineItems.length">
         <div class="emptyStateTitle">No saved chapters</div>
         <div class="emptyStateText">Open a chapter while online, then tap Save Offline in the reader.</div>
@@ -5466,14 +5499,15 @@
         <div class="offlineBookReaderActions" x-show="bookReaderKind === 'epub'">
           <button class="btn sm" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy">Previous</button>
           <button class="btn sm primary" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy">Next</button>
+          <button class="btn sm" type="button" @click="openBookFallback()" :disabled="bookReaderBusy">Open Outside App</button>
         </div>
         <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'">
           <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
         </div>
-        <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="bookReaderUrl && bookReaderKind === 'epub'">
+        <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReaderUrl || bookReaderBuffer) && bookReaderKind === 'epub'">
           <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
         </div>
-        <div class="emptyState compact flush" x-show="!bookReaderUrl">
+        <div class="emptyState compact flush" x-show="!bookReaderUrl && !bookReaderBuffer">
           <div class="emptyStateTitle">No book open</div>
           <div class="emptyStateText">Open a saved PDF, EPUB, text, or HTML book from Offline Books.</div>
         </div>
@@ -6490,7 +6524,7 @@
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=153"></script>
-<script src="/js/offline.js?v=153"></script>
+<script src="/js/offline.js?v=154"></script>
 <script src="/js/app.js?v=153"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=140"></script>
@@ -6498,8 +6532,8 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=153"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=153"></script>
-<script src="/js/views/books.js?v=153"></script>
+<script src="/js/views/manga.js?v=154"></script>
+<script src="/js/views/books.js?v=154"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=140"></script>
 

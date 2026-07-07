@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v153';
+const CACHE_NAME = 'pimedia-shell-v154';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',
@@ -27,6 +27,7 @@ const STATIC_ASSETS = [
   '/js/views/music.js',
   '/js/views/files.js',
   '/js/views/services.js',
+  '/js/views/manga.js',
   '/js/views/books.js',
   '/js/views/audiobooks.js',
   '/js/palette.js'

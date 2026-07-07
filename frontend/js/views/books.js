@@ -300,9 +300,14 @@ function booksView() {
         const record = item.id ? item : await window.PiMediaOffline.getBook(item.rel || item.path);
         const ext = String(record?.ext || item?.ext || '').toLowerCase();
         if (['pdf', 'txt', 'html', 'htm', 'epub'].includes(ext)) {
-          const result = ext === 'epub'
-            ? await window.PiMediaOffline.bookArrayBuffer(record)
-            : await window.PiMediaOffline.bookObjectUrl(record);
+          let result;
+          if (ext === 'epub') {
+            result = await window.PiMediaOffline.bookArrayBuffer(record);
+            const urlResult = await window.PiMediaOffline.bookObjectUrl(record).catch(() => null);
+            result = { ...result, url: urlResult?.url || '' };
+          } else {
+            result = await window.PiMediaOffline.bookObjectUrl(record);
+          }
           this.destroyBookReader(false);
           if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
           this.bookReaderItem = result.item;
@@ -346,31 +351,60 @@ function booksView() {
       this.bookReaderBusy = true;
       try {
         host.innerHTML = '';
-        const book = window.ePub(this.bookReaderBuffer || this.bookReaderUrl, { openAs: 'epub' });
-        const rendition = book.renderTo(host, {
-          width: '100%',
-          height: '100%',
-          spread: 'none',
-          flow: 'paginated',
-          manager: 'default',
-        });
-        this._bookReaderBook = book;
-        this._bookReaderRendition = rendition;
-        rendition.themes?.default?.({
-          body: {
-            color: getComputedStyle(document.documentElement).getPropertyValue('--text') || '#f7f8fb',
-            background: getComputedStyle(document.documentElement).getPropertyValue('--card') || '#111827',
-            'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-            'line-height': '1.55',
-          },
-        });
-        await rendition.display();
+        const sources = [this.bookReaderBuffer, this.bookReaderUrl].filter(Boolean);
+        let lastError = null;
+        for (const source of sources) {
+          try {
+            host.innerHTML = '';
+            const input = source instanceof ArrayBuffer ? source.slice(0) : source;
+            const book = window.ePub(input, { openAs: 'epub' });
+            const rendition = book.renderTo(host, {
+              width: '100%',
+              height: '100%',
+              spread: 'none',
+              flow: 'paginated',
+              manager: 'default',
+            });
+            this._bookReaderBook = book;
+            this._bookReaderRendition = rendition;
+            rendition.themes?.default?.({
+              body: {
+                color: getComputedStyle(document.documentElement).getPropertyValue('--text') || '#f7f8fb',
+                background: getComputedStyle(document.documentElement).getPropertyValue('--card') || '#111827',
+                'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                'line-height': '1.55',
+              },
+            });
+            await Promise.race([
+              rendition.display(),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('EPUB reader timed out. Try Open Outside App.')), 10000)),
+            ]);
+            lastError = null;
+            break;
+          } catch (error) {
+            lastError = error;
+            try { this._bookReaderRendition?.destroy?.(); } catch {}
+            try { this._bookReaderBook?.destroy?.(); } catch {}
+            this._bookReaderRendition = null;
+            this._bookReaderBook = null;
+          }
+        }
+        if (lastError) throw lastError;
         this.bookReaderStatus = 'EPUB loaded from offline storage';
       } catch (e) {
-        this.bookReaderStatus = e.message || 'Could not open EPUB in the reader';
+        this.bookReaderStatus = e.message || 'Could not open EPUB in the reader. Try Open Outside App.';
         Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
       } finally {
         this.bookReaderBusy = false;
+      }
+    },
+
+    async openBookFallback() {
+      if (!this.bookReaderItem || !window.PiMediaOffline) return;
+      try {
+        await window.PiMediaOffline.openBook(this.bookReaderItem);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
       }
     },
 

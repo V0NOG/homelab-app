@@ -7310,6 +7310,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   transition: width .2s ease;
 }
 
+.mangaOfflineDetail {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
 .mangaReaderShell {
   width: 100%;
   max-width: var(--manga-reader-max, 1040px);
@@ -7708,7 +7714,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     width: 100%;
   }
   .mangaReaderLayout,
-  .mangaReaderScale,
+  .mangaReaderScale {
+    display: none;
+  }
   .mangaReaderChapterPicker {
     grid-template-columns: 1fr;
   }

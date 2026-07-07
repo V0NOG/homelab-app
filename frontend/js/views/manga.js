@@ -34,7 +34,9 @@ function mangaView() {
     readerLayout: 'balanced',
     readerScale: 100,
     readerPageIndex: 0,
+    readerOrigin: 'search',
     offlineItems: [],
+    offlineSelectedSeries: '',
     offlineLoading: false,
     offlineStatus: '',
     offlineProgress: null,
@@ -154,7 +156,8 @@ function mangaView() {
         this.offlineItems = await window.PiMediaOffline.listMangaChapters();
         const estimate = await window.PiMediaOffline.estimate().catch(() => null);
         const used = estimate?.usage ? fmtBytes(estimate.usage) : '';
-        this.offlineStatus = `${this.offlineItems.length} saved chapter${this.offlineItems.length === 1 ? '' : 's'}${used ? ` · ${used} browser storage used` : ''}`;
+        const seriesCount = this.offlineSeriesGroups().length;
+        this.offlineStatus = `${seriesCount} saved title${seriesCount === 1 ? '' : 's'} · ${this.offlineItems.length} chapter${this.offlineItems.length === 1 ? '' : 's'}${used ? ` · ${used} browser storage used` : ''}`;
       } catch (e) {
         this.offlineStatus = e.message || 'Offline library unavailable';
       } finally {
@@ -519,6 +522,76 @@ function mangaView() {
       return [chapter, pages, saved].filter(Boolean).join(' · ');
     },
 
+    offlineSeriesKey(item) {
+      const series = item?.series || item || {};
+      return [
+        series.source || item?.source || 'offline',
+        series.source_id || series.id || series.title || item?.chapter_id || item?.id || 'manga',
+      ].join(':');
+    },
+
+    offlineSeriesGroups() {
+      const groups = new Map();
+      this.offlineItems.forEach(item => {
+        const key = this.offlineSeriesKey(item);
+        if (!groups.has(key)) {
+          groups.set(key, {
+            key,
+            series: item.series || {
+              source: item.source,
+              source_id: item.chapter?.series_source_id || '',
+              title: 'Saved manga',
+              cover_url: '',
+            },
+            records: [],
+          });
+        }
+        groups.get(key).records.push(item);
+      });
+      return Array.from(groups.values()).map(group => ({
+        ...group,
+        records: group.records.slice().sort((a, b) => {
+          const left = this.chapterNumber(b.chapter?.chapter);
+          const right = this.chapterNumber(a.chapter?.chapter);
+          if (left !== null && right !== null && left !== right) return left - right;
+          return Number(b.saved_at || 0) - Number(a.saved_at || 0);
+        }),
+      }));
+    },
+
+    offlineGroupMeta(group) {
+      const count = group?.records?.length || 0;
+      const chapters = group?.records?.map(row => row.chapter?.chapter).filter(Boolean) || [];
+      const numeric = chapters.map(ch => this.chapterNumber(ch)).filter(ch => ch !== null).sort((a, b) => a - b);
+      const range = numeric.length ? `Ch. ${numeric[0]}${numeric[numeric.length - 1] !== numeric[0] ? `-${numeric[numeric.length - 1]}` : ''}` : '';
+      return [count ? `${count} downloaded chapter${count === 1 ? '' : 's'}` : '', range].filter(Boolean).join(' · ') || 'Saved offline';
+    },
+
+    selectedOfflineGroup() {
+      if (!this.offlineSelectedSeries) return null;
+      return this.offlineSeriesGroups().find(group => group.key === this.offlineSelectedSeries) || null;
+    },
+
+    offlineChapterRecordsForSelected() {
+      return this.selectedOfflineGroup()?.records || [];
+    },
+
+    openOfflineSeries(group) {
+      if (!group) return;
+      this.offlineSelectedSeries = group.key;
+      this.selected = group.series || null;
+      this.chapters = (group.records || []).map(record => record.chapter).filter(Boolean);
+      this.chapterFilter = '';
+      this.readerChapterFilter = '';
+      this.detailStatus = this.offlineGroupMeta(group);
+      this.setSection('offline');
+    },
+
+    backToOfflineSeriesList() {
+      this.offlineSelectedSeries = '';
+      this.setSection('offline');
+    },
+
     filterText(row) {
       return [
         row?.title,
@@ -654,6 +727,7 @@ function mangaView() {
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
+      this.readerOrigin = 'search';
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPages = [];
       this.readerPageIndex = 0;
@@ -691,11 +765,15 @@ function mangaView() {
       if (!record) return;
       this.readerOpen = true;
       this.readerLoading = false;
+      this.readerOrigin = 'offline';
       this.selected = record.series || this.selected;
+      this.offlineSelectedSeries = this.offlineSeriesKey(record);
       this.readerChapter = record.chapter || null;
       this.selectedReaderChapterId = this.readerChapter ? (this.readerChapter.id || `${this.readerChapter.source}:${this.readerChapter.source_id}`) : '';
-      if (!this.chapters.some(ch => ch.source === this.readerChapter?.source && ch.source_id === this.readerChapter?.source_id)) {
-        this.chapters = this.readerChapter ? [this.readerChapter] : [];
+      const offlineChapters = this.offlineChapterRecordsForSelected().map(item => item.chapter).filter(Boolean);
+      if (offlineChapters.length) this.chapters = offlineChapters;
+      if (this.readerChapter && !this.chapters.some(ch => ch.source === this.readerChapter?.source && ch.source_id === this.readerChapter?.source_id)) {
+        this.chapters = [this.readerChapter, ...this.chapters];
       }
       this.readerPages = await Promise.all((record.pages || []).map(async (page) => {
         const savedUrl = page.offline_url || page.url || '';
@@ -806,6 +884,7 @@ function mangaView() {
       this.readerOpen = false;
       this.readerLoading = false;
       this.readerChapter = null;
+      this.readerOrigin = 'search';
       this.readerPages = [];
       this.readerStatus = '';
       this.readerPageIndex = 0;
@@ -821,6 +900,22 @@ function mangaView() {
     openReaderSource() {
       const url = this.readerChapter?.readable_at || this.readerChapter?.external_url;
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    },
+
+    backToChapterList() {
+      if (this.readerOrigin === 'offline') {
+        const group = this.selectedOfflineGroup();
+        if (group) this.openOfflineSeries(group);
+        else this.setSection('offline');
+        return;
+      }
+      if (this.selected) {
+        this.setSection('search');
+      } else if (this.library.length) {
+        this.setSection('library');
+      } else {
+        this.setSection('dashboard');
+      }
     },
 
     adjacentChapter(direction) {
