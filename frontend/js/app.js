@@ -46,6 +46,7 @@ document.addEventListener('alpine:init', () => {
     offlineBannerDismissed: false,
     offlineMediaCounts: { manga: 0, books: 0 },
     _navStack: [],
+    _forwardStack: [],
     _suppressNavPush: false,
     _edgeSwipe: null,
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
@@ -268,6 +269,7 @@ document.addEventListener('alpine:init', () => {
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
       if (!this._suppressNavPush && this.activeTab) {
         this._navStack.push({ tab: this.activeTab });
+        this._forwardStack = [];
         if (this._navStack.length > 24) this._navStack.shift();
       }
       this.activeTab = tab;
@@ -283,29 +285,47 @@ document.addEventListener('alpine:init', () => {
     },
 
     goBack() {
-      const detail = { handled: false, handle: () => { detail.handled = true; } };
+      const detail = { action: 'back', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;
       const prev = this._navStack.pop();
       if (!prev?.tab || !this.allowedTabs.includes(prev.tab) || prev.tab === this.activeTab) return false;
+      this._forwardStack.push({ tab: this.activeTab });
       this._suppressNavPush = true;
       try { this.showTab(prev.tab); }
       finally { this._suppressNavPush = false; }
       return true;
     },
 
+    goForward() {
+      const detail = { action: 'forward', handled: false, handle: () => { detail.handled = true; } };
+      window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
+      if (detail.handled) return true;
+      const next = this._forwardStack.pop();
+      if (!next?.tab || !this.allowedTabs.includes(next.tab) || next.tab === this.activeTab) return false;
+      this._navStack.push({ tab: this.activeTab });
+      this._suppressNavPush = true;
+      try { this.showTab(next.tab); }
+      finally { this._suppressNavPush = false; }
+      return true;
+    },
+
     _touchTargetAllowsEdgeBack(target) {
-      const el = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], .mangaReaderPage, .offlineBookFrameWrap, .glassDropdownMenu');
+      const el = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], .glassDropdownMenu');
       return !el;
     },
 
     _handleEdgeSwipeStart(event) {
       const touch = event.touches?.[0];
-      if (!touch || touch.clientX > 28 || !this._touchTargetAllowsEdgeBack(event.target)) {
+      const width = window.innerWidth || document.documentElement.clientWidth || 0;
+      const edge = Math.min(54, Math.max(36, width * 0.12));
+      const fromLeft = touch && touch.clientX <= edge;
+      const fromRight = touch && width && touch.clientX >= width - edge;
+      if (!touch || (!fromLeft && !fromRight) || !this._touchTargetAllowsEdgeBack(event.target)) {
         this._edgeSwipe = null;
         return;
       }
-      this._edgeSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+      this._edgeSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), edge: fromLeft ? 'left' : 'right' };
     },
 
     _handleEdgeSwipeEnd(event) {
@@ -316,7 +336,9 @@ document.addEventListener('alpine:init', () => {
       const dx = touch.clientX - start.x;
       const dy = Math.abs(touch.clientY - start.y);
       const elapsed = Date.now() - start.t;
-      if (dx >= 78 && dy <= 55 && elapsed <= 900) this.goBack();
+      if (dy > 60 || elapsed > 1100) return;
+      if (start.edge === 'left' && dx >= 68) this.goBack();
+      if (start.edge === 'right' && dx <= -68) this.goForward();
     },
 
     setTheme(t) {

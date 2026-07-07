@@ -40,6 +40,7 @@ function mangaView() {
     offlineProgress: null,
     savingChapterIds: {},
     _sectionHistory: [],
+    _sectionForward: [],
     _suppressSectionHistory: false,
 
     async init() {
@@ -77,7 +78,10 @@ function mangaView() {
         this._backBound = true;
         window.addEventListener('pimedia:app-back', (event) => {
           if (Alpine.store('app')?.activeTab !== 'manga') return;
-          if (this.goBackSection()) event.detail?.handle?.();
+          const handled = event.detail?.action === 'forward'
+            ? this.goForwardSection()
+            : this.goBackSection();
+          if (handled) event.detail?.handle?.();
         });
       }
     },
@@ -93,6 +97,7 @@ function mangaView() {
       const next = ['dashboard', 'search', 'reader', 'library', 'offline', 'sources'].includes(name) ? name : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
+        this._sectionForward = [];
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       this.section = next;
@@ -105,8 +110,19 @@ function mangaView() {
     goBackSection() {
       const prev = this._sectionHistory.pop();
       if (!prev || prev === this.section) return false;
+      this._sectionForward.push(this.section);
       this._suppressSectionHistory = true;
       try { this.setSection(prev); }
+      finally { this._suppressSectionHistory = false; }
+      return true;
+    },
+
+    goForwardSection() {
+      const next = this._sectionForward.pop();
+      if (!next || next === this.section) return false;
+      this._sectionHistory.push(this.section);
+      this._suppressSectionHistory = true;
+      try { this.setSection(next); }
       finally { this._suppressSectionHistory = false; }
       return true;
     },

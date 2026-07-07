@@ -34,6 +34,7 @@ function booksView() {
     _bookReaderBook: null,
     _bookReaderRendition: null,
     _sectionHistory: [],
+    _sectionForward: [],
     _suppressSectionHistory: false,
     section: 'search',
     bookRecommendations: [],
@@ -97,7 +98,10 @@ function booksView() {
         this._backBound = true;
         window.addEventListener('pimedia:app-back', (event) => {
           if (Alpine.store('app')?.activeTab !== 'books') return;
-          if (this.goBackSection()) event.detail?.handle?.();
+          const handled = event.detail?.action === 'forward'
+            ? this.goForwardSection()
+            : this.goBackSection();
+          if (handled) event.detail?.handle?.();
         });
       }
     },
@@ -396,6 +400,7 @@ function booksView() {
       const next = ['search', 'recommendations', 'lists', 'offline', 'reader'].includes(name) ? name : 'search';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
+        this._sectionForward = [];
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       this.section = next;
@@ -406,8 +411,19 @@ function booksView() {
     goBackSection() {
       const prev = this._sectionHistory.pop();
       if (!prev || prev === this.section) return false;
+      this._sectionForward.push(this.section);
       this._suppressSectionHistory = true;
       try { this.setSection(prev); }
+      finally { this._suppressSectionHistory = false; }
+      return true;
+    },
+
+    goForwardSection() {
+      const next = this._sectionForward.pop();
+      if (!next || next === this.section) return false;
+      this._sectionHistory.push(this.section);
+      this._suppressSectionHistory = true;
+      try { this.setSection(next); }
       finally { this._suppressSectionHistory = false; }
       return true;
     },

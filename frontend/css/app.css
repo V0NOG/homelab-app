@@ -314,7 +314,7 @@ body {
   flex: 0 0 auto;
 }
 .app-shell.offline-mode .app-main > .wrap {
-  padding-top: calc(var(--sp-6) + 62px);
+  padding-top: calc(var(--sp-6) + 44px);
 }
 .offlineModeActions .btn span {
   margin-left: 4px;
@@ -5628,17 +5628,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     padding: 10px max(10px, env(safe-area-inset-right, 0px)) calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 12px) max(10px, env(safe-area-inset-left, 0px));
   }
   .offlineModeBanner {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    align-items: stretch;
-    flex-direction: column;
+    top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 8px);
+    width: min(560px, calc(100vw - 20px));
     gap: 8px;
+    padding: 8px 10px;
+  }
+  .offlineModeBanner strong { display: inline; margin-right: 6px; }
+  .offlineModeBanner > div:first-child { min-width: 0; }
+  .offlineModeBanner > div:first-child span {
+    display: inline;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .offlineModeActions .btn {
-    flex: 1;
+    flex: 0 0 auto;
     justify-content: center;
   }
   .app-shell.offline-mode .app-main > .wrap {
-    padding-top: calc(var(--sp-6) + 118px);
+    padding-top: calc(12px + 54px);
   }
   .kindleChoiceModal.show {
     align-items: flex-end;
