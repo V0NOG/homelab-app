@@ -17,6 +17,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import os
 import re
 import shutil
 import time
@@ -151,6 +152,63 @@ def _download_response(claims: dict, path: str, root: str = ""):
     return _file_response(target, disposition="attachment")
 
 
+def _browser_video_cache_path(target: Path) -> Path:
+    try:
+        stat = target.stat()
+        raw = f"{target.resolve()}:{stat.st_size}:{stat.st_mtime_ns}"
+    except Exception:
+        raw = str(target)
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+    cache_dir = get_settings().app_user_data_dir / "cache" / "browser_video"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir / f"{digest}.mp4"
+
+
+async def _ensure_browser_video(target: Path) -> Path:
+    out = _browser_video_cache_path(target)
+    if out.exists() and out.stat().st_size > 1024 * 1024:
+        return out
+    tmp = out.with_suffix(".tmp.mp4")
+    tmp.unlink(missing_ok=True)
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(target),
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a:0?",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "22",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-movflags",
+        "+faststart",
+        str(tmp),
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, stderr = await proc.communicate()
+    if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 1024 * 1024:
+        tmp.unlink(missing_ok=True)
+        message = (stderr or b"").decode("utf-8", "ignore").strip()[-500:] or "ffmpeg could not create a browser-compatible copy"
+        raise HTTPException(status_code=500, detail=message)
+    os.replace(tmp, out)
+    return out
+
+
 def _file_response(target: Path, *, disposition: str = "attachment"):
     encoded_name = _urlquote(target.name, safe='')
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
@@ -244,6 +302,62 @@ async def create_download_link(req: Request):
         "expires_in": 600,
         "filename": filename,
     })
+
+
+@router.post("/browser-video-link")
+async def create_browser_video_link(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = _exact_body_path(body)
+    root = str((body or {}).get("root") or "").strip()
+    target = _download_target(claims, path, root)
+    if not (mimetypes.guess_type(target.name)[0] or "").startswith("video/") and target.suffix.lower() not in {".mkv", ".avi", ".wmv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".m2ts"}:
+        raise HTTPException(status_code=400, detail="Path is not a supported video file")
+    payload = {
+        "sub": claims.get("sub") or "unknown",
+        "role": claims.get("role") or "",
+        "path": path,
+        "root": root,
+        "browser_video": True,
+        "exp": time.time() + 21600,
+    }
+    token = _sign_download_payload(payload)
+    filename = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.with_suffix(".browser.mp4").name).replace('"', '')
+    filename_url = _urlquote(filename, safe='')
+    return JSONResponse({
+        "url": f"/api/v1/files/browser-video/{token}/{filename_url}",
+        "direct_url": f"/api/v1/files/browser-video/{token}/{filename_url}",
+        "filename": filename,
+        "content_type": "video/mp4",
+        "expires_in": 21600,
+    })
+
+
+@router.get("/browser-video/{token}/{filename:path}")
+async def browser_video_token_named(token: str, filename: str = ""):
+    payload = _verify_download_token(token)
+    if not payload.get("browser_video"):
+        raise HTTPException(status_code=401, detail="Invalid browser video link")
+    claims = {
+        "sub": payload.get("sub") or "unknown",
+        "role": payload.get("role") or "",
+    }
+    target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+    browser_copy = await _ensure_browser_video(target)
+    return FileResponse(
+        path=str(browser_copy),
+        filename=filename or target.with_suffix(".browser.mp4").name,
+        media_type="video/mp4",
+        headers={
+            "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._ -]+", "_", filename or target.with_suffix(".browser.mp4").name).replace(chr(34), "")}"',
+            "Cache-Control": "private, max-age=31536000, immutable",
+        },
+    )
 
 
 @router.get("/download-page/{token}/{filename:path}")

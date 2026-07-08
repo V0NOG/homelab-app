@@ -33,6 +33,7 @@ function offlineView() {
     mangaSavingAll: false,
     mangaOpenGroups: {},
     mangaProgress: {},
+    mangaReaderMode: localStorage.getItem('hl_offline_manga_reader_mode') || 'paged',
     mangaReader: { open: false, record: null, pages: [], pageIndex: 0, status: '' },
     browseRoot: 'movies',
     browsePath: '',
@@ -41,6 +42,7 @@ function offlineView() {
     browseLoading: false,
     browseStatus: '',
     saving: {},
+    videoConverting: {},
     player: { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false },
     bookReader: booksView(),
 
@@ -229,11 +231,18 @@ function offlineView() {
         this.bookSearchResults = (data.results || []).map(item => ({ ...item, _src: item._src || 'oceanofpdf' }));
         if (this.bookSearchResults.length) {
           this.bookSearchStatus = `${this.bookSearchResults.length} result${this.bookSearchResults.length === 1 ? '' : 's'}`;
-        } else if (data.session && !data.session.configured) {
-          this.bookSearchBlocked = true;
-          this.bookSearchStatus = 'OceanofPDF is blocking server search. Add a browser session cookie in Books, then search again.';
         } else {
-          this.bookSearchStatus = data.message || 'No OceanofPDF results found.';
+          const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
+          const rows = (fallback.results || []).map(item => ({ ...item, _src: 'piratebay' }));
+          if (rows.length) {
+            this.bookSearchResults = rows;
+            this.bookSearchStatus = `OceanofPDF is unavailable or empty. Showing ${rows.length} ebook torrent result${rows.length === 1 ? '' : 's'}.`;
+          } else if (data.session && !data.session.configured) {
+            this.bookSearchBlocked = true;
+            this.bookSearchStatus = 'OceanofPDF is blocking server search and the ebook fallback found nothing. Add a browser session cookie in Books, then search again.';
+          } else {
+            this.bookSearchStatus = data.message || 'No OceanofPDF results found.';
+          }
         }
       } catch (e) {
         this.bookSearchResults = [];
@@ -260,6 +269,10 @@ function offlineView() {
     },
 
     async saveOceanBook(item) {
+      if (item?._src === 'piratebay') {
+        await this.queueBookTorrent(item);
+        return;
+      }
       if (!item?.download_url || item._saving) return;
       const key = `ocean:${item.download_url || item.id || item.title}`;
       if (this.saving[key]) return;
@@ -289,6 +302,27 @@ function offlineView() {
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save OceanofPDF book', { title });
         Alpine.store('app').toast(e.message || 'Could not save OceanofPDF book', 'bad', 7000);
+      } finally {
+        const next = { ...this.saving };
+        delete next[key];
+        this.saving = next;
+      }
+    },
+
+    async queueBookTorrent(item) {
+      if (!item?.magnet) {
+        Alpine.store('app')?.toast?.('No torrent magnet is available for this result', 'warn');
+        return;
+      }
+      const key = `book-torrent:${item.info_hash || item.magnet || item.title}`;
+      if (this.saving[key]) return;
+      this.saving = { ...this.saving, [key]: true };
+      try {
+        await API.torrentDownload(item.magnet, item.title, 'ebooks');
+        Alpine.store('app')?.toast?.(`Queued book download: ${item.title}`, 'ok', 5000);
+        Alpine.store('queue')?.poll?.();
+      } catch (e) {
+        Alpine.store('app')?.toast?.(e.message || 'Could not queue ebook torrent', 'bad', 7000);
       } finally {
         const next = { ...this.saving };
         delete next[key];
@@ -354,6 +388,14 @@ function offlineView() {
         item?.size ? this.fmtSize(item.size) : '',
         item?.saved_at ? `Saved ${this.fmtWhen(item.saved_at)}` : '',
       ].filter(Boolean).join(' · ') || 'Saved offline';
+    },
+
+    videoConvertKey(item) {
+      return `video-convert:${item?.root || ''}:${item?.rel || item?.id || item?.filename || ''}`;
+    },
+
+    isConvertingVideo(item) {
+      return !!this.videoConverting[this.videoConvertKey(item)];
     },
 
     filteredVideoItems() {
@@ -469,6 +511,10 @@ function offlineView() {
         this.closeVideo();
         this.setMediaView('watch');
         if (!this.playable(item)) {
+          if (!Alpine.store('app')?.offlineMode && navigator.onLine !== false && item.rel && item.root && window.PiMediaOffline?.saveFile) {
+            await this.convertVideoForBrowser(item, { openAfter: true });
+            return;
+          }
           this.player = {
             open: true,
             item,
@@ -494,6 +540,75 @@ function offlineView() {
         };
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
+      }
+    },
+
+    async convertVideoForBrowser(item, opts = {}) {
+      if (!item?.rel || !item?.root || !window.PiMediaOffline?.saveFile) return;
+      const key = this.videoConvertKey(item);
+      if (this.videoConverting[key]) return;
+      const title = item.title || item.filename || 'Offline video';
+      const jobId = `video-browser:${item.root}:${item.rel}`;
+      this.videoConverting = { ...this.videoConverting, [key]: true };
+      this.player = {
+        open: true,
+        item,
+        url: '',
+        kind: 'converting',
+        type: '',
+        status: 'Converting this video to an in-app offline copy. Keep this page open.',
+        preparing: true,
+      };
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title, subtitle: 'Converting for in-app playback', status: 'active', total: 1 });
+      try {
+        const data = await API.filesBrowserVideoLink(item.rel, item.root);
+        const url = new URL(data.direct_url || data.url, location.origin).href;
+        const converted = await window.PiMediaOffline.saveFile({
+          ...item,
+          title,
+          filename: data.filename || `${String(item.filename || title).replace(/\.[^.]+$/, '')}.browser.mp4`,
+          name: data.filename || `${String(item.filename || title).replace(/\.[^.]+$/, '')}.browser.mp4`,
+          ext: 'mp4',
+          type: 'video/mp4',
+        }, url, progress => {
+          const total = Number(progress.total || 1);
+          const done = Number(progress.saved || progress.bytes || 0);
+          Alpine.store('offlineDownloads')?.upsert({
+            id: jobId,
+            kind: 'video',
+            title,
+            subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving browser-compatible copy',
+            status: 'active',
+            done,
+            total,
+            progress: Math.round((done / Math.max(1, total)) * 100),
+          });
+        }, {
+          contentType: 'video/mp4',
+          minBytes: 512 * 1024,
+          blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
+          invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
+        });
+        await this.loadSaved();
+        Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Browser-compatible copy saved offline' });
+        Alpine.store('app')?.toast?.('Browser-compatible offline copy is ready', 'ok', 6000);
+        if (opts.openAfter) await this.openVideo({ ...converted, ext: 'mp4', type: 'video/mp4' });
+      } catch (e) {
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not convert video', { title });
+        this.player = {
+          open: true,
+          item,
+          url: '',
+          kind: 'download',
+          type: item.type || '',
+          status: e.message || 'Could not create a browser-compatible copy.',
+          preparing: false,
+        };
+        Alpine.store('app')?.toast?.(e.message || 'Could not convert video', 'bad', 8000);
+      } finally {
+        const next = { ...this.videoConverting };
+        delete next[key];
+        this.videoConverting = next;
       }
     },
 
@@ -600,6 +715,26 @@ function offlineView() {
 
     closeBook() {
       this.bookReader?.closeBookReader?.();
+    },
+
+    fullscreenBookReader() {
+      const target = document.querySelector('.offlineBookReaderCard .offlineBookFrameWrap')
+        || document.querySelector('.offlineBookReaderCard');
+      if (!target?.requestFullscreen) return;
+      target.requestFullscreen().catch(() => Alpine.store('app')?.toast?.('Fullscreen is not available on this device', 'warn'));
+    },
+
+    setBookTheme(theme) {
+      this.bookReader?.setBookReaderTheme?.(theme);
+    },
+
+    handleBookReaderTap(event) {
+      if (!this.bookReader || this.bookReader.bookReaderBusy) return;
+      const rect = event.currentTarget?.getBoundingClientRect?.();
+      if (!rect?.width) return;
+      const ratio = (event.clientX - rect.left) / rect.width;
+      if (ratio <= 0.3) this.bookReader.bookReaderPrev?.();
+      else if (ratio >= 0.7) this.bookReader.bookReaderNext?.();
     },
 
     async removeBook(item) {
@@ -853,6 +988,41 @@ function offlineView() {
       this.mangaReader = { open: false, record: null, pages: [], pageIndex: 0, status: '' };
     },
 
+    setOfflineMangaReaderMode(mode) {
+      this.mangaReaderMode = mode === 'scroll' ? 'scroll' : 'paged';
+      try { localStorage.setItem('hl_offline_manga_reader_mode', this.mangaReaderMode); } catch {}
+    },
+
+    offlineMangaReaderRecords() {
+      const record = this.mangaReader.record;
+      if (!record) return [];
+      const series = record.series || {};
+      const key = [series.source || record.source || 'offline', series.source_id || record.chapter?.series_source_id || series.title || record.id].join(':');
+      const group = this.mangaGroups().find(item => item.key === key);
+      return group?.records || [record];
+    },
+
+    selectedMangaReaderRecordId() {
+      return this.mangaReader.record?.id || '';
+    },
+
+    async selectMangaReaderRecord(id) {
+      const record = this.offlineMangaReaderRecords().find(item => item.id === id);
+      if (record) await this.openManga(record);
+    },
+
+    adjacentMangaRecord(direction) {
+      const records = this.offlineMangaReaderRecords();
+      const idx = records.findIndex(item => item.id === this.mangaReader.record?.id);
+      if (idx < 0) return null;
+      return records[idx + direction] || null;
+    },
+
+    async openAdjacentManga(direction) {
+      const record = this.adjacentMangaRecord(direction);
+      if (record) await this.openManga(record);
+    },
+
     currentMangaPage() {
       return this.mangaReader.pages[this.mangaReader.pageIndex] || {};
     },
@@ -863,8 +1033,25 @@ function offlineView() {
 
     stepMangaPage(delta) {
       const max = Math.max(0, this.mangaReader.pages.length - 1);
-      this.mangaReader.pageIndex = Math.max(0, Math.min(max, this.mangaReader.pageIndex + delta));
+      const next = this.mangaReader.pageIndex + delta;
+      if (next > max) {
+        this.openAdjacentManga(1);
+        return;
+      }
+      if (next < 0) {
+        this.openAdjacentManga(-1);
+        return;
+      }
+      this.mangaReader.pageIndex = Math.max(0, Math.min(max, next));
       this.setMangaProgress(this.mangaReader.record, this.mangaReader.pageIndex);
+    },
+
+    handleOfflineMangaImageClick(event) {
+      const rect = event.currentTarget?.getBoundingClientRect?.();
+      if (!rect?.width) return;
+      const ratio = (event.clientX - rect.left) / rect.width;
+      if (ratio <= 0.3) this.openAdjacentManga(-1);
+      else if (ratio >= 0.7) this.openAdjacentManga(1);
     },
 
     async removeManga(record) {

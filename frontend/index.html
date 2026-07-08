@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=166" />
-  <script>window.PIMEDIA_ASSET_VERSION = '166';</script>
+  <link rel="stylesheet" href="/css/app.css?v=167" />
+  <script>window.PIMEDIA_ASSET_VERSION = '167';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -503,9 +503,14 @@
         </div>
         <div class="offlineMediaStage">
           <video x-show="player.kind === 'video'" :src="player.url" :type="player.type" controls playsinline preload="metadata" @error="videoFailed()"></video>
+          <div class="emptyState compact flush" x-show="player.kind === 'converting'">
+            <div class="spinner" aria-hidden="true"></div>
+            <div class="emptyStateTitle">Making an in-app copy</div>
+            <div class="emptyStateText">PiMedia is converting this saved file to MP4/H.264/AAC, then it will save that playable copy back to offline storage and open it here.</div>
+          </div>
           <div class="emptyState compact flush" x-show="player.kind === 'download'">
             <div class="emptyStateTitle">External player may be needed</div>
-            <div class="emptyStateText">This file is saved locally, but browser/PWA video engines cannot decode every MKV, x265/HEVC, 10-bit, or surround-audio file. Open Outside App uses the saved file with a native player; true all-codec offline playback needs a native desktop/mobile shell.</div>
+            <div class="emptyStateText">This file is saved locally, but this device cannot decode it in the browser. Reconnect to PiMedia and press Watch again to create an in-app MP4 copy, or use Open Outside App.</div>
           </div>
         </div>
       </section>
@@ -582,8 +587,8 @@
                   </div>
                   <button class="btn sm primary" type="button"
                           @click.stop="saveOceanBook(item)"
-                          :disabled="saving['ocean:' + (item.download_url || item.id || item.title)]">
-                    <span x-text="saving['ocean:' + (item.download_url || item.id || item.title)] ? 'Saving...' : 'Save Offline'"></span>
+                          :disabled="saving[item._src === 'piratebay' ? 'book-torrent:' + (item.info_hash || item.magnet || item.title) : 'ocean:' + (item.download_url || item.id || item.title)]">
+                    <span x-text="saving[item._src === 'piratebay' ? 'book-torrent:' + (item.info_hash || item.magnet || item.title) : 'ocean:' + (item.download_url || item.id || item.title)] ? 'Saving...' : (item._src === 'piratebay' ? 'Queue Download' : 'Save Offline')"></span>
                   </button>
                 </div>
               </template>
@@ -700,13 +705,20 @@
         <div class="offlineBookReaderActions" x-show="bookReader.bookReaderKind === 'epub'">
           <button class="btn sm" type="button" @click="bookReader.bookReaderPrev()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderPrev()">Previous</button>
           <button class="btn sm primary" type="button" @click="bookReader.bookReaderNext()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderNext()">Next</button>
+          <button class="btn sm" type="button" @click="setBookTheme('dark')" :class="{primary:bookReader.bookReaderTheme === 'dark'}">Dark</button>
+          <button class="btn sm" type="button" @click="setBookTheme('paper')" :class="{primary:bookReader.bookReaderTheme === 'paper'}">Paper</button>
+          <button class="btn sm" type="button" @click="fullscreenBookReader()">Fullscreen</button>
           <button class="btn sm" type="button" @click="bookReader.openBookFallback()" :disabled="bookReader.bookReaderBusy">Open Outside App</button>
         </div>
         <div class="offlineBookFrameWrap" x-show="bookReader.bookReaderUrl && bookReader.bookReaderKind === 'frame'">
           <iframe class="offlineBookFrame" :src="bookReader.bookReaderUrl" title="Offline book reader"></iframe>
+          <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
+          <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
         </div>
         <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReader.bookReaderUrl || bookReader.bookReaderBuffer) && bookReader.bookReaderKind === 'epub'">
           <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
+          <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
+          <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
         </div>
       </section>
       <section class="card offlinePanel" x-show="bookView==='reader' && !(bookReader && bookReader.section==='reader')">
@@ -866,12 +878,27 @@
             <p class="hint" x-text="mangaReader.status"></p>
           </div>
           <div class="row gap wrap">
-            <button class="btn sm" type="button" @click="stepMangaPage(-1)" :disabled="mangaReader.pageIndex <= 0">Previous</button>
-            <button class="btn sm primary" type="button" @click="stepMangaPage(1)" :disabled="mangaReader.pageIndex >= mangaReader.pages.length - 1">Next</button>
+            <select class="input sm" :value="selectedMangaReaderRecordId()" @change="selectMangaReaderRecord($event.target.value)">
+              <template x-for="record in offlineMangaReaderRecords()" :key="record.id">
+                <option :value="record.id" x-text="'Chapter ' + (record.chapter?.chapter || '?')"></option>
+              </template>
+            </select>
+            <div class="segControl mangaReaderSeg" :style="'--seg-n:2;--seg-idx:' + ['scroll','paged'].indexOf(mangaReaderMode)">
+              <div class="segPill"></div>
+              <button class="segBtn" :class="{active:mangaReaderMode==='scroll'}" @click="setOfflineMangaReaderMode('scroll')">Scroll</button>
+              <button class="segBtn" :class="{active:mangaReaderMode==='paged'}" @click="setOfflineMangaReaderMode('paged')">Book</button>
+            </div>
+            <button class="btn sm" type="button" @click="openAdjacentManga(-1)" :disabled="!adjacentMangaRecord(-1)">Prev Chapter</button>
+            <button class="btn sm primary" type="button" @click="openAdjacentManga(1)" :disabled="!adjacentMangaRecord(1)">Next Chapter</button>
             <button class="btn sm" type="button" @click="closeMangaReader()">Close</button>
           </div>
         </div>
-        <div class="mangaBookReader" x-show="mangaReader.pages.length">
+        <div class="mangaReaderPages" x-show="mangaReaderMode==='scroll' && mangaReader.pages.length">
+          <template x-for="page in mangaReader.pages" :key="page.offline_url || page.url || page.index">
+            <img :src="mangaPageSrc(page)" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @click="handleOfflineMangaImageClick($event)" />
+          </template>
+        </div>
+        <div class="mangaBookReader" x-show="mangaReaderMode==='paged' && mangaReader.pages.length">
           <button class="mangaPageNav left" @click="stepMangaPage(-1)" aria-label="Previous page">‹</button>
           <img :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" />
           <button class="mangaPageNav right" @click="stepMangaPage(1)" aria-label="Next page">›</button>
@@ -7293,7 +7320,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=153"></script>
+<script src="/js/api.js?v=167"></script>
 <script src="/js/offline.js?v=163"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7303,8 +7330,8 @@
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=163"></script>
-<script src="/js/views/books.js?v=163"></script>
-<script src="/js/views/offline-page.js?v=166"></script>
+<script src="/js/views/books.js?v=167"></script>
+<script src="/js/views/offline-page.js?v=167"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

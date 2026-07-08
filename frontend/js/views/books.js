@@ -32,6 +32,7 @@ function booksView() {
     bookReaderStatus: '',
     bookReaderBusy: false,
     bookReaderBuffer: null,
+    bookReaderTheme: localStorage.getItem('hl_book_reader_theme') || 'dark',
     bookReaderRenderer: '',
     bookReaderSpine: [],
     bookReaderSpineIndex: 0,
@@ -386,14 +387,7 @@ function booksView() {
             });
             this._bookReaderBook = book;
             this._bookReaderRendition = rendition;
-            rendition.themes?.default?.({
-              body: {
-                color: getComputedStyle(document.documentElement).getPropertyValue('--text') || '#f7f8fb',
-                background: getComputedStyle(document.documentElement).getPropertyValue('--card') || '#111827',
-                'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-                'line-height': '1.55',
-              },
-            });
+            this.applyBookReaderTheme();
             await Promise.race([
               rendition.display(),
               new Promise((_, reject) => setTimeout(() => reject(new Error('EPUB reader timed out. Try Open Outside App.')), 10000)),
@@ -576,18 +570,20 @@ function booksView() {
         const title = doc.querySelector('title')?.textContent?.trim() || chapter.href || 'Chapter';
         const styles = Array.from(doc.querySelectorAll('style')).map(style => style.textContent || '').join('\n');
         const body = doc.body?.innerHTML || text;
+        const theme = this.bookReaderThemeValues();
         const iframe = document.createElement('iframe');
         iframe.className = 'offlineBookZipFrame';
         iframe.setAttribute('sandbox', 'allow-same-origin');
         iframe.title = title;
         iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
           :root{color-scheme:light dark;}
-          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:#fbfbfd;color:#16171a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:18px;line-height:1.62;overflow-wrap:anywhere;}
+          html{background:${theme.bg};}
+          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:${theme.bg};color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:18px;line-height:1.62;overflow-wrap:anywhere;}
           img,svg{max-width:100%;height:auto;}
           a{color:#0a84ff;}
           p{margin:0 0 1em;}
           h1,h2,h3{line-height:1.2;}
-          @media (prefers-color-scheme:dark){body{background:#111318;color:#f5f5f7;} a{color:#64a8ff;}}
+          ::selection{background:${theme.selection};}
         </style><style>${styles}</style></head><body>${body}</body></html>`;
         host.innerHTML = '';
         host.appendChild(iframe);
@@ -609,6 +605,38 @@ function booksView() {
       return this.bookReaderRenderer === 'zip'
         ? this.bookReaderSpineIndex < this.bookReaderSpine.length - 1
         : !!this._bookReaderRendition;
+    },
+
+    bookReaderThemeValues() {
+      return this.bookReaderTheme === 'paper'
+        ? { bg: '#f4efe3', text: '#171411', selection: 'rgba(10,132,255,.2)' }
+        : { bg: '#111318', text: '#f5f5f7', selection: 'rgba(100,168,255,.24)' };
+    },
+
+    setBookReaderTheme(theme) {
+      this.bookReaderTheme = theme === 'paper' ? 'paper' : 'dark';
+      try { localStorage.setItem('hl_book_reader_theme', this.bookReaderTheme); } catch {}
+      this.applyBookReaderTheme();
+      if (this.bookReaderRenderer === 'zip' && this.bookReaderSpine.length) {
+        this.displayZipEpubChapter(this.bookReaderSpineIndex);
+      }
+    },
+
+    applyBookReaderTheme() {
+      const theme = this.bookReaderThemeValues();
+      try {
+        this._bookReaderRendition?.themes?.default?.({
+          body: {
+            color: theme.text,
+            background: theme.bg,
+            'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            'line-height': '1.55',
+          },
+          html: { background: theme.bg },
+        });
+        this._bookReaderRendition?.themes?.override?.('color', theme.text);
+        this._bookReaderRendition?.themes?.override?.('background', theme.bg);
+      } catch {}
     },
 
     async openBookFallback() {

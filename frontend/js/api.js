@@ -171,6 +171,7 @@ const API = (() => {
     filesMkdir:  (path, name, root)     => post('/api/v1/files/mkdir', { path, name, root }),
     filesDownloadUrl: (path, root)      => `/api/v1/files/download?${qs({ path, root })}`,
     filesDownloadLink: (path, root)     => post('/api/v1/files/download-link', { path, root }),
+    filesBrowserVideoLink: (path, root) => post('/api/v1/files/browser-video-link', { path, root }),
     filesDownloadDirect: async (path, root, options = {})   => {
       const data = await post('/api/v1/files/download-link', { path, root });
       const url = new URL(data.url || `/api/v1/files/download?${qs({ path, root })}`, location.origin).href;

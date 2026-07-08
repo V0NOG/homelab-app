@@ -4195,6 +4195,47 @@ body.has-mini-player .toastHost { bottom: 106px; }
   order: -1;
 }
 
+.offlineBookFrameWrap {
+  position: relative;
+}
+
+.offlineBookFrameWrap:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: #111318;
+}
+
+.offlineBookFrameWrap:fullscreen .offlineBookFrame,
+.offlineBookFrameWrap:fullscreen .offlineBookEpubHost,
+.offlineBookFrameWrap:fullscreen .offlineBookZipFrame {
+  height: 100vh;
+}
+
+.offlineReaderTapZone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.offlineReaderTapZone.left {
+  left: 0;
+}
+
+.offlineReaderTapZone.right {
+  right: 0;
+}
+
+.offlineReaderTapZone:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -4px;
+}
+
 .offlineMangaGroups {
   display: grid;
   gap: 12px;
