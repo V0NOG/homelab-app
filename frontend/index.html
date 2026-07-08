@@ -11,12 +11,12 @@
   <meta name="apple-mobile-web-app-title" content="PiMedia" />
   <meta name="theme-color" content="#070A10" />
   <title>PiMedia</title>
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="manifest" href="/manifest.webmanifest?v=165" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/css/app.css?v=164" />
-  <script>window.PIMEDIA_ASSET_VERSION = '164';</script>
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
+  <link rel="stylesheet" href="/css/app.css?v=165" />
+  <script>window.PIMEDIA_ASSET_VERSION = '165';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -529,6 +529,50 @@
       <section class="card offlinePanel" x-show="!$store.app.offlineMode">
         <div class="recentCardHeader">
           <div>
+            <h2 class="title">Find Book to Save</h2>
+            <p class="hint">Search OceanofPDF, download to your Books library, then save it offline on this device.</p>
+          </div>
+        </div>
+        <div class="mangaSearchControl offlineDropdownSearch">
+          <div class="libraryRepairField">
+            <input x-model="bookSearchQuery"
+                   placeholder="Search OceanofPDF"
+                   @focus="bookSearchOpen = !!bookSearchResults.length"
+                   @keydown.enter="searchOceanBooks()" />
+            <div class="libraryRepairDropdown offlineSearchDropdown"
+                 x-show="bookSearchOpen && (bookSearchResults.length || bookSearching)"
+                 @click.outside="bookSearchOpen=false"
+                 x-cloak>
+              <div class="torrentSeedSkeleton" x-show="bookSearching">
+                <div class="skel skel-line"></div>
+                <div class="skel skel-line short"></div>
+              </div>
+              <template x-for="item in bookSearchResults" :key="item.id || item.download_url || item.title">
+                <div class="libraryRepairOption offlineBookSearchOption">
+                  <div>
+                    <div class="libraryRepairOptionTitle" x-text="item.title || 'Untitled book'"></div>
+                    <div class="libraryRepairOptionSub" x-text="bookSearchMeta(item)"></div>
+                  </div>
+                  <button class="btn sm primary" type="button"
+                          @click.stop="saveOceanBook(item)"
+                          :disabled="saving['ocean:' + (item.download_url || item.id || item.title)]">
+                    <span x-text="saving['ocean:' + (item.download_url || item.id || item.title)] ? 'Saving...' : 'Save Offline'"></span>
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+          <button class="btn primary" type="button" @click="searchOceanBooks()" :disabled="bookSearching || !bookSearchQuery.trim()" :class="{'is-loading': bookSearching}">
+            <span class="spinner sm" x-show="bookSearching" aria-hidden="true"></span>
+            <span x-text="bookSearching ? 'Searching...' : 'Search'"></span>
+          </button>
+        </div>
+        <div class="mini" x-text="bookSearchStatus"></div>
+      </section>
+
+      <section class="card offlinePanel" x-show="!$store.app.offlineMode">
+        <div class="recentCardHeader">
+          <div>
             <h2 class="title">Browse Book Library</h2>
             <p class="hint">Search folders and save any EPUB, PDF, text, or HTML book offline.</p>
           </div>
@@ -554,20 +598,20 @@
           <span x-show="bookBrowseFilter" x-text="filteredBookBrowseItems().length + ' shown'"></span>
         </div>
         <div class="recentList" x-show="filteredBookBrowseItems().length">
-          <template x-for="item in filteredBookBrowseItems()" :key="'book-browse:' + item.rel">
-            <div class="recentItem" @click="item.is_dir ? loadBookBrowse(item.rel) : null">
+          <template x-for="item in filteredBookBrowseItems()" :key="'book-browse:' + (bookRel(item) || item.name)">
+            <div class="recentItem" @click="item.is_dir ? loadBookBrowse(bookRel(item)) : null">
               <div class="recentItemMeta">
                 <div class="recentItemTitle" x-text="item.name"></div>
                 <div class="recentItemSub" x-text="item.is_dir ? 'Folder' : [(item.ext || ext(item)).toUpperCase(), item.size ? fmtSize(item.size) : ''].filter(Boolean).join(' · ')"></div>
               </div>
               <div class="recentItemActions" @click.stop>
-                <button class="btn sm" type="button" x-show="item.is_dir" @click="loadBookBrowse(item.rel)">Open</button>
+                <button class="btn sm" type="button" x-show="item.is_dir" @click="loadBookBrowse(bookRel(item))">Open</button>
                 <button class="btn sm primary" type="button" x-show="!item.is_dir"
                         @click="saveBook(item)"
-                        :disabled="!item.rel || bookSaved(item) || saving[item.rel]"
-                        :class="{'is-loading': saving[item.rel]}">
-                  <span class="spinner sm" x-show="saving[item.rel]" aria-hidden="true"></span>
-                  <span x-text="saving[item.rel] ? 'Saving...' : (bookSaved(item) ? 'Saved' : 'Save Offline')"></span>
+                        :disabled="!bookRel(item) || bookSaved(item) || saving[bookRel(item)]"
+                        :class="{'is-loading': saving[bookRel(item)]}">
+                  <span class="spinner sm" x-show="saving[bookRel(item)]" aria-hidden="true"></span>
+                  <span x-text="saving[bookRel(item)] ? 'Saving...' : (bookSaved(item) ? 'Saved' : 'Save Offline')"></span>
                 </button>
               </div>
             </div>
@@ -588,7 +632,7 @@
           <button class="btn sm" type="button" @click="loadRecentBooks()">Refresh</button>
         </div>
         <div class="recentList" x-show="recentBooks.length">
-          <template x-for="item in recentBooks" :key="item.rel">
+          <template x-for="item in recentBooks" :key="bookRel(item) || item.filename || item.name">
             <div class="recentItem">
               <div class="recentItemMeta">
                 <div class="recentItemTitle" x-text="item.name"></div>
@@ -600,10 +644,10 @@
               <div class="recentItemActions">
                 <button class="btn sm primary" type="button"
                         @click="saveBook(item)"
-                        :disabled="!item.rel || bookSaved(item) || saving[item.rel]"
-                        :class="{'is-loading': saving[item.rel]}">
-                  <span class="spinner sm" x-show="saving[item.rel]" aria-hidden="true"></span>
-                  <span x-text="saving[item.rel] ? 'Saving...' : (bookSaved(item) ? 'Saved' : 'Save Offline')"></span>
+                        :disabled="!bookRel(item) || bookSaved(item) || saving[bookRel(item)]"
+                        :class="{'is-loading': saving[bookRel(item)]}">
+                  <span class="spinner sm" x-show="saving[bookRel(item)]" aria-hidden="true"></span>
+                  <span x-text="saving[bookRel(item)] ? 'Saving...' : (bookSaved(item) ? 'Saved' : 'Save Offline')"></span>
                 </button>
               </div>
             </div>
@@ -645,27 +689,39 @@
             <p class="hint">Search sources, open details, then save chapters or the full listed series offline.</p>
           </div>
         </div>
-        <div class="mangaSearchControl">
-          <input x-model="mangaQuery" placeholder="Search manga, manhwa, or webtoons" @keydown.enter="searchManga()" />
+        <div class="mangaSearchControl offlineDropdownSearch">
+          <div class="libraryRepairField">
+            <input x-model="mangaQuery"
+                   placeholder="Search manga, manhwa, or webtoons"
+                   @focus="mangaSearchOpen = !!mangaSearchResults.length"
+                   @keydown.enter="searchManga()" />
+            <div class="libraryRepairDropdown offlineSearchDropdown"
+                 x-show="mangaSearchOpen && (mangaSearchResults.length || mangaSearching)"
+                 @click.outside="mangaSearchOpen=false"
+                 x-cloak>
+              <div class="torrentSeedSkeleton" x-show="mangaSearching">
+                <div class="skel skel-line"></div>
+                <div class="skel skel-line short"></div>
+              </div>
+              <template x-for="item in mangaSearchResults" :key="item.id || (item.source + ':' + item.source_id)">
+                <button type="button" class="libraryRepairOption torrentSeedOption" @click="openMangaSeries(item)">
+                  <span class="torrentSeedThumb">
+                    <img :src="cover(item)" alt="" loading="lazy" x-show="cover(item)" />
+                  </span>
+                  <span class="torrentSeedOptionText">
+                    <span class="libraryRepairOptionTitle" x-text="item.title"></span>
+                    <span class="libraryRepairOptionSub" x-text="mangaResultMeta(item)"></span>
+                  </span>
+                </button>
+              </template>
+            </div>
+          </div>
           <button class="btn primary" type="button" @click="searchManga()" :disabled="mangaSearching || !mangaQuery.trim()" :class="{'is-loading': mangaSearching}">
             <span class="spinner sm" x-show="mangaSearching" aria-hidden="true"></span>
             <span x-text="mangaSearching ? 'Searching...' : 'Search'"></span>
           </button>
         </div>
         <div class="mini" x-text="mangaSearchStatus"></div>
-        <div class="mangaResultGrid" x-show="mangaSearchResults.length">
-          <template x-for="item in mangaSearchResults" :key="item.id || (item.source + ':' + item.source_id)">
-            <article class="mangaResultCard" @click="openMangaSeries(item)">
-              <img class="mangaCover" :src="cover(item)" alt="" loading="lazy" x-show="cover(item)" />
-              <div class="mangaCover empty" x-show="!cover(item)">No Cover</div>
-              <div class="mangaResultBody">
-                <div class="mangaResultTitle" x-text="item.title"></div>
-                <div class="mangaResultMeta" x-text="mangaResultMeta(item)"></div>
-                <p x-show="item.description" x-text="item.description"></p>
-              </div>
-            </article>
-          </template>
-        </div>
       </section>
 
       <section class="card offlinePanel" x-show="mangaSelected">
@@ -686,7 +742,7 @@
           <img class="mangaDetailCover" :src="cover(mangaSelected)" alt="" x-show="cover(mangaSelected)" />
           <div class="mangaDetailCover empty" x-show="!cover(mangaSelected)">M</div>
           <div>
-            <p class="mangaDescription" x-text="mangaSelected?.description || 'No description available.'"></p>
+            <p class="mangaDescription" x-text="mangaDescription(mangaSelected) || 'No description available.'"></p>
             <div class="mangaTags">
               <span class="pill sm" x-text="sourceLabel(mangaSelected?.source)"></span>
               <template x-for="tag in (mangaSelected?.tags || []).slice(0, 6)" :key="tag"><span class="pill sm" x-text="tag"></span></template>
@@ -726,22 +782,23 @@
         <div class="offlineMangaGroups" x-show="mangaGroups().length">
           <template x-for="group in mangaGroups()" :key="group.key">
             <section class="offlineMangaGroup">
-              <div class="mangaLibraryRow">
+              <button type="button" class="mangaLibraryRow offlineMangaSummaryRow" @click="toggleMangaGroup(group)" :aria-expanded="isMangaGroupOpen(group)">
                 <img class="mangaThumb" :src="cover(group.series)" alt="" loading="lazy" x-show="cover(group.series)" />
                 <div class="mangaThumb empty" x-show="!cover(group.series)">M</div>
                 <div class="mangaRowMeta">
                   <div class="mangaRowTitle" x-text="group.series?.title || 'Saved manga'"></div>
                   <div class="mangaRowSub" x-text="mangaMeta(group)"></div>
                 </div>
-              </div>
-              <div class="mangaChapterList">
+                <span class="pill sm" x-text="isMangaGroupOpen(group) ? 'Hide chapters' : 'Show chapters'"></span>
+              </button>
+              <div class="mangaChapterList" x-show="isMangaGroupOpen(group)">
                 <template x-for="record in group.records" :key="record.id">
                   <article class="mangaChapterRow saved" @click="openManga(record)">
                     <span>
                       <strong x-text="'Chapter ' + (record.chapter?.chapter || '?')"></strong>
                       <em x-text="record.chapter?.title || ''"></em>
                     </span>
-                    <small x-text="record.page_count ? record.page_count + ' pages' : 'Saved offline'"></small>
+                    <small x-text="mangaRecordProgress(record)"></small>
                     <span class="mangaOfflineBadge">Saved</span>
                     <button type="button" class="mangaChapterSave" @click.stop="removeManga(record)">Remove</button>
                   </article>
@@ -7195,7 +7252,7 @@
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=163"></script>
 <script src="/js/views/books.js?v=163"></script>
-<script src="/js/views/offline-page.js?v=164"></script>
+<script src="/js/views/offline-page.js?v=165"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

@@ -4143,6 +4143,28 @@ body.has-mini-player .toastHost { bottom: 106px; }
   margin: 0;
 }
 
+.offlineDropdownSearch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  position: relative;
+}
+
+.offlineDropdownSearch .libraryRepairField {
+  min-width: 0;
+  z-index: 5;
+}
+
+.offlineDropdownSearch .offlineSearchDropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+}
+
+.offlineBookSearchOption {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
 .offlinePlayerPanel,
 .offlineBookReaderCard {
   overflow: hidden;
@@ -4162,9 +4184,20 @@ body.has-mini-player .toastHost { bottom: 106px; }
 
 .offlineMangaGroup .mangaLibraryRow {
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
+}
+
+.offlineMangaSummaryRow {
+  appearance: none;
+  width: 100%;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.offlineMangaSummaryRow[aria-expanded="true"] {
+  border-bottom: 1px solid var(--line);
 }
 
 @media (max-width: 720px) {
@@ -4185,6 +4218,17 @@ body.has-mini-player .toastHost { bottom: 106px; }
   .offlinePage .recentCardHeader,
   .offlinePageHdr {
     align-items: flex-start;
+  }
+
+  .offlineDropdownSearch,
+  .offlineBookSearchOption {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .offlineDropdownSearch .btn,
+  .offlineBookSearchOption .btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 

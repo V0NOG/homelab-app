@@ -84,6 +84,35 @@ def _meta(soup: BeautifulSoup, name: str) -> str:
     return _clean(node.get("content") if node else "")
 
 
+def _description(soup: BeautifulSoup) -> str:
+    meta = _meta(soup, "description") or _meta(soup, "og:description")
+    candidates = [meta]
+    selectors = [
+        '[itemprop="description"]',
+        '.manga-description',
+        '.novel-description',
+        '.novel-summary',
+        '.summary',
+        '.description',
+        '.post-content',
+        '#description',
+        '#synopsis',
+    ]
+    for selector in selectors:
+        node = soup.select_one(selector)
+        if not node:
+            continue
+        text = _clean(node.get_text(" "))
+        if text:
+            text = re.sub(r"^(Description|Summary|Synopsis)\s*:?\s*", "", text, flags=re.I).strip()
+            candidates.append(text)
+    meaningful = [
+        text for text in candidates
+        if text and len(text) > 24 and not re.search(r"read\s+.+\s+online", text, re.I)
+    ]
+    return max(meaningful or [text for text in candidates if text], key=len, default="")
+
+
 def _search_row(row) -> MangaSearchResult | None:
     link = row.select_one('a[href*="/manga/"]')
     if not link:
@@ -129,7 +158,7 @@ def _parse_series(source_id: str, html: str) -> MangaSearchResult:
         og_title = _meta(soup, "og:title")
         title = re.sub(r"^\[Manga\]:?\s*Manga\s*|\s*Read$", "", og_title).strip()
     title = title or source_id.replace("-", " ").title()
-    description = _meta(soup, "description") or _meta(soup, "og:description")
+    description = _description(soup)
     cover = _meta(soup, "og:image") or _meta(soup, "image")
     authors: list[str] = []
     author_node = soup.select_one('[itemprop="author"]')

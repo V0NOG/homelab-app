@@ -5,6 +5,11 @@ function offlineView() {
     status: '',
     videoItems: [],
     bookItems: [],
+    bookSearchQuery: '',
+    bookSearchResults: [],
+    bookSearchOpen: false,
+    bookSearching: false,
+    bookSearchStatus: '',
     recentBooks: [],
     bookBrowsePath: '',
     bookBrowseFilter: '',
@@ -14,12 +19,15 @@ function offlineView() {
     mangaItems: [],
     mangaQuery: '',
     mangaSearchResults: [],
+    mangaSearchOpen: false,
     mangaSearching: false,
     mangaSearchStatus: '',
     mangaSelected: null,
     mangaChapters: [],
     mangaDetailLoading: false,
     mangaSavingAll: false,
+    mangaOpenGroups: {},
+    mangaProgress: {},
     mangaReader: { open: false, record: null, pages: [], pageIndex: 0, status: '' },
     browseRoot: 'movies',
     browsePath: '',
@@ -32,6 +40,7 @@ function offlineView() {
     bookReader: booksView(),
 
     async init() {
+      this.loadMangaProgress();
       await this.loadAll();
       if (!this._bound) {
         this._bound = true;
@@ -146,7 +155,98 @@ function offlineView() {
       const q = this.bookBrowseFilter.trim().toLowerCase();
       const rows = this.bookBrowseItems || [];
       if (!q) return rows;
-      return rows.filter(item => [item.name, item.rel].filter(Boolean).join(' ').toLowerCase().includes(q));
+      return rows.filter(item => [item.name, this.bookRel(item)].filter(Boolean).join(' ').toLowerCase().includes(q));
+    },
+
+    bookRel(item) {
+      const raw = item?.rel || item?.path || item?.filename || '';
+      const rel = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!rel || rel.includes('://')) return '';
+      const booksMarker = rel.toLowerCase().lastIndexOf('/books/');
+      if (booksMarker >= 0) return rel.slice(booksMarker + 7);
+      if (rel.toLowerCase().startsWith('books/')) return rel.slice(6);
+      const file = String(item?.filename || '').trim();
+      if (rel.startsWith('Users/') || rel.startsWith('Volumes/') || rel.startsWith('mnt/') || rel.startsWith('media/')) {
+        return file || rel.split('/').pop() || '';
+      }
+      return rel;
+    },
+
+    normaliseBook(item) {
+      const rel = this.bookRel(item);
+      const filename = item?.filename || rel.split('/').pop() || item?.name || item?.title || 'Book';
+      return {
+        ...item,
+        rel,
+        filename,
+        name: item?.name || item?.title || filename.replace(/\.[^.]+$/, ''),
+        ext: item?.ext || this.ext({ ...item, rel, filename }),
+      };
+    },
+
+    async searchOceanBooks() {
+      const q = this.bookSearchQuery.trim();
+      if (!q) return;
+      this.bookSearching = true;
+      this.bookSearchOpen = true;
+      this.bookSearchStatus = 'Searching OceanofPDF...';
+      try {
+        const data = await API.booksSearch(q, 'oceanofpdf', 16);
+        this.bookSearchResults = (data.results || []).map(item => ({ ...item, _src: item._src || 'oceanofpdf' }));
+        this.bookSearchStatus = this.bookSearchResults.length
+          ? `${this.bookSearchResults.length} result${this.bookSearchResults.length === 1 ? '' : 's'}`
+          : 'No OceanofPDF results found.';
+      } catch (e) {
+        this.bookSearchResults = [];
+        this.bookSearchStatus = e.message || 'OceanofPDF search failed.';
+      } finally {
+        this.bookSearching = false;
+      }
+    },
+
+    bookSearchMeta(item) {
+      return [
+        item?.author,
+        (item?.extension || item?.ext || '').toUpperCase(),
+        item?.year,
+      ].filter(Boolean).join(' · ') || 'OceanofPDF';
+    },
+
+    async saveOceanBook(item) {
+      if (!item?.download_url || item._saving) return;
+      const key = `ocean:${item.download_url || item.id || item.title}`;
+      if (this.saving[key]) return;
+      this.saving = { ...this.saving, [key]: true };
+      const title = item.title || 'Book';
+      const jobId = `book-ocean:${item.download_url || item.id || title}`;
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title, subtitle: 'Downloading to Books library', status: 'active' });
+      try {
+        const res = await API.booksDownload({
+          source: 'oceanofpdf',
+          title,
+          extension: item.extension || item.ext || 'pdf',
+          download_url: item.download_url,
+        });
+        const libraryItem = this.normaliseBook({
+          title,
+          name: title,
+          filename: res.filename || item.filename,
+          rel: res.filename || item.rel,
+          ext: item.extension || item.ext || this.ext({ filename: res.filename }),
+          size: res.size || item.size || 0,
+        });
+        Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title, subtitle: 'Saving book offline', status: 'active', done: 0, total: 1, progress: 0 });
+        await this.saveBook(libraryItem, { jobId, title, rethrow: true });
+        this.bookSearchOpen = false;
+        await Promise.all([this.loadRecentBooks(), this.loadBookBrowse()]);
+      } catch (e) {
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save OceanofPDF book', { title });
+        Alpine.store('app').toast(e.message || 'Could not save OceanofPDF book', 'bad', 7000);
+      } finally {
+        const next = { ...this.saving };
+        delete next[key];
+        this.saving = next;
+      }
     },
 
     async loadManga() {
@@ -400,30 +500,33 @@ function offlineView() {
     },
 
     bookSaved(item) {
-      const rel = item?.rel || item?.path || '';
+      const rel = this.bookRel(item);
       if (!rel) return false;
       const key = window.PiMediaOffline?.bookKey?.(rel);
       return this.bookItems.some(book => book.rel === rel || book.id === key);
     },
 
-    async saveBook(item) {
-      if (!item?.rel || this.saving[item.rel]) return;
-      const jobId = `book:${item.rel}`;
-      this.saving = { ...this.saving, [item.rel]: true };
-      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title: item.name || item.filename || 'Book', subtitle: 'Saving book offline', status: 'active' });
+    async saveBook(item, opts = {}) {
+      const book = this.normaliseBook(item);
+      if (!book.rel || this.saving[book.rel]) return;
+      const jobId = opts.jobId || `book:${book.rel}`;
+      const title = opts.title || book.name || book.filename || 'Book';
+      this.saving = { ...this.saving, [book.rel]: true };
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title, subtitle: 'Saving book offline', status: 'active' });
       try {
-        await window.PiMediaOffline.saveBook(item, progress => {
-          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title: item.name || item.filename || 'Book', subtitle: 'Saving book offline', status: 'active', done: progress.saved || 0, total: progress.total || 1, progress: Math.round(((progress.saved || 0) / Math.max(1, progress.total || 1)) * 100) });
+        await window.PiMediaOffline.saveBook(book, progress => {
+          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'book', title, subtitle: 'Saving book offline', status: 'active', done: progress.saved || 0, total: progress.total || 1, progress: Math.round(((progress.saved || 0) / Math.max(1, progress.total || 1)) * 100) });
         });
         await this.loadBooks();
-        Alpine.store('offlineDownloads')?.complete(jobId, { title: item.name || item.filename || 'Book', subtitle: 'Saved offline' });
-        Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
+        Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Saved offline' });
+        Alpine.store('app').toast(`Saved offline: ${title}`, 'ok', 5000);
       } catch (e) {
-        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save book offline', { title: item.name || item.filename || 'Book' });
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save book offline', { title });
         Alpine.store('app').toast(e.message || 'Could not save book offline', 'bad', 7000);
+        if (opts.rethrow) throw e;
       } finally {
         const next = { ...this.saving };
-        delete next[item.rel];
+        delete next[book.rel];
         this.saving = next;
       }
     },
@@ -465,7 +568,49 @@ function offlineView() {
     mangaMeta(group) {
       const chapters = group.records.map(row => row.chapter?.chapter).filter(Boolean);
       const range = chapters.length ? `Ch. ${chapters[0]}${chapters.length > 1 ? `-${chapters[chapters.length - 1]}` : ''}` : '';
-      return [`${group.records.length} chapter${group.records.length === 1 ? '' : 's'}`, range].filter(Boolean).join(' · ');
+      return [`${group.records.length} chapter${group.records.length === 1 ? '' : 's'}`, range, this.mangaGroupProgress(group)].filter(Boolean).join(' · ');
+    },
+
+    mangaGroupProgress(group) {
+      const recent = (group.records || [])
+        .map(record => ({ record, progress: this.mangaProgress[record.id] }))
+        .filter(row => row.progress?.updated_at)
+        .sort((a, b) => Number(b.progress.updated_at || 0) - Number(a.progress.updated_at || 0))[0];
+      if (!recent) return '';
+      return `Last read ch. ${recent.record.chapter?.chapter || '?'} page ${Number(recent.progress.pageIndex || 0) + 1}`;
+    },
+
+    mangaRecordProgress(record) {
+      const progress = this.mangaProgress[record?.id] || {};
+      if (!progress.updated_at) return record?.page_count ? `${record.page_count} pages` : 'Saved offline';
+      return `Page ${Number(progress.pageIndex || 0) + 1} of ${record.page_count || record.pages?.length || '?'}`;
+    },
+
+    loadMangaProgress() {
+      try { this.mangaProgress = JSON.parse(localStorage.getItem('hl_offline_manga_progress') || '{}') || {}; }
+      catch { this.mangaProgress = {}; }
+    },
+
+    setMangaProgress(record, pageIndex) {
+      if (!record?.id) return;
+      this.mangaProgress = {
+        ...this.mangaProgress,
+        [record.id]: { pageIndex: Math.max(0, Number(pageIndex || 0)), updated_at: Math.floor(Date.now() / 1000) },
+      };
+      try { localStorage.setItem('hl_offline_manga_progress', JSON.stringify(this.mangaProgress)); } catch {}
+    },
+
+    isMangaGroupOpen(group) {
+      return !!this.mangaOpenGroups[group?.key];
+    },
+
+    toggleMangaGroup(group) {
+      if (!group?.key) return;
+      this.mangaOpenGroups = { ...this.mangaOpenGroups, [group.key]: !this.mangaOpenGroups[group.key] };
+    },
+
+    mangaDescription(item) {
+      return item?.description || item?.summary || item?.overview || item?.synopsis || item?.raw?.description || '';
     },
 
     cover(series) {
@@ -490,6 +635,7 @@ function offlineView() {
       try {
         const data = await API.mangaSearch(q, '', 24);
         this.mangaSearchResults = data.results || data.items || [];
+        this.mangaSearchOpen = true;
         this.mangaSearchStatus = this.mangaSearchResults.length
           ? `${this.mangaSearchResults.length} result${this.mangaSearchResults.length === 1 ? '' : 's'}`
           : 'No manga found.';
@@ -512,11 +658,13 @@ function offlineView() {
     async openMangaSeries(item, refresh = false) {
       if (!item?.source || !item?.source_id) return;
       this.mangaDetailLoading = true;
+      this.mangaSearchOpen = false;
       this.mangaSelected = item;
       this.mangaChapters = [];
       try {
         const detail = await API.mangaSeries(item.source, item.source_id, refresh).catch(() => item);
-        this.mangaSelected = { ...item, ...(detail.series || detail.item || detail) };
+        const detailItem = detail.series || detail.item || detail;
+        this.mangaSelected = { ...item, ...detailItem, description: this.mangaDescription(detailItem) || this.mangaDescription(item) };
         const chapters = await API.mangaChapters(item.source, item.source_id, refresh, 300);
         this.mangaChapters = chapters.chapters || chapters.items || [];
       } catch (e) {
@@ -621,11 +769,13 @@ function offlineView() {
           : '';
         pages.push({ ...page, offline_url: objectUrl || savedUrl });
       }
+      const savedProgress = this.mangaProgress[record.id] || {};
+      const pageIndex = Math.max(0, Math.min(Math.max(0, pages.length - 1), Number(savedProgress.pageIndex || 0)));
       this.mangaReader = {
         open: true,
         record,
         pages,
-        pageIndex: 0,
+        pageIndex,
         status: `${pages.length} saved page${pages.length === 1 ? '' : 's'} available offline`,
       };
       setTimeout(() => document.querySelector('.offlineMangaReader')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
@@ -651,6 +801,7 @@ function offlineView() {
     stepMangaPage(delta) {
       const max = Math.max(0, this.mangaReader.pages.length - 1);
       this.mangaReader.pageIndex = Math.max(0, Math.min(max, this.mangaReader.pageIndex + delta));
+      this.setMangaProgress(this.mangaReader.record, this.mangaReader.pageIndex);
     },
 
     async removeManga(record) {
