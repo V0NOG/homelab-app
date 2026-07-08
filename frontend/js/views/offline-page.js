@@ -577,7 +577,8 @@ function offlineView() {
 
     offlineVideoUrl(item) {
       const url = String(item?.url || '');
-      if (!item?.browser_playable || !url.startsWith('/__offline_files/')) return '';
+      if (!url.startsWith('/__offline_files/')) return '';
+      if (!item?.browser_playable && !this.playable(item)) return '';
       if (navigator.serviceWorker?.controller || window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone) return url;
       return '';
     },
@@ -588,10 +589,6 @@ function offlineView() {
         const video = this.normaliseVideo(item);
         this.closeVideo();
         this.setMediaView('watch');
-        if (!this.definitelyBrowserPlayable(video) && this.canConvertVideo(video)) {
-          await this.convertVideoForBrowser(video, { openAfter: true });
-          return;
-        }
         const cachedUrl = this.offlineVideoUrl(video);
         if (cachedUrl) {
           this.player = {
@@ -605,32 +602,32 @@ function offlineView() {
           };
           return;
         }
-        if (!this.playable(video)) {
-          if (this.canConvertVideo(video)) {
-            await this.convertVideoForBrowser(video, { openAfter: true });
-            return;
-          }
+        if (this.playable(video)) {
+          const result = await window.PiMediaOffline.fileObjectUrl(video);
+          const type = result.type || result.item?.type || '';
+          const playable = this.playable({ ...result.item, type });
           this.player = {
             open: true,
-            item: video,
-            url: '',
-            kind: 'download',
-            type: video.type || '',
-            status: 'This video is saved offline, but MKV/HEVC/x265 files cannot play inside this browser player.',
+            item: result.item,
+            url: result.url,
+            kind: playable ? 'video' : 'download',
+            type,
+            status: playable ? 'Loaded from offline storage' : 'Saved offline. This format may need an external player on this device.',
             preparing: false,
           };
           return;
         }
-        const result = await window.PiMediaOffline.fileObjectUrl(video);
-        const type = result.type || result.item?.type || '';
-        const playable = this.playable({ ...result.item, type });
+        if (this.canConvertVideo(video)) {
+          await this.convertVideoForBrowser(video, { openAfter: true });
+          return;
+        }
         this.player = {
           open: true,
-          item: result.item,
-          url: result.url,
-          kind: playable ? 'video' : 'download',
-          type,
-          status: playable ? 'Loaded from offline storage' : 'Saved offline. This format may need an external player on this device.',
+          item: video,
+          url: '',
+          kind: 'download',
+          type: video.type || '',
+          status: 'This video is saved offline, but MKV/HEVC/x265 files cannot play inside this browser player.',
           preparing: false,
         };
       } catch (e) {

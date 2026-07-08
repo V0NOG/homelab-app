@@ -3951,6 +3951,11 @@ body.has-mini-player .toastHost { bottom: 106px; }
   width: min(260px, 42vw);
 }
 
+.torrentOfflineActions input,
+.torrentOfflineActions .btn {
+  min-height: 40px;
+}
+
 .torrentOfflineStatus,
 .torrentOfflineSavedHead {
   display: flex;

@@ -152,6 +152,57 @@ def _download_response(claims: dict, path: str, root: str = ""):
     return _file_response(target, disposition="attachment")
 
 
+def _browser_video_cache_dir() -> Path:
+    settings = get_settings()
+    candidates = [
+        settings.media_root_dir / ".pimedia-cache" / "browser_video",
+        settings.app_user_data_dir / "cache" / "browser_video",
+    ]
+    seen: set[str] = set()
+    for cache_dir in candidates:
+        key = str(cache_dir)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            probe = cache_dir / ".write-test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink(missing_ok=True)
+            return cache_dir
+        except Exception as e:
+            logger.warning("browser video cache %s is not writable: %s", cache_dir, e)
+    raise HTTPException(status_code=507, detail="No writable cache folder is available for browser video copies")
+
+
+def _cleanup_browser_video_tmp(cache_dir: Path) -> None:
+    now = time.time()
+    for tmp in cache_dir.glob("*.tmp.mp4"):
+        try:
+            if now - tmp.stat().st_mtime > 3600:
+                tmp.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
+def _ensure_browser_video_space(cache_dir: Path, target: Path) -> None:
+    try:
+        source_size = target.stat().st_size
+        free = shutil.disk_usage(cache_dir).free
+    except OSError:
+        return
+    mib = 1024 * 1024
+    required = min(max(int(source_size * 1.1), 768 * mib), 8 * 1024 * mib)
+    if free < required:
+        raise HTTPException(
+            status_code=507,
+            detail=(
+                "PiMedia does not have enough cache space to create an in-app MP4 copy. "
+                f"Free {free // mib} MB, need about {required // mib} MB."
+            ),
+        )
+
+
 def _browser_video_cache_path(target: Path) -> Path:
     try:
         stat = target.stat()
@@ -159,8 +210,7 @@ def _browser_video_cache_path(target: Path) -> Path:
     except Exception:
         raw = str(target)
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
-    cache_dir = get_settings().app_user_data_dir / "cache" / "browser_video"
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = _browser_video_cache_dir()
     return cache_dir / f"{digest}.mp4"
 
 
@@ -168,6 +218,8 @@ async def _ensure_browser_video(target: Path) -> Path:
     out = _browser_video_cache_path(target)
     if out.exists() and out.stat().st_size > 4096:
         return out
+    _cleanup_browser_video_tmp(out.parent)
+    _ensure_browser_video_space(out.parent, target)
     tmp = out.with_suffix(".tmp.mp4")
     tmp.unlink(missing_ok=True)
     proc = await asyncio.create_subprocess_exec(
@@ -204,7 +256,8 @@ async def _ensure_browser_video(target: Path) -> Path:
     if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 4096:
         tmp.unlink(missing_ok=True)
         message = (stderr or b"").decode("utf-8", "ignore").strip()[-500:] or "ffmpeg could not create a browser-compatible copy"
-        raise HTTPException(status_code=500, detail=message)
+        status = 507 if "No space left on device" in message else 500
+        raise HTTPException(status_code=status, detail=message)
     os.replace(tmp, out)
     return out
 
