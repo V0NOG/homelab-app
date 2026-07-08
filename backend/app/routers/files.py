@@ -166,7 +166,7 @@ def _browser_video_cache_path(target: Path) -> Path:
 
 async def _ensure_browser_video(target: Path) -> Path:
     out = _browser_video_cache_path(target)
-    if out.exists() and out.stat().st_size > 1024 * 1024:
+    if out.exists() and out.stat().st_size > 4096:
         return out
     tmp = out.with_suffix(".tmp.mp4")
     tmp.unlink(missing_ok=True)
@@ -201,7 +201,7 @@ async def _ensure_browser_video(target: Path) -> Path:
         stderr=asyncio.subprocess.PIPE,
     )
     _, stderr = await proc.communicate()
-    if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 1024 * 1024:
+    if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 4096:
         tmp.unlink(missing_ok=True)
         message = (stderr or b"").decode("utf-8", "ignore").strip()[-500:] or "ffmpeg could not create a browser-compatible copy"
         raise HTTPException(status_code=500, detail=message)

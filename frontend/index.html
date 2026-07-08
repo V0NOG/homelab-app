@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=167" />
-  <script>window.PIMEDIA_ASSET_VERSION = '167';</script>
+  <link rel="stylesheet" href="/css/app.css?v=168" />
+  <script>window.PIMEDIA_ASSET_VERSION = '168';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -468,7 +468,7 @@
         <div class="offlineFileList torrentOfflineSavedList" x-show="filteredVideoItems().length">
           <template x-for="item in filteredVideoItems()" :key="item.id">
             <article class="offlineFileRow" @click="openVideo(item)">
-              <div class="offlineFileIcon" x-text="String(item.root || '').toLowerCase() === 'tv' ? 'TV' : 'Movie'"></div>
+              <div class="offlineFileIcon" x-text="videoRoot(item) === 'tv' ? 'TV' : 'Movie'"></div>
               <div>
                 <div class="offlineFileTitle" x-text="item.title || item.filename || 'Offline video'"></div>
                 <div class="offlineFileMeta" x-text="mediaMeta(item)"></div>
@@ -710,12 +710,18 @@
           <button class="btn sm" type="button" @click="fullscreenBookReader()">Fullscreen</button>
           <button class="btn sm" type="button" @click="bookReader.openBookFallback()" :disabled="bookReader.bookReaderBusy">Open Outside App</button>
         </div>
-        <div class="offlineBookFrameWrap" x-show="bookReader.bookReaderUrl && bookReader.bookReaderKind === 'frame'">
+        <div class="offlineBookFrameWrap"
+             :class="{'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}"
+             x-show="bookReader.bookReaderUrl && bookReader.bookReaderKind === 'frame'">
+          <button class="offlineFullscreenExit" type="button" @click="exitBookReaderFullscreen()" x-show="bookReaderFullscreen" aria-label="Exit fullscreen">×</button>
           <iframe class="offlineBookFrame" :src="bookReader.bookReaderUrl" title="Offline book reader"></iframe>
           <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
           <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
         </div>
-        <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReader.bookReaderUrl || bookReader.bookReaderBuffer) && bookReader.bookReaderKind === 'epub'">
+        <div class="offlineBookFrameWrap offlineBookEpubWrap"
+             :class="{'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}"
+             x-show="(bookReader.bookReaderUrl || bookReader.bookReaderBuffer) && bookReader.bookReaderKind === 'epub'">
+          <button class="offlineFullscreenExit" type="button" @click="exitBookReaderFullscreen()" x-show="bookReaderFullscreen" aria-label="Exit fullscreen">×</button>
           <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
           <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
           <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
@@ -890,17 +896,22 @@
             </div>
             <button class="btn sm" type="button" @click="openAdjacentManga(-1)" :disabled="!adjacentMangaRecord(-1)">Prev Chapter</button>
             <button class="btn sm primary" type="button" @click="openAdjacentManga(1)" :disabled="!adjacentMangaRecord(1)">Next Chapter</button>
+            <div class="offlineMangaScaleControls">
+              <button class="btn sm" type="button" @click="bumpOfflineMangaReaderScale(-10)">−</button>
+              <button class="btn sm" type="button" @click="resetOfflineMangaReaderScale()" x-text="offlineMangaReaderScale + '%'"></button>
+              <button class="btn sm" type="button" @click="bumpOfflineMangaReaderScale(10)">+</button>
+            </div>
             <button class="btn sm" type="button" @click="closeMangaReader()">Close</button>
           </div>
         </div>
-        <div class="mangaReaderPages" x-show="mangaReaderMode==='scroll' && mangaReader.pages.length">
+        <div class="mangaReaderPages" x-show="mangaReaderMode==='scroll' && mangaReader.pages.length" :style="offlineMangaReaderStyle()">
           <template x-for="page in mangaReader.pages" :key="page.offline_url || page.url || page.index">
             <img :src="mangaPageSrc(page)" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @click="handleOfflineMangaImageClick($event)" />
           </template>
         </div>
-        <div class="mangaBookReader" x-show="mangaReaderMode==='paged' && mangaReader.pages.length">
+        <div class="mangaBookReader" x-show="mangaReaderMode==='paged' && mangaReader.pages.length" :style="offlineMangaReaderStyle()">
           <button class="mangaPageNav left" @click="stepMangaPage(-1)" aria-label="Previous page">‹</button>
-          <img :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" />
+          <img :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleOfflineMangaImageClick($event)" />
           <button class="mangaPageNav right" @click="stepMangaPage(1)" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(mangaReader.pageIndex + 1) + ' / ' + mangaReader.pages.length"></div>
         </div>
@@ -7320,7 +7331,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=167"></script>
+<script src="/js/api.js?v=168"></script>
 <script src="/js/offline.js?v=163"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7330,8 +7341,8 @@
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=163"></script>
-<script src="/js/views/books.js?v=167"></script>
-<script src="/js/views/offline-page.js?v=167"></script>
+<script src="/js/views/books.js?v=168"></script>
+<script src="/js/views/offline-page.js?v=168"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

@@ -4199,16 +4199,55 @@ body.has-mini-player .toastHost { bottom: 106px; }
   position: relative;
 }
 
+.offlineBookFrameWrap.theme-paper,
+.offlineBookFrameWrap.theme-paper .offlineBookFrame,
+.offlineBookFrameWrap.theme-paper .offlineBookEpubHost,
+.offlineBookFrameWrap.theme-paper .offlineBookZipFrame {
+  background: #f4efe3;
+}
+
 .offlineBookFrameWrap:fullscreen {
   width: 100vw;
   height: 100vh;
   background: #111318;
 }
 
+.offlineBookFrameWrap.is-fallback-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  width: 100vw;
+  height: 100dvh;
+  background: #111318;
+  border-radius: 0;
+}
+
 .offlineBookFrameWrap:fullscreen .offlineBookFrame,
 .offlineBookFrameWrap:fullscreen .offlineBookEpubHost,
-.offlineBookFrameWrap:fullscreen .offlineBookZipFrame {
-  height: 100vh;
+.offlineBookFrameWrap:fullscreen .offlineBookZipFrame,
+.offlineBookFrameWrap.is-fallback-fullscreen .offlineBookFrame,
+.offlineBookFrameWrap.is-fallback-fullscreen .offlineBookEpubHost,
+.offlineBookFrameWrap.is-fallback-fullscreen .offlineBookZipFrame {
+  height: 100dvh;
+}
+
+.offlineFullscreenExit {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 6;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 999px;
+  background: rgba(18,20,24,.72);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 28px rgba(0,0,0,.25);
+  cursor: pointer;
 }
 
 .offlineReaderTapZone {
@@ -7969,6 +8008,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   cursor: pointer;
 }
 
+.offlineMangaScaleControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .mangaPageNav {
   position: absolute;
   top: 50%;
@@ -8188,6 +8233,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .mangaReaderLayout,
   .mangaReaderScale {
+    display: none;
+  }
+  .offlineMangaScaleControls {
     display: none;
   }
   .mangaReaderChapterPicker {
