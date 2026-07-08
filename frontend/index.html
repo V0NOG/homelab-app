@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=168" />
-  <script>window.PIMEDIA_ASSET_VERSION = '168';</script>
+  <link rel="stylesheet" href="/css/app.css?v=169" />
+  <script>window.PIMEDIA_ASSET_VERSION = '169';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -438,7 +438,7 @@
                         :disabled="isBrowseSaved(item) || isSaving(item)"
                         :class="{'is-loading': isSaving(item)}">
                   <span class="spinner sm" x-show="isSaving(item)" aria-hidden="true"></span>
-                  <span x-text="isSaving(item) ? 'Saving...' : (isBrowseSaved(item) ? 'Saved' : 'Save Offline')"></span>
+                  <span x-text="browseSaveLabel(item)"></span>
                 </button>
               </div>
             </article>
@@ -7331,8 +7331,8 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=168"></script>
-<script src="/js/offline.js?v=163"></script>
+<script src="/js/api.js?v=169"></script>
+<script src="/js/offline.js?v=169"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=163"></script>
@@ -7341,8 +7341,8 @@
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=163"></script>
-<script src="/js/views/books.js?v=168"></script>
-<script src="/js/views/offline-page.js?v=168"></script>
+<script src="/js/views/books.js?v=169"></script>
+<script src="/js/views/offline-page.js?v=169"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

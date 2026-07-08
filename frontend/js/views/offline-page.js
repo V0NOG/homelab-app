@@ -386,10 +386,16 @@ function offlineView() {
       return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes(type) || ['mp4', 'm4v', 'webm', 'mov'].includes(ext);
     },
 
+    definitelyBrowserPlayable(item) {
+      const filename = String(item?.filename || item?.name || '').toLowerCase();
+      const ext = this.ext(item);
+      return !!item?.browser_playable || filename.endsWith('.browser.mp4') || ext === 'webm';
+    },
+
     canConvertVideo(item) {
       if (Alpine.store('app')?.offlineMode || navigator.onLine === false) return false;
       if (!item?.rel || !item?.root || !window.PiMediaOffline?.saveFile) return false;
-      if (item.browser_playable || String(item.filename || item.name || '').toLowerCase().endsWith('.browser.mp4')) return false;
+      if (this.definitelyBrowserPlayable(item)) return false;
       return true;
     },
 
@@ -498,9 +504,22 @@ function offlineView() {
       return window.PiMediaOffline?.fileKey?.(this.browseRoot, item.rel) || `file:${this.browseRoot}:${item.rel}`;
     },
 
-    isBrowseSaved(item) {
+    browseSavedRecord(item) {
       const key = this.browseKey(item);
-      return !!key && this.videoItems.some(row => row.id === key);
+      return key ? this.videoItems.find(row => row.id === key) : null;
+    },
+
+    isBrowseSaved(item) {
+      const row = this.browseSavedRecord(item);
+      return !!row && this.definitelyBrowserPlayable(row);
+    },
+
+    browseSaveLabel(item) {
+      const key = this.browseKey(item);
+      if (this.saving[key]) return 'Saving...';
+      const row = this.browseSavedRecord(item);
+      if (row && !this.definitelyBrowserPlayable(row)) return 'Save Playable Copy';
+      return this.isBrowseSaved(item) ? 'Saved' : 'Save Offline';
     },
 
     isSaving(item) {
@@ -515,25 +534,34 @@ function offlineView() {
       const label = item.name || 'Video';
       const jobId = `torrent-offline:${this.browseRoot}:${item.rel || label}`;
       this.saving = { ...this.saving, [key]: true };
-      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Saving movie/TV offline', status: 'active', total: item.size || 1 });
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Making playable offline copy', status: 'active', total: item.size || 1 });
       try {
-        const data = await API.filesDownloadLink(item.rel, this.browseRoot);
-        const url = new URL(data.open_url || data.direct_url || data.url, location.origin).href;
-        await window.PiMediaOffline.saveFile({ ...item, root: this.browseRoot }, url, progress => {
-          const total = Number(progress.total || item.size || 1);
+        const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot);
+        const url = new URL(data.direct_url || data.url, location.origin).href;
+        await window.PiMediaOffline.saveFile({
+          ...item,
+          root: this.browseRoot,
+          title: item.title || label,
+          filename: data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`,
+          name: data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`,
+          ext: 'mp4',
+          type: 'video/mp4',
+          browser_playable: true,
+          original_ext: this.ext(item),
+          original_filename: item.filename || item.name || label,
+        }, url, progress => {
+          const total = Number(progress.total || 1);
           const done = Number(progress.saved || progress.bytes || 0);
-          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving movie/TV offline', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100) });
+          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving playable offline copy', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100) });
         }, {
-          validateSize: true,
-          expectedSize: Number(item.size || 0),
-          minExpectedRatio: 0.75,
-          minBytes: 128 * 1024,
+          contentType: 'video/mp4',
+          minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
-          invalidMessage: 'PiMedia received metadata or an error page instead of the video file.',
+          invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
         });
         await this.loadSaved();
-        Alpine.store('offlineDownloads')?.complete(jobId, { title: label, subtitle: 'Saved offline' });
-        Alpine.store('app').toast(`Saved offline: ${label}`, 'ok', 6000);
+        Alpine.store('offlineDownloads')?.complete(jobId, { title: label, subtitle: 'Playable offline copy saved' });
+        Alpine.store('app').toast(`Playable offline copy saved: ${label}`, 'ok', 6000);
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save offline', { title: label });
         Alpine.store('app').toast(e.message || 'Could not save offline', 'bad', 7000);
@@ -550,6 +578,10 @@ function offlineView() {
         const video = this.normaliseVideo(item);
         this.closeVideo();
         this.setMediaView('watch');
+        if (!this.definitelyBrowserPlayable(video) && this.canConvertVideo(video)) {
+          await this.convertVideoForBrowser(video, { openAfter: true });
+          return;
+        }
         if (!this.playable(video)) {
           if (this.canConvertVideo(video)) {
             await this.convertVideoForBrowser(video, { openAfter: true });
