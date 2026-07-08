@@ -538,14 +538,16 @@ function offlineView() {
       try {
         const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot);
         const url = new URL(data.direct_url || data.url, location.origin).href;
+        const outputName = data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`;
+        const outputType = data.content_type || 'video/mp4';
         await window.PiMediaOffline.saveFile({
           ...item,
           root: this.browseRoot,
           title: item.title || label,
-          filename: data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`,
-          name: data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`,
-          ext: 'mp4',
-          type: 'video/mp4',
+          filename: outputName,
+          name: outputName,
+          ext: this.ext({ filename: outputName }) || 'mp4',
+          type: outputType,
           browser_playable: true,
           original_ext: this.ext(item),
           original_filename: item.filename || item.name || label,
@@ -554,7 +556,8 @@ function offlineView() {
           const done = Number(progress.saved || progress.bytes || 0);
           Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving playable offline copy', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100) });
         }, {
-          contentType: 'video/mp4',
+          contentType: outputType,
+          streamToCache: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
           invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
@@ -572,6 +575,13 @@ function offlineView() {
       }
     },
 
+    offlineVideoUrl(item) {
+      const url = String(item?.url || '');
+      if (!item?.browser_playable || !url.startsWith('/__offline_files/')) return '';
+      if (navigator.serviceWorker?.controller || window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone) return url;
+      return '';
+    },
+
     async openVideo(item) {
       if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
       try {
@@ -580,6 +590,19 @@ function offlineView() {
         this.setMediaView('watch');
         if (!this.definitelyBrowserPlayable(video) && this.canConvertVideo(video)) {
           await this.convertVideoForBrowser(video, { openAfter: true });
+          return;
+        }
+        const cachedUrl = this.offlineVideoUrl(video);
+        if (cachedUrl) {
+          this.player = {
+            open: true,
+            item: video,
+            url: cachedUrl,
+            kind: 'video',
+            type: video.type || 'video/mp4',
+            status: 'Loaded from offline storage',
+            preparing: false,
+          };
           return;
         }
         if (!this.playable(video)) {
@@ -664,6 +687,7 @@ function offlineView() {
           });
         }, {
           contentType: 'video/mp4',
+          streamToCache: true,
           minBytes: 512 * 1024,
           blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
           invalidMessage: 'PiMedia could not create a browser-compatible video copy.',

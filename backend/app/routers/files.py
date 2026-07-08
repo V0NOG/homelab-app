@@ -209,6 +209,47 @@ async def _ensure_browser_video(target: Path) -> Path:
     return out
 
 
+async def _probe_browser_video(target: Path) -> dict:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,codec_type,pix_fmt",
+            "-of",
+            "json",
+            str(target),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20)
+    except Exception:
+        return {"browser_playable": False}
+    if proc.returncode != 0:
+        return {"browser_playable": False}
+    try:
+        data = json.loads(stdout.decode("utf-8", "ignore") or "{}")
+    except Exception:
+        return {"browser_playable": False}
+    streams = data.get("streams") if isinstance(data, dict) else []
+    video = next((s for s in streams if s.get("codec_type") == "video"), {})
+    audio = [s for s in streams if s.get("codec_type") == "audio"]
+    suffix = target.suffix.lower()
+    video_codec = str(video.get("codec_name") or "").lower()
+    pix_fmt = str(video.get("pix_fmt") or "").lower()
+    audio_codecs = {str(s.get("codec_name") or "").lower() for s in audio}
+    mp4_video_ok = suffix in {".mp4", ".m4v", ".mov"} and video_codec == "h264" and pix_fmt in {"yuv420p", "yuvj420p", ""}
+    mp4_audio_ok = not audio_codecs or audio_codecs.issubset({"aac", "mp3"})
+    webm_ok = suffix == ".webm" and video_codec in {"vp8", "vp9", "av1"} and (not audio_codecs or audio_codecs.issubset({"opus", "vorbis"}))
+    return {
+        "browser_playable": bool((mp4_video_ok and mp4_audio_ok) or webm_ok),
+        "video_codec": video_codec,
+        "audio_codecs": sorted(audio_codecs),
+        "pix_fmt": pix_fmt,
+    }
+
+
 def _file_response(target: Path, *, disposition: str = "attachment"):
     encoded_name = _urlquote(target.name, safe='')
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
@@ -318,22 +359,29 @@ async def create_browser_video_link(req: Request):
     target = _download_target(claims, path, root)
     if not (mimetypes.guess_type(target.name)[0] or "").startswith("video/") and target.suffix.lower() not in {".mkv", ".avi", ".wmv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".m2ts"}:
         raise HTTPException(status_code=400, detail="Path is not a supported video file")
+    probe = await _probe_browser_video(target)
+    direct = bool(probe.get("browser_playable"))
     payload = {
         "sub": claims.get("sub") or "unknown",
         "role": claims.get("role") or "",
         "path": path,
         "root": root,
         "browser_video": True,
+        "browser_video_direct": direct,
         "exp": time.time() + 21600,
     }
     token = _sign_download_payload(payload)
-    filename = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.with_suffix(".browser.mp4").name).replace('"', '')
+    filename = target.name if direct else target.with_suffix(".browser.mp4").name
+    filename = re.sub(r'[^A-Za-z0-9._ -]+', '_', filename).replace('"', '')
     filename_url = _urlquote(filename, safe='')
+    content_type = mimetypes.guess_type(target.name)[0] if direct else "video/mp4"
     return JSONResponse({
         "url": f"/api/v1/files/browser-video/{token}/{filename_url}",
         "direct_url": f"/api/v1/files/browser-video/{token}/{filename_url}",
         "filename": filename,
-        "content_type": "video/mp4",
+        "content_type": content_type or "video/mp4",
+        "already_playable": direct,
+        "probe": probe,
         "expires_in": 21600,
     })
 
@@ -348,6 +396,17 @@ async def browser_video_token_named(token: str, filename: str = ""):
         "role": payload.get("role") or "",
     }
     target = _download_target(claims, str(payload.get("path") or ""), str(payload.get("root") or ""))
+    if payload.get("browser_video_direct"):
+        media_type = mimetypes.guess_type(target.name)[0] or "video/mp4"
+        return FileResponse(
+            path=str(target),
+            filename=filename or target.name,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'inline; filename="{re.sub(r"[^A-Za-z0-9._ -]+", "_", filename or target.name).replace(chr(34), "")}"',
+                "Cache-Control": "private, max-age=21600",
+            },
+        )
     browser_copy = await _ensure_browser_video(target)
     return FileResponse(
         path=str(browser_copy),

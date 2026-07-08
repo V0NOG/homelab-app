@@ -80,6 +80,14 @@ const PiMediaOffline = (() => {
     return true;
   }
 
+  async function cachePutResponse(url, response) {
+    const api = cacheApi();
+    if (!api) return false;
+    const cache = await api.open(CACHE_NAME);
+    await cache.put(url, response);
+    return true;
+  }
+
   async function cacheDelete(url) {
     const api = cacheApi();
     if (!api) return false;
@@ -373,6 +381,47 @@ const PiMediaOffline = (() => {
     return blob;
   }
 
+  async function cacheWithProgress(url, response, onProgress, contentType = '', totalHint = 0) {
+    const api = cacheApi();
+    if (!api || !response.body?.getReader || typeof ReadableStream === 'undefined') return null;
+    const total = Number(response.headers.get('content-length') || totalHint || 0);
+    const reader = response.body.getReader();
+    let saved = 0;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          onProgress?.({ saved, total: total || saved || 1, bytes: saved });
+          return;
+        }
+        if (value) {
+          saved += value.byteLength || value.length || 0;
+          onProgress?.({ saved, total: total || saved || 1, bytes: saved });
+          controller.enqueue(value);
+        }
+      },
+      cancel(reason) {
+        reader.cancel(reason).catch(() => {});
+      },
+    });
+    const headers = new Headers(response.headers);
+    if (contentType) headers.set('Content-Type', contentType);
+    headers.delete('Content-Length');
+    const ok = await cachePutResponse(url, new Response(stream, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    }));
+    if (!ok) return null;
+    return {
+      size: saved || total || 0,
+      content_type: contentType || response.headers.get('content-type') || 'application/octet-stream',
+      saved_at: Math.floor(Date.now() / 1000),
+      cache_only: true,
+    };
+  }
+
   async function saveFile(item, url, onProgress, options = {}) {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel) throw new Error('File path is missing');
@@ -381,30 +430,50 @@ const PiMediaOffline = (() => {
     const stableUrl = offlineFileBlobKey(root, rel);
     onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
     const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
-    if (!res.ok) throw new Error('Could not save file offline');
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const data = await res.clone().json();
+        detail = typeof data?.detail === 'string' ? data.detail : '';
+      } catch {}
+      if (!detail) {
+        try { detail = (await res.clone().text()).trim().slice(0, 220); } catch {}
+      }
+      throw new Error(detail || `Could not save file offline (${res.status})`);
+    }
     const responseContentType = String(res.headers.get('content-type') || '').toLowerCase();
     const blockedTypes = Array.isArray(options.blockedContentTypes) ? options.blockedContentTypes : [];
     if (blockedTypes.some(type => responseContentType.startsWith(type))) {
       throw new Error(options.invalidMessage || 'The download link returned a page instead of the media file');
     }
-    let blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
-    if (options.validateSize) {
+    const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || '');
+    let blob = null;
+    let blobRecord = null;
+    if (options.streamToCache) {
+      blobRecord = await cacheWithProgress(stableUrl, res, onProgress, contentType, Number(item?.size || 0));
+    }
+    if (!blobRecord) {
+      blob = await blobWithProgress(res, onProgress, Number(item?.size || 0));
+      if (contentType && blob.type !== contentType) {
+        blob = new Blob([blob], { type: contentType });
+      }
+      blobRecord = await putMediaBlobRecord(stableUrl, blob, contentType);
+      await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
+    }
+    if (options.validateSize || options.minBytes) {
+      const savedSize = Number(blobRecord.size || blob?.size || 0);
       const minBytes = Number(options.minBytes || 0);
       const expectedSize = Number(options.expectedSize || item?.size || 0);
       const ratio = Number(options.minExpectedRatio || 0);
-      if (minBytes > 0 && blob.size > 0 && blob.size < minBytes) {
+      if (minBytes > 0 && savedSize > 0 && savedSize < minBytes) {
+        if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
         throw new Error(options.invalidMessage || 'The saved file is too small to be the selected media');
       }
-      if (expectedSize > 1024 * 1024 && ratio > 0 && blob.size < expectedSize * ratio) {
+      if (expectedSize > 1024 * 1024 && ratio > 0 && savedSize < expectedSize * ratio) {
+        if (blobRecord.cache_only) await cacheDelete(stableUrl).catch(() => false);
         throw new Error(options.invalidMessage || 'The saved file does not match the selected media size');
       }
     }
-    const contentType = options.contentType || preferredFileType(item, res.headers.get('content-type') || blob.type || '');
-    if (contentType && blob.type !== contentType) {
-      blob = new Blob([blob], { type: contentType });
-    }
-    const blobRecord = await putMediaBlobRecord(stableUrl, blob, contentType);
-    await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': blobRecord.content_type } })).catch(() => false);
     const now = Math.floor(Date.now() / 1000);
     const filename = item?.name || item?.filename || rel.split('/').pop() || 'Offline file';
     const record = {
@@ -415,7 +484,7 @@ const PiMediaOffline = (() => {
       rel,
       root,
       ext: item?.ext || extFromName(filename),
-      size: Number(item?.size || blobRecord.size || blob.size || 0),
+      size: Number(blobRecord.size || item?.size || blob?.size || 0),
       mtime: Number(item?.mtime || 0),
       type: blobRecord.content_type || blob.type || '',
       browser_playable: !!item?.browser_playable,
