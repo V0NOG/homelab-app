@@ -217,15 +217,11 @@ function torrentsView() {
         this._offlineModeBound = true;
         window.addEventListener('pimedia:offline-mode-change', (event) => {
           this.loadOfflineItems();
-          if (event.detail?.offline) this.setSection('offline');
         });
         window.addEventListener('pimedia:offline-downloads-changed', () => this.loadOfflineItems());
       }
       await this.loadOfflineItems();
-      if (Alpine.store('app')?.offlineMode) {
-        this.section = 'offline';
-        return;
-      }
+      if (Alpine.store('app')?.offlineMode) return;
       Alpine.store('queue').loadTorrentExtras?.();
       await this._loadSources();
       await this._loadRecentlyAdded();
@@ -242,13 +238,9 @@ function torrentsView() {
     },
 
     setSection(name) {
-      if (!['search', 'recommendations', 'lists', 'offline'].includes(name)) return;
+      if (!['search', 'recommendations', 'lists'].includes(name)) return;
       this.section = name;
       if (name === 'lists') this._loadLists();
-      if (name === 'offline') {
-        this.loadOfflineItems();
-        this.loadOfflineBrowse();
-      }
     },
 
     async loadOfflineItems() {

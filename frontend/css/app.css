@@ -4083,6 +4083,111 @@ body.has-mini-player .toastHost { bottom: 106px; }
   width: min(720px, calc(100% - 28px));
 }
 
+.offlinePageHdr {
+  align-items: flex-end;
+}
+
+.offlineHeroGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.offlineStatTile {
+  appearance: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+  color: var(--text);
+  min-height: 92px;
+  padding: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.offlineStatTile span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.offlineStatTile strong {
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.offlineStatTile.active {
+  border-color: rgba(10,132,255,.42);
+  background: rgba(10,132,255,.12);
+}
+
+.offlinePillNav {
+  margin: 0 0 14px;
+}
+
+.offlinePageGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.offlinePanel {
+  margin: 0;
+}
+
+.offlinePlayerPanel,
+.offlineBookReaderCard {
+  overflow: hidden;
+}
+
+.offlineMangaGroups {
+  display: grid;
+  gap: 12px;
+}
+
+.offlineMangaGroup {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255,255,255,.035);
+  overflow: hidden;
+}
+
+.offlineMangaGroup .mangaLibraryRow {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (max-width: 720px) {
+  .offlineHeroGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .offlineStatTile {
+    min-height: 78px;
+    padding: 12px;
+  }
+
+  .offlineStatTile strong {
+    font-size: 24px;
+  }
+
+  .offlinePage .recentCardHeader,
+  .offlinePageHdr {
+    align-items: flex-start;
+  }
+}
+
 .torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
 .torrentSeedBox {
   margin: 0 0 14px;

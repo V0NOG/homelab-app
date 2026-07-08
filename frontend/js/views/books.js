@@ -68,7 +68,6 @@ function booksView() {
 
     async init() {
       if (Alpine.store('app')?.offlineMode) {
-        this.section = 'offline';
         await this._loadOfflineBooks();
       } else {
         await Promise.all([
@@ -86,7 +85,7 @@ function booksView() {
       if (!this._offlineModeBound) {
         this._offlineModeBound = true;
         window.addEventListener('pimedia:offline-mode-change', (event) => {
-          if (event.detail?.offline) this.setSection('offline');
+          if (event.detail?.offline) this._loadOfflineBooks();
         });
       }
       if (!this._smartSearchBound) {
@@ -655,7 +654,7 @@ function booksView() {
       this.bookReaderSpine = [];
       this.bookReaderSpineIndex = 0;
       this.bookReaderStatus = '';
-      this.setSection('offline');
+      this.setSection('search');
     },
 
     async removeOfflineBook(item) {
@@ -686,7 +685,7 @@ function booksView() {
     },
 
     setSection(name) {
-      const next = ['search', 'recommendations', 'lists', 'offline', 'reader'].includes(name) ? name : 'search';
+      const next = ['search', 'recommendations', 'lists', 'reader'].includes(name) ? name : 'search';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -694,7 +693,6 @@ function booksView() {
       }
       this.section = next;
       if (this.section === 'lists') this._loadLists();
-      if (this.section === 'offline') this._loadOfflineBooks();
     },
 
     goBackSection() {

@@ -15,7 +15,7 @@ window.PiMediaLazyInit = (view, tab) => {
   const start = () => {
     const app = Alpine.store('app');
     const token = app?.token || '';
-    const offlineAllowed = !!app?.offlineMode && ['torrents', 'files', 'books', 'manga'].includes(tab);
+    const offlineAllowed = !!app?.offlineMode && ['offline', 'files', 'books', 'manga'].includes(tab);
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
@@ -72,7 +72,7 @@ document.addEventListener('alpine:init', () => {
 
     // Tab routing
     activeTab: 'activity',
-    allowedTabs: ['activity','torrents','music','queue','files','settings','books','manga','audiobooks'],
+    allowedTabs: ['activity','torrents','music','queue','files','settings','books','manga','audiobooks','offline'],
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.
@@ -115,8 +115,7 @@ document.addEventListener('alpine:init', () => {
         else this._enterOfflineMode('No network connection');
       } else if (this.offlineMode) {
         this._enterOfflineMode('No network connection');
-        this.showTab('torrents');
-        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
+        this.showTab('offline');
       } else {
         this._enterOfflineIfServerUnavailable();
       }
@@ -224,8 +223,7 @@ document.addEventListener('alpine:init', () => {
       const reachable = await this._checkServerReachable();
       if (!reachable && !this.token) {
         this._enterOfflineMode('PiMedia is unreachable');
-        this.showTab('torrents');
-        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
+        this.showTab('offline');
       }
     },
 
@@ -234,8 +232,7 @@ document.addEventListener('alpine:init', () => {
       if (!isOnline) {
         this._enterOfflineMode('No network connection');
         if (!this.token) {
-          this.showTab('torrents');
-          window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'torrents', section: 'offline' } }));
+          this.showTab('offline');
         }
         return;
       }

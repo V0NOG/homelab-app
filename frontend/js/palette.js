@@ -16,6 +16,7 @@ document.addEventListener('alpine:init', () => {
     { id: 'nav-music',      label: 'Music',       hint: 'Request music from YouTube',    icon: 'music',      tab: 'music'      },
     { id: 'nav-manga',      label: 'Manga',       hint: 'Track manga, manhwa and webtoons', icon: 'manga',      tab: 'manga'      },
     { id: 'nav-books',      label: 'Books',       hint: 'Search ebooks on OceanofPDF and PirateBay', icon: 'books',      tab: 'books'      },
+    { id: 'nav-offline',    label: 'Offline',     hint: 'Saved movies, books, manga, and offline downloads', icon: 'offline', tab: 'offline' },
     { id: 'nav-audiobooks', label: 'Audiobooks',  hint: 'Search audiobook torrents',     icon: 'audiobooks', tab: 'audiobooks' },
     { id: 'nav-files',      label: 'Files',       hint: 'Browse and manage media files', icon: 'files',      tab: 'files'      },
     { id: 'nav-queue',      label: 'Queue',       hint: 'Active downloads and requests', icon: 'queue',      tab: 'queue'      },

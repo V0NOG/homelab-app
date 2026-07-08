@@ -51,7 +51,7 @@ function mangaView() {
       this.restoreReaderPrefs();
       await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
-        this.setSection('offline');
+        this.setSection('dashboard');
       } else {
         await Promise.all([this.loadSources(), this.loadLibrary()]);
         this.loadRecommendations();
@@ -63,7 +63,17 @@ function mangaView() {
       if (!this._offlineModeBound) {
         this._offlineModeBound = true;
         window.addEventListener('pimedia:offline-mode-change', (event) => {
-          if (event.detail?.offline) this.setSection('offline');
+          if (event.detail?.offline) this.loadOfflineItems();
+        });
+      }
+      if (!this._offlineOpenBound) {
+        this._offlineOpenBound = true;
+        window.addEventListener('pimedia:offline-open-manga', async (event) => {
+          const id = event.detail?.id || '';
+          if (!id) return;
+          await this.loadOfflineItems();
+          const record = this.offlineItems.find(item => item.id === id);
+          if (record) await this.openOfflineRecord(record);
         });
       }
       if (!this._mediaSectionBound) {
@@ -97,7 +107,7 @@ function mangaView() {
     },
 
     setSection(name) {
-      const next = ['dashboard', 'search', 'reader', 'library', 'offline', 'sources'].includes(name) ? name : 'dashboard';
+      const next = ['dashboard', 'search', 'reader', 'library', 'sources'].includes(name) ? name : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -106,7 +116,6 @@ function mangaView() {
       this.section = next;
       try { localStorage.setItem('hl_manga_section', this.section); } catch {}
       if (this.section === 'library') this.loadLibrary();
-      if (this.section === 'offline') this.loadOfflineItems();
       if (this.section === 'sources') this.loadSources();
     },
 
@@ -133,7 +142,7 @@ function mangaView() {
     restoreSection() {
       try {
         const saved = localStorage.getItem('hl_manga_section') || '';
-        if (['dashboard', 'search', 'reader', 'library', 'offline', 'sources'].includes(saved)) {
+        if (['dashboard', 'search', 'reader', 'library', 'sources'].includes(saved)) {
           this.section = saved;
         }
       } catch {}
@@ -584,12 +593,14 @@ function mangaView() {
       this.chapterFilter = '';
       this.readerChapterFilter = '';
       this.detailStatus = this.offlineGroupMeta(group);
-      this.setSection('offline');
+      Alpine.store('app')?.showTab('offline');
+      window.dispatchEvent(new CustomEvent('pimedia:offline-tab', { detail: { tab: 'manga' } }));
     },
 
     backToOfflineSeriesList() {
       this.offlineSelectedSeries = '';
-      this.setSection('offline');
+      Alpine.store('app')?.showTab('offline');
+      window.dispatchEvent(new CustomEvent('pimedia:offline-tab', { detail: { tab: 'manga' } }));
     },
 
     filterText(row) {
@@ -904,9 +915,10 @@ function mangaView() {
 
     backToChapterList() {
       if (this.readerOrigin === 'offline') {
-        const group = this.selectedOfflineGroup();
-        if (group) this.openOfflineSeries(group);
-        else this.setSection('offline');
+        Alpine.store('app')?.showTab('offline');
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('pimedia:offline-tab', { detail: { tab: 'manga' } }));
+        }, 0);
         return;
       }
       if (this.selected) {
