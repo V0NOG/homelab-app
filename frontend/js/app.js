@@ -809,7 +809,12 @@ document.addEventListener('alpine:init', () => {
         created_at: existing?.created_at || now,
       };
       if (existing) Object.assign(existing, next);
-      else this.items.unshift(next);
+      else {
+        this.items.unshift(next);
+        if (['active', 'queued'].includes(next.status)) {
+          Alpine.store('app')?.toast?.(`Added to offline downloads: ${next.title}`, 'info', 4500);
+        }
+      }
       this.items = this.items.slice(0, 80);
       this.persist();
       window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed'));

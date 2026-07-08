@@ -6,7 +6,21 @@ function offlineView() {
     videoItems: [],
     bookItems: [],
     recentBooks: [],
+    bookBrowsePath: '',
+    bookBrowseFilter: '',
+    bookBrowseItems: [],
+    bookBrowseLoading: false,
+    bookBrowseStatus: '',
     mangaItems: [],
+    mangaQuery: '',
+    mangaSearchResults: [],
+    mangaSearching: false,
+    mangaSearchStatus: '',
+    mangaSelected: null,
+    mangaChapters: [],
+    mangaDetailLoading: false,
+    mangaSavingAll: false,
+    mangaReader: { open: false, record: null, pages: [], pageIndex: 0, status: '' },
     browseRoot: 'movies',
     browsePath: '',
     browseFilter: '',
@@ -14,7 +28,7 @@ function offlineView() {
     browseLoading: false,
     browseStatus: '',
     saving: {},
-    player: { open: false, item: null, url: '', kind: '', type: '', status: '' },
+    player: { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false },
     bookReader: booksView(),
 
     async init() {
@@ -39,7 +53,7 @@ function offlineView() {
         await this.loadSaved();
         await this.loadBrowse();
       } else if (this.tab === 'books') {
-        await Promise.all([this.loadBooks(), this.loadRecentBooks()]);
+        await Promise.all([this.loadBooks(), this.loadRecentBooks(), this.loadBookBrowse()]);
       } else if (this.tab === 'manga') {
         await this.loadManga();
       }
@@ -51,7 +65,7 @@ function offlineView() {
         this.loadSaved(),
         this.loadBooks(),
         this.loadManga(),
-        Alpine.store('app')?.offlineMode ? Promise.resolve() : this.loadRecentBooks(),
+        Alpine.store('app')?.offlineMode ? Promise.resolve() : Promise.all([this.loadRecentBooks(), this.loadBookBrowse()]),
       ]);
       if (this.tab === 'movies') await this.loadBrowse();
     },
@@ -87,6 +101,52 @@ function offlineView() {
       } catch {
         this.recentBooks = [];
       }
+    },
+
+    async loadBookBrowse(path = this.bookBrowsePath) {
+      if (Alpine.store('app')?.offlineMode) {
+        this.bookBrowseItems = [];
+        this.bookBrowseStatus = 'Connect to PiMedia to add more books.';
+        return;
+      }
+      this.bookBrowseLoading = true;
+      this.bookBrowsePath = path || '';
+      try {
+        const data = await API.filesList(this.bookBrowsePath, 'books');
+        const rows = data.items || [];
+        this.bookBrowseItems = rows.filter(item => item.is_dir || this.isBookFile(item));
+        this.bookBrowseStatus = this.bookBrowseItems.length
+          ? `${this.bookBrowseItems.length} folder/book item${this.bookBrowseItems.length === 1 ? '' : 's'}`
+          : 'No folders or book files found here.';
+      } catch (e) {
+        this.bookBrowseItems = [];
+        this.bookBrowseStatus = e.message || 'Could not load books.';
+      } finally {
+        this.bookBrowseLoading = false;
+      }
+    },
+
+    isBookFile(item) {
+      if (!item || item.is_dir) return false;
+      return ['epub', 'pdf', 'txt', 'html', 'htm', 'mobi', 'azw3'].includes(this.ext(item));
+    },
+
+    bookBrowseCrumbs() {
+      const parts = String(this.bookBrowsePath || '').split('/').filter(Boolean);
+      return parts.map((name, index) => ({ name, path: parts.slice(0, index + 1).join('/') }));
+    },
+
+    bookBrowseParent() {
+      const parts = String(this.bookBrowsePath || '').split('/').filter(Boolean);
+      parts.pop();
+      return parts.join('/');
+    },
+
+    filteredBookBrowseItems() {
+      const q = this.bookBrowseFilter.trim().toLowerCase();
+      const rows = this.bookBrowseItems || [];
+      if (!q) return rows;
+      return rows.filter(item => [item.name, item.rel].filter(Boolean).join(' ').toLowerCase().includes(q));
     },
 
     async loadManga() {
@@ -255,6 +315,18 @@ function offlineView() {
       if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
       try {
         this.closeVideo();
+        if (!this.playable(item)) {
+          this.player = {
+            open: true,
+            item,
+            url: '',
+            kind: 'download',
+            type: item.type || '',
+            status: 'This video is saved offline, but MKV/HEVC/x265 files cannot play inside this browser player.',
+            preparing: false,
+          };
+          return;
+        }
         const result = await window.PiMediaOffline.fileObjectUrl(item);
         const type = result.type || result.item?.type || '';
         const playable = this.playable({ ...result.item, type });
@@ -265,6 +337,7 @@ function offlineView() {
           kind: playable ? 'video' : 'download',
           type,
           status: playable ? 'Loaded from offline storage' : 'Saved offline. This format may need an external player on this device.',
+          preparing: false,
         };
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
@@ -275,7 +348,7 @@ function offlineView() {
       if (this.player.url) {
         try { URL.revokeObjectURL(this.player.url); } catch {}
       }
-      this.player = { open: false, item: null, url: '', kind: '', type: '', status: '' };
+      this.player = { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false };
     },
 
     videoFailed() {
@@ -284,6 +357,18 @@ function offlineView() {
     },
 
     openVideoOutside() {
+      if (!this.player.url && this.player.item && window.PiMediaOffline?.fileObjectUrl) {
+        this.player = { ...this.player, preparing: true, status: 'Preparing local file for external player...' };
+        window.PiMediaOffline.fileObjectUrl(this.player.item)
+          .then(result => {
+            this.player = { ...this.player, url: result.url, preparing: false };
+            this.openVideoOutside();
+          })
+          .catch(e => {
+            this.player = { ...this.player, preparing: false, status: e.message || 'Could not prepare external player file.' };
+          });
+        return;
+      }
       if (!this.player.url) return;
       const a = document.createElement('a');
       a.href = this.player.url;
@@ -316,6 +401,7 @@ function offlineView() {
 
     bookSaved(item) {
       const rel = item?.rel || item?.path || '';
+      if (!rel) return false;
       const key = window.PiMediaOffline?.bookKey?.(rel);
       return this.bookItems.some(book => book.rel === rel || book.id === key);
     },
@@ -386,12 +472,185 @@ function offlineView() {
       return series?.cover_url || series?.coverUrl || '';
     },
 
-    openManga(record) {
-      if (!record?.id) return;
-      Alpine.store('app').showTab('manga');
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('pimedia:offline-open-manga', { detail: { id: record.id } }));
-      }, 80);
+    sourceLabel(source = '') {
+      return {
+        mangadex: 'MangaDex',
+        comick: 'Comick',
+        mgeko: 'Mgeko',
+        hivetoons: 'HiveToons',
+        asurascans: 'AsuraScans',
+      }[String(source || '').toLowerCase()] || source || 'Source';
+    },
+
+    async searchManga() {
+      const q = this.mangaQuery.trim();
+      if (!q) return;
+      this.mangaSearching = true;
+      this.mangaSearchStatus = 'Searching manga sources...';
+      try {
+        const data = await API.mangaSearch(q, '', 24);
+        this.mangaSearchResults = data.results || data.items || [];
+        this.mangaSearchStatus = this.mangaSearchResults.length
+          ? `${this.mangaSearchResults.length} result${this.mangaSearchResults.length === 1 ? '' : 's'}`
+          : 'No manga found.';
+      } catch (e) {
+        this.mangaSearchResults = [];
+        this.mangaSearchStatus = e.message || 'Manga search failed.';
+      } finally {
+        this.mangaSearching = false;
+      }
+    },
+
+    mangaResultMeta(item) {
+      return [
+        this.sourceLabel(item?.source),
+        item?.status,
+        item?.latest_chapter ? `Latest ${item.latest_chapter}` : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    async openMangaSeries(item, refresh = false) {
+      if (!item?.source || !item?.source_id) return;
+      this.mangaDetailLoading = true;
+      this.mangaSelected = item;
+      this.mangaChapters = [];
+      try {
+        const detail = await API.mangaSeries(item.source, item.source_id, refresh).catch(() => item);
+        this.mangaSelected = { ...item, ...(detail.series || detail.item || detail) };
+        const chapters = await API.mangaChapters(item.source, item.source_id, refresh, 300);
+        this.mangaChapters = chapters.chapters || chapters.items || [];
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not load manga details', 'bad', 7000);
+      } finally {
+        this.mangaDetailLoading = false;
+      }
+    },
+
+    mangaChapterKey(chapter) {
+      return window.PiMediaOffline?.mangaKey?.(chapter?.source, chapter?.source_id) || `manga:${chapter?.source}:${chapter?.source_id}`;
+    },
+
+    isMangaChapterSaved(chapter) {
+      const key = this.mangaChapterKey(chapter);
+      return !!key && this.mangaItems.some(item => item.id === key);
+    },
+
+    mangaSavingKey(chapter) {
+      return `manga-save:${chapter?.source}:${chapter?.source_id}`;
+    },
+
+    async saveMangaChapter(chapter, opts = {}) {
+      if (!chapter || this.isMangaChapterSaved(chapter) || this.saving[this.mangaSavingKey(chapter)]) return;
+      const key = this.mangaSavingKey(chapter);
+      const title = this.mangaSelected?.title || 'Manga chapter';
+      const jobId = `manga:${chapter.source}:${chapter.source_id}`;
+      this.saving = { ...this.saving, [key]: true };
+      if (!opts.quiet) {
+        Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'manga', title, subtitle: `Chapter ${chapter.chapter || ''}`, status: 'active' });
+      }
+      try {
+        const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
+        const pages = data.pages || [];
+        const record = await window.PiMediaOffline.saveMangaChapter({
+          series: this.mangaSelected || {},
+          chapter,
+          pages,
+        }, progress => {
+          if (!opts.quiet) {
+            Alpine.store('offlineDownloads')?.upsert({
+              id: jobId,
+              kind: 'manga',
+              title,
+              subtitle: `Chapter ${chapter.chapter || ''}`,
+              status: 'active',
+              done: progress.saved || 0,
+              total: progress.total || 0,
+              progress: Math.round(((progress.saved || 0) / Math.max(1, progress.total || 1)) * 100),
+            });
+          }
+        });
+        await this.loadManga();
+        if (!opts.quiet) {
+          Alpine.store('offlineDownloads')?.complete(jobId, { title: record.series?.title || title, subtitle: `Chapter ${record.chapter?.chapter || chapter.chapter || ''} saved offline` });
+          Alpine.store('app').toast('Manga chapter saved offline', 'ok');
+        }
+      } catch (e) {
+        if (!opts.quiet) {
+          Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save manga chapter', { title });
+          Alpine.store('app').toast(e.message || 'Could not save manga chapter', 'bad', 7000);
+        }
+        throw e;
+      } finally {
+        const next = { ...this.saving };
+        delete next[key];
+        this.saving = next;
+      }
+    },
+
+    async saveMangaSeries() {
+      const chapters = (this.mangaChapters || []).filter(chapter => !this.isMangaChapterSaved(chapter)).slice(0, 300);
+      if (!chapters.length || this.mangaSavingAll) return;
+      const title = this.mangaSelected?.title || 'Manga series';
+      const jobId = `manga-series:${this.mangaSelected?.source}:${this.mangaSelected?.source_id}`;
+      this.mangaSavingAll = true;
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'manga', title, subtitle: `Saving ${chapters.length} chapters`, status: 'active', total: chapters.length });
+      let done = 0;
+      try {
+        for (const chapter of chapters) {
+          await this.saveMangaChapter(chapter, { quiet: true });
+          done += 1;
+          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'manga', title, subtitle: `${done} / ${chapters.length} chapters`, status: 'active', done, total: chapters.length, progress: Math.round((done / Math.max(1, chapters.length)) * 100) });
+        }
+        Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: `${done} chapter${done === 1 ? '' : 's'} saved offline` });
+        Alpine.store('app').toast(`Saved ${done} chapter${done === 1 ? '' : 's'} offline`, 'ok', 6000);
+      } catch (e) {
+        Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save manga series', { title });
+        Alpine.store('app').toast(e.message || 'Could not save manga series', 'bad', 7000);
+      } finally {
+        this.mangaSavingAll = false;
+      }
+    },
+
+    async openManga(record) {
+      if (!record) return;
+      const pages = [];
+      for (const page of record.pages || []) {
+        const savedUrl = page.offline_url || page.url || '';
+        const objectUrl = savedUrl && window.PiMediaOffline?.mediaObjectUrl
+          ? await window.PiMediaOffline.mediaObjectUrl(savedUrl).catch(() => '')
+          : '';
+        pages.push({ ...page, offline_url: objectUrl || savedUrl });
+      }
+      this.mangaReader = {
+        open: true,
+        record,
+        pages,
+        pageIndex: 0,
+        status: `${pages.length} saved page${pages.length === 1 ? '' : 's'} available offline`,
+      };
+      setTimeout(() => document.querySelector('.offlineMangaReader')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+    },
+
+    closeMangaReader() {
+      for (const page of this.mangaReader.pages || []) {
+        if (String(page.offline_url || '').startsWith('blob:')) {
+          try { URL.revokeObjectURL(page.offline_url); } catch {}
+        }
+      }
+      this.mangaReader = { open: false, record: null, pages: [], pageIndex: 0, status: '' };
+    },
+
+    currentMangaPage() {
+      return this.mangaReader.pages[this.mangaReader.pageIndex] || {};
+    },
+
+    mangaPageSrc(page) {
+      return page?.offline_url || page?.url || '';
+    },
+
+    stepMangaPage(delta) {
+      const max = Math.max(0, this.mangaReader.pages.length - 1);
+      this.mangaReader.pageIndex = Math.max(0, Math.min(max, this.mangaReader.pageIndex + delta));
     },
 
     async removeManga(record) {
