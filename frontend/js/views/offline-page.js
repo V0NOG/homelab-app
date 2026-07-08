@@ -1,6 +1,10 @@
 function offlineView() {
   return {
     tab: localStorage.getItem('hl_offline_tab') || 'movies',
+    mediaView: localStorage.getItem('hl_offline_media_view') || 'watch',
+    mediaSavedRoot: localStorage.getItem('hl_offline_media_saved_root') || 'movies',
+    bookView: localStorage.getItem('hl_offline_book_view') || 'library',
+    mangaView: localStorage.getItem('hl_offline_manga_view') || 'library',
     loading: false,
     status: '',
     videoItems: [],
@@ -10,6 +14,7 @@ function offlineView() {
     bookSearchOpen: false,
     bookSearching: false,
     bookSearchStatus: '',
+    bookSearchBlocked: false,
     recentBooks: [],
     bookBrowsePath: '',
     bookBrowseFilter: '',
@@ -55,6 +60,34 @@ function offlineView() {
       this.tab = tab;
       localStorage.setItem('hl_offline_tab', tab);
       this.refreshForTab();
+    },
+
+    setMediaView(view) {
+      if (!['watch', 'add'].includes(view)) return;
+      this.mediaView = view;
+      localStorage.setItem('hl_offline_media_view', view);
+      if (view === 'add') this.loadBrowse();
+    },
+
+    setMediaSavedRoot(root) {
+      this.mediaSavedRoot = root === 'tv' ? 'tv' : 'movies';
+      localStorage.setItem('hl_offline_media_saved_root', this.mediaSavedRoot);
+    },
+
+    setBookView(view) {
+      if (!['library', 'reader', 'add'].includes(view)) return;
+      this.bookView = view;
+      localStorage.setItem('hl_offline_book_view', view);
+      if (view === 'add' && !Alpine.store('app')?.offlineMode) {
+        Promise.all([this.loadRecentBooks(), this.loadBookBrowse()]).catch(() => {});
+      }
+    },
+
+    setMangaView(view) {
+      if (!['library', 'reader', 'add'].includes(view)) return;
+      this.mangaView = view;
+      localStorage.setItem('hl_offline_manga_view', view);
+      if (view === 'library') this.loadManga();
     },
 
     async refreshForTab() {
@@ -189,19 +222,33 @@ function offlineView() {
       if (!q) return;
       this.bookSearching = true;
       this.bookSearchOpen = true;
+      this.bookSearchBlocked = false;
       this.bookSearchStatus = 'Searching OceanofPDF...';
       try {
         const data = await API.booksSearch(q, 'oceanofpdf', 16);
         this.bookSearchResults = (data.results || []).map(item => ({ ...item, _src: item._src || 'oceanofpdf' }));
-        this.bookSearchStatus = this.bookSearchResults.length
-          ? `${this.bookSearchResults.length} result${this.bookSearchResults.length === 1 ? '' : 's'}`
-          : 'No OceanofPDF results found.';
+        if (this.bookSearchResults.length) {
+          this.bookSearchStatus = `${this.bookSearchResults.length} result${this.bookSearchResults.length === 1 ? '' : 's'}`;
+        } else if (data.session && !data.session.configured) {
+          this.bookSearchBlocked = true;
+          this.bookSearchStatus = 'OceanofPDF is blocking server search. Add a browser session cookie in Books, then search again.';
+        } else {
+          this.bookSearchStatus = data.message || 'No OceanofPDF results found.';
+        }
       } catch (e) {
         this.bookSearchResults = [];
         this.bookSearchStatus = e.message || 'OceanofPDF search failed.';
       } finally {
         this.bookSearching = false;
       }
+    },
+
+    openOceanSessionSetup() {
+      Alpine.store('app')?.showTab?.('books');
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'books', section: 'search' } }));
+        Alpine.store('app')?.focusHelperTarget?.('#bookSearchCard');
+      }, 50);
     },
 
     bookSearchMeta(item) {
@@ -307,6 +354,11 @@ function offlineView() {
         item?.size ? this.fmtSize(item.size) : '',
         item?.saved_at ? `Saved ${this.fmtWhen(item.saved_at)}` : '',
       ].filter(Boolean).join(' · ') || 'Saved offline';
+    },
+
+    filteredVideoItems() {
+      const root = this.mediaSavedRoot === 'tv' ? 'tv' : 'movies';
+      return (this.videoItems || []).filter(item => String(item.root || '').toLowerCase() === root);
     },
 
     async loadBrowse(path = this.browsePath) {
@@ -415,6 +467,7 @@ function offlineView() {
       if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
       try {
         this.closeVideo();
+        this.setMediaView('watch');
         if (!this.playable(item)) {
           this.player = {
             open: true,
@@ -480,6 +533,13 @@ function offlineView() {
       a.remove();
     },
 
+    fullscreenVideo() {
+      const target = document.querySelector('.offlinePlayerPanel .offlineMediaStage video')
+        || document.querySelector('.offlinePlayerPanel .offlineMediaStage');
+      if (!target?.requestFullscreen) return;
+      target.requestFullscreen().catch(() => Alpine.store('app')?.toast?.('Fullscreen is not available on this device', 'warn'));
+    },
+
     async removeVideo(item) {
       try {
         await window.PiMediaOffline.removeFile(item.id);
@@ -533,6 +593,7 @@ function offlineView() {
 
     async openBook(item) {
       if (!this.bookReader) this.bookReader = booksView();
+      this.setBookView('reader');
       this.bookReader.$refs = this.$refs;
       await this.bookReader.openOfflineBook(item);
     },
@@ -657,6 +718,7 @@ function offlineView() {
 
     async openMangaSeries(item, refresh = false) {
       if (!item?.source || !item?.source_id) return;
+      this.setMangaView('add');
       this.mangaDetailLoading = true;
       this.mangaSearchOpen = false;
       this.mangaSelected = item;
@@ -761,6 +823,7 @@ function offlineView() {
 
     async openManga(record) {
       if (!record) return;
+      this.setMangaView('reader');
       const pages = [];
       for (const page of record.pages || []) {
         const savedUrl = page.offline_url || page.url || '';

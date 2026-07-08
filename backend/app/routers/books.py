@@ -68,6 +68,7 @@ async def books_search(
     source = (source or "oceanofpdf").strip().lower()
     if source == "oceanofpdf":
         results = await oceanofpdf.search(q, limit=limit)
+        session = oceanofpdf.session_status()
     else:
         raise HTTPException(status_code=400, detail=f"Unknown book source: {source}")
     return {
@@ -75,6 +76,11 @@ async def books_search(
         "count": len(results),
         "query": q,
         "source": source,
+        "session": session if source == "oceanofpdf" else {},
+        "message": (
+            "OceanofPDF returned no results. If this keeps happening, update the OceanofPDF browser session cookie."
+            if source == "oceanofpdf" and not results else ""
+        ),
     }
 
 

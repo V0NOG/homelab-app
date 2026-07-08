@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=165" />
-  <script>window.PIMEDIA_ASSET_VERSION = '165';</script>
+  <link rel="stylesheet" href="/css/app.css?v=166" />
+  <script>window.PIMEDIA_ASSET_VERSION = '166';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -379,7 +379,16 @@
     </div>
 
     <div class="offlinePageGrid" x-show="tab==='movies'">
-      <section class="card offlinePanel">
+      <div class="musicPillNav offlinePillNav offlineSubNav">
+        <div class="segControl"
+             :style="'--seg-n:2;--seg-idx:' + ['watch','add'].indexOf(mediaView)">
+          <div class="segPill"></div>
+          <button class="segBtn" :class="{active:mediaView==='watch'}" @click="setMediaView('watch')">Watch Saved</button>
+          <button class="segBtn" :class="{active:mediaView==='add'}" @click="setMediaView('add')">Add Offline</button>
+        </div>
+      </div>
+
+      <section class="card offlinePanel" x-show="mediaView==='add'">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Add Movies & TV</h2>
@@ -441,16 +450,23 @@
         </div>
       </section>
 
-      <section class="card offlinePanel">
+      <section class="card offlinePanel" x-show="mediaView==='watch'">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Saved Movies & TV</h2>
             <p class="hint">Playable from local storage without reaching PiMedia.</p>
           </div>
-          <button class="btn sm" type="button" @click="loadSaved()">Refresh</button>
+          <div class="row gap wrap">
+            <div class="catSwitcher torrentOfflineRootSwitch" :style="'--cat-n:2;--idx:' + ['movies','tv'].indexOf(mediaSavedRoot)">
+              <div class="catPill"></div>
+              <button class="catOpt" :class="{active:mediaSavedRoot==='movies'}" @click="setMediaSavedRoot('movies')">Movies</button>
+              <button class="catOpt" :class="{active:mediaSavedRoot==='tv'}" @click="setMediaSavedRoot('tv')">TV</button>
+            </div>
+            <button class="btn sm" type="button" @click="loadSaved()">Refresh</button>
+          </div>
         </div>
-        <div class="offlineFileList torrentOfflineSavedList" x-show="videoItems.length">
-          <template x-for="item in videoItems" :key="item.id">
+        <div class="offlineFileList torrentOfflineSavedList" x-show="filteredVideoItems().length">
+          <template x-for="item in filteredVideoItems()" :key="item.id">
             <article class="offlineFileRow" @click="openVideo(item)">
               <div class="offlineFileIcon" x-text="String(item.root || '').toLowerCase() === 'tv' ? 'TV' : 'Movie'"></div>
               <div>
@@ -464,13 +480,13 @@
             </article>
           </template>
         </div>
-        <div class="emptyState compact flush" x-show="!videoItems.length">
-          <div class="emptyStateTitle">No offline movies or episodes</div>
-          <div class="emptyStateText">Use the library browser on this page to save finished Movies or TV files.</div>
+        <div class="emptyState compact flush" x-show="!filteredVideoItems().length">
+          <div class="emptyStateTitle" x-text="mediaSavedRoot === 'tv' ? 'No offline TV episodes' : 'No offline movies'"></div>
+          <div class="emptyStateText">Use Add Offline to save finished library files to this device.</div>
         </div>
       </section>
 
-      <section class="card offlinePanel offlinePlayerPanel" x-show="player.open" x-cloak>
+      <section class="card offlinePanel offlinePlayerPanel" x-show="mediaView==='watch' && player.open" x-cloak>
         <div class="recentCardHeader">
           <div>
             <h2 class="title" x-text="player.item?.title || player.item?.filename || 'Offline video'"></h2>
@@ -481,6 +497,7 @@
               <span class="spinner sm" x-show="player.preparing" aria-hidden="true"></span>
               <span x-text="player.preparing ? 'Preparing...' : 'Open Outside App'"></span>
             </button>
+            <button class="btn sm primary" type="button" @click="fullscreenVideo()" x-show="player.kind === 'video'">Fullscreen</button>
             <button class="btn sm" type="button" @click="closeVideo()">Close</button>
           </div>
         </div>
@@ -488,14 +505,24 @@
           <video x-show="player.kind === 'video'" :src="player.url" :type="player.type" controls playsinline preload="metadata" @error="videoFailed()"></video>
           <div class="emptyState compact flush" x-show="player.kind === 'download'">
             <div class="emptyStateTitle">External player may be needed</div>
-            <div class="emptyStateText">MKV, x265/HEVC, 10-bit, and some surround-audio files cannot play in the browser. Use Open Outside App, or save an MP4/H.264 copy for in-app playback.</div>
+            <div class="emptyStateText">This file is saved locally, but browser/PWA video engines cannot decode every MKV, x265/HEVC, 10-bit, or surround-audio file. Open Outside App uses the saved file with a native player; true all-codec offline playback needs a native desktop/mobile shell.</div>
           </div>
         </div>
       </section>
     </div>
 
     <div class="offlinePageGrid" x-show="tab==='books'">
-      <section class="card offlinePanel">
+      <div class="musicPillNav offlinePillNav offlineSubNav">
+        <div class="segControl"
+             :style="'--seg-n:3;--seg-idx:' + ['library','reader','add'].indexOf(bookView)">
+          <div class="segPill"></div>
+          <button class="segBtn" :class="{active:bookView==='library'}" @click="setBookView('library')">Library</button>
+          <button class="segBtn" :class="{active:bookView==='reader'}" @click="setBookView('reader')">Reader</button>
+          <button class="segBtn" :class="{active:bookView==='add'}" @click="setBookView('add')">Add Books</button>
+        </div>
+      </div>
+
+      <section class="card offlinePanel" x-show="bookView==='library'">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Saved Books</h2>
@@ -526,7 +553,7 @@
         </div>
       </section>
 
-      <section class="card offlinePanel" x-show="!$store.app.offlineMode">
+      <section class="card offlinePanel" x-show="bookView==='add' && !$store.app.offlineMode">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Find Book to Save</h2>
@@ -568,9 +595,12 @@
           </button>
         </div>
         <div class="mini" x-text="bookSearchStatus"></div>
+        <div class="row gap wrap" x-show="bookSearchBlocked">
+          <button class="btn sm" type="button" @click="openOceanSessionSetup()">Open OceanofPDF Session Setup</button>
+        </div>
       </section>
 
-      <section class="card offlinePanel" x-show="!$store.app.offlineMode">
+      <section class="card offlinePanel" x-show="bookView==='add' && !$store.app.offlineMode">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Browse Book Library</h2>
@@ -623,7 +653,7 @@
         </div>
       </section>
 
-      <section class="card offlinePanel" x-show="!$store.app.offlineMode">
+      <section class="card offlinePanel" x-show="bookView==='add' && !$store.app.offlineMode">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Recently Added Books</h2>
@@ -659,7 +689,7 @@
         </div>
       </section>
 
-      <section class="card offlinePanel offlineBookReaderCard" x-show="bookReader && bookReader.section==='reader'" x-cloak>
+      <section class="card offlinePanel offlineBookReaderCard" x-show="bookView==='reader' && bookReader && bookReader.section==='reader'" x-cloak>
         <div class="recentCardHeader">
           <div>
             <h2 class="title" x-text="bookReader.bookReaderItem?.title || bookReader.bookReaderItem?.filename || 'Offline Book'"></h2>
@@ -679,10 +709,26 @@
           <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
         </div>
       </section>
+      <section class="card offlinePanel" x-show="bookView==='reader' && !(bookReader && bookReader.section==='reader')">
+        <div class="emptyState compact flush">
+          <div class="emptyStateTitle">No book open</div>
+          <div class="emptyStateText">Open a saved book from Library to read it here.</div>
+        </div>
+      </section>
     </div>
 
     <div class="offlinePageGrid" x-show="tab==='manga'">
-      <section class="card offlinePanel" x-show="!$store.app.offlineMode">
+      <div class="musicPillNav offlinePillNav offlineSubNav">
+        <div class="segControl"
+             :style="'--seg-n:3;--seg-idx:' + ['library','reader','add'].indexOf(mangaView)">
+          <div class="segPill"></div>
+          <button class="segBtn" :class="{active:mangaView==='library'}" @click="setMangaView('library')">Library</button>
+          <button class="segBtn" :class="{active:mangaView==='reader'}" @click="setMangaView('reader')">Reader</button>
+          <button class="segBtn" :class="{active:mangaView==='add'}" @click="setMangaView('add')">Add Manga</button>
+        </div>
+      </div>
+
+      <section class="card offlinePanel" x-show="mangaView==='add' && !$store.app.offlineMode">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Find Manga to Save</h2>
@@ -724,7 +770,7 @@
         <div class="mini" x-text="mangaSearchStatus"></div>
       </section>
 
-      <section class="card offlinePanel" x-show="mangaSelected">
+      <section class="card offlinePanel" x-show="mangaView==='add' && mangaSelected">
         <div class="recentCardHeader">
           <div>
             <h2 class="title" x-text="mangaSelected?.title || 'Manga details'"></h2>
@@ -771,7 +817,7 @@
         </div>
       </section>
 
-      <section class="card offlinePanel">
+      <section class="card offlinePanel" x-show="mangaView==='library'">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Saved Manga</h2>
@@ -813,7 +859,7 @@
         </div>
       </section>
 
-      <section class="card offlinePanel offlineMangaReader" x-show="mangaReader.open" x-cloak>
+      <section class="card offlinePanel offlineMangaReader" x-show="mangaView==='reader' && mangaReader.open" x-cloak>
         <div class="recentCardHeader">
           <div>
             <h2 class="title" x-text="mangaReader.record?.series?.title || 'Offline Manga Reader'"></h2>
@@ -830,6 +876,12 @@
           <img :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" />
           <button class="mangaPageNav right" @click="stepMangaPage(1)" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(mangaReader.pageIndex + 1) + ' / ' + mangaReader.pages.length"></div>
+        </div>
+      </section>
+      <section class="card offlinePanel" x-show="mangaView==='reader' && !mangaReader.open">
+        <div class="emptyState compact flush">
+          <div class="emptyStateTitle">No manga chapter open</div>
+          <div class="emptyStateText">Open a saved chapter from Library to read it here.</div>
         </div>
       </section>
     </div>
@@ -7252,7 +7304,7 @@
 <script src="/js/views/services.js?v=140"></script>
 <script src="/js/views/manga.js?v=163"></script>
 <script src="/js/views/books.js?v=163"></script>
-<script src="/js/views/offline-page.js?v=165"></script>
+<script src="/js/views/offline-page.js?v=166"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

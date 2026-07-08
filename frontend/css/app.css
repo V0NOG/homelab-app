@@ -4055,6 +4055,13 @@ body.has-mini-player .toastHost { bottom: 106px; }
   background: #050608;
 }
 
+.offlineMediaStage:fullscreen {
+  border: 0;
+  border-radius: 0;
+  min-height: 100vh;
+  background: #000;
+}
+
 .offlineMediaStage video,
 .offlineMediaStage audio,
 .offlineMediaStage img,
@@ -4067,6 +4074,11 @@ body.has-mini-player .toastHost { bottom: 106px; }
 .offlineMediaStage img,
 .offlineMediaStage iframe {
   height: min(62vh, 620px);
+}
+
+.offlineMediaStage:fullscreen video {
+  width: 100vw;
+  height: 100vh;
 }
 
 .offlineMediaStage video,
@@ -4133,6 +4145,15 @@ body.has-mini-player .toastHost { bottom: 106px; }
   margin: 0 0 14px;
 }
 
+.offlineSubNav {
+  margin: 0;
+  order: -2;
+}
+
+.offlineSubNav .segControl {
+  max-width: 680px;
+}
+
 .offlinePageGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -4168,6 +4189,10 @@ body.has-mini-player .toastHost { bottom: 106px; }
 .offlinePlayerPanel,
 .offlineBookReaderCard {
   overflow: hidden;
+}
+
+.offlinePlayerPanel {
+  order: -1;
 }
 
 .offlineMangaGroups {
