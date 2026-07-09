@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v188';
+const CACHE_NAME = 'pimedia-shell-v189';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',

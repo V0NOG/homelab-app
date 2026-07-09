@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=188" />
-  <script>window.PIMEDIA_ASSET_VERSION = '188';</script>
+  <link rel="stylesheet" href="/css/app.css?v=189" />
+  <script>window.PIMEDIA_ASSET_VERSION = '189';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5500,7 +5500,7 @@
             <strong x-text="query.trim().length >= 2 ? 'Search results' : 'Recommended manga'"></strong>
             <span x-text="searchSuggestionLoading ? 'Searching enabled sources...' : searchSuggestionStatus"></span>
           </div>
-          <div class="mangaDropdownSkeletons" x-show="searchSuggestionLoading">
+          <div class="mangaDropdownSkeletons" x-show="searchSuggestionLoading && !searchSuggestions.length">
             <template x-for="i in [1,2,3]" :key="'manga-search-drop-skel-' + i">
               <div class="mangaDropdownSkeleton">
                 <div class="skel mangaDropdownThumbSkel"></div>
@@ -5670,7 +5670,7 @@
                 <strong x-text="recommendationQuery.trim().length >= 2 ? 'Matching manga' : 'Suggested seeds'"></strong>
                 <span x-text="recommendationSeedLoading ? 'Searching enabled sources...' : recommendationSeedStatus"></span>
               </div>
-              <div class="mangaDropdownSkeletons" x-show="recommendationSeedLoading">
+              <div class="mangaDropdownSkeletons" x-show="recommendationSeedLoading && !recommendationSeedResults.length">
                 <template x-for="i in [1,2,3]" :key="'manga-rec-drop-skel-' + i">
                   <div class="mangaDropdownSkeleton">
                     <div class="skel mangaDropdownThumbSkel"></div>
@@ -5779,7 +5779,7 @@
                 </div>
                 <div class="mangaResultActions">
                   <button type="button" class="btn sm primary" @click.stop="openSeries(item)">Details</button>
-                  <button type="button" class="btn sm" @click.stop="follow(item)">Follow</button>
+                  <button type="button" class="btn sm mangaFollowButton" :class="{followed:isFollowed(item)}" @click.stop="follow(item)" :disabled="isFollowed(item)" x-text="followLabel(item)"></button>
                 </div>
               </div>
             </article>
@@ -5834,9 +5834,9 @@
                 </div>
               </div>
             </div>
-            <p class="mangaDescription" x-text="selected.description || 'No description available.'"></p>
+            <p class="mangaDescription" x-text="selectedDescription()"></p>
             <div class="mangaActions">
-              <button class="btn primary" @click="follow(selected)">Follow</button>
+              <button class="btn primary mangaFollowButton" :class="{followed:isFollowed(selected)}" @click="follow(selected)" :disabled="isFollowed(selected)" x-text="followLabel(selected)"></button>
               <button class="btn" @click="openSelectedContinue()" x-show="chapters.length" x-text="selectedContinueLabel()"></button>
               <button class="btn" @click="openSeries(selected, true)" :disabled="detailLoading">Refresh</button>
               <a class="btn" :href="selected.url" target="_blank" rel="noopener noreferrer" x-show="selected.url">Open Source</a>
@@ -7516,7 +7516,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=188"></script>
+<script src="/js/api.js?v=189"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7525,7 +7525,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=188"></script>
+<script src="/js/views/manga.js?v=189"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>

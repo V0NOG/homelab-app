@@ -7736,6 +7736,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   line-height: 1.35;
 }
 
+.mangaFollowButton {
+  transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+
+.mangaFollowButton.followed,
+.mangaFollowButton.followed:disabled {
+  border-color: color-mix(in srgb, var(--green) 44%, transparent);
+  background: color-mix(in srgb, var(--green) 15%, var(--card));
+  color: color-mix(in srgb, var(--green) 78%, var(--text));
+  opacity: 1;
+  cursor: default;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 12%, transparent);
+}
+
 .mangaSourceChips {
   display: flex;
   flex-wrap: wrap;
