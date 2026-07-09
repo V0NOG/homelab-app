@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=184" />
-  <script>window.PIMEDIA_ASSET_VERSION = '184';</script>
+  <link rel="stylesheet" href="/css/app.css?v=185" />
+  <script>window.PIMEDIA_ASSET_VERSION = '185';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5428,7 +5428,7 @@
     <div class="pageHdr mangaHdr">
       <div>
         <h1 class="pageHdrTitle">Manga</h1>
-        <p class="pageHdrSub">Track manga, manhwa, and webtoons across AsuraScans, MangaDex, Comick, Mgeko, and HiveToons</p>
+        <p class="pageHdrSub">Track manga, manhwa, and webtoons across Mgeko, MangaKatana, AsuraScans, Comick, and HiveToons</p>
       </div>
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
@@ -5492,8 +5492,12 @@
               <img class="mangaThumb" :src="coverSrc(item)" alt="" loading="lazy" x-show="cover(item)" />
               <div class="mangaThumb empty" x-show="!cover(item)">M</div>
               <div class="mangaRowMeta">
-                <div class="mangaRowTitle" x-text="item.title"></div>
+                <div class="mangaRowTitleLine">
+                  <div class="mangaRowTitle" x-text="item.title"></div>
+                  <span class="mangaUpdateBadge" x-show="hasUpdate(item)" x-text="updateBadgeLabel(item)"></span>
+                </div>
                 <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
+                <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
               </div>
               <button class="btn sm mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
               <button class="btn sm" @click.stop="checkItem(item)">Check</button>
@@ -5533,8 +5537,12 @@
               <img class="mangaThumb" :src="coverSrc(item)" alt="" loading="lazy" x-show="cover(item)" />
               <div class="mangaThumb empty" x-show="!cover(item)">M</div>
               <div class="mangaRowMeta">
-                <div class="mangaRowTitle" x-text="item.title"></div>
+                <div class="mangaRowTitleLine">
+                  <div class="mangaRowTitle" x-text="item.title"></div>
+                  <span class="mangaUpdateBadge" x-show="hasUpdate(item)" x-text="updateBadgeLabel(item)"></span>
+                </div>
                 <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
+                <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
               </div>
               <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
             </article>
@@ -5581,9 +5589,34 @@
           </div>
           <button class="btn sm" @click="loadRecommendations(recommendationQuery)" :disabled="recommendationsLoading">Refresh</button>
         </div>
-        <div class="mangaRecSearch">
-          <input x-model="recommendationQuery" placeholder="Find recommendations like..." @keydown.enter="loadRecommendations(recommendationQuery)" />
-          <button class="btn sm primary" @click="loadRecommendations(recommendationQuery)" :disabled="recommendationsLoading || !recommendationQuery.trim()">Find Similar</button>
+        <div class="mangaRecSearch" @click.outside="recommendationSeedOpen=false">
+          <div class="field libraryRepairField">
+            <input x-model="recommendationQuery"
+                   placeholder="Find recommendations like..."
+                   @input="scheduleRecommendationSeedSearch()"
+                   @focus="recommendationSeedResults.length && (recommendationSeedOpen=true)"
+                   @keydown.enter.prevent="recommendationSeedResults[0] ? selectRecommendationSeed(recommendationSeedResults[0]) : loadRecommendations(recommendationQuery)" />
+            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown" x-show="recommendationSeedOpen && recommendationSeedResults.length" x-cloak>
+              <template x-for="seed in recommendationSeedResults" :key="seed.id">
+                <button type="button" class="libraryRepairOption torrentSeedOption mangaSeedOption" @mousedown.prevent @click="selectRecommendationSeed(seed)">
+                  <span class="torrentSeedThumb" :class="{'is-empty': !cover(seed)}">
+                    <img x-show="cover(seed)" :src="coverSrc(seed)" alt="" loading="lazy" @error="seed.cover_url='';seed.coverUrl=''" />
+                  </span>
+                  <span class="torrentSeedOptionText">
+                    <span class="libraryRepairOptionTitle" x-text="seed.label || seed.title"></span>
+                    <span class="libraryRepairOptionSub" x-text="recommendationSeedMeta(seed)"></span>
+                  </span>
+                </button>
+              </template>
+            </div>
+            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSeedDropdownStatus" x-show="recommendationSeedLoading && recommendationQuery.trim()" x-cloak>
+              <div class="libraryRepairHint">
+                <span class="spinner sm" aria-hidden="true"></span>
+                <span x-text="recommendationSeedStatus || 'Searching titles...'"></span>
+              </div>
+            </div>
+          </div>
+          <button class="btn sm primary mangaSeedButton" @click="loadRecommendations(recommendationQuery)" :disabled="recommendationsLoading || !recommendationQuery.trim()">Find Similar</button>
         </div>
         <div class="mini" x-text="recommendationStatus"></div>
         <div class="mangaResultGrid" x-show="recommendationsLoading">
@@ -5621,8 +5654,14 @@
     <div class="mangaContentGrid" x-show="section==='search'">
       <section class="card mangaPanel">
         <div class="recentCardHeader">
-          <h2 class="title">Search Results</h2>
-          <button class="btn sm" @click="findSimilarToCurrentSearch()" :disabled="!query.trim() || recommendationsLoading">Find Similar</button>
+          <div>
+            <h2 class="title">Search Results</h2>
+            <p class="hint" x-text="status || 'Search across enabled sources, then follow or open details.'"></p>
+          </div>
+          <div class="row gap wrap">
+            <button class="btn sm" @click="setSection('library')">Library</button>
+            <button class="btn sm" @click="findSimilarToCurrentSearch()" :disabled="!query.trim() || recommendationsLoading">Find Similar</button>
+          </div>
         </div>
         <div class="field mangaInlineFilter" x-show="results.length">
           <input x-model="resultFilter" placeholder="Filter results by title, alias, tag, or source" />
@@ -5655,6 +5694,10 @@
                     <span class="pill sm" :class="sourceTone(src.source)" x-text="sourceLabel(src.source)"></span>
                   </template>
                   <template x-for="tag in (item.tags || []).slice(0, 3)" :key="tag"><span class="pill sm" x-text="tag"></span></template>
+                </div>
+                <div class="mangaResultActions">
+                  <button type="button" class="btn sm primary" @click.stop="openSeries(item)">Details</button>
+                  <button type="button" class="btn sm" @click.stop="follow(item)">Follow</button>
                 </div>
               </div>
             </article>
@@ -5824,6 +5867,7 @@
           <button class="mangaPageNav right" @click="nextReaderStep()" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
         </div>
+        <button type="button" class="mangaReaderTopButton" x-show="readerOpen && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll manga reader to top">Top</button>
       </div>
     </section>
 
@@ -5901,6 +5945,13 @@
         <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check All</button>
       </div>
       <div class="mini" x-text="checkStatus"></div>
+      <div class="mangaLibraryToolbar" x-show="!libraryLoading">
+        <input x-model="libraryFilter" placeholder="Filter library by title, source, or chapter" />
+        <label class="mangaLibraryToggle" :class="{active: libraryUpdatesOnly}">
+          <input type="checkbox" x-model="libraryUpdatesOnly" />
+          <span>Updates only</span>
+        </label>
+      </div>
       <div class="mangaLibraryList" x-show="libraryLoading">
         <template x-for="i in [1,2,3,4]" :key="'manga-library-skel-' + i">
           <div class="mangaLibraryRow mangaSkeletonRow">
@@ -5913,20 +5964,28 @@
           </div>
         </template>
       </div>
-      <div class="mangaLibraryList" x-show="!libraryLoading">
-        <template x-for="item in library" :key="item.id">
+      <div class="mangaLibraryList" x-show="!libraryLoading && filteredLibrary().length">
+        <template x-for="item in filteredLibrary()" :key="item.id">
           <article class="mangaLibraryRow" :class="{updated: hasUpdate(item)}" @click="openLibraryDetails(item)">
             <img class="mangaThumb" :src="coverSrc(item)" alt="" loading="lazy" x-show="cover(item)" />
             <div class="mangaThumb empty" x-show="!cover(item)">M</div>
             <div class="mangaRowMeta">
-              <div class="mangaRowTitle" x-text="item.title"></div>
+              <div class="mangaRowTitleLine">
+                <div class="mangaRowTitle" x-text="item.title"></div>
+                <span class="mangaUpdateBadge" x-show="hasUpdate(item)" x-text="updateBadgeLabel(item)"></span>
+              </div>
               <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
+              <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
             </div>
             <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
             <button class="btn sm" @click.stop="checkItem(item)">Check</button>
             <button class="btn sm musicCancelBtn" @click.stop="unfollow(item)">Remove</button>
           </article>
         </template>
+      </div>
+      <div class="emptyState compact flush" x-show="!libraryLoading && !filteredLibrary().length">
+        <div class="emptyStateTitle" x-text="library.length ? 'No library matches' : 'No followed series yet'"></div>
+        <div class="emptyStateText" x-text="library.length ? 'Clear the filter or turn off updates only.' : 'Search for a series and follow it to track new chapters.'"></div>
       </div>
       <div class="mangaLibraryHistory" x-show="history.length">
         <h3 class="title">History</h3>
@@ -7380,7 +7439,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=184"></script>
+<script src="/js/api.js?v=185"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7389,7 +7448,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=184"></script>
+<script src="/js/views/manga.js?v=185"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>

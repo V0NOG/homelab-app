@@ -153,7 +153,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         (now,),
     )
     conn.execute(
-        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mangadex', 1, 10, ?)",
+        "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mangakatana', 1, 10, ?)",
         (now,),
     )
     conn.execute(

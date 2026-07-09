@@ -1062,6 +1062,7 @@ function offlineView() {
     sourceLabel(source = '') {
       return {
         mangadex: 'MangaDex',
+        mangakatana: 'MangaKatana',
         comick: 'Comick',
         mgeko: 'Mgeko',
         hivetoons: 'HiveToons',

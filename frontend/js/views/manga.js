@@ -11,6 +11,12 @@ function mangaView() {
     recommendationQuery: '',
     recommendationStatus: '',
     recommendationsLoading: false,
+    recommendationSeedResults: [],
+    recommendationSeedOpen: false,
+    recommendationSeedLoading: false,
+    recommendationSeedStatus: '',
+    libraryFilter: '',
+    libraryUpdatesOnly: false,
     sources: [],
     selectedSources: {},
     selected: null,
@@ -48,6 +54,7 @@ function mangaView() {
     _sectionHistory: [],
     _sectionForward: [],
     _suppressSectionHistory: false,
+    _mangaSeedTimer: null,
 
     async init() {
       this.restoreSection();
@@ -193,6 +200,7 @@ function mangaView() {
     sourceTone(key) {
       if (key === 'mgeko') return 'type-book';
       if (key === 'asurascans') return 'type-video';
+      if (key === 'mangakatana') return 'type-book';
       if (key === 'comick') return 'type-music';
       return key === 'hivetoons' ? 'type-video' : 'type-torrent';
     },
@@ -324,6 +332,7 @@ function mangaView() {
     async loadRecommendations(query = this.recommendationQuery) {
       const q = String(query || '').trim();
       this.recommendationQuery = q;
+      this.recommendationSeedOpen = false;
       this.recommendationsLoading = true;
       this.recommendationStatus = q ? `Finding manga like ${q}...` : 'Loading recommendations...';
       try {
@@ -339,6 +348,54 @@ function mangaView() {
       } finally {
         this.recommendationsLoading = false;
       }
+    },
+
+    scheduleRecommendationSeedSearch() {
+      clearTimeout(this._mangaSeedTimer);
+      this._mangaSeedTimer = setTimeout(() => this.searchRecommendationSeeds(), 220);
+    },
+
+    async searchRecommendationSeeds() {
+      const q = this.recommendationQuery.trim();
+      if (q.length < 2) {
+        this.recommendationSeedResults = [];
+        this.recommendationSeedOpen = false;
+        this.recommendationSeedStatus = '';
+        return;
+      }
+      this.recommendationSeedLoading = true;
+      this.recommendationSeedStatus = 'Searching titles...';
+      try {
+        const data = await API.mangaRecommendationSeeds(q, 8, this.enabledSearchSources());
+        this.recommendationSeedResults = data.items || [];
+        this.recommendationSeedOpen = this.recommendationSeedResults.length > 0;
+        const errors = (data.errors || []).map(e => `${this.sourceLabel(e.source)}: ${e.message}`).join(' · ');
+        this.recommendationSeedStatus = this.recommendationSeedResults.length
+          ? `${this.recommendationSeedResults.length} matching title${this.recommendationSeedResults.length === 1 ? '' : 's'}`
+          : (errors || 'No matching titles');
+      } catch (e) {
+        this.recommendationSeedStatus = e.message || 'Title search unavailable';
+        this.recommendationSeedResults = [];
+        this.recommendationSeedOpen = false;
+      } finally {
+        this.recommendationSeedLoading = false;
+      }
+    },
+
+    selectRecommendationSeed(seed) {
+      if (!seed) return;
+      this.recommendationQuery = seed.label || seed.title || '';
+      this.recommendationSeedOpen = false;
+      this.loadRecommendations(this.recommendationQuery);
+    },
+
+    recommendationSeedMeta(seed) {
+      return [
+        this.sourceLabel(seed?.source || ''),
+        seed?.latest_chapter ? `Ch. ${seed.latest_chapter}` : '',
+        seed?.status || '',
+        ...(seed?.tags || []).slice(0, 2),
+      ].filter(Boolean).join(' · ');
     },
 
     findSimilarToCurrentSearch() {
@@ -359,6 +416,15 @@ function mangaView() {
 
     libraryPreviewRows() {
       return this.library.slice(0, 4);
+    },
+
+    filteredLibrary() {
+      const q = this.libraryFilter.trim().toLowerCase();
+      return this.library.filter(item => {
+        if (this.libraryUpdatesOnly && !this.hasUpdate(item)) return false;
+        if (!q) return true;
+        return this.filterText(item).includes(q);
+      });
     },
 
     async unfollow(item) {
@@ -438,6 +504,25 @@ function mangaView() {
       return latest > current;
     },
 
+    formatDateTime(value) {
+      if (!value) return '';
+      const raw = Number(value);
+      const date = Number.isFinite(raw)
+        ? new Date(raw > 9999999999 ? raw : raw * 1000)
+        : new Date(value);
+      if (Number.isNaN(date.getTime())) return '';
+      return new Intl.DateTimeFormat(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(date);
+    },
+
+    updateBadgeLabel(item) {
+      return item?.latest_chapter ? `New Ch. ${item.latest_chapter}` : 'New';
+    },
+
     metaLine(item) {
       return [
         (item.authors || []).join(', '),
@@ -460,6 +545,12 @@ function mangaView() {
       const latest = item.latest_chapter ? `Latest ${item.latest_chapter}` : 'Not checked';
       const current = item.current_chapter ? `Reading ${item.current_chapter}` : 'Unread';
       return [current, latest, this.sourceLabel(item.latest_source || item.source)].filter(Boolean).join(' · ');
+    },
+
+    libraryLatestLine(item) {
+      const found = this.formatDateTime(item?.last_checked_at || item?.updated_at);
+      const latest = item?.latest_chapter ? `Most recent Ch. ${item.latest_chapter}` : 'No recent chapter yet';
+      return [latest, found ? `Found ${found}` : '', this.hasUpdate(item) ? 'Unread update available' : 'No unread update'].filter(Boolean).join(' · ');
     },
 
     historyMeta(item) {
@@ -650,7 +741,10 @@ function mangaView() {
         row?.title,
         row?.description,
         row?.chapter,
+        row?.current_chapter,
+        row?.latest_chapter,
         row?.source,
+        row?.latest_source,
         ...(row?.aliases || []),
         ...(row?.tags || []),
         ...((row?.available_sources || []).map(src => src.title || src.source)),
@@ -1034,6 +1128,11 @@ function mangaView() {
 
     resetReaderScale() {
       this.setReaderScale(100);
+    },
+
+    scrollReaderTop() {
+      this.readerPageIndex = 0;
+      document.querySelector('.mangaReaderPage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     },
 
     readerStyle() {

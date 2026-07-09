@@ -13,9 +13,9 @@ def test_query_recommendations_exclude_seed_and_return_related(monkeypatch):
             return {
                 "results": [
                     {
-                        "source": "mangadex",
+                        "source": "mangakatana",
                         "source_id": "solo",
-                        "id": "mangadex:solo",
+                        "id": "mangakatana:solo",
                         "title": "Solo Leveling",
                         "aliases": ["Only I Level Up"],
                         "tags": ["Action", "Dungeon"],
@@ -28,9 +28,9 @@ def test_query_recommendations_exclude_seed_and_return_related(monkeypatch):
         return {
             "results": [
                 {
-                    "source": "mangadex",
+                    "source": "mangakatana",
                     "source_id": "returner",
-                    "id": "mangadex:returner",
+                    "id": "mangakatana:returner",
                     "title": "The Returner Dungeon Hunter",
                     "aliases": [],
                     "tags": ["Action", "Dungeon"],
@@ -39,9 +39,9 @@ def test_query_recommendations_exclude_seed_and_return_related(monkeypatch):
                     "chapter_count": 80,
                 },
                 {
-                    "source": "mangadex",
+                    "source": "mangakatana",
                     "source_id": "solo-copy",
-                    "id": "mangadex:solo-copy",
+                    "id": "mangakatana:solo-copy",
                     "title": "Solo Leveling",
                     "aliases": [],
                     "tags": ["Action"],
@@ -54,15 +54,15 @@ def test_query_recommendations_exclude_seed_and_return_related(monkeypatch):
 
     monkeypatch.setattr(registry, "search_all", fake_search_all)
     monkeypatch.setattr(registry, "list_sources", lambda: [
-        {"key": "mangadex", "label": "MangaDex", "homepage": "", "enabled": True, "priority": 1}
+        {"key": "mangakatana", "label": "MangaKatana", "homepage": "", "enabled": True, "priority": 1}
     ])
 
-    data = asyncio.run(registry.recommendations([], limit=8, query="Solo Leveling", source_keys=["mangadex"]))
+    data = asyncio.run(registry.recommendations([], limit=8, query="Solo Leveling", source_keys=["mangakatana"]))
 
     assert data["query"] == "Solo Leveling"
     assert [item["title"] for item in data["items"]] == ["The Returner Dungeon Hunter"]
     assert data["items"][0]["reason"]
-    assert ("Solo Leveling", ("mangadex",)) in calls
+    assert ("Solo Leveling", ("mangakatana",)) in calls
 
 
 def test_default_recommendations_still_use_popular_sources(monkeypatch):

@@ -389,6 +389,8 @@ const API = (() => {
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 45000 }),
+    mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
+      get(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 45000 }),
     mangaFollow: (item) => post('/api/v1/manga/library', item),
     mangaUnfollow: (libraryId) => del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`),
     mangaProgress: (libraryId, body) => req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body),

@@ -29,7 +29,7 @@ def _allowed_image_host(hostname: str) -> bool:
         "hivetoons.org",
         "hivetoon.com",
         "asurascans.com",
-        "mangadex.org",
+        "mangakatana.com",
         "comick.pictures",
     )
     return any(host == suffix or host.endswith(f".{suffix}") for suffix in suffixes)
@@ -43,15 +43,13 @@ def _image_referer(parsed) -> str:
         return "https://hivetoons.org/"
     if host == "asurascans.com" or host.endswith(".asurascans.com"):
         return "https://asurascans.com/"
+    if host == "mangakatana.com" or host.endswith(".mangakatana.com"):
+        return "https://mangakatana.com/"
     return f"{parsed.scheme}://{parsed.netloc}/"
 
 
 def _image_headers(parsed) -> dict[str, str]:
-    host = (parsed.hostname or "").lower().strip(".")
     headers = {"Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"}
-    if host == "mangadex.org" or host.endswith(".mangadex.org"):
-        headers["User-Agent"] = "curl/8.0"
-        return headers
     headers["Referer"] = _image_referer(parsed)
     headers["User-Agent"] = "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)"
     return headers
@@ -189,6 +187,20 @@ async def manga_recommendations(
         query=q,
         source_keys=source_keys,
     )
+
+
+@router.get("/recommendations/seeds")
+async def manga_recommendation_seeds(
+    q: str = Query("", max_length=200),
+    limit: int = Query(8, ge=1, le=20),
+    sources: str = Query(""),
+    _claims=Depends(require_auth),
+):
+    query = q.strip()
+    if not query:
+        return {"items": [], "errors": [], "query": query}
+    source_keys = [s.strip().lower() for s in sources.split(",") if s.strip()] if sources else None
+    return await registry.recommendation_seeds(query, limit=limit, source_keys=source_keys)
 
 
 @router.post("/library")

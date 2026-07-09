@@ -11,7 +11,7 @@ from app.services.manga.sources.base import MangaSource
 from app.services.manga.sources.asurascans import AsuraScansSource
 from app.services.manga.sources.comick import ComickSource
 from app.services.manga.sources.hivetoons import HiveToonsSource
-from app.services.manga.sources.mangadex import MangaDexSource
+from app.services.manga.sources.mangakatana import MangaKatanaSource
 from app.services.manga.sources.mgeko import MgekoSource
 from app.services.manga import store
 
@@ -21,7 +21,7 @@ logger = logging.getLogger("services.manga.registry")
 SOURCES: dict[str, MangaSource] = {
     "mgeko": MgekoSource(),
     "asurascans": AsuraScansSource(),
-    "mangadex": MangaDexSource(),
+    "mangakatana": MangaKatanaSource(),
     "comick": ComickSource(),
     "hivetoons": HiveToonsSource(),
 }
@@ -277,6 +277,27 @@ async def search_all(query: str, limit: int = 20, source_keys: list[str] | None 
             raw_results.append(payload)
     results = _merge_results(raw_results, query)[:limit]
     return {"results": results, "errors": errors, "sources": keys, "query": query, "raw_count": len(raw_results)}
+
+
+async def recommendation_seeds(query: str, limit: int = 8, source_keys: list[str] | None = None) -> dict[str, Any]:
+    data = await search_all(query, limit=limit, source_keys=source_keys)
+    items: list[dict[str, Any]] = []
+    for row in data.get("results") or []:
+        items.append({
+            "id": row.get("id") or f"{row.get('source')}:{row.get('source_id')}",
+            "source": row.get("source") or "",
+            "source_id": row.get("source_id") or "",
+            "title": row.get("title") or "",
+            "label": row.get("title") or "",
+            "cover_url": row.get("cover_url") or row.get("coverUrl") or "",
+            "coverUrl": row.get("cover_url") or row.get("coverUrl") or "",
+            "latest_chapter": row.get("latest_chapter") or "",
+            "chapter_count": row.get("chapter_count") or 0,
+            "status": row.get("status") or "",
+            "tags": row.get("tags") or [],
+            "description": row.get("description") or "",
+        })
+    return {"items": items[:limit], "errors": data.get("errors") or [], "query": query}
 
 
 async def get_series(source: str, source_id: str, refresh: bool = False) -> dict[str, Any]:

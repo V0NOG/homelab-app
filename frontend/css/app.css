@@ -7656,11 +7656,39 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+  align-items: end;
   margin: 10px 0 8px;
+  position: relative;
 }
 
-.mangaRecSearch input {
-  min-height: 36px;
+.mangaRecSearch .field {
+  margin: 0;
+}
+
+.mangaRecSearch input,
+.mangaSeedButton {
+  height: var(--control-h, 38px);
+}
+
+.mangaSeedButton {
+  min-width: 132px;
+  justify-content: center;
+}
+
+.mangaSeedDropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: var(--z-dropdown, 30);
+}
+
+.mangaSeedOption {
+  grid-template-columns: 34px minmax(0, 1fr);
+}
+
+.mangaSeedDropdownStatus {
+  padding: 9px 10px;
 }
 
 .mangaDashboardGrid,
@@ -7778,6 +7806,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.mangaResultActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .mangaTags {
@@ -8117,6 +8152,27 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: #111;
 }
 
+.mangaReaderTopButton {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  z-index: var(--z-float, 35);
+  min-width: 58px;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 850;
+  box-shadow: 0 12px 28px rgba(0,0,0,.28);
+}
+
+.mangaReaderTopButton:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
 .mangaBookReader {
   position: relative;
   display: grid;
@@ -8250,6 +8306,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 
 .mangaLibraryRow.updated {
   border-color: color-mix(in srgb, var(--green) 45%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 9%, var(--card)), color-mix(in srgb, var(--card) 90%, transparent));
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--green) 68%, transparent);
 }
 
 .mangaLibraryHistory {
@@ -8263,6 +8321,76 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaThumb {
   width: 46px;
   height: 62px;
+}
+
+.mangaLibraryToolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 12px;
+}
+
+.mangaLibraryToolbar input {
+  min-height: 38px;
+}
+
+.mangaLibraryToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.mangaLibraryToggle input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--blue);
+}
+
+.mangaLibraryToggle.active {
+  border-color: color-mix(in srgb, var(--blue) 42%, var(--line));
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 9%, var(--card));
+}
+
+.mangaRowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mangaRowTitleLine .mangaRowTitle {
+  min-width: 0;
+}
+
+.mangaUpdateBadge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: color-mix(in srgb, var(--green) 76%, var(--text));
+  border: 1px solid color-mix(in srgb, var(--green) 38%, transparent);
+  font-size: 11px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.mangaLatestLine {
+  color: color-mix(in srgb, var(--muted) 82%, var(--text));
 }
 
 .mangaProgressInput,
@@ -8369,7 +8497,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .mangaRecSearch {
     grid-template-columns: 1fr;
   }
-  .mangaRecSearch .btn {
+  .mangaRecSearch .btn,
+  .mangaSeedButton {
+    width: 100%;
+  }
+  .mangaSeedDropdown {
+    position: static;
+    margin-top: 8px;
+  }
+  .mangaLibraryToolbar {
+    grid-template-columns: 1fr;
+  }
+  .mangaLibraryToggle {
     width: 100%;
   }
   .mangaResultGrid {
