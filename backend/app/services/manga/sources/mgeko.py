@@ -200,7 +200,7 @@ async def _get_all_chapters_html(source_id: str) -> str:
         html = await _get_text(f"/manga/{source_id}/all-chapters/")
         if "/reader/" in html:
             pages.append(html)
-            for path in _chapter_page_paths(source_id, html)[:12]:
+            for path in _chapter_page_paths(source_id, html)[:80]:
                 try:
                     extra = await _get_text(path)
                     if "/reader/" in extra:
@@ -341,7 +341,7 @@ class MgekoSource(MangaSource):
         series = _parse_series(slug, html)
         try:
             chapters_html = await _get_all_chapters_html(slug)
-            chapters = _parse_chapters(slug, chapters_html, 1000)
+            chapters = _parse_chapters(slug, chapters_html, 2000)
             if chapters:
                 series.latest_chapter = chapters[0].chapter
                 series.chapter_count = len(chapters)
@@ -352,7 +352,7 @@ class MgekoSource(MangaSource):
     async def get_chapters(self, source_id: str, limit: int = 200) -> list[MangaChapter]:
         slug = _series_slug(source_id)
         html = await _get_all_chapters_html(slug)
-        return _parse_chapters(slug, html, max(1, min(limit, 500)))
+        return _parse_chapters(slug, html, max(1, min(limit, 2000)))
 
     async def popular(self, limit: int = 20) -> list[MangaSearchResult]:
         html = await _get_text("/jumbo/manga/")

@@ -171,7 +171,10 @@ const API = (() => {
     filesMkdir:  (path, name, root)     => post('/api/v1/files/mkdir', { path, name, root }),
     filesDownloadUrl: (path, root)      => `/api/v1/files/download?${qs({ path, root })}`,
     filesDownloadLink: (path, root)     => post('/api/v1/files/download-link', { path, root }),
-    filesBrowserVideoLink: (path, root) => post('/api/v1/files/browser-video-link', { path, root }),
+    filesBrowserVideoLink: (path, root, options = {}) => post('/api/v1/files/browser-video-link', { path, root, ...options }),
+    filesBrowserVideoStatus: (path, root) => post('/api/v1/files/browser-video-status', { path, root }),
+    filesBrowserVideoActive: () => get('/api/v1/files/browser-video-active'),
+    filesBrowserVideoCancel: (path, root) => post('/api/v1/files/browser-video-cancel', { path, root }),
     filesDownloadDirect: async (path, root, options = {})   => {
       const data = await post('/api/v1/files/download-link', { path, root });
       const url = new URL(data.url || `/api/v1/files/download?${qs({ path, root })}`, location.origin).href;
@@ -384,7 +387,8 @@ const API = (() => {
     mangaLibrary: () => get('/api/v1/manga/library'),
     mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
-    mangaRecommendations: (limit = 16) => get(`/api/v1/manga/recommendations?${qs({ limit })}`, { timeoutMs: 45000 }),
+    mangaRecommendations: (limit = 16, q = '', sources = '') =>
+      get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 45000 }),
     mangaFollow: (item) => post('/api/v1/manga/library', item),
     mangaUnfollow: (libraryId) => del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`),
     mangaProgress: (libraryId, body) => req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body),

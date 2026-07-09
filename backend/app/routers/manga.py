@@ -109,7 +109,7 @@ async def manga_search(
 async def manga_series(source: str, source_id: str, refresh: bool = Query(False), _claims=Depends(require_auth)):
     try:
         series = await registry.get_series(source, source_id, refresh=refresh)
-        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=500)
+        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=2000)
         return {
             **series,
             "chapters": chapters.get("chapters") or [],
@@ -126,7 +126,7 @@ async def manga_chapters(
     source: str,
     source_id: str,
     refresh: bool = Query(False),
-    limit: int = Query(200, ge=1, le=500),
+    limit: int = Query(200, ge=1, le=2000),
     _claims=Depends(require_auth),
 ):
     try:
@@ -176,8 +176,19 @@ async def manga_record_history(body: dict, claims=Depends(require_auth)):
 
 
 @router.get("/recommendations")
-async def manga_recommendations(limit: int = Query(16, ge=1, le=40), claims=Depends(require_auth)):
-    return await registry.recommendations(store.list_library(_owner(claims)), limit=limit)
+async def manga_recommendations(
+    limit: int = Query(16, ge=1, le=40),
+    q: str = Query("", max_length=200),
+    sources: str = Query(""),
+    claims=Depends(require_auth),
+):
+    source_keys = [s.strip().lower() for s in sources.split(",") if s.strip()] if sources else None
+    return await registry.recommendations(
+        store.list_library(_owner(claims)),
+        limit=limit,
+        query=q,
+        source_keys=source_keys,
+    )
 
 
 @router.post("/library")

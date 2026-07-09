@@ -36,6 +36,9 @@ from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.files")
 router = APIRouter()
+_BROWSER_VIDEO_PROFILE = "h264-browser-copy-or-baseline-v3"
+_browser_video_locks: dict[str, asyncio.Lock] = {}
+_browser_video_active: dict[str, dict] = {}
 
 
 def _b64url(data: bytes) -> str:
@@ -206,60 +209,217 @@ def _ensure_browser_video_space(cache_dir: Path, target: Path) -> None:
 def _browser_video_cache_path(target: Path) -> Path:
     try:
         stat = target.stat()
-        raw = f"{target.resolve()}:{stat.st_size}:{stat.st_mtime_ns}"
+        raw = f"{_BROWSER_VIDEO_PROFILE}:{target.resolve()}:{stat.st_size}:{stat.st_mtime_ns}"
     except Exception:
-        raw = str(target)
+        raw = f"{_BROWSER_VIDEO_PROFILE}:{target}"
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
     cache_dir = _browser_video_cache_dir()
     return cache_dir / f"{digest}.mp4"
 
 
-async def _ensure_browser_video(target: Path) -> Path:
+def _parse_ffmpeg_out_time(value: str) -> float:
+    text = str(value or "").strip()
+    if not text:
+        return 0.0
+    try:
+        if ":" not in text:
+            raw = float(text)
+            return raw / 1_000_000 if raw > 10_000 else raw
+        hours, minutes, seconds = text.split(":", 2)
+        return (float(hours) * 3600) + (float(minutes) * 60) + float(seconds)
+    except Exception:
+        return 0.0
+
+
+def _browser_video_progress_percent(out: Path) -> int:
+    progress_path = out.with_suffix(".progress")
+    duration_path = out.with_suffix(".duration")
+    if not progress_path.exists() or not duration_path.exists():
+        return 0
+    try:
+        duration = float(duration_path.read_text(encoding="utf-8").strip() or "0")
+    except Exception:
+        duration = 0.0
+    if duration <= 0:
+        return 0
+    try:
+        lines = progress_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except Exception:
+        return 0
+    values: dict[str, str] = {}
+    for line in lines[-80:]:
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    encoded = (
+        _parse_ffmpeg_out_time(values.get("out_time_us") or "")
+        or _parse_ffmpeg_out_time(values.get("out_time_ms") or "")
+        or _parse_ffmpeg_out_time(values.get("out_time") or "")
+    )
+    if encoded <= 0:
+        return 0
+    return min(95, max(2, round((encoded / duration) * 100)))
+
+
+async def _browser_video_duration_seconds(target: Path) -> float:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(target),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20)
+        if proc.returncode != 0:
+            return 0.0
+        return max(0.0, float((stdout or b"").decode("utf-8", "ignore").strip() or "0"))
+    except Exception:
+        return 0.0
+
+
+def _browser_video_status(target: Path) -> dict:
+    out = _browser_video_cache_path(target)
+    tmp = out.with_suffix(".tmp.mp4")
+    try:
+        source_size = max(1, int(target.stat().st_size))
+    except OSError:
+        source_size = 1
+    if out.exists() and out.stat().st_size > 4096:
+        size = int(out.stat().st_size)
+        return {
+            "complete": True,
+            "active": False,
+            "bytes": size,
+            "source_bytes": source_size,
+            "progress": 100,
+        }
+    tmp_size = int(tmp.stat().st_size) if tmp.exists() else 0
+    active_entry = _browser_video_active.get(str(out))
+    proc = active_entry.get("process") if active_entry else None
+    active = bool(tmp_size and proc and proc.returncode is None)
+    progress = _browser_video_progress_percent(out) if active else 2
+    if active and progress <= 2 and tmp_size:
+        progress = min(95, max(2, round((tmp_size / source_size) * 100)))
+    return {
+        "complete": False,
+        "active": active,
+        "bytes": tmp_size if active else 0,
+        "source_bytes": source_size,
+        "progress": progress,
+    }
+
+
+async def _ensure_browser_video(target: Path, path: str = "", root: str = "") -> Path:
     out = _browser_video_cache_path(target)
     if out.exists() and out.stat().st_size > 4096:
         return out
-    _cleanup_browser_video_tmp(out.parent)
-    _ensure_browser_video_space(out.parent, target)
-    tmp = out.with_suffix(".tmp.mp4")
-    tmp.unlink(missing_ok=True)
-    proc = await asyncio.create_subprocess_exec(
-        "ffmpeg",
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-i",
-        str(target),
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "22",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-movflags",
-        "+faststart",
-        str(tmp),
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    _, stderr = await proc.communicate()
-    if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 4096:
+    lock_key = str(out)
+    lock = _browser_video_locks.setdefault(lock_key, asyncio.Lock())
+    async with lock:
+        if out.exists() and out.stat().st_size > 4096:
+            return out
+        _cleanup_browser_video_tmp(out.parent)
+        _ensure_browser_video_space(out.parent, target)
+        tmp = out.with_suffix(".tmp.mp4")
+        progress_path = out.with_suffix(".progress")
+        duration_path = out.with_suffix(".duration")
         tmp.unlink(missing_ok=True)
-        message = (stderr or b"").decode("utf-8", "ignore").strip()[-500:] or "ffmpeg could not create a browser-compatible copy"
-        status = 507 if "No space left on device" in message else 500
-        raise HTTPException(status_code=status, detail=message)
-    os.replace(tmp, out)
-    return out
+        progress_path.unlink(missing_ok=True)
+        duration_path.unlink(missing_ok=True)
+        duration = await _browser_video_duration_seconds(target)
+        if duration > 0:
+            duration_path.write_text(str(duration), encoding="utf-8")
+        probe = await _probe_browser_video(target)
+        audio_codecs = set(probe.get("audio_codecs") or [])
+        try:
+            video_level = int(probe.get("video_level") or 0)
+        except Exception:
+            video_level = 0
+        copy_video = (
+            str(probe.get("video_codec") or "").lower() == "h264"
+            and str(probe.get("pix_fmt") or "").lower() in {"", "yuv420p", "yuvj420p"}
+            and (video_level <= 0 or video_level <= 42)
+        )
+        copy_audio = bool(audio_codecs) and audio_codecs.issubset({"aac"}) and int(probe.get("audio_channels") or 0) <= 2
+        video_args = ["-c:v", "copy"] if copy_video else [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-crf",
+            "22",
+            "-profile:v",
+            "baseline",
+            "-level",
+            "4.0",
+            "-pix_fmt",
+            "yuv420p",
+        ]
+        audio_args = ["-c:a", "copy"] if copy_audio else [
+            "-c:a",
+            "aac",
+            "-ac",
+            "2",
+            "-b:a",
+            "160k",
+        ]
+        proc = await asyncio.create_subprocess_exec(
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostats",
+            "-progress",
+            str(progress_path),
+            "-i",
+            str(target),
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0?",
+            *video_args,
+            *audio_args,
+            "-movflags",
+            "+faststart",
+            str(tmp),
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _browser_video_active[lock_key] = {
+            "process": proc,
+            "target": target,
+            "path": path,
+            "root": root,
+            "started_at": int(time.time()),
+        }
+        try:
+            _, stderr = await proc.communicate()
+            if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 4096:
+                tmp.unlink(missing_ok=True)
+                progress_path.unlink(missing_ok=True)
+                duration_path.unlink(missing_ok=True)
+                message = (stderr or b"").decode("utf-8", "ignore").strip()[-500:] or "ffmpeg could not create a browser-compatible copy"
+                if proc.returncode in {-15, -9}:
+                    message = "Browser-video conversion cancelled"
+                    status = 499
+                else:
+                    status = 507 if "No space left on device" in message else 500
+                raise HTTPException(status_code=status, detail=message)
+            os.replace(tmp, out)
+            progress_path.unlink(missing_ok=True)
+            duration_path.unlink(missing_ok=True)
+            return out
+        finally:
+            if _browser_video_active.get(lock_key, {}).get("process") is proc:
+                _browser_video_active.pop(lock_key, None)
 
 
 async def _probe_browser_video(target: Path) -> dict:
@@ -269,7 +429,7 @@ async def _probe_browser_video(target: Path) -> dict:
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_name,codec_type,pix_fmt",
+            "stream=codec_name,codec_type,pix_fmt,profile,level,channels",
             "-of",
             "json",
             str(target),
@@ -292,14 +452,19 @@ async def _probe_browser_video(target: Path) -> dict:
     video_codec = str(video.get("codec_name") or "").lower()
     pix_fmt = str(video.get("pix_fmt") or "").lower()
     audio_codecs = {str(s.get("codec_name") or "").lower() for s in audio}
+    audio_channels = max([int(s.get("channels") or 0) for s in audio] or [0])
+    video_level = int(video.get("level") or 0)
     mp4_video_ok = suffix in {".mp4", ".m4v", ".mov"} and video_codec == "h264" and pix_fmt in {"yuv420p", "yuvj420p", ""}
-    mp4_audio_ok = not audio_codecs or audio_codecs.issubset({"aac", "mp3"})
+    mp4_audio_ok = not audio_codecs or (audio_codecs.issubset({"aac", "mp3"}) and audio_channels <= 2)
     webm_ok = suffix == ".webm" and video_codec in {"vp8", "vp9", "av1"} and (not audio_codecs or audio_codecs.issubset({"opus", "vorbis"}))
     return {
         "browser_playable": bool((mp4_video_ok and mp4_audio_ok) or webm_ok),
         "video_codec": video_codec,
         "audio_codecs": sorted(audio_codecs),
+        "audio_channels": audio_channels,
         "pix_fmt": pix_fmt,
+        "video_profile": str(video.get("profile") or ""),
+        "video_level": video_level,
     }
 
 
@@ -413,7 +578,7 @@ async def create_browser_video_link(req: Request):
     if not (mimetypes.guess_type(target.name)[0] or "").startswith("video/") and target.suffix.lower() not in {".mkv", ".avi", ".wmv", ".mp4", ".m4v", ".mov", ".webm", ".ts", ".m2ts"}:
         raise HTTPException(status_code=400, detail="Path is not a supported video file")
     probe = await _probe_browser_video(target)
-    direct = bool(probe.get("browser_playable"))
+    direct = False
     payload = {
         "sub": claims.get("sub") or "unknown",
         "role": claims.get("role") or "",
@@ -434,9 +599,77 @@ async def create_browser_video_link(req: Request):
         "filename": filename,
         "content_type": content_type or "video/mp4",
         "already_playable": direct,
+        "force_transcoded": True,
         "probe": probe,
         "expires_in": 21600,
     })
+
+
+@router.post("/browser-video-status")
+async def browser_video_status(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = _exact_body_path(body)
+    root = str((body or {}).get("root") or "").strip()
+    target = _download_target(claims, path, root)
+    return JSONResponse(_browser_video_status(target))
+
+
+@router.get("/browser-video-active")
+async def browser_video_active(req: Request):
+    require_auth(req)
+    items = []
+    for key, entry in list(_browser_video_active.items()):
+        proc = entry.get("process")
+        target = entry.get("target")
+        if not proc or proc.returncode is not None or not isinstance(target, Path):
+            _browser_video_active.pop(key, None)
+            continue
+        status = _browser_video_status(target)
+        items.append({
+            "path": entry.get("path") or target.name,
+            "root": entry.get("root") or "movies",
+            "title": target.name,
+            "started_at": entry.get("started_at") or 0,
+            **status,
+        })
+    return JSONResponse({"items": items})
+
+
+@router.post("/browser-video-cancel")
+async def browser_video_cancel(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    path = _exact_body_path(body)
+    root = str((body or {}).get("root") or "").strip()
+    target = _download_target(claims, path, root)
+    out = _browser_video_cache_path(target)
+    key = str(out)
+    entry = _browser_video_active.get(key)
+    proc = entry.get("process") if entry else None
+    cancelled = False
+    if proc and proc.returncode is None:
+        proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+        cancelled = True
+    _browser_video_active.pop(key, None)
+    for sidecar in (out.with_suffix(".tmp.mp4"), out.with_suffix(".progress"), out.with_suffix(".duration")):
+        sidecar.unlink(missing_ok=True)
+    return JSONResponse({"cancelled": cancelled})
 
 
 @router.get("/browser-video/{token}/{filename:path}")
@@ -460,7 +693,7 @@ async def browser_video_token_named(token: str, filename: str = ""):
                 "Cache-Control": "private, max-age=21600",
             },
         )
-    browser_copy = await _ensure_browser_video(target)
+    browser_copy = await _ensure_browser_video(target, str(payload.get("path") or ""), str(payload.get("root") or ""))
     return FileResponse(
         path=str(browser_copy),
         filename=filename or target.with_suffix(".browser.mp4").name,

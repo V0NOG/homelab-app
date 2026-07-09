@@ -61,6 +61,35 @@ def _tokens(value: str) -> set[str]:
     return {part for part in _norm(value).split() if len(part) > 2}
 
 
+def _meaningful_words(value: str, limit: int = 4) -> list[str]:
+    stop = {
+        "manga",
+        "manhwa",
+        "manhua",
+        "chapter",
+        "chapters",
+        "season",
+        "official",
+        "english",
+        "read",
+        "online",
+        "the",
+        "and",
+        "with",
+        "from",
+        "that",
+        "this",
+    }
+    words: list[str] = []
+    for word in _norm(value).split():
+        if len(word) < 4 or word in stop or word in words:
+            continue
+        words.append(word)
+        if len(words) >= limit:
+            break
+    return words
+
+
 def _chapter_value(value: Any) -> float:
     try:
         return float(str(value or "").strip())
@@ -266,8 +295,8 @@ async def get_chapters(source: str, source_id: str, refresh: bool = False, limit
     cached = store.get_chapters(source, source_id)
     if cached and not refresh:
         status = _chapter_status(cached)
-        should_refresh_gap = source == "mgeko" and status.get("has_gap") and len(cached) < min(limit, 500)
-        if not should_refresh_gap:
+        should_refresh_mgeko = source == "mgeko" and len(cached) < min(limit, 2000) and (status.get("has_gap") or len(cached) >= 500)
+        if not should_refresh_mgeko:
             return {
                 "chapters": cached,
                 "source": source,
@@ -310,21 +339,133 @@ async def get_chapter_pages(source: str, chapter_id: str, data_saver: bool = Tru
     return await SOURCES[source].get_chapter_pages(chapter_id, data_saver=data_saver)
 
 
-async def recommendations(library_items: list[dict[str, Any]], limit: int = 16) -> dict[str, Any]:
+def _excluded_titles(*groups: list[dict[str, Any]]) -> set[str]:
+    out: set[str] = set()
+    for rows in groups:
+        for row in rows:
+            for value in [row.get("title") or "", *(row.get("aliases") or [])]:
+                norm = _norm(value)
+                if norm:
+                    out.add(norm)
+    return out
+
+
+def _is_excluded(row: dict[str, Any], excluded: set[str]) -> bool:
+    names = _names(row)
+    return bool(names & excluded)
+
+
+def _recommendation_queries(seed: dict[str, Any], original_query: str) -> list[tuple[str, str]]:
+    queries: list[tuple[str, str]] = []
+    tags = [tag for tag in seed.get("tags") or [] if _meaningful_words(tag, 1)]
+    if tags:
+        queries.append(("Similar tags", " ".join(tags[:3])))
+        for tag in tags[:2]:
+            queries.append((f"Shares {tag}", tag))
+
+    for alias in [seed.get("title") or "", *(seed.get("aliases") or [])]:
+        words = _meaningful_words(alias, 3)
+        if len(words) >= 2:
+            queries.append((f"Similar to {seed.get('title') or original_query}", " ".join(words)))
+
+    query_words = _meaningful_words(original_query, 3)
+    if len(query_words) >= 2:
+        queries.append((f"Related to {original_query[:80]}", " ".join(query_words)))
+
+    seen: set[str] = set()
+    out: list[tuple[str, str]] = []
+    for reason, query in queries:
+        norm = _norm(query)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        out.append((reason, query))
+    return out[:5]
+
+
+async def _query_recommendations(
+    query: str,
+    library_items: list[dict[str, Any]],
+    limit: int,
+    source_keys: list[str] | None = None,
+) -> dict[str, Any]:
     errors: list[dict[str, str]] = []
     rows: list[dict[str, Any]] = []
-    seen_library = {_norm(item.get("title") or "") for item in library_items}
+    seed_payloads: list[dict[str, Any]] = []
+    seed_data = await search_all(query, limit=8, source_keys=source_keys)
+    errors.extend(seed_data.get("errors") or [])
+    seed_payloads = list(seed_data.get("results") or [])
+    excluded = _excluded_titles(library_items, seed_payloads)
+    exact_query = _norm(query)
+    if exact_query:
+        excluded.add(exact_query)
+
+    async def collect(reason: str, q: str) -> None:
+        try:
+            data = await search_all(q, limit=max(6, min(limit, 12)), source_keys=source_keys)
+            errors.extend(data.get("errors") or [])
+            for row in data.get("results") or []:
+                if _is_excluded(row, excluded):
+                    continue
+                payload = dict(row)
+                payload["reason"] = reason
+                rows.append(payload)
+        except Exception as exc:
+            errors.append({"source": "recommendations", "message": str(exc)})
+
+    for seed in seed_payloads[:3]:
+        for reason, q in _recommendation_queries(seed, query):
+            await collect(reason, q)
+
+    if not rows:
+        for row in seed_payloads:
+            if _is_excluded(row, _excluded_titles(library_items)):
+                continue
+            payload = dict(row)
+            payload["reason"] = f"Matched {query[:80]}"
+            rows.append(payload)
+
+    merged = _merge_results(rows, query)
+    merged.sort(
+        key=lambda row: (
+            1 if _cover_url(row) else 0,
+            _chapter_value(row.get("latest_chapter")),
+            int(row.get("chapter_count") or 0),
+        ),
+        reverse=True,
+    )
+    return {
+        "items": merged[:limit],
+        "errors": errors,
+        "query": query,
+        "seeds": seed_payloads[:3],
+    }
+
+
+async def recommendations(
+    library_items: list[dict[str, Any]],
+    limit: int = 16,
+    query: str = "",
+    source_keys: list[str] | None = None,
+) -> dict[str, Any]:
+    query = query.strip()
+    if query:
+        return await _query_recommendations(query, library_items, limit, source_keys=source_keys)
+
+    errors: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
+    seen_library = _excluded_titles(library_items)
 
     async def add_rows(reason: str, source_key: str, source_rows: list[MangaSearchResult]) -> None:
         for row in source_rows:
             payload = row.asdict()
-            if _norm(payload.get("title") or "") in seen_library:
+            if _is_excluded(payload, seen_library):
                 continue
             payload["reason"] = reason
             store.upsert_series(payload)
             rows.append(payload)
 
-    for key in enabled_source_keys(["mgeko", "hivetoons"]):
+    for key in enabled_source_keys(source_keys or ["mgeko", "hivetoons"]):
         try:
             popular_rows = await asyncio.wait_for(SOURCES[key].popular(limit=limit), timeout=14.0)
             await add_rows(f"Recently updated on {SOURCES[key].label}", key, popular_rows)
@@ -339,7 +480,7 @@ async def recommendations(library_items: list[dict[str, Any]], limit: int = 16) 
         try:
             data = await search_all(" ".join(words), limit=6, source_keys=["mgeko", "hivetoons"])
             for row in data.get("results") or []:
-                if _norm(row.get("title") or "") in seen_library:
+                if _is_excluded(row, seen_library):
                     continue
                 row = dict(row)
                 row["reason"] = f"Similar to {title[:80]}"

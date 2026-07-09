@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v172';
+const CACHE_NAME = 'pimedia-shell-v184';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const STATIC_ASSETS = [
   '/',
@@ -74,6 +74,49 @@ self.addEventListener('fetch', event => {
   }
 
   if (url.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  if (url.pathname.startsWith('/__offline_files/')) {
+    event.respondWith((async () => {
+      const cache = await caches.open(OFFLINE_MEDIA_CACHE);
+      const cached = await cache.match(request.url);
+      if (!cached) return Response.error();
+      const range = request.headers.get('Range') || request.headers.get('range') || '';
+      if (!range) return cached;
+      const match = range.match(/bytes=(\d*)-(\d*)/);
+      if (!match) return cached;
+      const blob = await cached.blob();
+      const size = blob.size;
+      let start = match[1] ? Number.parseInt(match[1], 10) : 0;
+      let end = match[2] ? Number.parseInt(match[2], 10) : size - 1;
+      if (!match[1] && match[2]) {
+        const suffixLength = Number.parseInt(match[2], 10);
+        start = Math.max(0, size - suffixLength);
+        end = size - 1;
+      }
+      if (!Number.isFinite(start)) start = 0;
+      if (!Number.isFinite(end) || end >= size) end = size - 1;
+      if (start < 0 || start >= size || end < start) {
+        return new Response(null, {
+          status: 416,
+          headers: {
+            'Content-Range': `bytes */${size}`,
+            'Accept-Ranges': 'bytes',
+          },
+        });
+      }
+      const type = cached.headers.get('Content-Type') || blob.type || 'application/octet-stream';
+      return new Response(blob.slice(start, end + 1, type), {
+        status: 206,
+        headers: {
+          'Content-Type': type,
+          'Content-Length': String(end - start + 1),
+          'Content-Range': `bytes ${start}-${end}/${size}`,
+          'Accept-Ranges': 'bytes',
+        },
+      });
+    })());
     return;
   }
 

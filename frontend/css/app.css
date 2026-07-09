@@ -4100,6 +4100,13 @@ body.has-mini-player .toastHost { bottom: 106px; }
   width: min(720px, calc(100% - 28px));
 }
 
+.offlineConvertProgress {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .offlinePageHdr {
   align-items: flex-end;
 }
@@ -4204,6 +4211,14 @@ body.has-mini-player .toastHost { bottom: 106px; }
   position: relative;
 }
 
+.offlineBookFrameWrap.turn-next {
+  animation: mangaPageTurnNext .24s ease;
+}
+
+.offlineBookFrameWrap.turn-prev {
+  animation: mangaPageTurnPrev .24s ease;
+}
+
 .offlineBookFrameWrap.theme-paper,
 .offlineBookFrameWrap.theme-paper .offlineBookFrame,
 .offlineBookFrameWrap.theme-paper .offlineBookEpubHost,
@@ -4259,12 +4274,13 @@ body.has-mini-player .toastHost { bottom: 106px; }
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 30%;
+  width: 50%;
   border: 0;
   background: transparent;
   color: transparent;
   cursor: pointer;
   z-index: 3;
+  touch-action: pan-y;
 }
 
 .offlineReaderTapZone.left {
@@ -4424,7 +4440,7 @@ body.has-mini-player .toastHost { bottom: 106px; }
   }
 
   .offlineReaderTapZone {
-    display: none;
+    display: block;
   }
 
   .offlineDropdownSearch,
@@ -7636,6 +7652,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: color-mix(in srgb, var(--blue) 72%, var(--muted));
 }
 
+.mangaRecSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+
+.mangaRecSearch input {
+  min-height: 36px;
+}
+
 .mangaDashboardGrid,
 .mangaContentGrid {
   display: grid;
@@ -8108,6 +8135,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   height: auto;
   background: #111;
   cursor: pointer;
+  transform-origin: center;
+  transition: transform .22s ease, opacity .22s ease, filter .22s ease;
+  will-change: transform, opacity;
+}
+
+.mangaBookReader img.turn-next {
+  animation: mangaPageTurnNext .24s ease;
+}
+
+.mangaBookReader img.turn-prev {
+  animation: mangaPageTurnPrev .24s ease;
 }
 
 .offlineMangaScaleControls {
@@ -8128,6 +8166,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: #fff;
   font-size: 32px;
   line-height: 1;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .mangaPageNav.left {
@@ -8148,6 +8188,42 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: #fff;
   font-size: 12px;
   font-weight: 800;
+}
+
+.mangaPageHit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+  z-index: 2;
+  touch-action: pan-y;
+}
+
+.mangaPageHit.left {
+  left: 0;
+}
+
+.mangaPageHit.right {
+  right: 0;
+}
+
+.mangaPageHit:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -4px;
+}
+
+@keyframes mangaPageTurnNext {
+  0% { transform: translateX(16px) rotateY(-6deg); opacity: .82; filter: brightness(.94); }
+  100% { transform: translateX(0) rotateY(0); opacity: 1; filter: brightness(1); }
+}
+
+@keyframes mangaPageTurnPrev {
+  0% { transform: translateX(-16px) rotateY(6deg); opacity: .82; filter: brightness(.94); }
+  100% { transform: translateX(0) rotateY(0); opacity: 1; filter: brightness(1); }
 }
 
 .mangaLibraryList,
@@ -8288,6 +8364,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     grid-template-columns: 1fr;
   }
   .mangaSearchControl .btn {
+    width: 100%;
+  }
+  .mangaRecSearch {
+    grid-template-columns: 1fr;
+  }
+  .mangaRecSearch .btn {
     width: 100%;
   }
   .mangaResultGrid {

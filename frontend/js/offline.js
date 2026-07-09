@@ -488,6 +488,7 @@ const PiMediaOffline = (() => {
       mtime: Number(item?.mtime || 0),
       type: blobRecord.content_type || blob.type || '',
       browser_playable: !!item?.browser_playable,
+      browser_transcoded: !!item?.browser_transcoded,
       original_ext: item?.original_ext || '',
       original_filename: item?.original_filename || '',
       url: stableUrl,

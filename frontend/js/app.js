@@ -805,9 +805,19 @@ document.addEventListener('alpine:init', () => {
         done: Number(item.done || 0),
         total: Number(item.total || 0),
         error: item.error || '',
+        root: item.root || existing?.root || '',
+        rel: item.rel || item.path || existing?.rel || '',
+        cancelable: item.cancelable ?? existing?.cancelable ?? false,
         updated_at: now,
         created_at: existing?.created_at || now,
       };
+      if (next.kind === 'video' && next.root && next.rel) {
+        this.items = this.items.filter(row => {
+          if (row.id === id) return true;
+          if (row.kind !== 'video' || row.root !== next.root || row.rel !== next.rel) return true;
+          return !['active', 'queued'].includes(String(row.status || ''));
+        });
+      }
       if (existing) Object.assign(existing, next);
       else {
         this.items.unshift(next);

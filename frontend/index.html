@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=172" />
-  <script>window.PIMEDIA_ASSET_VERSION = '172';</script>
+  <link rel="stylesheet" href="/css/app.css?v=184" />
+  <script>window.PIMEDIA_ASSET_VERSION = '184';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -475,6 +475,10 @@
               </div>
               <div class="row gap wrap" @click.stop>
                 <button class="btn sm primary" type="button" @click="openVideo(item)">Watch</button>
+                <button class="btn sm" type="button" x-show="canConvertVideo(item, true)" @click="convertVideoForBrowser(item)" :disabled="isConvertingVideo(item)">
+                  <span class="spinner sm" x-show="isConvertingVideo(item)" aria-hidden="true"></span>
+                  <span x-text="isConvertingVideo(item) ? 'Converting...' : 'Make In-App Copy'"></span>
+                </button>
                 <button class="btn sm musicCancelBtn" type="button" @click="removeVideo(item)">Remove</button>
               </div>
             </article>
@@ -507,6 +511,10 @@
             <div class="spinner" aria-hidden="true"></div>
             <div class="emptyStateTitle">Making an in-app copy</div>
             <div class="emptyStateText">PiMedia is converting this saved file to MP4/H.264/AAC, then it will save that playable copy back to offline storage and open it here.</div>
+            <div class="offlineConvertProgress" x-show="player.progress">
+              <div class="progressBar"><span :style="'width:' + Math.max(2, Math.min(100, player.progress || 0)) + '%'"></span></div>
+              <div class="mini" x-text="player.progressLabel || (Math.round(player.progress || 0) + '%')"></div>
+            </div>
           </div>
           <div class="emptyState compact flush" x-show="player.kind === 'download'">
             <div class="emptyStateTitle">External player may be needed</div>
@@ -711,20 +719,26 @@
           <button class="btn sm" type="button" @click="bookReader.openBookFallback()" :disabled="bookReader.bookReaderBusy">Open Outside App</button>
         </div>
         <div class="offlineBookFrameWrap"
-             :class="{'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}"
+             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}]"
+             @touchstart.passive="startBookReaderSwipe($event)"
+             @touchmove.passive="moveBookReaderSwipe($event)"
+             @touchend="finishBookReaderSwipe($event)"
              x-show="bookReader.bookReaderUrl && bookReader.bookReaderKind === 'frame'">
           <button class="offlineFullscreenExit" type="button" @click="exitBookReaderFullscreen()" x-show="bookReaderFullscreen" aria-label="Exit fullscreen">×</button>
           <iframe class="offlineBookFrame" :src="bookReader.bookReaderUrl" title="Offline book reader"></iframe>
-          <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
-          <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
+          <button class="offlineReaderTapZone left" type="button" @click="turnBookPage(-1)" aria-label="Previous page"></button>
+          <button class="offlineReaderTapZone right" type="button" @click="turnBookPage(1)" aria-label="Next page"></button>
         </div>
         <div class="offlineBookFrameWrap offlineBookEpubWrap"
-             :class="{'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}"
+             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}]"
+             @touchstart.passive="startBookReaderSwipe($event)"
+             @touchmove.passive="moveBookReaderSwipe($event)"
+             @touchend="finishBookReaderSwipe($event)"
              x-show="(bookReader.bookReaderUrl || bookReader.bookReaderBuffer) && bookReader.bookReaderKind === 'epub'">
           <button class="offlineFullscreenExit" type="button" @click="exitBookReaderFullscreen()" x-show="bookReaderFullscreen" aria-label="Exit fullscreen">×</button>
           <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
-          <button class="offlineReaderTapZone left" type="button" @click="bookReader.bookReaderPrev()" aria-label="Previous page"></button>
-          <button class="offlineReaderTapZone right" type="button" @click="bookReader.bookReaderNext()" aria-label="Next page"></button>
+          <button class="offlineReaderTapZone left" type="button" @click="turnBookPage(-1)" aria-label="Previous page"></button>
+          <button class="offlineReaderTapZone right" type="button" @click="turnBookPage(1)" aria-label="Next page"></button>
         </div>
       </section>
       <section class="card offlinePanel" x-show="bookView==='reader' && !(bookReader && bookReader.section==='reader')">
@@ -796,7 +810,8 @@
           </div>
           <div class="row gap wrap">
             <button class="btn sm" type="button" @click="openMangaSeries(mangaSelected, true)" :disabled="mangaDetailLoading">Refresh</button>
-            <button class="btn sm primary" type="button" @click="saveMangaSeries()" :disabled="mangaSavingAll || !mangaChapters.some(ch => !isMangaChapterSaved(ch))" :class="{'is-loading': mangaSavingAll}">
+            <button class="btn sm" type="button" @click="toggleMangaChapterOrder()" x-text="mangaChapterOrder === 'asc' ? 'Oldest First' : 'Newest First'"></button>
+            <button class="btn sm primary" type="button" @click="saveMangaSeries()" :disabled="mangaSavingAll || !orderedMangaChapters().some(ch => !isMangaChapterSaved(ch))" :class="{'is-loading': mangaSavingAll}">
               <span class="spinner sm" x-show="mangaSavingAll" aria-hidden="true"></span>
               <span x-text="mangaSavingAll ? 'Saving...' : 'Save Series Offline'"></span>
             </button>
@@ -818,7 +833,7 @@
           <span>Loading chapters...</span>
         </div>
         <div class="mangaChapterList" x-show="mangaChapters.length">
-          <template x-for="chapter in mangaChapters" :key="chapter.id || (chapter.source + ':' + chapter.source_id)">
+          <template x-for="chapter in orderedMangaChapters()" :key="chapter.id || (chapter.source + ':' + chapter.source_id)">
             <article class="mangaChapterRow" :class="{saved:isMangaChapterSaved(chapter), saving:saving[mangaSavingKey(chapter)]}">
               <span>
                 <strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong>
@@ -906,12 +921,14 @@
         </div>
         <div class="mangaReaderPages" x-show="mangaReaderMode==='scroll' && mangaReader.pages.length" :style="offlineMangaReaderStyle()">
           <template x-for="page in mangaReader.pages" :key="page.offline_url || page.url || page.index">
-            <img :src="mangaPageSrc(page)" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @click="handleOfflineMangaImageClick($event)" />
+            <img :src="mangaPageSrc(page)" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
           </template>
         </div>
-        <div class="mangaBookReader" x-show="mangaReaderMode==='paged' && mangaReader.pages.length" :style="offlineMangaReaderStyle()">
+        <div class="mangaBookReader" x-show="mangaReaderMode==='paged' && mangaReader.pages.length" :style="offlineMangaReaderStyle()" @touchstart.passive="startOfflineMangaSwipe($event)" @touchmove.passive="moveOfflineMangaSwipe($event)" @touchend="finishOfflineMangaSwipe($event)">
+          <img :class="mangaPageTurnClass" :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" />
+          <button class="mangaPageHit left" @click="stepMangaPage(-1)" aria-label="Previous page"></button>
+          <button class="mangaPageHit right" @click="stepMangaPage(1)" aria-label="Next page"></button>
           <button class="mangaPageNav left" @click="stepMangaPage(-1)" aria-label="Previous page">‹</button>
-          <img :src="mangaPageSrc(currentMangaPage())" :alt="'Page ' + (mangaReader.pageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleOfflineMangaImageClick($event)" />
           <button class="mangaPageNav right" @click="stepMangaPage(1)" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(mangaReader.pageIndex + 1) + ' / ' + mangaReader.pages.length"></div>
         </div>
@@ -941,7 +958,10 @@
                 <div class="offlineDownloadMeta" x-text="[item.kind, item.subtitle || item.error, item.updated_at ? fmtWhen(item.updated_at) : ''].filter(Boolean).join(' · ')"></div>
                 <div class="progressBar" x-show="item.status === 'active' || item.progress"><span :style="'width:' + Math.max(0, Math.min(100, item.progress || 0)) + '%'"></span></div>
               </div>
-              <span class="pill sm" :class="item.status === 'failed' ? 'bad' : (item.status === 'done' ? 'ok' : 'type-video')" x-text="item.status"></span>
+              <div class="inlineActions">
+                <button class="btn sm" type="button" x-show="canCancelDownload(item)" @click="cancelDownload(item)">Cancel</button>
+                <span class="pill sm" :class="item.status === 'failed' ? 'bad' : (item.status === 'done' ? 'ok' : 'type-video')" x-text="item.status"></span>
+              </div>
             </div>
           </template>
         </div>
@@ -2537,7 +2557,10 @@
                 <span :style="'width:' + Math.max(0, Math.min(100, job.progress || 0)) + '%'"></span>
               </div>
             </div>
-            <strong x-text="job.status === 'active' ? ((job.done || 0) + '/' + (job.total || '?')) : job.status"></strong>
+            <div class="inlineActions">
+              <button class="btn sm" type="button" x-show="$data.canCancelDownload ? canCancelDownload(job) : false" @click="cancelDownload(job)">Cancel</button>
+              <strong x-text="job.status === 'active' ? ((job.done || 0) + '/' + (job.total || '?')) : job.status"></strong>
+            </div>
           </article>
         </template>
       </div>
@@ -5410,13 +5433,12 @@
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
 
-    <div class="musicPillNav">
+    <div class="musicPillNav" x-show="section!=='reader'">
       <div class="segControl"
-           :style="'--seg-n:5;--seg-idx:' + ['dashboard','search','reader','library','sources'].indexOf(section)">
+           :style="'--seg-n:4;--seg-idx:' + ['dashboard','search','library','sources'].indexOf(section)">
         <div class="segPill"></div>
-        <button class="segBtn" :class="{active:section==='dashboard'}" @click="setSection('dashboard')">Dashboard</button>
+        <button class="segBtn" :class="{active:section==='dashboard'}" @click="setSection('dashboard')">Home</button>
         <button class="segBtn" :class="{active:section==='search'}" @click="setSection('search')">Search</button>
-        <button class="segBtn" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
         <button class="segBtn" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
         <button class="segBtn" :class="{active:section==='sources'}" @click="setSection('sources')">Sources</button>
       </div>
@@ -5485,24 +5507,43 @@
       </section>
 
       <section class="card mangaPanel">
-        <h2 class="title">Source Health</h2>
-        <div class="mangaSourceSettings" x-show="sourceLoading">
-          <template x-for="i in [1,2,3]" :key="'manga-source-health-skel-' + i">
-            <div class="mangaSourceSetting">
-              <div class="skel skel-line lg" style="width:110px;"></div>
-              <div class="skel skel-line" style="width:130px;"></div>
-            </div>
+        <div class="recentCardHeader">
+          <div>
+            <h2 class="title">Continue Reading</h2>
+            <p class="hint">The quickest route back into open chapters.</p>
+          </div>
+          <button class="btn sm" @click="setSection('library')">Library</button>
+        </div>
+        <div class="mangaLibraryList" x-show="continueRows().length">
+          <template x-for="item in continueRows()" :key="'continue-' + item.id">
+            <article class="mangaLibraryRow mangaHistoryRow" @click="openHistory(item)">
+              <img class="mangaThumb" :src="coverSrc(item)" alt="" loading="lazy" x-show="cover(item)" />
+              <div class="mangaThumb empty" x-show="!cover(item)">M</div>
+              <div class="mangaRowMeta">
+                <div class="mangaRowTitle" x-text="item.series_title"></div>
+                <div class="mangaRowSub" x-text="historyMeta(item)"></div>
+              </div>
+              <button class="btn sm primary mangaPrimaryAction" @click.stop="openHistory(item)">Read</button>
+            </article>
           </template>
         </div>
-        <div class="mangaSourceSettings" x-show="!sourceLoading">
-          <template x-for="src in sources" :key="src.key">
-            <div class="mangaSourceSetting">
-              <span class="pill sm" :class="sourceTone(src.key)" x-text="src.label"></span>
-              <span class="mini" x-text="src.enabled ? 'Enabled · priority ' + src.priority : 'Disabled'"></span>
-            </div>
+        <div class="mangaLibraryList" x-show="!continueRows().length && libraryPreviewRows().length">
+          <template x-for="item in libraryPreviewRows()" :key="'continue-library-' + item.id">
+            <article class="mangaLibraryRow" :class="{updated: hasUpdate(item)}" @click="openLibraryDetails(item)">
+              <img class="mangaThumb" :src="coverSrc(item)" alt="" loading="lazy" x-show="cover(item)" />
+              <div class="mangaThumb empty" x-show="!cover(item)">M</div>
+              <div class="mangaRowMeta">
+                <div class="mangaRowTitle" x-text="item.title"></div>
+                <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
+              </div>
+              <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
+            </article>
           </template>
         </div>
-        <p class="hint" style="margin-top:10px;">Comick is treated as an important fallback. Provider failures are logged and other sources continue.</p>
+        <div class="emptyState compact flush" x-show="!continueRows().length && !libraryPreviewRows().length">
+          <div class="emptyStateTitle">Nothing to continue yet</div>
+          <div class="emptyStateText">Follow a series or open a chapter and it will appear here.</div>
+        </div>
       </section>
 
       <section class="card mangaPanel mangaDashboardWide">
@@ -5535,11 +5576,16 @@
       <section class="card mangaPanel mangaDashboardWide">
         <div class="recentCardHeader">
           <div>
-            <h2 class="title">Recommendations</h2>
-            <p class="hint">Recently updated picks and library-adjacent results from enabled sources.</p>
+            <h2 class="title" x-text="recommendationTitle()"></h2>
+            <p class="hint">Search a manga title to find similar picks from enabled sources.</p>
           </div>
-          <button class="btn sm" @click="loadRecommendations()" :disabled="recommendationsLoading">Refresh</button>
+          <button class="btn sm" @click="loadRecommendations(recommendationQuery)" :disabled="recommendationsLoading">Refresh</button>
         </div>
+        <div class="mangaRecSearch">
+          <input x-model="recommendationQuery" placeholder="Find recommendations like..." @keydown.enter="loadRecommendations(recommendationQuery)" />
+          <button class="btn sm primary" @click="loadRecommendations(recommendationQuery)" :disabled="recommendationsLoading || !recommendationQuery.trim()">Find Similar</button>
+        </div>
+        <div class="mini" x-text="recommendationStatus"></div>
         <div class="mangaResultGrid" x-show="recommendationsLoading">
           <template x-for="i in [1,2,3,4]" :key="'manga-rec-skel-' + i">
             <div class="mangaResultCard mangaSkeletonCard">
@@ -5574,7 +5620,10 @@
 
     <div class="mangaContentGrid" x-show="section==='search'">
       <section class="card mangaPanel">
-        <h2 class="title">Search Results</h2>
+        <div class="recentCardHeader">
+          <h2 class="title">Search Results</h2>
+          <button class="btn sm" @click="findSimilarToCurrentSearch()" :disabled="!query.trim() || recommendationsLoading">Find Similar</button>
+        </div>
         <div class="field mangaInlineFilter" x-show="results.length">
           <input x-model="resultFilter" placeholder="Filter results by title, alias, tag, or source" />
         </div>
@@ -5706,7 +5755,7 @@
             <p x-text="readerStatus || 'Open a chapter from Search to start reading.'"></p>
           </div>
           <div class="mangaReaderActions">
-            <button class="btn sm" @click="backToChapterList()" :disabled="readerLoading">Chapters</button>
+            <button class="btn sm" @click="backToChapterList()" :disabled="readerLoading" x-text="readerBackLabel()"></button>
             <button class="btn sm" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
             <button class="btn sm" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
             <button class="btn sm" @click="isChapterOffline(readerChapter) ? removeOfflineChapter(readerChapter) : saveOfflineChapter(readerChapter)" :disabled="!readerChapter || readerLoading" x-text="isChapterOffline(readerChapter) ? 'Remove Offline' : 'Save Offline'"></button>
@@ -7331,8 +7380,8 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=172"></script>
-<script src="/js/offline.js?v=172"></script>
+<script src="/js/api.js?v=184"></script>
+<script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
 <script src="/js/views/torrents.js?v=163"></script>
@@ -7340,9 +7389,9 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=163"></script>
-<script src="/js/views/books.js?v=172"></script>
-<script src="/js/views/offline-page.js?v=172"></script>
+<script src="/js/views/manga.js?v=184"></script>
+<script src="/js/views/books.js?v=173"></script>
+<script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
 <script src="/js/palette.js?v=163"></script>
 

@@ -30,12 +30,15 @@ function offlineView() {
     mangaSearchStatus: '',
     mangaSelected: null,
     mangaChapters: [],
+    mangaChapterOrder: localStorage.getItem('hl_offline_manga_chapter_order') || 'asc',
     mangaDetailLoading: false,
     mangaSavingAll: false,
     mangaOpenGroups: {},
     mangaProgress: {},
     mangaReaderMode: localStorage.getItem('hl_offline_manga_reader_mode') || 'paged',
     offlineMangaReaderScale: Number.parseInt(localStorage.getItem('hl_offline_manga_reader_scale') || '100', 10) || 100,
+    mangaPageTurnClass: '',
+    _mangaSwipe: null,
     mangaReader: { open: false, record: null, pages: [], pageIndex: 0, status: '' },
     browseRoot: 'movies',
     browsePath: '',
@@ -45,14 +48,19 @@ function offlineView() {
     browseStatus: '',
     saving: {},
     videoConverting: {},
-    player: { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false },
+    activeVideoTimer: null,
+    player: { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false, progress: 0, progressLabel: '' },
+    bookPageTurnClass: '',
+    _bookSwipe: null,
     bookReader: booksView(),
 
     async init() {
       this.loadMangaProgress();
       await this.loadAll();
+      this.refreshActiveVideoConversions();
       if (!this._bound) {
         this._bound = true;
+        this.activeVideoTimer = setInterval(() => this.refreshActiveVideoConversions(), 5000);
         window.addEventListener('pimedia:offline-downloads-changed', () => this.loadSaved());
         window.addEventListener('pimedia:offline-mode-change', () => this.refreshForTab());
         window.addEventListener('pimedia:offline-tab', (event) => this.setTab(event.detail?.tab || 'movies'));
@@ -383,7 +391,10 @@ function offlineView() {
     playable(item) {
       const type = String(item?.type || '').toLowerCase();
       const ext = this.ext(item);
-      return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes(type) || ['mp4', 'm4v', 'webm', 'mov'].includes(ext);
+      const mime = type || ({ mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' }[ext] || '');
+      if (!mime) return false;
+      const video = document.createElement('video');
+      return !!video.canPlayType?.(mime);
     },
 
     definitelyBrowserPlayable(item) {
@@ -392,10 +403,11 @@ function offlineView() {
       return !!item?.browser_playable || filename.endsWith('.browser.mp4') || ext === 'webm';
     },
 
-    canConvertVideo(item) {
+    canConvertVideo(item, force = false) {
       if (Alpine.store('app')?.offlineMode || navigator.onLine === false) return false;
       if (!item?.rel || !item?.root || !window.PiMediaOffline?.saveFile) return false;
-      if (this.definitelyBrowserPlayable(item)) return false;
+      if (item?.browser_transcoded) return false;
+      if (!force && this.definitelyBrowserPlayable(item)) return false;
       return true;
     },
 
@@ -532,11 +544,14 @@ function offlineView() {
       const key = this.browseKey(item);
       if (!key || this.saving[key]) return;
       const label = item.name || 'Video';
-      const jobId = `torrent-offline:${this.browseRoot}:${item.rel || label}`;
+      const jobId = `video-browser:${this.browseRoot}:${item.rel || label}`;
+      let stopPolling = null;
+      let deviceSaveStarted = false;
       this.saving = { ...this.saving, [key]: true };
-      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Making playable offline copy', status: 'active', total: item.size || 1 });
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Making playable offline copy', status: 'active', total: item.size || 1, root: this.browseRoot, rel: item.rel, cancelable: true });
       try {
-        const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot);
+        stopPolling = this.pollVideoTranscodeProgress({ ...item, root: this.browseRoot }, jobId, label, { updatePlayer: false });
+        const data = await API.filesBrowserVideoLink(item.rel, this.browseRoot, { force_transcode: true });
         const url = new URL(data.direct_url || data.url, location.origin).href;
         const outputName = data.filename || `${String(label).replace(/\.[^.]+$/, '')}.browser.mp4`;
         const outputType = data.content_type || 'video/mp4';
@@ -549,12 +564,17 @@ function offlineView() {
           ext: this.ext({ filename: outputName }) || 'mp4',
           type: outputType,
           browser_playable: true,
+          browser_transcoded: true,
           original_ext: this.ext(item),
           original_filename: item.filename || item.name || label,
         }, url, progress => {
           const total = Number(progress.total || 1);
           const done = Number(progress.saved || progress.bytes || 0);
-          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving playable offline copy', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100) });
+          if (!deviceSaveStarted && done > 0) {
+            deviceSaveStarted = true;
+            stopPolling?.();
+          }
+          Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title: label, subtitle: total > 1 ? `${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving playable offline copy', status: 'active', done, total, progress: Math.round((done / Math.max(1, total)) * 100), root: this.browseRoot, rel: item.rel, cancelable: false });
         }, {
           contentType: outputType,
           streamToCache: true,
@@ -572,6 +592,7 @@ function offlineView() {
         const next = { ...this.saving };
         delete next[key];
         this.saving = next;
+        stopPolling?.();
       }
     },
 
@@ -602,7 +623,7 @@ function offlineView() {
           };
           return;
         }
-        if (this.playable(video)) {
+        if (this.definitelyBrowserPlayable(video) || this.playable(video)) {
           const result = await window.PiMediaOffline.fileObjectUrl(video);
           const type = result.type || result.item?.type || '';
           const playable = this.playable({ ...result.item, type });
@@ -652,12 +673,15 @@ function offlineView() {
         url: '',
         kind: 'converting',
         type: '',
-        status: 'Converting this video to an in-app offline copy. Keep this page open.',
+        status: 'PiMedia is transcoding this on the server. The download starts after that first pass finishes.',
         preparing: true,
+        progress: 2,
+        progressLabel: 'Starting server transcode...',
       };
-      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title, subtitle: 'Converting for in-app playback', status: 'active', total: 1 });
+      Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title, subtitle: 'Starting server transcode...', status: 'active', done: 2, total: 100, progress: 2, root: video.root, rel: video.rel, cancelable: true });
+      const stopPolling = this.pollVideoTranscodeProgress(video, jobId, title);
       try {
-        const data = await API.filesBrowserVideoLink(video.rel, video.root);
+        const data = await API.filesBrowserVideoLink(video.rel, video.root, { force_transcode: true });
         const url = new URL(data.direct_url || data.url, location.origin).href;
         const converted = await window.PiMediaOffline.saveFile({
           ...video,
@@ -667,11 +691,19 @@ function offlineView() {
           ext: 'mp4',
           type: 'video/mp4',
           browser_playable: true,
+          browser_transcoded: true,
           original_ext: this.ext(video),
           original_filename: video.filename || video.name || '',
         }, url, progress => {
           const total = Number(progress.total || 1);
           const done = Number(progress.saved || progress.bytes || 0);
+          const percent = Math.round((done / Math.max(1, total)) * 100);
+          this.player = {
+            ...this.player,
+            progress: percent,
+            progressLabel: total > 1 ? `Saving to this device: ${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving browser-compatible copy to this device...',
+            status: 'Transcode finished. Saving the playable copy to this device.',
+          };
           Alpine.store('offlineDownloads')?.upsert({
             id: jobId,
             kind: 'video',
@@ -681,6 +713,9 @@ function offlineView() {
             done,
             total,
             progress: Math.round((done / Math.max(1, total)) * 100),
+            root: video.root,
+            rel: video.rel,
+            cancelable: false,
           });
         }, {
           contentType: 'video/mp4',
@@ -692,7 +727,7 @@ function offlineView() {
         await this.loadSaved();
         Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Browser-compatible copy saved offline' });
         Alpine.store('app')?.toast?.('Browser-compatible offline copy is ready', 'ok', 6000);
-        if (opts.openAfter) await this.openVideo({ ...converted, ext: 'mp4', type: 'video/mp4', browser_playable: true });
+        if (opts.openAfter) await this.openVideo({ ...converted, ext: 'mp4', type: 'video/mp4', browser_playable: true, browser_transcoded: true });
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not convert video', { title });
         this.player = {
@@ -706,22 +741,69 @@ function offlineView() {
         };
         Alpine.store('app')?.toast?.(e.message || 'Could not convert video', 'bad', 8000);
       } finally {
+        stopPolling?.();
         const next = { ...this.videoConverting };
         delete next[key];
         this.videoConverting = next;
       }
     },
 
+    pollVideoTranscodeProgress(video, jobId, title, opts = {}) {
+      let stopped = false;
+      const updatePlayer = opts.updatePlayer !== false;
+      const tick = async () => {
+        if (stopped || !video?.rel || !video?.root || !API.filesBrowserVideoStatus) return;
+        try {
+          const status = await API.filesBrowserVideoStatus(video.rel, video.root);
+          const progress = Math.max(2, Math.min(99, Number(status.progress || 2)));
+          const label = status.complete
+            ? 'Server transcode complete. Starting device save...'
+            : (status.active
+              ? `Server transcode: ${this.fmtSize(status.bytes || 0)} written`
+              : 'Waiting for server transcode to start...');
+          if (updatePlayer) {
+            this.player = {
+              ...this.player,
+              progress,
+              progressLabel: label,
+              status: status.complete
+                ? 'Transcode finished. Saving the playable copy to this device.'
+                : 'PiMedia is transcoding this on the server. Keep this page open.',
+            };
+          }
+          Alpine.store('offlineDownloads')?.upsert({
+            id: jobId,
+            kind: 'video',
+            title,
+            subtitle: label,
+            status: 'active',
+            done: progress,
+            total: 100,
+            progress,
+            root: video.root,
+            rel: video.rel,
+            cancelable: !status.complete,
+          });
+        } catch {}
+      };
+      tick();
+      const timer = setInterval(tick, 2500);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+    },
+
     closeVideo() {
       if (this.player.url) {
         try { URL.revokeObjectURL(this.player.url); } catch {}
       }
-      this.player = { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false };
+      this.player = { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false, progress: 0, progressLabel: '' };
     },
 
     videoFailed() {
       if (!this.player.open) return;
-      if (this.canConvertVideo(this.player.item)) {
+      if (this.canConvertVideo(this.player.item, true)) {
         this.convertVideoForBrowser(this.player.item, { openAfter: true });
         return;
       }
@@ -849,8 +931,45 @@ function offlineView() {
       const rect = event.currentTarget?.getBoundingClientRect?.();
       if (!rect?.width) return;
       const ratio = (event.clientX - rect.left) / rect.width;
-      if (ratio <= 0.3) this.bookReader.bookReaderPrev?.();
-      else if (ratio >= 0.7) this.bookReader.bookReaderNext?.();
+      this.turnBookPage(ratio < 0.5 ? -1 : 1);
+    },
+
+    turnBookPage(direction) {
+      if (!this.bookReader || this.bookReader.bookReaderBusy) return;
+      this.animateBookPageTurn(direction);
+      if (direction < 0) this.bookReader.bookReaderPrev?.();
+      else this.bookReader.bookReaderNext?.();
+    },
+
+    animateBookPageTurn(direction) {
+      this.bookPageTurnClass = direction > 0 ? 'turn-next' : 'turn-prev';
+      clearTimeout(this._bookPageTurnTimer);
+      this._bookPageTurnTimer = setTimeout(() => { this.bookPageTurnClass = ''; }, 260);
+    },
+
+    startBookReaderSwipe(event) {
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      this._bookSwipe = { x: touch.clientX, y: touch.clientY };
+    },
+
+    moveBookReaderSwipe(event) {
+      if (!this._bookSwipe) return;
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      this._bookSwipe.dx = touch.clientX - this._bookSwipe.x;
+      this._bookSwipe.dy = touch.clientY - this._bookSwipe.y;
+    },
+
+    finishBookReaderSwipe(event) {
+      const swipe = this._bookSwipe;
+      this._bookSwipe = null;
+      if (!swipe) return;
+      const changed = event.changedTouches?.[0];
+      const dx = Number(swipe.dx ?? (changed ? changed.clientX - swipe.x : 0));
+      const dy = Number(swipe.dy ?? (changed ? changed.clientY - swipe.y : 0));
+      if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      this.turnBookPage(dx < 0 ? 1 : -1);
     },
 
     async removeBook(item) {
@@ -989,13 +1108,25 @@ function offlineView() {
         const detail = await API.mangaSeries(item.source, item.source_id, refresh).catch(() => item);
         const detailItem = detail.series || detail.item || detail;
         this.mangaSelected = { ...item, ...detailItem, description: this.mangaDescription(detailItem) || this.mangaDescription(item) };
-        const chapters = await API.mangaChapters(item.source, item.source_id, refresh, 300);
+        const chapters = await API.mangaChapters(item.source, item.source_id, refresh, 2000);
         this.mangaChapters = chapters.chapters || chapters.items || [];
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not load manga details', 'bad', 7000);
       } finally {
         this.mangaDetailLoading = false;
       }
+    },
+
+    toggleMangaChapterOrder() {
+      this.mangaChapterOrder = this.mangaChapterOrder === 'asc' ? 'desc' : 'asc';
+      try { localStorage.setItem('hl_offline_manga_chapter_order', this.mangaChapterOrder); } catch {}
+    },
+
+    orderedMangaChapters() {
+      const rows = (this.mangaChapters || []).slice();
+      rows.sort((a, b) => this.compareMangaChapters(a?.chapter, b?.chapter));
+      if (this.mangaChapterOrder === 'desc') rows.reverse();
+      return rows;
     },
 
     mangaChapterKey(chapter) {
@@ -1060,7 +1191,7 @@ function offlineView() {
     },
 
     async saveMangaSeries() {
-      const chapters = (this.mangaChapters || []).filter(chapter => !this.isMangaChapterSaved(chapter)).slice(0, 300);
+      const chapters = this.orderedMangaChapters().filter(chapter => !this.isMangaChapterSaved(chapter));
       if (!chapters.length || this.mangaSavingAll) return;
       const title = this.mangaSelected?.title || 'Manga series';
       const jobId = `manga-series:${this.mangaSelected?.source}:${this.mangaSelected?.source_id}`;
@@ -1189,16 +1320,40 @@ function offlineView() {
         this.openAdjacentManga(-1);
         return;
       }
+      this.animateMangaPageTurn(delta);
       this.mangaReader.pageIndex = Math.max(0, Math.min(max, next));
       this.setMangaProgress(this.mangaReader.record, this.mangaReader.pageIndex);
     },
 
-    handleOfflineMangaImageClick(event) {
-      const rect = event.currentTarget?.getBoundingClientRect?.();
-      if (!rect?.width) return;
-      const ratio = (event.clientX - rect.left) / rect.width;
-      if (ratio <= 0.3) this.openAdjacentManga(-1);
-      else if (ratio >= 0.7) this.openAdjacentManga(1);
+    animateMangaPageTurn(delta) {
+      this.mangaPageTurnClass = delta > 0 ? 'turn-next' : 'turn-prev';
+      clearTimeout(this._mangaPageTurnTimer);
+      this._mangaPageTurnTimer = setTimeout(() => { this.mangaPageTurnClass = ''; }, 260);
+    },
+
+    startOfflineMangaSwipe(event) {
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      this._mangaSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    },
+
+    moveOfflineMangaSwipe(event) {
+      if (!this._mangaSwipe) return;
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      this._mangaSwipe.dx = touch.clientX - this._mangaSwipe.x;
+      this._mangaSwipe.dy = touch.clientY - this._mangaSwipe.y;
+    },
+
+    finishOfflineMangaSwipe(event) {
+      const swipe = this._mangaSwipe;
+      this._mangaSwipe = null;
+      if (!swipe) return;
+      const changed = event.changedTouches?.[0];
+      const dx = Number(swipe.dx ?? (changed ? changed.clientX - swipe.x : 0));
+      const dy = Number(swipe.dy ?? (changed ? changed.clientY - swipe.y : 0));
+      if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      this.stepMangaPage(dx < 0 ? 1 : -1);
     },
 
     async removeManga(record) {
@@ -1218,6 +1373,47 @@ function offlineView() {
 
     clearDownloadHistory() {
       Alpine.store('offlineDownloads')?.clearDone();
+    },
+
+    async refreshActiveVideoConversions() {
+      if (Alpine.store('app')?.offlineMode || navigator.onLine === false || !API.filesBrowserVideoActive) return;
+      try {
+        const data = await API.filesBrowserVideoActive();
+        for (const item of data.items || []) {
+          const root = item.root || 'movies';
+          const rel = item.path || item.rel || '';
+          if (!rel) continue;
+          const progress = Math.max(2, Math.min(99, Number(item.progress || 2)));
+          Alpine.store('offlineDownloads')?.upsert({
+            id: `video-browser:${root}:${rel}`,
+            kind: 'video',
+            title: item.title || rel.split('/').pop() || 'Video',
+            subtitle: item.active ? `Server transcode: ${this.fmtSize(item.bytes || 0)} written` : 'Waiting for server transcode',
+            status: 'active',
+            done: progress,
+            total: 100,
+            progress,
+            root,
+            rel,
+            cancelable: true,
+          });
+        }
+      } catch {}
+    },
+
+    canCancelDownload(item) {
+      return item?.status === 'active' && item?.kind === 'video' && item?.cancelable && item?.root && item?.rel;
+    },
+
+    async cancelDownload(item) {
+      if (!this.canCancelDownload(item) || !API.filesBrowserVideoCancel) return;
+      try {
+        await API.filesBrowserVideoCancel(item.rel, item.root);
+        Alpine.store('offlineDownloads')?.fail(item.id, 'Cancelled', { title: item.title, kind: item.kind, root: item.root, rel: item.rel, cancelable: false });
+        Alpine.store('app')?.toast?.('Video conversion cancelled', 'ok', 5000);
+      } catch (e) {
+        Alpine.store('app')?.toast?.(e.message || 'Could not cancel video conversion', 'bad', 7000);
+      }
     },
   };
 }
