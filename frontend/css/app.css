@@ -7565,6 +7565,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   margin: 14px 0 28px;
 }
 
+.mangaPillNav {
+  margin-bottom: 14px;
+}
+
 .mangaSearchControl {
   position: relative;
   display: grid;
@@ -7620,6 +7624,36 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   backdrop-filter: blur(18px) saturate(1.25);
 }
 
+.mangaSmartDropdownHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+  margin-bottom: 5px;
+}
+
+.mangaSmartDropdownHeader strong,
+.mangaSmartDropdownHeader span {
+  min-width: 0;
+}
+
+.mangaSmartDropdownHeader strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.mangaSmartDropdownHeader span {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mangaSmartDropdown .libraryRepairOption {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -7661,6 +7695,44 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 
 .mangaSmartDropdown .libraryRepairOptionSub {
   margin-top: 4px;
+  line-height: 1.35;
+}
+
+.mangaDropdownSkeletons {
+  display: grid;
+  gap: 4px;
+}
+
+.mangaDropdownSkeleton {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 11px;
+  align-items: center;
+  min-height: 58px;
+  padding: 8px;
+}
+
+.mangaDropdownThumbSkel {
+  width: 44px;
+  height: 58px;
+  border-radius: 11px;
+}
+
+.mangaDropdownEmpty {
+  display: grid;
+  gap: 4px;
+  padding: 16px 10px 14px;
+  text-align: center;
+}
+
+.mangaDropdownEmpty strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.mangaDropdownEmpty span {
+  color: var(--muted);
+  font-size: 12px;
   line-height: 1.35;
 }
 

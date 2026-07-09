@@ -279,12 +279,66 @@ function mangaView() {
       this._mangaSearchTimer = setTimeout(() => this.searchHomeSuggestions(), 220);
     },
 
+    historyAsSeries(item) {
+      if (!item) return null;
+      return {
+        id: `${item.source}:${item.series_source_id || item.source_id || item.id || item.series_title}`,
+        source: item.source || '',
+        source_id: item.series_source_id || item.source_id || '',
+        title: item.series_title || item.title || '',
+        cover_url: item.cover_url || '',
+        latest_chapter: item.chapter || '',
+      };
+    },
+
+    uniqueSuggestionRows(rows, limit = 8) {
+      const seen = new Set();
+      const out = [];
+      rows.filter(Boolean).forEach(row => {
+        const key = `${row.source || ''}:${row.source_id || row.id || row.title || row.label || ''}`.toLowerCase();
+        if (!key.trim() || seen.has(key)) return;
+        seen.add(key);
+        out.push(row);
+      });
+      return out.slice(0, limit);
+    },
+
+    defaultSearchSuggestions() {
+      return this.uniqueSuggestionRows([
+        ...this.continueRows().map(item => this.historyAsSeries(item)),
+        ...this.recentUpdates,
+        ...this.recommendations,
+        ...this.library,
+      ], 8);
+    },
+
+    defaultRecommendationSeeds() {
+      return this.uniqueSuggestionRows([
+        ...this.recommendations,
+        ...this.library,
+        ...this.recentUpdates,
+        ...this.continueRows().map(item => this.historyAsSeries(item)),
+      ], 8);
+    },
+
+    openSearchSuggestions() {
+      const q = this.query.trim();
+      if (q.length >= 2) {
+        this.searchSuggestionOpen = true;
+        if (!this.searchSuggestions.length) this.searchHomeSuggestions();
+        return;
+      }
+      this.searchSuggestions = this.defaultSearchSuggestions();
+      this.searchSuggestionStatus = this.searchSuggestions.length ? 'Suggested from your manga activity' : 'Start typing to search enabled sources';
+      this.searchSuggestionOpen = true;
+    },
+
     async searchHomeSuggestions() {
       const q = this.query.trim();
       if (q.length < 2) {
-        this.searchSuggestions = [];
-        this.searchSuggestionOpen = false;
-        this.searchSuggestionStatus = '';
+        this.searchSuggestions = this.defaultSearchSuggestions();
+        this.searchSuggestionOpen = true;
+        this.searchSuggestionStatus = this.searchSuggestions.length ? 'Suggested from your manga activity' : 'Start typing to search enabled sources';
         return;
       }
       this.searchSuggestionLoading = true;
@@ -292,7 +346,7 @@ function mangaView() {
       try {
         const data = await API.mangaRecommendationSeeds(q, 10, this.enabledSearchSources());
         this.searchSuggestions = data.items || [];
-        this.searchSuggestionOpen = this.searchSuggestions.length > 0;
+        this.searchSuggestionOpen = true;
         const errors = (data.errors || []).map(e => `${this.sourceLabel(e.source)}: ${e.message}`).join(' · ');
         this.searchSuggestionStatus = this.searchSuggestions.length
           ? `${this.searchSuggestions.length} result${this.searchSuggestions.length === 1 ? '' : 's'}`
@@ -402,12 +456,24 @@ function mangaView() {
       this._mangaSeedTimer = setTimeout(() => this.searchRecommendationSeeds(), 220);
     },
 
+    openRecommendationSeedSuggestions() {
+      const q = this.recommendationQuery.trim();
+      if (q.length >= 2) {
+        this.recommendationSeedOpen = true;
+        if (!this.recommendationSeedResults.length) this.searchRecommendationSeeds();
+        return;
+      }
+      this.recommendationSeedResults = this.defaultRecommendationSeeds();
+      this.recommendationSeedStatus = this.recommendationSeedResults.length ? 'Suggested seeds from your manga list' : 'Start typing to find a manga seed';
+      this.recommendationSeedOpen = true;
+    },
+
     async searchRecommendationSeeds() {
       const q = this.recommendationQuery.trim();
       if (q.length < 2) {
-        this.recommendationSeedResults = [];
-        this.recommendationSeedOpen = false;
-        this.recommendationSeedStatus = '';
+        this.recommendationSeedResults = this.defaultRecommendationSeeds();
+        this.recommendationSeedOpen = true;
+        this.recommendationSeedStatus = this.recommendationSeedResults.length ? 'Suggested seeds from your manga list' : 'Start typing to find a manga seed';
         return;
       }
       this.recommendationSeedLoading = true;
@@ -415,7 +481,7 @@ function mangaView() {
       try {
         const data = await API.mangaRecommendationSeeds(q, 8, this.enabledSearchSources());
         this.recommendationSeedResults = data.items || [];
-        this.recommendationSeedOpen = this.recommendationSeedResults.length > 0;
+        this.recommendationSeedOpen = true;
         const errors = (data.errors || []).map(e => `${this.sourceLabel(e.source)}: ${e.message}`).join(' · ');
         this.recommendationSeedStatus = this.recommendationSeedResults.length
           ? `${this.recommendationSeedResults.length} matching title${this.recommendationSeedResults.length === 1 ? '' : 's'}`

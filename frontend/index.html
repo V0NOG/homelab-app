@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=187" />
-  <script>window.PIMEDIA_ASSET_VERSION = '187';</script>
+  <link rel="stylesheet" href="/css/app.css?v=188" />
+  <script>window.PIMEDIA_ASSET_VERSION = '188';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5474,7 +5474,7 @@
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
 
-    <div class="musicPillNav" x-show="section!=='offline'">
+    <div class="musicPillNav mangaPillNav" x-show="section!=='offline'">
       <div class="segControl"
            :style="'--seg-n:2;--seg-idx:' + Math.max(0, ['dashboard','library'].indexOf(section))">
         <div class="segPill"></div>
@@ -5489,14 +5489,29 @@
                data-main-search
                placeholder="Search manga, manhwa, or webtoons"
                @input="scheduleSearchSuggestions()"
-               @focus="searchSuggestions.length && (searchSuggestionOpen=true)"
+               @focus="openSearchSuggestions()"
                @keydown.enter.prevent="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" />
         <button class="btn primary mangaSearchButton" type="button" @click="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" :disabled="searchSuggestionLoading || !query.trim()" :class="{'is-loading': searchSuggestionLoading}" :aria-busy="searchSuggestionLoading">
           <span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span>
           <span x-text="searchSuggestionLoading ? 'Searching...' : 'Search'"></span>
         </button>
-        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown" x-show="searchSuggestionOpen && searchSuggestions.length" x-cloak>
-          <template x-for="item in searchSuggestions" :key="item.id">
+        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown" x-show="searchSuggestionOpen" x-cloak>
+          <div class="mangaSmartDropdownHeader">
+            <strong x-text="query.trim().length >= 2 ? 'Search results' : 'Recommended manga'"></strong>
+            <span x-text="searchSuggestionLoading ? 'Searching enabled sources...' : searchSuggestionStatus"></span>
+          </div>
+          <div class="mangaDropdownSkeletons" x-show="searchSuggestionLoading">
+            <template x-for="i in [1,2,3]" :key="'manga-search-drop-skel-' + i">
+              <div class="mangaDropdownSkeleton">
+                <div class="skel mangaDropdownThumbSkel"></div>
+                <div class="skelTextStack">
+                  <div class="skel skel-line lg" style="width:72%;"></div>
+                  <div class="skel skel-line" style="width:48%;"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+          <template x-for="item in searchSuggestions" :key="item.id || item.title">
             <button type="button" class="libraryRepairOption torrentSeedOption mangaSearchOption" @mousedown.prevent @click="selectSearchSuggestion(item)">
               <span class="torrentSeedThumb" :class="{'is-empty': !cover(item)}">
                 <img x-show="cover(item)" :src="coverSrc(item)" alt="" loading="lazy" @error="item.cover_url='';item.coverUrl=''" />
@@ -5507,11 +5522,9 @@
               </span>
             </button>
           </template>
-        </div>
-        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown mangaSeedDropdownStatus" x-show="searchSuggestionLoading && query.trim()" x-cloak>
-          <div class="libraryRepairHint">
-            <span class="spinner sm" aria-hidden="true"></span>
-            <span x-text="searchSuggestionStatus || 'Searching manga...'"></span>
+          <div class="mangaDropdownEmpty" x-show="!searchSuggestionLoading && !searchSuggestions.length">
+            <strong>No suggestions yet</strong>
+            <span x-text="searchSuggestionStatus || 'Start typing to search manga sources.'"></span>
           </div>
         </div>
       </div>
@@ -5650,10 +5663,25 @@
             <input x-model="recommendationQuery"
                    placeholder="Find recommendations like..."
                    @input="scheduleRecommendationSeedSearch()"
-                   @focus="recommendationSeedResults.length && (recommendationSeedOpen=true)"
+                   @focus="openRecommendationSeedSuggestions()"
                    @keydown.enter.prevent="recommendationSeedResults[0] ? selectRecommendationSeed(recommendationSeedResults[0]) : loadRecommendations(recommendationQuery)" />
-            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSmartDropdown" x-show="recommendationSeedOpen && recommendationSeedResults.length" x-cloak>
-              <template x-for="seed in recommendationSeedResults" :key="seed.id">
+            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSmartDropdown" x-show="recommendationSeedOpen" x-cloak>
+              <div class="mangaSmartDropdownHeader">
+                <strong x-text="recommendationQuery.trim().length >= 2 ? 'Matching manga' : 'Suggested seeds'"></strong>
+                <span x-text="recommendationSeedLoading ? 'Searching enabled sources...' : recommendationSeedStatus"></span>
+              </div>
+              <div class="mangaDropdownSkeletons" x-show="recommendationSeedLoading">
+                <template x-for="i in [1,2,3]" :key="'manga-rec-drop-skel-' + i">
+                  <div class="mangaDropdownSkeleton">
+                    <div class="skel mangaDropdownThumbSkel"></div>
+                    <div class="skelTextStack">
+                      <div class="skel skel-line lg" style="width:72%;"></div>
+                      <div class="skel skel-line" style="width:48%;"></div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <template x-for="seed in recommendationSeedResults" :key="seed.id || seed.title">
                 <button type="button" class="libraryRepairOption torrentSeedOption mangaSeedOption" @mousedown.prevent @click="selectRecommendationSeed(seed)">
                   <span class="torrentSeedThumb" :class="{'is-empty': !cover(seed)}">
                     <img x-show="cover(seed)" :src="coverSrc(seed)" alt="" loading="lazy" @error="seed.cover_url='';seed.coverUrl=''" />
@@ -5664,11 +5692,9 @@
                   </span>
                 </button>
               </template>
-            </div>
-            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSmartDropdown mangaSeedDropdownStatus" x-show="recommendationSeedLoading && recommendationQuery.trim()" x-cloak>
-              <div class="libraryRepairHint">
-                <span class="spinner sm" aria-hidden="true"></span>
-                <span x-text="recommendationSeedStatus || 'Searching titles...'"></span>
+              <div class="mangaDropdownEmpty" x-show="!recommendationSeedLoading && !recommendationSeedResults.length">
+                <strong>No seed suggestions yet</strong>
+                <span x-text="recommendationSeedStatus || 'Start typing to find a manga seed.'"></span>
               </div>
             </div>
           </div>
@@ -7490,7 +7516,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=187"></script>
+<script src="/js/api.js?v=188"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7499,7 +7525,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=187"></script>
+<script src="/js/views/manga.js?v=188"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
