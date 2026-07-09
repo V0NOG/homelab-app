@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=186" />
-  <script>window.PIMEDIA_ASSET_VERSION = '186';</script>
+  <link rel="stylesheet" href="/css/app.css?v=187" />
+  <script>window.PIMEDIA_ASSET_VERSION = '187';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5474,9 +5474,9 @@
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
 
-    <div class="musicPillNav" x-show="section==='dashboard' || section==='library'">
+    <div class="musicPillNav" x-show="section!=='offline'">
       <div class="segControl"
-           :style="'--seg-n:2;--seg-idx:' + ['dashboard','library'].indexOf(section)">
+           :style="'--seg-n:2;--seg-idx:' + Math.max(0, ['dashboard','library'].indexOf(section))">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='dashboard'}" @click="setSection('dashboard')">Home</button>
         <button class="segBtn" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
@@ -5491,7 +5491,11 @@
                @input="scheduleSearchSuggestions()"
                @focus="searchSuggestions.length && (searchSuggestionOpen=true)"
                @keydown.enter.prevent="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" />
-        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown" x-show="searchSuggestionOpen && searchSuggestions.length" x-cloak>
+        <button class="btn primary mangaSearchButton" type="button" @click="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" :disabled="searchSuggestionLoading || !query.trim()" :class="{'is-loading': searchSuggestionLoading}" :aria-busy="searchSuggestionLoading">
+          <span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span>
+          <span x-text="searchSuggestionLoading ? 'Searching...' : 'Search'"></span>
+        </button>
+        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown" x-show="searchSuggestionOpen && searchSuggestions.length" x-cloak>
           <template x-for="item in searchSuggestions" :key="item.id">
             <button type="button" class="libraryRepairOption torrentSeedOption mangaSearchOption" @mousedown.prevent @click="selectSearchSuggestion(item)">
               <span class="torrentSeedThumb" :class="{'is-empty': !cover(item)}">
@@ -5504,7 +5508,7 @@
             </button>
           </template>
         </div>
-        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSeedDropdownStatus" x-show="searchSuggestionLoading && query.trim()" x-cloak>
+        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown mangaSeedDropdownStatus" x-show="searchSuggestionLoading && query.trim()" x-cloak>
           <div class="libraryRepairHint">
             <span class="spinner sm" aria-hidden="true"></span>
             <span x-text="searchSuggestionStatus || 'Searching manga...'"></span>
@@ -5648,7 +5652,7 @@
                    @input="scheduleRecommendationSeedSearch()"
                    @focus="recommendationSeedResults.length && (recommendationSeedOpen=true)"
                    @keydown.enter.prevent="recommendationSeedResults[0] ? selectRecommendationSeed(recommendationSeedResults[0]) : loadRecommendations(recommendationQuery)" />
-            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown" x-show="recommendationSeedOpen && recommendationSeedResults.length" x-cloak>
+            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSmartDropdown" x-show="recommendationSeedOpen && recommendationSeedResults.length" x-cloak>
               <template x-for="seed in recommendationSeedResults" :key="seed.id">
                 <button type="button" class="libraryRepairOption torrentSeedOption mangaSeedOption" @mousedown.prevent @click="selectRecommendationSeed(seed)">
                   <span class="torrentSeedThumb" :class="{'is-empty': !cover(seed)}">
@@ -5661,7 +5665,7 @@
                 </button>
               </template>
             </div>
-            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSeedDropdownStatus" x-show="recommendationSeedLoading && recommendationQuery.trim()" x-cloak>
+            <div class="libraryRepairDropdown torrentSeedDropdown mangaSeedDropdown mangaSmartDropdown mangaSeedDropdownStatus" x-show="recommendationSeedLoading && recommendationQuery.trim()" x-cloak>
               <div class="libraryRepairHint">
                 <span class="spinner sm" aria-hidden="true"></span>
                 <span x-text="recommendationSeedStatus || 'Searching titles...'"></span>
@@ -5765,10 +5769,6 @@
           <div>
             <h2 class="title" x-text="selected?.title || 'Manga Details'"></h2>
             <p class="hint" x-text="detailStatus || 'Open chapters, follow the series, or download chapters offline.'"></p>
-          </div>
-          <div class="row gap wrap">
-            <button class="btn sm" @click="setSection('dashboard')">Home</button>
-            <button class="btn sm" @click="setSection('library')">Library</button>
           </div>
         </div>
         <div x-show="detailLoading">
@@ -7490,7 +7490,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=186"></script>
+<script src="/js/api.js?v=187"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7499,7 +7499,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=186"></script>
+<script src="/js/views/manga.js?v=187"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
