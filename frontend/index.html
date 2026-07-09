@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=185" />
-  <script>window.PIMEDIA_ASSET_VERSION = '185';</script>
+  <link rel="stylesheet" href="/css/app.css?v=186" />
+  <script>window.PIMEDIA_ASSET_VERSION = '186';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -4180,6 +4180,7 @@
           <button class="settingsNavBtn" :class="{active:section==='health'}"  @click="switchSection('health')">Health</button>
           <button class="settingsNavBtn" :class="{active:section==='storage'}" @click="switchSection('storage')">Storage</button>
           <button class="settingsNavBtn" :class="{active:section==='library'}" @click="switchSection('library')">Library</button>
+          <button class="settingsNavBtn" :class="{active:section==='manga'}" @click="switchSection('manga')">Manga</button>
           <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')">Navidrome</button>
           <button class="settingsNavBtn" :class="{active:section==='ereaders'}" @click="switchSection('ereaders')">E-Readers</button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')">Users</button>
@@ -4444,6 +4445,46 @@
               </svg>
               <div class="emptyStateTitle">Library status unavailable</div>
               <div class="emptyStateText">Trigger a refresh, then check that Jellyfin is reachable from the API.</div>
+            </div>
+          </div>
+
+          <!-- Manga -->
+          <div x-show="section==='manga'">
+            <div class="settingsHeaderRow">
+              <div>
+                <h2 class="title" style="margin:0;">Manga Sources</h2>
+                <p class="hint">Enable reliable scrapers and set check order for search, details, and recommendations.</p>
+              </div>
+              <div class="settingsHeaderActions">
+                <button class="btn sm" @click="loadMangaSources()" :disabled="mangaSourceLoading">Refresh</button>
+                <button class="btn sm primary" @click="saveMangaSources()" :disabled="mangaSourceLoading || !mangaSources.length">Save</button>
+              </div>
+            </div>
+            <div class="mangaSourceSettings" x-show="mangaSourceLoading" style="margin-top:14px;">
+              <template x-for="i in [1,2,3]" :key="'settings-manga-sources-skel-' + i">
+                <div class="mangaSourceSetting">
+                  <div class="skel skel-line lg" style="width:160px;"></div>
+                  <div class="skel skel-block" style="width:86px;height:34px;"></div>
+                  <div class="skel skel-block" style="width:58px;height:32px;"></div>
+                </div>
+              </template>
+            </div>
+            <div class="mangaSourceSettings settingsMangaSources" x-show="!mangaSourceLoading && mangaSources.length" style="margin-top:14px;">
+              <template x-for="src in mangaSources" :key="src.key">
+                <div class="mangaSourceSetting">
+                  <label class="mangaToggle">
+                    <input type="checkbox" x-model="src.enabled" />
+                    <span class="mangaSwitch" aria-hidden="true"></span>
+                    <span x-text="src.label"></span>
+                  </label>
+                  <input class="mangaPriorityInput" type="number" min="1" max="999" x-model.number="src.priority" aria-label="Source priority" />
+                  <a class="btn sm" :href="src.homepage" target="_blank" rel="noopener noreferrer">Open</a>
+                </div>
+              </template>
+            </div>
+            <div class="emptyState compact flush" x-show="!mangaSourceLoading && !mangaSources.length">
+              <div class="emptyStateTitle">No manga sources loaded</div>
+              <div class="emptyStateText">Refresh source settings after confirming the API is running.</div>
             </div>
           </div>
 
@@ -5433,36 +5474,43 @@
       <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check Updates</button>
     </div>
 
-    <div class="musicPillNav" x-show="section!=='reader'">
+    <div class="musicPillNav" x-show="section==='dashboard' || section==='library'">
       <div class="segControl"
-           :style="'--seg-n:4;--seg-idx:' + ['dashboard','search','library','sources'].indexOf(section)">
+           :style="'--seg-n:2;--seg-idx:' + ['dashboard','library'].indexOf(section)">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='dashboard'}" @click="setSection('dashboard')">Home</button>
-        <button class="segBtn" :class="{active:section==='search'}" @click="setSection('search')">Search</button>
         <button class="segBtn" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
-        <button class="segBtn" :class="{active:section==='sources'}" @click="setSection('sources')">Sources</button>
       </div>
     </div>
 
-    <div class="mangaSearchBar" x-show="section==='search' || section==='dashboard'">
+    <div class="mangaSearchBar" x-show="section==='dashboard'" @click.outside="searchSuggestionOpen=false">
       <div class="mangaSearchControl">
-        <input x-model="query" data-main-search placeholder="Search manga, manhwa, or webtoons" @keydown.enter="search()" />
-        <button class="btn primary" type="button" @click="search()" :disabled="loading" :class="{'is-loading': loading}" :aria-busy="loading">
-          <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
-          <span x-text="loading ? 'Searching...' : 'Search'"></span>
-        </button>
+        <input x-model="query"
+               data-main-search
+               placeholder="Search manga, manhwa, or webtoons"
+               @input="scheduleSearchSuggestions()"
+               @focus="searchSuggestions.length && (searchSuggestionOpen=true)"
+               @keydown.enter.prevent="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" />
+        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown" x-show="searchSuggestionOpen && searchSuggestions.length" x-cloak>
+          <template x-for="item in searchSuggestions" :key="item.id">
+            <button type="button" class="libraryRepairOption torrentSeedOption mangaSearchOption" @mousedown.prevent @click="selectSearchSuggestion(item)">
+              <span class="torrentSeedThumb" :class="{'is-empty': !cover(item)}">
+                <img x-show="cover(item)" :src="coverSrc(item)" alt="" loading="lazy" @error="item.cover_url='';item.coverUrl=''" />
+              </span>
+              <span class="torrentSeedOptionText">
+                <span class="libraryRepairOptionTitle" x-text="item.title || item.label"></span>
+                <span class="libraryRepairOptionSub" x-text="recommendationSeedMeta(item)"></span>
+              </span>
+            </button>
+          </template>
+        </div>
+        <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSeedDropdownStatus" x-show="searchSuggestionLoading && query.trim()" x-cloak>
+          <div class="libraryRepairHint">
+            <span class="spinner sm" aria-hidden="true"></span>
+            <span x-text="searchSuggestionStatus || 'Searching manga...'"></span>
+          </div>
+        </div>
       </div>
-    </div>
-
-    <div class="mangaSourceChips" x-show="section==='search' || section==='dashboard'">
-      <template x-for="src in sources" :key="src.key">
-        <label class="mangaSourceChip" :class="{active: selectedSources[src.key]}">
-          <input type="checkbox" x-model="selectedSources[src.key]" aria-label="Toggle source" />
-          <span class="mangaSourceDot" aria-hidden="true"></span>
-          <span x-text="src.label"></span>
-        </label>
-      </template>
-      <span class="mini" x-text="status"></span>
     </div>
 
     <div class="mangaDashboardGrid" x-show="section==='dashboard'">
@@ -5499,8 +5547,10 @@
                 <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
                 <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
               </div>
-              <button class="btn sm mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
-              <button class="btn sm" @click.stop="checkItem(item)">Check</button>
+              <div class="mangaLibraryActions">
+                <button class="btn sm mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
+                <button class="btn sm" @click.stop="checkItem(item)">Check</button>
+              </div>
             </article>
           </template>
         </div>
@@ -5544,7 +5594,9 @@
                 <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
                 <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
               </div>
-              <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
+              <div class="mangaLibraryActions">
+                <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
+              </div>
             </article>
           </template>
         </div>
@@ -5651,8 +5703,8 @@
       </section>
     </div>
 
-    <div class="mangaContentGrid" x-show="section==='search'">
-      <section class="card mangaPanel">
+    <div class="mangaContentGrid mangaDetailPageGrid" x-show="section==='detail'">
+      <section class="card mangaPanel" x-show="false">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Search Results</h2>
@@ -5709,6 +5761,16 @@
         </div>
       </section>
       <section class="card mangaPanel mangaDetailPanel">
+        <div class="recentCardHeader mangaDetailTopBar">
+          <div>
+            <h2 class="title" x-text="selected?.title || 'Manga Details'"></h2>
+            <p class="hint" x-text="detailStatus || 'Open chapters, follow the series, or download chapters offline.'"></p>
+          </div>
+          <div class="row gap wrap">
+            <button class="btn sm" @click="setSection('dashboard')">Home</button>
+            <button class="btn sm" @click="setSection('library')">Library</button>
+          </div>
+        </div>
         <div x-show="detailLoading">
           <div class="mangaDetailHero">
             <div class="skel mangaDetailCover"></div>
@@ -5795,7 +5857,7 @@
         <div class="mangaReaderBar">
           <div>
             <h2 class="title" x-text="readerTitle()"></h2>
-            <p x-text="readerStatus || 'Open a chapter from Search to start reading.'"></p>
+            <p x-text="readerStatus || 'Open a chapter from a manga detail page to start reading.'"></p>
           </div>
           <div class="mangaReaderActions">
             <button class="btn sm" @click="backToChapterList()" :disabled="readerLoading" x-text="readerBackLabel()"></button>
@@ -5945,6 +6007,20 @@
         <button class="btn primary" @click="checkAll()" :disabled="libraryLoading">Check All</button>
       </div>
       <div class="mini" x-text="checkStatus"></div>
+      <div class="mangaLibrarySummary" x-show="!libraryLoading">
+        <div>
+          <strong x-text="library.length"></strong>
+          <span>Followed</span>
+        </div>
+        <div>
+          <strong x-text="library.filter(item => hasUpdate(item)).length"></strong>
+          <span>Updates</span>
+        </div>
+        <div>
+          <strong x-text="history.length"></strong>
+          <span>Recent reads</span>
+        </div>
+      </div>
       <div class="mangaLibraryToolbar" x-show="!libraryLoading">
         <input x-model="libraryFilter" placeholder="Filter library by title, source, or chapter" />
         <label class="mangaLibraryToggle" :class="{active: libraryUpdatesOnly}">
@@ -5977,9 +6053,11 @@
               <div class="mangaRowSub" x-text="libraryMeta(item)"></div>
               <div class="mangaRowSub mangaLatestLine" x-text="libraryLatestLine(item)"></div>
             </div>
-            <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
-            <button class="btn sm" @click.stop="checkItem(item)">Check</button>
-            <button class="btn sm musicCancelBtn" @click.stop="unfollow(item)">Remove</button>
+            <div class="mangaLibraryActions">
+              <button class="btn sm primary mangaPrimaryAction" @click.stop="openLibraryContinue(item)" x-text="continueLabel(item)"></button>
+              <button class="btn sm" @click.stop="checkItem(item)">Check</button>
+              <button class="btn sm musicCancelBtn" @click.stop="unfollow(item)">Remove</button>
+            </div>
           </article>
         </template>
       </div>
@@ -6005,37 +6083,10 @@
       </div>
       <div class="emptyState compact flush" x-show="!libraryLoading && !library.length">
         <div class="emptyStateTitle">Your manga library is empty</div>
-        <div class="emptyStateText">Follow series from Search to start tracking latest chapters.</div>
+        <div class="emptyStateText">Search from Home and follow a series to start tracking latest chapters.</div>
       </div>
     </section>
 
-    <section class="card mangaPanel mangaSectionPanel" x-show="section==='sources'">
-      <h2 class="title">Source Priorities</h2>
-      <p class="hint">Lower priority checks first. Disable sources that are blocked or unreliable on your network.</p>
-      <div class="mangaSourceSettings" x-show="sourceLoading">
-        <template x-for="i in [1,2,3]" :key="'manga-sources-skel-' + i">
-          <div class="mangaSourceSetting">
-            <div class="skel skel-line lg" style="width:160px;"></div>
-            <div class="skel skel-block" style="width:86px;height:34px;"></div>
-            <div class="skel skel-block" style="width:58px;height:32px;"></div>
-          </div>
-        </template>
-      </div>
-      <div class="mangaSourceSettings" x-show="!sourceLoading">
-        <template x-for="src in sources" :key="src.key">
-          <div class="mangaSourceSetting">
-            <label class="mangaToggle">
-              <input type="checkbox" x-model="src.enabled" />
-              <span class="mangaSwitch" aria-hidden="true"></span>
-              <span x-text="src.label"></span>
-            </label>
-            <input class="mangaPriorityInput" type="number" min="1" max="999" x-model.number="src.priority" />
-            <a class="btn sm" :href="src.homepage" target="_blank" rel="noopener noreferrer">Open</a>
-          </div>
-        </template>
-      </div>
-      <button class="btn primary" style="margin-top:14px;" @click="saveSources()">Save Sources</button>
-    </section>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -7439,7 +7490,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=185"></script>
+<script src="/js/api.js?v=186"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7448,7 +7499,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=185"></script>
+<script src="/js/views/manga.js?v=186"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>

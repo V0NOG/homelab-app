@@ -14,6 +14,10 @@ function servicesView() {
     storageCategories: null,
     categoriesLoading: false,
 
+    // Manga sources
+    mangaSources: [],
+    mangaSourceLoading: false,
+
     // Navidrome link
     navLinked: false,
     navUrl: '',
@@ -197,6 +201,33 @@ function servicesView() {
       try {
         this.libraryStatus = this.normalizeLibraryStatus(await API.jellyfinLibraryStatus());
       } catch { this.libraryStatus = null; }
+    },
+
+    async loadMangaSources() {
+      this.mangaSourceLoading = true;
+      try {
+        const data = await API.mangaSources();
+        this.mangaSources = data.sources || [];
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Manga source settings unavailable', 'bad');
+      } finally {
+        this.mangaSourceLoading = false;
+      }
+    },
+
+    async saveMangaSources() {
+      const rows = this.mangaSources.map((src, idx) => ({
+        source: src.key,
+        enabled: !!src.enabled,
+        priority: Number(src.priority || ((idx + 1) * 10)),
+      }));
+      try {
+        const data = await API.mangaSourcesSave(rows);
+        this.mangaSources = data.sources || this.mangaSources;
+        Alpine.store('app').toast('Manga sources saved', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not save manga sources', 'bad');
+      }
     },
 
     normalizeLibraryStatus(data) {
@@ -1435,6 +1466,7 @@ function servicesView() {
       if (s === 'health') await this.loadHealth();
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
+      if (s === 'manga') await this.loadMangaSources();
       if (s === 'navidrome') {
         await this._checkNavLink();
         if (!this.navLibraryStatus) this.navLibraryStatus = 'Enter a song, artist or album to search';
