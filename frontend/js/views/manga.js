@@ -133,7 +133,7 @@ function mangaView() {
 
     setSection(name) {
       const normalized = name === 'search' || name === 'sources' ? 'dashboard' : name;
-      const next = ['dashboard', 'detail', 'reader', 'library'].includes(normalized) ? normalized : 'dashboard';
+      const next = ['dashboard', 'results', 'detail', 'reader', 'library'].includes(normalized) ? normalized : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory && next !== 'reader' && this.section !== 'reader') {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -173,7 +173,7 @@ function mangaView() {
         const saved = localStorage.getItem('hl_manga_section') || '';
         if (saved === 'search' || saved === 'sources') {
           this.section = 'dashboard';
-        } else if (['dashboard', 'detail', 'library'].includes(saved)) {
+        } else if (['dashboard', 'results', 'detail', 'library'].includes(saved)) {
           this.section = saved;
         }
       } catch {}
@@ -276,6 +276,14 @@ function mangaView() {
       } finally {
         this.loading = false;
       }
+    },
+
+    async openSearchResultsPage() {
+      const q = this.query.trim();
+      if (!q) return;
+      this.searchSuggestionOpen = false;
+      this.setSection('results');
+      await this.search();
     },
 
     scheduleSearchSuggestions() {
@@ -1037,18 +1045,34 @@ function mangaView() {
     },
 
     async openLibraryDetails(item) {
-      await this.openSeries(item);
+      await this.openSeries(this.readableSeriesForLibraryItem(item));
     },
 
     async openLibraryContinue(item) {
       if (!item) return;
-      await this.openSeries(item);
+      await this.openSeries(this.readableSeriesForLibraryItem(item));
       const chapter = this.chapterForProgress(this.libraryItemForSeries(item) || item);
       if (chapter) {
         await this.openChapter(chapter, { returnSection: 'library' });
       } else {
         Alpine.store('app').toast('No readable chapters found for this series yet', 'bad');
       }
+    },
+
+    readableSeriesForLibraryItem(item) {
+      if (!item) return item;
+      const latestSource = item.latest_source || '';
+      const latestSourceId = item.latest_source_id || '';
+      if (latestSource && latestSourceId && (latestSource !== item.source || latestSourceId !== item.source_id)) {
+        return {
+          ...item,
+          source: latestSource,
+          source_id: latestSourceId,
+          title: item.title,
+          cover_url: item.cover_url,
+        };
+      }
+      return item;
     },
 
     async openSelectedContinue() {
@@ -1261,7 +1285,7 @@ function mangaView() {
         }, 0);
         return;
       }
-      const target = ['dashboard', 'detail', 'library'].includes(this._readerReturnSection)
+      const target = ['dashboard', 'results', 'detail', 'library'].includes(this._readerReturnSection)
         ? this._readerReturnSection
         : (this.selected ? 'detail' : (this.library.length ? 'library' : 'dashboard'));
       this.setSection(target);
@@ -1269,7 +1293,7 @@ function mangaView() {
 
     readerBackLabel() {
       if (this.readerOrigin === 'offline') return 'Back to Offline';
-      const labels = { dashboard: 'Back to Home', detail: 'Back to Details', library: 'Back to Library' };
+      const labels = { dashboard: 'Back to Home', results: 'Back to Results', detail: 'Back to Details', library: 'Back to Library' };
       return labels[this._readerReturnSection] || 'Back to Chapters';
     },
 
@@ -1283,6 +1307,10 @@ function mangaView() {
     readAdjacent(direction) {
       const chapter = this.adjacentChapter(direction);
       if (chapter) this.openChapter(chapter);
+    },
+
+    readerAtSeriesEdge() {
+      return !!this.readerChapter && (!this.adjacentChapter(1) || !this.adjacentChapter(-1));
     },
 
     handleReaderImageClick(event) {

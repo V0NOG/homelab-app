@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=189" />
-  <script>window.PIMEDIA_ASSET_VERSION = '189';</script>
+  <link rel="stylesheet" href="/css/app.css?v=190" />
+  <script>window.PIMEDIA_ASSET_VERSION = '190';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5490,10 +5490,10 @@
                placeholder="Search manga, manhwa, or webtoons"
                @input="scheduleSearchSuggestions()"
                @focus="openSearchSuggestions()"
-               @keydown.enter.prevent="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" />
-        <button class="btn primary mangaSearchButton" type="button" @click="searchSuggestions[0] ? selectSearchSuggestion(searchSuggestions[0]) : searchHomeSuggestions()" :disabled="searchSuggestionLoading || !query.trim()" :class="{'is-loading': searchSuggestionLoading}" :aria-busy="searchSuggestionLoading">
-          <span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span>
-          <span x-text="searchSuggestionLoading ? 'Searching...' : 'Search'"></span>
+               @keydown.enter.prevent="openSearchResultsPage()" />
+        <button class="btn primary mangaSearchButton" type="button" @click="openSearchResultsPage()" :disabled="loading || !query.trim()" :class="{'is-loading': loading}" :aria-busy="loading">
+          <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+          <span x-text="loading ? 'Searching...' : 'Search'"></span>
         </button>
         <div class="libraryRepairDropdown torrentSeedDropdown mangaSearchDropdown mangaSmartDropdown" x-show="searchSuggestionOpen" x-cloak>
           <div class="mangaSmartDropdownHeader">
@@ -5733,8 +5733,8 @@
       </section>
     </div>
 
-    <div class="mangaContentGrid mangaDetailPageGrid" x-show="section==='detail'">
-      <section class="card mangaPanel" x-show="false">
+    <div class="mangaContentGrid mangaDetailPageGrid" x-show="section==='results' || section==='detail'">
+      <section class="card mangaPanel mangaResultsPanel" x-show="section==='results'">
         <div class="recentCardHeader">
           <div>
             <h2 class="title">Search Results</h2>
@@ -5790,7 +5790,7 @@
           <div class="emptyStateText">Results include aliases, source availability, cover art, status, and latest known chapter where providers expose it.</div>
         </div>
       </section>
-      <section class="card mangaPanel mangaDetailPanel">
+      <section class="card mangaPanel mangaDetailPanel" x-show="section==='detail'">
         <div class="recentCardHeader mangaDetailTopBar">
           <div>
             <h2 class="title" x-text="selected?.title || 'Manga Details'"></h2>
@@ -5954,6 +5954,11 @@
           <img :src="pageSrc(currentReaderPage())" :alt="'Page ' + (readerPageIndex + 1)" loading="eager" decoding="async" referrerpolicy="no-referrer" @click="handleReaderImageClick($event)" />
           <button class="mangaPageNav right" @click="nextReaderStep()" aria-label="Next page">›</button>
           <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
+        </div>
+        <div class="mangaReaderBottomNav" x-show="readerOpen && readerPages.length" x-cloak>
+          <button class="btn" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
+          <button class="btn primary" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
+          <button class="btn" x-show="readerAtSeriesEdge()" @click="backToChapterList()" :disabled="readerLoading">Back to Details</button>
         </div>
         <button type="button" class="mangaReaderTopButton" x-show="readerOpen && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll manga reader to top">Top</button>
       </div>
@@ -7516,7 +7521,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=189"></script>
+<script src="/js/api.js?v=190"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7525,7 +7530,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=189"></script>
+<script src="/js/views/manga.js?v=190"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>

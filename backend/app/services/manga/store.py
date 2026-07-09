@@ -106,6 +106,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
             current_chapter TEXT NOT NULL DEFAULT '',
             latest_chapter TEXT NOT NULL DEFAULT '',
             latest_source TEXT NOT NULL DEFAULT '',
+            latest_source_id TEXT NOT NULL DEFAULT '',
             latest_chapter_id TEXT NOT NULL DEFAULT '',
             last_checked_at INTEGER NOT NULL DEFAULT 0,
             created_at INTEGER NOT NULL,
@@ -147,6 +148,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
             ON manga_read_history(owner, source, series_source_id, read_at DESC);
         """
     )
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(manga_library)").fetchall()}
+    if "latest_source_id" not in columns:
+        conn.execute("ALTER TABLE manga_library ADD COLUMN latest_source_id TEXT NOT NULL DEFAULT ''")
     now = int(time.time())
     conn.execute(
         "INSERT OR IGNORE INTO manga_source_settings(source, enabled, priority, updated_at) VALUES('mgeko', 1, 5, ?)",
@@ -366,8 +370,8 @@ def add_library_item(owner: str, series: dict[str, Any]) -> dict[str, Any]:
     with _conn() as conn:
         conn.execute(
             """
-            INSERT INTO manga_library(owner, source, source_id, title, cover_url, status, latest_chapter, latest_source, created_at, updated_at)
-            VALUES(?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO manga_library(owner, source, source_id, title, cover_url, status, latest_chapter, latest_source, latest_source_id, created_at, updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(owner, source, source_id) DO UPDATE SET
                 title=excluded.title, cover_url=excluded.cover_url, updated_at=excluded.updated_at
             """,
@@ -380,6 +384,7 @@ def add_library_item(owner: str, series: dict[str, Any]) -> dict[str, Any]:
                 "following",
                 series.get("latest_chapter") or "",
                 series.get("source") or "",
+                series.get("source_id") or "",
                 now,
                 now,
             ),
@@ -471,12 +476,13 @@ def update_library_latest(owner: str, library_id: int, latest: dict[str, Any]) -
         conn.execute(
             """
             UPDATE manga_library
-            SET latest_chapter=?, latest_source=?, latest_chapter_id=?, last_checked_at=?, updated_at=?
+            SET latest_chapter=?, latest_source=?, latest_source_id=?, latest_chapter_id=?, last_checked_at=?, updated_at=?
             WHERE owner=? AND id=?
             """,
             (
                 latest.get("latest_chapter") or "",
                 latest.get("source") or "",
+                latest.get("source_id") or "",
                 latest.get("latest_chapter_id") or "",
                 now,
                 now,
