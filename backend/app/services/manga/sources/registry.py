@@ -410,9 +410,6 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
     seen: set[tuple[str, str]] = {(source, source_id)}
 
     for mapping in store.get_source_mappings(source, source_id):
-        mapping_title = _norm(mapping.get("title") or "")
-        if mapping_title in {"cover", "first chapter", "last chapter"}:
-            continue
         mapped_source = mapping.get("source") or ""
         mapped_source_id = mapping.get("source_id") or ""
         if not mapped_source or not mapped_source_id or mapped_source not in SOURCES:
