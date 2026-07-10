@@ -161,7 +161,7 @@ function activityView() {
         { id: 'watch', label: 'Watch', target: 'torrents', message: 'Movies and TV search is ready.' },
         { id: 'read', label: 'Read', target: 'manga', message: 'Manga search is ready.' },
         { id: 'listen', label: 'Listen', target: 'music', message: 'Music search is ready.' },
-        { id: 'queue', label: 'Queue', target: 'queue', message: 'Showing live work and review items.' },
+        { id: 'queue', label: 'Queue', target: 'torrents', message: 'Showing live work and review items.' },
       ];
     },
 
@@ -169,13 +169,12 @@ function activityView() {
       const option = this.homeModeOptions().find(row => row.id === mode) || this.homeModeOptions()[0];
       this.homeMode = option.id;
       if (option.id === 'queue') {
+        this.homeSearchTarget = option.target;
         this.homeSearchStatus = option.message;
-        this.scrollHomeSection('.activityPanel--live');
         return;
       }
       this.homeSearchTarget = option.target;
       if (!this.homeSearchQuery.trim()) this.homeSearchStatus = option.message;
-      this.focusHomeSearch(option.target, option.id !== 'home');
       if (this.homeSearchQuery.trim()) this.runHomeSearch(option.target, this.homeSearchQuery);
       this.homeMode = option.id;
     },
@@ -219,7 +218,12 @@ function activityView() {
         this.homeSearchStatus = this.homeSearchResults.length
           ? `${this.homeSearchResults.length} result${this.homeSearchResults.length === 1 ? '' : 's'} for ${q}`
           : `No ${this.activeSearchTarget().label} results found for ${q}`;
-        requestAnimationFrame(() => document.querySelector('.homeInlineResultsPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        requestAnimationFrame(() => {
+          const panel = this.homeMode === 'home'
+            ? document.querySelector('.homeCinemaGrid .homeInlineResultsPanel')
+            : document.querySelector('.homeSubpage .homeInlineResultsPanel');
+          panel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
       } catch (e) {
         if (seq !== this._homeSearchSeq) return;
         this.homeSearchStatus = e.message || 'Search failed';
@@ -237,6 +241,15 @@ function activityView() {
       }
       requestAnimationFrame(() => {
         const input = document.querySelector('.homeCinemaSearchField input');
+        input?.focus?.();
+        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    },
+
+    focusHomeSubpageSearch(target = this.homeSearchTarget) {
+      this.homeSearchTarget = target || this.homeSearchTarget;
+      requestAnimationFrame(() => {
+        const input = document.querySelector('.homeSubpageSearch input');
         input?.focus?.();
         input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       });
@@ -554,6 +567,100 @@ function activityView() {
       }[this.homeMode] || '';
     },
 
+    homeSubpageHero() {
+      const reviewCount = this.reviewTorrentItems().length;
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      return {
+        watch: {
+          eyebrow: "Tonight's pick",
+          title: 'Find something to watch, then queue the best version.',
+          text: 'Search movie and TV sources, browse recommendations, see recently added media, and review completed downloads before Jellyfin sees them.',
+          primary: 'Search Movies / TV',
+          secondary: 'Find Similar',
+          tertiary: reviewCount ? 'Review Ready' : 'Recently Added',
+          action: 'target:torrents',
+          altAction: 'recommend:torrents',
+          thirdAction: reviewCount ? 'review' : 'queue',
+        },
+        read: {
+          eyebrow: 'Reading room',
+          title: 'Track chapters, discover series, and save reading for later.',
+          text: 'Search manga, books, and audiobooks from one place, surface new chapters clearly, and keep followed series separate from general recommendations.',
+          primary: 'Search Reading',
+          secondary: 'New Chapters',
+          tertiary: 'Send to E-Reader',
+          action: 'target:manga',
+          altAction: 'recommend:manga',
+          thirdAction: 'target:books',
+        },
+        listen: {
+          eyebrow: 'Now listening',
+          title: 'Preview, request, and continue audio from one Home subpage.',
+          text: 'Search music, preview tracks, queue downloads, find audiobooks, and see what is currently importing or failing.',
+          primary: 'Search Music',
+          secondary: 'Search Audiobooks',
+          tertiary: 'Open Preview Queue',
+          action: 'target:music',
+          altAction: 'target:audiobooks',
+          thirdAction: 'queue',
+        },
+        queue: {
+          eyebrow: 'Needs action',
+          title: active ? `${active} live item${active === 1 ? '' : 's'} moving through PiMedia.` : 'Move, delete, repair, or wait from a calm queue workspace.',
+          text: 'Show what needs review first, then active downloads, stalled jobs, and service health. The full Queue tab remains for advanced detail.',
+          primary: reviewCount ? 'Review Ready Items' : 'Refresh Queue',
+          secondary: 'Refresh Queue',
+          tertiary: 'Open Full Queue',
+          action: reviewCount ? 'review' : 'refresh',
+          altAction: 'refresh',
+          thirdAction: 'open-full-queue',
+        },
+      }[this.homeMode] || {};
+    },
+
+    homeSubpageClass() {
+      return {
+        watch: 'homeSubpage--watch',
+        read: 'homeSubpage--read',
+        listen: 'homeSubpage--listen',
+        queue: 'homeSubpage--queue',
+      }[this.homeMode] || '';
+    },
+
+    homeSubpageSearchPlaceholder() {
+      return {
+        watch: 'Search movie, show, actor, or genre...',
+        read: 'Search manga, book, author, or narrator...',
+        listen: 'Search artist, album, track, audiobook, or narrator...',
+        queue: 'Search queue item, title, or stalled job...',
+      }[this.homeMode] || this.homeSearchPlaceholder();
+    },
+
+    homeSubpageMetrics() {
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      const reviewCount = this.reviewTorrentItems().length;
+      const recCount = this.homeModeRecommendations(99).length;
+      return {
+        watch: [
+          { id: 'missing', value: recCount || 0, label: 'watch picks', text: 'Movie and TV recommendations.' },
+          { id: 'review', value: reviewCount, label: 'ready', text: 'Downloads to move or delete.' },
+        ],
+        read: [
+          { id: 'updated', value: recCount || 0, label: 'reading picks', text: 'Manga, books, and audiobooks.' },
+          { id: 'cleanup', value: this.cleanupSuggestions.length || 0, label: 'cleanup', text: 'Library/history suggestions.' },
+        ],
+        listen: [
+          { id: 'recs', value: recCount || 0, label: 'audio picks', text: 'Music and audiobook recommendations.' },
+          { id: 'jobs', value: active, label: 'active', text: 'Downloads and imports.' },
+        ],
+        queue: [
+          { id: 'review', value: reviewCount, label: 'review', text: 'Move or delete.' },
+          { id: 'active', value: active, label: 'active', text: 'Downloading/importing.' },
+          { id: 'attention', value: this.attentionItems().length, label: 'attention', text: 'Failed or stuck work.' },
+        ],
+      }[this.homeMode] || [];
+    },
+
     homeModeSearchLabel() {
       return {
         watch: 'Search movies and TV',
@@ -583,23 +690,27 @@ function activityView() {
       const reviewCount = this.reviewTorrentItems().length;
       const cards = {
         watch: [
-          { id: 'watch-search', icon: 'TV', title: 'Search movies / TV', text: 'Find torrents from fast sources.', action: 'target:torrents' },
-          { id: 'watch-rec', icon: '★', title: rec('torrents')?.title || 'Movie recommendations', text: rec('torrents')?.meta || 'Search a recommended movie or show.', action: 'recommend:torrents' },
-          { id: 'watch-review', icon: '✓', title: `${reviewCount} ready to move`, text: 'Review completed downloads before Jellyfin.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'watch-search', icon: 'TV', title: 'Search movies / TV', text: 'Find torrents from fast sources without leaving Watch first.', action: 'target:torrents' },
+          { id: 'watch-quality', icon: '4K', title: 'Quality picker', text: 'Prefer 1080p, 4K, trusted uploaders, or smaller files before queueing.', action: 'target:torrents', tone: 'info' },
+          { id: 'watch-review', icon: 'REV', title: `${reviewCount} ready for review`, text: 'Final filenames and metadata before Jellyfin.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'watch-rec', icon: '★', title: rec('torrents')?.title || 'Recommended to download', text: rec('torrents')?.meta || 'Ranked from missing library and similar-title searches.', action: 'recommend:torrents' },
         ],
         read: [
-          { id: 'read-manga', icon: 'M', title: 'Search manga', text: 'Open exact series details from Home results.', action: 'target:manga' },
-          { id: 'read-books', icon: 'B', title: 'Search books', text: 'Find ebooks and send/save them.', action: 'target:books' },
-          { id: 'read-rec', icon: '★', title: rec('manga')?.title || rec('books')?.title || 'Reading recommendations', text: rec('manga')?.meta || rec('books')?.meta || 'Pick a manga or book recommendation.', action: 'recommend:manga' },
+          { id: 'read-new', icon: 'NEW', title: 'New chapter alerts', text: 'Followed manga with real released chapters from the best source.', action: 'target:manga', tone: 'warn' },
+          { id: 'read-library', icon: 'LIB', title: 'Library lanes', text: 'A-Z, recently updated, recent view, offline saved, and duplicates.', action: 'target:manga' },
+          { id: 'read-books', icon: 'B', title: 'Books and e-readers', text: 'Find ebooks, save offline, or send to Kindle and Kobo.', action: 'target:books', tone: 'info' },
+          { id: 'read-rec', icon: 'SIM', title: rec('manga')?.title || rec('books')?.title || 'Similar reading', text: rec('manga')?.meta || rec('books')?.meta || 'Manga, books, and audiobooks in one reading hub.', action: 'recommend:manga' },
         ],
         listen: [
-          { id: 'listen-music', icon: '♪', title: 'Search music', text: 'Preview and queue tracks.', action: 'target:music' },
-          { id: 'listen-audio', icon: 'A', title: 'Search audiobooks', text: 'Find audiobook sources without leaving Home first.', action: 'target:audiobooks' },
+          { id: 'listen-preview', icon: 'PRV', title: 'Preview-first search', text: 'Search results show preview state, provider, quality, and request action.', action: 'target:music' },
+          { id: 'listen-album', icon: 'ALB', title: 'Album and artist cards', text: 'Artist shortcuts, album queues, and similar music recommendations.', action: 'recommend:music' },
+          { id: 'listen-audio', icon: 'AUD', title: 'Audiobook search', text: 'Long audiobook searches run as jobs with progress visible here.', action: 'target:audiobooks', tone: 'info' },
           { id: 'listen-rec', icon: '★', title: rec('music')?.title || 'Music recommendations', text: rec('music')?.meta || 'Open a music recommendation.', action: 'recommend:music' },
         ],
         queue: [
-          { id: 'queue-live', icon: 'Q', title: `${active} active item${active === 1 ? '' : 's'}`, text: 'Show live work below.', action: 'queue', tone: active ? 'info' : 'neutral' },
-          { id: 'queue-review', icon: '!', title: `${reviewCount} review item${reviewCount === 1 ? '' : 's'}`, text: reviewCount ? 'Open the first review modal.' : 'Review queue is clear.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'queue-review', icon: 'REV', title: `${reviewCount} ready to review`, text: 'Final filenames, media type, year, season, and delete option before approval.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'queue-live', icon: 'RUN', title: `${active} active item${active === 1 ? '' : 's'}`, text: 'Downloads, imports, audiobook jobs, and offline saves grouped by state.', action: 'queue', tone: active ? 'info' : 'neutral' },
+          { id: 'queue-fix', icon: 'FIX', title: `${this.attentionItems().length} attention item${this.attentionItems().length === 1 ? '' : 's'}`, text: 'Failed imports, stuck jobs, service failures, and source errors.', action: 'queue', tone: this.attentionItems().length ? 'bad' : 'ok' },
           { id: 'queue-refresh', icon: '↻', title: 'Refresh queue panels', text: 'Reload live work and quiet panels.', action: 'refresh' },
         ],
       };
@@ -674,15 +785,20 @@ function activityView() {
       const action = card?.action || '';
       if (action === 'focus') return this.focusHomeSearch();
       if (action === 'hero-next') return this.nextHomeHero(1, true);
-      if (action === 'queue') return this.scrollHomeSection('.activityPanel--live');
+      if (action === 'queue') return this.scrollHomeSection(this.homeMode === 'home' ? '.activityPanel--live' : '.homeSubpageMetricGrid');
       if (action === 'refresh') return this.loadQuietPanels();
+      if (action === 'open-full-queue') return Alpine.store('app').showTab('queue');
       if (action === 'review') {
         const item = this.reviewTorrentItems()[0];
         if (item) return this.openReviewTorrent(item);
         this.homeSearchStatus = 'No completed torrents need review right now.';
         return;
       }
-      if (action.startsWith('target:')) return this.focusHomeSearch(action.split(':')[1] || this.homeSearchTarget);
+      if (action.startsWith('target:')) {
+        const target = action.split(':')[1] || this.homeSearchTarget;
+        if (this.homeMode === 'home') return this.focusHomeSearch(target);
+        return this.focusHomeSubpageSearch(target);
+      }
       if (action.startsWith('recommend:')) {
         const target = action.split(':')[1] || this.homeSearchTarget;
         const item = this.modeRecommendations(target, 1)[0];

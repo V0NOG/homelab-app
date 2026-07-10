@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=203" />
-  <script>window.PIMEDIA_ASSET_VERSION = '203';</script>
+  <link rel="stylesheet" href="/css/app.css?v=204" />
+  <script>window.PIMEDIA_ASSET_VERSION = '204';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1007,7 +1007,7 @@
           </div>
         </header>
 
-        <div class="homeCinemaGrid">
+        <div class="homeCinemaGrid" x-show="homeMode === 'home'" x-cloak>
           <main class="homeCinemaMain">
             <section class="homeCinemaHero"
                      :style="homeHeroStyle()"
@@ -1056,74 +1056,6 @@
                     <span x-text="target.label"></span>
                   </button>
                 </template>
-              </div>
-            </section>
-
-            <section class="homeModeWorkspace glassPanel" x-show="homeMode !== 'home'" x-cloak>
-              <div class="homeWorkspaceHeader">
-                <div>
-                  <span class="pill sm info" x-text="homeModeSearchLabel()"></span>
-                  <h2 x-text="homeModePageTitle()"></h2>
-                  <p x-text="homeModePageSubtitle()"></p>
-                </div>
-                <button class="btn sm" type="button" @click="homeMode='home'">Back to Home</button>
-              </div>
-              <div class="homeWorkspaceLayout">
-                <div class="homeWorkspaceMain">
-                  <div class="homeWorkspaceCardGrid">
-                    <template x-for="card in homeModeCards()" :key="card.id">
-                      <button type="button" class="homeWorkspaceCard" :class="card.tone ? 'homeWorkspaceCard--' + card.tone : ''" @click="runHomeModeCard(card)">
-                        <span class="homeWorkspaceIcon" x-text="card.icon"></span>
-                        <span>
-                          <strong x-text="card.title"></strong>
-                          <small x-text="card.text"></small>
-                        </span>
-                      </button>
-                    </template>
-                  </div>
-                  <div class="homeWorkspaceShelf" x-show="homeModeRecommendations().length">
-                    <div class="homeCinemaSectionHead compact">
-                      <div>
-                        <h3 class="title">Recommended here</h3>
-                        <p class="hint">Picks filtered for this Home tab.</p>
-                      </div>
-                    </div>
-                    <div class="homeCinemaCoverRail">
-                      <template x-for="item in homeModeRecommendations(6)" :key="'mode-rec-' + item.target + ':' + item.id">
-                        <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
-                          <span class="homeCinemaCoverArt" :style="coverStyle(item)">
-                            <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-                          </span>
-                          <strong x-text="item.title"></strong>
-                          <small x-text="recommendationTargetLabel(item.target)"></small>
-                        </button>
-                      </template>
-                    </div>
-                  </div>
-                </div>
-                <aside class="homeWorkspaceSide">
-                  <div class="homeCinemaSectionHead compact">
-                    <div>
-                      <h3 class="title" x-text="homeMode === 'queue' ? 'Needs attention' : (homeMode === 'listen' ? 'Continue' : 'Useful now')"></h3>
-                      <p class="hint">Rows change with the selected Home tab.</p>
-                    </div>
-                  </div>
-                  <div class="homeCinemaRows" x-show="homeModeRows().length">
-                    <template x-for="row in homeModeRows()" :key="row.id">
-                      <button type="button" class="homeCinemaRow" @click="runHomeModeCard(row)">
-                        <span class="homeCinemaRowIcon" :class="row.tone || ''" x-text="row.icon"></span>
-                        <span>
-                          <strong x-text="row.title"></strong>
-                          <small x-text="row.text"></small>
-                        </span>
-                      </button>
-                    </template>
-                  </div>
-                  <div class="emptyState compact flush" x-show="!homeModeRows().length">
-                    <div class="emptyStateTitle">Nothing waiting here</div>
-                    <div class="emptyStateText">Use the action cards or search above.</div>
-                  </div>
-                </aside>
               </div>
             </section>
 
@@ -1291,6 +1223,146 @@
             </section>
           </aside>
         </div>
+
+        <section class="homeSubpage glassPanel" :class="homeSubpageClass()" x-show="homeMode !== 'home'" x-cloak>
+          <div class="homeSubpageTitle">
+            <div>
+              <span class="pill sm info">Home subpage</span>
+              <h2 x-text="homeModePageTitle() + ' Subpage'"></h2>
+              <p x-text="homeModePageSubtitle()"></p>
+            </div>
+            <button class="btn sm" type="button" @click="homeMode='home'">Back to Home</button>
+          </div>
+
+          <div class="homeSubpageLayout">
+            <main class="homeSubpageMain">
+              <section class="homeSubpageHero">
+                <span class="pill sm info" x-text="homeSubpageHero().eyebrow"></span>
+                <h3 x-text="homeSubpageHero().title"></h3>
+                <p x-text="homeSubpageHero().text"></p>
+                <div class="homeCinemaHeroActions">
+                  <button type="button" class="btn primary" @click="runHomeModeCard({action: homeSubpageHero().action})" x-text="homeSubpageHero().primary"></button>
+                  <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().altAction})" x-text="homeSubpageHero().secondary"></button>
+                  <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().thirdAction})" x-text="homeSubpageHero().tertiary"></button>
+                </div>
+              </section>
+
+              <section class="homeSubpageSearch">
+                <span class="homeCinemaSearchMark" x-text="activeSearchTarget().icon"></span>
+                <input x-model="homeSearchQuery"
+                       :placeholder="homeSubpageSearchPlaceholder()"
+                       @keydown.enter.prevent="runHomeSearch()"
+                       data-main-search />
+                <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+              </section>
+
+              <section class="homeSubpageCards">
+                <template x-for="card in homeModeCards()" :key="card.id">
+                  <button type="button" class="homeSubpageCard" :class="card.tone ? 'homeSubpageCard--' + card.tone : ''" @click="runHomeModeCard(card)">
+                    <span class="homeSubpageIcon" x-text="card.icon"></span>
+                    <span>
+                      <strong x-text="card.title"></strong>
+                      <small x-text="card.text"></small>
+                    </span>
+                  </button>
+                </template>
+              </section>
+
+              <section class="homeInlineResultsPanel glassPanel" x-show="homeSearchLoading || homeSearchStatus || homeSearchResults.length" x-cloak>
+                <div class="homeCinemaSectionHead">
+                  <div>
+                    <h2 class="title">Search Results</h2>
+                    <p class="hint" x-text="homeSearchStatus || 'Results appear here without leaving Home.'"></p>
+                  </div>
+                  <button class="btn sm" type="button" @click="homeSearchResults=[];homeSearchStatus='';homeSearchQuery=''">Clear</button>
+                </div>
+                <div class="homeInlineResultGrid" x-show="homeSearchResults.length">
+                  <template x-for="result in homeSearchResults" :key="'subpage-result-' + result.target + ':' + result.id">
+                    <article class="homeInlineResultCard">
+                      <span class="homeInlineResultCover" :style="coverStyle(result)">
+                        <span x-show="!result.image" x-text="recommendationTargetLabel(result.target).slice(0, 1)"></span>
+                      </span>
+                      <span class="homeInlineResultBody">
+                        <span class="pill sm info" x-text="recommendationTargetLabel(result.target)"></span>
+                        <strong x-text="result.title"></strong>
+                        <small x-text="result.subtitle"></small>
+                      </span>
+                      <button class="btn sm" type="button" @click="openHomeSearchResult(result)">Open</button>
+                    </article>
+                  </template>
+                </div>
+              </section>
+
+              <section class="homeSubpageShelf glassPanel">
+                <div class="homeCinemaSectionHead compact">
+                  <div>
+                    <h3 class="title" x-text="homeMode === 'queue' ? 'Pipeline overview' : (homeMode === 'watch' ? 'Movie and TV rails' : (homeMode === 'read' ? 'Reading shelves' : 'Audio rails'))"></h3>
+                    <p class="hint" x-text="homeMode === 'queue' ? 'Small enough for Home, useful enough to act.' : 'Recommendations filtered for this subpage.'"></p>
+                  </div>
+                  <button class="btn sm" type="button" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">Refresh</button>
+                </div>
+                <div class="homeCinemaCoverRail" x-show="homeModeRecommendations().length">
+                  <template x-for="item in homeModeRecommendations(6)" :key="'subpage-rec-' + item.target + ':' + item.id">
+                    <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
+                      <span class="homeCinemaCoverArt" :style="coverStyle(item)">
+                        <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
+                      </span>
+                      <strong x-text="item.title"></strong>
+                      <small x-text="recommendationTargetLabel(item.target)"></small>
+                    </button>
+                  </template>
+                </div>
+                <div class="homeSubpageMetrics" x-show="homeMode === 'queue' || !homeModeRecommendations().length">
+                  <template x-for="metric in homeSubpageMetrics()" :key="metric.id">
+                    <div class="homeSubpageMetric">
+                      <strong x-text="metric.value"></strong>
+                      <span x-text="metric.label"></span>
+                      <small x-text="metric.text"></small>
+                    </div>
+                  </template>
+                </div>
+              </section>
+            </main>
+
+            <aside class="homeSubpageSide">
+              <section class="homeCinemaSidePanel">
+                <div class="homeCinemaSectionHead compact">
+                  <div>
+                    <h3 class="title" x-text="homeMode === 'queue' ? 'Action list' : (homeMode === 'listen' ? 'Audio queue' : (homeMode === 'read' ? 'New in library' : 'Needs review'))"></h3>
+                    <p class="hint" x-text="homeMode === 'queue' ? 'Only rows that need a decision.' : 'Useful rows for this subpage.'"></p>
+                  </div>
+                  <span class="pill sm" x-text="homeModeRows().length"></span>
+                </div>
+                <div class="homeCinemaRows" x-show="homeModeRows().length">
+                  <template x-for="row in homeModeRows()" :key="'subpage-row-' + row.id">
+                    <button type="button" class="homeCinemaRow" @click="runHomeModeCard(row)">
+                      <span class="homeCinemaRowIcon" :class="row.tone || ''" x-text="row.icon"></span>
+                      <span>
+                        <strong x-text="row.title"></strong>
+                        <small x-text="row.text"></small>
+                      </span>
+                      <span class="pill sm">Open</span>
+                    </button>
+                  </template>
+                </div>
+                <div class="emptyState compact flush" x-show="!homeModeRows().length">
+                  <div class="emptyStateTitle">Nothing waiting here</div>
+                  <div class="emptyStateText">Use the action cards or search above.</div>
+                </div>
+              </section>
+
+              <section class="homeSubpageMetricGrid">
+                <template x-for="metric in homeSubpageMetrics()" :key="'side-metric-' + metric.id">
+                  <div class="homeSubpageMetric">
+                    <strong x-text="metric.value"></strong>
+                    <span x-text="metric.label"></span>
+                    <small x-text="metric.text"></small>
+                  </div>
+                </template>
+              </section>
+            </aside>
+          </div>
+        </section>
       </section>
 
       <div class="homeSkeleton" x-show="loading && !dashboard">
@@ -1299,7 +1371,7 @@
         <div class="skel skel-card"></div>
       </div>
 
-      <div class="activityLayout">
+      <div class="activityLayout" x-show="homeMode === 'home'" x-cloak>
         <section class="activityPanel activityPanel--live">
           <div class="homeSectionHead compact">
             <h2 class="title">Live Work</h2>
@@ -7901,12 +7973,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=203"></script>
+<script src="/js/views/activity.js?v=204"></script>
 <script src="/js/views/torrents.js?v=202"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=203"></script>
+<script src="/js/views/services.js?v=204"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
