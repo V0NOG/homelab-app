@@ -381,7 +381,10 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
 def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:
     signed, filename = _resolve_sync(detail_url, preferred_ext)
     sess = _session()
-    r = sess.get(signed, stream=True, timeout=60, **_request_kwargs())
+    # The fs<N>.oceanofpdf.com origin has hotlink protection that 403s when the
+    # Referer is the bare https://oceanofpdf.com root (the default). Send the
+    # detail page as Referer — matching a real browser's download click.
+    r = sess.get(signed, stream=True, timeout=60, **_request_kwargs({"Referer": detail_url}))
     try:
         r.raise_for_status()
         total = 0
