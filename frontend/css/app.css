@@ -8356,22 +8356,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaReaderTopButton {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(34px + env(safe-area-inset-bottom));
+  bottom: calc(30px + env(safe-area-inset-bottom));
   z-index: var(--z-float, 35);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
   border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
   border-radius: 999px;
   background: color-mix(in srgb, var(--card) 94%, transparent);
   color: var(--text);
-  font-size: 24px;
+  font-size: 19px;
   line-height: 1;
   font-weight: 850;
-  box-shadow: 0 12px 28px rgba(0,0,0,.28);
-  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 20px rgba(0,0,0,.24);
+  backdrop-filter: blur(12px);
 }
 
 .mangaReaderTopButton:hover {
@@ -8830,9 +8830,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .mangaReaderTopButton {
     right: max(14px, env(safe-area-inset-right));
-    bottom: calc(24px + env(safe-area-inset-bottom));
-    width: 44px;
-    height: 44px;
+    bottom: calc(22px + env(safe-area-inset-bottom));
+    width: 36px;
+    height: 36px;
   }
   .mangaChapterRow {
     grid-template-columns: minmax(0, 1fr) auto;
