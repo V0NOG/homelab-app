@@ -262,7 +262,7 @@ def _parse_pages(html: str) -> list[dict[str, Any]]:
         re.I,
     )
     for url in quoted_image.findall(html.replace("\\/", "/")):
-        if "mangakatana" in url or "/imgs/" in url or url.startswith("/"):
+        if "mangakatana" in url or "/imgs/" in url:
             candidates.append(url)
 
     for url in candidates:
@@ -271,7 +271,7 @@ def _parse_pages(html: str) -> list[dict[str, Any]]:
             cleaned = "https:" + cleaned
         absolute = _absolute(cleaned)
         lowered = absolute.lower()
-        if any(part in lowered for part in ("logo", "banner", "avatar", "favicon", "cover/")):
+        if any(part in lowered for part in ("logo", "banner", "avatar", "favicon", "cover/", "/static/")):
             continue
         if absolute in seen:
             continue
