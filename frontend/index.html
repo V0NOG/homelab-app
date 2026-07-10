@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=204" />
-  <script>window.PIMEDIA_ASSET_VERSION = '204';</script>
+  <link rel="stylesheet" href="/css/app.css?v=205" />
+  <script>window.PIMEDIA_ASSET_VERSION = '205';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1256,18 +1256,6 @@
                 <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
               </section>
 
-              <section class="homeSubpageCards">
-                <template x-for="card in homeModeCards()" :key="card.id">
-                  <button type="button" class="homeSubpageCard" :class="card.tone ? 'homeSubpageCard--' + card.tone : ''" @click="runHomeModeCard(card)">
-                    <span class="homeSubpageIcon" x-text="card.icon"></span>
-                    <span>
-                      <strong x-text="card.title"></strong>
-                      <small x-text="card.text"></small>
-                    </span>
-                  </button>
-                </template>
-              </section>
-
               <section class="homeInlineResultsPanel glassPanel" x-show="homeSearchLoading || homeSearchStatus || homeSearchResults.length" x-cloak>
                 <div class="homeCinemaSectionHead">
                   <div>
@@ -1291,6 +1279,18 @@
                     </article>
                   </template>
                 </div>
+              </section>
+
+              <section class="homeSubpageCards">
+                <template x-for="card in homeModeCards()" :key="card.id">
+                  <button type="button" class="homeSubpageCard" :class="card.tone ? 'homeSubpageCard--' + card.tone : ''" @click="runHomeModeCard(card)">
+                    <span class="homeSubpageIcon" x-text="card.icon"></span>
+                    <span>
+                      <strong x-text="card.title"></strong>
+                      <small x-text="card.text"></small>
+                    </span>
+                  </button>
+                </template>
               </section>
 
               <section class="homeSubpageShelf glassPanel">
@@ -7973,12 +7973,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=204"></script>
+<script src="/js/views/activity.js?v=205"></script>
 <script src="/js/views/torrents.js?v=202"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=204"></script>
+<script src="/js/views/services.js?v=205"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

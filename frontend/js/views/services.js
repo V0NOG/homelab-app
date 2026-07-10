@@ -150,6 +150,7 @@ function servicesView() {
     cleanupStatus: '',
     libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
     changelogItems: [
+      { version: '205', title: 'Subpage search result placement', detail: 'Home subpage search results now appear directly below the search bar before the action cards.' },
       { version: '204', title: 'Approved Home subpages', detail: 'Implemented Watch, Read, Listen, and Queue as full in-Home subpages with their own hero, cards, rails, and action panels.' },
       { version: '203', title: 'Home tab workspaces', detail: 'Removed the generic Home actions card, made Watch/Read/Listen/Queue open richer in-Home workspaces, and started Home recommendations earlier.' },
       { version: '202', title: 'Home carousel and hubs', detail: 'The Home hero now swipes and auto-rotates recommendations, Home mode buttons reveal inline hub cards, and torrent category handoff keeps the tab pill aligned.' },
