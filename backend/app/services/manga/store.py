@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -179,6 +180,11 @@ def _loads(value: Any, fallback: Any) -> Any:
         return json.loads(value or "")
     except Exception:
         return fallback
+
+
+def _title_key(value: str) -> str:
+    text = re.sub(r"[^a-z0-9]+", " ", str(value or "").lower())
+    return " ".join(part for part in text.split() if part not in {"the", "a", "an"})
 
 
 def _row_series(row: sqlite3.Row) -> dict[str, Any]:
@@ -549,8 +555,8 @@ def record_read(
     page_index: int = 0,
 ) -> dict[str, Any]:
     now = int(time.time())
-    source = str(chapter.get("source") or series.get("source") or "").strip().lower()
-    series_source_id = str(chapter.get("series_source_id") or series.get("source_id") or "").strip()
+    source = str(series.get("source") or chapter.get("source") or "").strip().lower()
+    series_source_id = str(series.get("source_id") or chapter.get("series_source_id") or "").strip()
     chapter_source_id = str(chapter.get("source_id") or "").strip()
     chapter_number = str(chapter.get("chapter") or "")
     with _conn() as conn:
@@ -615,4 +621,23 @@ def read_history(owner: str, limit: int = 30) -> list[dict[str, Any]]:
             """,
             (owner, owner, limit),
         ).fetchall()
-    return [dict(row) for row in rows]
+    library = list_library(owner)
+    by_exact = {(item.get("source"), item.get("source_id")): item for item in library}
+    by_title = {_title_key(item.get("title") or ""): item for item in library if _title_key(item.get("title") or "")}
+    seen_titles: set[str] = set()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        title_key = _title_key(item.get("series_title") or "")
+        if title_key and title_key in seen_titles:
+            continue
+        library_item = by_exact.get((item.get("source"), item.get("series_source_id"))) or by_title.get(title_key)
+        if library_item:
+            item["cover_url"] = library_item.get("cover_url") or item.get("cover_url") or ""
+            item["series_title"] = library_item.get("title") or item.get("series_title") or ""
+        if title_key:
+            seen_titles.add(title_key)
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return out

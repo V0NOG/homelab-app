@@ -215,6 +215,9 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
 
 def _parse_pages(html: str) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
+    page_text = _clean(soup.get_text(" "))
+    if re.search(r"\b(premium|unlock this chapter|waiting to be unlocked|paid)\b", page_text, re.I):
+        return []
     pages: list[dict[str, Any]] = []
     seen: set[str] = set()
     for img in soup.select("img"):
@@ -227,7 +230,9 @@ def _parse_pages(html: str) -> list[dict[str, Any]]:
             continue
         absolute = _absolute(url)
         lowered = absolute.lower()
-        if any(part in lowered for part in ("logo", "avatar", "favicon", "openGraphImage".lower())):
+        if any(part in lowered for part in ("logo", "avatar", "favicon", "opengraphimage", "iconify.design", "/theme/", "/series/featured/")):
+            continue
+        if "storage.hivetoon.com" in lowered and "/chapter/" not in lowered:
             continue
         if absolute in seen:
             continue

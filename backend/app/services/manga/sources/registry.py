@@ -534,6 +534,16 @@ async def check_latest_for_mapping(source: str, source_id: str) -> dict[str, Any
     data = await get_chapters(source, source_id, refresh=True, limit=2000)
     chapters = data.get("chapters") or []
     latest = chapters[0] if chapters else {}
+    if source == "hivetoons":
+        latest = {}
+        for chapter in chapters[:8]:
+            try:
+                pages = await get_chapter_pages(source, chapter.get("source_id") or "", data_saver=True)
+            except Exception:
+                pages = {}
+            if pages.get("pages"):
+                latest = chapter
+                break
     return {
         "source": source,
         "source_id": source_id,

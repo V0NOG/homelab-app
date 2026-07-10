@@ -132,7 +132,7 @@ def create_app() -> FastAPI:
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://meo.comick.pictures https://*.comick.pictures https://www.mgeko.cc https://imgsrv4.com https://mgekocdn.com https://cdn.mangageko.com https://*.mangageko.com https://mangakatana.com https://*.mangakatana.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
+                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://meo.comick.pictures https://*.comick.pictures https://www.mgeko.cc https://imgsrv4.com https://mgekocdn.com https://cdn.mangageko.com https://*.mangageko.com https://mangakatana.com https://*.mangakatana.com https://hivetoons.org https://*.hivetoons.org https://hivetoon.com https://*.hivetoon.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
             )
             return response
 

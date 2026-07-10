@@ -28,6 +28,7 @@ def _allowed_image_host(hostname: str) -> bool:
         "mangageko.com",
         "hivetoons.org",
         "hivetoon.com",
+        "storage.hivetoon.com",
         "asurascans.com",
         "mangakatana.com",
         "comick.pictures",
@@ -55,6 +56,24 @@ def _image_headers(parsed) -> dict[str, str]:
     return headers
 
 
+def _image_content_type(parsed, header: str) -> str:
+    content_type = (header or "").split(";", 1)[0].strip().lower()
+    if content_type.startswith("image/"):
+        return content_type
+    ext = parsed.path.rsplit(".", 1)[-1].lower() if "." in parsed.path else ""
+    fallback = {
+        "avif": "image/avif",
+        "webp": "image/webp",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "gif": "image/gif",
+    }.get(ext)
+    if fallback and content_type in {"application/octet-stream", "binary/octet-stream", ""}:
+        return fallback
+    return content_type
+
+
 @router.get("/image")
 async def manga_image_proxy(url: str = Query("", max_length=2000)):
     parsed = urlparse(url)
@@ -67,7 +86,7 @@ async def manga_image_proxy(url: str = Query("", max_length=2000)):
             res.raise_for_status()
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Image request failed: {exc}")
-    content_type = res.headers.get("content-type", "image/jpeg").split(";", 1)[0].strip()
+    content_type = _image_content_type(parsed, res.headers.get("content-type", ""))
     if not content_type.startswith("image/"):
         raise HTTPException(status_code=502, detail="Provider returned a non-image response")
     return StreamingResponse(
