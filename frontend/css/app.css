@@ -7115,6 +7115,54 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   flex-wrap: wrap;
   margin-top: 18px;
 }
+.homeHeroControls {
+  position: absolute;
+  z-index: 2;
+  right: 18px;
+  bottom: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 0.5px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(12,14,20,.46);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.26);
+  backdrop-filter: blur(18px) saturate(1.1);
+}
+.homeHeroControls > button {
+  width: 31px;
+  height: 31px;
+  border: 0.5px solid rgba(255,255,255,.14);
+  border-radius: 999px;
+  background: rgba(255,255,255,.12);
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.homeHeroControls > button:hover {
+  background: rgba(255,255,255,.22);
+}
+.homeHeroDots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.homeHeroDots button {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,.34);
+  cursor: pointer;
+  transition: width .18s ease, background .18s ease;
+}
+.homeHeroDots button.active {
+  width: 20px;
+  background: #fff;
+}
 .homeCinemaSearch {
   display: grid;
   gap: 9px;
@@ -7182,9 +7230,86 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 }
 .homeCinemaShelf,
 .homeCinemaSidePanel,
+.homeModePanel,
 .homeInlineResultsPanel {
   padding: 16px;
   border-radius: 28px;
+}
+.homeModePanel {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 4%, transparent), transparent 58%),
+    color-mix(in srgb, var(--glass-2) 84%, transparent);
+}
+.homeModeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+.homeModeCard {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 82px;
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass-item) 72%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeModeCard:hover {
+  border-color: var(--gb-strong);
+  background: var(--glass-item);
+}
+.homeModeCard--warn {
+  border-color: color-mix(in srgb, var(--orange) 34%, var(--gb));
+}
+.homeModeCard--ok {
+  border-color: color-mix(in srgb, var(--green) 24%, var(--gb));
+}
+.homeModeCard--info {
+  border-color: color-mix(in srgb, var(--blue) 28%, var(--gb));
+}
+.homeModeIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--blue-dim) 72%, var(--glass-item));
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 920;
+}
+.homeModeCard--warn .homeModeIcon {
+  background: var(--orange-dim);
+  color: var(--orange);
+}
+.homeModeCard--ok .homeModeIcon {
+  background: var(--green-dim);
+  color: var(--green);
+}
+.homeModeCard strong,
+.homeModeCard small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.homeModeCard strong {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.homeModeCard small {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
 }
 .homeCinemaSectionHead {
   display: flex;
@@ -8289,6 +8414,16 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeCinemaHero h2 {
     font-size: 32px;
   }
+  .homeHeroControls {
+    left: 18px;
+    right: auto;
+    bottom: 14px;
+    max-width: calc(100% - 36px);
+  }
+  .homeHeroDots {
+    max-width: 150px;
+    overflow: hidden;
+  }
   .homeCinemaSearchField {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -8302,6 +8437,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .homeCinemaCoverRail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeModeGrid {
+    grid-template-columns: 1fr;
+  }
+  .homeModeCard {
+    min-height: 76px;
   }
   .homeInlineResultGrid {
     grid-template-columns: 1fr;

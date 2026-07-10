@@ -21,6 +21,7 @@ function activityView() {
     homeRecommendations: [],
     homeRecommendationsLoading: false,
     homeRecommendationsStatus: '',
+    homeHeroIndex: 0,
     notifications: [],
     cleanupSuggestions: [],
     serviceCards: [],
@@ -45,6 +46,8 @@ function activityView() {
     exportText: '',
     _refreshQueued: 0,
     _homeSearchSeq: 0,
+    _homeHeroTimer: 0,
+    _homeHeroTouchX: 0,
 
     async init() {
       try {
@@ -374,6 +377,8 @@ function activityView() {
         this.homeRecommendationsStatus = this.homeRecommendations.length
           ? `${this.homeRecommendations.length} recommendations ready`
           : 'No recommendations available yet';
+        if (this.homeHeroIndex >= this.heroRecommendationItems().length) this.homeHeroIndex = 0;
+        this.startHomeHeroTimer();
       } catch (e) {
         this.homeRecommendations = [];
         this.homeRecommendationsStatus = e.message || 'Recommendations unavailable';
@@ -417,6 +422,39 @@ function activityView() {
       };
     },
 
+    heroRecommendationItems() {
+      return (this.homeRecommendations || []).slice(0, 8);
+    },
+
+    startHomeHeroTimer() {
+      clearInterval(this._homeHeroTimer);
+      if (this.heroRecommendationItems().length < 2) return;
+      this._homeHeroTimer = setInterval(() => this.nextHomeHero(1), 7000);
+    },
+
+    nextHomeHero(direction = 1, userDriven = false) {
+      const rows = this.heroRecommendationItems();
+      if (!rows.length) {
+        this.homeHeroIndex = 0;
+        return;
+      }
+      this.homeHeroIndex = (this.homeHeroIndex + direction + rows.length) % rows.length;
+      if (userDriven) this.startHomeHeroTimer();
+    },
+
+    startHomeHeroSwipe(event) {
+      this._homeHeroTouchX = event?.touches?.[0]?.clientX || event?.clientX || 0;
+    },
+
+    finishHomeHeroSwipe(event) {
+      const start = this._homeHeroTouchX || 0;
+      const end = event?.changedTouches?.[0]?.clientX || event?.clientX || 0;
+      const diff = end - start;
+      this._homeHeroTouchX = 0;
+      if (Math.abs(diff) < 36) return;
+      this.nextHomeHero(diff < 0 ? 1 : -1, true);
+    },
+
     openHomeRecommendation(item) {
       if (!item) return;
       this.runHomeSearch(item.target, item.query || item.title);
@@ -433,7 +471,9 @@ function activityView() {
     },
 
     featuredHomeRecommendation() {
-      return (this.homeRecommendations || [])[0] || null;
+      const rows = this.heroRecommendationItems();
+      if (!rows.length) return null;
+      return rows[Math.max(0, Math.min(this.homeHeroIndex, rows.length - 1))] || rows[0];
     },
 
     homeHeroTitle() {
@@ -457,6 +497,88 @@ function activityView() {
       const item = this.featuredHomeRecommendation();
       if (item) this.openHomeRecommendation(item);
       else this.runHomeSearch();
+    },
+
+    modeRecommendations(target = this.homeSearchTarget, limit = 4) {
+      return (this.homeRecommendations || []).filter(item => item.target === target).slice(0, limit);
+    },
+
+    homeModePanelTitle() {
+      return {
+        home: 'Home actions',
+        watch: 'Watch hub',
+        read: 'Read hub',
+        listen: 'Listen hub',
+        queue: 'Queue hub',
+      }[this.homeMode] || 'Home actions';
+    },
+
+    homeModePanelSubtitle() {
+      return {
+        home: 'Search, recommendations, review, and live work without leaving Home.',
+        watch: 'Movie and TV search, recommendations, and completed torrent review.',
+        read: 'Manga, books, and audiobook discovery from the same Home surface.',
+        listen: 'Music search, continue listening, and queue checks.',
+        queue: 'Review-ready items, active downloads, and service status.',
+      }[this.homeMode] || '';
+    },
+
+    homeModeCards() {
+      const rec = (target) => this.modeRecommendations(target, 1)[0];
+      const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
+      const reviewCount = this.reviewTorrentItems().length;
+      const cards = {
+        home: [
+          { id: 'home-search', icon: '⌕', title: 'Universal search', text: 'Pick a media type and search inline.', action: 'focus' },
+          { id: 'home-rec', icon: '★', title: 'Recommendation carousel', text: 'Swipe the hero or use the dots above.', action: 'hero-next' },
+          { id: 'home-review', icon: '!', title: `${reviewCount} ready for review`, text: reviewCount ? 'Open the first review from Home.' : 'No torrents are waiting.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'home-work', icon: 'Q', title: `${active} live item${active === 1 ? '' : 's'}`, text: 'Jump to active work below.', action: 'queue', tone: active ? 'info' : 'neutral' },
+        ],
+        watch: [
+          { id: 'watch-search', icon: 'TV', title: 'Search movies / TV', text: 'Find torrents from fast sources.', action: 'target:torrents' },
+          { id: 'watch-rec', icon: '★', title: rec('torrents')?.title || 'Movie recommendations', text: rec('torrents')?.meta || 'Search a recommended movie or show.', action: 'recommend:torrents' },
+          { id: 'watch-review', icon: '✓', title: `${reviewCount} ready to move`, text: 'Review completed downloads before Jellyfin.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+        ],
+        read: [
+          { id: 'read-manga', icon: 'M', title: 'Search manga', text: 'Open exact series details from Home results.', action: 'target:manga' },
+          { id: 'read-books', icon: 'B', title: 'Search books', text: 'Find ebooks and send/save them.', action: 'target:books' },
+          { id: 'read-rec', icon: '★', title: rec('manga')?.title || rec('books')?.title || 'Reading recommendations', text: rec('manga')?.meta || rec('books')?.meta || 'Pick a manga or book recommendation.', action: 'recommend:manga' },
+        ],
+        listen: [
+          { id: 'listen-music', icon: '♪', title: 'Search music', text: 'Preview and queue tracks.', action: 'target:music' },
+          { id: 'listen-audio', icon: 'A', title: 'Search audiobooks', text: 'Find audiobook sources without leaving Home first.', action: 'target:audiobooks' },
+          { id: 'listen-rec', icon: '★', title: rec('music')?.title || 'Music recommendations', text: rec('music')?.meta || 'Open a music recommendation.', action: 'recommend:music' },
+        ],
+        queue: [
+          { id: 'queue-live', icon: 'Q', title: `${active} active item${active === 1 ? '' : 's'}`, text: 'Show live work below.', action: 'queue', tone: active ? 'info' : 'neutral' },
+          { id: 'queue-review', icon: '!', title: `${reviewCount} review item${reviewCount === 1 ? '' : 's'}`, text: reviewCount ? 'Open the first review modal.' : 'Review queue is clear.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
+          { id: 'queue-refresh', icon: '↻', title: 'Refresh queue panels', text: 'Reload live work and quiet panels.', action: 'refresh' },
+        ],
+      };
+      return cards[this.homeMode] || cards.home;
+    },
+
+    runHomeModeCard(card) {
+      const action = card?.action || '';
+      if (action === 'focus') return this.focusHomeSearch();
+      if (action === 'hero-next') return this.nextHomeHero(1, true);
+      if (action === 'queue') return this.scrollHomeSection('.activityPanel--live');
+      if (action === 'refresh') return this.loadQuietPanels();
+      if (action === 'review') {
+        const item = this.reviewTorrentItems()[0];
+        if (item) return this.openReviewTorrent(item);
+        this.homeSearchStatus = 'No completed torrents need review right now.';
+        return;
+      }
+      if (action.startsWith('target:')) return this.focusHomeSearch(action.split(':')[1] || this.homeSearchTarget);
+      if (action.startsWith('recommend:')) {
+        const target = action.split(':')[1] || this.homeSearchTarget;
+        const item = this.modeRecommendations(target, 1)[0];
+        if (item) return this.openHomeRecommendation(item);
+        this.homeSearchTarget = target;
+        this.homeSearchStatus = `No ${this.recommendationTargetLabel(target).toLowerCase()} recommendations loaded yet.`;
+        return this.scrollHomeSection('.homeCinemaShelf');
+      }
     },
 
     coverStyle(item) {

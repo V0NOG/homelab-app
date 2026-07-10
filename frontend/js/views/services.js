@@ -150,6 +150,7 @@ function servicesView() {
     cleanupStatus: '',
     libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
     changelogItems: [
+      { version: '202', title: 'Home carousel and hubs', detail: 'The Home hero now swipes and auto-rotates recommendations, Home mode buttons reveal inline hub cards, and torrent category handoff keeps the tab pill aligned.' },
       { version: '201', title: 'Home result handoff', detail: 'Home shortcuts now stay highlighted, and opened search results land on the exact manga, torrent, book, audiobook, music, or file context.' },
       { version: '200', title: 'Inline Home search', detail: 'Home search, recommendations, and media shortcuts now show results on Home first instead of jumping to other tabs.' },
       { version: '199', title: 'Cinematic Home rebuild', detail: 'Rebuilt Home from the approved V2-1 mockup with a media hero, universal search, visual recommendation shelf, and quieter review panels.' },

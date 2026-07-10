@@ -367,8 +367,8 @@ function torrentsView() {
       const title = item.title || detail.query || '';
       this.setSection('search');
       this.query = title;
-      this.category = item.category || 'all';
-      this.source = item.source || 'all';
+      this.category = this.normalizeSearchCategory(item.category);
+      this.source = this.normalizeSearchSource(item.source);
       if (item.title || item.magnet || item.info_hash) {
         const key = this.dlKey(item);
         const rest = (this.results || []).filter(row => this.dlKey(row) !== key);
@@ -384,6 +384,43 @@ function torrentsView() {
       if (!['search', 'recommendations', 'lists'].includes(name)) return;
       this.section = name;
       if (name === 'lists') this._loadLists();
+    },
+
+    normalizeSearchCategory(value) {
+      const key = String(value || '').toLowerCase().trim();
+      return {
+        all: 'all',
+        any: 'all',
+        movie: 'movies',
+        movies: 'movies',
+        film: 'movies',
+        films: 'movies',
+        tv: 'tv',
+        show: 'tv',
+        shows: 'tv',
+        series: 'tv',
+        television: 'tv',
+        music: 'music',
+        audio: 'music',
+        anime: 'anime',
+        book: 'books',
+        books: 'books',
+        ebook: 'books',
+        ebooks: 'books',
+      }[key] || 'all';
+    },
+
+    normalizeSearchSource(value) {
+      const raw = String(value || '').toLowerCase().trim();
+      const key = {
+        'pirate bay': 'piratebay',
+        thepiratebay: 'piratebay',
+        'audio book bay': 'audiobookbay',
+        audiobookbay: 'audiobookbay',
+      }[raw] || raw;
+      if (!key || key === 'fast sources') return 'all';
+      const names = (this.sources || []).map(source => source.name);
+      return names.includes(key) ? key : 'all';
     },
 
     async loadOfflineItems() {
