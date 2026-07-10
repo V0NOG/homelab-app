@@ -164,6 +164,29 @@ function activityView() {
       }).slice(0, 8);
     },
 
+    reviewTorrentItems() {
+      return (this.reviewItems || [])
+        .filter(item => item?.action === 'review_torrent' || item?.source === 'torrent' || item?.item?.id)
+        .map(item => item.item ? { ...item.item, _reviewTitle: item.title || item.item.title, _reviewMessage: item.message || '' } : item)
+        .slice(0, 5);
+    },
+
+    reviewTorrentMeta(item) {
+      return [
+        item?.category,
+        item?.status_label || item?.ui_state_label || item?.status,
+        item?.file_count ? `${item.file_count} files` : '',
+        item?.size_bytes ? fmtBytes(item.size_bytes) : '',
+      ].filter(Boolean).join(' · ');
+    },
+
+    openReviewTorrent(item) {
+      if (!item) return;
+      Alpine.store('app').showTab('queue');
+      window.dispatchEvent(new CustomEvent('pimedia:queue-focus', { detail: { type: 'torrent', status: 'review', id: item.id } }));
+      window.dispatchEvent(new CustomEvent('open-review', { detail: item }));
+    },
+
     continueItems() {
       const music = (this.dashboard?.continue_listening || []).slice(0, 4).map(song => ({
         id: song.id || song.title,

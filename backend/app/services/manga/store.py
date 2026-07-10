@@ -641,3 +641,56 @@ def read_history(owner: str, limit: int = 30) -> list[dict[str, Any]]:
         if len(out) >= limit:
             break
     return out
+
+
+def read_history_duplicate_groups(owner: str, limit: int = 20) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT *
+            FROM manga_read_history
+            WHERE owner=?
+            ORDER BY read_at DESC
+            """,
+            (owner,),
+        ).fetchall()
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        item = dict(row)
+        key = _title_key(item.get("series_title") or "")
+        if not key:
+            key = f"{item.get('source')}:{item.get('series_source_id')}"
+        groups.setdefault(key, []).append(item)
+    out: list[dict[str, Any]] = []
+    for key, items in groups.items():
+        if len(items) < 2:
+            continue
+        items.sort(key=lambda item: int(item.get("read_at") or 0), reverse=True)
+        out.append({
+            "key": key,
+            "title": items[0].get("series_title") or "Untitled manga",
+            "count": len(items),
+            "keep": items[0],
+            "duplicates": items[1:],
+        })
+    out.sort(key=lambda group: int((group.get("keep") or {}).get("read_at") or 0), reverse=True)
+    return out[:limit]
+
+
+def compact_read_history_duplicates(owner: str) -> dict[str, Any]:
+    groups = read_history_duplicate_groups(owner, limit=500)
+    delete_ids: list[int] = []
+    for group in groups:
+        delete_ids.extend(int(item["id"]) for item in group.get("duplicates") or [] if item.get("id"))
+    if delete_ids:
+        placeholders = ",".join("?" for _ in delete_ids)
+        with _conn() as conn:
+            conn.execute(
+                f"DELETE FROM manga_read_history WHERE owner=? AND id IN ({placeholders})",
+                (owner, *delete_ids),
+            )
+    return {
+        "success": True,
+        "groups": len(groups),
+        "removed": len(delete_ids),
+    }

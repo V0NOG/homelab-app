@@ -3670,6 +3670,71 @@ body.has-mini-player .toastHost { bottom: 106px; }
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding-left: 2px;
 }
+.reviewFilePreview {
+  display: block;
+  margin-top: 4px;
+  color: var(--blue);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reviewFilePreview.remove {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.qualityBadgeRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.qualityBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: var(--glass-item);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.qualityBadge--ok {
+  color: var(--green);
+  background: var(--green-dim);
+  border-color: rgba(48,209,88,0.18);
+}
+.qualityBadge--info {
+  color: var(--blue);
+  background: var(--blue-dim);
+  border-color: rgba(0,122,255,0.18);
+}
+.qualityBadge--warn {
+  color: var(--orange);
+  background: var(--orange-dim);
+  border-color: rgba(255,159,10,0.18);
+}
+.qualityBadge--bad {
+  color: var(--red);
+  background: var(--red-dim);
+  border-color: rgba(255,69,58,0.18);
+}
+.qualityBadge--neutral {
+  color: var(--text-3);
+  background: color-mix(in srgb, var(--glass-item) 88%, var(--muted) 12%);
+}
+.mangaChapterBadges {
+  justify-content: flex-end;
+}
 
 /* Recently Added — compact list shared by Books / Audiobooks (and any
    future media root). Tight rows, monospace-ish meta. */
@@ -6785,9 +6850,93 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
 }
 .settingsHeaderActions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cleanupGroupGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.cleanupGroup {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--glass-2) 94%, var(--blue) 6%);
+  background-image: var(--sheen);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.cleanupGroupHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cleanupCard {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: var(--glass-item);
+}
+.cleanupCard strong,
+.cleanupCard small,
+.cleanupRow b,
+.cleanupRow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cleanupCard small,
+.cleanupRow small {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.cleanupRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+.settingsChangelog {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.settingsChangeRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--glass-2) 94%, var(--blue) 6%);
+  background-image: var(--sheen);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.settingsChangeRow strong,
+.settingsChangeRow small {
+  display: block;
+}
+.settingsChangeRow small {
+  margin-top: 3px;
+  color: var(--text-3);
+  line-height: 1.4;
+}
 @media (max-width: 480px) {
   .settingsHeaderRow { align-items: flex-start; }
   .settingsHeaderActions { width: 100%; }
+  .cleanupGroupGrid { grid-template-columns: 1fr; }
+  .cleanupRow { grid-template-columns: 1fr; }
+  .cleanupRow .btn { width: 100%; }
 }
 
 /* Activity dashboard */
@@ -6971,6 +7120,51 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   justify-content: flex-end;
   gap: 6px;
   flex-wrap: wrap;
+}
+.activityPanel--review {
+  background: color-mix(in srgb, var(--glass-2) 90%, var(--orange) 10%);
+}
+.activityReviewList {
+  display: grid;
+  gap: 9px;
+}
+.activityReviewRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px;
+  border: 0.5px solid color-mix(in srgb, var(--orange) 24%, var(--gb));
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--glass-2) 92%, var(--orange) 8%);
+  background-image: var(--sheen);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.activityReviewRow:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--orange) 42%, var(--gb));
+}
+.activityReviewRow > span:first-child {
+  min-width: 0;
+}
+.activityReviewRow strong,
+.activityReviewRow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activityReviewRow strong {
+  font-size: 14px;
+}
+.activityReviewRow small {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
 }
 .activityShortcutGrid {
   display: grid;

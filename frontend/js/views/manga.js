@@ -791,6 +791,30 @@ function mangaView() {
         .join(' · ');
     },
 
+    sourceQualityBadges(item) {
+      const badges = [];
+      const sourceRows = item?.available_sources || [];
+      const sourceCount = Number(item?.source_count || sourceRows.length || 0);
+      const chapterCount = Number(item?.chapter_count || 0);
+      if (this.cover(item)) badges.push({ label: 'Cover', cls: 'ok' });
+      if (sourceCount > 1) badges.push({ label: `${sourceCount} sources`, cls: 'info' });
+      if (chapterCount >= 100) badges.push({ label: 'Most chapters', cls: 'ok' });
+      else if (chapterCount > 0) badges.push({ label: `${chapterCount} chapters`, cls: 'neutral' });
+      if (String(item?.source || '').toLowerCase() === 'hivetoons') badges.push({ label: 'Release-locked source', cls: 'warn' });
+      return badges.slice(0, 4);
+    },
+
+    chapterQualityBadges(chapter) {
+      const badges = [];
+      if (chapter?.pages) badges.push({ label: `${chapter.pages} pages`, cls: 'neutral' });
+      if (chapter?.readable_at) badges.push({ label: 'Readable', cls: 'ok' });
+      if (!chapter?.readable_at && chapter?.external_url) badges.push({ label: 'External', cls: 'info' });
+      if (/locked|wait|release|premium/i.test([chapter?.title, chapter?.groups?.join(' ')].filter(Boolean).join(' '))) {
+        badges.push({ label: 'Locked/unreleased', cls: 'warn' });
+      }
+      return badges.slice(0, 3);
+    },
+
     libraryMeta(item) {
       const latest = item.latest_chapter ? `Latest ${item.latest_chapter}` : 'Not checked';
       const current = item.current_chapter ? `Reading ${item.current_chapter}` : 'Unread';

@@ -177,6 +177,16 @@ async def manga_history(limit: int = Query(30, ge=1, le=100), claims=Depends(req
     return {"items": store.read_history(_owner(claims), limit=limit)}
 
 
+@router.get("/history/duplicates")
+async def manga_history_duplicates(claims=Depends(require_auth)):
+    return {"groups": store.read_history_duplicate_groups(_owner(claims))}
+
+
+@router.post("/history/compact")
+async def manga_history_compact(claims=Depends(require_auth)):
+    return store.compact_read_history_duplicates(_owner(claims))
+
+
 @router.post("/history")
 async def manga_record_history(body: dict, claims=Depends(require_auth)):
     series = body.get("series") if isinstance(body.get("series"), dict) else {}

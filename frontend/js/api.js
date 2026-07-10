@@ -386,6 +386,8 @@ const API = (() => {
       get(`/api/v1/manga/chapters/${encodeURIComponent(source)}/${encodeURIComponent(chapterId)}/pages?${qs({ data_saver })}`, { timeoutMs: 45000 }),
     mangaLibrary: () => get('/api/v1/manga/library'),
     mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
+    mangaHistoryDuplicates: () => get('/api/v1/manga/history/duplicates'),
+    mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 45000 }),

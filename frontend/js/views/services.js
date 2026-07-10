@@ -146,6 +146,16 @@ function servicesView() {
     // Library status
     libraryStatus: null,
     refreshing: false,
+    cleanupLoading: false,
+    cleanupStatus: '',
+    libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
+    changelogItems: [
+      { version: '196', title: 'Review dashboard and cleanup tools', detail: 'Added Needs Review, final filename previews, source badges, duplicate cleanup, and this changelog.' },
+      { version: '195', title: 'Smaller manga reader top button', detail: 'Reduced the floating reader scroll-to-top control and softened its shadow.' },
+      { version: '194', title: 'Torrent review improvements', detail: 'Added delete from review, TMDB title/year matching, and canonical movie/episode filenames.' },
+      { version: '193', title: 'Manga library sorting', detail: 'Added filters for title, updates only, recently viewed, recently updated, recently added, and A-Z.' },
+      { version: '192', title: 'Manga source and reader fixes', detail: 'Improved source matching, cover fallback, duplicate history handling, and reader navigation.' },
+    ],
 
     async init() {
       const pending = Alpine.store('app').pendingSettingsSection;
@@ -201,6 +211,118 @@ function servicesView() {
       try {
         this.libraryStatus = this.normalizeLibraryStatus(await API.jellyfinLibraryStatus());
       } catch { this.libraryStatus = null; }
+      await this.loadLibraryCleanup();
+    },
+
+    cleanupTitleKey(value) {
+      return String(value || '')
+        .toLowerCase()
+        .replace(/\((19|20)\d{2}\)/g, '')
+        .replace(/\b(19|20)\d{2}\b/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    },
+
+    duplicateGroups(rows, titleFn) {
+      const grouped = new Map();
+      (rows || []).forEach(row => {
+        const key = this.cleanupTitleKey(titleFn(row));
+        if (!key) return;
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(row);
+      });
+      return Array.from(grouped.values())
+        .filter(items => items.length > 1)
+        .map(items => {
+          const sorted = items.slice().sort((a, b) => Number(b.last_read_at || b.updated_at || b.created_at || b.completed_at || 0) - Number(a.last_read_at || a.updated_at || a.created_at || a.completed_at || 0));
+          return {
+            key: this.cleanupTitleKey(titleFn(sorted[0])),
+            title: titleFn(sorted[0]) || 'Untitled',
+            count: sorted.length,
+            keep: sorted[0],
+            duplicates: sorted.slice(1),
+          };
+        });
+    },
+
+    torrentDisplayTitle(item) {
+      const raw = item?.final_destination_path || item?.destination || item?.title || item?.name || '';
+      const folder = String(raw).split('/').filter(Boolean).pop() || raw;
+      return String(folder || '').replace(/\s*Season\s+\d+$/i, '').trim();
+    },
+
+    async loadLibraryCleanup() {
+      this.cleanupLoading = true;
+      this.cleanupStatus = 'Checking library duplicates...';
+      try {
+        const [manga, historyDupes, torrents] = await Promise.allSettled([
+          API.mangaLibrary(),
+          API.mangaHistoryDuplicates(),
+          API.torrentQueue(),
+        ]);
+        const mangaRows = manga.status === 'fulfilled' ? (manga.value.items || []) : [];
+        const queueRows = torrents.status === 'fulfilled'
+          ? [...(torrents.value.moved || []), ...(torrents.value.history || [])]
+          : [];
+        const movieRows = queueRows.filter(item => ['movies', 'movie', 'tv', 'anime'].includes(String(item.category || item.dest_type || '').toLowerCase()) || /\/(Movies|TV)\//i.test(item.final_destination_path || ''));
+        this.libraryCleanup = {
+          mangaLibrary: this.duplicateGroups(mangaRows, item => item.title),
+          mangaHistory: historyDupes.status === 'fulfilled' ? (historyDupes.value.groups || []) : [],
+          movies: this.duplicateGroups(movieRows, item => this.torrentDisplayTitle(item)),
+        };
+        const total = this.cleanupCount();
+        this.cleanupStatus = total ? `${total} cleanup group${total === 1 ? '' : 's'} found` : 'No duplicate library entries found';
+      } catch (e) {
+        this.cleanupStatus = e.message || 'Library cleanup check failed';
+      } finally {
+        this.cleanupLoading = false;
+      }
+    },
+
+    cleanupCount() {
+      return (this.libraryCleanup.mangaLibrary?.length || 0) + (this.libraryCleanup.mangaHistory?.length || 0) + (this.libraryCleanup.movies?.length || 0);
+    },
+
+    cleanupItemMeta(item) {
+      return [
+        item?.source,
+        item?.latest_chapter ? `Latest ${item.latest_chapter}` : '',
+        item?.current_chapter ? `Reading ${item.current_chapter}` : '',
+        item?.final_destination_path,
+        item?.status,
+      ].filter(Boolean).join(' · ');
+    },
+
+    async removeDuplicateMangaLibrary(item) {
+      if (!item?.id) return;
+      try {
+        await API.mangaUnfollow(item.id);
+        Alpine.store('app').toast('Duplicate manga entry removed', 'ok');
+        await this.loadLibraryCleanup();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove manga duplicate', 'bad');
+      }
+    },
+
+    async compactMangaHistory() {
+      try {
+        const result = await API.mangaHistoryCompact();
+        Alpine.store('app').toast(`Compacted ${result.removed || 0} duplicate history row${result.removed === 1 ? '' : 's'}`, 'ok');
+        await this.loadLibraryCleanup();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not compact manga history', 'bad');
+      }
+    },
+
+    async archiveDuplicateMovie(item) {
+      if (!item?.id) return;
+      try {
+        await API.torrentDelete(item.id);
+        Alpine.store('app').toast('Duplicate queue history archived', 'ok');
+        await this.loadLibraryCleanup();
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not archive duplicate history', 'bad');
+      }
     },
 
     async loadMangaSources() {

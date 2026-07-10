@@ -107,6 +107,82 @@ function reviewModal() {
       });
     },
 
+    videoExts() {
+      return new Set(['.mkv', '.mp4', '.avi', '.mov', '.m4v', '.wmv', '.ts', '.m2ts']);
+    },
+
+    subExts() {
+      return new Set(['.srt', '.ass', '.ssa', '.sub', '.vtt']);
+    },
+
+    episodeFromText(value) {
+      const match = String(value || '').match(/\bS(\d{1,2})E(\d{1,3})\b/i);
+      if (!match) return null;
+      return { season: parseInt(match[1], 10), episode: parseInt(match[2], 10) };
+    },
+
+    safeFileTitle(value) {
+      return String(value || 'Untitled')
+        .normalize('NFKC')
+        .replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/[. ]+$/g, '')
+        .trim()
+        .slice(0, 160) || 'Untitled';
+    },
+
+    keptVideoFiles() {
+      const videoExts = this.videoExts();
+      return this.reviewFiles.filter(f => f.keep && videoExts.has(String(f.ext || '').toLowerCase()));
+    },
+
+    previewEpisodeForFile(file) {
+      const own = this.episodeFromText(file?.rel || file?.name || '');
+      if (own) return own;
+      const kept = this.keptVideoFiles();
+      if (kept.length !== 1 || kept[0]?.rel !== file?.rel) return null;
+      return this.episodeFromText(this.reviewItem?.title || this.reviewItem?.name || '');
+    },
+
+    previewSeasonForFile(file) {
+      const episode = this.previewEpisodeForFile(file);
+      if (episode?.season) return episode.season;
+      const own = this.episodeFromText(file?.rel || file?.name || '');
+      if (own?.season) return own.season;
+      return parseInt(this.seasonInput || 1, 10) || 1;
+    },
+
+    previewFileName(file) {
+      const ext = String(file?.ext || (file?.name || file?.rel || '').match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+      if (!file?.keep) return 'Will be removed';
+      if (this.destType === 'tv' && (this.videoExts().has(ext) || this.subExts().has(ext))) {
+        const episode = this.previewEpisodeForFile(file);
+        if (episode?.episode) {
+          const season = episode.season || this.previewSeasonForFile(file);
+          return `S${String(season).padStart(2, '0')}E${String(episode.episode).padStart(2, '0')}${ext}`;
+        }
+      }
+      if (this.destType === 'movies' && this.keptVideoFiles().length === 1 && this.videoExts().has(ext)) {
+        const title = this.safeFileTitle(`${this.titleInput || 'Movie'}${this.yearInput ? ` (${this.yearInput})` : ''}`);
+        return `${title}${ext}`;
+      }
+      return file?.name || String(file?.rel || '').split('/').pop() || 'file';
+    },
+
+    previewDestForFile(file) {
+      if (!file?.keep) return '';
+      if (this.destType === 'tv') {
+        const season = this.previewSeasonForFile(file);
+        return `${this.reviewDest.replace(/Season \d+\/?$/, '')}Season ${String(season).padStart(2, '0')}/`;
+      }
+      return this.reviewDest;
+    },
+
+    previewFileLine(file) {
+      if (!file?.keep) return 'Remove from staging';
+      return `${this.previewDestForFile(file)}${this.previewFileName(file)}`;
+    },
+
     tmdbKey(m) {
       return `${m?.kind || m?.type || 'match'}-${m?.tmdb_id || m?.id || m?.label || ''}`;
     },
@@ -879,6 +955,20 @@ function torrentsView() {
         '1337x': '1337x',
         audiobookbay: 'AudioBookBay',
       }[name] || name;
+    },
+
+    torrentQualityBadges(item) {
+      const badges = [];
+      const seeders = Number(item?.seeders || 0);
+      const leechers = Number(item?.leechers || 0);
+      if (item?.is_trusted) badges.push({ label: 'Trusted', cls: 'ok' });
+      if (seeders >= 100) badges.push({ label: 'High seeds', cls: 'ok' });
+      else if (seeders >= 20) badges.push({ label: 'Healthy', cls: 'info' });
+      else if (seeders === 0) badges.push({ label: 'No seeds', cls: 'bad' });
+      else if (seeders < 5) badges.push({ label: 'Low seeds', cls: 'warn' });
+      if (leechers > seeders * 3 && leechers > 10) badges.push({ label: 'Busy', cls: 'warn' });
+      if (String(item?.source || '').toLowerCase() === 'nyaa') badges.push({ label: 'Anime source', cls: 'info' });
+      return badges.slice(0, 3);
     },
 
     resultStatus(data) {

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=195" />
-  <script>window.PIMEDIA_ASSET_VERSION = '195';</script>
+  <link rel="stylesheet" href="/css/app.css?v=196" />
+  <script>window.PIMEDIA_ASSET_VERSION = '196';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1047,6 +1047,31 @@
           </div>
         </section>
 
+        <aside class="activityPanel activityPanel--review">
+          <div class="homeSectionHead compact">
+            <div>
+              <h2 class="title">Needs Review</h2>
+              <p class="hint" x-text="reviewTorrentItems().length ? 'Completed torrents ready to move or delete.' : 'No torrents are waiting.'"></p>
+            </div>
+            <span class="pill sm warn" x-show="reviewTorrentItems().length" x-text="reviewTorrentItems().length"></span>
+          </div>
+          <div class="activityReviewList" x-show="reviewTorrentItems().length">
+            <template x-for="item in reviewTorrentItems()" :key="'review-card-' + item.id">
+              <button type="button" class="activityReviewRow" @click="openReviewTorrent(item)">
+                <span>
+                  <strong x-text="item._reviewTitle || item.title || item.name || 'Torrent ready'"></strong>
+                  <small x-text="reviewTorrentMeta(item)"></small>
+                </span>
+                <span class="pill sm warn">Review</span>
+              </button>
+            </template>
+          </div>
+          <div class="emptyState compact" x-show="!reviewTorrentItems().length">
+            <div class="emptyStateTitle">Review queue clear</div>
+            <div class="emptyStateText">Finished torrents will appear here with the same review/delete workflow.</div>
+          </div>
+        </aside>
+
         <aside class="activityPanel activityPanel--tools">
           <div class="homeSectionHead compact">
             <h2 class="title">Shortcuts</h2>
@@ -1287,6 +1312,11 @@
                   <span x-show="item.is_trusted" style="color:var(--green);margin-left:6px;display:inline-flex;align-items:center;gap:3px;">
                     <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>trusted</span>
                 </p>
+                <div class="qualityBadgeRow">
+                  <template x-for="badge in torrentQualityBadges(item)" :key="badge.label">
+                    <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+                  </template>
+                </div>
               </div>
               <div class="rightActions">
                 <button type="button" class="btn" @pointerdown.stop @click.stop="addSearchResultToList(item)">Add to List</button>
@@ -4185,6 +4215,7 @@
           <button class="settingsNavBtn" :class="{active:section==='ereaders'}" @click="switchSection('ereaders')">E-Readers</button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')">Users</button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='admin'}" @click="switchSection('admin')">Admin</button>
+          <button class="settingsNavBtn" :class="{active:section==='updates'}" @click="switchSection('updates')">Updates</button>
           <button class="settingsNavBtn" :class="{active:section==='help'}" @click="switchSection('help')">Help</button>
           <button class="settingsNavBtn" :class="{active:section==='account'}" @click="section='account'">Account</button>
         </div>
@@ -4446,6 +4477,89 @@
               <div class="emptyStateTitle">Library status unavailable</div>
               <div class="emptyStateText">Trigger a refresh, then check that Jellyfin is reachable from the API.</div>
             </div>
+
+            <div class="libraryCleanupPanel" style="margin-top:18px;">
+              <div class="settingsHeaderRow">
+                <div>
+                  <h3 class="title" style="margin:0;">Library Cleanup</h3>
+                  <p class="hint">Duplicate manga follows, manga history, and movie/TV queue history. Media files are not deleted here.</p>
+                </div>
+                <button class="btn sm" @click="loadLibraryCleanup()" :disabled="cleanupLoading">
+                  <span class="spinner sm" x-show="cleanupLoading" aria-hidden="true"></span>
+                  <span x-text="cleanupLoading ? 'Checking...' : 'Check Duplicates'"></span>
+                </button>
+              </div>
+              <div class="mini" x-text="cleanupStatus"></div>
+
+              <div class="cleanupGroupGrid" x-show="cleanupCount()">
+                <section class="cleanupGroup" x-show="libraryCleanup.mangaLibrary.length">
+                  <div class="cleanupGroupHead">
+                    <strong>Manga Library</strong>
+                    <span class="pill sm warn" x-text="libraryCleanup.mangaLibrary.length + ' groups'"></span>
+                  </div>
+                  <template x-for="group in libraryCleanup.mangaLibrary" :key="'manga-lib-' + group.key">
+                    <div class="cleanupCard">
+                      <div>
+                        <strong x-text="group.title"></strong>
+                        <small x-text="group.count + ' followed entries · keeping newest activity'"></small>
+                      </div>
+                      <template x-for="item in group.duplicates" :key="'manga-lib-dup-' + item.id">
+                        <div class="cleanupRow">
+                          <span>
+                            <b x-text="item.title"></b>
+                            <small x-text="cleanupItemMeta(item)"></small>
+                          </span>
+                          <button class="btn sm musicCancelBtn" @click="removeDuplicateMangaLibrary(item)">Remove Follow</button>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </section>
+
+                <section class="cleanupGroup" x-show="libraryCleanup.mangaHistory.length">
+                  <div class="cleanupGroupHead">
+                    <strong>Manga History</strong>
+                    <span class="pill sm warn" x-text="libraryCleanup.mangaHistory.length + ' groups'"></span>
+                  </div>
+                  <button class="btn sm primary" @click="compactMangaHistory()">Compact Duplicate History</button>
+                  <template x-for="group in libraryCleanup.mangaHistory" :key="'manga-history-' + group.key">
+                    <div class="cleanupCard">
+                      <strong x-text="group.title"></strong>
+                      <small x-text="group.count + ' history rows · compact keeps the newest row'"></small>
+                    </div>
+                  </template>
+                </section>
+
+                <section class="cleanupGroup" x-show="libraryCleanup.movies.length">
+                  <div class="cleanupGroupHead">
+                    <strong>Movie/TV History</strong>
+                    <span class="pill sm warn" x-text="libraryCleanup.movies.length + ' groups'"></span>
+                  </div>
+                  <template x-for="group in libraryCleanup.movies" :key="'movie-history-' + group.key">
+                    <div class="cleanupCard">
+                      <div>
+                        <strong x-text="group.title"></strong>
+                        <small x-text="group.count + ' queue history entries · archives metadata only'"></small>
+                      </div>
+                      <template x-for="item in group.duplicates" :key="'movie-history-dup-' + item.id">
+                        <div class="cleanupRow">
+                          <span>
+                            <b x-text="item.title || item.name || torrentDisplayTitle(item)"></b>
+                            <small x-text="cleanupItemMeta(item)"></small>
+                          </span>
+                          <button class="btn sm" @click="archiveDuplicateMovie(item)">Archive Entry</button>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
+                </section>
+              </div>
+
+              <div class="emptyState compact flush" x-show="!cleanupLoading && !cleanupCount()">
+                <div class="emptyStateTitle">No duplicate cleanup needed</div>
+                <div class="emptyStateText">PiMedia did not find duplicate manga follows, manga history rows, or movie/TV queue history entries.</div>
+              </div>
+            </div>
           </div>
 
           <!-- Manga -->
@@ -4485,6 +4599,28 @@
             <div class="emptyState compact flush" x-show="!mangaSourceLoading && !mangaSources.length">
               <div class="emptyStateTitle">No manga sources loaded</div>
               <div class="emptyStateText">Refresh source settings after confirming the API is running.</div>
+            </div>
+          </div>
+
+          <!-- Updates -->
+          <div x-show="section==='updates'">
+            <div class="settingsHeaderRow">
+              <div>
+                <h2 class="title" style="margin:0;">Recently Fixed / Updated</h2>
+                <p class="hint">Short local changelog for recent PiMedia changes.</p>
+              </div>
+              <span class="pill sm info" x-text="'v' + (window.PIMEDIA_ASSET_VERSION || '—')"></span>
+            </div>
+            <div class="settingsChangelog">
+              <template x-for="item in changelogItems" :key="item.version + item.title">
+                <article class="settingsChangeRow">
+                  <span class="pill sm" x-text="'v' + item.version"></span>
+                  <span>
+                    <strong x-text="item.title"></strong>
+                    <small x-text="item.detail"></small>
+                  </span>
+                </article>
+              </template>
             </div>
           </div>
 
@@ -5722,6 +5858,11 @@
                 <div class="mangaResultTitle" x-text="item.title"></div>
                 <div class="mangaResultMeta" x-text="item.reason || metaLine(item)"></div>
                 <div class="mangaResultMeta mangaSourceSummary" x-text="sourceSummary(item)"></div>
+                <div class="qualityBadgeRow">
+                  <template x-for="badge in sourceQualityBadges(item)" :key="badge.label">
+                    <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+                  </template>
+                </div>
               </div>
             </article>
           </template>
@@ -5769,6 +5910,11 @@
                 <div class="mangaResultTitle" x-text="item.title"></div>
                 <div class="mangaResultMeta" x-text="metaLine(item)"></div>
                 <div class="mangaResultMeta mangaSourceSummary" x-text="sourceSummary(item)"></div>
+                <div class="qualityBadgeRow">
+                  <template x-for="badge in sourceQualityBadges(item)" :key="badge.label">
+                    <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+                  </template>
+                </div>
                 <p x-show="item.description" x-text="item.description"></p>
                 <div class="mangaTags">
                   <template x-for="src in (item.available_sources || [{source:item.source}]).slice(0, 4)" :key="src.source + ':' + (src.source_id || '')">
@@ -5863,6 +6009,11 @@
                     <em x-text="chapter.title"></em>
                   </span>
                   <small x-text="[chapter.source, chapter.groups?.[0], chapter.published_at?.slice(0,10)].filter(Boolean).join(' · ')"></small>
+                  <span class="qualityBadgeRow mangaChapterBadges">
+                    <template x-for="badge in chapterQualityBadges(chapter)" :key="badge.label">
+                      <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+                    </template>
+                  </span>
                   <span class="mangaOfflineBadge" x-show="isChapterOffline(chapter)">Saved</span>
                   <button type="button" class="mangaChapterSave" @click.stop="isChapterOffline(chapter) ? removeOfflineChapter(chapter) : saveOfflineChapter(chapter)" :disabled="isChapterSaving(chapter)" x-text="saveChapterLabel(chapter)"></button>
                 </article>
@@ -7150,6 +7301,7 @@
                       <div class="fileRowName" x-text="f.name"></div>
                       <div class="fileRowMeta">
                         <span class="fs" x-text="fmtSize(f.size)"></span>
+                        <span class="reviewFilePreview" :class="{remove: !f.keep}" x-text="previewFileLine(f)"></span>
                       </div>
                     </div>
                   </div>
@@ -7532,16 +7684,16 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=193"></script>
+<script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=140"></script>
-<script src="/js/views/torrents.js?v=194"></script>
+<script src="/js/views/activity.js?v=196"></script>
+<script src="/js/views/torrents.js?v=196"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
-<script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=193"></script>
+<script src="/js/views/services.js?v=196"></script>
+<script src="/js/views/manga.js?v=196"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
