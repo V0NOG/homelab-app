@@ -11,6 +11,12 @@ function activityView() {
     timeline: [],
     alerts: [],
     reviewItems: [],
+    homeSearchQuery: '',
+    homeSearchTarget: 'torrents',
+    homeSearchFocused: false,
+    homeRecommendations: [],
+    homeRecommendationsLoading: false,
+    homeRecommendationsStatus: '',
     notifications: [],
     cleanupSuggestions: [],
     serviceCards: [],
@@ -99,6 +105,7 @@ function activityView() {
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
       if (requestSummary.status === 'fulfilled') this.requestSummary = requestSummary.value || this.requestSummary;
       if (queue.status === 'fulfilled') this.activeQueueItems = this.normalizeQueueItems(queue.value);
+      window.setTimeout(() => this.loadHomeRecommendations(false), 650);
       // Service cards probe several optional services. Keep those probes out
       // of the initial API burst and populate the card when they return.
       window.setTimeout(async () => {
@@ -122,6 +129,152 @@ function activityView() {
       const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
       if (active) return 'Downloads and imports are tracked below with direct queue access.';
       return 'No alerts or stuck work are waiting right now.';
+    },
+
+    searchTargetOptions() {
+      return [
+        { id: 'torrents', label: 'Movies / TV', icon: 'TV', hint: 'Search torrents and movie/TV recommendations' },
+        { id: 'manga', label: 'Manga', icon: 'M', hint: 'Search manga and manhwa sources' },
+        { id: 'books', label: 'Books', icon: 'B', hint: 'Search ebooks and book recommendations' },
+        { id: 'audiobooks', label: 'Audiobooks', icon: 'A', hint: 'Search audiobook sources' },
+        { id: 'music', label: 'Music', icon: '♪', hint: 'Search artists, albums, and tracks' },
+        { id: 'files', label: 'Files', icon: 'F', hint: 'Search your local media files' },
+      ];
+    },
+
+    activeSearchTarget() {
+      return this.searchTargetOptions().find(option => option.id === this.homeSearchTarget) || this.searchTargetOptions()[0];
+    },
+
+    homeSearchPlaceholder() {
+      return {
+        torrents: 'Search a movie or TV show...',
+        manga: 'Search manga, manhwa, or webtoons...',
+        books: 'Search an author, book, or series...',
+        audiobooks: 'Search an audiobook or narrator...',
+        music: 'Search an artist, album, or track...',
+        files: 'Search local media files...',
+      }[this.homeSearchTarget] || 'Search PiMedia...';
+    },
+
+    homeSearchHint() {
+      const target = this.activeSearchTarget();
+      if (this.homeSearchQuery.trim()) return `Press Enter to search ${target.label}.`;
+      return target.hint;
+    },
+
+    runHomeSearch(target = this.homeSearchTarget, query = this.homeSearchQuery) {
+      const q = String(query || '').trim();
+      const normalized = target || 'torrents';
+      const tab = normalized === 'files' ? 'files' : normalized;
+      Alpine.store('app').showTab(tab);
+      if (q) {
+        window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target: normalized, query: q } }));
+      } else {
+        this.quickAction(normalized);
+      }
+    },
+
+    recommendationShortcutCards() {
+      const shortcuts = this.dashboard?.recommendation_shortcuts || [];
+      const fallback = [
+        { id: 'torrents', title: 'Find a movie or show', message: 'Search movies, shows, and torrent recommendations.', target: 'torrents' },
+        { id: 'manga', title: 'Find manga like a series', message: 'Search manga or open similar recommendations.', target: 'manga' },
+        { id: 'books', title: 'Find your next book', message: 'Search ebooks and saved-list recommendations.', target: 'books' },
+        { id: 'audiobooks', title: 'Find audiobooks', message: 'Search narrated versions and similar authors.', target: 'audiobooks' },
+      ];
+      const rows = shortcuts.length ? shortcuts : fallback;
+      return rows.slice(0, 5).map(item => ({
+        ...item,
+        target: item.target === 'torrent' ? 'torrents' : (item.target || item.id || 'torrents'),
+      }));
+    },
+
+    async loadHomeRecommendations(refresh = false) {
+      if (this.homeRecommendationsLoading) return;
+      this.homeRecommendationsLoading = true;
+      this.homeRecommendationsStatus = refresh ? 'Refreshing recommendations...' : 'Loading recommendations...';
+      try {
+        const [torrents, manga, books, audiobooks, music] = await Promise.allSettled([
+          API.torrentRecommendations(refresh),
+          API.mangaRecommendations(8),
+          API.bookRecommendations('books', refresh),
+          API.bookRecommendations('audiobooks', refresh),
+          API.musicRecommendations(),
+        ]);
+        const rows = [
+          ...this.homeRecommendationRows('torrents', torrents),
+          ...this.homeRecommendationRows('manga', manga),
+          ...this.homeRecommendationRows('books', books),
+          ...this.homeRecommendationRows('audiobooks', audiobooks),
+          ...this.homeRecommendationRows('music', music),
+        ];
+        const seen = new Set();
+        this.homeRecommendations = rows.filter(row => {
+          const key = `${row.target}:${String(row.title || '').toLowerCase()}`;
+          if (!row.title || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).slice(0, 12);
+        this.homeRecommendationsStatus = this.homeRecommendations.length
+          ? `${this.homeRecommendations.length} recommendations ready`
+          : 'No recommendations available yet';
+      } catch (e) {
+        this.homeRecommendations = [];
+        this.homeRecommendationsStatus = e.message || 'Recommendations unavailable';
+      } finally {
+        this.homeRecommendationsLoading = false;
+      }
+    },
+
+    homeRecommendationRows(target, settled) {
+      if (settled.status !== 'fulfilled') return [];
+      const data = settled.value || {};
+      const sectionRows = (data.sections || [])
+        .flatMap(section => (section.items || []).map(item => ({ item, section: section.title || section.name || '' })));
+      const mangaRows = target === 'manga'
+        ? (data.items || []).map(item => ({ item, section: 'Manga recommendations' }))
+        : [];
+      return sectionRows.concat(mangaRows).slice(0, target === 'manga' ? 4 : 3).map(({ item, section }) => this.normalizeHomeRecommendation(target, item, section));
+    },
+
+    normalizeHomeRecommendation(target, item, section = '') {
+      const title = item?.title || item?.name || item?.track?.name || item?.album?.name || item?.artist?.name || 'Recommendation';
+      const artist = item?.artist?.name || item?.artist || item?.author || (item?.authors || [])[0] || '';
+      const year = item?.year || String(item?.release_date || item?.first_air_date || '').slice(0, 4);
+      const meta = [
+        section,
+        target === 'torrents' ? (item?.type === 'tv' ? 'TV' : 'Movie') : '',
+        target === 'manga' && item?.latest_chapter ? `Ch. ${item.latest_chapter}` : '',
+        artist,
+        year,
+        item?.rating ? `TMDB ${item.rating}` : '',
+        item?.reason,
+      ].filter(Boolean).join(' · ');
+      return {
+        id: item?.id || `${target}:${title}`,
+        target,
+        title,
+        meta,
+        image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.image || '',
+        query: item?.searchQuery || title,
+        raw: item,
+      };
+    },
+
+    openHomeRecommendation(item) {
+      if (!item) return;
+      this.runHomeSearch(item.target, item.query || item.title);
+    },
+
+    recommendationTargetLabel(target) {
+      return {
+        torrents: 'Movie / TV',
+        manga: 'Manga',
+        books: 'Book',
+        audiobooks: 'Audiobook',
+        music: 'Music',
+      }[target] || 'Media';
     },
 
     statusCards() {

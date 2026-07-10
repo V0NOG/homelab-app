@@ -6958,6 +6958,192 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .homeHero h2 { margin: 4px 0 3px; font-size: clamp(22px, 3vw, 32px); line-height: 1.05; letter-spacing: 0; }
 .homeHero p { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.4; }
 .homeHeroActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.homeSearchPanel {
+  border: 0.5px solid color-mix(in srgb, var(--blue) 22%, var(--gb));
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--glass-2) 92%, var(--blue) 8%);
+  background-image:
+    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 48%),
+    var(--sheen);
+  box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
+  padding: 14px;
+}
+.homeSearchControls {
+  display: grid;
+  gap: 10px;
+}
+.homeSearchField {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--glass) 84%, transparent);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeSearchField.focused {
+  border-color: color-mix(in srgb, var(--blue) 52%, var(--gb));
+}
+.homeSearchIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-dim);
+  color: var(--blue);
+  font-weight: 850;
+  font-size: 12px;
+}
+.homeSearchField input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.homeSearchTargets {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.homeSearchTarget {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: var(--glass-item);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.homeSearchTarget span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--blue-dim) 74%, transparent);
+  color: var(--blue);
+  font-size: 10px;
+  font-weight: 850;
+}
+.homeSearchTarget strong {
+  font-size: 12px;
+  font-weight: 780;
+}
+.homeSearchTarget.active {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--blue) 42%, var(--gb));
+  background: color-mix(in srgb, var(--blue-dim) 52%, var(--glass-item));
+}
+.homeSearchHint {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.homeRecommendationsPanel {
+  background: color-mix(in srgb, var(--glass-2) 93%, var(--green) 7%);
+}
+.homeRecommendationGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.homeRecommendationCard {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--glass-2) 94%, var(--green) 6%);
+  background-image: var(--sheen);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeRecommendationCard:hover {
+  transform: translateY(-1px);
+  border-color: var(--gb-strong);
+  background: var(--glass-item);
+}
+.homeRecommendationCard img,
+.homeRecommendationFallback,
+.homeRecommendationCard.skeleton .skel-block {
+  width: 54px;
+  height: 72px;
+  border-radius: var(--r-md);
+  object-fit: cover;
+  border: 0.5px solid var(--gb);
+}
+.homeRecommendationFallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-dim);
+  color: var(--blue);
+  font-size: 18px;
+  font-weight: 850;
+}
+.homeRecommendationBody {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.homeRecommendationBody strong,
+.homeRecommendationBody small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.homeRecommendationBody strong {
+  font-size: 14px;
+}
+.homeRecommendationBody small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.homeShortcutRail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 9px;
+}
+.homeShortcutCard {
+  min-height: 82px;
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--glass-2) 93%, var(--blue) 7%);
+  background-image: var(--sheen);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.homeShortcutCard strong,
+.homeShortcutCard small {
+  display: block;
+}
+.homeShortcutCard small {
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
 .homeCustomizeGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .homeSkeleton { display: grid; gap: 12px; }
 .homeSection,
@@ -7594,6 +7780,26 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeHero { flex-direction: column; padding: 15px; }
   .homeHeroActions { width: 100%; justify-content: stretch; }
   .homeHeroActions .btn { flex: 1 1 0; justify-content: center; }
+  .homeSearchPanel { padding: 12px; }
+  .homeSearchField {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .homeSearchField .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+  }
+  .homeSearchTargets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeSearchTarget {
+    justify-content: center;
+  }
+  .homeRecommendationGrid,
+  .homeShortcutRail {
+    grid-template-columns: 1fr;
+  }
   .homeSectionHead {
     align-items: flex-start;
     flex-wrap: wrap;
