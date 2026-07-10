@@ -31,24 +31,22 @@ async def check_library_item(owner: str, library_id: int) -> dict[str, Any]:
     if not item:
         raise KeyError("Library item not found")
 
-    sources = registry.enabled_source_keys()
-    if item["source"] not in sources:
-        sources.insert(0, item["source"])
+    try:
+        equivalent = await registry.equivalent_series_candidates(
+            item["source"],
+            item["source_id"],
+            title=item.get("title") or "",
+            refresh=False,
+        )
+    except Exception as exc:
+        logger.warning("manga equivalent source lookup failed owner=%s library_id=%s: %s", owner, library_id, exc)
+        equivalent = [item]
 
-    candidates: list[tuple[str, str]] = [(item["source"], item["source_id"])]
-    for source in sources:
-        if source == item["source"]:
-            continue
-        try:
-            matches = await registry.SOURCES[source].search(item["title"], limit=3)
-            if matches:
-                candidates.append((source, matches[0].source_id))
-                store.upsert_source_mapping(item["source"], item["source_id"], source, matches[0].source_id, matches[0].title, 0.6)
-        except Exception as exc:
-            msg = f"mapping search failed: {exc}"
-            logger.warning("manga mapping failed owner=%s library_id=%s source=%s: %s", owner, library_id, source, exc)
-            result = {"source": source, "source_id": "", "ok": False, "message": msg}
-            store.record_check(owner, library_id, source, "", result, False, msg)
+    candidates: list[tuple[str, str]] = [
+        (row.get("source") or "", row.get("source_id") or "")
+        for row in equivalent
+        if row.get("source") and row.get("source_id")
+    ]
 
     results: list[dict[str, Any]] = []
     seen_candidates: set[tuple[str, str]] = set()

@@ -106,6 +106,10 @@ def _format_range(start: int, end: int) -> str:
     return str(start) if start == end else f"{start}-{end}"
 
 
+def _source_priorities() -> dict[str, int]:
+    return {row["key"]: int(row.get("priority") or 999) for row in list_sources()}
+
+
 def _chapter_status(chapters: list[dict[str, Any]]) -> dict[str, Any]:
     numbers: list[float] = []
     for row in chapters:
@@ -232,7 +236,7 @@ def _merge_group(rows: list[dict[str, Any]], priorities: dict[str, int]) -> dict
 
 
 def _merge_results(rows: list[dict[str, Any]], query: str) -> list[dict[str, Any]]:
-    priorities = {row["key"]: int(row.get("priority") or 999) for row in list_sources()}
+    priorities = _source_priorities()
     groups: list[list[dict[str, Any]]] = []
     for row in rows:
         for group in groups:
@@ -312,12 +316,30 @@ async def get_series(source: str, source_id: str, refresh: bool = False) -> dict
     return payload
 
 
+def _chapter_cache_is_stale(source: str, source_id: str, cached: list[dict[str, Any]], limit: int) -> bool:
+    if not cached:
+        return True
+    status = _chapter_status(cached)
+    series = store.get_series(source, source_id) or {}
+    listed_latest = _chapter_value(series.get("latest_chapter"))
+    cached_latest = _chapter_value(status.get("max_chapter"))
+    listed_count = int(series.get("chapter_count") or 0)
+    if listed_latest > 0 and cached_latest > 0 and listed_latest > cached_latest:
+        return True
+    if listed_count > len(cached):
+        return True
+    if not listed_count and limit > len(cached) and len(cached) in {100, 200, 500}:
+        return True
+    if limit > len(cached) and status.get("has_gap") and len(cached) < min(limit, 2000):
+        return True
+    return False
+
+
 async def get_chapters(source: str, source_id: str, refresh: bool = False, limit: int = 200) -> dict[str, Any]:
     cached = store.get_chapters(source, source_id)
     if cached and not refresh:
         status = _chapter_status(cached)
-        should_refresh_mgeko = source == "mgeko" and len(cached) < min(limit, 2000) and (status.get("has_gap") or len(cached) >= 500)
-        if not should_refresh_mgeko:
+        if not _chapter_cache_is_stale(source, source_id, cached, limit):
             return {
                 "chapters": cached,
                 "source": source,
@@ -337,6 +359,165 @@ async def get_chapters(source: str, source_id: str, refresh: bool = False, limit
         "cached": False,
         "chapter_status": _chapter_status(payload),
     }
+
+
+def _chapter_key(row: dict[str, Any]) -> str:
+    number = _chapter_value(row.get("chapter_number") if row.get("chapter_number") not in (None, "") else row.get("chapter"))
+    if number > 0:
+        return f"number:{number:g}"
+    title = _norm(row.get("title") or "")
+    return f"title:{title}" if title else f"id:{row.get('source')}:{row.get('source_id')}"
+
+
+def _merge_chapter_rows(
+    grouped: list[tuple[dict[str, Any], list[dict[str, Any]]]],
+    primary_source: str,
+) -> list[dict[str, Any]]:
+    priorities = _source_priorities()
+    merged: dict[str, dict[str, Any]] = {}
+
+    def score(row: dict[str, Any]) -> tuple[int, int, float, str]:
+        return (
+            1 if row.get("source") == primary_source else 0,
+            -int(priorities.get(row.get("source") or "", 999)),
+            _chapter_value(row.get("chapter_number") if row.get("chapter_number") not in (None, "") else row.get("chapter")),
+            str(row.get("published_at") or ""),
+        )
+
+    for _series, chapters in grouped:
+        for chapter in chapters:
+            key = _chapter_key(chapter)
+            current = merged.get(key)
+            if current is None or score(chapter) > score(current):
+                merged[key] = chapter
+
+    rows = list(merged.values())
+    rows.sort(
+        key=lambda row: (
+            _chapter_value(row.get("chapter_number") if row.get("chapter_number") not in (None, "") else row.get("chapter")),
+            str(row.get("published_at") or ""),
+        ),
+        reverse=True,
+    )
+    return rows
+
+
+async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> list[dict[str, Any]]:
+    source = primary.get("source") or ""
+    source_id = primary.get("source_id") or ""
+    title = primary.get("title") or ""
+    candidates: list[dict[str, Any]] = [primary]
+    seen: set[tuple[str, str]] = {(source, source_id)}
+
+    for mapping in store.get_source_mappings(source, source_id):
+        mapped_source = mapping.get("source") or ""
+        mapped_source_id = mapping.get("source_id") or ""
+        if not mapped_source or not mapped_source_id or mapped_source not in SOURCES:
+            continue
+        key = (mapped_source, mapped_source_id)
+        if key in seen:
+            continue
+        try:
+            row = await get_series(mapped_source, mapped_source_id, refresh=refresh)
+            candidates.append(row)
+            seen.add(key)
+        except Exception as exc:
+            logger.info("manga mapped series skipped source=%s source_id=%s: %s", mapped_source, mapped_source_id, exc)
+
+    if not title:
+        return candidates
+
+    for key in enabled_source_keys():
+        if key == source:
+            continue
+        if any(row.get("source") == key for row in candidates):
+            continue
+        try:
+            matches = await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
+        except Exception as exc:
+            logger.info("manga merge search skipped source=%s title=%r: %s", key, title, exc)
+            continue
+        for match in matches:
+            payload = match.asdict()
+            if not _same_work(payload, [primary], title):
+                continue
+            candidate_key = (payload.get("source") or "", payload.get("source_id") or "")
+            if not candidate_key[0] or not candidate_key[1] or candidate_key in seen:
+                continue
+            store.upsert_series(payload)
+            store.upsert_source_mapping(source, source_id, candidate_key[0], candidate_key[1], payload.get("title") or "", 0.72)
+            candidates.append(payload)
+            seen.add(candidate_key)
+            break
+
+    return candidates
+
+
+async def equivalent_series_candidates(
+    source: str,
+    source_id: str,
+    title: str = "",
+    refresh: bool = False,
+) -> list[dict[str, Any]]:
+    try:
+        primary = await get_series(source, source_id, refresh=refresh)
+    except Exception:
+        primary = {
+            "source": source,
+            "source_id": source_id,
+            "id": f"{source}:{source_id}",
+            "title": title,
+        }
+    if title and not primary.get("title"):
+        primary["title"] = title
+    return await _mapped_series_candidates(primary, refresh=refresh)
+
+
+async def get_series_with_chapters(source: str, source_id: str, refresh: bool = False, limit: int = 2000) -> dict[str, Any]:
+    primary = await get_series(source, source_id, refresh=refresh)
+    candidates = await _mapped_series_candidates(primary, refresh=refresh)
+
+    async def load(candidate: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+        data = await get_chapters(candidate.get("source") or "", candidate.get("source_id") or "", refresh=refresh, limit=limit)
+        return candidate, data.get("chapters") or [], data.get("chapter_status") or {}
+
+    loaded: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = []
+    for candidate in candidates:
+        try:
+            loaded.append(await load(candidate))
+        except Exception as exc:
+            logger.info(
+                "manga candidate chapters skipped source=%s source_id=%s: %s",
+                candidate.get("source"),
+                candidate.get("source_id"),
+                exc,
+            )
+
+    grouped = [(series, chapters) for series, chapters, _status in loaded if chapters]
+    chapters = _merge_chapter_rows(grouped, primary.get("source") or source)[:limit] if grouped else []
+    merged = _merge_group(candidates, _source_priorities()) if candidates else dict(primary)
+    merged.update({
+        "source": primary.get("source") or source,
+        "source_id": primary.get("source_id") or source_id,
+        "id": f"{primary.get('source') or source}:{primary.get('source_id') or source_id}",
+        "title": primary.get("title") or merged.get("title") or "",
+        "chapters": chapters,
+        "chapter_status": {
+            **_chapter_status(chapters),
+            "merged_sources": [
+                {
+                    "source": series.get("source") or "",
+                    "source_id": series.get("source_id") or "",
+                    "title": series.get("title") or "",
+                    "chapter_count": len(chapter_rows),
+                    "latest_chapter": chapter_rows[0].get("chapter") if chapter_rows else "",
+                }
+                for series, chapter_rows, _status in loaded
+            ],
+        },
+    })
+    merged["available_sources"] = _merge_group(candidates, _source_priorities()).get("available_sources") or []
+    return merged
 
 
 async def check_latest_for_mapping(source: str, source_id: str) -> dict[str, Any]:

@@ -106,13 +106,7 @@ async def manga_search(
 @router.get("/series/{source}/{source_id}")
 async def manga_series(source: str, source_id: str, refresh: bool = Query(False), _claims=Depends(require_auth)):
     try:
-        series = await registry.get_series(source, source_id, refresh=refresh)
-        chapters = await registry.get_chapters(source, source_id, refresh=refresh, limit=2000)
-        return {
-            **series,
-            "chapters": chapters.get("chapters") or [],
-            "chapter_status": chapters.get("chapter_status") or {},
-        }
+        return await registry.get_series_with_chapters(source, source_id, refresh=refresh, limit=2000)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:

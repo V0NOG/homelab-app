@@ -64,6 +64,8 @@ function mangaView() {
     _mangaSeedSeq: 0,
     _mangaSearchCache: {},
     _mangaSeedCache: {},
+    _libraryLoaded: false,
+    _recommendationsLoaded: false,
 
     async init() {
       this.restoreSection();
@@ -74,6 +76,7 @@ function mangaView() {
       } else {
         await Promise.all([this.loadSources(), this.loadLibrary()]);
         this.loadRecommendations();
+        this.ensureSectionData();
       }
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
@@ -143,7 +146,17 @@ function mangaView() {
       try {
         if (this.section !== 'reader') localStorage.setItem('hl_manga_section', this.section);
       } catch {}
-      if (this.section === 'library') this.loadLibrary();
+      this.ensureSectionData();
+    },
+
+    ensureSectionData() {
+      if (Alpine.store('app')?.offlineMode) return;
+      if ((this.section === 'dashboard' || this.section === 'library') && !this.libraryLoading && !this._libraryLoaded) {
+        this.loadLibrary();
+      }
+      if (this.section === 'dashboard' && !this.recommendationsLoading && !this._recommendationsLoaded) {
+        this.loadRecommendations();
+      }
     },
 
     goBackSection() {
@@ -173,8 +186,10 @@ function mangaView() {
         const saved = localStorage.getItem('hl_manga_section') || '';
         if (saved === 'search' || saved === 'sources') {
           this.section = 'dashboard';
-        } else if (['dashboard', 'results', 'detail', 'library'].includes(saved)) {
+        } else if (['dashboard', 'library'].includes(saved)) {
           this.section = saved;
+        } else if (['results', 'detail', 'reader'].includes(saved)) {
+          this.section = 'dashboard';
         }
       } catch {}
     },
@@ -281,9 +296,13 @@ function mangaView() {
     async openSearchResultsPage() {
       const q = this.query.trim();
       if (!q) return;
+      clearTimeout(this._mangaSearchTimer);
+      this._mangaSearchSeq += 1;
       this.searchSuggestionOpen = false;
+      this.searchSuggestionLoading = false;
       this.setSection('results');
       await this.search();
+      this.searchSuggestionOpen = false;
     },
 
     scheduleSearchSuggestions() {
@@ -428,8 +447,12 @@ function mangaView() {
         const range = this.chapterStatus?.min_chapter && this.chapterStatus?.max_chapter
           ? ` · Ch. ${this.chapterStatus.min_chapter}-${this.chapterStatus.max_chapter}`
           : '';
+        const sourceCount = (this.chapterStatus?.merged_sources || []).filter(row => row.chapter_count).length;
+        const sourceText = sourceCount > 1
+          ? `${sourceCount} sources`
+          : this.sourceLabel(item.source);
         this.detailStatus = this.chapters.length
-          ? `${this.chapters.length} chapter${this.chapters.length === 1 ? '' : 's'} from ${this.sourceLabel(item.source)}${range}`
+          ? `${this.chapters.length} chapter${this.chapters.length === 1 ? '' : 's'} from ${sourceText}${range}`
           : 'No chapters returned by this source';
       } catch (e) {
         this.detailStatus = e.message || 'Series detail unavailable';
@@ -479,6 +502,7 @@ function mangaView() {
         this.library.forEach(item => {
           this.progressDraft[item.id] = item.current_chapter || '';
         });
+        this._libraryLoaded = true;
       } catch (e) {
         this.checkStatus = e.message || 'Library unavailable';
       } finally {
@@ -499,6 +523,7 @@ function mangaView() {
         this.recommendationStatus = this.recommendations.length
           ? `${this.recommendations.length} recommendation${this.recommendations.length === 1 ? '' : 's'}${q ? ` for ${q}` : ''}${errors ? ` · ${errors}` : ''}`
           : (errors || (q ? `No recommendations found for ${q}` : 'No recommendations yet'));
+        this._recommendationsLoaded = true;
       } catch (e) {
         this.recommendationStatus = e.message || 'Recommendations unavailable';
         this.status = this.status || this.recommendationStatus;
@@ -654,7 +679,7 @@ function mangaView() {
         }
         const chapterNumber = chapter.chapter || '';
         this.library = this.library.map(row => {
-          if (row.source !== chapter.source || row.source_id !== chapter.series_source_id) return row;
+          if (row.source !== this.selected.source || row.source_id !== this.selected.source_id) return row;
           return {
             ...row,
             current_chapter: chapterNumber,
@@ -1035,8 +1060,8 @@ function mangaView() {
     chapterStatusLine() {
       if (!this.chapterStatus?.has_gap) return '';
       const ranges = (this.chapterStatus.missing_ranges || []).join(', ');
-      if (!ranges) return 'This source may be missing chapters in its listing.';
-      return `This source appears to be missing chapters ${ranges}. Refresh tried to load the full listing; if they remain missing, the provider is not exposing them.`;
+      if (!ranges) return 'The combined source listing may be missing chapters.';
+      return `The combined source listing appears to be missing chapters ${ranges}. Refresh checks the matched sources again and fills gaps when another source exposes them.`;
     },
 
     libraryItemForSeries(series = this.selected) {
@@ -1060,18 +1085,6 @@ function mangaView() {
     },
 
     readableSeriesForLibraryItem(item) {
-      if (!item) return item;
-      const latestSource = item.latest_source || '';
-      const latestSourceId = item.latest_source_id || '';
-      if (latestSource && latestSourceId && (latestSource !== item.source || latestSourceId !== item.source_id)) {
-        return {
-          ...item,
-          source: latestSource,
-          source_id: latestSourceId,
-          title: item.title,
-          cover_url: item.cover_url,
-        };
-      }
       return item;
     },
 

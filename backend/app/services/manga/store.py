@@ -336,11 +336,24 @@ def get_chapters(source: str, source_id: str) -> list[dict[str, Any]]:
             SELECT * FROM manga_chapters
             WHERE source=? AND series_source_id=?
             ORDER BY chapter_number DESC, published_at DESC
-            LIMIT 500
+            LIMIT 2000
             """,
             (source, source_id),
         ).fetchall()
     return [_row_chapter(row) for row in rows]
+
+
+def get_source_mappings(canonical_source: str, canonical_source_id: str) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM manga_source_mappings
+            WHERE canonical_source=? AND canonical_source_id=?
+            ORDER BY confidence DESC, updated_at DESC
+            """,
+            (canonical_source, canonical_source_id),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def upsert_source_mapping(
