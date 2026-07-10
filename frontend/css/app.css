@@ -6957,6 +6957,353 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .homeStack {
   gap: 12px;
 }
+.homePageWrap > .pageHdr {
+  display: none;
+}
+.glassPanel {
+  border: 0.5px solid var(--gb);
+  background: color-mix(in srgb, var(--glass-2) 84%, transparent);
+  background-image: var(--sheen);
+  box-shadow: 0 18px 52px rgba(0,0,0,.22), inset 0 1px 0 var(--surface-highlight);
+  backdrop-filter: blur(24px) saturate(1.16);
+}
+.homeCinemaShell {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border: 0.5px solid color-mix(in srgb, var(--blue) 12%, var(--gb));
+  border-radius: 28px;
+  background:
+    radial-gradient(760px 460px at 70% 0%, color-mix(in srgb, var(--blue) 13%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--glass-2) 78%, transparent), color-mix(in srgb, var(--glass) 76%, transparent));
+  box-shadow: 0 26px 90px rgba(0,0,0,.28), inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaTopbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 12px;
+  border-radius: 22px;
+}
+.homeCinemaBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 860;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.homeCinemaLogo {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 94%, white 6%), color-mix(in srgb, var(--blue) 74%, black 26%));
+  color: #fff;
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--blue) 24%, transparent);
+  font-weight: 950;
+}
+.homeCinemaNav {
+  min-width: 0;
+  justify-self: center;
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-item) 78%, transparent);
+}
+.homeCinemaNav button {
+  min-height: 31px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 820;
+  cursor: pointer;
+}
+.homeCinemaNav button.active,
+.homeCinemaNav button:hover {
+  background: color-mix(in srgb, var(--glass-item) 72%, white 8%);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaTopActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.homeCinemaGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(320px, .48fr);
+  gap: 16px;
+}
+.homeCinemaMain,
+.homeCinemaSide {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.homeCinemaHero {
+  position: relative;
+  min-height: 410px;
+  overflow: hidden;
+  display: grid;
+  align-content: end;
+  border: 0.5px solid var(--gb);
+  border-radius: 30px;
+  padding: 24px;
+  background:
+    linear-gradient(90deg, rgba(5,6,10,.86) 0%, rgba(5,6,10,.48) 58%, rgba(5,6,10,.20) 100%),
+    var(--home-hero-image, radial-gradient(420px 320px at 76% 26%, rgba(255,255,255,.16), transparent 44%)),
+    linear-gradient(135deg, color-mix(in srgb, var(--blue) 88%, #1b1d4d 12%), #171622 46%, #080910 78%);
+  background-size: cover, cover, cover;
+  background-position: center;
+  box-shadow: 0 26px 80px rgba(0,0,0,.36), inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaHero::after {
+  content: "";
+  position: absolute;
+  right: clamp(18px, 5vw, 52px);
+  top: 40px;
+  width: min(30%, 260px);
+  min-width: 170px;
+  aspect-ratio: 2 / 3;
+  border-radius: 28px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.18), transparent 44%),
+    var(--home-hero-image, linear-gradient(155deg, color-mix(in srgb, var(--blue) 86%, white 14%), #10121b 74%));
+  background-size: cover;
+  background-position: center;
+  border: 0.5px solid color-mix(in srgb, white 18%, transparent);
+  box-shadow: 0 26px 80px rgba(0,0,0,.38);
+  transform: rotate(3deg);
+  opacity: .94;
+}
+.homeCinemaHeroCopy {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+}
+.homeCinemaHero h2 {
+  margin: 10px 0 8px;
+  max-width: 620px;
+  color: #fff;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: .98;
+  letter-spacing: 0;
+}
+.homeCinemaHero p {
+  margin: 0;
+  max-width: 540px;
+  color: rgba(255,255,255,.76);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.homeCinemaHeroActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.homeCinemaSearch {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 26px;
+}
+.homeCinemaSearchField {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 9px;
+  border: 0.5px solid var(--gb);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--glass-input) 78%, var(--glass-2));
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaSearchField.focused {
+  border-color: color-mix(in srgb, var(--blue) 48%, var(--gb));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue-dim) 62%, transparent), inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaSearchMark {
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue-dim);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 950;
+}
+.homeCinemaSearchField input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 740;
+}
+.homeCinemaTypeChips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+}
+.homeCinemaTypeChips button {
+  min-height: 35px;
+  border: 0.5px solid var(--gb);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--glass-item) 78%, transparent);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 830;
+  cursor: pointer;
+}
+.homeCinemaTypeChips button.active,
+.homeCinemaTypeChips button:hover {
+  border-color: color-mix(in srgb, var(--blue) 38%, var(--gb));
+  background: color-mix(in srgb, var(--blue-dim) 54%, var(--glass-item));
+  color: var(--text);
+}
+.homeCinemaShelf,
+.homeCinemaSidePanel {
+  padding: 16px;
+  border-radius: 28px;
+}
+.homeCinemaSectionHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.homeCinemaSectionHead.compact {
+  align-items: center;
+}
+.homeCinemaCoverRail {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+.homeCinemaCoverCard {
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.homeCinemaCoverArt {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0.5px solid color-mix(in srgb, white 12%, transparent);
+  border-radius: 18px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.16), transparent 46%),
+    var(--home-cover-image, linear-gradient(160deg, var(--home-cover-a, #0a84ff), var(--home-cover-b, #111827)));
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 14px 34px rgba(0,0,0,.25), inset 0 1px 0 var(--surface-highlight);
+}
+.homeCinemaCoverArt span {
+  color: rgba(255,255,255,.78);
+  font-size: 22px;
+  font-weight: 900;
+}
+.homeCinemaCoverCard strong,
+.homeCinemaCoverCard small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.homeCinemaCoverCard strong {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.homeCinemaCoverCard small {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.homeCinemaRows {
+  display: grid;
+  gap: 9px;
+}
+.homeCinemaRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px;
+  border: 0.5px solid var(--gb);
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--glass-item) 75%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.homeCinemaRow:hover {
+  border-color: var(--gb-strong);
+  background: var(--glass-item);
+}
+.homeCinemaRowIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--blue-dim) 70%, var(--glass-item));
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 900;
+}
+.homeCinemaRowIcon.warn {
+  background: var(--orange-dim);
+  color: var(--orange);
+}
+.homeCinemaRowIcon.ok {
+  background: var(--green-dim);
+  color: var(--green);
+}
+.homeCinemaRow strong,
+.homeCinemaRow small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.homeCinemaRow strong {
+  font-size: 13.5px;
+}
+.homeCinemaRow small {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.3;
+}
 .homeHero {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
   padding: 20px; border: 0.5px solid var(--gb); border-radius: 20px;
@@ -7842,6 +8189,78 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeHeroActions { width: 100%; justify-content: stretch; }
   .homeHeroStatus { max-width: none; width: 100%; justify-content: center; }
   .homeHeroActions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .homeCinemaShell {
+    padding: 12px;
+    border-radius: 22px;
+  }
+  .homeCinemaTopbar,
+  .homeCinemaGrid {
+    grid-template-columns: 1fr;
+  }
+  .homeCinemaTopbar {
+    align-items: stretch;
+  }
+  .homeCinemaNav {
+    justify-self: stretch;
+    overflow-x: auto;
+  }
+  .homeCinemaNav button {
+    flex: 1 0 auto;
+  }
+  .homeCinemaTopActions {
+    justify-content: stretch;
+    flex-wrap: wrap;
+  }
+  .homeCinemaTopActions .btn,
+  .homeCinemaTopActions .pill {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .homeCinemaHero {
+    min-height: 420px;
+    border-radius: 24px;
+    padding: 18px;
+  }
+  .homeCinemaHero::after {
+    width: 190px;
+    min-width: 0;
+    right: 18px;
+    top: 28px;
+    opacity: .72;
+  }
+  .homeCinemaHero h2 {
+    font-size: 32px;
+  }
+  .homeCinemaSearchField {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .homeCinemaSearchField .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+  }
+  .homeCinemaTypeChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeCinemaCoverRail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeCinemaSectionHead,
+  .homeCinemaSectionHead.compact {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .homeCinemaSectionHead > .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .homeCinemaRow {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .homeCinemaRow > .pill {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
   .homeSearchPanel { padding: 12px; }
   .homeSearchField {
     grid-template-columns: auto minmax(0, 1fr);

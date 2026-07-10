@@ -150,6 +150,7 @@ function servicesView() {
     cleanupStatus: '',
     libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
     changelogItems: [
+      { version: '199', title: 'Cinematic Home rebuild', detail: 'Rebuilt Home from the approved V2-1 mockup with a media hero, universal search, visual recommendation shelf, and quieter review panels.' },
       { version: '198', title: 'Home visual polish', detail: 'Refined the Home dashboard with softer iOS/macOS-style glass, cleaner search, recommendation cards, and status panels.' },
       { version: '197', title: 'Home dashboard search and recommendations', detail: 'Turned Activity into Home with universal media search, recommendation cards, and the existing review/work panels below.' },
       { version: '196', title: 'Review dashboard and cleanup tools', detail: 'Added Needs Review, final filename previews, source badges, duplicate cleanup, and this changelog.' },

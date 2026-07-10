@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=198" />
-  <script>window.PIMEDIA_ASSET_VERSION = '198';</script>
+  <link rel="stylesheet" href="/css/app.css?v=199" />
+  <script>window.PIMEDIA_ASSET_VERSION = '199';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -983,90 +983,191 @@
     </div>
 
     <div class="stack homeStack">
-      <div class="homeHero activityHeroPanel">
-        <div>
-          <div class="mini">PiMedia Home</div>
-          <h2>Find what to watch, read, or listen to</h2>
-          <p x-text="homeSummaryText()"></p>
-        </div>
-        <div class="homeHeroActions">
-          <span class="homeHeroStatus" x-text="homeGreeting()"></span>
-          <button class="btn sm" @click="$store.palette.show()">Command Search</button>
-          <button class="btn sm" @click="$store.app.showTab('queue')">Queue</button>
-          <button class="btn sm" @click="refreshAll()" :disabled="loading">
-            <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
-            <span x-text="loading ? 'Refreshing…' : 'Refresh'"></span>
-          </button>
-        </div>
-      </div>
-
-      <section class="homeSearchPanel">
-        <div class="homeSearchControls">
-          <div class="homeSearchField" :class="{focused: homeSearchFocused}">
-            <span class="homeSearchIcon" x-text="activeSearchTarget().icon"></span>
-            <input x-model="homeSearchQuery"
-                   :placeholder="homeSearchPlaceholder()"
-                   @focus="homeSearchFocused=true"
-                   @blur="homeSearchFocused=false"
-                   @keydown.enter.prevent="runHomeSearch()"
-                   data-main-search />
-            <button type="button" class="btn sm primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+      <section class="homeCinemaShell" x-show="!loading || dashboard">
+        <header class="homeCinemaTopbar glassPanel">
+          <div class="homeCinemaBrand">
+            <span class="homeCinemaLogo">P</span>
+            <span>PiMedia</span>
           </div>
-          <div class="homeSearchTargets">
-            <template x-for="target in searchTargetOptions()" :key="target.id">
-              <button type="button" class="homeSearchTarget" :class="{active: homeSearchTarget === target.id}" @click="homeSearchTarget = target.id">
-                <span x-text="target.icon"></span>
-                <strong x-text="target.label"></strong>
-              </button>
-            </template>
-          </div>
-        </div>
-        <div class="homeSearchHint" x-text="homeSearchHint()"></div>
-      </section>
-
-      <section class="activityPanel homeRecommendationsPanel">
-        <div class="homeSectionHead">
-          <div>
-            <h2 class="title">Recommendations</h2>
-            <p class="hint" x-text="homeRecommendationsStatus || 'Movies, shows, manga, books, audiobooks, and music.'"></p>
-          </div>
-          <button class="btn sm" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">
-            <span class="spinner sm" x-show="homeRecommendationsLoading" aria-hidden="true"></span>
-            <span x-text="homeRecommendationsLoading ? 'Loading…' : 'Refresh Recs'"></span>
-          </button>
-        </div>
-        <div class="homeRecommendationGrid" x-show="homeRecommendations.length">
-          <template x-for="item in homeRecommendations" :key="item.target + ':' + item.id">
-            <button type="button" class="homeRecommendationCard" @click="openHomeRecommendation(item)">
-              <img :src="item.image" alt="" loading="lazy" x-show="item.image" />
-              <span class="homeRecommendationFallback" x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
-              <span class="homeRecommendationBody">
-                <span class="pill sm info" x-text="recommendationTargetLabel(item.target)"></span>
-                <strong x-text="item.title"></strong>
-                <small x-text="item.meta"></small>
-              </span>
+          <nav class="homeCinemaNav" aria-label="Home shortcuts">
+            <button type="button" class="active">Home</button>
+            <button type="button" @click="quickAction('torrent')">Watch</button>
+            <button type="button" @click="quickAction('manga')">Read</button>
+            <button type="button" @click="quickAction('music')">Listen</button>
+            <button type="button" @click="$store.app.showTab('queue')">Queue</button>
+          </nav>
+          <div class="homeCinemaTopActions">
+            <span class="pill sm" :class="attentionItems().length ? 'warn' : 'ok'" x-text="homeGreeting()"></span>
+            <button class="btn sm" @click="refreshAll()" :disabled="loading">
+              <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+              <span x-text="loading ? 'Refreshing…' : 'Refresh'"></span>
             </button>
-          </template>
-        </div>
-        <div class="homeRecommendationGrid" x-show="homeRecommendationsLoading && !homeRecommendations.length">
-          <template x-for="i in [1,2,3,4]" :key="'home-rec-skel-' + i">
-            <div class="homeRecommendationCard skeleton">
-              <div class="skel skel-block"></div>
-              <span class="homeRecommendationBody">
-                <span class="skel skel-line" style="width:64px;"></span>
-                <span class="skel skel-line lg" style="width:80%;"></span>
-                <span class="skel skel-line" style="width:60%;"></span>
-              </span>
-            </div>
-          </template>
-        </div>
-        <div class="homeShortcutRail" x-show="!homeRecommendations.length && !homeRecommendationsLoading">
-          <template x-for="shortcut in recommendationShortcutCards()" :key="shortcut.id">
-            <button type="button" class="homeShortcutCard" @click="runHomeSearch(shortcut.target, homeSearchQuery)">
-              <strong x-text="shortcut.title"></strong>
-              <small x-text="shortcut.message"></small>
-            </button>
-          </template>
+          </div>
+        </header>
+
+        <div class="homeCinemaGrid">
+          <main class="homeCinemaMain">
+            <section class="homeCinemaHero" :style="homeHeroStyle()">
+              <div class="homeCinemaHeroCopy">
+                <span class="pill sm info" x-text="featuredHomeRecommendation() ? recommendationTargetLabel(featuredHomeRecommendation().target) : 'PiMedia Home'"></span>
+                <h2 x-text="homeHeroTitle()"></h2>
+                <p x-text="homeHeroSubtitle()"></p>
+                <div class="homeCinemaHeroActions">
+                  <button type="button" class="btn primary" @click="openFeaturedHomeRecommendation()" x-text="featuredHomeRecommendation() ? 'Search this title' : 'Start searching'"></button>
+                  <button type="button" class="btn" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">
+                    <span class="spinner sm" x-show="homeRecommendationsLoading" aria-hidden="true"></span>
+                    <span x-text="homeRecommendationsLoading ? 'Refreshing…' : 'More like this'"></span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section class="homeCinemaSearch glassPanel">
+              <div class="homeCinemaSearchField" :class="{focused: homeSearchFocused}">
+                <span class="homeCinemaSearchMark" x-text="activeSearchTarget().icon"></span>
+                <input x-model="homeSearchQuery"
+                       :placeholder="homeSearchPlaceholder()"
+                       @focus="homeSearchFocused=true"
+                       @blur="homeSearchFocused=false"
+                       @keydown.enter.prevent="runHomeSearch()"
+                       data-main-search />
+                <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+              </div>
+              <div class="homeCinemaTypeChips">
+                <template x-for="target in searchTargetOptions()" :key="target.id">
+                  <button type="button" :class="{active: homeSearchTarget === target.id}" @click="homeSearchTarget = target.id">
+                    <span x-text="target.label"></span>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="homeCinemaShelf glassPanel">
+              <div class="homeCinemaSectionHead">
+                <div>
+                  <h2 class="title">Recommended for you</h2>
+                  <p class="hint" x-text="homeRecommendationsStatus || 'Visual picks across movies, shows, manga, books, audiobooks, and music.'"></p>
+                </div>
+                <button class="btn sm" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">Refresh</button>
+              </div>
+              <div class="homeCinemaCoverRail" x-show="homeRecommendations.length">
+                <template x-for="item in homeRecommendations.slice(0, 6)" :key="item.target + ':' + item.id">
+                  <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
+                    <span class="homeCinemaCoverArt" :style="coverStyle(item)">
+                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
+                    </span>
+                    <strong x-text="item.title"></strong>
+                    <small x-text="recommendationTargetLabel(item.target)"></small>
+                  </button>
+                </template>
+              </div>
+              <div class="homeCinemaCoverRail" x-show="homeRecommendationsLoading && !homeRecommendations.length">
+                <template x-for="i in [1,2,3,4,5,6]" :key="'home-cinema-rec-skel-' + i">
+                  <div class="homeCinemaCoverCard">
+                    <span class="homeCinemaCoverArt skel"></span>
+                    <span class="skel skel-line" style="width:80%;"></span>
+                    <span class="skel skel-line" style="width:52%;"></span>
+                  </div>
+                </template>
+              </div>
+              <div class="homeShortcutRail" x-show="!homeRecommendations.length && !homeRecommendationsLoading">
+                <template x-for="shortcut in recommendationShortcutCards()" :key="shortcut.id">
+                  <button type="button" class="homeShortcutCard" @click="runHomeSearch(shortcut.target, homeSearchQuery)">
+                    <strong x-text="shortcut.title"></strong>
+                    <small x-text="shortcut.message"></small>
+                  </button>
+                </template>
+              </div>
+            </section>
+          </main>
+
+          <aside class="homeCinemaSide">
+            <section class="homeCinemaSidePanel glassPanel">
+              <div class="homeCinemaSectionHead compact">
+                <div>
+                  <h2 class="title">Needs Review</h2>
+                  <p class="hint" x-text="reviewTorrentItems().length ? 'Ready torrents, move or delete before Jellyfin.' : 'No torrents are waiting.'"></p>
+                </div>
+                <span class="pill sm warn" x-show="reviewTorrentItems().length" x-text="reviewTorrentItems().length"></span>
+              </div>
+              <div class="homeCinemaRows" x-show="reviewTorrentItems().length">
+                <template x-for="item in reviewTorrentItems().slice(0, 3)" :key="'home-review-' + item.id">
+                  <button type="button" class="homeCinemaRow" @click="openReviewTorrent(item)">
+                    <span class="homeCinemaRowIcon warn">!</span>
+                    <span>
+                      <strong x-text="item._reviewTitle || item.title || item.name || 'Torrent ready'"></strong>
+                      <small x-text="reviewTorrentMeta(item)"></small>
+                    </span>
+                    <span class="pill sm warn">Review</span>
+                  </button>
+                </template>
+              </div>
+              <div class="homeCinemaRows" x-show="!reviewTorrentItems().length">
+                <button type="button" class="homeCinemaRow" @click="$store.app.showTab('queue')">
+                  <span class="homeCinemaRowIcon ok">✓</span>
+                  <span>
+                    <strong>Review queue clear</strong>
+                    <small>Finished torrents appear here.</small>
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <section class="homeCinemaSidePanel glassPanel">
+              <div class="homeCinemaSectionHead compact">
+                <div>
+                  <h2 class="title">Continue</h2>
+                  <p class="hint">One-tap return to recent media.</p>
+                </div>
+              </div>
+              <div class="homeCinemaRows" x-show="continueItems().length">
+                <template x-for="item in continueItems().slice(0, 4)" :key="'home-continue-' + item.id">
+                  <button type="button" class="homeCinemaRow" @click="openContinueItem(item)">
+                    <span class="homeCinemaRowIcon" x-text="item.icon"></span>
+                    <span>
+                      <strong x-text="item.title"></strong>
+                      <small x-text="item.sub"></small>
+                    </span>
+                    <span class="pill sm">Open</span>
+                  </button>
+                </template>
+              </div>
+              <div class="homeCinemaRows" x-show="!continueItems().length">
+                <button type="button" class="homeCinemaRow" @click="runHomeSearch()">
+                  <span class="homeCinemaRowIcon">⌕</span>
+                  <span>
+                    <strong>Start with search</strong>
+                    <small>Continue items will appear when available.</small>
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <section class="homeCinemaSidePanel glassPanel">
+              <div class="homeCinemaSectionHead compact">
+                <div>
+                  <h2 class="title">Today</h2>
+                  <p class="hint">Small status, not a system monitor.</p>
+                </div>
+              </div>
+              <div class="homeCinemaRows">
+                <button type="button" class="homeCinemaRow" @click="$store.app.showTab('queue')">
+                  <span class="homeCinemaRowIcon">Q</span>
+                  <span>
+                    <strong x-text="(activeQueueItems.length || dashboard?.summary?.active_downloads || 0) + ' queue item' + ((activeQueueItems.length || dashboard?.summary?.active_downloads || 0) === 1 ? '' : 's')"></strong>
+                    <small>Active, stalled, and ready work.</small>
+                  </span>
+                </button>
+                <button type="button" class="homeCinemaRow" @click="attentionItems()[0] ? openAttentionItem(attentionItems()[0]) : refreshAll()">
+                  <span class="homeCinemaRowIcon" :class="attentionItems().length ? 'warn' : 'ok'" x-text="attentionItems().length ? '!' : '✓'"></span>
+                  <span>
+                    <strong x-text="attentionItems().length ? (attentionItems().length + ' attention item' + (attentionItems().length === 1 ? '' : 's')) : 'Everything looks calm'"></strong>
+                    <small>Alerts and failed imports.</small>
+                  </span>
+                </button>
+              </div>
+            </section>
+          </aside>
         </div>
       </section>
 
@@ -1074,86 +1175,6 @@
         <div class="skel skel-line lg"></div>
         <div class="skel skel-card"></div>
         <div class="skel skel-card"></div>
-      </div>
-
-      <div class="activityMetricGrid" x-show="!loading || dashboard">
-        <template x-for="card in statusCards()" :key="card.id">
-          <button type="button" class="activityMetricCard" :class="'activityMetricCard--' + card.tone" @click="card.open()">
-            <span class="activityMetricIcon" x-text="card.icon"></span>
-            <span>
-              <strong x-text="card.value"></strong>
-              <small x-text="card.label"></small>
-            </span>
-          </button>
-        </template>
-      </div>
-
-      <div class="activityLayout" x-show="!loading || dashboard">
-        <section class="activityPanel activityPanel--focus">
-          <div class="homeSectionHead">
-            <div>
-              <h2 class="title">Action Queue</h2>
-              <p class="hint">Items that need a decision or a fix.</p>
-            </div>
-            <button class="btn sm" @click="$store.app.showTab('queue')" x-show="attentionItems().length">Open Queue</button>
-          </div>
-          <div class="activityActionList" x-show="attentionItems().length">
-            <template x-for="item in attentionItems()" :key="item.id">
-              <div class="activityActionRow" :class="'activityActionRow--' + (item.severity || 'info')">
-                <span class="activityActionBadge" x-text="item.severity === 'bad' ? '!' : (item.severity === 'warn' ? '?' : 'i')"></span>
-                <span class="activityActionMain">
-                  <strong x-text="item.title"></strong>
-                  <small x-text="item.message"></small>
-                </span>
-                <span class="activityActionButtons">
-                  <button type="button" class="btn sm ghost" @click.stop="dismissAttention(item)">Clear</button>
-                  <button type="button" class="btn sm primary" @click.stop="openAttentionItem(item)" x-text="item.actionLabel || 'Open'"></button>
-                </span>
-              </div>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!attentionItems().length">
-            <div class="emptyStateTitle">Nothing needs attention</div>
-            <div class="emptyStateText">Failed imports, review items, storage warnings, and service problems will appear here.</div>
-          </div>
-        </section>
-
-        <aside class="activityPanel activityPanel--review">
-          <div class="homeSectionHead compact">
-            <div>
-              <h2 class="title">Needs Review</h2>
-              <p class="hint" x-text="reviewTorrentItems().length ? 'Completed torrents ready to move or delete.' : 'No torrents are waiting.'"></p>
-            </div>
-            <span class="pill sm warn" x-show="reviewTorrentItems().length" x-text="reviewTorrentItems().length"></span>
-          </div>
-          <div class="activityReviewList" x-show="reviewTorrentItems().length">
-            <template x-for="item in reviewTorrentItems()" :key="'review-card-' + item.id">
-              <button type="button" class="activityReviewRow" @click="openReviewTorrent(item)">
-                <span>
-                  <strong x-text="item._reviewTitle || item.title || item.name || 'Torrent ready'"></strong>
-                  <small x-text="reviewTorrentMeta(item)"></small>
-                </span>
-                <span class="pill sm warn">Review</span>
-              </button>
-            </template>
-          </div>
-          <div class="emptyState compact" x-show="!reviewTorrentItems().length">
-            <div class="emptyStateTitle">Review queue clear</div>
-            <div class="emptyStateText">Finished torrents will appear here with the same review/delete workflow.</div>
-          </div>
-        </aside>
-
-        <aside class="activityPanel activityPanel--tools">
-          <div class="homeSectionHead compact">
-            <h2 class="title">Shortcuts</h2>
-          </div>
-          <div class="activityShortcutGrid">
-            <button type="button" class="activityShortcut activityShortcut--search" @click="$store.palette.show()"><strong>Search</strong><small>Find anything</small></button>
-            <button type="button" class="activityShortcut activityShortcut--queue" @click="$store.app.showTab('queue')"><strong>Queue</strong><small>Downloads</small></button>
-            <button type="button" class="activityShortcut activityShortcut--files" @click="quickAction('files')"><strong>Files</strong><small>Browse media</small></button>
-            <button type="button" class="activityShortcut activityShortcut--settings" @click="quickAction('settings')"><strong>Settings</strong><small>Services</small></button>
-          </div>
-        </aside>
       </div>
 
       <div class="activityLayout">
@@ -7758,12 +7779,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=197"></script>
+<script src="/js/views/activity.js?v=199"></script>
 <script src="/js/views/torrents.js?v=196"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
-<script src="/js/views/services.js?v=198"></script>
+<script src="/js/views/services.js?v=199"></script>
 <script src="/js/views/manga.js?v=196"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

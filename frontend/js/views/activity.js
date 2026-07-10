@@ -277,6 +277,52 @@ function activityView() {
       }[target] || 'Media';
     },
 
+    featuredHomeRecommendation() {
+      return (this.homeRecommendations || [])[0] || null;
+    },
+
+    homeHeroTitle() {
+      return this.featuredHomeRecommendation()?.title || 'Everything starts with something worth opening';
+    },
+
+    homeHeroSubtitle() {
+      const item = this.featuredHomeRecommendation();
+      if (item?.meta) return item.meta;
+      return 'Search across media, continue where you left off, or pick from recommendations without the page feeling like a system monitor.';
+    },
+
+    homeHeroStyle() {
+      const image = this.featuredHomeRecommendation()?.image || '';
+      if (!image) return '';
+      const safe = String(image).replace(/"/g, '%22');
+      return `--home-hero-image:url("${safe}")`;
+    },
+
+    openFeaturedHomeRecommendation() {
+      const item = this.featuredHomeRecommendation();
+      if (item) this.openHomeRecommendation(item);
+      else this.runHomeSearch();
+    },
+
+    coverStyle(item) {
+      const image = item?.image || '';
+      if (image) return `--home-cover-image:url("${String(image).replace(/"/g, '%22')}")`;
+      const palettes = {
+        torrents: ['#3157ff', '#101827'],
+        manga: ['#ff9f0a', '#251407'],
+        books: ['#30d158', '#082013'],
+        audiobooks: ['#64d2ff', '#092032'],
+        music: ['#bf5af2', '#1b0e28'],
+      };
+      const colors = palettes[item?.target] || ['#0a84ff', '#111827'];
+      return `--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
+    },
+
+    openContinueItem(item) {
+      if (!item) return;
+      this.quickAction(item.target || 'torrents');
+    },
+
     statusCards() {
       const attention = this.attentionItems().length;
       const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
@@ -771,6 +817,10 @@ function activityView() {
         app.showTab('books');
         app.guide('Books', 'Search books, add them to a list, or send to Kindle and Kobo when devices are linked.');
         app.focusHelperTarget('[data-books-search]');
+      } else if (action === 'manga') {
+        app.showTab('manga');
+        app.guide('Manga', 'Search manga, open recommendations, or continue from your library.');
+        app.focusHelperTarget('[data-main-search]');
       } else if (action === 'audiobooks') {
         app.showTab('audiobooks');
         app.guide('Audiobooks', 'Search audiobooks, add them to a list, or use recommendations.');
