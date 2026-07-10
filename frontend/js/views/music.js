@@ -103,6 +103,7 @@ function musicView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
       }
     },
 
@@ -112,6 +113,25 @@ function musicView() {
       this.searchQ = detail.query || '';
       this.searchStatus = 'Preview results first, then choose a download source if you want to add it.';
       Alpine.store('app').focusHelperTarget('[x-data="musicView()"] [data-main-search]');
+    },
+
+    handleHomeOpen(detail) {
+      if (detail.target !== 'music') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      this.section = 'search';
+      this.searchQ = item.title || detail.query || '';
+      if (item.provider) this.selectedProviderId = item.provider;
+      if (item.title || item.url || item.webpage_url || item.id) {
+        const key = this.requestKey(item);
+        const rest = (this.searchResults || []).filter(row => this.requestKey(row) !== key);
+        this.searchResults = [item, ...rest].slice(0, Math.max(1, this.searchResults.length || 1));
+        this.searchStatus = `Selected music result ready: ${this.searchQ || 'track'}`;
+      } else {
+        this.searchStatus = 'Music search is ready.';
+      }
+      requestAnimationFrame(() => Alpine.store('app').focusHelperTarget('[x-data="musicView()"] [data-main-search]'));
     },
 
     async _loadProviders() {

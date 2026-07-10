@@ -92,6 +92,7 @@ function booksView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
       }
       if (!this._mediaSectionBound) {
         this._mediaSectionBound = true;
@@ -192,6 +193,25 @@ function booksView() {
       this.query = detail.query || '';
       this.status = 'Use Search Books to find direct downloads. Change source if you need a torrent result.';
       Alpine.store('app').focusHelperTarget('#bookSearchCard [data-main-search]');
+    },
+
+    handleHomeOpen(detail) {
+      if (detail.target !== 'books') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      this.setSection('search');
+      this.source = item._src || item.source || 'oceanofpdf';
+      this.query = item.title || detail.query || '';
+      if (item.title || item.download_url || item.magnet) {
+        const key = this.resultKey(item);
+        const rest = (this.results || []).filter(row => this.resultKey(row) !== key);
+        this.results = [item, ...rest].slice(0, Math.max(1, this.results.length || 1));
+        this.status = `Selected book ready: ${this.query || 'book'}`;
+      } else {
+        this.status = 'Book search is ready.';
+      }
+      requestAnimationFrame(() => document.getElementById('bookSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
     async _loadRecentlyAdded() {

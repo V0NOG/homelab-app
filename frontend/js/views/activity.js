@@ -13,6 +13,7 @@ function activityView() {
     reviewItems: [],
     homeSearchQuery: '',
     homeSearchTarget: 'torrents',
+    homeMode: 'home',
     homeSearchFocused: false,
     homeSearchLoading: false,
     homeSearchStatus: '',
@@ -150,6 +151,31 @@ function activityView() {
       return this.searchTargetOptions().find(option => option.id === this.homeSearchTarget) || this.searchTargetOptions()[0];
     },
 
+    homeModeOptions() {
+      return [
+        { id: 'home', label: 'Home', target: 'torrents', message: 'Search everything from here.' },
+        { id: 'watch', label: 'Watch', target: 'torrents', message: 'Movies and TV search is ready.' },
+        { id: 'read', label: 'Read', target: 'manga', message: 'Manga search is ready.' },
+        { id: 'listen', label: 'Listen', target: 'music', message: 'Music search is ready.' },
+        { id: 'queue', label: 'Queue', target: 'queue', message: 'Showing live work and review items.' },
+      ];
+    },
+
+    chooseHomeMode(mode) {
+      const option = this.homeModeOptions().find(row => row.id === mode) || this.homeModeOptions()[0];
+      this.homeMode = option.id;
+      if (option.id === 'queue') {
+        this.homeSearchStatus = option.message;
+        this.scrollHomeSection('.activityPanel--live');
+        return;
+      }
+      this.homeSearchTarget = option.target;
+      if (!this.homeSearchQuery.trim()) this.homeSearchStatus = option.message;
+      this.focusHomeSearch(option.target, option.id !== 'home');
+      if (this.homeSearchQuery.trim()) this.runHomeSearch(option.target, this.homeSearchQuery);
+      this.homeMode = option.id;
+    },
+
     homeSearchPlaceholder() {
       return {
         torrents: 'Search a movie or TV show...',
@@ -199,8 +225,12 @@ function activityView() {
       }
     },
 
-    focusHomeSearch(target = this.homeSearchTarget) {
+    focusHomeSearch(target = this.homeSearchTarget, updateMode = true) {
       this.homeSearchTarget = target || this.homeSearchTarget;
+      if (updateMode) {
+        const modeByTarget = { torrents: 'watch', manga: 'read', music: 'listen' };
+        this.homeMode = modeByTarget[this.homeSearchTarget] || this.homeMode;
+      }
       requestAnimationFrame(() => {
         const input = document.querySelector('.homeCinemaSearchField input');
         input?.focus?.();
@@ -209,6 +239,7 @@ function activityView() {
     },
 
     scrollHomeSection(selector) {
+      if (selector === '.activityPanel--live') this.homeMode = 'queue';
       requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
@@ -275,6 +306,8 @@ function activityView() {
         id: item?.id || item?.info_hash || item?.magnet || item?.url || item?.path || `${target}:${title}`,
         target,
         title,
+        source: item?.source || item?._src || item?.provider || '',
+        sourceId: item?.source_id || item?.sourceId || item?.id || '',
         subtitle,
         image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || '',
         raw: item,
@@ -285,7 +318,16 @@ function activityView() {
       if (!result) return;
       const q = result.title || this.homeSearchQuery;
       Alpine.store('app').showTab(result.target === 'files' ? 'files' : result.target);
-      window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target: result.target, query: q } }));
+      const detail = {
+        target: result.target,
+        query: q,
+        result,
+        item: result.raw || null,
+        openId: `${Date.now()}:${result.target}:${result.id}`,
+      };
+      [120, 700, 1800, 3500].forEach(delay => {
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:home-open', { detail })), delay);
+      });
     },
 
     recommendationShortcutCards() {

@@ -79,6 +79,7 @@ function filesView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
         window.addEventListener('pimedia:files-changed', (event) => this.handleFilesChanged(event.detail || {}));
       }
       if (!this._offlineModeBound) {
@@ -94,6 +95,23 @@ function filesView() {
       if (detail.target !== 'files') return;
       this.searchQ = detail.query || '';
       this.searchResults = [];
+      Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
+    },
+
+    handleHomeOpen(detail) {
+      if (detail.target !== 'files') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      this.searchQ = item.name || item.filename || item.path || detail.query || '';
+      if (item.rel || item.path || item.name) {
+        const key = item.rel || item.path || item.name;
+        const rest = (this.searchResults || []).filter(row => (row.rel || row.path || row.name) !== key);
+        this.searchResults = [item, ...rest].slice(0, Math.max(1, this.searchResults.length || 1));
+        if (!item.is_dir) requestAnimationFrame(() => this.openFileSheet(item));
+      } else {
+        this.searchResults = [];
+      }
       Alpine.store('app').focusHelperTarget('[x-data="filesView()"] [data-main-search]');
     },
 

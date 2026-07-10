@@ -82,6 +82,7 @@ function mangaView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
       }
       if (!this._offlineModeBound) {
         this._offlineModeBound = true;
@@ -133,6 +134,20 @@ function mangaView() {
       this.query = detail.query || '';
       this.scheduleSearchSuggestions();
       Alpine.store('app').focusHelperTarget('[data-main-search]');
+    },
+
+    async handleHomeOpen(detail) {
+      if (detail.target !== 'manga') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      this.query = item.title || detail.query || this.query;
+      this.searchSuggestionOpen = false;
+      if (item.source && item.source_id) {
+        await this.openSeries(item);
+        return;
+      }
+      this.handleSmartSearch({ target: 'manga', query: detail.query || this.query });
     },
 
     setSection(name) {

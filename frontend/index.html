@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=200" />
-  <script>window.PIMEDIA_ASSET_VERSION = '200';</script>
+  <link rel="stylesheet" href="/css/app.css?v=201" />
+  <script>window.PIMEDIA_ASSET_VERSION = '201';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -990,11 +990,13 @@
             <span>PiMedia</span>
           </div>
           <nav class="homeCinemaNav" aria-label="Home shortcuts">
-            <button type="button" class="active">Home</button>
-            <button type="button" @click="focusHomeSearch('torrents')">Watch</button>
-            <button type="button" @click="focusHomeSearch('manga')">Read</button>
-            <button type="button" @click="focusHomeSearch('music')">Listen</button>
-            <button type="button" @click="scrollHomeSection('.activityPanel--live')">Queue</button>
+            <template x-for="mode in homeModeOptions()" :key="mode.id">
+              <button type="button"
+                      :class="{active: homeMode === mode.id}"
+                      :aria-pressed="homeMode === mode.id"
+                      @click="chooseHomeMode(mode.id)"
+                      x-text="mode.label"></button>
+            </template>
           </nav>
           <div class="homeCinemaTopActions">
             <span class="pill sm" :class="attentionItems().length ? 'warn' : 'ok'" x-text="homeGreeting()"></span>
@@ -1035,7 +1037,7 @@
               </div>
               <div class="homeCinemaTypeChips">
                 <template x-for="target in searchTargetOptions()" :key="target.id">
-                  <button type="button" :class="{active: homeSearchTarget === target.id}" @click="homeSearchTarget = target.id">
+                  <button type="button" :class="{active: homeSearchTarget === target.id}" @click="focusHomeSearch(target.id)">
                     <span x-text="target.label"></span>
                   </button>
                 </template>
@@ -7816,16 +7818,16 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=200"></script>
-<script src="/js/views/torrents.js?v=196"></script>
+<script src="/js/views/activity.js?v=201"></script>
+<script src="/js/views/torrents.js?v=201"></script>
 <script src="/js/views/queue.js?v=145"></script>
-<script src="/js/views/music.js?v=140"></script>
-<script src="/js/views/files.js?v=155"></script>
-<script src="/js/views/services.js?v=200"></script>
-<script src="/js/views/manga.js?v=196"></script>
-<script src="/js/views/books.js?v=173"></script>
+<script src="/js/views/music.js?v=201"></script>
+<script src="/js/views/files.js?v=201"></script>
+<script src="/js/views/services.js?v=201"></script>
+<script src="/js/views/manga.js?v=201"></script>
+<script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
-<script src="/js/views/audiobooks.js?v=140"></script>
+<script src="/js/views/audiobooks.js?v=201"></script>
 <script src="/js/palette.js?v=163"></script>
 
 <script>

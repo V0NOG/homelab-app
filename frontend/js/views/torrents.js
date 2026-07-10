@@ -326,6 +326,7 @@ function torrentsView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
       }
       if (!this._mediaSectionBound) {
         this._mediaSectionBound = true;
@@ -356,6 +357,27 @@ function torrentsView() {
       this.source = 'all';
       this.status = 'Choose a source/category if needed, then press Search Torrents.';
       Alpine.store('app').focusHelperTarget('#torrentSearchCard [data-main-search]');
+    },
+
+    handleHomeOpen(detail) {
+      if (detail.target !== 'torrents') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      const title = item.title || detail.query || '';
+      this.setSection('search');
+      this.query = title;
+      this.category = item.category || 'all';
+      this.source = item.source || 'all';
+      if (item.title || item.magnet || item.info_hash) {
+        const key = this.dlKey(item);
+        const rest = (this.results || []).filter(row => this.dlKey(row) !== key);
+        this.results = [item, ...rest].slice(0, Math.max(1, this.results.length || 1));
+        this.status = `Selected result ready: ${title || 'torrent'}`;
+      } else {
+        this.status = 'Search is ready. Press Search Torrents to load results.';
+      }
+      requestAnimationFrame(() => document.getElementById('torrentSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
     setSection(name) {

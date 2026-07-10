@@ -40,6 +40,7 @@ function audiobooksView() {
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
+        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
       }
       if (!this._mediaSectionBound) {
         this._mediaSectionBound = true;
@@ -57,6 +58,25 @@ function audiobooksView() {
       this.query = detail.query || '';
       this.status = 'Use Search Audiobooks to check all audiobook sources. Long provider searches run as background jobs.';
       Alpine.store('app').focusHelperTarget('#audiobookSearchCard [data-main-search]');
+    },
+
+    handleHomeOpen(detail) {
+      if (detail.target !== 'audiobooks') return;
+      if (detail.openId && this._lastHomeOpenId === detail.openId) return;
+      this._lastHomeOpenId = detail.openId || '';
+      const item = detail.item || detail.result?.raw || detail.result || {};
+      this.setSection('search');
+      this.source = item.source || 'all';
+      this.query = item.title || detail.query || '';
+      if (item.title || item.magnet || item.info_hash) {
+        const key = this.dlKey(item);
+        const rest = (this.results || []).filter(row => this.dlKey(row) !== key);
+        this.results = [item, ...rest].slice(0, Math.max(1, this.results.length || 1));
+        this.status = `Selected audiobook ready: ${this.query || 'audiobook'}`;
+      } else {
+        this.status = 'Audiobook search is ready.';
+      }
+      requestAnimationFrame(() => document.getElementById('audiobookSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
     async _loadRecentlyAdded() {
