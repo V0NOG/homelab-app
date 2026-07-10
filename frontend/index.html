@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=190" />
-  <script>window.PIMEDIA_ASSET_VERSION = '190';</script>
+  <link rel="stylesheet" href="/css/app.css?v=191" />
+  <script>window.PIMEDIA_ASSET_VERSION = '191';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5483,7 +5483,7 @@
       </div>
     </div>
 
-    <div class="mangaSearchBar" x-show="section==='dashboard'" @click.outside="searchSuggestionOpen=false">
+    <div class="mangaSearchBar" x-show="section==='dashboard' || section==='results'" @click.outside="searchSuggestionOpen=false">
       <div class="mangaSearchControl">
         <input x-model="query"
                data-main-search
@@ -5741,7 +5741,6 @@
             <p class="hint" x-text="status || 'Search across enabled sources, then follow or open details.'"></p>
           </div>
           <div class="row gap wrap">
-            <button class="btn sm" @click="setSection('library')">Library</button>
             <button class="btn sm" @click="findSimilarToCurrentSearch()" :disabled="!query.trim() || recommendationsLoading">Find Similar</button>
           </div>
         </div>
@@ -7521,7 +7520,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=190"></script>
+<script src="/js/api.js?v=191"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7530,7 +7529,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=190"></script>
+<script src="/js/views/manga.js?v=191"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>
