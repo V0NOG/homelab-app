@@ -484,11 +484,17 @@ def _episode_from_rel(rel: str) -> tuple[Optional[int], Optional[int]]:
         return None, None
 
 
-def _canonical_tv_filename(rel: str, fallback_season: int) -> Optional[str]:
+def _canonical_tv_filename(
+    rel: str,
+    fallback_season: int,
+    fallback_episode: Optional[int] = None,
+) -> Optional[str]:
     ext = Path(rel).suffix.lower()
     if ext not in _ALLOWED_VIDEO_EXT and ext not in _ALLOWED_SUB_EXT:
         return None
     season, episode = _episode_from_rel(rel)
+    if episode is None:
+        episode = fallback_episode
     if episode is None:
         return None
     season = season or fallback_season or 1
@@ -1453,6 +1459,9 @@ async def process(req: Request, _: None = Depends(require_auth)):
         f["rel"] for f in files
         if f["rel"] in keep_rels_set and (f.get("ext") or Path(f["rel"]).suffix.lower()) in _ALLOWED_VIDEO_EXT
     ]
+    title_season, title_episode = _episode_from_rel(
+        entry.get("title") or entry.get("transmission_name") or entry.get("original_title") or ""
+    )
 
     def _dest_dir_for(rel: str) -> Path:
         if not is_tv:
@@ -1462,6 +1471,8 @@ async def process(req: Request, _: None = Depends(require_auth)):
             detected = _season_from_rel(rel)
             if detected is not None:
                 season = detected
+        if len(kept_video_rels) == 1 and rel in kept_video_rels and _season_from_rel(rel) is None and title_season is not None:
+            season = title_season
         return show_dir / f"Season {season:02d}"
 
     def _dest_name_for(rel: str) -> str:
@@ -1471,7 +1482,12 @@ async def process(req: Request, _: None = Depends(require_auth)):
                 detected = _season_from_rel(rel)
                 if detected is not None:
                     season = detected
-            return _canonical_tv_filename(rel, season) or Path(rel).name
+            fallback_episode = None
+            if len(kept_video_rels) == 1 and rel in kept_video_rels:
+                fallback_episode = title_episode
+                if title_season is not None:
+                    season = title_season
+            return _canonical_tv_filename(rel, season, fallback_episode) or Path(rel).name
         if dest_type == "movies" and len(kept_video_rels) == 1:
             return _canonical_movie_filename(rel, show_dir.name) or Path(rel).name
         return Path(rel).name

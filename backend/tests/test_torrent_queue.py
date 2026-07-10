@@ -1064,6 +1064,26 @@ def test_tv_move_renames_garbage_prefixed_episode_to_canonical_name(isolated_que
     assert expected.is_file()
 
 
+def test_tv_move_renames_single_unmarked_video_from_torrent_episode_marker(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "single_Title"
+    _payload(root, "_info.mkv")
+    _entry("single_ep", root, status="ready", category="tv", title="Real Show S09E05")
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "single_ep",
+        "dest_type": "tv",
+        "title": "Real Show",
+        "year": 2018,
+        "season": 1,
+        "keep_files": ["_info.mkv"],
+    })
+    assert res.status_code == 200, res.text
+    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "S09E05.mkv"
+    assert expected.is_file()
+
+
 def test_title_year_split_does_not_strip_far_future_title_year():
     title, year = torrents._split_title_year("Blade Runner 2049", None)
     assert title == "Blade Runner 2049"
