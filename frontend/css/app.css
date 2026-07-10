@@ -8356,17 +8356,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaReaderTopButton {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
-  bottom: calc(92px + env(safe-area-inset-bottom));
+  bottom: calc(34px + env(safe-area-inset-bottom));
   z-index: var(--z-float, 35);
-  min-width: 58px;
-  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
   border: 1px solid color-mix(in srgb, var(--blue) 42%, var(--line));
   border-radius: 999px;
   background: color-mix(in srgb, var(--card) 94%, transparent);
   color: var(--text);
-  font-size: 12px;
+  font-size: 24px;
+  line-height: 1;
   font-weight: 850;
   box-shadow: 0 12px 28px rgba(0,0,0,.28);
+  backdrop-filter: blur(14px);
 }
 
 .mangaReaderTopButton:hover {
@@ -8574,14 +8579,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 
 .mangaLibraryToolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(176px, auto) auto;
   gap: 8px;
   align-items: center;
   margin: 10px 0 12px;
 }
 
-.mangaLibraryToolbar input {
+.mangaLibraryToolbar input,
+.mangaLibraryToolbar select {
   min-height: 38px;
+}
+
+.mangaLibraryToolbar select {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  color: var(--text);
+  padding: 0 12px;
+  font-weight: 750;
 }
 
 .mangaLibraryToggle {
@@ -8811,6 +8827,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .mangaReaderBottomNav .btn {
     width: 100%;
+  }
+  .mangaReaderTopButton {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    width: 44px;
+    height: 44px;
   }
   .mangaChapterRow {
     grid-template-columns: minmax(0, 1fr) auto;

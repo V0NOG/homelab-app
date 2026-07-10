@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=192" />
-  <script>window.PIMEDIA_ASSET_VERSION = '192';</script>
+  <link rel="stylesheet" href="/css/app.css?v=193" />
+  <script>window.PIMEDIA_ASSET_VERSION = '193';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -5959,7 +5959,7 @@
           <button class="btn primary" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
           <button class="btn" x-show="readerAtSeriesEdge()" @click="backToChapterList()" :disabled="readerLoading">Back to Details</button>
         </div>
-        <button type="button" class="mangaReaderTopButton" x-show="readerOpen && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll manga reader to top">Top</button>
+        <button type="button" class="mangaReaderTopButton" x-show="readerOpen && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll manga reader to top">↑</button>
       </div>
     </section>
 
@@ -6053,6 +6053,13 @@
       </div>
       <div class="mangaLibraryToolbar" x-show="!libraryLoading">
         <input x-model="libraryFilter" placeholder="Filter library by title, source, or chapter" />
+        <select x-model="librarySort" aria-label="Sort manga library">
+          <option value="recent-viewed">Recently viewed</option>
+          <option value="recent-chapter">Recently updated</option>
+          <option value="recent-added">Recently added</option>
+          <option value="name-az">Name A-Z</option>
+          <option value="name-za">Name Z-A</option>
+        </select>
         <label class="mangaLibraryToggle" :class="{active: libraryUpdatesOnly}">
           <input type="checkbox" x-model="libraryUpdatesOnly" />
           <span>Updates only</span>
@@ -7520,7 +7527,7 @@
      service worker (and browser cache) always fetch fresh code. -->
 <script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/vendor/epub-0.3.93.min.js"></script>
-<script src="/js/api.js?v=192"></script>
+<script src="/js/api.js?v=193"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
@@ -7529,7 +7536,7 @@
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
 <script src="/js/views/services.js?v=140"></script>
-<script src="/js/views/manga.js?v=192"></script>
+<script src="/js/views/manga.js?v=193"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=140"></script>

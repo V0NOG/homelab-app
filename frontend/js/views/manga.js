@@ -21,6 +21,7 @@ function mangaView() {
     recommendationSeedStatus: '',
     libraryFilter: '',
     libraryUpdatesOnly: false,
+    librarySort: 'recent-viewed',
     sources: [],
     selectedSources: {},
     selected: null,
@@ -641,11 +642,39 @@ function mangaView() {
 
     filteredLibrary() {
       const q = this.libraryFilter.trim().toLowerCase();
-      return this.library.filter(item => {
+      const rows = this.library.filter(item => {
         if (this.libraryUpdatesOnly && !this.hasUpdate(item)) return false;
         if (!q) return true;
         return this.filterText(item).includes(q);
       });
+      return this.sortLibraryRows(rows);
+    },
+
+    sortLibraryRows(rows) {
+      const value = (item, key) => Number(item?.[key] || 0);
+      const title = item => String(item?.title || '').toLocaleLowerCase();
+      const chapter = item => Number.parseFloat(item?.latest_chapter || item?.current_chapter || '0') || 0;
+      const sorted = [...rows];
+      if (this.librarySort === 'name-az') {
+        sorted.sort((a, b) => title(a).localeCompare(title(b)));
+      } else if (this.librarySort === 'name-za') {
+        sorted.sort((a, b) => title(b).localeCompare(title(a)));
+      } else if (this.librarySort === 'recent-chapter') {
+        sorted.sort((a, b) => (
+          value(b, 'last_checked_at') - value(a, 'last_checked_at')
+          || chapter(b) - chapter(a)
+          || title(a).localeCompare(title(b))
+        ));
+      } else if (this.librarySort === 'recent-added') {
+        sorted.sort((a, b) => value(b, 'created_at') - value(a, 'created_at') || title(a).localeCompare(title(b)));
+      } else {
+        sorted.sort((a, b) => (
+          value(b, 'last_read_at') - value(a, 'last_read_at')
+          || value(b, 'updated_at') - value(a, 'updated_at')
+          || title(a).localeCompare(title(b))
+        ));
+      }
+      return sorted;
     },
 
     async unfollow(item) {
