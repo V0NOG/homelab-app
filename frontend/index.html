@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=202" />
-  <script>window.PIMEDIA_ASSET_VERSION = '202';</script>
+  <link rel="stylesheet" href="/css/app.css?v=203" />
+  <script>window.PIMEDIA_ASSET_VERSION = '203';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1059,23 +1059,71 @@
               </div>
             </section>
 
-            <section class="homeModePanel glassPanel">
-              <div class="homeCinemaSectionHead">
+            <section class="homeModeWorkspace glassPanel" x-show="homeMode !== 'home'" x-cloak>
+              <div class="homeWorkspaceHeader">
                 <div>
-                  <h2 class="title" x-text="homeModePanelTitle()"></h2>
-                  <p class="hint" x-text="homeModePanelSubtitle()"></p>
+                  <span class="pill sm info" x-text="homeModeSearchLabel()"></span>
+                  <h2 x-text="homeModePageTitle()"></h2>
+                  <p x-text="homeModePageSubtitle()"></p>
                 </div>
+                <button class="btn sm" type="button" @click="homeMode='home'">Back to Home</button>
               </div>
-              <div class="homeModeGrid">
-                <template x-for="card in homeModeCards()" :key="card.id">
-                  <button type="button" class="homeModeCard" :class="card.tone ? 'homeModeCard--' + card.tone : ''" @click="runHomeModeCard(card)">
-                    <span class="homeModeIcon" x-text="card.icon"></span>
-                    <span>
-                      <strong x-text="card.title"></strong>
-                      <small x-text="card.text"></small>
-                    </span>
-                  </button>
-                </template>
+              <div class="homeWorkspaceLayout">
+                <div class="homeWorkspaceMain">
+                  <div class="homeWorkspaceCardGrid">
+                    <template x-for="card in homeModeCards()" :key="card.id">
+                      <button type="button" class="homeWorkspaceCard" :class="card.tone ? 'homeWorkspaceCard--' + card.tone : ''" @click="runHomeModeCard(card)">
+                        <span class="homeWorkspaceIcon" x-text="card.icon"></span>
+                        <span>
+                          <strong x-text="card.title"></strong>
+                          <small x-text="card.text"></small>
+                        </span>
+                      </button>
+                    </template>
+                  </div>
+                  <div class="homeWorkspaceShelf" x-show="homeModeRecommendations().length">
+                    <div class="homeCinemaSectionHead compact">
+                      <div>
+                        <h3 class="title">Recommended here</h3>
+                        <p class="hint">Picks filtered for this Home tab.</p>
+                      </div>
+                    </div>
+                    <div class="homeCinemaCoverRail">
+                      <template x-for="item in homeModeRecommendations(6)" :key="'mode-rec-' + item.target + ':' + item.id">
+                        <button type="button" class="homeCinemaCoverCard" @click="openHomeRecommendation(item)">
+                          <span class="homeCinemaCoverArt" :style="coverStyle(item)">
+                            <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
+                          </span>
+                          <strong x-text="item.title"></strong>
+                          <small x-text="recommendationTargetLabel(item.target)"></small>
+                        </button>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+                <aside class="homeWorkspaceSide">
+                  <div class="homeCinemaSectionHead compact">
+                    <div>
+                      <h3 class="title" x-text="homeMode === 'queue' ? 'Needs attention' : (homeMode === 'listen' ? 'Continue' : 'Useful now')"></h3>
+                      <p class="hint">Rows change with the selected Home tab.</p>
+                    </div>
+                  </div>
+                  <div class="homeCinemaRows" x-show="homeModeRows().length">
+                    <template x-for="row in homeModeRows()" :key="row.id">
+                      <button type="button" class="homeCinemaRow" @click="runHomeModeCard(row)">
+                        <span class="homeCinemaRowIcon" :class="row.tone || ''" x-text="row.icon"></span>
+                        <span>
+                          <strong x-text="row.title"></strong>
+                          <small x-text="row.text"></small>
+                        </span>
+                      </button>
+                    </template>
+                  </div>
+                  <div class="emptyState compact flush" x-show="!homeModeRows().length">
+                    <div class="emptyStateTitle">Nothing waiting here</div>
+                    <div class="emptyStateText">Use the action cards or search above.</div>
+                  </div>
+                </aside>
               </div>
             </section>
 
@@ -7853,12 +7901,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=202"></script>
+<script src="/js/views/activity.js?v=203"></script>
 <script src="/js/views/torrents.js?v=202"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=202"></script>
+<script src="/js/views/services.js?v=203"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

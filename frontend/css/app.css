@@ -7230,22 +7230,60 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 }
 .homeCinemaShelf,
 .homeCinemaSidePanel,
-.homeModePanel,
+.homeModeWorkspace,
 .homeInlineResultsPanel {
   padding: 16px;
   border-radius: 28px;
 }
-.homeModePanel {
+.homeModeWorkspace {
   background:
     linear-gradient(180deg, color-mix(in srgb, white 4%, transparent), transparent 58%),
     color-mix(in srgb, var(--glass-2) 84%, transparent);
 }
-.homeModeGrid {
+.homeWorkspaceHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.homeWorkspaceHeader h2 {
+  margin: 8px 0 5px;
+  font-size: 28px;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+.homeWorkspaceHeader p {
+  margin: 0;
+  max-width: 680px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.homeWorkspaceLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, .42fr);
+  gap: 14px;
+}
+.homeWorkspaceMain,
+.homeWorkspaceSide {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.homeWorkspaceSide {
+  padding: 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--glass-item) 54%, transparent);
+}
+.homeWorkspaceCardGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 10px;
 }
-.homeModeCard {
+.homeWorkspaceCard {
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -7261,20 +7299,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   cursor: pointer;
   box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
-.homeModeCard:hover {
+.homeWorkspaceCard:hover {
   border-color: var(--gb-strong);
   background: var(--glass-item);
 }
-.homeModeCard--warn {
+.homeWorkspaceCard--warn {
   border-color: color-mix(in srgb, var(--orange) 34%, var(--gb));
 }
-.homeModeCard--ok {
+.homeWorkspaceCard--ok {
   border-color: color-mix(in srgb, var(--green) 24%, var(--gb));
 }
-.homeModeCard--info {
+.homeWorkspaceCard--info {
   border-color: color-mix(in srgb, var(--blue) 28%, var(--gb));
 }
-.homeModeIcon {
+.homeWorkspaceIcon {
   width: 40px;
   height: 40px;
   border-radius: 15px;
@@ -7286,30 +7324,33 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   font-size: 13px;
   font-weight: 920;
 }
-.homeModeCard--warn .homeModeIcon {
+.homeWorkspaceCard--warn .homeWorkspaceIcon {
   background: var(--orange-dim);
   color: var(--orange);
 }
-.homeModeCard--ok .homeModeIcon {
+.homeWorkspaceCard--ok .homeWorkspaceIcon {
   background: var(--green-dim);
   color: var(--green);
 }
-.homeModeCard strong,
-.homeModeCard small {
+.homeWorkspaceCard strong,
+.homeWorkspaceCard small {
   display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.homeModeCard strong {
+.homeWorkspaceCard strong {
   font-size: 14px;
   white-space: nowrap;
 }
-.homeModeCard small {
+.homeWorkspaceCard small {
   margin-top: 3px;
   color: var(--text-3);
   font-size: 12px;
   line-height: 1.35;
+}
+.homeWorkspaceShelf {
+  min-width: 0;
 }
 .homeCinemaSectionHead {
   display: flex;
@@ -8438,10 +8479,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeCinemaCoverRail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .homeModeGrid {
+  .homeWorkspaceHeader {
+    flex-direction: column;
+  }
+  .homeWorkspaceHeader .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .homeWorkspaceLayout {
     grid-template-columns: 1fr;
   }
-  .homeModeCard {
+  .homeWorkspaceCardGrid {
+    grid-template-columns: 1fr;
+  }
+  .homeWorkspaceCard {
     min-height: 76px;
   }
   .homeInlineResultGrid {

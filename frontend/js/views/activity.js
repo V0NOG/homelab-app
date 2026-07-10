@@ -90,6 +90,8 @@ function activityView() {
         this.reviewItems = dash.needs_review || this.reviewItems;
         this.prefs = dash.recommendation_preferences || this.prefs;
         this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
+        this.seedHomeRecommendationsFromDashboard();
+        window.setTimeout(() => this.loadHomeRecommendations(false), 80);
         // These panels are below the first interactive view. Deferring them
         // keeps login/dashboard rendering responsive on a Pi under load.
         window.setTimeout(() => this.loadQuietPanels(), 400);
@@ -113,7 +115,6 @@ function activityView() {
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
       if (requestSummary.status === 'fulfilled') this.requestSummary = requestSummary.value || this.requestSummary;
       if (queue.status === 'fulfilled') this.activeQueueItems = this.normalizeQueueItems(queue.value);
-      window.setTimeout(() => this.loadHomeRecommendations(false), 650);
       // Service cards probe several optional services. Keep those probes out
       // of the initial API burst and populate the card when they return.
       window.setTimeout(async () => {
@@ -348,10 +349,42 @@ function activityView() {
       }));
     },
 
+    seedHomeRecommendationsFromDashboard() {
+      if ((this.homeRecommendations || []).length) return;
+      const shortcutRows = (this.dashboard?.recommendation_shortcuts || []).map(item => {
+        const target = item.target === 'torrent' ? 'torrents' : (item.target || item.id || 'torrents');
+        return {
+          id: item.id || `${target}:${item.title}`,
+          target,
+          title: item.title || item.label || 'Recommendation',
+          meta: item.message || item.subtitle || this.recommendationTargetLabel(target),
+          image: item.posterUrl || item.poster_url || item.coverUrl || item.cover_url || '',
+          query: item.searchQuery || item.query || item.title || '',
+          raw: item,
+        };
+      });
+      const continueRows = this.continueItems().map(item => ({
+        id: `continue:${item.id}`,
+        target: item.target || 'music',
+        title: item.title,
+        meta: item.sub || 'Continue',
+        image: item.image || '',
+        query: item.title,
+        raw: item,
+      }));
+      this.homeRecommendations = shortcutRows.concat(continueRows).filter(row => row.title).slice(0, 8);
+      if (this.homeRecommendations.length) {
+        this.homeRecommendationsStatus = 'Loading fresh recommendations...';
+        this.startHomeHeroTimer();
+      }
+    },
+
     async loadHomeRecommendations(refresh = false) {
       if (this.homeRecommendationsLoading) return;
       this.homeRecommendationsLoading = true;
-      this.homeRecommendationsStatus = refresh ? 'Refreshing recommendations...' : 'Loading recommendations...';
+      this.homeRecommendationsStatus = refresh
+        ? 'Refreshing recommendations...'
+        : (this.homeRecommendations.length ? 'Refreshing recommendations...' : 'Loading recommendations...');
       try {
         const [torrents, manga, books, audiobooks, music] = await Promise.allSettled([
           API.torrentRecommendations(refresh),
@@ -503,24 +536,45 @@ function activityView() {
       return (this.homeRecommendations || []).filter(item => item.target === target).slice(0, limit);
     },
 
-    homeModePanelTitle() {
+    homeModePageTitle() {
       return {
-        home: 'Home actions',
-        watch: 'Watch hub',
-        read: 'Read hub',
-        listen: 'Listen hub',
-        queue: 'Queue hub',
-      }[this.homeMode] || 'Home actions';
+        watch: 'Watch',
+        read: 'Read',
+        listen: 'Listen',
+        queue: 'Queue',
+      }[this.homeMode] || 'Home';
     },
 
-    homeModePanelSubtitle() {
+    homeModePageSubtitle() {
       return {
-        home: 'Search, recommendations, review, and live work without leaving Home.',
-        watch: 'Movie and TV search, recommendations, and completed torrent review.',
-        read: 'Manga, books, and audiobook discovery from the same Home surface.',
-        listen: 'Music search, continue listening, and queue checks.',
-        queue: 'Review-ready items, active downloads, and service status.',
+        watch: 'Movie and TV discovery, torrent search, and finished downloads ready for review.',
+        read: 'Manga, books, and audiobooks grouped into one reading workspace.',
+        listen: 'Music and audiobook discovery with quick access to continue listening.',
+        queue: 'Active work, review-ready downloads, and service checks without leaving Home.',
       }[this.homeMode] || '';
+    },
+
+    homeModeSearchLabel() {
+      return {
+        watch: 'Search movies and TV',
+        read: 'Search reading',
+        listen: 'Search listening',
+        queue: 'Find or review work',
+      }[this.homeMode] || 'Search';
+    },
+
+    homeModeRecommendationTargets() {
+      return {
+        watch: ['torrents'],
+        read: ['manga', 'books', 'audiobooks'],
+        listen: ['music', 'audiobooks'],
+        queue: ['torrents', 'music', 'audiobooks'],
+      }[this.homeMode] || ['torrents', 'manga', 'books', 'audiobooks', 'music'];
+    },
+
+    homeModeRecommendations(limit = 8) {
+      const targets = new Set(this.homeModeRecommendationTargets());
+      return (this.homeRecommendations || []).filter(item => targets.has(item.target)).slice(0, limit);
     },
 
     homeModeCards() {
@@ -528,12 +582,6 @@ function activityView() {
       const active = this.activeQueueItems.length || this.dashboard?.summary?.active_downloads || 0;
       const reviewCount = this.reviewTorrentItems().length;
       const cards = {
-        home: [
-          { id: 'home-search', icon: '⌕', title: 'Universal search', text: 'Pick a media type and search inline.', action: 'focus' },
-          { id: 'home-rec', icon: '★', title: 'Recommendation carousel', text: 'Swipe the hero or use the dots above.', action: 'hero-next' },
-          { id: 'home-review', icon: '!', title: `${reviewCount} ready for review`, text: reviewCount ? 'Open the first review from Home.' : 'No torrents are waiting.', action: 'review', tone: reviewCount ? 'warn' : 'ok' },
-          { id: 'home-work', icon: 'Q', title: `${active} live item${active === 1 ? '' : 's'}`, text: 'Jump to active work below.', action: 'queue', tone: active ? 'info' : 'neutral' },
-        ],
         watch: [
           { id: 'watch-search', icon: 'TV', title: 'Search movies / TV', text: 'Find torrents from fast sources.', action: 'target:torrents' },
           { id: 'watch-rec', icon: '★', title: rec('torrents')?.title || 'Movie recommendations', text: rec('torrents')?.meta || 'Search a recommended movie or show.', action: 'recommend:torrents' },
@@ -555,7 +603,71 @@ function activityView() {
           { id: 'queue-refresh', icon: '↻', title: 'Refresh queue panels', text: 'Reload live work and quiet panels.', action: 'refresh' },
         ],
       };
-      return cards[this.homeMode] || cards.home;
+      return cards[this.homeMode] || [];
+    },
+
+    homeModeRows() {
+      if (this.homeMode === 'queue') {
+        const reviewRows = this.reviewTorrentItems().slice(0, 3).map(item => ({
+          id: `review:${item.id}`,
+          icon: '!',
+          title: item._reviewTitle || item.title || item.name || 'Torrent ready',
+          text: this.reviewTorrentMeta(item) || 'Ready to review',
+          tone: 'warn',
+          action: 'review-item',
+          item,
+        }));
+        const activeRows = (this.activeQueueItems || []).slice(0, 5).map(item => ({
+          id: `queue:${item.id}`,
+          icon: 'Q',
+          title: item.title || item.name || 'Download',
+          text: this.queueItemSub(item) || this.queueStatusLabel(item.status),
+          tone: item.status === 'failed' ? 'bad' : 'info',
+          action: 'queue-item',
+          item,
+        }));
+        return reviewRows.concat(activeRows).slice(0, 6);
+      }
+      if (this.homeMode === 'listen') {
+        return this.continueItems().slice(0, 4).map(item => ({
+          id: `continue:${item.id}`,
+          icon: item.icon || '♪',
+          title: item.title,
+          text: item.sub || 'Continue listening',
+          action: 'continue',
+          item,
+        }));
+      }
+      if (this.homeMode === 'watch') {
+        const reviewRows = this.reviewTorrentItems().slice(0, 3).map(item => ({
+          id: `watch-review:${item.id}`,
+          icon: '✓',
+          title: item._reviewTitle || item.title || item.name || 'Ready to move',
+          text: this.reviewTorrentMeta(item) || 'Review before Jellyfin',
+          tone: 'warn',
+          action: 'review-item',
+          item,
+        }));
+        const recentRows = this.recentFinished().slice(0, 3).map(item => ({
+          id: `recent:${item.id || item.title}`,
+          icon: 'W',
+          title: item.title || item.name || 'Recent download',
+          text: [item.category, item.status_label || item.status, item.size_bytes ? fmtBytes(item.size_bytes) : ''].filter(Boolean).join(' · '),
+          action: 'queue',
+        }));
+        return reviewRows.concat(recentRows).slice(0, 5);
+      }
+      if (this.homeMode === 'read') {
+        return this.homeModeRecommendations(5).map(item => ({
+          id: `read-rec:${item.target}:${item.id}`,
+          icon: this.recommendationTargetLabel(item.target).slice(0, 1),
+          title: item.title,
+          text: [this.recommendationTargetLabel(item.target), item.meta].filter(Boolean).join(' · '),
+          action: 'recommend-item',
+          item,
+        }));
+      }
+      return [];
     },
 
     runHomeModeCard(card) {
@@ -579,6 +691,10 @@ function activityView() {
         this.homeSearchStatus = `No ${this.recommendationTargetLabel(target).toLowerCase()} recommendations loaded yet.`;
         return this.scrollHomeSection('.homeCinemaShelf');
       }
+      if (action === 'recommend-item' && card.item) return this.openHomeRecommendation(card.item);
+      if (action === 'continue' && card.item) return this.openContinueItem(card.item);
+      if (action === 'review-item' && card.item) return this.openReviewTorrent(card.item);
+      if (action === 'queue-item' && card.item) return this.openQueueItem(card.item);
     },
 
     coverStyle(item) {
