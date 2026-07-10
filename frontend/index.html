@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=199" />
-  <script>window.PIMEDIA_ASSET_VERSION = '199';</script>
+  <link rel="stylesheet" href="/css/app.css?v=200" />
+  <script>window.PIMEDIA_ASSET_VERSION = '200';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -991,10 +991,10 @@
           </div>
           <nav class="homeCinemaNav" aria-label="Home shortcuts">
             <button type="button" class="active">Home</button>
-            <button type="button" @click="quickAction('torrent')">Watch</button>
-            <button type="button" @click="quickAction('manga')">Read</button>
-            <button type="button" @click="quickAction('music')">Listen</button>
-            <button type="button" @click="$store.app.showTab('queue')">Queue</button>
+            <button type="button" @click="focusHomeSearch('torrents')">Watch</button>
+            <button type="button" @click="focusHomeSearch('manga')">Read</button>
+            <button type="button" @click="focusHomeSearch('music')">Listen</button>
+            <button type="button" @click="scrollHomeSection('.activityPanel--live')">Queue</button>
           </nav>
           <div class="homeCinemaTopActions">
             <span class="pill sm" :class="attentionItems().length ? 'warn' : 'ok'" x-text="homeGreeting()"></span>
@@ -1038,6 +1038,43 @@
                   <button type="button" :class="{active: homeSearchTarget === target.id}" @click="homeSearchTarget = target.id">
                     <span x-text="target.label"></span>
                   </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="homeInlineResultsPanel glassPanel" x-show="homeSearchLoading || homeSearchStatus || homeSearchResults.length" x-cloak>
+              <div class="homeCinemaSectionHead">
+                <div>
+                  <h2 class="title">Search Results</h2>
+                  <p class="hint" x-text="homeSearchStatus || 'Results appear here without leaving Home.'"></p>
+                </div>
+                <button class="btn sm" type="button" @click="homeSearchResults=[];homeSearchStatus='';homeSearchQuery='';focusHomeSearch()">Clear</button>
+              </div>
+              <div class="homeInlineResultGrid" x-show="homeSearchResults.length">
+                <template x-for="result in homeSearchResults" :key="result.target + ':' + result.id">
+                  <article class="homeInlineResultCard">
+                    <span class="homeInlineResultCover" :style="coverStyle(result)">
+                      <span x-show="!result.image" x-text="recommendationTargetLabel(result.target).slice(0, 1)"></span>
+                    </span>
+                    <span class="homeInlineResultBody">
+                      <span class="pill sm info" x-text="recommendationTargetLabel(result.target)"></span>
+                      <strong x-text="result.title"></strong>
+                      <small x-text="result.subtitle"></small>
+                    </span>
+                    <button class="btn sm" type="button" @click="openHomeSearchResult(result)">Open</button>
+                  </article>
+                </template>
+              </div>
+              <div class="homeInlineResultGrid" x-show="homeSearchLoading && !homeSearchResults.length">
+                <template x-for="i in [1,2,3,4]" :key="'home-inline-search-skel-' + i">
+                  <article class="homeInlineResultCard">
+                    <span class="homeInlineResultCover skel"></span>
+                    <span class="homeInlineResultBody">
+                      <span class="skel skel-line" style="width:60px;"></span>
+                      <span class="skel skel-line lg" style="width:82%;"></span>
+                      <span class="skel skel-line" style="width:68%;"></span>
+                    </span>
+                  </article>
                 </template>
               </div>
             </section>
@@ -1103,7 +1140,7 @@
                 </template>
               </div>
               <div class="homeCinemaRows" x-show="!reviewTorrentItems().length">
-                <button type="button" class="homeCinemaRow" @click="$store.app.showTab('queue')">
+                <button type="button" class="homeCinemaRow" @click="scrollHomeSection('.activityPanel--live')">
                   <span class="homeCinemaRowIcon ok">✓</span>
                   <span>
                     <strong>Review queue clear</strong>
@@ -7779,12 +7816,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=199"></script>
+<script src="/js/views/activity.js?v=200"></script>
 <script src="/js/views/torrents.js?v=196"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
-<script src="/js/views/services.js?v=199"></script>
+<script src="/js/views/services.js?v=200"></script>
 <script src="/js/views/manga.js?v=196"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

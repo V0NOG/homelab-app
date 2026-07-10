@@ -14,6 +14,9 @@ function activityView() {
     homeSearchQuery: '',
     homeSearchTarget: 'torrents',
     homeSearchFocused: false,
+    homeSearchLoading: false,
+    homeSearchStatus: '',
+    homeSearchResults: [],
     homeRecommendations: [],
     homeRecommendationsLoading: false,
     homeRecommendationsStatus: '',
@@ -40,6 +43,7 @@ function activityView() {
     },
     exportText: '',
     _refreshQueued: 0,
+    _homeSearchSeq: 0,
 
     async init() {
       try {
@@ -163,16 +167,125 @@ function activityView() {
       return target.hint;
     },
 
-    runHomeSearch(target = this.homeSearchTarget, query = this.homeSearchQuery) {
+    async runHomeSearch(target = this.homeSearchTarget, query = this.homeSearchQuery) {
       const q = String(query || '').trim();
       const normalized = target || 'torrents';
-      const tab = normalized === 'files' ? 'files' : normalized;
-      Alpine.store('app').showTab(tab);
-      if (q) {
-        window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target: normalized, query: q } }));
-      } else {
-        this.quickAction(normalized);
+      this.homeSearchTarget = normalized;
+      this.homeSearchQuery = q;
+      if (!q) {
+        this.homeSearchResults = [];
+        this.homeSearchStatus = `Type something to search ${this.activeSearchTarget().label}.`;
+        this.focusHomeSearch();
+        return;
       }
+      const seq = ++this._homeSearchSeq;
+      this.homeSearchLoading = true;
+      this.homeSearchResults = [];
+      this.homeSearchStatus = `Searching ${this.activeSearchTarget().label}...`;
+      try {
+        const rows = await this.fetchHomeSearchResults(normalized, q);
+        if (seq !== this._homeSearchSeq) return;
+        this.homeSearchResults = rows.slice(0, 18);
+        this.homeSearchStatus = this.homeSearchResults.length
+          ? `${this.homeSearchResults.length} result${this.homeSearchResults.length === 1 ? '' : 's'} for ${q}`
+          : `No ${this.activeSearchTarget().label} results found for ${q}`;
+        requestAnimationFrame(() => document.querySelector('.homeInlineResultsPanel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+      } catch (e) {
+        if (seq !== this._homeSearchSeq) return;
+        this.homeSearchStatus = e.message || 'Search failed';
+        Alpine.store('app').toast(this.homeSearchStatus, 'bad');
+      } finally {
+        if (seq === this._homeSearchSeq) this.homeSearchLoading = false;
+      }
+    },
+
+    focusHomeSearch(target = this.homeSearchTarget) {
+      this.homeSearchTarget = target || this.homeSearchTarget;
+      requestAnimationFrame(() => {
+        const input = document.querySelector('.homeCinemaSearchField input');
+        input?.focus?.();
+        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      });
+    },
+
+    scrollHomeSection(selector) {
+      requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+
+    async fetchHomeSearchResults(target, q) {
+      if (target === 'torrents') {
+        const data = await API.torrentSearch(q, 'all', 'all', 1);
+        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      if (target === 'manga') {
+        const data = await API.mangaSearch(q, '', 18);
+        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      if (target === 'books') {
+        const data = await API.booksSearch(q, 'oceanofpdf', 18);
+        let rows = (data.results || []).map(item => ({ ...item, _src: 'oceanofpdf' }));
+        if (!rows.length) {
+          const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
+          rows = (fallback.results || []).map(item => ({ ...item, _src: 'piratebay' }));
+        }
+        return rows.map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      if (target === 'audiobooks') {
+        const data = await this.fetchHomeAudiobookResults(q);
+        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      if (target === 'music') {
+        const data = await API.musicSearch(q, 18, 'youtube');
+        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      if (target === 'files') {
+        const data = await API.filesSearch(q, 18);
+        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+      }
+      return [];
+    },
+
+    async fetchHomeAudiobookResults(q) {
+      const job = await API.torrentSearchJobCreate(q, 'all', 'audiobooks', 1, `home-${Date.now()}`);
+      if (!job?.job_id) throw new Error('Invalid audiobook search response');
+      const deadline = Date.now() + 90000;
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 1400));
+        const poll = await API.torrentSearchJobGet(job.job_id);
+        if (poll.status === 'done') return poll;
+        if (poll.status === 'error') throw new Error(poll.error || 'Audiobook search failed');
+      }
+      throw new Error('Audiobook search timed out');
+    },
+
+    normalizeHomeSearchResult(target, item) {
+      const title = item?.title || item?.name || item?.filename || item?.path || item?.track?.name || 'Result';
+      const subtitle = [
+        this.recommendationTargetLabel(target),
+        item?.source || item?._src || item?.provider,
+        item?.category,
+        item?.extension,
+        item?.size_bytes ? fmtBytes(item.size_bytes) : '',
+        item?.seeders != null ? `${item.seeders} seeders` : '',
+        item?.latest_chapter ? `Ch. ${item.latest_chapter}` : '',
+        item?.artist || item?.album,
+        item?.path,
+      ].filter(Boolean).join(' · ');
+      return {
+        id: item?.id || item?.info_hash || item?.magnet || item?.url || item?.path || `${target}:${title}`,
+        target,
+        title,
+        subtitle,
+        image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || '',
+        raw: item,
+      };
+    },
+
+    openHomeSearchResult(result) {
+      if (!result) return;
+      const q = result.title || this.homeSearchQuery;
+      Alpine.store('app').showTab(result.target === 'files' ? 'files' : result.target);
+      window.dispatchEvent(new CustomEvent('pimedia:smart-search', { detail: { target: result.target, query: q } }));
     },
 
     recommendationShortcutCards() {
@@ -381,8 +494,6 @@ function activityView() {
 
     openReviewTorrent(item) {
       if (!item) return;
-      Alpine.store('app').showTab('queue');
-      window.dispatchEvent(new CustomEvent('pimedia:queue-focus', { detail: { type: 'torrent', status: 'review', id: item.id } }));
       window.dispatchEvent(new CustomEvent('open-review', { detail: item }));
     },
 

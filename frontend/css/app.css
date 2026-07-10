@@ -7181,7 +7181,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: var(--text);
 }
 .homeCinemaShelf,
-.homeCinemaSidePanel {
+.homeCinemaSidePanel,
+.homeInlineResultsPanel {
   padding: 16px;
   border-radius: 28px;
 }
@@ -7243,6 +7244,63 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   margin-top: 2px;
   color: var(--text-3);
   font-size: 12px;
+}
+.homeInlineResultGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.homeInlineResultCard {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 0.5px solid var(--gb);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass-item) 74%, transparent);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.homeInlineResultCover {
+  width: 52px;
+  height: 68px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0.5px solid color-mix(in srgb, white 12%, transparent);
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.16), transparent 46%),
+    var(--home-cover-image, linear-gradient(160deg, var(--home-cover-a, #0a84ff), var(--home-cover-b, #111827)));
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 10px 24px rgba(0,0,0,.22), inset 0 1px 0 var(--surface-highlight);
+}
+.homeInlineResultCover span {
+  color: rgba(255,255,255,.78);
+  font-size: 18px;
+  font-weight: 900;
+}
+.homeInlineResultBody {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.homeInlineResultBody strong,
+.homeInlineResultBody small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.homeInlineResultBody strong {
+  font-size: 14px;
+}
+.homeInlineResultBody small {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
 }
 .homeCinemaRows {
   display: grid;
@@ -8244,6 +8302,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .homeCinemaCoverRail {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .homeInlineResultGrid {
+    grid-template-columns: 1fr;
+  }
+  .homeInlineResultCard {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .homeInlineResultCard .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
   }
   .homeCinemaSectionHead,
   .homeCinemaSectionHead.compact {
