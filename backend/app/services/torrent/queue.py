@@ -1221,6 +1221,31 @@ def _find_payload_root(entry: dict[str, Any], info: Optional[dict[str, Any]] = N
     return None
 
 
+def _remove_managed_staging_paths(entry: dict[str, Any]) -> None:
+    settings = get_settings()
+    try:
+        base = settings.staging_base_dir.resolve()
+    except Exception:
+        return
+    for candidate in _candidate_dirs(entry):
+        managed = _managed_staging_dir(str(candidate))
+        if not managed:
+            continue
+        try:
+            resolved = managed.resolve()
+        except Exception:
+            continue
+        if resolved == base:
+            continue
+        try:
+            if resolved.is_dir():
+                shutil.rmtree(resolved, ignore_errors=True)
+            elif resolved.exists():
+                resolved.unlink(missing_ok=True)
+        except Exception as e:
+            logger.debug("Failed to remove staged torrent path %s: %s", resolved, e)
+
+
 def _all_ebook_files(staging_dir: Path) -> list[Path]:
     """Return every regular file in staging_dir if and only if EVERY file
     is a known ebook extension. Otherwise returns an empty list — that
@@ -2043,6 +2068,8 @@ async def delete(qid: str) -> bool:
             await transmission.remove(tid, delete_data=not terminal)
         except Exception:
             pass
+    if not terminal:
+        _remove_managed_staging_paths(entry)
     return True
 
 

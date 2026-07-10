@@ -453,7 +453,7 @@ def _split_title_year(title: str, fallback_year: int | str | None = None) -> tup
     return text, year
 
 
-_SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E\d{1,2}\b", re.I)
+_SEASON_EP_RE = re.compile(r"\bS(\d{1,2})E(\d{1,3})\b", re.I)
 _SEASON_WORD_RE = re.compile(r"\bSeason[\s._\-]*(\d{1,2})\b", re.I)
 _SEASON_BARE_RE = re.compile(r"\bS(\d{1,2})(?:[^0-9A-Za-z]|$)", re.I)
 
@@ -471,6 +471,36 @@ def _season_from_rel(rel: str) -> Optional[int]:
             except Exception:
                 continue
     return None
+
+
+def _episode_from_rel(rel: str) -> tuple[Optional[int], Optional[int]]:
+    text = (rel or "").replace("\\", "/")
+    m = _SEASON_EP_RE.search(text)
+    if not m:
+        return None, None
+    try:
+        return int(m.group(1)), int(m.group(2))
+    except Exception:
+        return None, None
+
+
+def _canonical_tv_filename(rel: str, fallback_season: int) -> Optional[str]:
+    ext = Path(rel).suffix.lower()
+    if ext not in _ALLOWED_VIDEO_EXT and ext not in _ALLOWED_SUB_EXT:
+        return None
+    season, episode = _episode_from_rel(rel)
+    if episode is None:
+        return None
+    season = season or fallback_season or 1
+    return f"S{season:02d}E{episode:02d}{ext}"
+
+
+def _canonical_movie_filename(rel: str, movie_name: str) -> Optional[str]:
+    ext = Path(rel).suffix.lower()
+    if ext not in _ALLOWED_VIDEO_EXT and ext not in _ALLOWED_SUB_EXT:
+        return None
+    safe = _safe_title(movie_name, max_len=160)
+    return f"{safe}{ext}"
 
 
 def _detect_seasons(files: list[dict]) -> list[int]:
@@ -565,6 +595,7 @@ def _normalise_dest_type(value: str) -> str:
         "tv": "tv",
         "show": "tv",
         "series": "tv",
+        "anime": "tv",
         "music": "music",
         "audiobook": "audiobooks",
         "audiobooks": "audiobooks",
@@ -1251,10 +1282,13 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     raw_year = _extract_year(raw_title)
     clean_title, fallback_year = _split_title_year(clean_title, raw_year)
     stored_cat = _normalise_dest_type(str(entry.get("category") or ""))
-    if stored_cat in {"movies", "tv", "music", "audiobooks"}:
+    guessed_cat = _guess_category(raw_title, files)
+    if guessed_cat == "tv":
+        category = "tv"
+    elif stored_cat in {"movies", "tv", "music", "audiobooks"}:
         category = stored_cat
     else:
-        category = _guess_category(raw_title, files)
+        category = guessed_cat
     show_guess, season_guess = _guess_tv_show_season(raw_title)
     if show_guess:
         show_guess, _ = _split_title_year(show_guess, fallback_year)
@@ -1269,10 +1303,12 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         year = fallback_year
         results, tmdb_debug = await tmdb.search_movie(clean_title, year)
         for m in results:
+            year = (m.get("release_date") or "")[:4] or None
             candidates.append({
-                "source": "tmdb", "kind": "movie",
-                "tmdb_id": m.get("id"), "title": m.get("title"),
-                "year": (m.get("release_date") or "")[:4] or None,
+                "source": "tmdb", "kind": "movie", "type": "movie",
+                "id": m.get("id"), "tmdb_id": m.get("id"),
+                "title": m.get("title"), "name": m.get("title"),
+                "year": year, "release_date": m.get("release_date") or "",
                 "label": tmdb.movie_label(m),
             })
         if candidates:
@@ -1281,10 +1317,12 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     elif category == "tv":
         results, tmdb_debug = await tmdb.search_tv(tmdb_query)
         for t in results:
+            year = (t.get("first_air_date") or "")[:4] or None
             candidates.append({
-                "source": "tmdb", "kind": "tv",
-                "tmdb_id": t.get("id"), "show": t.get("name"),
-                "year": (t.get("first_air_date") or "")[:4] or None,
+                "source": "tmdb", "kind": "tv", "type": "tv",
+                "id": t.get("id"), "tmdb_id": t.get("id"),
+                "show": t.get("name"), "title": t.get("name"), "name": t.get("name"),
+                "year": year, "first_air_date": t.get("first_air_date") or "",
                 "label": tmdb.tv_label(t),
             })
         if candidates:
@@ -1365,7 +1403,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "music": settings.final_music_dir,
         "audiobooks": settings.final_audiobooks_dir,
         "youtube": settings.youtube_base_dir,
-        "other": settings.media_root_dir,
+        "other": getattr(settings, "media_root_dir", settings.staging_base_dir.parent),
     }
     dest_base = dest_map.get(dest_type, settings.final_movies_dir)
 
@@ -1410,6 +1448,11 @@ async def process(req: Request, _: None = Depends(require_auth)):
 
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
+    keep_rels_set = set(keep_rels)
+    kept_video_rels = [
+        f["rel"] for f in files
+        if f["rel"] in keep_rels_set and (f.get("ext") or Path(f["rel"]).suffix.lower()) in _ALLOWED_VIDEO_EXT
+    ]
 
     def _dest_dir_for(rel: str) -> Path:
         if not is_tv:
@@ -1421,6 +1464,18 @@ async def process(req: Request, _: None = Depends(require_auth)):
                 season = detected
         return show_dir / f"Season {season:02d}"
 
+    def _dest_name_for(rel: str) -> str:
+        if is_tv:
+            season = default_season
+            if auto_split:
+                detected = _season_from_rel(rel)
+                if detected is not None:
+                    season = detected
+            return _canonical_tv_filename(rel, season) or Path(rel).name
+        if dest_type == "movies" and len(kept_video_rels) == 1:
+            return _canonical_movie_filename(rel, show_dir.name) or Path(rel).name
+        return Path(rel).name
+
     moved: list[str] = []
     errors: list[str] = []
 
@@ -1429,7 +1484,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
             src = _resolve_under(staging_dir, rel)
             if not src.is_file():
                 continue
-            dst = _allocate_unique_path(_dest_dir_for(rel) / Path(rel).name)
+            dst = _allocate_unique_path(_dest_dir_for(rel) / _dest_name_for(rel))
             dst.parent.mkdir(parents=True, exist_ok=True)
             src.rename(dst)
             moved.append(str(dst))

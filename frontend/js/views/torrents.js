@@ -5,6 +5,7 @@ function reviewModal() {
     reviewFiles: [],
     reviewLoading: false,
     approveLoading: false,
+    deleteLoading: false,
     destType: 'movies',
     titleInput: '',
     yearInput: '',
@@ -24,6 +25,7 @@ function reviewModal() {
         tv: 'tv',
         show: 'tv',
         series: 'tv',
+        anime: 'tv',
         music: 'music',
         audiobook: 'audiobooks',
         audiobooks: 'audiobooks',
@@ -37,6 +39,7 @@ function reviewModal() {
       this.reviewItem = queueItem;
       this.reviewFiles = [];
       this.approveLoading = false;
+      this.deleteLoading = false;
       this.tmdbMatches = [];
       this.selectedTmdb = null;
       this.destType = 'movies';
@@ -59,7 +62,7 @@ function reviewModal() {
         if (this.destType === 'tv') this.seasonInput = String(sug.season || (this.detectedSeasons[0] ?? 1));
         // Auto-split only makes sense when more than one season is present.
         this.tvAutoSplit = this.detectedSeasons.length > 1;
-        if (this.tmdbMatches.length) this.selectedTmdb = this.tmdbMatches[0];
+        if (this.tmdbMatches.length) this.selectTmdb(this.tmdbMatches[0]);
       } catch (e) {
         Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');
         this.reviewOpen = false;
@@ -104,6 +107,29 @@ function reviewModal() {
       });
     },
 
+    tmdbKey(m) {
+      return `${m?.kind || m?.type || 'match'}-${m?.tmdb_id || m?.id || m?.label || ''}`;
+    },
+
+    tmdbTitle(m) {
+      return m?.title || m?.show || m?.name || m?.label || '';
+    },
+
+    tmdbYear(m) {
+      return String(m?.year || m?.release_date || m?.first_air_date || '').slice(0, 4);
+    },
+
+    selectTmdb(m) {
+      this.selectedTmdb = m || null;
+      if (!m) return;
+      const title = this.tmdbTitle(m);
+      const year = this.tmdbYear(m);
+      if (title) this.titleInput = title;
+      if (year) this.yearInput = year;
+      const kind = this.normalizeDestType(m.kind || m.type || this.destType);
+      if (kind === 'movies' || kind === 'tv') this.destType = kind;
+    },
+
     async approveMove() {
       if (!this.reviewItem || this.approveLoading) return;
       const keepFiles = this.reviewFiles.filter(f => f.keep).map(f => f.rel);
@@ -117,8 +143,8 @@ function reviewModal() {
         audiobook_author: this.destType === 'audiobooks' ? this.audiobookAuthorInput.trim() : null,
         custom_subfolder: this.destType === 'other' ? this.customSubfolder : null,
         keep_files: keepFiles,
-        tmdb_id: this.selectedTmdb?.id || null,
-        tmdb_type: this.selectedTmdb?.type || null,
+        tmdb_id: this.selectedTmdb?.tmdb_id || this.selectedTmdb?.id || null,
+        tmdb_type: this.selectedTmdb?.kind || this.selectedTmdb?.type || null,
       };
       this.approveLoading = true;
       try {
@@ -139,6 +165,25 @@ function reviewModal() {
         Alpine.store('app').toast('Move failed: ' + e.message, 'bad');
       } finally {
         this.approveLoading = false;
+      }
+    },
+
+    async deleteReviewItem() {
+      if (!this.reviewItem || this.deleteLoading || this.approveLoading) return;
+      const label = this.reviewItem.title || this.reviewItem.name || 'this download';
+      if (!confirm(`Delete ${label} and remove its downloaded files?`)) return;
+      this.deleteLoading = true;
+      try {
+        await API.torrentDelete(this.reviewItem.id);
+        this.reviewOpen = false;
+        Alpine.store('app').toast('Removed download and staged files', 'ok');
+        await Alpine.store('queue').poll();
+        Alpine.store('app')._loadActivityAlerts?.(true);
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+      } catch (e) {
+        Alpine.store('app').toast('Remove failed: ' + e.message, 'bad');
+      } finally {
+        this.deleteLoading = false;
       }
     },
 

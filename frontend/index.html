@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=193" />
-  <script>window.PIMEDIA_ASSET_VERSION = '193';</script>
+  <link rel="stylesheet" href="/css/app.css?v=194" />
+  <script>window.PIMEDIA_ASSET_VERSION = '194';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -7124,14 +7124,14 @@
             <div x-show="tmdbMatches.length > 0" style="margin-top:12px;">
               <div class="mini" style="color:var(--muted);margin-bottom:6px;">TMDb Match</div>
               <div class="tmdbMatchList">
-                <template x-for="m in tmdbMatches" :key="m.id">
-                  <div class="tmdbMatchCard" :class="{active: selectedTmdb?.id === m.id}"
-                       @click="selectedTmdb = m; titleInput = m.title || m.name; yearInput = (m.release_date||m.first_air_date||'').slice(0,4)">
-                    <span x-text="m.title || m.name"></span>
-                    <span class="mini" x-text="' · ' + (m.release_date||m.first_air_date||'').slice(0,4)"></span>
+                <template x-for="m in tmdbMatches" :key="tmdbKey(m)">
+                  <div class="tmdbMatchCard" :class="{active: tmdbKey(selectedTmdb) === tmdbKey(m)}"
+                       @click="selectTmdb(m)">
+                    <span x-text="tmdbTitle(m)"></span>
+                    <span class="mini" x-show="tmdbYear(m)" x-text="' · ' + tmdbYear(m)"></span>
                   </div>
                 </template>
-                <div class="tmdbMatchCard tmdbMatchNone" @click="selectedTmdb=null"
+                <div class="tmdbMatchCard tmdbMatchNone" @click="selectTmdb(null)"
                      :class="{active: selectedTmdb===null}">No match / manual entry</div>
               </div>
             </div>
@@ -7157,6 +7157,11 @@
               </div>
             </div>
             <div class="approveRow">
+              <button class="btn danger" @click="deleteReviewItem()" :disabled="deleteLoading || approveLoading"
+                      :class="{'is-loading': deleteLoading}" :aria-busy="deleteLoading">
+                <span class="spinner sm" x-show="deleteLoading" aria-hidden="true"></span>
+                <span x-text="deleteLoading ? 'Removing…' : 'Delete Download'"></span>
+              </button>
               <button class="btn primary" @click="approveMove()" :disabled="approveLoading"
                       :class="{'is-loading': approveLoading}" :aria-busy="approveLoading">
                 <span class="spinner sm" x-show="approveLoading" aria-hidden="true"></span>
@@ -7531,7 +7536,7 @@
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
 <script src="/js/views/activity.js?v=140"></script>
-<script src="/js/views/torrents.js?v=163"></script>
+<script src="/js/views/torrents.js?v=194"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>

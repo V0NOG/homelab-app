@@ -516,6 +516,18 @@ def test_archive_moved_torrent_hides_history_without_deleting_data(isolated_queu
     assert removed == [(33, False)]
 
 
+def test_delete_ready_torrent_removes_managed_staging_files(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "ready_delete_Title"
+    _payload(root, "episode.mkv")
+    _entry("ready_delete", root, status="ready", transmission_id=None)
+
+    assert root.exists()
+    assert asyncio.run(tq.delete("ready_delete")) is True
+
+    assert tq.get_item("ready_delete") is None
+    assert not root.exists()
+
+
 def test_restore_archived_torrent_returns_history_without_touching_transmission(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "restore_Title"
     _entry("restore", root, status="moved", transmission_id=44, final_destination_path="/media/TV/Restore")
@@ -985,7 +997,7 @@ def test_movie_move_splits_year_out_of_title(isolated_queue, monkeypatch):
     body = res.json()
     expected = isolated_queue.final_movies_dir / "Example Movie (2026)"
     assert body["dest_dir"] == str(expected)
-    assert (expected / "movie.mkv").is_file()
+    assert (expected / "Example Movie (2026).mkv").is_file()
 
 
 def test_tv_move_splits_year_out_of_show_title(isolated_queue, monkeypatch):
@@ -1007,7 +1019,49 @@ def test_tv_move_splits_year_out_of_show_title(isolated_queue, monkeypatch):
     body = res.json()
     expected = isolated_queue.final_tv_dir / "Example Show (2026)"
     assert body["dest_dir"] == str(expected)
-    assert (expected / "Season 01" / "Example.Show.S01E01.mkv").is_file()
+    assert (expected / "Season 01" / "S01E01.mkv").is_file()
+
+
+def test_prepare_prefers_tv_when_movie_category_contains_episode_marker(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "episode_Title"
+    _payload(root, "Example.Show.S01E09.mkv")
+    _entry("episode_title", root, status="ready", category="movies", title="Example Show S01E09")
+
+    async def fake_search_tv(query):
+        assert query == "Example Show"
+        return [{"id": 7, "name": "Example Show", "first_air_date": "2020-01-01"}], "ok"
+
+    monkeypatch.setattr(torrents.tmdb, "search_tv", fake_search_tv)
+
+    res = TestClient(app).get("/api/v1/torrents/prepare/episode_title")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["category"] == "tv"
+    assert body["suggested_dest"] == "tv"
+    assert body["suggested"]["season"] == 1
+    assert body["suggested_title"] == "Example Show"
+    assert body["suggested_year"] == "2020"
+
+
+def test_tv_move_renames_garbage_prefixed_episode_to_canonical_name(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "garbage_Title"
+    _payload(root, "jibsadfjbnsajibf.S09E01.sjnwfjsk.mkv")
+    _entry("garbage_ep", root, status="ready", category="tv", title="Real Show S09E01")
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    res = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "garbage_ep",
+        "dest_type": "tv",
+        "title": "Real Show",
+        "year": 2018,
+        "season": 9,
+        "keep_files": ["jibsadfjbnsajibf.S09E01.sjnwfjsk.mkv"],
+    })
+    assert res.status_code == 200, res.text
+    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "S09E01.mkv"
+    assert expected.is_file()
 
 
 def test_title_year_split_does_not_strip_far_future_title_year():
@@ -1176,7 +1230,7 @@ def test_frontend_torrent_recommendations_contract():
     html = (repo / "frontend/index.html").read_text()
     js = (repo / "frontend/js/views/torrents.js").read_text()
     api = (repo / "frontend/js/api.js").read_text()
-    torrent_start = html.index("TORRENT TAB")
+    torrent_start = html.index("activeTab==='torrents'")
     torrent_end = html.index("MUSIC TAB")
     torrent_html = html[torrent_start:torrent_end]
     assert "torrentRecommendations" in api
@@ -1199,7 +1253,8 @@ def test_frontend_torrent_recommendations_contract():
     assert "result?.item?.id" in js
     assert "this.category = 'all'" in js
     assert "tmdbId: item.tmdbId" in js and "type: item.type" in js
-    assert "torrentDelete(this.reviewItem.id)" not in js
+    assert "deleteReviewItem()" in js
+    assert "torrentDelete(this.reviewItem.id)" in js
     assert "Movies and shows not found in Jellyfin" in html
     assert "Recommend from a movie or TV show" in html
     assert "recSection in torrentRecommendations" in html
