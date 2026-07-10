@@ -44,6 +44,12 @@ def _series_slug(url_or_slug: str) -> str:
     return match.group(1) if match else value.strip("/")
 
 
+def _is_series_href(href: str) -> bool:
+    path = urlparse(href).path if str(href or "").startswith("http") else str(href or "")
+    slug = _series_slug(path)
+    return bool(slug and _valid_series_slug(slug) and path.rstrip("/") == f"/manga/{slug}")
+
+
 def _valid_series_slug(value: str) -> bool:
     return bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{2,}\.\d+", value or ""))
 
@@ -108,19 +114,39 @@ def _card_for_link(link):
     return link.parent
 
 
+def _best_series_link(card, fallback):
+    if card:
+        links = [link for link in card.select('a[href*="/manga/"]') if _is_series_href(link.get("href") or "")]
+        if links:
+            titled = [
+                link for link in links
+                if (_clean(link.get("title")) or _clean(link.get_text(" "))).lower() not in {"", "[cover]", "cover", "first chapter", "last chapter"}
+            ]
+            return titled[0] if titled else links[0]
+    return fallback if _is_series_href(fallback.get("href") or "") else None
+
+
 def _parse_listing(html: str, limit: int) -> list[MangaSearchResult]:
     soup = BeautifulSoup(html, "html.parser")
     rows: list[MangaSearchResult] = []
     seen: set[str] = set()
     for link in soup.select('a[href*="/manga/"]'):
+        if not _is_series_href(link.get("href") or ""):
+            continue
         slug = _series_slug(link.get("href") or "")
         if not _valid_series_slug(slug) or slug in seen:
             continue
         card = _card_for_link(link)
-        title = _clean(link.get("title")) or _clean(link.get_text(" "))
+        series_link = _best_series_link(card, link)
+        if not series_link:
+            continue
+        slug = _series_slug(series_link.get("href") or "")
+        if not _valid_series_slug(slug) or slug in seen:
+            continue
+        title = _clean(series_link.get("title")) or _clean(series_link.get_text(" "))
         img = card.select_one("img") if card else None
         title = title or _clean(img.get("alt") if img else "") or slug.rsplit(".", 1)[0].replace("-", " ").title()
-        if not title or title.lower() in {"manga", "manga directory", "latest update"}:
+        if not title or title.lower() in {"manga", "manga directory", "latest update", "[cover]", "cover", "first chapter", "last chapter"}:
             continue
         seen.add(slug)
         text = _clean(card.get_text(" ")) if card else title
@@ -231,12 +257,19 @@ def _parse_pages(html: str) -> list[dict[str, Any]]:
                 candidates.append(value)
                 break
 
-    for url in re.findall(r'https?://[^"\']+\.(?:jpg|jpeg|png|webp|avif)', html, flags=re.I):
-        if "mangakatana" in url or "/imgs/" in url:
+    quoted_image = re.compile(
+        r"""["']((?:(?:https?:)?//|/)[^"']+\.(?:jpg|jpeg|png|webp|avif)(?:\?[^"']*)?)["']""",
+        re.I,
+    )
+    for url in quoted_image.findall(html.replace("\\/", "/")):
+        if "mangakatana" in url or "/imgs/" in url or url.startswith("/"):
             candidates.append(url)
 
     for url in candidates:
-        absolute = _absolute(url.replace("\\/", "/").replace("&amp;", "&"))
+        cleaned = url.replace("\\/", "/").replace("&amp;", "&")
+        if cleaned.startswith("//"):
+            cleaned = "https:" + cleaned
+        absolute = _absolute(cleaned)
         lowered = absolute.lower()
         if any(part in lowered for part in ("logo", "banner", "avatar", "favicon", "cover/")):
             continue

@@ -328,7 +328,7 @@ def _chapter_cache_is_stale(source: str, source_id: str, cached: list[dict[str, 
         return True
     if listed_count > len(cached):
         return True
-    if not listed_count and limit > len(cached) and len(cached) in {100, 200, 500}:
+    if limit > len(cached) and len(cached) in {100, 200, 500}:
         return True
     if limit > len(cached) and status.get("has_gap") and len(cached) < min(limit, 2000):
         return True
@@ -410,6 +410,9 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
     seen: set[tuple[str, str]] = {(source, source_id)}
 
     for mapping in store.get_source_mappings(source, source_id):
+        mapping_title = _norm(mapping.get("title") or "")
+        if mapping_title in {"cover", "first chapter", "last chapter"}:
+            continue
         mapped_source = mapping.get("source") or ""
         mapped_source_id = mapping.get("source_id") or ""
         if not mapped_source or not mapped_source_id or mapped_source not in SOURCES:
@@ -419,6 +422,16 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
             continue
         try:
             row = await get_series(mapped_source, mapped_source_id, refresh=refresh)
+            if not _same_work(row, [primary], title or primary.get("title") or ""):
+                logger.info(
+                    "manga mapped series rejected canonical=%s:%s mapped=%s:%s title=%r",
+                    source,
+                    source_id,
+                    mapped_source,
+                    mapped_source_id,
+                    row.get("title"),
+                )
+                continue
             candidates.append(row)
             seen.add(key)
         except Exception as exc:
@@ -521,7 +534,7 @@ async def get_series_with_chapters(source: str, source_id: str, refresh: bool = 
 
 
 async def check_latest_for_mapping(source: str, source_id: str) -> dict[str, Any]:
-    data = await get_chapters(source, source_id, refresh=True, limit=100)
+    data = await get_chapters(source, source_id, refresh=True, limit=2000)
     chapters = data.get("chapters") or []
     latest = chapters[0] if chapters else {}
     return {

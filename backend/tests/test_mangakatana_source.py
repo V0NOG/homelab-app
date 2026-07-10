@@ -11,9 +11,11 @@ def test_mangakatana_listing_and_series_parsers():
       </head>
       <body>
         <div class="item">
+          <a href="/manga/solo-leveling.12345/c200">[Cover]</a>
           <a href="/manga/solo-leveling.12345" title="Solo Leveling">Solo Leveling</a>
           <img data-src="/covers/solo.jpg" />
           <span>Chapter 200</span>
+          <a href="/manga/solo-leveling.12345/c1">First Chapter</a>
           <a href="/genre/action">Action</a>
         </div>
         <div class="chapters">
@@ -34,7 +36,7 @@ def test_mangakatana_listing_and_series_parsers():
     assert series.title == "Solo Leveling"
     assert series.description == "Hunters fight dungeons."
     assert series.latest_chapter == "200"
-    assert series.chapter_count == 2
+    assert series.chapter_count == 3
 
 
 def test_mangakatana_chapters_and_pages_parsers():
@@ -53,7 +55,12 @@ def test_mangakatana_chapters_and_pages_parsers():
       <img src="https://i.mangakatana.com/imgs/solo/002.webp" />
       <img src="/assets/logo.png" />
     </div>
+    <script>
+      var chapterImages = ["//i.mangakatana.com/imgs/solo/003.jpg", "/imgs/solo/004.avif"];
+    </script>
     """)
-    assert [page["index"] for page in pages] == [0, 1]
+    assert [page["index"] for page in pages] == [0, 1, 2, 3]
     assert pages[0]["url"] == "https://mangakatana.com/imgs/solo/001.jpg"
     assert pages[1]["url"] == "https://i.mangakatana.com/imgs/solo/002.webp"
+    assert pages[2]["url"] == "https://i.mangakatana.com/imgs/solo/003.jpg"
+    assert pages[3]["url"] == "https://mangakatana.com/imgs/solo/004.avif"

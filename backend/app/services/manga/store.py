@@ -414,12 +414,30 @@ def list_library(owner: str) -> list[dict[str, Any]]:
         rows = conn.execute(
             """
             SELECT lib.*,
+                   series.cover_url AS series_cover_url,
+                   (
+                       SELECT mapped_series.cover_url
+                       FROM manga_source_mappings map
+                       INNER JOIN manga_series mapped_series
+                         ON mapped_series.source=map.source
+                        AND mapped_series.source_id=map.source_id
+                       WHERE map.canonical_source=lib.source
+                         AND map.canonical_source_id=lib.source_id
+                         AND LOWER(map.title) NOT IN ('[cover]', 'cover', 'first chapter', 'last chapter')
+                         AND mapped_series.cover_url IS NOT NULL
+                         AND mapped_series.cover_url != ''
+                       ORDER BY map.confidence DESC, map.updated_at DESC
+                       LIMIT 1
+                   ) AS mapped_cover_url,
                    hist.chapter_source_id AS last_read_chapter_id,
                    hist.chapter AS last_read_chapter,
                    hist.chapter_title AS last_read_chapter_title,
                    hist.page_index AS last_read_page_index,
                    hist.read_at AS last_read_at
             FROM manga_library lib
+            LEFT JOIN manga_series series
+              ON series.source=lib.source
+             AND series.source_id=lib.source_id
             LEFT JOIN manga_read_history hist ON hist.id = (
                 SELECT id FROM manga_read_history
                 WHERE owner=lib.owner AND source=lib.source AND series_source_id=lib.source_id
@@ -431,7 +449,15 @@ def list_library(owner: str) -> list[dict[str, Any]]:
             """,
             (owner,),
         ).fetchall()
-    return [dict(row) for row in rows]
+    items = []
+    for row in rows:
+        item = dict(row)
+        if not item.get("cover_url"):
+            item["cover_url"] = item.get("series_cover_url") or item.get("mapped_cover_url") or ""
+        item.pop("series_cover_url", None)
+        item.pop("mapped_cover_url", None)
+        items.append(item)
+    return items
 
 
 def list_owners() -> list[str]:
@@ -508,17 +534,12 @@ def update_library_latest(owner: str, library_id: int, latest: dict[str, Any]) -
 
 
 def recent_updates(owner: str, limit: int = 20) -> list[dict[str, Any]]:
-    with _conn() as conn:
-        rows = conn.execute(
-            """
-            SELECT * FROM manga_library
-            WHERE owner=? AND latest_chapter != ''
-            ORDER BY last_checked_at DESC, updated_at DESC
-            LIMIT ?
-            """,
-            (owner, limit),
-        ).fetchall()
-    return [dict(row) for row in rows]
+    rows = [
+        item for item in list_library(owner)
+        if item.get("latest_chapter")
+    ]
+    rows.sort(key=lambda item: (int(item.get("last_checked_at") or 0), int(item.get("updated_at") or 0)), reverse=True)
+    return rows[:limit]
 
 
 def record_read(
