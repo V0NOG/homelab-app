@@ -7,43 +7,46 @@ Single unified Alpine.js UI with Jellyfin JWT auth. Runs on Raspberry Pi at pime
 Clean rebuild — Pi reflashed from scratch, clean-slate deployment.
 
 ## Key Commands
-Sync backend to Pi:
+The Pi now runs the app as a **Docker container** (`pimedia-homelab`), NOT systemd.
+The code is baked into the image (Dockerfile `COPY backend /app/backend`), so a
+sync alone changes nothing — you must rebuild + recreate the container.
+
+Sync backend to Pi (note: target is `backend/`, the Docker build context — NOT
+the old flat `~/homelab-app/`):
   rsync -avz --exclude '.venv/' --exclude '__pycache__/' --exclude '*.pyc' \
-    ~/Documents/homelab/backend/ von@pimedia.local:~/homelab-app/
+    ~/Documents/homelab/backend/ von@pimedia.local:~/homelab-app/backend/
 
 Sync frontend to Pi:
   rsync -avz ~/Documents/homelab/frontend/ von@pimedia.local:~/homelab-app/frontend/
 
-Restart service:
-  ssh von@pimedia.local "sudo systemctl restart torrent-api-py.service"
+Rebuild + recreate the container (this is what actually deploys a change):
+  ssh von@pimedia.local "cd ~/homelab-app && \
+    docker compose -f ops/pimedia/docker-compose.yml up -d --build"
+
+Verify a change is really being served (check code INSIDE the running container):
+  ssh von@pimedia.local "docker exec pimedia-homelab grep -n <pattern> /app/backend/..."
+
+Logs:
+  ssh von@pimedia.local "docker logs -f pimedia-homelab"
 
 Syntax check:
   python3 -c "import ast,os; [ast.parse(open(os.path.join(r,f)).read()) for r,ds,fs in os.walk('backend') for f in fs if f.endswith('.py')]"
 
-## Deployment
-- Pi user: von, service: torrent-api-py.service, port 8009
-- Venv: ~/homelab-app/.venv/bin/python
-- Working dir on Pi: ~/homelab-app/
+## Deployment (Docker)
+- Pi user: von, container: `pimedia-homelab`, port 8009
+- Compose: `~/homelab-app/ops/pimedia/docker-compose.yml` (build context `../..`,
+  Dockerfile `ops/pimedia/Dockerfile`). `network_mode: host` so localhost
+  service URLs (Jellyfin/Transmission/Navidrome/slskd) keep working.
+- Code is COPYed into the image — a rebuild (`up -d --build`) is required for
+  any backend/frontend change to take effect. Syncing files alone does nothing.
+- In-container path: `/app/backend`, `/app/frontend`.
+- The old systemd `torrent-api-py.service` is retired (stopped + disabled). Do
+  NOT restart it — it will crash-loop trying to bind 8009 that Docker owns.
 
-## Systemd service (Pi)
-Location: /etc/systemd/system/torrent-api-py.service
-```
-[Unit]
-Description=Homelab FastAPI App
-After=network.target
-
-[Service]
-User=von
-WorkingDirectory=/home/von/homelab-app
-ExecStart=/home/von/homelab-app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8009
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-## Env vars (systemd override: sudo systemctl edit torrent-api-py.service)
+## Env vars (Docker)
+Loaded from `~/homelab-app/.env.docker` on the Pi (compose `env_file`).
+`ops/pimedia/export-systemd-env.sh` seeded it from the old systemd env; edit
+`.env.docker` directly now, then `up -d` to apply. Same variable names as below.
 Required:
   Environment="JWT_SECRET=<generate: python3 -c 'import secrets; print(secrets.token_hex(32))'>"
   Environment="TORRENT_API_KEY=<generate: python3 -c 'import secrets; print(secrets.token_hex(16))'>"
