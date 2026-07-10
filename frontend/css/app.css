@@ -6939,34 +6939,70 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .cleanupRow .btn { width: 100%; }
 }
 
-/* Activity dashboard */
-.homeStack { gap: 14px; }
+/* Home dashboard */
+.homePageWrap {
+  position: relative;
+}
+.homePageWrap::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 18% 6%, color-mix(in srgb, var(--blue) 9%, transparent), transparent 34%),
+    radial-gradient(ellipse at 86% 10%, color-mix(in srgb, var(--cyan) 7%, transparent), transparent 30%);
+  opacity: .9;
+  z-index: -1;
+}
+.homeStack {
+  gap: 12px;
+}
 .homeHero {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  padding: 18px; border: 0.5px solid var(--gb); border-radius: var(--r-xl);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 20px; border: 0.5px solid var(--gb); border-radius: 20px;
   background: var(--glass-2);
 }
 .activityHeroPanel {
-  background: var(--glass-2);
+  background: color-mix(in srgb, var(--glass-2) 88%, transparent);
   background-image:
-    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--blue) 18%, transparent) 0%, transparent 48%),
-    radial-gradient(ellipse at 92% 12%, color-mix(in srgb, var(--cyan) 10%, transparent) 0%, transparent 42%),
+    linear-gradient(135deg, color-mix(in srgb, white 6%, transparent), transparent 42%),
+    radial-gradient(ellipse at 8% 0%, color-mix(in srgb, var(--blue) 14%, transparent) 0%, transparent 46%),
+    radial-gradient(ellipse at 92% 12%, color-mix(in srgb, var(--cyan) 9%, transparent) 0%, transparent 42%),
     var(--sheen);
-  border-color: color-mix(in srgb, var(--blue) 18%, var(--gb));
-  box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
+  border-color: color-mix(in srgb, var(--blue) 14%, var(--gb));
+  box-shadow: 0 18px 50px rgba(0,0,0,.20), inset 0 1px 0 var(--surface-highlight);
+  backdrop-filter: blur(18px) saturate(1.12);
 }
-.homeHero h2 { margin: 4px 0 3px; font-size: clamp(22px, 3vw, 32px); line-height: 1.05; letter-spacing: 0; }
-.homeHero p { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.4; }
-.homeHeroActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.homeHero h2 { margin: 6px 0 5px; font-size: clamp(24px, 3vw, 34px); line-height: 1.05; letter-spacing: 0; max-width: 720px; }
+.homeHero p { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.45; max-width: 620px; }
+.homeHeroActions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.homeHeroStatus {
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  padding: 5px 10px;
+  border: 0.5px solid color-mix(in srgb, var(--green) 18%, var(--gb));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green-dim) 62%, var(--glass-item));
+  color: var(--green);
+  font-size: 11.5px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .homeSearchPanel {
-  border: 0.5px solid color-mix(in srgb, var(--blue) 22%, var(--gb));
-  border-radius: var(--r-xl);
-  background: color-mix(in srgb, var(--glass-2) 92%, var(--blue) 8%);
+  border: 0.5px solid color-mix(in srgb, var(--blue) 18%, var(--gb));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--glass-2) 90%, transparent);
   background-image:
-    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--blue) 12%, transparent), transparent 48%),
+    linear-gradient(180deg, color-mix(in srgb, white 4%, transparent), transparent 58%),
+    radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--blue) 10%, transparent), transparent 48%),
     var(--sheen);
-  box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
-  padding: 14px;
+  box-shadow: 0 12px 34px rgba(0,0,0,.16), inset 0 1px 0 var(--surface-highlight);
+  backdrop-filter: blur(18px) saturate(1.1);
+  padding: 12px;
 }
 .homeSearchControls {
   display: grid;
@@ -6977,20 +7013,21 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  min-height: 54px;
-  padding: 8px;
-  border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass) 84%, transparent);
-  box-shadow: inset 0 1px 0 var(--surface-highlight);
+  min-height: 62px;
+  padding: 9px;
+  border: 0.5px solid color-mix(in srgb, var(--gb) 84%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--glass-input) 76%, var(--glass-2));
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 0 rgba(0,0,0,.08);
 }
 .homeSearchField.focused {
   border-color: color-mix(in srgb, var(--blue) 52%, var(--gb));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue-dim) 64%, transparent), inset 0 1px 0 var(--surface-highlight);
 }
 .homeSearchIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7006,24 +7043,31 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 16px;
+  font-size: 17px;
+  font-weight: 650;
 }
 .homeSearchTargets {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 7px;
-  flex-wrap: wrap;
 }
 .homeSearchTarget {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  min-height: 34px;
+  min-height: 38px;
   padding: 6px 10px;
   border: 0.5px solid var(--gb);
-  border-radius: 999px;
-  background: var(--glass-item);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--glass-item) 88%, transparent);
   color: var(--text-2);
   cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.homeSearchTarget:hover {
+  transform: translateY(-1px);
+  border-color: var(--gb-strong);
 }
 .homeSearchTarget span {
   width: 20px;
@@ -7044,7 +7088,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .homeSearchTarget.active {
   color: var(--text);
   border-color: color-mix(in srgb, var(--blue) 42%, var(--gb));
-  background: color-mix(in srgb, var(--blue-dim) 52%, var(--glass-item));
+  background: color-mix(in srgb, var(--blue-dim) 58%, var(--glass-item));
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 .homeSearchHint {
   margin-top: 8px;
@@ -7052,12 +7097,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   font-size: 12px;
 }
 .homeRecommendationsPanel {
-  background: color-mix(in srgb, var(--glass-2) 93%, var(--green) 7%);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--glass-2) 92%, transparent);
+  background-image:
+    linear-gradient(180deg, color-mix(in srgb, white 4%, transparent), transparent 52%),
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--green) 7%, transparent), transparent 38%),
+    var(--sheen);
+  backdrop-filter: blur(16px) saturate(1.08);
 }
 .homeRecommendationGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(236px, 1fr));
+  gap: 9px;
 }
 .homeRecommendationCard {
   min-width: 0;
@@ -7065,27 +7116,29 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   grid-template-columns: 54px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
-  padding: 10px;
-  border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 94%, var(--green) 6%);
+  min-height: 94px;
+  padding: 9px;
+  border: 0.5px solid color-mix(in srgb, var(--gb) 86%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--glass-item) 68%, var(--glass-2));
   background-image: var(--sheen);
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 var(--surface-highlight);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 0 rgba(0,0,0,.08);
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
 }
 .homeRecommendationCard:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
   border-color: var(--gb-strong);
   background: var(--glass-item);
 }
 .homeRecommendationCard img,
 .homeRecommendationFallback,
 .homeRecommendationCard.skeleton .skel-block {
-  width: 54px;
-  height: 72px;
-  border-radius: var(--r-md);
+  width: 56px;
+  height: 76px;
+  border-radius: 12px;
   object-fit: cover;
   border: 0.5px solid var(--gb);
 }
@@ -7111,7 +7164,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   white-space: nowrap;
 }
 .homeRecommendationBody strong {
-  font-size: 14px;
+  font-size: 14.5px;
+  letter-spacing: 0;
 }
 .homeRecommendationBody small {
   color: var(--text-3);
@@ -7127,12 +7181,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   min-height: 82px;
   padding: 12px;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 93%, var(--blue) 7%);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--glass-item) 76%, var(--glass-2));
   background-image: var(--sheen);
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 .homeShortcutCard strong,
 .homeShortcutCard small {
@@ -7199,7 +7254,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityMetricGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 .activityMetricCard {
   min-width: 0;
@@ -7208,12 +7263,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   gap: 11px;
   text-align: left;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 92%, var(--blue) 8%);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--glass-2) 90%, transparent);
   background-image: var(--sheen);
   color: var(--text);
-  padding: 13px;
-  box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
+  padding: 12px;
+  box-shadow: 0 8px 22px rgba(0,0,0,.10), inset 0 1px 0 var(--surface-highlight);
   cursor: pointer;
   transition: transform .16s, border-color .16s, background .16s;
 }
@@ -7221,7 +7276,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityMetricCard--bad { border-color: color-mix(in srgb, var(--red) 38%, var(--gb)); }
 .activityMetricCard:hover { transform: translateY(-1px); border-color: var(--gb-strong); background: var(--glass-item); }
 .activityMetricIcon {
-  width: 34px; height: 34px; border-radius: var(--r-lg);
+  width: 34px; height: 34px; border-radius: 12px;
   display: inline-flex; align-items: center; justify-content: center;
   flex: 0 0 auto; font-size: 12px; font-weight: 800;
   background: var(--blue-dim); color: var(--blue);
@@ -7246,13 +7301,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   min-width: 0;
   overflow: hidden;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-xl);
-  background: color-mix(in srgb, var(--glass-2) 94%, var(--blue) 6%);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--glass-2) 91%, transparent);
   background-image:
-    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 46%),
+    linear-gradient(180deg, color-mix(in srgb, white 3%, transparent), transparent 48%),
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--blue) 5%, transparent), transparent 46%),
     var(--sheen);
   padding: 14px;
-  box-shadow: var(--shadow-card), inset 0 1px 0 var(--surface-highlight);
+  box-shadow: 0 12px 32px rgba(0,0,0,.13), inset 0 1px 0 var(--surface-highlight);
+  backdrop-filter: blur(16px) saturate(1.06);
   animation: soft-rise .24s ease both;
 }
 .activityPanel::before {
@@ -7274,8 +7331,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   align-items: center;
   gap: 10px;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 94%, var(--blue) 6%);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--glass-item) 70%, var(--glass-2));
   background-image: var(--sheen);
   padding: 11px;
 }
@@ -7308,7 +7365,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   flex-wrap: wrap;
 }
 .activityPanel--review {
-  background: color-mix(in srgb, var(--glass-2) 90%, var(--orange) 10%);
+  background: color-mix(in srgb, var(--glass-2) 91%, transparent);
+  background-image:
+    linear-gradient(180deg, color-mix(in srgb, white 3%, transparent), transparent 48%),
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--orange) 8%, transparent), transparent 42%),
+    var(--sheen);
 }
 .activityReviewList {
   display: grid;
@@ -7322,8 +7383,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   gap: 10px;
   padding: 11px;
   border: 0.5px solid color-mix(in srgb, var(--orange) 24%, var(--gb));
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 92%, var(--orange) 8%);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--glass-item) 72%, var(--glass-2));
   background-image: var(--sheen);
   color: var(--text);
   text-align: left;
@@ -7360,7 +7421,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityShortcut {
   min-height: 82px;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
+  border-radius: 15px;
   color: var(--text);
   text-align: left;
   padding: 12px;
@@ -7373,7 +7434,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .activityShortcut strong { font-size: 14px; }
 .activityShortcut small { margin-top: 4px; color: var(--text-3); font-size: 12px; }
 .activityShortcut {
-  background: color-mix(in srgb, var(--glass-2) 91%, var(--blue) 9%);
+  background: color-mix(in srgb, var(--glass-item) 74%, var(--glass-2));
   background-image: var(--sheen);
 }
 .activityShortcut--search,
@@ -7391,8 +7452,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   align-items: center;
   gap: 10px;
   border: 0.5px solid var(--gb);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--glass-2) 94%, var(--blue) 6%);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--glass-item) 70%, var(--glass-2));
   background-image: var(--sheen);
   color: var(--text);
   text-align: left;
@@ -7779,7 +7840,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 @media (max-width: 600px) {
   .homeHero { flex-direction: column; padding: 15px; }
   .homeHeroActions { width: 100%; justify-content: stretch; }
-  .homeHeroActions .btn { flex: 1 1 0; justify-content: center; }
+  .homeHeroStatus { max-width: none; width: 100%; justify-content: center; }
+  .homeHeroActions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
   .homeSearchPanel { padding: 12px; }
   .homeSearchField {
     grid-template-columns: auto minmax(0, 1fr);
@@ -7792,6 +7854,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeSearchTargets {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
   }
   .homeSearchTarget {
     justify-content: center;

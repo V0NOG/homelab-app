@@ -150,6 +150,7 @@ function servicesView() {
     cleanupStatus: '',
     libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
     changelogItems: [
+      { version: '198', title: 'Home visual polish', detail: 'Refined the Home dashboard with softer iOS/macOS-style glass, cleaner search, recommendation cards, and status panels.' },
       { version: '197', title: 'Home dashboard search and recommendations', detail: 'Turned Activity into Home with universal media search, recommendation cards, and the existing review/work panels below.' },
       { version: '196', title: 'Review dashboard and cleanup tools', detail: 'Added Needs Review, final filename previews, source badges, duplicate cleanup, and this changelog.' },
       { version: '195', title: 'Smaller manga reader top button', detail: 'Reduced the floating reader scroll-to-top control and softened its shadow.' },

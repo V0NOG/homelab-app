@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=197" />
-  <script>window.PIMEDIA_ASSET_VERSION = '197';</script>
+  <link rel="stylesheet" href="/css/app.css?v=198" />
+  <script>window.PIMEDIA_ASSET_VERSION = '198';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -976,7 +976,7 @@
   <!-- ════════════════════════════════════════════════════════
        HOME / ACTIVITY TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='activity'" x-data="activityView()" x-init="PiMediaLazyInit($data, 'activity')" class="wrap">
+  <div x-show="$store.app.activeTab==='activity'" x-data="activityView()" x-init="PiMediaLazyInit($data, 'activity')" class="wrap homePageWrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Home</h1>
       <p class="pageHdrSub">Search, recommendations, reviews, and live work</p>
@@ -990,6 +990,7 @@
           <p x-text="homeSummaryText()"></p>
         </div>
         <div class="homeHeroActions">
+          <span class="homeHeroStatus" x-text="homeGreeting()"></span>
           <button class="btn sm" @click="$store.palette.show()">Command Search</button>
           <button class="btn sm" @click="$store.app.showTab('queue')">Queue</button>
           <button class="btn sm" @click="refreshAll()" :disabled="loading">
@@ -7762,7 +7763,7 @@
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=140"></script>
 <script src="/js/views/files.js?v=155"></script>
-<script src="/js/views/services.js?v=197"></script>
+<script src="/js/views/services.js?v=198"></script>
 <script src="/js/views/manga.js?v=196"></script>
 <script src="/js/views/books.js?v=173"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
