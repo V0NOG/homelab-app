@@ -7406,30 +7406,62 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   border: 0.5px solid var(--gb);
   border-radius: 28px;
   background:
-    linear-gradient(90deg, rgba(5,6,10,.84) 0%, rgba(5,6,10,.42) 62%, rgba(5,6,10,.18) 100%),
+    linear-gradient(90deg, rgba(5,6,10,.88) 0%, rgba(5,6,10,.50) 56%, rgba(5,6,10,.22) 100%),
+    var(--home-subpage-hero-image, linear-gradient(135deg, transparent, transparent)),
     radial-gradient(420px 320px at 76% 25%, color-mix(in srgb, var(--home-subpage-accent) 28%, transparent), transparent 58%),
     linear-gradient(135deg, color-mix(in srgb, var(--home-subpage-accent) 84%, #1b1d4d 16%), #151823 72%);
+  background-size: cover, cover, cover, cover;
+  background-position: center, center, center, center;
   box-shadow: 0 22px 70px rgba(0,0,0,.3), inset 0 1px 0 var(--surface-highlight);
 }
-.homeSubpageHero::after {
-  content: "";
+.homeSubpageCoverStack {
   position: absolute;
   right: clamp(18px, 5vw, 46px);
   top: 34px;
-  width: min(28%, 220px);
-  min-width: 150px;
+  width: min(32%, 260px);
+  min-width: 178px;
   aspect-ratio: 2 / 3;
+  z-index: 0;
+  pointer-events: none;
+}
+.homeSubpageHeroCover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0.5px solid color-mix(in srgb, white 18%, transparent);
   border-radius: 24px;
   background:
     linear-gradient(135deg, rgba(255,255,255,.2), transparent 42%),
-    linear-gradient(160deg, var(--home-subpage-accent), #0f121b 78%);
-  border: 0.5px solid color-mix(in srgb, white 18%, transparent);
+    var(--home-cover-image, linear-gradient(160deg, var(--home-cover-a, var(--home-subpage-accent)), var(--home-cover-b, #0f121b) 78%));
+  background-size: cover;
+  background-position: center;
   box-shadow: 0 20px 60px rgba(0,0,0,.34);
+}
+.homeSubpageHeroCover span {
+  color: rgba(255,255,255,.8);
+  font-size: 34px;
+  font-weight: 950;
+}
+.homeSubpageHeroCover--0 {
   transform: rotate(3deg);
+}
+.homeSubpageHeroCover--1 {
+  transform: translate(-34px, 18px) rotate(-7deg) scale(.86);
+  opacity: .74;
+}
+.homeSubpageHeroCover--2 {
+  transform: translate(34px, 28px) rotate(8deg) scale(.76);
+  opacity: .52;
 }
 .homeSubpageHero > * {
   position: relative;
   z-index: 1;
+}
+.homeSubpageHero > .homeSubpageCoverStack {
+  position: absolute;
+  z-index: 0;
 }
 .homeSubpageHero h3 {
   margin: 10px 0 8px;
@@ -8735,7 +8767,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     border-radius: 24px;
     padding: 18px;
   }
-  .homeSubpageHero::after {
+  .homeSubpageCoverStack {
     width: 190px;
     min-width: 0;
     right: 18px;

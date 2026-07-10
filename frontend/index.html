@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=205" />
-  <script>window.PIMEDIA_ASSET_VERSION = '205';</script>
+  <link rel="stylesheet" href="/css/app.css?v=206" />
+  <script>window.PIMEDIA_ASSET_VERSION = '206';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1236,7 +1236,7 @@
 
           <div class="homeSubpageLayout">
             <main class="homeSubpageMain">
-              <section class="homeSubpageHero">
+              <section class="homeSubpageHero" :style="homeSubpageHeroStyle()">
                 <span class="pill sm info" x-text="homeSubpageHero().eyebrow"></span>
                 <h3 x-text="homeSubpageHero().title"></h3>
                 <p x-text="homeSubpageHero().text"></p>
@@ -1244,6 +1244,13 @@
                   <button type="button" class="btn primary" @click="runHomeModeCard({action: homeSubpageHero().action})" x-text="homeSubpageHero().primary"></button>
                   <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().altAction})" x-text="homeSubpageHero().secondary"></button>
                   <button type="button" class="btn" @click="runHomeModeCard({action: homeSubpageHero().thirdAction})" x-text="homeSubpageHero().tertiary"></button>
+                </div>
+                <div class="homeSubpageCoverStack" aria-hidden="true">
+                  <template x-for="(item, idx) in homeSubpageHeroItems()" :key="'subpage-hero-cover-' + homeMode + '-' + item.id">
+                    <span class="homeSubpageHeroCover" :class="'homeSubpageHeroCover--' + idx" :style="homeSubpageHeroCoverStyle(item)">
+                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
+                    </span>
+                  </template>
                 </div>
               </section>
 
@@ -7973,12 +7980,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=205"></script>
+<script src="/js/views/activity.js?v=206"></script>
 <script src="/js/views/torrents.js?v=202"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=205"></script>
+<script src="/js/views/services.js?v=206"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

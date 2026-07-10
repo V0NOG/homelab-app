@@ -627,6 +627,35 @@ function activityView() {
       }[this.homeMode] || '';
     },
 
+    homeSubpageHeroItems() {
+      const targets = {
+        watch: ['torrents'],
+        read: ['manga', 'books', 'audiobooks'],
+        listen: ['music', 'audiobooks'],
+        queue: ['torrents', 'music', 'audiobooks'],
+      }[this.homeMode] || [];
+      const rows = (this.homeRecommendations || [])
+        .filter(item => targets.includes(item.target))
+        .sort((a, b) => Number(!!b.image) - Number(!!a.image));
+      if (rows.length) return rows.slice(0, 3);
+      return targets.slice(0, 3).map(target => ({
+        id: `fallback:${target}`,
+        target,
+        title: this.recommendationTargetLabel(target),
+        image: '',
+      }));
+    },
+
+    homeSubpageHeroStyle() {
+      const image = this.homeSubpageHeroItems().find(item => item.image)?.image || '';
+      if (!image) return '';
+      return `--home-subpage-hero-image:url("${String(image).replace(/"/g, '%22')}")`;
+    },
+
+    homeSubpageHeroCoverStyle(item) {
+      return this.coverStyle(item);
+    },
+
     homeSubpageSearchPlaceholder() {
       return {
         watch: 'Search movie, show, actor, or genre...',
