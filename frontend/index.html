@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=207" />
-  <script>window.PIMEDIA_ASSET_VERSION = '207';</script>
+  <link rel="stylesheet" href="/css/app.css?v=208" />
+  <script>window.PIMEDIA_ASSET_VERSION = '208';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -7467,8 +7467,8 @@
        REVIEW / MOVE MODAL (global — works from any tab)
   ════════════════════════════════════════════════════════ -->
   <div x-data="reviewModal()" @open-review.window="openReview($event.detail)">
-    <div class="modal" :class="{show: reviewOpen}" @click.self="reviewOpen=false">
-      <div class="box" role="dialog">
+    <div class="modal reviewMoveModal" :class="{show: reviewOpen}" @click.self="reviewOpen=false">
+      <div class="box reviewMoveBox" role="dialog">
         <div class="modalHeader">
           <div style="min-width:0;flex:1;">
             <div class="title" style="margin:0;">Review &amp; Move</div>
@@ -7968,12 +7968,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=207"></script>
+<script src="/js/views/activity.js?v=208"></script>
 <script src="/js/views/torrents.js?v=202"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=207"></script>
+<script src="/js/views/services.js?v=208"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

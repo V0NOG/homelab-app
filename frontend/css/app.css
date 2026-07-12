@@ -1900,6 +1900,15 @@ select.btn {
 /* modal box top border is provided by border: 0.5px solid var(--gb) */
 .modal .box.sm { max-width: 480px; }
 .modalHeader { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.reviewMoveBox {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  overflow-x: hidden;
+}
+.reviewMoveBox,
+.reviewMoveBox * {
+  min-width: 0;
+}
 .kindleChoiceModal.show {
   display: flex;
   align-items: center;
@@ -3677,9 +3686,10 @@ body.has-mini-player .toastHost { bottom: 106px; }
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .reviewFilePreview.remove {
   color: var(--text-3);
@@ -6246,6 +6256,63 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
      and line-up with sibling .btn.sm actions on result rows. */
   .btn.sm.primary { height: var(--control-h-sm); font-size: 12px; padding: 0 11px; }
   .grid2, .reviewGrid, .grid3 { grid-template-columns: 1fr; }
+  .reviewMoveModal {
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    overflow-x: hidden;
+  }
+  .reviewMoveBox {
+    width: 100%;
+    max-width: none;
+    margin: 8px 0;
+    overflow-x: hidden;
+  }
+  .reviewMoveBox .modalHeader {
+    align-items: flex-start;
+  }
+  .reviewMoveBox .modalHeader .mini {
+    overflow-wrap: anywhere;
+  }
+  .reviewMoveBox input,
+  .reviewMoveBox select,
+  .reviewMoveBox .monoBox {
+    width: 100%;
+    max-width: 100%;
+  }
+  .reviewMoveBox .monoBox {
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .reviewMoveBox .grid3 > * {
+    grid-column: auto !important;
+  }
+  .reviewMoveBox .tmdbMatchCard {
+    overflow-wrap: anywhere;
+  }
+  .reviewMoveBox .fileRow {
+    gap: 10px;
+    padding: 10px 6px;
+  }
+  .reviewMoveBox .fileRowMeta {
+    align-items: flex-start;
+    gap: 4px 8px;
+  }
+  .reviewMoveBox .reviewFilePreview {
+    flex: 1 1 100%;
+  }
+  .reviewMoveBox .approveRow {
+    position: sticky;
+    bottom: -1px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+  .reviewMoveBox .approveRow .btn {
+    width: 100%;
+    justify-content: center;
+  }
   .filesList { max-height: 240px; }
   .fmActions { opacity: 1; }
   .fmGridActions { display: flex; }
@@ -6586,6 +6653,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .btn   { padding: 0 10px; font-size: 12px; }
   .segBtn { padding: 0 8px; font-size: 11px; }
   .reviewDestTypeControl .segBtn { padding: 0 3px; font-size: 9.5px; }
+  .reviewMoveBox .approveRow {
+    grid-template-columns: 1fr;
+  }
+  .reviewMoveBox .reviewDestTypeControl .segBtn {
+    font-size: clamp(8px, 2.35vw, 9.5px);
+    padding: 0 2px;
+  }
   .ytThumbPlaceholder { display: none; }
   .catOpt { font-size: 10px; padding: 0 2px; }
 }
