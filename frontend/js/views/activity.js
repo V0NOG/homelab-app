@@ -645,6 +645,31 @@ function activityView() {
 
     openHomeRecommendation(item) {
       if (!item) return;
+      if ((item.target || '') === 'torrents') {
+        const title = item.title || item.query || '';
+        const typeText = String(item.type || item.media_type || item.subtitle || '').toLowerCase();
+        const type = typeText.includes('tv') || typeText.includes('show') || typeText.includes('episode') || typeText.includes('season') ? 'tv' : 'movie';
+        Alpine.store('app').showTab('torrent_cinema');
+        window.dispatchEvent(new CustomEvent('pimedia:home-open', {
+          detail: {
+            target: 'torrents',
+            query: item.query || title,
+            openId: `home-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            item: {
+              ...(item.raw || {}),
+              title,
+              category: item.category || (type === 'tv' ? 'tv' : 'movies'),
+              source: item.source || 'tmdb',
+              posterUrl: item.image || item.posterUrl || item.raw?.posterUrl || '',
+              overview: item.overview || item.description || item.raw?.overview || item.subtitle || '',
+              tmdbId: item.tmdbId || item.id || item.raw?.tmdbId || item.raw?.id || null,
+              type: item.type || type,
+              year: item.year || item.raw?.year || '',
+            },
+          },
+        }));
+        return;
+      }
       this.runHomeSearch(item.target, item.query || item.title);
     },
 

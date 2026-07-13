@@ -676,16 +676,22 @@ function torrentsView() {
 
     torrentCinemaRecentItems(limit = 12) {
       const source = (this.recentlyAdded || []).length ? this.recentlyAdded : this.torrentCinemaFallbackRail('jellyfin');
-      return source.slice(0, limit).map(item => ({
-        ...item,
-        id: item.id || item.Id || item.title || item.Name,
-        title: this.torrentCinemaTitle(item),
-        posterUrl: this.torrentCinemaPoster(item) || item.posterUrl || this.torrentCinemaPosterSvg(this.torrentCinemaTitle(item), '#294f7a', '#d58442'),
-        subtitle: this.torrentCinemaSubtitle(item),
-        overview: item.overview || item.Overview || item.description || '',
-        searchQuery: item.searchQuery || this.torrentCinemaTitle(item),
-        type: String(item.type || item.Type || item.media_type || item.category || '').toLowerCase().includes('series') ? 'tv' : (item.type || item.Type || item.media_type || 'movie'),
-      }));
+      return source.slice(0, limit).map((item, index) => {
+        const title = this.torrentCinemaTitle(item);
+        const fallbackPosterUrl = this.torrentCinemaPosterSvg(title, '#294f7a', '#d58442');
+        return {
+          ...item,
+          id: item.id || item.Id || item.title || item.Name,
+          title,
+          posterUrl: this.torrentCinemaPoster(item) || item.posterUrl || fallbackPosterUrl,
+          fallbackPosterUrl,
+          subtitle: this.torrentCinemaSubtitle(item),
+          overview: item.overview || item.Overview || item.description || '',
+          searchQuery: item.searchQuery || title,
+          type: String(item.type || item.Type || item.media_type || item.category || '').toLowerCase().includes('series') ? 'tv' : (item.type || item.Type || item.media_type || 'movie'),
+          _key: `recent-${item.id || item.Id || item.title || item.Name || 'item'}-${index}`,
+        };
+      });
     },
 
     torrentCinemaRecommendationItems(kind = 'movie', limit = 12) {
@@ -701,14 +707,20 @@ function torrentsView() {
       });
       const source = filtered.length ? filtered : (target === 'movie' ? rows : []);
       const fallback = this.torrentCinemaFallbackRail(target);
-      return (source.length ? source : fallback).slice(0, limit).map(item => ({
-        ...item,
-        id: item.id || item.tmdbId || item.title,
-        title: this.torrentCinemaTitle(item),
-        posterUrl: this.torrentCinemaPoster(item) || item.posterUrl || this.torrentCinemaPosterSvg(this.torrentCinemaTitle(item)),
-        subtitle: this.torrentCinemaSubtitle(item),
-        searchQuery: item.searchQuery || item.title,
-      }));
+      return (source.length ? source : fallback).slice(0, limit).map((item, index) => {
+        const title = this.torrentCinemaTitle(item);
+        const fallbackPosterUrl = this.torrentCinemaPosterSvg(title);
+        return {
+          ...item,
+          id: item.id || item.tmdbId || item.title,
+          title,
+          posterUrl: this.torrentCinemaPoster(item) || item.posterUrl || fallbackPosterUrl,
+          fallbackPosterUrl,
+          subtitle: this.torrentCinemaSubtitle(item),
+          searchQuery: item.searchQuery || item.title || title,
+          _key: `${target}-${item.id || item.tmdbId || item.title || 'item'}-${index}`,
+        };
+      });
     },
 
     torrentCinemaFallbackRail(kind = 'movie') {
