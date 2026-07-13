@@ -12056,3 +12056,597 @@ body:has(.migration-shell) {
     border-radius: 22px;
   }
 }
+
+/* Prototype-accurate Torrent workspace overrides */
+.migration-shell .classicNavBackdrop {
+  z-index: 900;
+}
+
+.migration-shell.classic-nav-open .sidebar {
+  z-index: 950;
+}
+
+.migration-shell .homeSearchDropdown {
+  z-index: 700;
+}
+
+.migration-shell.classic-nav-open .homeSearchDropdown {
+  pointer-events: none;
+  filter: blur(12px);
+}
+
+.migration-shell .wrap.torrentCinemaPage {
+  width: min(1660px, 100%);
+  max-width: 1660px;
+  margin: 0 auto;
+  padding: 18px;
+}
+
+.torrentCinemaPage .torrentCinemaFrame {
+  min-height: calc(100vh - 105px);
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 34px;
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.92), rgba(5,7,11,.36) 52%, rgba(5,7,11,.88)),
+    radial-gradient(760px 520px at 70% 0%, rgba(105,167,255,.2), transparent 70%),
+    linear-gradient(135deg, #111927, #05070b);
+  box-shadow: 0 32px 100px rgba(0,0,0,.52);
+}
+
+.torrentCinemaPage .torrentShell {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-height: calc(100vh - 107px);
+}
+
+.torrentCinemaPage .torrentSide {
+  border-right: 1px solid rgba(255,255,255,.12);
+  padding: 20px;
+  background: rgba(255,255,255,.045);
+}
+
+.torrentCinemaPage .torrentSide h2 {
+  margin: 16px 0 8px;
+  color: #f8fafc;
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.torrentCinemaPage .torrentSide p {
+  margin: 0;
+  color: rgba(248,250,252,.68);
+  line-height: 1.45;
+}
+
+.torrentCinemaPage .torrentMain {
+  min-width: 0;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.torrentCinemaPage .torrentHero {
+  min-height: 290px;
+  display: grid;
+  align-content: end;
+  gap: 14px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 28px;
+  padding: 24px;
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.9), rgba(5,7,11,.34)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='420' viewBox='0 0 1000 420'%3E%3Crect width='1000' height='420' fill='%23101824'/%3E%3Ccircle cx='760' cy='150' r='230' fill='%2369a7ff' opacity='.4'/%3E%3Ccircle cx='610' cy='290' r='160' fill='%23ffb86b' opacity='.28'/%3E%3Crect x='610' y='82' width='110' height='160' rx='14' fill='%23edf2ff' opacity='.68'/%3E%3Crect x='740' y='62' width='125' height='185' rx='15' fill='%236ee7a7' opacity='.58'/%3E%3Crect x='875' y='104' width='92' height='138' rx='13' fill='%23ff80b8' opacity='.54'/%3E%3C/svg%3E") center/cover;
+}
+
+.torrentCinemaPage .torrentHero h1 {
+  max-width: 760px;
+  margin: 0;
+  color: #f8fafc;
+  font-size: clamp(38px, 5vw, 76px);
+  line-height: .93;
+  letter-spacing: -0.052em;
+}
+
+.torrentCinemaPage .subtitle {
+  max-width: 690px;
+  margin: 0;
+  color: rgba(248,250,252,.68);
+  font-size: clamp(16px, 1.7vw, 22px);
+  line-height: 1.45;
+}
+
+.torrentCinemaPage .chip {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+  font-weight: 820;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage .chip.blue { color: #dbeaff; background: rgba(105,167,255,.15); border-color: rgba(105,167,255,.28); }
+.torrentCinemaPage .chip.green { color: #dcffe9; background: rgba(110,231,167,.14); border-color: rgba(110,231,167,.28); }
+.torrentCinemaPage .chip.orange { color: #ffe7ce; background: rgba(255,184,107,.14); border-color: rgba(255,184,107,.28); }
+.torrentCinemaPage .chip.red { color: #ffdada; background: rgba(255,118,118,.14); border-color: rgba(255,118,118,.28); }
+
+.torrentCinemaPage .seg {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.torrentCinemaPage .seg button {
+  width: 100%;
+  min-height: 38px;
+  justify-content: flex-start;
+  text-align: left;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.055);
+  color: rgba(248,250,252,.68);
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 820;
+}
+
+.torrentCinemaPage .seg button.active {
+  color: #071019;
+  background: rgba(255,255,255,.92);
+  box-shadow: 0 14px 34px rgba(0,0,0,.28);
+}
+
+.torrentCinemaPage .torrentView {
+  display: grid;
+  gap: 16px;
+}
+
+.torrentCinemaPage .torrentSearchWrap {
+  position: relative;
+  z-index: 5;
+}
+
+.torrentCinemaPage .torrentSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px auto;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 22px;
+  background: rgba(255,255,255,.08);
+}
+
+.torrentCinemaPage .torrentSearch input,
+.torrentCinemaPage .torrentSearch select {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 16px;
+  background-color: rgba(0,0,0,.22);
+  color: #f8fafc;
+  padding: 0 14px;
+  outline: none;
+}
+
+.torrentCinemaPage .torrentSearch select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, rgba(248,250,252,.7) 50%), linear-gradient(135deg, rgba(248,250,252,.7) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 20px, calc(100% - 13px) 20px;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.torrentCinemaPage .torrentSuggestionDropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+  display: grid;
+  max-height: min(540px, calc(100vh - 180px));
+  overflow: auto;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 22px;
+  background: rgba(8,11,16,.94);
+  box-shadow: 0 32px 100px rgba(0,0,0,.52);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+.torrentCinemaPage .torrentSuggestion {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid rgba(255,255,255,.09);
+  background: transparent;
+  color: #f8fafc;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.torrentCinemaPage .torrentSuggestion:hover { background: rgba(255,255,255,.075); }
+.torrentCinemaPage .torrentSuggestion:last-child { border-bottom: 0; }
+
+.torrentCinemaPage .torrentSuggestionArt {
+  width: 54px;
+  height: 76px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255,255,255,.08);
+}
+
+.torrentCinemaPage .carouselPanel,
+.torrentCinemaPage .panel {
+  display: grid;
+  gap: 12px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 24px;
+  background: rgba(255,255,255,.07);
+  padding: 14px;
+  overflow: hidden;
+}
+
+.torrentCinemaPage .carouselHead,
+.torrentCinemaPage .panelHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.torrentCinemaPage .carouselHead h3,
+.torrentCinemaPage .panelHeader h3 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 17px;
+}
+
+.torrentCinemaPage .carouselHead p,
+.torrentCinemaPage .panelHeader p {
+  margin: 3px 0 0;
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+.torrentCinemaPage .carouselActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.torrentCinemaPage .carouselActions .btn.icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 17px;
+}
+
+.torrentCinemaPage .carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(156px, 188px);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage .mediaCard {
+  min-width: 0;
+  display: block;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255,255,255,.06);
+  color: #f8fafc;
+  text-align: left;
+  scroll-snap-align: start;
+}
+
+.torrentCinemaPage .mediaCardArt {
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: rgba(255,255,255,.08);
+}
+
+.torrentCinemaPage .mediaCardBody {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+}
+
+.torrentCinemaPage .mediaCardBody strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.torrentCinemaPage .mediaCardBody small {
+  color: rgba(248,250,252,.68);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.torrentCinemaPage .contentGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr);
+  gap: 16px;
+}
+
+.torrentCinemaPage .previewBox {
+  display: grid;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid rgba(105,167,255,.26);
+  border-radius: 18px;
+  background: rgba(105,167,255,.1);
+}
+
+.torrentCinemaPage .previewBox strong {
+  color: #f8fafc;
+}
+
+.torrentCinemaPage .previewBox small {
+  color: rgba(248,250,252,.68);
+}
+
+.torrentCinemaPage .torrentCandidateList,
+.torrentCinemaPage .queueList,
+.torrentCinemaPage .reviewList,
+.torrentCinemaPage .posterList {
+  display: grid;
+  gap: 8px;
+}
+
+.torrentCinemaPage .torrentCandidate,
+.torrentCinemaPage .queueRow,
+.torrentCinemaPage .posterRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  background: rgba(255,255,255,.055);
+  color: #f8fafc;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.torrentCinemaPage .torrentCandidate strong,
+.torrentCinemaPage .torrentCandidate small,
+.torrentCinemaPage .queueRow strong,
+.torrentCinemaPage .queueRow small,
+.torrentCinemaPage .posterRow strong,
+.torrentCinemaPage .posterRow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage .torrentCandidate small,
+.torrentCinemaPage .queueRow small,
+.torrentCinemaPage .posterRow small {
+  margin-top: 3px;
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+.torrentCinemaPage .progress {
+  display: block;
+  height: 5px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.1);
+}
+
+.torrentCinemaPage .progress span {
+  display: block;
+  height: 100%;
+  width: var(--p, 44%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #69a7ff, #6ee7a7);
+}
+
+.torrentCinemaPage .reviewCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+}
+
+.torrentCinemaPage .reviewFile {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.055);
+  color: #f8fafc;
+  padding: 12px;
+  text-align: left;
+}
+
+.torrentCinemaPage .reviewFile input {
+  margin-top: 3px;
+}
+
+.torrentCinemaPage .reviewFile strong,
+.torrentCinemaPage .reviewFile small {
+  display: block;
+}
+
+.torrentCinemaPage .reviewFile small {
+  color: rgba(248,250,252,.68);
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+.torrentCinemaPage .fieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.torrentCinemaPage .field {
+  display: grid;
+  gap: 5px;
+}
+
+.torrentCinemaPage .field label {
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.torrentCinemaPage .field input,
+.torrentCinemaPage .field select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 14px;
+  background: rgba(0,0,0,.22);
+  color: #f8fafc;
+  padding: 0 12px;
+}
+
+.torrentCinemaPage .path {
+  color: #dbeaff;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.torrentCinemaPage .metricGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.torrentCinemaPage .metric {
+  padding: 13px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 18px;
+  background: rgba(255,255,255,.07);
+}
+
+.torrentCinemaPage .metric strong {
+  display: block;
+  color: #f8fafc;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.torrentCinemaPage .metric span {
+  display: block;
+  margin-top: 6px;
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .torrentCinemaPage .torrentShell,
+  .torrentCinemaPage .contentGrid,
+  .torrentCinemaPage .reviewCard {
+    grid-template-columns: 1fr;
+  }
+
+  .torrentCinemaPage .torrentSide {
+    border-right: 0;
+    border-bottom: 1px solid rgba(255,255,255,.12);
+  }
+
+  .torrentCinemaPage .seg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .migration-shell .wrap.torrentCinemaPage {
+    padding: 10px;
+  }
+
+  .torrentCinemaPage .torrentCinemaFrame {
+    border-radius: 24px;
+  }
+
+  .torrentCinemaPage .torrentMain,
+  .torrentCinemaPage .torrentSide {
+    padding: 12px;
+  }
+
+  .torrentCinemaPage .torrentHero {
+    display: none;
+  }
+
+  .torrentCinemaPage .torrentSide {
+    position: static;
+    background: rgba(8,11,16,.9);
+  }
+
+  .torrentCinemaPage .torrentSide > .chip,
+  .torrentCinemaPage .torrentSide > h2,
+  .torrentCinemaPage .torrentSide > p {
+    display: none;
+  }
+
+  .torrentCinemaPage .seg {
+    grid-template-columns: repeat(4, max-content);
+    overflow-x: auto;
+    margin-top: 0;
+    scrollbar-width: none;
+  }
+
+  .torrentCinemaPage .seg::-webkit-scrollbar {
+    display: none;
+  }
+
+  .torrentCinemaPage .torrentSearch {
+    grid-template-columns: 1fr;
+  }
+
+  .torrentCinemaPage .carouselHead {
+    align-items: start;
+  }
+
+  .torrentCinemaPage .carouselHead p,
+  .torrentCinemaPage .panelHeader p {
+    display: none;
+  }
+
+  .torrentCinemaPage .carouselActions .chip,
+  .torrentCinemaPage .carouselActions .btn.icon {
+    display: none;
+  }
+
+  .torrentCinemaPage .carousel {
+    grid-auto-columns: minmax(132px, 42vw);
+  }
+
+  .torrentCinemaPage .torrentDetailHero,
+  .torrentCinemaPage .torrentChoiceGrid {
+    grid-template-columns: 1fr;
+  }
+}
