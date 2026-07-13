@@ -196,6 +196,48 @@ function activityView() {
       return target.hint;
     },
 
+    openHomeSearchDropdown() {
+      this.homeSearchFocused = true;
+    },
+
+    closeHomeSearchDropdown() {
+      this.homeSearchFocused = false;
+    },
+
+    handleHomeSearchInput() {
+      this.homeSearchFocused = true;
+      if (!this.homeSearchQuery.trim()) {
+        this.homeSearchStatus = this.activeSearchTarget().hint;
+      }
+    },
+
+    homeSearchDropdownItems() {
+      if (this.homeSearchQuery.trim()) {
+        return (this.homeSearchResults || []).slice(0, 8).map(item => ({ ...item, sourceLabel: 'Result' }));
+      }
+      const recs = (this.homeRecommendations || [])
+        .filter(item => !this.homeSearchTarget || item.target === this.homeSearchTarget || this.homeSearchTarget === 'torrents')
+        .slice(0, 6)
+        .map(item => this.normalizeHomeSearchResult(item.target || 'torrents', {
+          ...item.raw,
+          id: item.id,
+          title: item.title,
+          posterUrl: item.image,
+          coverUrl: item.image,
+          source: item.meta || item.reason || '',
+        }));
+      if (recs.length) return recs.map(item => ({ ...item, sourceLabel: 'Recommended' }));
+      return this.recommendationShortcutCards().slice(0, 5).map(item => ({
+        id: item.id,
+        target: item.target,
+        title: item.title,
+        subtitle: item.message,
+        image: '',
+        raw: item,
+        sourceLabel: 'Shortcut',
+      }));
+    },
+
     async runHomeSearch(target = this.homeSearchTarget, query = this.homeSearchQuery) {
       const q = String(query || '').trim();
       const normalized = target || 'torrents';
@@ -215,6 +257,7 @@ function activityView() {
         const rows = await this.fetchHomeSearchResults(normalized, q);
         if (seq !== this._homeSearchSeq) return;
         this.homeSearchResults = rows.slice(0, 18);
+        this.homeSearchFocused = true;
         this.homeSearchStatus = this.homeSearchResults.length
           ? `${this.homeSearchResults.length} result${this.homeSearchResults.length === 1 ? '' : 's'} for ${q}`
           : `No ${this.activeSearchTarget().label} results found for ${q}`;
@@ -333,6 +376,7 @@ function activityView() {
 
     openHomeSearchResult(result) {
       if (!result) return;
+      this.closeHomeSearchDropdown();
       const q = result.title || this.homeSearchQuery;
       Alpine.store('app').showTab(result.target === 'files' ? 'files' : result.target);
       const detail = {
@@ -340,6 +384,7 @@ function activityView() {
         query: q,
         result,
         item: result.raw || null,
+        results: result.target === 'torrents' ? (this.homeSearchResults || []).map(row => row.raw).filter(Boolean) : [],
         openId: `${Date.now()}:${result.target}:${result.id}`,
       };
       [120, 700, 1800, 3500].forEach(delay => {

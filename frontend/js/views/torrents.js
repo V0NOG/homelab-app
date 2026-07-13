@@ -282,6 +282,8 @@ function torrentsView() {
     loading: false,
     status: '',
     sources: [],
+    selectedTorrent: null,
+    detailReturnSection: 'search',
 
     // Recently added
     recentlyAdded: [],
@@ -319,6 +321,7 @@ function torrentsView() {
     offlineBrowseLoading: false,
     offlineBrowseStatus: '',
     offlineSaving: {},
+    alternativesLoading: false,
 
     async init() {
       try {
@@ -372,19 +375,103 @@ function torrentsView() {
       this.source = this.normalizeSearchSource(item.source);
       if (item.title || item.magnet || item.info_hash) {
         const key = this.dlKey(item);
-        const rest = (this.results || []).filter(row => this.dlKey(row) !== key);
-        this.results = [item, ...rest].slice(0, Math.max(1, this.results.length || 1));
+        const incoming = Array.isArray(detail.results) ? detail.results.filter(Boolean) : [];
+        const rest = [...incoming, ...(this.results || [])].filter(row => this.dlKey(row) && this.dlKey(row) !== key);
+        const seen = new Set([key]);
+        this.results = [item, ...rest.filter(row => {
+          const rowKey = this.dlKey(row);
+          if (!rowKey || seen.has(rowKey)) return false;
+          seen.add(rowKey);
+          return true;
+        })].slice(0, 20);
         this.status = `Selected result ready: ${title || 'torrent'}`;
+        this.openTorrentDetail(item, 'search');
       } else {
         this.status = 'Search is ready. Press Search Torrents to load results.';
+        requestAnimationFrame(() => document.getElementById('torrentSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       }
-      requestAnimationFrame(() => document.getElementById('torrentSearchCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
     setSection(name) {
-      if (!['search', 'recommendations', 'lists'].includes(name)) return;
+      if (!['search', 'recommendations', 'lists', 'offline', 'detail'].includes(name)) return;
       this.section = name;
       if (name === 'lists') this._loadLists();
+    },
+
+    openTorrentDetail(item, returnSection = this.section || 'search') {
+      if (!item) return;
+      this.selectedTorrent = item;
+      this.detailReturnSection = returnSection === 'detail' ? 'search' : (returnSection || 'search');
+      this.setSection('detail');
+      if (!this.torrentCandidateRows().length && this.query.trim() && !this.loading) {
+        this.loadTorrentAlternatives();
+      }
+      requestAnimationFrame(() => document.querySelector('[data-torrent-detail-panel]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+
+    closeTorrentDetail() {
+      this.setSection(this.detailReturnSection || 'search');
+      requestAnimationFrame(() => {
+        const target = this.detailReturnSection === 'recommendations'
+          ? document.querySelector('.torrentRecCard')
+          : document.getElementById('torrentSearchCard');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    },
+
+    selectedTorrentProfile() {
+      return this.profileForItem(this.selectedTorrent || {});
+    },
+
+    selectedTorrentFacts() {
+      const item = this.selectedTorrent || {};
+      const profile = this.selectedTorrentProfile();
+      return [
+        { label: 'Source', value: this.sourceLabel(item.source || '') || 'Unknown' },
+        { label: 'Category', value: item.category || 'Torrent' },
+        { label: 'Size', value: item.size_bytes ? fmtBytes(item.size_bytes) : 'Unknown' },
+        { label: 'Seeders', value: item.seeders != null ? String(item.seeders) : 'Unknown' },
+        { label: 'Leechers', value: item.leechers != null ? String(item.leechers) : 'Unknown' },
+        { label: 'Profile', value: profile?.label || item.category || 'Default' },
+      ].filter(row => row.value);
+    },
+
+    torrentCandidateRows() {
+      const key = this.dlKey(this.selectedTorrent || {});
+      return (this.results || [])
+        .filter(item => this.dlKey(item) && this.dlKey(item) !== key)
+        .slice(0, 5);
+    },
+
+    useTorrentCandidate(item) {
+      if (!item) return;
+      this.selectedTorrent = item;
+      Alpine.store('app').toast(`Selected: ${item.title || 'torrent'}`, 'info', 1800);
+    },
+
+    async loadTorrentAlternatives() {
+      const q = this.query.trim();
+      if (!q || this.alternativesLoading) return;
+      this.alternativesLoading = true;
+      try {
+        const data = await API.torrentSearch(q, this.source, this.category, 1);
+        const currentKey = this.dlKey(this.selectedTorrent || {});
+        const seen = new Set();
+        const rows = [this.selectedTorrent, ...(data.results || []), ...(this.results || [])]
+          .filter(Boolean)
+          .filter(item => {
+            const key = this.dlKey(item);
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+        this.results = rows;
+        if (currentKey) this.selectedTorrent = rows.find(item => this.dlKey(item) === currentKey) || this.selectedTorrent;
+      } catch (e) {
+        this.status = e.message || 'Could not load torrent alternatives';
+      } finally {
+        this.alternativesLoading = false;
+      }
     },
 
     normalizeSearchCategory(value) {
@@ -773,6 +860,7 @@ function torrentsView() {
         const data = await API.torrentSearch(q, this.source, this.category, this.page);
         this.results = data.results || [];
         this.status = this.resultStatus(data);
+        if (this.results.length) this.openTorrentDetail(this.results[0], 'search');
       } catch (e) {
         this.status = 'Error: ' + e.message;
         Alpine.store('app').toast(e.message, 'bad');
@@ -884,6 +972,10 @@ function torrentsView() {
       const searchCard = document.getElementById('torrentSearchCard');
       searchCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       await this.search();
+      if (this.results.length) {
+        this.openTorrentDetail(this.results[0], 'recommendations');
+        return;
+      }
       requestAnimationFrame(() => searchCard?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 

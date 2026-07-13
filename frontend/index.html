@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=216" />
-  <script>window.PIMEDIA_ASSET_VERSION = '216';</script>
+  <link rel="stylesheet" href="/css/app.css?v=217" />
+  <script>window.PIMEDIA_ASSET_VERSION = '217';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -75,7 +75,7 @@
 <!-- ════════════════════════════════════════════════════════
      MAIN APP
 ════════════════════════════════════════════════════════ -->
-<div x-show="$store.app.authed" x-cloak class="app-shell" :class="{'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed}">
+<div x-show="$store.app.authed" x-cloak class="app-shell migration-shell" :class="{'sidebar-collapsed': $store.app.sidebarCollapsed, 'offline-mode': $store.app.offlineMode && !$store.app.offlineBannerDismissed, 'classic-nav-open': $store.app.classicNavOpen}">
   <div class="updateBanner" x-show="$store.app.updateAvailable" x-cloak>
     <span>Update available</span>
     <button class="btn sm primary" @click="$store.app.reloadForUpdate()">Reload</button>
@@ -117,6 +117,32 @@
     <span class="realtimeStatusDot"></span>
     <span x-text="$store.app.realtimeState === 'connecting' ? 'Connecting live updates' : 'Reconnecting live updates'"></span>
   </div>
+
+  <header class="migrationTopbar">
+    <div class="migrationBrand">
+      <img src="/img/logo.svg" alt="PiMedia" class="migrationLogo" />
+      <span>PiMedia</span>
+    </div>
+    <nav class="migrationNav" aria-label="Primary navigation">
+      <button type="button" :class="{active:$store.app.activeTab==='activity'}" @click="$store.app.showTab('activity')">Home</button>
+      <button type="button" :class="{active:$store.app.activeTab==='torrents'}" @click="$store.app.showTab('torrents')">Torrent</button>
+      <button type="button" :class="{active:$store.app.classicNavOpen}" @click="$store.app.toggleClassicNav()">Old</button>
+    </nav>
+    <div class="migrationActions">
+      <button type="button" class="migrationIconBtn" @click="$store.palette.toggle()" title="Search & Commands" aria-label="Search and commands">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+      </button>
+      <button type="button" class="migrationIconBtn" @click="$store.app.showTab('settings')" title="Settings" aria-label="Settings">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <button type="button" class="classicNavBackdrop" x-show="$store.app.classicNavOpen" x-transition.opacity @click="$store.app.closeClassicNav()" aria-label="Close old navigation" x-cloak></button>
 
   <!-- ════════════════════════════════════════════════════════
        SIDEBAR — desktop navigation
@@ -986,7 +1012,7 @@
       <section class="homeCinemaShell" x-show="!loading || dashboard">
         <header class="homeCinemaTopbar glassPanel">
           <div class="homeCinemaBrand">
-            <span class="homeCinemaLogo">P</span>
+            <span class="homeCinemaLogo"><img src="/img/logo.svg" alt="PiMedia" /></span>
             <span>PiMedia</span>
           </div>
           <nav class="homeCinemaNav" aria-label="Home shortcuts">
@@ -1039,16 +1065,30 @@
               </div>
             </section>
 
-            <section class="homeCinemaSearch glassPanel">
+            <section class="homeCinemaSearch glassPanel" @click.outside="closeHomeSearchDropdown()">
               <div class="homeCinemaSearchField" :class="{focused: homeSearchFocused}">
                 <span class="homeCinemaSearchMark" x-text="activeSearchTarget().icon"></span>
                 <input x-model="homeSearchQuery"
                        :placeholder="homeSearchPlaceholder()"
-                       @focus="homeSearchFocused=true"
-                       @blur="homeSearchFocused=false"
+                       @focus="openHomeSearchDropdown()"
+                       @input="handleHomeSearchInput()"
                        @keydown.enter.prevent="runHomeSearch()"
                        data-main-search />
                 <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+              </div>
+              <div class="homeSearchDropdown" x-show="homeSearchFocused && homeSearchDropdownItems().length" x-cloak>
+                <template x-for="item in homeSearchDropdownItems()" :key="'home-search-dd-' + item.target + ':' + item.id">
+                  <button type="button" class="homeSearchDropdownRow" @mousedown.prevent @click="openHomeSearchResult(item)">
+                    <span class="homeSearchDropdownCover" :style="coverStyle(item)">
+                      <span x-show="!item.image" x-text="recommendationTargetLabel(item.target).slice(0, 1)"></span>
+                    </span>
+                    <span>
+                      <strong x-text="item.title"></strong>
+                      <small x-text="[recommendationTargetLabel(item.target), item.subtitle || item.meta].filter(Boolean).join(' · ')"></small>
+                    </span>
+                    <span class="pill sm info" x-text="item.sourceLabel || (homeSearchQuery.trim() ? 'Result' : 'Pick')"></span>
+                  </button>
+                </template>
               </div>
               <div class="homeCinemaTypeChips">
                 <template x-for="target in searchTargetOptions()" :key="target.id">
@@ -1509,7 +1549,7 @@
     </div>
     <div class="musicPillNav">
       <div class="segControl"
-           :style="'--seg-n:3;--seg-idx:' + ['search','recommendations','lists'].indexOf(section)">
+           :style="'--seg-n:3;--seg-idx:' + (['search','recommendations','lists'].includes(section) ? ['search','recommendations','lists'].indexOf(section) : 0)">
         <div class="segPill"></div>
         <button class="segBtn" :class="{active:section==='search'}" @click="section='search'">Search</button>
         <button class="segBtn" :class="{active:section==='recommendations'}" @click="section='recommendations'; _loadRecommendations(false)">
@@ -1579,7 +1619,7 @@
 
         <div class="results" id="torrentResults">
           <template x-for="item in results" :key="item.info_hash || item.title">
-            <div class="track">
+            <div class="track" @click="openTorrentDetail(item, 'search')">
               <div class="meta">
                 <p class="t" x-text="item.title"></p>
                 <p class="a">
@@ -1600,6 +1640,7 @@
                 </div>
               </div>
               <div class="rightActions">
+                <button type="button" class="btn" @pointerdown.stop @click.stop="openTorrentDetail(item, 'search')">Details</button>
                 <button type="button" class="btn" @pointerdown.stop @click.stop="addSearchResultToList(item)">Add to List</button>
                 <button type="button" class="btn primary"
                         @pointerdown.stop
@@ -1632,6 +1673,76 @@
             <span x-text="loading ? 'Loading…' : 'Load more'"></span>
           </button>
         </div>
+      </div>
+
+      <div class="card torrentDetailCard" x-show="section==='detail' && selectedTorrent" data-torrent-detail-panel x-cloak>
+        <div class="torrentDetailHero">
+          <div class="torrentDetailPoster">
+            <span x-text="(selectedTorrent?.category || 'Torrent').slice(0, 1).toUpperCase()"></span>
+          </div>
+          <div class="torrentDetailBody">
+            <div class="row gap wrap">
+              <span class="pill sm type-torrent" x-text="selectedTorrent?.category || 'torrent'"></span>
+              <template x-for="badge in torrentQualityBadges(selectedTorrent || {})" :key="'detail-' + badge.label">
+                <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+              </template>
+            </div>
+            <h2 x-text="selectedTorrent?.title || 'Torrent details'"></h2>
+            <p x-text="downloadWarning(selectedTorrent || {}) || 'Review the selected torrent, compare alternatives, then queue it into Transmission.'"></p>
+            <div class="torrentDetailFacts">
+              <template x-for="fact in selectedTorrentFacts()" :key="fact.label">
+                <div><span x-text="fact.label"></span><strong x-text="fact.value"></strong></div>
+              </template>
+            </div>
+            <div class="row gap wrap">
+              <button type="button" class="btn" @click="closeTorrentDetail()">Back</button>
+              <button type="button" class="btn" @click="addSearchResultToList(selectedTorrent)">Add to List</button>
+              <button type="button" class="btn primary"
+                      @click="download(selectedTorrent)"
+                      :disabled="!selectedTorrent || !!_dl[dlKey(selectedTorrent)]"
+                      :class="{'is-loading': selectedTorrent && !!_dl[dlKey(selectedTorrent)]}" :aria-busy="selectedTorrent && !!_dl[dlKey(selectedTorrent)]">
+                <span class="spinner sm" x-show="selectedTorrent && _dl[dlKey(selectedTorrent)]" aria-hidden="true"></span>
+                <span x-text="selectedTorrent && _dl[dlKey(selectedTorrent)] ? 'Queuing…' : 'Download'"></span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <section class="torrentCandidatePanel" x-show="torrentCandidateRows().length">
+          <div class="recentCardHeader">
+            <div>
+              <h3 class="title">Change torrent</h3>
+              <p class="hint">Use another search result if the recommended one is wrong.</p>
+            </div>
+            <span class="pill sm" x-text="torrentCandidateRows().length + ' options'"></span>
+          </div>
+          <div class="torrentCandidateList">
+            <template x-for="candidate in torrentCandidateRows()" :key="'candidate-' + dlKey(candidate)">
+              <button type="button" class="torrentCandidateRow" @click="useTorrentCandidate(candidate)">
+                <span>
+                  <strong x-text="candidate.title"></strong>
+                  <small>
+                    <span x-text="sourceLabel(candidate.source)"></span>
+                    <span x-show="candidate.size_bytes" x-text="' · ' + fmtSize(candidate.size_bytes)"></span>
+                    <span x-show="candidate.seeders != null" x-text="' · ' + candidate.seeders + ' seeders'"></span>
+                  </small>
+                </span>
+                <span class="pill sm">Use</span>
+              </button>
+            </template>
+          </div>
+        </section>
+        <section class="torrentCandidatePanel" x-show="!torrentCandidateRows().length">
+          <div class="previewBox">
+            <span class="pill sm type-torrent">Change torrent</span>
+            <strong>No alternatives loaded yet</strong>
+            <small style="color:var(--text-3);">Run the current search again to compare other releases before downloading.</small>
+            <button type="button" class="btn" @click="loadTorrentAlternatives()" :disabled="alternativesLoading">
+              <span class="spinner sm" x-show="alternativesLoading" aria-hidden="true"></span>
+              <span x-text="alternativesLoading ? 'Finding alternatives…' : 'Find alternatives'"></span>
+            </button>
+          </div>
+        </section>
       </div>
 
       <!-- Recommendations -->
@@ -7982,14 +8093,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=216"></script>
-<script src="/js/views/activity.js?v=216"></script>
-<script src="/js/views/torrents.js?v=216"></script>
+<script src="/js/app.js?v=217"></script>
+<script src="/js/views/activity.js?v=217"></script>
+<script src="/js/views/torrents.js?v=217"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=216"></script>
-<script src="/js/views/manga.js?v=216"></script>
+<script src="/js/views/services.js?v=217"></script>
+<script src="/js/views/manga.js?v=217"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>

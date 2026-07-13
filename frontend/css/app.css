@@ -105,6 +105,7 @@
   /* ── Layout ── */
   --sidebar-w: 238px;
   --topbar-h:   52px;
+  --migration-topbar-h: 66px;
   --mobile-dock-h: 58px;
   --mobile-dock-gap: 10px;
   /* Dock sits as close to the safe-area as possible.
@@ -260,6 +261,112 @@ body {
 ══════════════════════════════════════════════════════ */
 .app-shell { display: flex; min-height: 100vh; min-height: 100svh; }
 .app-shell.sidebar-collapsed { --sidebar-w: 72px; }
+
+.migrationTopbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: var(--z-toolbar);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: var(--migration-topbar-h);
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: 0.5px solid var(--gb);
+  background: color-mix(in srgb, var(--glass-sidebar) 86%, transparent);
+  box-shadow: 0 1px 24px rgba(0,0,0,0.28);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+
+.migrationBrand,
+.migrationActions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.migrationBrand {
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 780;
+  letter-spacing: -0.2px;
+}
+
+.migrationLogo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  box-shadow: 0 10px 28px rgba(0,122,255,0.16);
+}
+
+.migrationNav {
+  justify-self: center;
+  display: inline-flex;
+  gap: 5px;
+  max-width: 100%;
+  padding: 5px;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: rgba(255,255,255,0.06);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.migrationNav::-webkit-scrollbar { display: none; }
+
+.migrationNav button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 760;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.migrationNav button.active {
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 10px 24px rgba(0,0,0,0.24);
+}
+
+.migrationActions {
+  justify-self: end;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.migrationIconBtn {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid var(--gb);
+  border-radius: 999px;
+  background: var(--glass-item);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.migrationIconBtn:hover {
+  color: var(--text);
+  background: rgba(255,255,255,0.08);
+}
+
+.classicNavBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-sidebar) - 1);
+  border: 0;
+  background: rgba(0,0,0,0.44);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
 .updateBanner {
   position: fixed;
   top: calc(env(safe-area-inset-top, 0px) + 10px);
@@ -337,6 +444,20 @@ body {
   transition: width .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s;
 }
 
+.migration-shell .sidebar {
+  width: min(320px, calc(100vw - 28px));
+  transform: translateX(calc(-100% - 18px));
+  transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s;
+}
+
+.migration-shell.classic-nav-open .sidebar {
+  transform: translateX(0);
+}
+
+.migration-shell .sidebarCollapseBtn {
+  display: none;
+}
+
 .sidebar-brand {
   display: flex; align-items: center; gap: 11px;
   padding: 22px 16px 18px;
@@ -399,6 +520,15 @@ body {
   display: flex; flex-direction: column;
   min-height: 100vh; min-height: 100svh;
   transition: margin-left .22s cubic-bezier(.2,.8,.2,1);
+}
+
+.migration-shell .app-main {
+  margin-left: 0;
+  padding-top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px));
+}
+
+.migration-shell .topbar {
+  display: none !important;
 }
 .app-shell.sidebar-collapsed .sidebar-brand {
   flex-direction: column;
@@ -4549,6 +4679,115 @@ body.has-mini-player .toastHost { bottom: 106px; }
 }
 
 .torrentRecCard .hint { margin: 4px 0 0; max-width: 620px; }
+.torrentDetailCard {
+  display: grid;
+  gap: 16px;
+}
+.torrentDetailHero {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.torrentDetailPoster {
+  min-height: 310px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 0.5px solid var(--gb);
+  border-radius: 24px;
+  background:
+    radial-gradient(180px 160px at 72% 18%, color-mix(in srgb, var(--blue) 34%, transparent), transparent 72%),
+    linear-gradient(145deg, color-mix(in srgb, var(--blue) 24%, var(--glass-2)), color-mix(in srgb, var(--purple) 14%, #070910));
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+  font-size: 74px;
+  font-weight: 950;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.torrentDetailBody {
+  min-width: 0;
+  display: grid;
+  gap: 13px;
+  align-content: end;
+}
+.torrentDetailBody h2 {
+  margin: 0;
+  max-width: 980px;
+  font-size: clamp(30px, 4vw, 58px);
+  line-height: .98;
+  letter-spacing: -0.02em;
+}
+.torrentDetailBody p {
+  margin: 0;
+  max-width: 760px;
+  color: var(--text-2);
+  line-height: 1.55;
+}
+.torrentDetailFacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.torrentDetailFacts div {
+  min-width: 0;
+  padding: 11px;
+  border: 0.5px solid var(--gb);
+  border-radius: 15px;
+  background: var(--glass-item);
+}
+.torrentDetailFacts span,
+.torrentDetailFacts strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.torrentDetailFacts span {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.torrentDetailFacts strong {
+  margin-top: 3px;
+  color: var(--text);
+  font-size: 13px;
+}
+.torrentCandidatePanel {
+  display: grid;
+  gap: 10px;
+}
+.torrentCandidateList {
+  display: grid;
+  gap: 8px;
+}
+.torrentCandidateRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 0.5px solid var(--gb);
+  border-radius: 16px;
+  background: var(--glass-item);
+  color: var(--text);
+  text-align: left;
+}
+.torrentCandidateRow:hover {
+  border-color: color-mix(in srgb, var(--blue) 34%, var(--gb));
+  background: color-mix(in srgb, var(--blue-dim) 46%, var(--glass-item));
+}
+.torrentCandidateRow strong,
+.torrentCandidateRow small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.torrentCandidateRow small {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 12px;
+}
 .torrentSeedBox {
   margin: 0 0 14px;
   padding: 10px;
@@ -6255,13 +6494,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     opacity: 0.42;
   }
   .sidebar  { display: none; }
+  .migration-shell .sidebar { display: flex; }
   .app-main {
     margin-left: 0;
     /* Push content below the fixed topbar (52px intrinsic + safe-area notch) */
     padding-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
   }
+  .migration-shell .app-main {
+    padding-top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px));
+  }
   /* Display and reduce blur (28px → 10px) for mobile performance */
   .topbar   { display: block; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .migration-shell .topbar { display: none !important; }
   /* Files sticky toolbar must not overlap the fixed mobile topbar — disable stickiness */
   .fmToolbar { position: static; margin: 0 0 14px; padding: 0; border-bottom: none; border-radius: 0; background: transparent; }
   .wrap     { padding: 12px; }
@@ -6344,6 +6588,38 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .pageHdr { padding: 16px 0 10px; }
   .pageHdrTitle { font-size: 22px; }
   .svcGrid { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 620px) {
+  .migrationTopbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 62px;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 10px 8px;
+  }
+  .migrationBrand span {
+    display: none;
+  }
+  .migrationLogo {
+    width: 42px;
+    height: 42px;
+  }
+  .migrationNav {
+    justify-self: stretch;
+  }
+  .migrationNav button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .migrationActions {
+    gap: 6px;
+  }
+  .migrationIconBtn {
+    width: 46px;
+    height: 46px;
+  }
 }
 
 /* ══════════════════════════════════════════════════════
@@ -6569,6 +6845,23 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .torrentRecRow {
     grid-template-columns: 48px minmax(0, 1fr);
     align-items: start;
+  }
+  .torrentDetailHero,
+  .torrentDetailFacts,
+  .torrentCandidateRow {
+    grid-template-columns: 1fr;
+  }
+  .torrentDetailPoster {
+    min-height: 140px;
+    font-size: 44px;
+  }
+  .torrentDetailBody h2 {
+    font-size: 28px;
+  }
+  .torrentDetailBody > .row .btn {
+    flex: 1 1 140px;
+    justify-content: center;
+    min-height: 42px;
   }
   .torrentRecPoster { width: 48px; }
   .torrentRecTitle { white-space: normal; }
@@ -7098,6 +7391,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: #fff;
   box-shadow: 0 12px 30px color-mix(in srgb, var(--blue) 24%, transparent);
   font-weight: 950;
+  overflow: hidden;
+}
+.homeCinemaLogo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
 }
 .homeCinemaNav {
   min-width: 0;
@@ -7256,6 +7556,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: #fff;
 }
 .homeCinemaSearch {
+  position: relative;
+  z-index: 30;
   display: grid;
   gap: 9px;
   padding: 12px;
@@ -7320,6 +7622,75 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: color-mix(in srgb, var(--blue-dim) 54%, var(--glass-item));
   color: var(--text);
 }
+
+.homeSearchDropdown {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 12px;
+  right: 12px;
+  z-index: var(--z-dropdown);
+  display: grid;
+  max-height: min(520px, calc(100dvh - 170px));
+  overflow-y: auto;
+  border: 0.5px solid var(--gb);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--glass-3) 94%, transparent);
+  box-shadow: var(--shadow-dropdown);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+
+.homeSearchDropdownRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 0.5px solid var(--gb);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.homeSearchDropdownRow:last-child { border-bottom: 0; }
+.homeSearchDropdownRow:hover { background: rgba(255,255,255,0.06); }
+
+.homeSearchDropdownCover {
+  width: 46px;
+  height: 62px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--glass-item);
+  color: var(--text);
+  font-weight: 800;
+}
+.homeSearchDropdownCover span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.homeSearchDropdownRow strong,
+.homeSearchDropdownRow small {
+  display: block;
+  min-width: 0;
+}
+.homeSearchDropdownRow strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.homeSearchDropdownRow small {
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
 .homeCinemaShelf,
 .homeCinemaSidePanel,
 .homeModeWorkspace,

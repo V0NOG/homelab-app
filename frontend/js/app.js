@@ -57,6 +57,7 @@ document.addEventListener('alpine:init', () => {
     activitySummary: { alerts: 0, needs_review: 0 },
     realtimeState: 'idle',
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
+    classicNavOpen: false,
     _helperTimer: null,
     _lastAlertCheck: 0,
     _eventSource: null,
@@ -284,6 +285,7 @@ document.addEventListener('alpine:init', () => {
     showTab(tab) {
       if (!this.allowedTabs.includes(tab)) return;
       localStorage.setItem('hl_active_tab', tab);
+      this.classicNavOpen = false;
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
@@ -302,6 +304,18 @@ document.addEventListener('alpine:init', () => {
         try { window.scrollTo({ top: target, left: 0, behavior: 'instant' }); }
         catch { window.scrollTo(0, target); }
       });
+    },
+
+    openClassicNav() {
+      this.classicNavOpen = true;
+    },
+
+    closeClassicNav() {
+      this.classicNavOpen = false;
+    },
+
+    toggleClassicNav() {
+      this.classicNavOpen = !this.classicNavOpen;
     },
 
     goBack() {
