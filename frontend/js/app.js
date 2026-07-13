@@ -73,7 +73,7 @@ document.addEventListener('alpine:init', () => {
 
     // Tab routing
     activeTab: 'activity',
-    allowedTabs: ['activity','torrents','music','queue','files','settings','books','manga','audiobooks','offline'],
+    allowedTabs: ['activity','torrent_cinema','torrents','music','queue','files','settings','books','manga','audiobooks','offline'],
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=220" />
-  <script>window.PIMEDIA_ASSET_VERSION = '220';</script>
+  <link rel="stylesheet" href="/css/app.css?v=221" />
+  <script>window.PIMEDIA_ASSET_VERSION = '221';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -125,7 +125,7 @@
     </div>
     <nav class="migrationNav" aria-label="Primary navigation">
       <button type="button" :class="{active:$store.app.activeTab==='activity'}" @click="$store.app.showTab('activity')">Home</button>
-      <button type="button" :class="{active:$store.app.activeTab==='torrents'}" @click="$store.app.showTab('torrents')">Torrent</button>
+      <button type="button" :class="{active:$store.app.activeTab==='torrent_cinema'}" @click="$store.app.showTab('torrent_cinema')">Torrent</button>
       <button type="button" :class="{active:$store.app.classicNavOpen}" @click="$store.app.toggleClassicNav()">Old</button>
     </nav>
     <div class="migrationActions">
@@ -1247,7 +1247,7 @@
               </div>
               <div class="homePrototypeActionGrid">
                 <button type="button" class="btn" @click="focusHomeSearch('torrents')">Find movie</button>
-                <button type="button" class="btn" @click="reviewTorrentItems()[0] ? openReviewTorrent(reviewTorrentItems()[0]) : $store.app.showTab('torrents')">Review</button>
+                <button type="button" class="btn" @click="reviewTorrentItems()[0] ? openReviewTorrent(reviewTorrentItems()[0]) : $store.app.showTab('torrent_cinema')">Review</button>
                 <button type="button" class="btn" @click="focusHomeSearch('manga')">Find manga</button>
                 <button type="button" class="btn" @click="focusHomeSearch('books')">Request book</button>
               </div>
@@ -1532,8 +1532,298 @@
     </div>
   </div>
 
+  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrent_cinema')"
+       class="wrap torrentCinemaPage" x-cloak>
+    <section class="torrentCinemaFrame">
+      <div class="torrentCinemaShell">
+        <aside class="torrentCinemaSide glassPanel">
+          <span class="pill sm info">Torrent workspace</span>
+          <h1>Find, download, review, move.</h1>
+          <p>The torrent page is a focused media workspace with search, recommended picks, queue state, and Jellyfin-ready review in one place.</p>
+          <div class="torrentCinemaNav" :style="'--idx:' + ['discover','review','queue','offline'].indexOf(cinemaSection)">
+            <button type="button" :class="{active:cinemaSection==='discover'}" @click="setCinemaSection('discover')">Discover</button>
+            <button type="button" :class="{active:cinemaSection==='review'}" @click="setCinemaSection('review')">
+              Review & Move
+              <span class="pill sm warn" x-show="torrentCinemaReadyItems().length" x-text="torrentCinemaReadyItems().length"></span>
+            </button>
+            <button type="button" :class="{active:cinemaSection==='queue'}" @click="setCinemaSection('queue')">Queue</button>
+            <button type="button" :class="{active:cinemaSection==='offline'}" @click="setCinemaSection('offline')">Offline</button>
+          </div>
+        </aside>
+
+        <main class="torrentCinemaMain">
+          <section class="torrentCinemaHero">
+            <span class="pill sm info">PiMedia torrents</span>
+            <h2>Torrents without the clutter.</h2>
+            <p>Search results, queue state, final filenames, and Jellyfin-ready paths are visible before approval.</p>
+          </section>
+
+          <section class="torrentCinemaView" x-show="cinemaSection==='discover'" x-cloak>
+            <div id="torrentCinemaSearch" class="torrentCinemaSearchWrap" @click.outside="torrentSeedOpen=false">
+              <div class="torrentCinemaSearch">
+                <input x-model="torrentSeedQuery"
+                       @focus="torrentSeedResults.length ? torrentSeedOpen=true : (torrentSeedQuery.trim().length >= 2 && searchTorrentSeeds())"
+                       @input="scheduleTorrentSeedSearch()"
+                       @keydown.enter.prevent="torrentSeedResults.length ? openTorrentSeedDetail(torrentSeedResults[0]) : (query=torrentSeedQuery, runCinemaSearch())"
+                       placeholder="Search a movie, TV show, or anime..."
+                       autocomplete="off"
+                       data-main-search />
+                <select x-model="category" aria-label="Torrent category">
+                  <option value="all">All</option>
+                  <option value="movies">Movie</option>
+                  <option value="tv">TV</option>
+                  <option value="anime">Anime</option>
+                  <option value="music">Music</option>
+                  <option value="books">Books</option>
+                </select>
+                <button type="button" class="btn primary" @click="query=torrentSeedQuery; runCinemaSearch()" :disabled="loading || !torrentSeedQuery.trim()">
+                  <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
+                  <span x-text="loading ? 'Searching...' : 'Search'"></span>
+                </button>
+              </div>
+              <div class="torrentCinemaSuggestionDropdown" x-show="torrentSeedOpen && torrentSeedResults.length" x-cloak>
+                <template x-for="seed in torrentSeedResults" :key="'torrent-cinema-seed-' + seed.id">
+                  <button type="button" class="torrentCinemaSuggestion" @mousedown.prevent @click="openTorrentSeedDetail(seed)">
+                    <span class="torrentCinemaSuggestionArt" :class="{'is-empty': !seed.posterUrl}">
+                      <img x-show="seed.posterUrl" :src="seed.posterUrl" @error="seed.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span class="torrentCinemaSuggestionText">
+                      <strong x-text="seed.label || seed.title"></strong>
+                      <small x-text="[(seed.type === 'tv' ? 'TV' : 'Movie'), seed.year].filter(Boolean).join(' · ')"></small>
+                      <small class="desc" x-show="seed.overview" x-text="seed.overview"></small>
+                    </span>
+                    <span class="pill sm info">Details</span>
+                  </button>
+                </template>
+              </div>
+              <div class="torrentCinemaSuggestionDropdown is-loading" x-show="torrentSeedLoading && torrentSeedQuery.trim().length >= 2" x-cloak>
+                <div class="torrentCinemaSkeletonRow">
+                  <span class="skel poster"></span>
+                  <span><i class="skel skel-line lg"></i><i class="skel skel-line"></i><i class="skel skel-line sm"></i></span>
+                </div>
+              </div>
+            </div>
+
+            <section class="torrentCinemaDetailPanel glassPanel" x-show="section==='detail' && selectedTorrent" data-torrent-detail-panel x-cloak>
+              <div class="torrentDetailHero">
+                <div class="torrentDetailPoster">
+                  <img x-show="selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl"
+                       :src="selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl"
+                       @error="$event.currentTarget.style.display='none'"
+                       alt=""
+                       loading="lazy" />
+                  <span x-show="!(selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl)"
+                        x-text="(selectedTorrent?.category || 'Torrent').slice(0, 1).toUpperCase()"></span>
+                </div>
+                <div class="torrentDetailBody">
+                  <div class="row gap wrap">
+                    <span class="pill sm type-torrent" x-text="selectedTorrent?.category || 'torrent'"></span>
+                    <template x-for="badge in torrentQualityBadges(selectedTorrent || {})" :key="'cinema-detail-' + badge.label">
+                      <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
+                    </template>
+                  </div>
+                  <h2 x-text="selectedTorrent?.title || 'Torrent details'"></h2>
+                  <p x-text="selectedTorrent?.overview || selectedTorrent?.description || downloadWarning(selectedTorrent || {}) || 'Review the selected title, compare torrent candidates, then queue it into Transmission.'"></p>
+                  <div class="torrentDetailFacts">
+                    <template x-for="fact in selectedTorrentFacts()" :key="'cinema-fact-' + fact.label">
+                      <div><span x-text="fact.label"></span><strong x-text="fact.value"></strong></div>
+                    </template>
+                  </div>
+                  <div class="row gap wrap">
+                    <button type="button" class="btn" @click="closeTorrentDetail()">Back</button>
+                    <button type="button" class="btn" @click="loadTorrentAlternatives()" :disabled="alternativesLoading">
+                      <span class="spinner sm" x-show="alternativesLoading" aria-hidden="true"></span>
+                      <span x-text="alternativesLoading ? 'Finding...' : 'Change torrent'"></span>
+                    </button>
+                    <button type="button" class="btn primary"
+                            @click="download(selectedTorrent)"
+                            :disabled="!selectedTorrent || !hasValidMagnet(selectedTorrent) || !!_dl[dlKey(selectedTorrent)]"
+                            :class="{'is-loading': selectedTorrent && !!_dl[dlKey(selectedTorrent)]}" :aria-busy="selectedTorrent && !!_dl[dlKey(selectedTorrent)]">
+                      <span class="spinner sm" x-show="selectedTorrent && _dl[dlKey(selectedTorrent)]" aria-hidden="true"></span>
+                      <span x-text="selectedTorrent && _dl[dlKey(selectedTorrent)] ? 'Queuing...' : (hasValidMagnet(selectedTorrent) ? 'Download recommended torrent' : 'Choose torrent below')"></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="torrentCandidateList cinemaCandidates" x-show="torrentCandidateRows().length">
+                <template x-for="candidate in torrentCandidateRows()" :key="'cinema-candidate-' + dlKey(candidate)">
+                  <button type="button" class="torrentCandidateRow" @click="useTorrentCandidate(candidate)">
+                    <span>
+                      <strong x-text="candidate.title"></strong>
+                      <small>
+                        <span x-text="sourceLabel(candidate.source)"></span>
+                        <span x-show="candidate.size_bytes" x-text="' · ' + fmtSize(candidate.size_bytes)"></span>
+                        <span x-show="candidate.seeders != null" x-text="' · ' + candidate.seeders + ' seeders'"></span>
+                      </small>
+                    </span>
+                    <span class="pill sm">Use</span>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="torrentCinemaCarouselPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Recently added in Jellyfin</h3><p>Owned media first, shown like a shelf.</p></div>
+                <div class="torrentCinemaCarouselActions">
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRecently', -1)" aria-label="Previous recently added">‹</button>
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRecently', 1)" aria-label="Next recently added">›</button>
+                </div>
+              </div>
+              <div id="torrentCinemaRecently" class="torrentCinemaCarousel">
+                <template x-for="item in torrentCinemaRecentItems(12)" :key="'torrent-cinema-recent-' + (item.id || item.title)">
+                  <button type="button" class="torrentCinemaMediaCard" @click="torrentCinemaOpenMedia(item)">
+                    <span class="torrentCinemaMediaArt" :class="{'is-empty': !item.posterUrl}">
+                      <img x-show="item.posterUrl" :src="item.posterUrl" @error="item.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span><strong x-text="item.title"></strong><small x-text="item.subtitle"></small></span>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="torrentCinemaCarouselPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Movie recommendations</h3><p x-text="torrentRecommendationsLoading ? 'Loading recommendations...' : 'New films worth searching.'"></p></div>
+                <div class="torrentCinemaCarouselActions">
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-movie', -1)" aria-label="Previous movies">‹</button>
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-movie', 1)" aria-label="Next movies">›</button>
+                </div>
+              </div>
+              <div class="torrentCinemaCarousel" id="torrentCinemaRail-movie">
+                <template x-for="item in torrentCinemaRecommendationItems('movie', 12)" :key="'torrent-cinema-rec-movie-' + (item.id || item.title)">
+                  <button type="button" class="torrentCinemaMediaCard" @click="torrentCinemaOpenMedia(item)">
+                    <span class="torrentCinemaMediaArt" :class="{'is-empty': !item.posterUrl}">
+                      <img x-show="item.posterUrl" :src="item.posterUrl" @error="item.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span><strong x-text="item.title"></strong><small x-text="item.subtitle || recommendationMeta(item)"></small></span>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="torrentCinemaCarouselPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>TV recommendations</h3><p x-text="torrentRecommendationsLoading ? 'Loading recommendations...' : 'Series that fit the library.'"></p></div>
+                <div class="torrentCinemaCarouselActions">
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-tv', -1)" aria-label="Previous TV">‹</button>
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-tv', 1)" aria-label="Next TV">›</button>
+                </div>
+              </div>
+              <div class="torrentCinemaCarousel" id="torrentCinemaRail-tv">
+                <template x-for="item in torrentCinemaRecommendationItems('tv', 12)" :key="'torrent-cinema-rec-tv-' + (item.id || item.title)">
+                  <button type="button" class="torrentCinemaMediaCard" @click="torrentCinemaOpenMedia(item)">
+                    <span class="torrentCinemaMediaArt" :class="{'is-empty': !item.posterUrl}">
+                      <img x-show="item.posterUrl" :src="item.posterUrl" @error="item.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span><strong x-text="item.title"></strong><small x-text="item.subtitle || recommendationMeta(item)"></small></span>
+                  </button>
+                </template>
+              </div>
+            </section>
+
+            <section class="torrentCinemaCarouselPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Anime recommendations</h3><p x-text="torrentRecommendationsLoading ? 'Loading recommendations...' : 'Anime gets its own source filter.'"></p></div>
+                <div class="torrentCinemaCarouselActions">
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-anime', -1)" aria-label="Previous anime">‹</button>
+                  <button class="btn icon" type="button" @click="torrentCinemaScroll('#torrentCinemaRail-anime', 1)" aria-label="Next anime">›</button>
+                </div>
+              </div>
+              <div class="torrentCinemaCarousel" id="torrentCinemaRail-anime">
+                <template x-for="item in torrentCinemaRecommendationItems('anime', 12)" :key="'torrent-cinema-rec-anime-' + (item.id || item.title)">
+                  <button type="button" class="torrentCinemaMediaCard" @click="torrentCinemaOpenMedia(item)">
+                    <span class="torrentCinemaMediaArt" :class="{'is-empty': !item.posterUrl}">
+                      <img x-show="item.posterUrl" :src="item.posterUrl" @error="item.posterUrl=''" alt="" loading="lazy" />
+                    </span>
+                    <span><strong x-text="item.title"></strong><small x-text="item.subtitle || recommendationMeta(item)"></small></span>
+                  </button>
+                </template>
+              </div>
+            </section>
+          </section>
+
+          <section class="torrentCinemaView torrentCinemaTwoCol" x-show="cinemaSection==='review'" x-cloak>
+            <div class="torrentCinemaPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Ready for review</h3><p>Finished torrents that need move/delete approval.</p></div>
+                <button class="btn sm" type="button" @click="$store.queue.poll?.()">Refresh</button>
+              </div>
+              <div class="torrentCinemaRows" x-show="torrentCinemaReadyItems().length">
+                <template x-for="item in torrentCinemaReadyItems()" :key="'cinema-ready-' + item.id">
+                  <button type="button" class="torrentCinemaRow" @click="openTorrentCinemaQueueItem(item, 'review')">
+                    <span><strong x-text="item.title || item.name || 'Torrent ready'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span>
+                    <span class="pill sm warn">Review</span>
+                  </button>
+                </template>
+              </div>
+              <div class="emptyState compact" x-show="!torrentCinemaReadyItems().length">
+                <div class="emptyStateTitle">Nothing needs review</div>
+                <div class="emptyStateText">Finished torrents will appear here before Jellyfin import.</div>
+              </div>
+            </div>
+            <div class="torrentCinemaPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Final filename preview</h3><p>Open Queue to approve, delete, or adjust the move.</p></div>
+              </div>
+              <div class="previewBox">
+                <span class="pill sm info">Jellyfin format</span>
+                <strong>Show Name S09E01.ext</strong>
+                <small>TV episodes keep the show name plus season and episode so Jellyfin can identify them reliably.</small>
+                <button class="btn primary" type="button" @click="$store.app.showTab('queue')">Open approve & move</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="torrentCinemaView" x-show="cinemaSection==='queue'" x-cloak>
+            <div class="torrentCinemaPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Active queue</h3><p>Downloads still moving through Transmission and processing.</p></div>
+                <button class="btn sm" type="button" @click="$store.queue.poll?.()">Refresh</button>
+              </div>
+              <div class="torrentCinemaRows" x-show="torrentCinemaActiveItems().length">
+                <template x-for="item in torrentCinemaActiveItems()" :key="'cinema-active-' + item.id">
+                  <button type="button" class="torrentCinemaRow" @click="openTorrentCinemaQueueItem(item)">
+                    <span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span>
+                    <span class="pill sm info" x-text="item.status_label || item.status || 'Active'"></span>
+                  </button>
+                </template>
+              </div>
+              <div class="emptyState compact" x-show="!torrentCinemaActiveItems().length">
+                <div class="emptyStateTitle">No active torrents</div>
+                <div class="emptyStateText">New downloads appear here while they are downloading or processing.</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="torrentCinemaView" x-show="cinemaSection==='offline'" x-cloak>
+            <div class="torrentCinemaPanel glassPanel">
+              <div class="torrentCinemaPanelHead">
+                <div><h3>Offline movies and TV</h3><p x-text="offlineStatus || 'Saved files for this device.'"></p></div>
+                <button class="btn sm" type="button" @click="loadOfflineItems()" :disabled="offlineLoading">Refresh</button>
+              </div>
+              <div class="torrentCinemaRows" x-show="offlineItems.length">
+                <template x-for="item in offlineItems.slice(0, 10)" :key="'cinema-offline-' + item.id">
+                  <button type="button" class="torrentCinemaRow" @click="openOfflineItem(item)">
+                    <span><strong x-text="item.title || item.name || item.filename || 'Offline video'"></strong><small x-text="offlineMeta(item)"></small></span>
+                    <span class="pill sm ok">Saved</span>
+                  </button>
+                </template>
+              </div>
+              <div class="emptyState compact" x-show="!offlineItems.length && !offlineLoading">
+                <div class="emptyStateTitle">No offline torrent media</div>
+                <div class="emptyStateText">Save movies or TV files from the old Torrent page while this migration continues.</div>
+                <button class="btn" type="button" @click="$store.app.showTab('torrents')">Open old Torrent page</button>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </section>
+  </div>
+
   <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrents')"
-       class="wrap">
+       class="wrap torrentClassicPage">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Torrents</h1>
       <p class="pageHdrSub">Search and download to Transmission</p>
@@ -2088,13 +2378,13 @@
           <div class="emptyStateText">New Jellyfin library items will appear here after scans complete.</div>
         </div>
         <div class="recentList" x-show="recentlyAdded.length > 0">
-          <template x-for="item in recentlyAdded" :key="item.Id">
+          <template x-for="item in recentlyAdded" :key="item.Id || item.id || item.Name || item.title">
             <div class="recentItem">
               <div class="recentItemMeta">
-                <div class="recentItemTitle" x-text="item.Name"></div>
+                <div class="recentItemTitle" x-text="item.Name || item.title"></div>
                 <div class="recentItemSub">
-                  <span x-text="item.Type"></span>
-                  <span x-show="item.ProductionYear" x-text="item.ProductionYear"></span>
+                  <span x-text="item.Type || item.type"></span>
+                  <span x-show="item.ProductionYear || item.year" x-text="item.ProductionYear || item.year"></span>
                 </div>
               </div>
             </div>

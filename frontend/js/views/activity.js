@@ -444,7 +444,10 @@ function activityView() {
       if (!result) return;
       this.closeHomeSearchDropdown();
       const q = result.title || this.homeSearchQuery;
-      Alpine.store('app').showTab(result.target === 'files' ? 'files' : result.target);
+      const targetTab = result.target === 'files'
+        ? 'files'
+        : (result.target === 'torrents' ? 'torrent_cinema' : result.target);
+      Alpine.store('app').showTab(targetTab);
       const detail = {
         target: result.target,
         query: q,
@@ -1492,9 +1495,9 @@ function activityView() {
       action = ({ torrents: 'torrent', books: 'books', audiobooks: 'audiobooks' }[action]) || action;
       const app = Alpine.store('app');
       if (action === 'torrent') {
-        app.showTab('torrents');
+        app.showTab('torrent_cinema');
         app.guide('Torrent search', 'Search a title, then pick the best source and quality.');
-        app.focusHelperTarget('#torrentSearchCard [data-main-search]');
+        app.focusHelperTarget('#torrentCinemaSearch [data-main-search]');
       } else if (action === 'music') {
         app.showTab('music');
         app.guide('Music search', 'Search an artist, album, or track. Preview stays separate from adding to Navidrome.');
