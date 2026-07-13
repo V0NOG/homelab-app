@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=210" />
-  <script>window.PIMEDIA_ASSET_VERSION = '210';</script>
+  <link rel="stylesheet" href="/css/app.css?v=211" />
+  <script>window.PIMEDIA_ASSET_VERSION = '211';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -7915,6 +7915,11 @@
           @click.stop="$store.nowPlaying.cycleSurface()"
           :class="{ 'is-switchable': $store.previewPlayer?.active && $store.nowPlaying.mediaActive }"
           x-text="$store.nowPlaying.display?.source"></button>
+  <button class="miniPlayerHideMobile"
+          type="button"
+          x-show="$store.nowPlaying.display?.kind !== 'preview'"
+          @click.stop="$store.nowPlaying.hideMobileMedia()"
+          aria-label="Hide now playing on mobile">×</button>
 
   <!-- Progress bar -->
   <div class="miniPlayerProgress" x-show="$store.nowPlaying.display?.progress !== null"
@@ -7969,14 +7974,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=210"></script>
-<script src="/js/views/torrents.js?v=210"></script>
+<script src="/js/app.js?v=211"></script>
+<script src="/js/views/activity.js?v=211"></script>
+<script src="/js/views/torrents.js?v=211"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=210"></script>
-<script src="/js/views/manga.js?v=201"></script>
+<script src="/js/views/services.js?v=211"></script>
+<script src="/js/views/manga.js?v=211"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>

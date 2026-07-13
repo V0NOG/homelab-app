@@ -456,7 +456,7 @@ function mangaView() {
       try {
         const data = await API.mangaSeries(item.source, item.source_id, refresh);
         this.selected = data;
-        this.chapters = data.chapters || [];
+        this.chapters = this.normalizeChapters(data.chapters || []);
         this.chapterStatus = data.chapter_status || data.chapterStatus || null;
         this.chapterFilter = '';
         this.readerChapterFilter = '';
@@ -1061,14 +1061,16 @@ function mangaView() {
 
     filteredChapters() {
       const q = this.chapterFilter.trim().toLowerCase();
-      if (!q) return this.chapters;
-      return this.chapters.filter(row => this.filterText(row).includes(q));
+      const chapters = this.displayChapters();
+      if (!q) return chapters;
+      return chapters.filter(row => this.filterText(row).includes(q));
     },
 
     filteredReaderChapters() {
       const q = this.readerChapterFilter.trim().toLowerCase();
-      if (!q) return this.chapters;
-      return this.chapters.filter(row => this.filterText(row).includes(q));
+      const chapters = this.displayChapters();
+      if (!q) return chapters;
+      return chapters.filter(row => this.filterText(row).includes(q));
     },
 
     chapterNumber(value) {
@@ -1079,6 +1081,32 @@ function mangaView() {
 
     chapterIdentity(chapter) {
       return chapter ? (chapter.id || `${chapter.source}:${chapter.source_id}`) : '';
+    },
+
+    normalizeChapters(chapters = []) {
+      const seen = new Set();
+      return (chapters || [])
+        .filter(Boolean)
+        .filter(chapter => {
+          const key = this.chapterIdentity(chapter);
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    },
+
+    chapterSortValue(chapter) {
+      const n = this.chapterNumber(chapter?.chapter);
+      return n === null ? Number.POSITIVE_INFINITY : n;
+    },
+
+    displayChapters() {
+      return [...this.chapters].sort((a, b) => (
+        this.chapterSortValue(a) - this.chapterSortValue(b)
+        || String(a?.chapter || '').localeCompare(String(b?.chapter || ''), undefined, { numeric: true, sensitivity: 'base' })
+        || String(a?.source || '').localeCompare(String(b?.source || ''))
+        || String(a?.source_id || '').localeCompare(String(b?.source_id || ''))
+      ));
     },
 
     nextChapterAfter(chapter) {
@@ -1227,9 +1255,9 @@ function mangaView() {
       this.readerChapter = record.chapter || null;
       this.selectedReaderChapterId = this.readerChapter ? (this.readerChapter.id || `${this.readerChapter.source}:${this.readerChapter.source_id}`) : '';
       const offlineChapters = this.offlineChapterRecordsForSelected().map(item => item.chapter).filter(Boolean);
-      if (offlineChapters.length) this.chapters = offlineChapters;
+      if (offlineChapters.length) this.chapters = this.normalizeChapters(offlineChapters);
       if (this.readerChapter && !this.chapters.some(ch => ch.source === this.readerChapter?.source && ch.source_id === this.readerChapter?.source_id)) {
-        this.chapters = [this.readerChapter, ...this.chapters];
+        this.chapters = this.normalizeChapters([this.readerChapter, ...this.chapters]);
       }
       this.readerPages = await Promise.all((record.pages || []).map(async (page) => {
         const savedUrl = page.offline_url || page.url || '';
@@ -1380,9 +1408,10 @@ function mangaView() {
 
     adjacentChapter(direction) {
       if (!this.readerChapter) return null;
-      const idx = this.chapters.findIndex(ch => ch.source === this.readerChapter.source && ch.source_id === this.readerChapter.source_id);
+      const ordered = this.displayChapters();
+      const idx = ordered.findIndex(ch => ch.source === this.readerChapter.source && ch.source_id === this.readerChapter.source_id);
       if (idx < 0) return null;
-      return this.chapters[idx + direction] || null;
+      return ordered[idx - direction] || null;
     },
 
     readAdjacent(direction) {

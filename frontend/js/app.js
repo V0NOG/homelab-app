@@ -1143,6 +1143,7 @@ document.addEventListener('alpine:init', () => {
     jfItem: null,   // first active Jellyfin session
     navItem: null,  // first active Navidrome entry
     surface: 'auto',
+    mobileMediaHidden: localStorage.getItem('hl_mobile_now_playing_hidden') === '1',
     _pollInFlight: false,
     _touchX: 0,
     _swipeDx: 0,
@@ -1152,11 +1153,19 @@ document.addEventListener('alpine:init', () => {
     },
 
     get active() {
-      return this.previewItem?.active || this.navItem || this.jfItem;
+      return this.previewItem?.active || (this.mediaActive && !this.mobileMediaSuppressed());
     },
 
     get mediaActive() {
       return this.navItem || this.jfItem;
+    },
+
+    isMobileViewport() {
+      return window.matchMedia?.('(max-width: 860px)')?.matches || window.innerWidth <= 860;
+    },
+
+    mobileMediaSuppressed() {
+      return this.mobileMediaHidden && this.isMobileViewport() && !!this.mediaActive && !this.previewItem?.active;
     },
 
     // Normalised view for the template
@@ -1166,6 +1175,7 @@ document.addEventListener('alpine:init', () => {
         return preview.display;
       }
       if (this.navItem) {
+        if (this.mobileMediaSuppressed()) return null;
         return {
           kind: 'media',
           source: 'Navidrome',
@@ -1176,6 +1186,7 @@ document.addEventListener('alpine:init', () => {
         };
       }
       if (this.jfItem) {
+        if (this.mobileMediaSuppressed()) return null;
         const sub = this.jfItem.series
           ? this.jfItem.series
           : (this.jfItem.user || '');
@@ -1212,6 +1223,16 @@ document.addEventListener('alpine:init', () => {
       this.jfItem = null;
       this.navItem = null;
       if (this.surface === 'media') this.surface = 'auto';
+    },
+
+    hideMobileMedia() {
+      this.mobileMediaHidden = true;
+      try { localStorage.setItem('hl_mobile_now_playing_hidden', '1'); } catch {}
+    },
+
+    showMobileMedia() {
+      this.mobileMediaHidden = false;
+      try { localStorage.setItem('hl_mobile_now_playing_hidden', '0'); } catch {}
     },
 
     swipeStyle() {

@@ -2218,6 +2218,23 @@ select.btn {
   opacity: 0.75;
 }
 
+.miniPlayerHideMobile {
+  display: none;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  color: var(--text-2);
+  font: 700 18px/1 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+[data-theme="light"] .miniPlayerHideMobile {
+  background: rgba(0,0,0,0.06);
+}
+
 .miniPlayerPreviewControls {
   display: flex;
   align-items: center;
@@ -2502,6 +2519,7 @@ select.btn {
   .miniPlayerTitle { font-size: 13px; }
   .miniPlayerPreviewControls { gap: 3px; }
   .miniPlayerControl { width: 30px; height: 30px; }
+  .miniPlayerHideMobile { display: inline-flex; align-items: center; justify-content: center; }
   .miniPlayerProgress { bottom: 0; }
 }
 
@@ -9565,8 +9583,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaChapterList {
   display: grid;
   gap: 6px;
-  max-height: 440px;
-  overflow: auto;
+  overflow: visible;
   padding-right: 2px;
 }
 
@@ -9815,6 +9832,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   background: color-mix(in srgb, var(--card2) 92%, transparent);
   color: var(--text);
   padding: 8px 10px;
+  display: block;
 }
 
 .mangaReaderChapterPicker input {
@@ -10411,17 +10429,37 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .mangaReaderActions .btn {
     flex: 1 1 auto;
   }
+  [x-data="mangaView()"].wrap,
+  [x-data="mangaView()"] .mangaContentGrid,
+  [x-data="mangaView()"] .mangaDetailPageGrid,
+  [x-data="mangaView()"] .mangaPanel {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+  [x-data="mangaView()"] .mangaReaderPage {
+    box-sizing: border-box;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    margin-left: calc(50% - 50vw);
+    margin-right: calc(50% - 50vw);
+    padding-inline: 12px;
+    overflow-x: clip;
+  }
   .mangaReaderPage,
   .mangaReaderShell,
   .mangaReaderControls,
   .mangaReaderChapterPicker {
+    box-sizing: border-box;
     width: 100%;
     max-width: min(100%, calc(100vw - 24px)) !important;
     min-width: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   .mangaReaderShell {
     margin-inline: auto;
+    max-width: calc(100vw - 24px) !important;
   }
   .mangaReaderControls {
     flex-direction: column;
@@ -10440,6 +10478,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     display: flex;
     flex-direction: column;
     grid-template-columns: none;
+    box-sizing: border-box;
     width: 100%;
     max-width: 100%;
     padding: 10px 8px;
@@ -10449,6 +10488,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .mangaReaderChapterPicker select,
   .mangaReaderSelectWrap {
     flex: 0 0 auto;
+    box-sizing: border-box;
+    display: block;
     width: 100%;
     max-width: 100%;
     min-width: 0;
