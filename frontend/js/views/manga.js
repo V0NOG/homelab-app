@@ -1124,6 +1124,15 @@ function mangaView() {
       return this.chapterOrder === 'desc' ? rows.reverse() : rows;
     },
 
+    navigationChapters() {
+      return [...this.chapters].sort((a, b) => (
+        this.chapterSortValue(a) - this.chapterSortValue(b)
+        || String(a?.chapter || '').localeCompare(String(b?.chapter || ''), undefined, { numeric: true, sensitivity: 'base' })
+        || String(a?.source || '').localeCompare(String(b?.source || ''))
+        || String(a?.source_id || '').localeCompare(String(b?.source_id || ''))
+      ));
+    },
+
     chapterOrderLabel() {
       return this.chapterOrder === 'desc' ? 'Newest first' : 'Chapter 1 first';
     },
@@ -1436,7 +1445,7 @@ function mangaView() {
 
     adjacentChapter(direction) {
       if (!this.readerChapter) return null;
-      const ordered = this.displayChapters();
+      const ordered = this.navigationChapters();
       const idx = ordered.findIndex(ch => ch.source === this.readerChapter.source && ch.source_id === this.readerChapter.source_id);
       if (idx < 0) return null;
       return ordered[idx - direction] || null;

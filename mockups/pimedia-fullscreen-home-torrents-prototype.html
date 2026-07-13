@@ -1,0 +1,1410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PiMedia Fullscreen Home + Torrents Prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #05070b;
+      --ink: #f8fafc;
+      --muted: rgba(248, 250, 252, .68);
+      --quiet: rgba(248, 250, 252, .46);
+      --glass: rgba(255, 255, 255, .08);
+      --glass2: rgba(255, 255, 255, .13);
+      --line: rgba(255, 255, 255, .16);
+      --line2: rgba(255, 255, 255, .26);
+      --blue: #69a7ff;
+      --green: #6ee7a7;
+      --orange: #ffb86b;
+      --red: #ff7676;
+      --pink: #ff80b8;
+      --shadow: 0 32px 100px rgba(0, 0, 0, .52);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 580px at 16% -10%, rgba(105, 167, 255, .22), transparent 68%),
+        radial-gradient(760px 500px at 92% 0%, rgba(255, 128, 184, .14), transparent 64%),
+        linear-gradient(180deg, #05070b, #0a0f17 44%, #05070b);
+      color: var(--ink);
+    }
+
+    button, input, select { font: inherit; }
+    button { cursor: pointer; color: inherit; }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+      padding: 14px 20px;
+      background: rgba(5, 7, 11, .68);
+      border-bottom: 1px solid rgba(255, 255, 255, .1);
+      backdrop-filter: blur(28px) saturate(1.16);
+      -webkit-backdrop-filter: blur(28px) saturate(1.16);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 176px;
+      font-weight: 900;
+      letter-spacing: -.01em;
+    }
+
+    .brandIcon {
+      width: 40px;
+      height: 40px;
+      position: relative;
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #151b26, #05070b);
+      box-shadow: 0 14px 42px rgba(105, 167, 255, .22);
+    }
+
+    .brandIcon img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .brandLogoFallback {
+      display: none;
+      width: 100%;
+      height: 100%;
+      place-items: center;
+      color: #f7fbff;
+      font-weight: 950;
+      background: linear-gradient(135deg, #38bdf8, #0a84ff);
+    }
+
+    .brandIcon.is-fallback .brandLogoFallback { display: grid; }
+    .brandIcon.is-fallback img { display: none; }
+
+    .brandText {
+      display: grid;
+      line-height: 1.05;
+    }
+
+    .brand small {
+      color: var(--quiet);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .nav {
+      justify-self: center;
+      display: flex;
+      gap: 6px;
+      max-width: 100%;
+      padding: 6px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .075);
+      scrollbar-width: none;
+    }
+    .nav::-webkit-scrollbar { display: none; }
+
+    .nav button,
+    .btn,
+    .chip,
+    .seg button {
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 820;
+      white-space: nowrap;
+    }
+
+    .nav button.active,
+    .seg button.active {
+      color: #071019;
+      background: rgba(255, 255, 255, .92);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, .28);
+    }
+
+    .topActions {
+      display: flex;
+      justify-content: end;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-color: var(--line);
+      background: rgba(255, 255, 255, .09);
+      color: var(--ink);
+    }
+    .btn.primary {
+      border-color: rgba(255, 255, 255, .5);
+      background: rgba(255, 255, 255, .94);
+      color: #071019;
+    }
+    .btn.danger {
+      border-color: rgba(255, 118, 118, .36);
+      background: rgba(255, 118, 118, .13);
+      color: #ffdada;
+    }
+    .btn.icon {
+      width: 38px;
+      padding: 0;
+    }
+
+    .chip {
+      min-height: 28px;
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 0 10px;
+      border-color: var(--line);
+      background: rgba(255, 255, 255, .08);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .chip.blue { color: #dbeaff; background: rgba(105, 167, 255, .15); border-color: rgba(105, 167, 255, .28); }
+    .chip.green { color: #dcffe9; background: rgba(110, 231, 167, .14); border-color: rgba(110, 231, 167, .28); }
+    .chip.orange { color: #ffe7ce; background: rgba(255, 184, 107, .14); border-color: rgba(255, 184, 107, .28); }
+    .chip.red { color: #ffdada; background: rgba(255, 118, 118, .14); border-color: rgba(255, 118, 118, .28); }
+
+    .screen {
+      min-height: calc(100vh - 69px);
+      width: min(1660px, 100%);
+      margin: 0 auto;
+      padding: 18px;
+    }
+
+    .page {
+      display: none;
+      min-height: calc(100vh - 105px);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 34px;
+      background:
+        linear-gradient(90deg, rgba(5, 7, 11, .92), rgba(5, 7, 11, .36) 52%, rgba(5, 7, 11, .88)),
+        radial-gradient(760px 520px at 70% 0%, var(--glow, rgba(105, 167, 255, .22)), transparent 70%),
+        linear-gradient(135deg, var(--a, #172033), var(--b, #05070b));
+      box-shadow: var(--shadow);
+    }
+    .page.active { display: block; }
+
+    .home {
+      --glow: rgba(255, 184, 107, .18);
+      --a: #172033;
+      --b: #05070b;
+      position: relative;
+    }
+
+    .heroGrid {
+      min-height: calc(100vh - 107px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 420px;
+      gap: 22px;
+      padding: 24px;
+    }
+
+    .heroStage {
+      position: relative;
+      display: grid;
+      align-content: end;
+      min-height: 620px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 30px;
+      padding: 34px;
+      background:
+        linear-gradient(90deg, rgba(5, 7, 11, .85), rgba(5, 7, 11, .22) 66%),
+        linear-gradient(145deg, rgba(105, 167, 255, .2), rgba(255, 128, 184, .1)),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1300' height='760' viewBox='0 0 1300 760'%3E%3Crect width='1300' height='760' fill='%23111724'/%3E%3Ccircle cx='1000' cy='170' r='320' fill='%23385d92' opacity='.62'/%3E%3Ccircle cx='760' cy='360' r='260' fill='%23bd7e50' opacity='.4'/%3E%3Ccircle cx='1080' cy='530' r='180' fill='%23bb5d88' opacity='.32'/%3E%3Crect x='700' y='120' width='170' height='250' rx='18' fill='%23f0efe9' opacity='.78'/%3E%3Crect x='890' y='100' width='185' height='282' rx='20' fill='%2369a7ff' opacity='.62'/%3E%3Crect x='1090' y='145' width='150' height='224' rx='18' fill='%23ffb86b' opacity='.74'/%3E%3Crect x='780' y='410' width='150' height='210' rx='16' fill='%23ff80b8' opacity='.56'/%3E%3Crect x='950' y='420' width='150' height='210' rx='16' fill='%236ee7a7' opacity='.5'/%3E%3C/svg%3E") center/cover;
+    }
+
+    .heroStage::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 52%;
+      background: linear-gradient(0deg, rgba(5, 7, 11, .96), transparent);
+      pointer-events: none;
+    }
+
+    .heroCopy {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      gap: 18px;
+      max-width: 860px;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+    h1 {
+      max-width: 880px;
+      font-size: clamp(46px, 7.2vw, 112px);
+      line-height: .91;
+      letter-spacing: -.058em;
+    }
+    .subtitle {
+      max-width: 690px;
+      color: var(--muted);
+      font-size: clamp(16px, 1.7vw, 22px);
+      line-height: 1.45;
+    }
+
+    .unifiedSearch {
+      width: min(860px, 100%);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      padding: 7px;
+      border: 1px solid rgba(255, 255, 255, .2);
+      border-radius: 22px;
+      background: rgba(255, 255, 255, .12);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+    }
+    .unifiedSearch input,
+    .torrentSearch input,
+    .torrentSearch select {
+      width: 100%;
+      min-width: 0;
+      height: 46px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 16px;
+      background: rgba(0, 0, 0, .22);
+      color: var(--ink);
+      padding: 0 14px;
+      outline: none;
+    }
+
+    .torrentSearch select,
+    .field select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 36px;
+      background-image: linear-gradient(45deg, transparent 50%, rgba(248,250,252,.7) 50%), linear-gradient(135deg, rgba(248,250,252,.7) 50%, transparent 50%);
+      background-position: calc(100% - 18px) 20px, calc(100% - 13px) 20px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+    }
+
+    .searchResults {
+      display: none;
+      width: min(860px, 100%);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      background: rgba(9, 12, 18, .86);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+    }
+    .searchResults.open { display: grid; }
+
+    .resultRow,
+    .queueRow,
+    .reviewFile,
+    .posterRow {
+      width: 100%;
+      border: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      padding: 12px;
+    }
+    .resultRow:last-child,
+    .queueRow:last-child,
+    .reviewFile:last-child,
+    .posterRow:last-child { border-bottom: 0; }
+    .resultRow {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+    .thumb {
+      width: 44px;
+      height: 56px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: linear-gradient(145deg, rgba(105, 167, 255, .6), rgba(255, 128, 184, .38));
+    }
+    .resultRow strong,
+    .queueRow strong,
+    .reviewFile strong,
+    .posterRow strong {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+    .resultRow small,
+    .queueRow small,
+    .reviewFile small,
+    .posterRow small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .rail {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, .08);
+      backdrop-filter: blur(26px) saturate(1.1);
+      -webkit-backdrop-filter: blur(26px) saturate(1.1);
+      padding: 16px;
+    }
+    .panelHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .panelHeader h2,
+    .panelHeader h3 { font-size: 16px; }
+    .panelHeader p {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .metricGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .metric {
+      padding: 13px;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 18px;
+      background: rgba(255, 255, 255, .07);
+    }
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1;
+    }
+    .metric span {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .posterRail {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .poster {
+      min-height: 172px;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 18px;
+      padding: 10px;
+      display: grid;
+      align-content: end;
+      overflow: hidden;
+      position: relative;
+      background:
+        linear-gradient(0deg, rgba(5, 7, 11, .86), transparent 66%),
+        linear-gradient(145deg, var(--pa, #335d9d), var(--pb, #6c2b53));
+    }
+    .poster img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+    .poster::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: linear-gradient(0deg, rgba(5, 7, 11, .9), rgba(5, 7, 11, .08) 70%);
+    }
+    .poster strong,
+    .poster small {
+      position: relative;
+      z-index: 2;
+    }
+    .poster strong { font-size: 13px; }
+    .poster small { color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+    .coverImg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: rgba(255,255,255,.08);
+    }
+
+    .carouselPanel {
+      display: grid;
+      gap: 12px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, .07);
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    .carouselHead {
+      display: flex;
+      justify-content: space-between;
+      align-items: end;
+      gap: 12px;
+    }
+
+    .carouselHead h3 {
+      font-size: 17px;
+    }
+
+    .carouselHead p {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    .carousel {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(156px, 188px);
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scroll-snap-type: x proximity;
+      scrollbar-width: thin;
+    }
+
+    .mediaCard {
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 18px;
+      overflow: hidden;
+      background: rgba(255,255,255,.06);
+      text-align: left;
+      scroll-snap-align: start;
+    }
+
+    .mediaCardArt {
+      aspect-ratio: 2 / 3;
+      overflow: hidden;
+      background: rgba(255,255,255,.08);
+    }
+
+    .mediaCardBody {
+      display: grid;
+      gap: 4px;
+      padding: 10px;
+    }
+
+    .mediaCardBody strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    .mediaCardBody small {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.3;
+    }
+
+    .torrent {
+      --glow: rgba(105, 167, 255, .2);
+      --a: #111927;
+      --b: #05070b;
+    }
+    .torrentShell {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      min-height: calc(100vh - 107px);
+    }
+    .torrentSide {
+      border-right: 1px solid rgba(255, 255, 255, .12);
+      padding: 20px;
+      background: rgba(255, 255, 255, .045);
+    }
+    .torrentMain {
+      min-width: 0;
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+      align-content: start;
+    }
+    .torrentHero {
+      min-height: 290px;
+      display: grid;
+      align-content: end;
+      gap: 14px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 28px;
+      padding: 24px;
+      background:
+        linear-gradient(90deg, rgba(5, 7, 11, .9), rgba(5, 7, 11, .34)),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='420' viewBox='0 0 1000 420'%3E%3Crect width='1000' height='420' fill='%23101824'/%3E%3Ccircle cx='760' cy='150' r='230' fill='%2369a7ff' opacity='.4'/%3E%3Ccircle cx='610' cy='290' r='160' fill='%23ffb86b' opacity='.28'/%3E%3Crect x='610' y='82' width='110' height='160' rx='14' fill='%23edf2ff' opacity='.68'/%3E%3Crect x='740' y='62' width='125' height='185' rx='15' fill='%236ee7a7' opacity='.58'/%3E%3Crect x='875' y='104' width='92' height='138' rx='13' fill='%23ff80b8' opacity='.54'/%3E%3C/svg%3E") center/cover;
+    }
+    .torrentHero h1 {
+      font-size: clamp(38px, 5vw, 76px);
+      max-width: 760px;
+    }
+
+    .seg {
+      display: grid;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    .seg button {
+      width: 100%;
+      justify-content: start;
+      text-align: left;
+      border-color: var(--line);
+      background: rgba(255, 255, 255, .055);
+    }
+    .seg button.active { text-align: left; }
+
+    .torrentView { display: none; }
+    .torrentView.active { display: grid; gap: 16px; }
+
+    .torrentSearch {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 180px auto;
+      gap: 8px;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(255, 255, 255, .08);
+    }
+
+    .torrentSearchWrap {
+      position: relative;
+      z-index: 5;
+    }
+
+    .torrentSuggestionDropdown {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 8px);
+      display: none;
+      max-height: min(540px, calc(100vh - 180px));
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(8, 11, 16, .94);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+    }
+
+    .torrentSuggestionDropdown.open {
+      display: grid;
+    }
+
+    .torrentSuggestion {
+      display: grid;
+      grid-template-columns: 54px minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      width: 100%;
+      border: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+    }
+
+    .torrentSuggestion:last-child { border-bottom: 0; }
+
+    .torrentSuggestionArt {
+      width: 54px;
+      height: 76px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: rgba(255,255,255,.08);
+    }
+
+    .contentGrid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr);
+      gap: 16px;
+    }
+
+    .queueList,
+    .reviewList,
+    .posterList { display: grid; }
+
+    .queueRow {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      border-radius: 16px;
+      margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(255, 255, 255, .055);
+    }
+
+    .progress {
+      height: 5px;
+      margin-top: 9px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .1);
+    }
+    .progress span {
+      display: block;
+      height: 100%;
+      width: var(--p, 44%);
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green));
+    }
+
+    .reviewCard {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 16px;
+    }
+    .reviewFile {
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      border-radius: 14px;
+      margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      background: rgba(255, 255, 255, .055);
+    }
+    .reviewFile input { margin-top: 3px; }
+    .fieldGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field {
+      display: grid;
+      gap: 5px;
+    }
+    .field label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .field input,
+    .field select {
+      height: 42px;
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(0, 0, 0, .22);
+      color: var(--ink);
+      padding: 0 12px;
+    }
+
+    .previewBox {
+      display: grid;
+      gap: 9px;
+      padding: 13px;
+      border: 1px solid rgba(105, 167, 255, .26);
+      border-radius: 18px;
+      background: rgba(105, 167, 255, .1);
+    }
+    .path {
+      color: #dbeaff;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 80;
+      display: none;
+      max-width: 360px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: rgba(10, 14, 20, .9);
+      box-shadow: var(--shadow);
+      color: var(--ink);
+      backdrop-filter: blur(22px);
+    }
+    .toast.show { display: block; }
+
+    @media (max-width: 1100px) {
+      .heroGrid,
+      .torrentShell,
+      .contentGrid,
+      .reviewCard {
+        grid-template-columns: 1fr;
+      }
+      .torrentSide {
+        border-right: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, .12);
+      }
+      .seg {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 760px) {
+      .topbar {
+        grid-template-columns: 1fr auto;
+      }
+      .brand { min-width: 0; }
+      .nav {
+        grid-column: 1 / -1;
+        justify-self: stretch;
+      }
+      .topActions .btn:not(.icon) { display: none; }
+      .screen { padding: 10px; }
+      .page { border-radius: 24px; }
+      .heroGrid,
+      .torrentMain,
+      .torrentSide {
+        padding: 12px;
+      }
+      .heroStage,
+      .torrentHero {
+        min-height: 520px;
+        border-radius: 22px;
+        padding: 20px;
+      }
+      .unifiedSearch,
+      .torrentSearch {
+        grid-template-columns: 1fr;
+      }
+      .posterRail,
+      .metricGrid,
+      .fieldGrid,
+      .seg {
+        grid-template-columns: 1fr;
+      }
+      .poster { min-height: 132px; }
+      .queueRow {
+        grid-template-columns: 1fr;
+      }
+      .toast {
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brandIcon">
+          <img src="../frontend/img/logo.svg" alt="PiMedia logo" onerror="this.parentElement.classList.add('is-fallback')" />
+          <span class="brandLogoFallback" aria-hidden="true">P</span>
+        </span>
+        <span class="brandText">PiMedia <small>Home Server</small></span>
+      </div>
+      <nav class="nav" aria-label="Prototype navigation">
+        <button class="active" data-page="home">Home</button>
+        <button data-page="torrent">Torrents</button>
+        <button data-page="read">Read</button>
+        <button data-page="listen">Listen</button>
+        <button data-page="queue">Queue</button>
+      </nav>
+      <div class="topActions">
+        <button class="btn">Sync PWA</button>
+        <button class="btn icon" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+
+    <main class="screen">
+      <section class="page home active" id="homePage">
+        <div class="heroGrid">
+          <div class="heroStage">
+            <div class="heroCopy">
+              <span class="chip orange">Tonight on PiMedia</span>
+              <h1>Fullscreen media command center.</h1>
+              <p class="subtitle">Search, continue, request, review, and discover without landing on a system dashboard first. The home page becomes the main product.</p>
+              <form class="unifiedSearch" id="homeSearch">
+                <input id="homeQuery" placeholder="Search movies, TV, manga, books, music..." autocomplete="off" />
+                <button class="btn primary" type="submit">Search</button>
+              </form>
+              <div class="searchResults" id="homeResults"></div>
+              <div class="posterRail">
+                <div class="poster" style="--pa:#2f5f9e;--pb:#0b1426" data-home-poster="Dune: Part Two"><strong>Dune: Part Two</strong><small>Resume · 42 min left</small></div>
+                <div class="poster" style="--pa:#7c4d2a;--pb:#1a1010" data-home-poster="Shogun"><strong>Shogun</strong><small>Next episode ready</small></div>
+                <div class="poster" style="--pa:#5f2f61;--pb:#0b1120" data-home-poster="One Piece"><strong>One Piece</strong><small>New chapter found</small></div>
+                <div class="poster" style="--pa:#2f7153;--pb:#08130f" data-home-poster="Massive Attack"><strong>Massive Attack</strong><small>Recommended album</small></div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="rail">
+            <section class="panel">
+              <div class="panelHeader">
+                <div>
+                  <h2>Needs review</h2>
+                  <p>Downloads ready to move or delete.</p>
+                </div>
+                <span class="chip orange">3</span>
+              </div>
+              <div class="queueList">
+                <button class="queueRow" data-page="torrent" data-torrent-tab="review">
+                  <span><strong>The Bear S03E02</strong><small>TV episode · rename preview ready</small></span>
+                  <span class="chip blue">Review</span>
+                </button>
+                <button class="queueRow" data-page="torrent" data-torrent-tab="review">
+                  <span><strong>Blade Runner 2049</strong><small>Movie · 2160p HDR</small></span>
+                  <span class="chip blue">Review</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panelHeader">
+                <div>
+                  <h2>Server pulse</h2>
+                  <p>Quiet, high-signal status.</p>
+                </div>
+              </div>
+              <div class="metricGrid">
+                <div class="metric"><strong>2</strong><span>active downloads</span></div>
+                <div class="metric"><strong>91%</strong><span>media disk</span></div>
+                <div class="metric"><strong>4</strong><span>new chapters</span></div>
+                <div class="metric"><strong>Live</strong><span>Jellyfin session</span></div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panelHeader">
+                <div>
+                  <h2>Quick actions</h2>
+                  <p>Functional, not just links.</p>
+                </div>
+              </div>
+              <div class="metricGrid">
+                <button class="btn" data-page="torrent">Find movie</button>
+                <button class="btn" data-page="torrent" data-torrent-tab="review">Review</button>
+                <button class="btn">Find manga</button>
+                <button class="btn">Request book</button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section class="page torrent" id="torrentPage">
+        <div class="torrentShell">
+          <aside class="torrentSide">
+            <span class="chip blue">Torrent workspace</span>
+            <h2 style="font-size:34px;line-height:1;margin:16px 0 8px;">Find, download, review, move.</h2>
+            <p style="color:var(--muted);line-height:1.45;">The torrent page becomes a focused workspace with review previews, active queue, and offline saves in one place.</p>
+            <div class="seg" id="torrentTabs">
+              <button class="active" data-torrent-tab="discover">Discover</button>
+              <button data-torrent-tab="review">Review & Move</button>
+              <button data-torrent-tab="queue">Queue</button>
+              <button data-torrent-tab="offline">Offline</button>
+            </div>
+          </aside>
+
+          <div class="torrentMain">
+            <section class="torrentHero">
+              <span class="chip green">Semi-functional mockup</span>
+              <h1>Torrents without the clutter.</h1>
+              <p class="subtitle">Search results, queue state, final filenames, and Jellyfin-ready paths are visible before approval.</p>
+            </section>
+
+            <section class="torrentView active" data-view="discover">
+              <div class="torrentSearchWrap">
+                <form class="torrentSearch" id="torrentSearch">
+                  <input id="torrentQuery" placeholder="Search a movie, TV show, or anime..." autocomplete="off" />
+                  <select id="torrentType">
+                    <option value="movie">Movie</option>
+                    <option value="tv">TV</option>
+                    <option value="anime">Anime</option>
+                    <option value="all">All</option>
+                  </select>
+                  <button class="btn primary" type="submit">Search</button>
+                </form>
+                <div class="torrentSuggestionDropdown" id="torrentSuggestions"></div>
+              </div>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div>
+                    <h3>Recently added in Jellyfin</h3>
+                    <p>Movies and shows already in your library, shown as a Netflix-style rail.</p>
+                  </div>
+                  <span class="chip green">Library</span>
+                </div>
+                <div class="carousel" id="jellyfinCarousel"></div>
+              </section>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div>
+                    <h3>Movie recommendations</h3>
+                    <p>High-confidence picks based on watch history and missing sequels.</p>
+                  </div>
+                  <span class="chip blue">Movies</span>
+                </div>
+                <div class="carousel" id="movieCarousel"></div>
+              </section>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div>
+                    <h3>TV recommendations</h3>
+                    <p>New seasons, similar shows, and popular series worth adding.</p>
+                  </div>
+                  <span class="chip orange">TV</span>
+                </div>
+                <div class="carousel" id="tvCarousel"></div>
+              </section>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div>
+                    <h3>Anime recommendations</h3>
+                    <p>Anime-specific suggestions stay separate from movies and normal TV.</p>
+                  </div>
+                  <span class="chip red">Anime</span>
+                </div>
+                <div class="carousel" id="animeCarousel"></div>
+              </section>
+
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Recommended torrent</h3><p>One best pick is selected first. Change it if the match is wrong.</p></div>
+                    <span class="chip blue" id="resultCount">Best</span>
+                  </div>
+                  <div class="previewBox" id="torrentRecommendation"></div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Selected</h3><p>Preview before adding.</p></div>
+                  </div>
+                  <div class="previewBox" id="selectedTorrent">
+                    <span class="chip">No result selected</span>
+                    <strong>Search or click a recommendation.</strong>
+                    <small style="color:var(--muted);">This area would show TMDb metadata, quality choices, and provider health.</small>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-view="review">
+              <div class="reviewCard">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Ready for review</h3><p>Files are selected, renamed, or removed before moving.</p></div>
+                    <span class="chip orange">2 ready</span>
+                  </div>
+                  <div class="reviewList" id="reviewFiles">
+                    <label class="reviewFile">
+                      <input type="checkbox" checked data-file="episode" />
+                      <span><strong>The.Bear.S03E02.2160p.WEB-DL.mkv</strong><small>Will become: The Bear S03E02.mkv</small></span>
+                    </label>
+                    <label class="reviewFile">
+                      <input type="checkbox" checked data-file="subtitle" />
+                      <span><strong>The.Bear.S03E02.English.srt</strong><small>Will become: The Bear S03E02.srt</small></span>
+                    </label>
+                    <label class="reviewFile">
+                      <input type="checkbox" data-file="sample" />
+                      <span><strong>sample.mkv</strong><small>Will be removed from staging</small></span>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Move preview</h3><p>Jellyfin-safe destination.</p></div>
+                  </div>
+                  <div class="fieldGrid">
+                    <div class="field"><label>Type</label><select id="reviewType"><option>TV</option><option>Movie</option></select></div>
+                    <div class="field"><label>Year</label><input id="reviewYear" value="2024" /></div>
+                    <div class="field" style="grid-column:1/-1;"><label>Title</label><input id="reviewTitle" value="The Bear" /></div>
+                    <div class="field"><label>Season</label><input id="reviewSeason" value="03" /></div>
+                    <div class="field"><label>Episode</label><input id="reviewEpisode" value="02" /></div>
+                  </div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip blue">Final path</span>
+                    <div class="path" id="movePreview">/mnt/media/TV/The Bear (2024)/Season 03/The Bear S03E02.mkv</div>
+                    <div class="path" id="subtitlePreview">/mnt/media/TV/The Bear (2024)/Season 03/The Bear S03E02.srt</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button class="btn primary" id="approveBtn">Approve & Move</button>
+                    <button class="btn danger" id="deleteBtn">Delete staged files</button>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-view="queue">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Active queue</h3><p>Dense but readable.</p></div>
+                  </div>
+                  <button class="queueRow">
+                    <span><strong>Fallout S02E01</strong><small>Downloading · 18 MB/s · ETA 8 min</small><span class="progress" style="--p:72%"><span></span></span></span>
+                    <span class="chip blue">72%</span>
+                  </button>
+                  <button class="queueRow">
+                    <span><strong>Nosferatu 2024</strong><small>Finalising · checking files</small><span class="progress" style="--p:96%"><span></span></span></span>
+                    <span class="chip orange">Review soon</span>
+                  </button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Queue health</h3><p>Actionable status only.</p></div>
+                  </div>
+                  <div class="metricGrid">
+                    <div class="metric"><strong>18 MB/s</strong><span>download speed</span></div>
+                    <div class="metric"><strong>3</strong><span>needs review</span></div>
+                    <div class="metric"><strong>1</strong><span>stalled item</span></div>
+                    <div class="metric"><strong>OK</strong><span>Jellyfin scan</span></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-view="offline">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Saved offline</h3><p>Movies and episodes on this device.</p></div>
+                  </div>
+                  <button class="posterRow"><strong>Dune: Part Two</strong><small>8.2 GB · browser playable</small></button>
+                  <button class="posterRow"><strong>The Bear S03E02</strong><small>1.4 GB · saved yesterday</small></button>
+                  <button class="posterRow"><strong>Shogun S01E07</strong><small>2.1 GB · expires never</small></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Save controls</h3><p>Queue offline versions after import.</p></div>
+                  </div>
+                  <div class="previewBox">
+                    <span class="chip green">Suggested</span>
+                    <strong>Save next unwatched episode automatically</strong>
+                    <small style="color:var(--muted);">Keeps one episode ready without filling storage.</small>
+                    <button class="btn primary">Enable for TV</button>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const pages = {
+      home: document.getElementById('homePage'),
+      torrent: document.getElementById('torrentPage'),
+    };
+    const toast = document.getElementById('toast');
+    const sampleResults = [
+      { title: 'The Bear', meta: 'TV · 2022 · 3 seasons · 4K available', kind: 'tv', tone: 'blue', a: '#294f7a', b: '#d58442' },
+      { title: 'Blade Runner 2049', meta: 'Movie · 2017 · 2160p HDR', kind: 'movie', tone: 'green', a: '#1a4f78', b: '#d3823f' },
+      { title: 'Shogun', meta: 'TV · 2024 · next episode ready', kind: 'tv', tone: 'orange', a: '#7c271f', b: '#111827' },
+      { title: 'Dune: Part Two', meta: 'Movie · 2024 · high quality sources', kind: 'movie', tone: 'blue', a: '#82613b', b: '#151b26' },
+      { title: 'Frieren', meta: 'Anime · season pack · dual audio', kind: 'anime', tone: 'red', a: '#365c71', b: '#8d5d9d' },
+      { title: 'Solo Leveling', meta: 'Anime · 1080p WEB · high seeders', kind: 'anime', tone: 'red', a: '#172033', b: '#6e7cff' },
+    ];
+
+    const rails = {
+      jellyfinCarousel: [
+        { title: 'Dune: Part Two', meta: 'Added today · Movie', a: '#82613b', b: '#151b26' },
+        { title: 'The Bear', meta: 'Added yesterday · TV', a: '#294f7a', b: '#d58442' },
+        { title: 'Shogun', meta: 'Recently added · TV', a: '#7c271f', b: '#111827' },
+        { title: 'Civil War', meta: 'Added this week · Movie', a: '#303741', b: '#a66a3d' },
+        { title: 'Fallout', meta: 'New season · TV', a: '#2b6b4f', b: '#18212f' },
+      ],
+      movieCarousel: [
+        { title: 'Furiosa', meta: 'Similar to Mad Max', a: '#704326', b: '#10131b' },
+        { title: 'Arrival', meta: 'Because you watched Dune', a: '#4b6576', b: '#0c1118' },
+        { title: 'The Creator', meta: 'Sci-fi action', a: '#355d7d', b: '#6d4b2e' },
+        { title: 'Nope', meta: 'Popular missing movie', a: '#161b2a', b: '#435f8c' },
+        { title: 'Heat', meta: 'Classic recommendation', a: '#1e324c', b: '#7a342d' },
+      ],
+      tvCarousel: [
+        { title: 'Severance', meta: 'Similar to Mr. Robot', a: '#1f3853', b: '#8a8f9e' },
+        { title: 'Silo', meta: 'Popular in sci-fi', a: '#2f4351', b: '#8a6b3f' },
+        { title: 'Andor', meta: 'High match', a: '#26364f', b: '#956c32' },
+        { title: 'Slow Horses', meta: 'Critically rated', a: '#3a3f45', b: '#90643d' },
+        { title: 'Dark Matter', meta: 'New season watchlist', a: '#24315a', b: '#6f4fa1' },
+      ],
+      animeCarousel: [
+        { title: 'Frieren', meta: 'Fantasy · anime', a: '#365c71', b: '#8d5d9d' },
+        { title: 'Solo Leveling', meta: 'Action · anime', a: '#172033', b: '#6e7cff' },
+        { title: 'Jujutsu Kaisen', meta: 'Popular · anime', a: '#31204f', b: '#ca5d72' },
+        { title: 'Chainsaw Man', meta: 'Action · anime', a: '#70312b', b: '#1a1f28' },
+        { title: 'Vinland Saga', meta: 'Drama · anime', a: '#5d4632', b: '#132034' },
+      ],
+    };
+
+    const torrentOptions = [
+      { quality: '2160p WEB-DL · HDR · 18.4 GB', source: 'Best quality', seeders: 184 },
+      { quality: '1080p WEB-DL · x265 · 4.6 GB', source: 'Balanced', seeders: 402 },
+      { quality: '720p WEB · mobile save · 1.8 GB', source: 'Small file', seeders: 226 },
+    ];
+    let selectedMedia = sampleResults[0];
+    let torrentOptionIndex = 0;
+
+    function posterSvg(title, a = '#294f7a', b = '#d58442') {
+      const safe = String(title).replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+      const initials = safe.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="480" viewBox="0 0 320 480">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+        <rect width="320" height="480" fill="url(#g)"/>
+        <circle cx="248" cy="96" r="92" fill="rgba(255,255,255,.16)"/>
+        <circle cx="90" cy="330" r="126" fill="rgba(0,0,0,.18)"/>
+        <rect x="28" y="34" width="264" height="412" rx="26" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.2)"/>
+        <text x="160" y="228" text-anchor="middle" font-family="Arial, sans-serif" font-size="64" font-weight="800" fill="rgba(255,255,255,.9)">${initials}</text>
+        <text x="160" y="384" text-anchor="middle" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="rgba(255,255,255,.88)">${safe.slice(0, 18)}</text>
+      </svg>`;
+      return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+    }
+
+    function cardMarkup(item) {
+      return `
+        <button class="mediaCard" data-title="${item.title}" data-meta="${item.meta}" data-tone="${item.tone || 'blue'}" data-a="${item.a}" data-b="${item.b}">
+          <span class="mediaCardArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} poster" /></span>
+          <span class="mediaCardBody"><strong>${item.title}</strong><small>${item.meta}</small></span>
+        </button>
+      `;
+    }
+
+    function renderHomePosters() {
+      document.querySelectorAll('[data-home-poster]').forEach((el, index) => {
+        const title = el.dataset.homePoster || 'PiMedia';
+        const colors = [
+          ['#2f5f9e', '#0b1426'],
+          ['#7c4d2a', '#1a1010'],
+          ['#5f2f61', '#0b1120'],
+          ['#2f7153', '#08130f'],
+        ][index] || ['#294f7a', '#d58442'];
+        if (!el.querySelector('img')) {
+          el.insertAdjacentHTML('afterbegin', `<img src="${posterSvg(title, colors[0], colors[1])}" alt="${title} artwork" />`);
+        }
+      });
+    }
+
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove('show'), 2400);
+    }
+
+    function showPage(page, torrentTab) {
+      document.querySelectorAll('.nav button').forEach(btn => btn.classList.toggle('active', btn.dataset.page === page));
+      Object.entries(pages).forEach(([key, el]) => el?.classList.toggle('active', key === page));
+      if (page === 'torrent' && torrentTab) showTorrentTab(torrentTab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showTorrentTab(tab) {
+      document.querySelectorAll('[data-torrent-tab]').forEach(btn => {
+        if (btn.closest('#torrentTabs')) btn.classList.toggle('active', btn.dataset.torrentTab === tab);
+      });
+      document.querySelectorAll('.torrentView').forEach(view => view.classList.toggle('active', view.dataset.view === tab));
+    }
+
+    function renderHomeResults(query) {
+      const box = document.getElementById('homeResults');
+      const q = query.trim().toLowerCase();
+      const rows = sampleResults.filter(item => !q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q));
+      box.innerHTML = rows.map(item => `
+        <button class="resultRow" data-page="torrent">
+          <span class="thumb"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span><strong>${item.title}</strong><small>${item.meta}</small></span>
+          <span class="chip ${item.tone}">${item.kind}</span>
+        </button>
+      `).join('');
+      box.classList.toggle('open', rows.length > 0);
+    }
+
+    function renderTorrentResults(query = '') {
+      renderTorrentSuggestions(query);
+      renderTorrentRecommendation();
+    }
+
+    function renderTorrentSuggestions(query = '') {
+      const box = document.getElementById('torrentSuggestions');
+      const q = query.trim().toLowerCase();
+      const type = document.getElementById('torrentType')?.value || 'movie';
+      const rows = sampleResults.filter(item => {
+        const typeOk = type === 'all' || item.kind === type;
+        const textOk = !q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q);
+        return typeOk && textOk;
+      });
+      box.innerHTML = rows.map(item => `
+        <button class="torrentSuggestion" data-title="${item.title}" data-meta="${item.meta}" data-tone="${item.tone}" data-a="${item.a}" data-b="${item.b}" data-kind="${item.kind}">
+          <span class="torrentSuggestionArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span><strong>${item.title}</strong><small>${item.meta}</small></span>
+          <span class="chip ${item.tone}">${item.kind}</span>
+        </button>
+      `).join('');
+      box.classList.toggle('open', rows.length > 0 && document.activeElement === document.getElementById('torrentQuery'));
+    }
+
+    function renderCarousels() {
+      Object.entries(rails).forEach(([id, items]) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = items.map(cardMarkup).join('');
+      });
+    }
+
+    function renderTorrentRecommendation() {
+      const option = torrentOptions[torrentOptionIndex % torrentOptions.length];
+      const target = document.getElementById('torrentRecommendation');
+      if (!target) return;
+      document.getElementById('resultCount').textContent = option.source;
+      target.innerHTML = `
+        <span class="chip ${selectedMedia.tone || 'blue'}">Recommended torrent</span>
+        <strong>${selectedMedia.title}</strong>
+        <small style="color:var(--muted);">${option.quality} · ${option.seeders} seeders · ${option.source}</small>
+        <div class="path">${selectedMedia.title.replace(/[^a-z0-9]+/gi, '.').replace(/^\.+|\.+$/g, '')}.${option.quality.split(' ')[0]}.mkv</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn primary" type="button" id="stageBtn">Add this torrent</button>
+          <button class="btn" type="button" id="changeTorrentBtn">Change torrent</button>
+        </div>
+      `;
+      document.getElementById('selectedTorrent').innerHTML = `
+        <span class="chip ${selectedMedia.tone || 'blue'}">Selected</span>
+        <strong>${selectedMedia.title}</strong>
+        <small style="color:var(--muted);">${selectedMedia.meta}</small>
+        <span class="mediaCardArt" style="width:112px;border-radius:14px;"><img class="coverImg" src="${posterSvg(selectedMedia.title, selectedMedia.a, selectedMedia.b)}" alt="${selectedMedia.title} poster" /></span>
+      `;
+    }
+
+    function updateMovePreview() {
+      const title = document.getElementById('reviewTitle').value.trim() || 'Show';
+      const year = document.getElementById('reviewYear').value.trim();
+      const season = String(document.getElementById('reviewSeason').value || '1').padStart(2, '0');
+      const episode = String(document.getElementById('reviewEpisode').value || '1').padStart(2, '0');
+      const folderTitle = year ? `${title} (${year})` : title;
+      document.getElementById('movePreview').textContent = `/mnt/media/TV/${folderTitle}/Season ${season}/${title} S${season}E${episode}.mkv`;
+      document.getElementById('subtitlePreview').textContent = `/mnt/media/TV/${folderTitle}/Season ${season}/${title} S${season}E${episode}.srt`;
+      document.querySelectorAll('#reviewFiles .reviewFile small')[0].textContent = `Will become: ${title} S${season}E${episode}.mkv`;
+      document.querySelectorAll('#reviewFiles .reviewFile small')[1].textContent = `Will become: ${title} S${season}E${episode}.srt`;
+    }
+
+    document.addEventListener('click', event => {
+      const pageBtn = event.target.closest('[data-page]');
+      if (pageBtn) {
+        showPage(pageBtn.dataset.page, pageBtn.dataset.torrentTab);
+        return;
+      }
+      const torrentTab = event.target.closest('#torrentTabs [data-torrent-tab]');
+      if (torrentTab) {
+        showTorrentTab(torrentTab.dataset.torrentTab);
+        return;
+      }
+      const result = event.target.closest('.posterRow[data-title]');
+      if (result) {
+        selectedMedia = { title: result.dataset.title, meta: result.dataset.meta, tone: result.dataset.tone, a: result.dataset.a || '#294f7a', b: result.dataset.b || '#d58442' };
+        torrentOptionIndex = 0;
+        renderTorrentRecommendation();
+      }
+      const mediaCard = event.target.closest('.mediaCard[data-title], .torrentSuggestion[data-title]');
+      if (mediaCard) {
+        selectedMedia = {
+          title: mediaCard.dataset.title,
+          meta: mediaCard.dataset.meta,
+          tone: mediaCard.dataset.tone || 'blue',
+          a: mediaCard.dataset.a || '#294f7a',
+          b: mediaCard.dataset.b || '#d58442',
+          kind: mediaCard.dataset.kind || '',
+        };
+        torrentOptionIndex = 0;
+        renderTorrentRecommendation();
+        document.getElementById('torrentSuggestions')?.classList.remove('open');
+      }
+      if (event.target.id === 'changeTorrentBtn') {
+        torrentOptionIndex += 1;
+        renderTorrentRecommendation();
+        showToast('Mock action: showing the next torrent candidate');
+      }
+      if (event.target.id === 'stageBtn') showToast('Mock action: added selected item to queue');
+      if (event.target.id === 'approveBtn') showToast('Mock action: approved and moved to Jellyfin path');
+      if (event.target.id === 'deleteBtn') showToast('Mock action: staged files deleted');
+    });
+
+    document.getElementById('homeSearch').addEventListener('submit', event => {
+      event.preventDefault();
+      renderHomeResults(document.getElementById('homeQuery').value);
+    });
+    document.getElementById('homeQuery').addEventListener('input', event => renderHomeResults(event.target.value));
+    document.getElementById('torrentSearch').addEventListener('submit', event => {
+      event.preventDefault();
+      renderTorrentResults(document.getElementById('torrentQuery').value);
+    });
+    document.getElementById('torrentQuery').addEventListener('input', event => renderTorrentResults(event.target.value));
+    document.getElementById('torrentQuery').addEventListener('focus', event => renderTorrentResults(event.target.value));
+    document.getElementById('torrentType').addEventListener('change', () => {
+      document.getElementById('torrentQuery').focus();
+      renderTorrentResults(document.getElementById('torrentQuery').value);
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!event.target.closest('.torrentSearchWrap')) document.getElementById('torrentSuggestions')?.classList.remove('open');
+    });
+    ['reviewTitle', 'reviewYear', 'reviewSeason', 'reviewEpisode'].forEach(id => {
+      document.getElementById(id).addEventListener('input', updateMovePreview);
+    });
+
+    renderHomePosters();
+    renderCarousels();
+    renderTorrentResults();
+  </script>
+</body>
+</html>
