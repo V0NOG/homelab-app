@@ -271,12 +271,12 @@ body {
   align-items: center;
   gap: 14px;
   min-height: var(--migration-topbar-h);
-  padding: calc(env(safe-area-inset-top, 0px) + 10px) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
-  border-bottom: 0.5px solid var(--gb);
-  background: color-mix(in srgb, var(--glass-sidebar) 86%, transparent);
-  box-shadow: 0 1px 24px rgba(0,0,0,0.28);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) max(20px, env(safe-area-inset-right, 0px)) 14px max(20px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid rgba(255,255,255,.1);
+  background: rgba(5,7,11,.68);
+  box-shadow: none;
+  backdrop-filter: blur(28px) saturate(1.16);
+  -webkit-backdrop-filter: blur(28px) saturate(1.16);
 }
 
 .migrationBrand,
@@ -288,27 +288,44 @@ body {
 
 .migrationBrand {
   gap: 10px;
-  font-size: 14px;
-  font-weight: 780;
-  letter-spacing: -0.2px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.migrationBrandText {
+  display: grid;
+  line-height: 1.05;
+}
+
+.migrationBrandText strong {
+  font: inherit;
+}
+
+.migrationBrandText small {
+  color: rgba(248,250,252,.46);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
 }
 
 .migrationLogo {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  box-shadow: 0 10px 28px rgba(0,122,255,0.16);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: 0 14px 42px rgba(105,167,255,.22);
 }
 
 .migrationNav {
   justify-self: center;
   display: inline-flex;
-  gap: 5px;
+  gap: 6px;
   max-width: 100%;
-  padding: 5px;
-  border: 0.5px solid var(--gb);
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,.16);
   border-radius: 999px;
-  background: rgba(255,255,255,0.06);
+  background: rgba(255,255,255,.075);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -316,22 +333,22 @@ body {
 
 .migrationNav button {
   min-height: 38px;
-  padding: 0 16px;
-  border: 0;
+  padding: 0 14px;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-2);
+  color: rgba(248,250,252,.68);
   font: inherit;
   font-size: 13px;
-  font-weight: 760;
+  font-weight: 820;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .migrationNav button.active {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: 0 10px 24px rgba(0,0,0,0.24);
+  background: rgba(255,255,255,.92);
+  color: #071019;
+  box-shadow: 0 14px 34px rgba(0,0,0,.28);
 }
 
 .migrationActions {
@@ -340,22 +357,38 @@ body {
   gap: 8px;
 }
 
+.migrationSyncBtn {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.09);
+  color: #f8fafc;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 820;
+  cursor: pointer;
+}
+
 .migrationIconBtn {
   width: 42px;
   height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 0.5px solid var(--gb);
+  border: 1px solid rgba(255,255,255,.16);
   border-radius: 999px;
-  background: var(--glass-item);
-  color: var(--text-2);
+  background: rgba(255,255,255,.09);
+  color: #f8fafc;
   cursor: pointer;
 }
 
 .migrationIconBtn:hover {
-  color: var(--text);
-  background: rgba(255,255,255,0.08);
+  color: #fff;
+  background: rgba(255,255,255,.14);
 }
 
 .classicNavBackdrop {
@@ -10945,5 +10978,461 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   [x-data="mangaView()"] .mangaReaderSelectWrap {
     display: block;
     width: 100% !important;
+  }
+}
+
+/* Fullscreen Home/Torrent prototype migration */
+.migration-shell {
+  background:
+    radial-gradient(900px 580px at 16% -10%, rgba(105,167,255,.22), transparent 68%),
+    radial-gradient(760px 500px at 92% 0%, rgba(255,128,184,.14), transparent 64%),
+    linear-gradient(180deg, #05070b, #0a0f17 44%, #05070b);
+}
+
+.migration-shell body,
+body:has(.migration-shell) {
+  background:
+    radial-gradient(900px 580px at 16% -10%, rgba(105,167,255,.22), transparent 68%),
+    radial-gradient(760px 500px at 92% 0%, rgba(255,128,184,.14), transparent 64%),
+    linear-gradient(180deg, #05070b, #0a0f17 44%, #05070b);
+}
+
+.migration-shell .app-main {
+  padding-top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px));
+}
+
+.migration-shell .wrap.homePageWrap {
+  width: min(1660px, 100%);
+  max-width: none;
+  margin: 0 auto;
+  padding: 18px;
+}
+
+.migration-shell .homeStack {
+  display: block;
+}
+
+.migration-shell .homeCinemaShell {
+  min-height: calc(100vh - var(--migration-topbar-h) - 36px);
+  overflow: hidden;
+  display: block;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 34px;
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.92), rgba(5,7,11,.36) 52%, rgba(5,7,11,.88)),
+    radial-gradient(760px 520px at 70% 0%, rgba(255,184,107,.18), transparent 70%),
+    linear-gradient(135deg, #172033, #05070b);
+  box-shadow: 0 32px 100px rgba(0,0,0,.52);
+}
+
+.migration-shell .homeCinemaTopbar {
+  margin: 24px 24px 0;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.075);
+  box-shadow: none;
+}
+
+.migration-shell .homeCinemaBrand,
+.migration-shell .homeCinemaTopActions {
+  display: none;
+}
+
+.migration-shell .homeCinemaNav {
+  justify-self: stretch;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  gap: 6px;
+}
+
+.migration-shell .homeCinemaNav button {
+  flex: 1 1 auto;
+  min-height: 38px;
+  border: 1px solid transparent;
+  color: rgba(248,250,252,.68);
+  font-size: 13px;
+  font-weight: 820;
+}
+
+.migration-shell .homeCinemaNav button.active,
+.migration-shell .homeCinemaNav button:hover {
+  background: rgba(255,255,255,.92);
+  color: #071019;
+  box-shadow: 0 14px 34px rgba(0,0,0,.28);
+}
+
+.migration-shell .homeCinemaGrid {
+  min-height: calc(100vh - var(--migration-topbar-h) - 38px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 22px;
+  padding: 24px;
+}
+
+.migration-shell .homeCinemaMain {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-height: 620px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 30px;
+  padding: 34px;
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.85), rgba(5,7,11,.22) 66%),
+    linear-gradient(145deg, rgba(105,167,255,.2), rgba(255,128,184,.1));
+}
+
+.migration-shell .homeCinemaMain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--home-hero-image, radial-gradient(320px 260px at 74% 24%, rgba(105,167,255,.62), transparent 66%));
+  background-size: cover;
+  background-position: center;
+  opacity: .78;
+}
+
+.migration-shell .homeCinemaMain::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 0;
+  height: 52%;
+  background: linear-gradient(0deg, rgba(5,7,11,.96), transparent);
+  pointer-events: none;
+}
+
+.migration-shell .homeCinemaMain > * {
+  position: relative;
+  z-index: 1;
+}
+
+.migration-shell .homeCinemaHero {
+  min-height: 0;
+  overflow: visible;
+  display: grid;
+  align-content: end;
+  max-width: 900px;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent !important;
+  box-shadow: none;
+}
+
+.migration-shell .homeCinemaHero::after {
+  display: none;
+}
+
+.migration-shell .homeCinemaHeroCopy {
+  max-width: 860px;
+}
+
+.migration-shell .homeCinemaHero h2 {
+  max-width: 880px;
+  margin: 14px 0 14px;
+  color: #f8fafc;
+  font-size: clamp(46px, 7.2vw, 112px);
+  line-height: .91;
+  letter-spacing: -.058em;
+}
+
+.migration-shell .homeCinemaHero p {
+  max-width: 690px;
+  color: rgba(248,250,252,.68);
+  font-size: clamp(16px, 1.7vw, 22px);
+  line-height: 1.45;
+}
+
+.migration-shell .homeCinemaHeroActions {
+  margin-top: 18px;
+}
+
+.migration-shell .homeHeroControls {
+  right: 34px;
+  bottom: 34px;
+}
+
+.migration-shell .homeCinemaSearch {
+  width: min(860px, 100%);
+  margin-top: 18px;
+  padding: 7px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 22px;
+  background: rgba(255,255,255,.12);
+  box-shadow: none;
+  backdrop-filter: blur(26px);
+  -webkit-backdrop-filter: blur(26px);
+}
+
+.migration-shell .homeCinemaSearchField {
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.migration-shell .homeCinemaSearchField.focused {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.migration-shell .homeCinemaSearchMark {
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 16px;
+  background: rgba(0,0,0,.22);
+  color: #dbeaff;
+  font-size: 13px;
+}
+
+.migration-shell .homeCinemaSearchField input {
+  height: 46px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 16px;
+  background: rgba(0,0,0,.22);
+  color: #f8fafc;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.migration-shell .homeCinemaSearchField .btn {
+  min-height: 46px;
+  border-radius: 999px;
+}
+
+.migration-shell .homeCinemaTypeChips {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 0 0;
+  scrollbar-width: none;
+}
+
+.migration-shell .homeCinemaTypeChips::-webkit-scrollbar {
+  display: none;
+}
+
+.migration-shell .homeCinemaTypeChips button {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+  font-weight: 820;
+}
+
+.migration-shell .homeCinemaTypeChips button.active,
+.migration-shell .homeCinemaTypeChips button:hover {
+  color: #dbeaff;
+  background: rgba(105,167,255,.15);
+  border-color: rgba(105,167,255,.28);
+}
+
+.migration-shell .homeSearchDropdown {
+  left: 0;
+  right: 0;
+  top: calc(100% + 8px);
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 22px;
+  background: rgba(8,11,16,.94);
+  box-shadow: 0 32px 100px rgba(0,0,0,.52);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+}
+
+.migration-shell .homeCinemaShelf {
+  width: min(860px, 100%);
+  margin-top: 18px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 24px;
+  background: rgba(255,255,255,.07);
+  box-shadow: none;
+  padding: 14px;
+}
+
+.migration-shell .homeCinemaCoverRail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(156px, 188px);
+  grid-template-columns: none;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scroll-snap-type: x proximity;
+}
+
+.migration-shell .homeCinemaCoverCard {
+  min-width: 0;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255,255,255,.06);
+  scroll-snap-align: start;
+}
+
+.migration-shell .homeCinemaCoverArt {
+  aspect-ratio: 2 / 3;
+  min-height: 0;
+  height: auto;
+  border-radius: 0;
+}
+
+.migration-shell .homeCinemaSide {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.migration-shell .homeCinemaSidePanel {
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 24px;
+  background: rgba(255,255,255,.08);
+  box-shadow: none;
+  padding: 16px;
+  backdrop-filter: blur(26px) saturate(1.1);
+  -webkit-backdrop-filter: blur(26px) saturate(1.1);
+}
+
+.migration-shell .homeCinemaRows {
+  display: grid;
+  gap: 8px;
+}
+
+.migration-shell .homeCinemaRow {
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px;
+  background: rgba(255,255,255,.055);
+  padding: 12px;
+}
+
+.migration-shell .homeInlineResultsPanel {
+  width: min(860px, 100%);
+  margin-top: 18px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 24px;
+  background: rgba(9,12,18,.86);
+  box-shadow: none;
+}
+
+.migration-shell .homeSubpage {
+  margin: 24px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 30px;
+  background: rgba(255,255,255,.08);
+}
+
+@media (max-width: 1100px) {
+  .migration-shell .homeCinemaGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .migration-shell .homeCinemaMain {
+    min-height: 560px;
+  }
+}
+
+@media (max-width: 760px) {
+  .migrationTopbar {
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 12px;
+  }
+
+  .migrationBrand {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .migrationLogo {
+    width: 44px;
+    height: 44px;
+  }
+
+  .migrationNav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+  }
+
+  .migrationActions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .migrationSyncBtn {
+    display: none;
+  }
+
+  .migrationIconBtn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .migration-shell .app-main {
+    padding-top: calc(128px + env(safe-area-inset-top, 0px));
+  }
+
+  .migration-shell .wrap.homePageWrap {
+    padding: 10px;
+  }
+
+  .migration-shell .homeCinemaShell {
+    border-radius: 24px;
+  }
+
+  .migration-shell .homeCinemaTopbar {
+    margin: 12px 12px 0;
+  }
+
+  .migration-shell .homeCinemaGrid {
+    padding: 12px;
+  }
+
+  .migration-shell .homeCinemaMain {
+    min-height: 520px;
+    border-radius: 22px;
+    padding: 20px;
+  }
+
+  .migration-shell .homeCinemaHero h2 {
+    font-size: clamp(42px, 13vw, 58px);
+  }
+
+  .migration-shell .homeCinemaSearchField {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .migration-shell .homeCinemaSearchField .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .migration-shell .homeHeroControls {
+    left: 20px;
+    right: auto;
+    bottom: 20px;
+  }
+
+  .migration-shell .homeSubpage {
+    margin: 12px;
+    border-radius: 22px;
   }
 }

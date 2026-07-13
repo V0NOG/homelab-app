@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=217" />
-  <script>window.PIMEDIA_ASSET_VERSION = '217';</script>
+  <link rel="stylesheet" href="/css/app.css?v=218" />
+  <script>window.PIMEDIA_ASSET_VERSION = '218';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -121,7 +121,7 @@
   <header class="migrationTopbar">
     <div class="migrationBrand">
       <img src="/img/logo.svg" alt="PiMedia" class="migrationLogo" />
-      <span>PiMedia</span>
+      <span class="migrationBrandText"><strong>PiMedia</strong><small>Home Server</small></span>
     </div>
     <nav class="migrationNav" aria-label="Primary navigation">
       <button type="button" :class="{active:$store.app.activeTab==='activity'}" @click="$store.app.showTab('activity')">Home</button>
@@ -129,6 +129,7 @@
       <button type="button" :class="{active:$store.app.classicNavOpen}" @click="$store.app.toggleClassicNav()">Old</button>
     </nav>
     <div class="migrationActions">
+      <button type="button" class="migrationSyncBtn" @click="$store.app.reloadForUpdate()" title="Reload the PWA shell">Sync PWA</button>
       <button type="button" class="migrationIconBtn" @click="$store.palette.toggle()" title="Search & Commands" aria-label="Search and commands">
         <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -8093,14 +8094,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=217"></script>
-<script src="/js/views/activity.js?v=217"></script>
-<script src="/js/views/torrents.js?v=217"></script>
+<script src="/js/app.js?v=218"></script>
+<script src="/js/views/activity.js?v=218"></script>
+<script src="/js/views/torrents.js?v=218"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=217"></script>
-<script src="/js/views/manga.js?v=217"></script>
+<script src="/js/views/services.js?v=218"></script>
+<script src="/js/views/manga.js?v=218"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>
