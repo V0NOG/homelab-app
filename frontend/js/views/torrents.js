@@ -429,6 +429,9 @@ function torrentsView() {
       return [
         { label: 'Source', value: this.sourceLabel(item.source || '') || 'Unknown' },
         { label: 'Category', value: item.category || 'Torrent' },
+        { label: 'Year', value: item.year || String(item.release_date || item.first_air_date || '').slice(0, 4) },
+        { label: 'Rating', value: item.rating ? `TMDB ${item.rating}` : '' },
+        { label: 'TMDB', value: item.tmdbId || item.tmdb_id || '' },
         { label: 'Size', value: item.size_bytes ? fmtBytes(item.size_bytes) : 'Unknown' },
         { label: 'Seeders', value: item.seeders != null ? String(item.seeders) : 'Unknown' },
         { label: 'Leechers', value: item.leechers != null ? String(item.leechers) : 'Unknown' },

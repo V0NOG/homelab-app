@@ -46,6 +46,8 @@ function activityView() {
     exportText: '',
     _refreshQueued: 0,
     _homeSearchSeq: 0,
+    _homeSearchTimer: 0,
+    _homeSearchCache: {},
     _homeHeroTimer: 0,
     _homeHeroTouchX: 0,
 
@@ -53,6 +55,9 @@ function activityView() {
       try {
         this.homePrefs = { ...this.homePrefs, ...JSON.parse(localStorage.getItem('hl_home_prefs') || '{}') };
       } catch {}
+      try {
+        this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v1') || '{}') || {};
+      } catch { this._homeSearchCache = {}; }
       // x-data is initialized while the sign-in view is still mounted. Do not
       // start a failing set of protected requests before a token exists.
       window.addEventListener('pimedia:queue-updated', () => {
@@ -206,8 +211,68 @@ function activityView() {
 
     handleHomeSearchInput() {
       this.homeSearchFocused = true;
+      clearTimeout(this._homeSearchTimer);
+      const q = this.homeSearchQuery.trim();
       if (!this.homeSearchQuery.trim()) {
         this.homeSearchStatus = this.activeSearchTarget().hint;
+        this.homeSearchResults = [];
+        return;
+      }
+      if (q.length < 2) return;
+      const cached = this.cachedHomeSearchResults(this.homeSearchTarget, q);
+      if (cached) {
+        this.homeSearchResults = cached;
+        this.homeSearchStatus = `${cached.length} cached suggestion${cached.length === 1 ? '' : 's'} for ${q}`;
+      }
+      this._homeSearchTimer = setTimeout(() => this.loadHomeSearchSuggestions(this.homeSearchTarget, q), cached ? 420 : 180);
+    },
+
+    homeSearchCacheKey(target, q) {
+      return `${target || 'torrents'}:${String(q || '').trim().toLowerCase()}`;
+    },
+
+    cachedHomeSearchResults(target, q) {
+      const row = this._homeSearchCache[this.homeSearchCacheKey(target, q)];
+      if (!row || Date.now() - Number(row.ts || 0) > 10 * 60 * 1000) return null;
+      return row.items || [];
+    },
+
+    setHomeSearchCache(target, q, items) {
+      this._homeSearchCache[this.homeSearchCacheKey(target, q)] = { ts: Date.now(), items: items || [] };
+      try {
+        const entries = Object.entries(this._homeSearchCache)
+          .filter(([, value]) => Date.now() - Number(value?.ts || 0) <= 10 * 60 * 1000)
+          .slice(-30);
+        localStorage.setItem('hl_home_search_cache_v1', JSON.stringify(Object.fromEntries(entries)));
+      } catch {}
+    },
+
+    async loadHomeSearchSuggestions(target = this.homeSearchTarget, query = this.homeSearchQuery) {
+      const q = String(query || '').trim();
+      if (!q || q.length < 2) return;
+      const normalized = target || 'torrents';
+      const cached = this.cachedHomeSearchResults(normalized, q);
+      if (cached) {
+        this.homeSearchResults = cached;
+        this.homeSearchFocused = true;
+        return;
+      }
+      const seq = ++this._homeSearchSeq;
+      this.homeSearchLoading = true;
+      this.homeSearchStatus = `Finding ${this.activeSearchTarget().label} suggestions...`;
+      try {
+        const rows = await this.fetchHomeSearchResults(normalized, q);
+        if (seq !== this._homeSearchSeq || q !== this.homeSearchQuery.trim()) return;
+        const items = rows.slice(0, 10);
+        this.setHomeSearchCache(normalized, q, items);
+        this.homeSearchResults = items;
+        this.homeSearchFocused = true;
+        this.homeSearchStatus = items.length ? `${items.length} suggestion${items.length === 1 ? '' : 's'} for ${q}` : `No suggestions found for ${q}`;
+      } catch (e) {
+        if (seq !== this._homeSearchSeq) return;
+        this.homeSearchStatus = e.message || 'Suggestions unavailable';
+      } finally {
+        if (seq === this._homeSearchSeq) this.homeSearchLoading = false;
       }
     },
 
@@ -261,12 +326,7 @@ function activityView() {
         this.homeSearchStatus = this.homeSearchResults.length
           ? `${this.homeSearchResults.length} result${this.homeSearchResults.length === 1 ? '' : 's'} for ${q}`
           : `No ${this.activeSearchTarget().label} results found for ${q}`;
-        requestAnimationFrame(() => {
-          const panel = this.homeMode === 'home'
-            ? document.querySelector('.homeCinemaGrid .homeInlineResultsPanel')
-            : document.querySelector('.homeSubpage .homeInlineResultsPanel');
-          panel?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        });
+        this.setHomeSearchCache(normalized, q, this.homeSearchResults);
       } catch (e) {
         if (seq !== this._homeSearchSeq) return;
         this.homeSearchStatus = e.message || 'Search failed';
@@ -305,8 +365,13 @@ function activityView() {
 
     async fetchHomeSearchResults(target, q) {
       if (target === 'torrents') {
-        const data = await API.torrentSearch(q, 'all', 'all', 1);
-        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+        const data = await API.torrentRecommendationSeeds(q, 10);
+        return (data.items || []).map(item => this.normalizeHomeSearchResult(target, {
+          ...item,
+          source: 'tmdb',
+          category: item.type === 'tv' ? 'tv' : 'movies',
+          _tmdbSeed: true,
+        }));
       }
       if (target === 'manga') {
         const data = await API.mangaSearch(q, '', 18);
@@ -369,6 +434,7 @@ function activityView() {
         source: item?.source || item?._src || item?.provider || '',
         sourceId: item?.source_id || item?.sourceId || item?.id || '',
         subtitle,
+        overview: item?.overview || item?.description || item?.summary || '',
         image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || '',
         raw: item,
       };
@@ -383,7 +449,18 @@ function activityView() {
         target: result.target,
         query: q,
         result,
-        item: result.raw || null,
+        item: result.target === 'torrents'
+          ? {
+              ...(result.raw || {}),
+              title: result.title,
+              category: result.raw?.category || (result.raw?.type === 'tv' ? 'tv' : 'movies'),
+              source: result.raw?.source || 'tmdb',
+              posterUrl: result.image || result.raw?.posterUrl || '',
+              overview: result.overview || result.raw?.overview || '',
+              tmdbId: result.raw?.tmdbId || result.raw?.id || null,
+              type: result.raw?.type || 'movie',
+            }
+          : (result.raw || null),
         results: result.target === 'torrents' ? (this.homeSearchResults || []).map(row => row.raw).filter(Boolean) : [],
         openId: `${Date.now()}:${result.target}:${result.id}`,
       };
@@ -417,6 +494,7 @@ function activityView() {
           title: item.title || item.label || 'Recommendation',
           meta: item.message || item.subtitle || this.recommendationTargetLabel(target),
           image: item.posterUrl || item.poster_url || item.coverUrl || item.cover_url || '',
+          overview: item.overview || item.description || '',
           query: item.searchQuery || item.query || item.title || '',
           raw: item,
         };
@@ -507,6 +585,7 @@ function activityView() {
         target,
         title,
         meta,
+        overview: item?.overview || item?.description || item?.summary || '',
         image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.image || '',
         query: item?.searchQuery || title,
         raw: item,

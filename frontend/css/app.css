@@ -4737,6 +4737,13 @@ body.has-mini-player .toastHost { bottom: 106px; }
   font-weight: 950;
   box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
+.torrentDetailPoster img {
+  width: 100%;
+  height: 100%;
+  min-height: 310px;
+  display: block;
+  object-fit: cover;
+}
 .torrentDetailBody {
   min-width: 0;
   display: grid;
@@ -7696,7 +7703,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   place-items: center;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--glass-item);
+  background:
+    var(--home-cover-image, none) center/cover no-repeat,
+    linear-gradient(145deg, var(--home-cover-a, rgba(105,167,255,.45)), var(--home-cover-b, rgba(255,128,184,.28))),
+    var(--glass-item);
   color: var(--text);
   font-weight: 800;
 }
@@ -7722,6 +7732,16 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   color: var(--text-3);
   font-size: 11.5px;
   line-height: 1.35;
+}
+
+.homeSearchDropdownDesc {
+  display: -webkit-box !important;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  color: rgba(248,250,252,.58) !important;
 }
 
 .homeCinemaShelf,

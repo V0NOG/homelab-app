@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=219" />
-  <script>window.PIMEDIA_ASSET_VERSION = '219';</script>
+  <link rel="stylesheet" href="/css/app.css?v=220" />
+  <script>window.PIMEDIA_ASSET_VERSION = '220';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1079,6 +1079,7 @@
                     <span>
                       <strong x-text="item.title"></strong>
                       <small x-text="[recommendationTargetLabel(item.target), item.subtitle || item.meta].filter(Boolean).join(' · ')"></small>
+                      <small class="homeSearchDropdownDesc" x-show="item.overview || item.raw?.overview" x-text="item.overview || item.raw?.overview"></small>
                     </span>
                     <span class="pill sm info" x-text="item.sourceLabel || (homeSearchQuery.trim() ? 'Result' : 'Pick')"></span>
                   </button>
@@ -1396,7 +1397,7 @@
         <div class="skel skel-card"></div>
       </div>
 
-      <div class="activityLayout" x-show="homeMode === 'home'" x-cloak>
+      <div class="activityLayout" x-show="false" x-cloak>
         <section class="activityPanel activityPanel--live">
           <div class="homeSectionHead compact">
             <h2 class="title">Live Work</h2>
@@ -1443,7 +1444,7 @@
         </section>
       </div>
 
-      <div class="activityLayout">
+      <div class="activityLayout" x-show="false" x-cloak>
         <section class="activityPanel activityPanel--recent">
           <div class="homeSectionHead compact">
             <h2 class="title">Recent Activity</h2>
@@ -1668,7 +1669,13 @@
       <div class="card torrentDetailCard" x-show="section==='detail' && selectedTorrent" data-torrent-detail-panel x-cloak>
         <div class="torrentDetailHero">
           <div class="torrentDetailPoster">
-            <span x-text="(selectedTorrent?.category || 'Torrent').slice(0, 1).toUpperCase()"></span>
+            <img x-show="selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl"
+                 :src="selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl"
+                 @error="$event.currentTarget.style.display='none'"
+                 alt=""
+                 loading="lazy" />
+            <span x-show="!(selectedTorrent?.posterUrl || selectedTorrent?.poster_url || selectedTorrent?.coverUrl)"
+                  x-text="(selectedTorrent?.category || 'Torrent').slice(0, 1).toUpperCase()"></span>
           </div>
           <div class="torrentDetailBody">
             <div class="row gap wrap">
@@ -1678,7 +1685,7 @@
               </template>
             </div>
             <h2 x-text="selectedTorrent?.title || 'Torrent details'"></h2>
-            <p x-text="downloadWarning(selectedTorrent || {}) || 'Review the selected torrent, compare alternatives, then queue it into Transmission.'"></p>
+            <p x-text="selectedTorrent?.overview || selectedTorrent?.description || downloadWarning(selectedTorrent || {}) || 'Review the selected torrent, compare alternatives, then queue it into Transmission.'"></p>
             <div class="torrentDetailFacts">
               <template x-for="fact in selectedTorrentFacts()" :key="fact.label">
                 <div><span x-text="fact.label"></span><strong x-text="fact.value"></strong></div>
@@ -1689,10 +1696,10 @@
               <button type="button" class="btn" @click="addSearchResultToList(selectedTorrent)">Add to List</button>
               <button type="button" class="btn primary"
                       @click="download(selectedTorrent)"
-                      :disabled="!selectedTorrent || !!_dl[dlKey(selectedTorrent)]"
+                      :disabled="!selectedTorrent || !hasValidMagnet(selectedTorrent) || !!_dl[dlKey(selectedTorrent)]"
                       :class="{'is-loading': selectedTorrent && !!_dl[dlKey(selectedTorrent)]}" :aria-busy="selectedTorrent && !!_dl[dlKey(selectedTorrent)]">
                 <span class="spinner sm" x-show="selectedTorrent && _dl[dlKey(selectedTorrent)]" aria-hidden="true"></span>
-                <span x-text="selectedTorrent && _dl[dlKey(selectedTorrent)] ? 'Queuing…' : 'Download'"></span>
+                <span x-text="selectedTorrent && _dl[dlKey(selectedTorrent)] ? 'Queuing…' : (hasValidMagnet(selectedTorrent) ? 'Download' : 'Choose torrent below')"></span>
               </button>
             </div>
           </div>
@@ -8083,14 +8090,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=219"></script>
-<script src="/js/views/activity.js?v=219"></script>
-<script src="/js/views/torrents.js?v=219"></script>
+<script src="/js/app.js?v=220"></script>
+<script src="/js/views/activity.js?v=220"></script>
+<script src="/js/views/torrents.js?v=220"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=219"></script>
-<script src="/js/views/manga.js?v=219"></script>
+<script src="/js/views/services.js?v=220"></script>
+<script src="/js/views/manga.js?v=220"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>
