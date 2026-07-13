@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=215" />
-  <script>window.PIMEDIA_ASSET_VERSION = '215';</script>
+  <link rel="stylesheet" href="/css/app.css?v=216" />
+  <script>window.PIMEDIA_ASSET_VERSION = '216';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -6326,8 +6326,8 @@
           </div>
           <div class="mangaReaderActions">
             <button class="btn sm" @click="backToChapterList()" :disabled="readerLoading" x-text="readerBackLabel()"></button>
-            <button class="btn sm" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
-            <button class="btn sm" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
+            <button class="btn sm" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Prev Chapter</button>
+            <button class="btn sm" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Next Chapter</button>
             <button class="btn sm" @click="isChapterOffline(readerChapter) ? removeOfflineChapter(readerChapter) : saveOfflineChapter(readerChapter)" :disabled="!readerChapter || readerLoading" x-text="isChapterOffline(readerChapter) ? 'Remove Offline' : 'Save Offline'"></button>
             <button class="btn sm" @click="openReaderSource()" x-show="readerChapter?.readable_at || readerChapter?.external_url">Source</button>
           </div>
@@ -6397,8 +6397,8 @@
           <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
         </div>
         <div class="mangaReaderBottomNav" x-show="readerOpen && readerPages.length" x-cloak>
-          <button class="btn" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Prev Chapter</button>
-          <button class="btn primary" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Next Chapter</button>
+          <button class="btn" @click="readAdjacent(-1)" :disabled="!adjacentChapter(-1) || readerLoading">Prev Chapter</button>
+          <button class="btn primary" @click="readAdjacent(1)" :disabled="!adjacentChapter(1) || readerLoading">Next Chapter</button>
           <button class="btn" x-show="readerAtSeriesEdge()" @click="backToChapterList()" :disabled="readerLoading">Back to Details</button>
         </div>
         <button type="button" class="mangaReaderTopButton" x-show="readerOpen && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll manga reader to top">↑</button>
@@ -7982,14 +7982,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=215"></script>
-<script src="/js/views/activity.js?v=215"></script>
-<script src="/js/views/torrents.js?v=215"></script>
+<script src="/js/app.js?v=216"></script>
+<script src="/js/views/activity.js?v=216"></script>
+<script src="/js/views/torrents.js?v=216"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=215"></script>
-<script src="/js/views/manga.js?v=215"></script>
+<script src="/js/views/services.js?v=216"></script>
+<script src="/js/views/manga.js?v=216"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>

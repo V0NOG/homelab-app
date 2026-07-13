@@ -1448,7 +1448,7 @@ function mangaView() {
       const ordered = this.navigationChapters();
       const idx = ordered.findIndex(ch => ch.source === this.readerChapter.source && ch.source_id === this.readerChapter.source_id);
       if (idx < 0) return null;
-      return ordered[idx - direction] || null;
+      return ordered[idx + direction] || null;
     },
 
     readAdjacent(direction) {
@@ -1532,7 +1532,7 @@ function mangaView() {
         this.readerPageIndex += 1;
         return;
       }
-      this.readAdjacent(-1);
+      this.readAdjacent(1);
     },
 
     prevReaderStep() {
@@ -1540,7 +1540,7 @@ function mangaView() {
         this.readerPageIndex -= 1;
         return;
       }
-      this.readAdjacent(1);
+      this.readAdjacent(-1);
     },
 
     handleReaderKey(event) {

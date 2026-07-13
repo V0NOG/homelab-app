@@ -776,6 +776,99 @@
     }
     .toast.show { display: block; }
 
+    .oldSidebarOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      background: rgba(0, 0, 0, .44);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .oldSidebarOverlay.open { display: block; }
+
+    .oldSidebar {
+      width: min(360px, calc(100vw - 28px));
+      min-height: 100%;
+      padding: 18px;
+      border-right: 1px solid var(--line);
+      background: rgba(8, 11, 16, .94);
+      box-shadow: var(--shadow);
+    }
+
+    .oldSidebarHead {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .oldSidebarNav {
+      display: grid;
+      gap: 8px;
+    }
+
+    .oldSidebarNav button {
+      width: 100%;
+      min-height: 46px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .07);
+      color: var(--ink);
+      padding: 0 12px;
+      text-align: left;
+    }
+
+    .torrentDetailHero {
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .detailPoster {
+      min-height: 330px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(255,255,255,.08);
+    }
+
+    .detailMeta {
+      display: grid;
+      gap: 12px;
+      align-content: end;
+      min-width: 0;
+    }
+
+    .detailMeta h2 {
+      font-size: clamp(32px, 5vw, 72px);
+      line-height: .94;
+      letter-spacing: -.045em;
+    }
+
+    .detailFacts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .detailPlot {
+      max-width: 820px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .torrentChoiceGrid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 16px;
+    }
+
     @media (max-width: 1100px) {
       .heroGrid,
       .torrentShell,
@@ -822,7 +915,9 @@
       .posterRail,
       .metricGrid,
       .fieldGrid,
-      .seg {
+      .seg,
+      .torrentDetailHero,
+      .torrentChoiceGrid {
         grid-template-columns: 1fr;
       }
       .poster { min-height: 132px; }
@@ -843,17 +938,28 @@
     <header class="topbar">
       <div class="brand">
         <span class="brandIcon">
-          <img src="../frontend/img/logo.svg" alt="PiMedia logo" onerror="this.parentElement.classList.add('is-fallback')" />
-          <span class="brandLogoFallback" aria-hidden="true">P</span>
+          <svg viewBox="0 0 64 64" width="40" height="40" role="img" aria-label="PiMedia logo">
+            <defs>
+              <linearGradient id="brandTile" x1="12" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#151B26"/><stop offset=".58" stop-color="#0A0E15"/><stop offset="1" stop-color="#05070B"/>
+              </linearGradient>
+              <linearGradient id="brandMark" x1="18" y1="13" x2="45" y2="51" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8"/><stop offset=".55" stop-color="#0A84FF"/><stop offset="1" stop-color="#0066D6"/>
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#brandTile)"/>
+            <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#2B3648" stroke-opacity=".9" stroke-width="1.5"/>
+            <path fill="url(#brandMark)" d="M17 48.5V16.7c0-2.4 1.7-4.1 4.1-4.1h15.2c10.6 0 17.9 6.5 17.9 15.8 0 9.8-7.6 16.2-18.5 16.2h-7v3.9c0 2.4-1.7 4.1-4.1 4.1h-3.5c-2.4 0-4.1-1.7-4.1-4.1Zm11.7-14.8h7c4.4 0 7.2-2.1 7.2-5.5 0-3.3-2.7-5.4-7.2-5.4h-7v10.9Z"/>
+            <path fill="#F7FBFF" d="M35.9 24.2 46 30.1l-10.1 5.9V24.2Z"/>
+            <path d="M21 53.4h14.8" stroke="#38BDF8" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
+          </svg>
         </span>
         <span class="brandText">PiMedia <small>Home Server</small></span>
       </div>
       <nav class="nav" aria-label="Prototype navigation">
         <button class="active" data-page="home">Home</button>
-        <button data-page="torrent">Torrents</button>
-        <button data-page="read">Read</button>
-        <button data-page="listen">Listen</button>
-        <button data-page="queue">Queue</button>
+        <button data-page="torrent">Torrent</button>
+        <button type="button" id="oldNavBtn">Old</button>
       </nav>
       <div class="topActions">
         <button class="btn">Sync PWA</button>
@@ -1038,6 +1144,40 @@
               </div>
             </section>
 
+            <section class="torrentView" data-view="detail">
+              <section class="panel">
+                <div class="torrentDetailHero">
+                  <div class="detailPoster" id="detailPoster"></div>
+                  <div class="detailMeta">
+                    <span class="chip blue" id="detailKind">Movie</span>
+                    <h2 id="detailTitle">Dune: Part Two</h2>
+                    <div class="detailFacts" id="detailFacts"></div>
+                    <p class="detailPlot" id="detailPlot">Open a Home or Discover result to preview the media details, the best torrent candidate, and the download action before this is implemented.</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button class="btn" type="button" data-torrent-tab="discover">Back to Discover</button>
+                      <button class="btn primary" type="button" id="detailDownloadBtn">Download recommended torrent</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div class="torrentChoiceGrid">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Recommended torrent</h3><p>Single best match first, with a change option.</p></div>
+                    <span class="chip blue" id="detailTorrentBadge">Best</span>
+                  </div>
+                  <div class="previewBox" id="detailTorrentChoice"></div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>IMDb-style facts</h3><p>Reduced automatically for non movie/TV/anime results.</p></div>
+                  </div>
+                  <div class="metricGrid" id="detailMetricGrid"></div>
+                </section>
+              </div>
+            </section>
+
             <section class="torrentView" data-view="review">
               <div class="reviewCard">
                 <section class="panel">
@@ -1143,6 +1283,27 @@
     </main>
   </div>
 
+  <div class="oldSidebarOverlay" id="oldSidebarOverlay" aria-hidden="true">
+    <aside class="oldSidebar" aria-label="Old sidebar navigation">
+      <div class="oldSidebarHead">
+        <div>
+          <span class="chip">Old sidebar</span>
+          <h2 style="margin-top:10px;">Classic sections</h2>
+        </div>
+        <button class="btn icon" type="button" id="closeOldSidebar" aria-label="Close old sidebar">×</button>
+      </div>
+      <div class="oldSidebarNav">
+        <button data-page="home">Activity / Home <span>⌂</span></button>
+        <button data-page="torrent">Torrents <span>↓</span></button>
+        <button>Music <span>♪</span></button>
+        <button>Files <span>▣</span></button>
+        <button>Manga <span>M</span></button>
+        <button>Books <span>□</span></button>
+        <button>Settings <span>⚙</span></button>
+      </div>
+    </aside>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1152,42 +1313,42 @@
     };
     const toast = document.getElementById('toast');
     const sampleResults = [
-      { title: 'The Bear', meta: 'TV · 2022 · 3 seasons · 4K available', kind: 'tv', tone: 'blue', a: '#294f7a', b: '#d58442' },
-      { title: 'Blade Runner 2049', meta: 'Movie · 2017 · 2160p HDR', kind: 'movie', tone: 'green', a: '#1a4f78', b: '#d3823f' },
-      { title: 'Shogun', meta: 'TV · 2024 · next episode ready', kind: 'tv', tone: 'orange', a: '#7c271f', b: '#111827' },
-      { title: 'Dune: Part Two', meta: 'Movie · 2024 · high quality sources', kind: 'movie', tone: 'blue', a: '#82613b', b: '#151b26' },
-      { title: 'Frieren', meta: 'Anime · season pack · dual audio', kind: 'anime', tone: 'red', a: '#365c71', b: '#8d5d9d' },
-      { title: 'Solo Leveling', meta: 'Anime · 1080p WEB · high seeders', kind: 'anime', tone: 'red', a: '#172033', b: '#6e7cff' },
+      { title: 'The Bear', meta: 'TV · 2022 · 3 seasons · 4K available', kind: 'tv', tone: 'blue', a: '#294f7a', b: '#d58442', year: '2022', rating: '8.6', runtime: '32m', genres: 'Drama, Comedy', plot: 'A chef returns home to run his family sandwich shop while rebuilding the team, the menu, and himself.' },
+      { title: 'Blade Runner 2049', meta: 'Movie · 2017 · 2160p HDR', kind: 'movie', tone: 'green', a: '#1a4f78', b: '#d3823f', year: '2017', rating: '8.0', runtime: '2h 44m', genres: 'Sci-Fi, Mystery', plot: 'A young blade runner uncovers a buried secret that could fracture what remains of society.' },
+      { title: 'Shogun', meta: 'TV · 2024 · next episode ready', kind: 'tv', tone: 'orange', a: '#7c271f', b: '#111827', year: '2024', rating: '8.7', runtime: '58m', genres: 'Drama, History', plot: 'A powerful lord, a stranded pilot, and a translator navigate loyalty and survival in feudal Japan.' },
+      { title: 'Dune: Part Two', meta: 'Movie · 2024 · high quality sources', kind: 'movie', tone: 'blue', a: '#82613b', b: '#151b26', year: '2024', rating: '8.5', runtime: '2h 46m', genres: 'Sci-Fi, Adventure', plot: 'Paul Atreides joins the Fremen and faces the political and spiritual weight of revenge.' },
+      { title: 'Frieren', meta: 'Anime · season pack · dual audio', kind: 'anime', tone: 'red', a: '#365c71', b: '#8d5d9d', year: '2023', rating: '9.0', runtime: '24m', genres: 'Anime, Fantasy', plot: 'An elf mage retraces old journeys and learns what time meant to the people she outlived.' },
+      { title: 'Solo Leveling', meta: 'Anime · 1080p WEB · high seeders', kind: 'anime', tone: 'red', a: '#172033', b: '#6e7cff', year: '2024', rating: '8.3', runtime: '24m', genres: 'Anime, Action', plot: 'A weak hunter gains a system that lets him level up alone inside deadly gates.' },
     ];
 
     const rails = {
       jellyfinCarousel: [
-        { title: 'Dune: Part Two', meta: 'Added today · Movie', a: '#82613b', b: '#151b26' },
-        { title: 'The Bear', meta: 'Added yesterday · TV', a: '#294f7a', b: '#d58442' },
-        { title: 'Shogun', meta: 'Recently added · TV', a: '#7c271f', b: '#111827' },
-        { title: 'Civil War', meta: 'Added this week · Movie', a: '#303741', b: '#a66a3d' },
-        { title: 'Fallout', meta: 'New season · TV', a: '#2b6b4f', b: '#18212f' },
+        { title: 'Dune: Part Two', meta: 'Added today · Movie', kind: 'movie', tone: 'blue', a: '#82613b', b: '#151b26' },
+        { title: 'The Bear', meta: 'Added yesterday · TV', kind: 'tv', tone: 'blue', a: '#294f7a', b: '#d58442' },
+        { title: 'Shogun', meta: 'Recently added · TV', kind: 'tv', tone: 'orange', a: '#7c271f', b: '#111827' },
+        { title: 'Civil War', meta: 'Added this week · Movie', kind: 'movie', tone: 'green', a: '#303741', b: '#a66a3d', year: '2024', rating: '7.0', runtime: '1h 49m', genres: 'Action, Drama', plot: 'A group of journalists crosses a divided country to document a collapsing political crisis.' },
+        { title: 'Fallout', meta: 'New season · TV', kind: 'tv', tone: 'green', a: '#2b6b4f', b: '#18212f', year: '2024', rating: '8.3', runtime: '1h', genres: 'Sci-Fi, Adventure', plot: 'Vault dwellers and wasteland survivors collide in a strange, violent post-nuclear America.' },
       ],
       movieCarousel: [
-        { title: 'Furiosa', meta: 'Similar to Mad Max', a: '#704326', b: '#10131b' },
-        { title: 'Arrival', meta: 'Because you watched Dune', a: '#4b6576', b: '#0c1118' },
-        { title: 'The Creator', meta: 'Sci-fi action', a: '#355d7d', b: '#6d4b2e' },
-        { title: 'Nope', meta: 'Popular missing movie', a: '#161b2a', b: '#435f8c' },
-        { title: 'Heat', meta: 'Classic recommendation', a: '#1e324c', b: '#7a342d' },
+        { title: 'Furiosa', meta: 'Similar to Mad Max', kind: 'movie', tone: 'orange', a: '#704326', b: '#10131b', year: '2024', rating: '7.5', runtime: '2h 28m', genres: 'Action, Adventure', plot: 'A young Furiosa fights across the wasteland while trying to find her way home.' },
+        { title: 'Arrival', meta: 'Because you watched Dune', kind: 'movie', tone: 'blue', a: '#4b6576', b: '#0c1118', year: '2016', rating: '7.9', runtime: '1h 56m', genres: 'Sci-Fi, Drama', plot: 'A linguist works to understand alien visitors before global fear becomes irreversible.' },
+        { title: 'The Creator', meta: 'Sci-fi action', kind: 'movie', tone: 'blue', a: '#355d7d', b: '#6d4b2e', year: '2023', rating: '6.7', runtime: '2h 13m', genres: 'Sci-Fi, Action', plot: 'A soldier hunts an AI weapon that may be more human than anyone expects.' },
+        { title: 'Nope', meta: 'Popular missing movie', kind: 'movie', tone: 'blue', a: '#161b2a', b: '#435f8c', year: '2022', rating: '6.8', runtime: '2h 10m', genres: 'Horror, Sci-Fi', plot: 'Two siblings chase proof of something impossible hiding above their family ranch.' },
+        { title: 'Heat', meta: 'Classic recommendation', kind: 'movie', tone: 'red', a: '#1e324c', b: '#7a342d', year: '1995', rating: '8.3', runtime: '2h 50m', genres: 'Crime, Drama', plot: 'A detective and a professional thief circle each other through Los Angeles.' },
       ],
       tvCarousel: [
-        { title: 'Severance', meta: 'Similar to Mr. Robot', a: '#1f3853', b: '#8a8f9e' },
-        { title: 'Silo', meta: 'Popular in sci-fi', a: '#2f4351', b: '#8a6b3f' },
-        { title: 'Andor', meta: 'High match', a: '#26364f', b: '#956c32' },
-        { title: 'Slow Horses', meta: 'Critically rated', a: '#3a3f45', b: '#90643d' },
-        { title: 'Dark Matter', meta: 'New season watchlist', a: '#24315a', b: '#6f4fa1' },
+        { title: 'Severance', meta: 'Similar to Mr. Robot', kind: 'tv', tone: 'blue', a: '#1f3853', b: '#8a8f9e', year: '2022', rating: '8.7', runtime: '50m', genres: 'Sci-Fi, Thriller', plot: 'Office workers discover the cost of splitting their work and home memories.' },
+        { title: 'Silo', meta: 'Popular in sci-fi', kind: 'tv', tone: 'orange', a: '#2f4351', b: '#8a6b3f', year: '2023', rating: '8.1', runtime: '49m', genres: 'Sci-Fi, Drama', plot: 'Thousands live underground under strict rules while the truth outside stays hidden.' },
+        { title: 'Andor', meta: 'High match', kind: 'tv', tone: 'orange', a: '#26364f', b: '#956c32', year: '2022', rating: '8.4', runtime: '45m', genres: 'Sci-Fi, Drama', plot: 'A reluctant survivor is pulled into rebellion before the galaxy knows his name.' },
+        { title: 'Slow Horses', meta: 'Critically rated', kind: 'tv', tone: 'orange', a: '#3a3f45', b: '#90643d', year: '2022', rating: '8.2', runtime: '45m', genres: 'Spy, Drama', plot: 'Disgraced intelligence agents keep stumbling into real threats under a brilliant mess of a boss.' },
+        { title: 'Dark Matter', meta: 'New season watchlist', kind: 'tv', tone: 'blue', a: '#24315a', b: '#6f4fa1', year: '2024', rating: '7.7', runtime: '50m', genres: 'Sci-Fi, Thriller', plot: 'A physicist is pulled into alternate versions of his own life.' },
       ],
       animeCarousel: [
-        { title: 'Frieren', meta: 'Fantasy · anime', a: '#365c71', b: '#8d5d9d' },
-        { title: 'Solo Leveling', meta: 'Action · anime', a: '#172033', b: '#6e7cff' },
-        { title: 'Jujutsu Kaisen', meta: 'Popular · anime', a: '#31204f', b: '#ca5d72' },
-        { title: 'Chainsaw Man', meta: 'Action · anime', a: '#70312b', b: '#1a1f28' },
-        { title: 'Vinland Saga', meta: 'Drama · anime', a: '#5d4632', b: '#132034' },
+        { title: 'Frieren', meta: 'Fantasy · anime', kind: 'anime', tone: 'red', a: '#365c71', b: '#8d5d9d' },
+        { title: 'Solo Leveling', meta: 'Action · anime', kind: 'anime', tone: 'red', a: '#172033', b: '#6e7cff' },
+        { title: 'Jujutsu Kaisen', meta: 'Popular · anime', kind: 'anime', tone: 'red', a: '#31204f', b: '#ca5d72', year: '2020', rating: '8.6', runtime: '24m', genres: 'Anime, Action', plot: 'A student joins a dangerous school for sorcerers after swallowing a cursed object.' },
+        { title: 'Chainsaw Man', meta: 'Action · anime', kind: 'anime', tone: 'red', a: '#70312b', b: '#1a1f28', year: '2022', rating: '8.4', runtime: '24m', genres: 'Anime, Action', plot: 'A broke devil hunter becomes something new after merging with his chainsaw devil.' },
+        { title: 'Vinland Saga', meta: 'Drama · anime', kind: 'anime', tone: 'red', a: '#5d4632', b: '#132034', year: '2019', rating: '8.8', runtime: '24m', genres: 'Anime, Drama', plot: 'A young warrior is shaped by revenge, war, and the search for a life beyond violence.' },
       ],
     };
 
@@ -1216,7 +1377,7 @@
 
     function cardMarkup(item) {
       return `
-        <button class="mediaCard" data-title="${item.title}" data-meta="${item.meta}" data-tone="${item.tone || 'blue'}" data-a="${item.a}" data-b="${item.b}">
+        <button class="mediaCard" data-title="${item.title}" data-meta="${item.meta}" data-tone="${item.tone || 'blue'}" data-kind="${item.kind || ''}" data-a="${item.a}" data-b="${item.b}">
           <span class="mediaCardArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} poster" /></span>
           <span class="mediaCardBody"><strong>${item.title}</strong><small>${item.meta}</small></span>
         </button>
@@ -1264,7 +1425,7 @@
       const q = query.trim().toLowerCase();
       const rows = sampleResults.filter(item => !q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q));
       box.innerHTML = rows.map(item => `
-        <button class="resultRow" data-page="torrent">
+        <button class="resultRow" data-open-detail="${item.title}">
           <span class="thumb"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
           <span><strong>${item.title}</strong><small>${item.meta}</small></span>
           <span class="chip ${item.tone}">${item.kind}</span>
@@ -1327,6 +1488,58 @@
       `;
     }
 
+    function mediaByTitle(title) {
+      return sampleResults.find(item => item.title === title)
+        || Object.values(rails).flat().find(item => item.title === title)
+        || { title, meta: 'Media · details reduced', kind: 'all', tone: 'blue', a: '#294f7a', b: '#d58442', plot: 'Limited metadata is available for this item, so the details page keeps only the useful download controls.' };
+    }
+
+    function openTorrentDetail(media) {
+      selectedMedia = { ...mediaByTitle(media?.title || media), ...media };
+      torrentOptionIndex = 0;
+      showPage('torrent');
+      showTorrentTab('detail');
+      renderTorrentDetail();
+    }
+
+    function renderTorrentDetail() {
+      const media = selectedMedia;
+      const option = torrentOptions[torrentOptionIndex % torrentOptions.length];
+      const isRich = ['movie', 'tv', 'anime'].includes(media.kind);
+      document.getElementById('detailPoster').innerHTML = `<img class="coverImg" src="${posterSvg(media.title, media.a, media.b)}" alt="${media.title} poster" />`;
+      document.getElementById('detailKind').textContent = media.kind === 'anime' ? 'Anime' : media.kind === 'tv' ? 'TV Show' : media.kind === 'movie' ? 'Movie' : 'Media';
+      document.getElementById('detailKind').className = `chip ${media.tone || 'blue'}`;
+      document.getElementById('detailTitle').textContent = media.title;
+      document.getElementById('detailFacts').innerHTML = isRich
+        ? [
+            ['IMDb', media.rating || '8.2'],
+            ['Year', media.year || '2024'],
+            ['Runtime', media.runtime || '45m'],
+            ['Genres', media.genres || media.kind],
+          ].map(([label, value]) => `<span class="chip">${label}: ${value}</span>`).join('')
+        : '<span class="chip">Limited metadata</span>';
+      document.getElementById('detailPlot').textContent = media.plot || 'No detailed plot is available for this item yet.';
+      document.getElementById('detailTorrentBadge').textContent = option.source;
+      document.getElementById('detailTorrentChoice').innerHTML = `
+        <span class="chip ${media.tone || 'blue'}">Recommended torrent</span>
+        <strong>${media.title}</strong>
+        <small style="color:var(--muted);">${option.quality} · ${option.seeders} seeders · ${option.source}</small>
+        <div class="path">${media.title.replace(/[^a-z0-9]+/gi, '.').replace(/^\.+|\.+$/g, '')}.${option.quality.split(' ')[0]}.mkv</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn primary" type="button" id="detailDownloadBtnInline">Download</button>
+          <button class="btn" type="button" id="detailChangeTorrentBtn">Change torrent</button>
+        </div>
+      `;
+      document.getElementById('detailMetricGrid').innerHTML = isRich
+        ? [
+            ['Quality', option.quality.split(' · ')[0]],
+            ['Seeders', String(option.seeders)],
+            ['Match', '96%'],
+            ['Library', media.kind === 'movie' ? 'Movie folder' : media.kind === 'anime' ? 'Anime folder' : 'TV folder'],
+          ].map(([label, value]) => `<div class="metric"><strong>${value}</strong><span>${label}</span></div>`).join('')
+        : '<div class="metric"><strong>Basic</strong><span>Metadata mode</span></div>';
+    }
+
     function updateMovePreview() {
       const title = document.getElementById('reviewTitle').value.trim() || 'Show';
       const year = document.getElementById('reviewYear').value.trim();
@@ -1340,12 +1553,27 @@
     }
 
     document.addEventListener('click', event => {
+      if (event.target.closest('#oldNavBtn')) {
+        document.getElementById('oldSidebarOverlay').classList.add('open');
+        return;
+      }
+      if (event.target.closest('#closeOldSidebar') || event.target.id === 'oldSidebarOverlay') {
+        document.getElementById('oldSidebarOverlay').classList.remove('open');
+        return;
+      }
+      const detailTarget = event.target.closest('[data-open-detail]');
+      if (detailTarget) {
+        openTorrentDetail(mediaByTitle(detailTarget.dataset.openDetail));
+        document.getElementById('homeResults')?.classList.remove('open');
+        return;
+      }
       const pageBtn = event.target.closest('[data-page]');
       if (pageBtn) {
         showPage(pageBtn.dataset.page, pageBtn.dataset.torrentTab);
+        document.getElementById('oldSidebarOverlay').classList.remove('open');
         return;
       }
-      const torrentTab = event.target.closest('#torrentTabs [data-torrent-tab]');
+      const torrentTab = event.target.closest('[data-torrent-tab]');
       if (torrentTab) {
         showTorrentTab(torrentTab.dataset.torrentTab);
         return;
@@ -1358,7 +1586,7 @@
       }
       const mediaCard = event.target.closest('.mediaCard[data-title], .torrentSuggestion[data-title]');
       if (mediaCard) {
-        selectedMedia = {
+        const media = {
           title: mediaCard.dataset.title,
           meta: mediaCard.dataset.meta,
           tone: mediaCard.dataset.tone || 'blue',
@@ -1366,28 +1594,48 @@
           b: mediaCard.dataset.b || '#d58442',
           kind: mediaCard.dataset.kind || '',
         };
-        torrentOptionIndex = 0;
-        renderTorrentRecommendation();
+        openTorrentDetail(media);
         document.getElementById('torrentSuggestions')?.classList.remove('open');
+        return;
       }
       if (event.target.id === 'changeTorrentBtn') {
         torrentOptionIndex += 1;
         renderTorrentRecommendation();
         showToast('Mock action: showing the next torrent candidate');
       }
+      if (event.target.id === 'detailChangeTorrentBtn') {
+        torrentOptionIndex += 1;
+        renderTorrentDetail();
+        showToast('Mock action: showing the next torrent candidate');
+      }
       if (event.target.id === 'stageBtn') showToast('Mock action: added selected item to queue');
+      if (event.target.id === 'detailDownloadBtn' || event.target.id === 'detailDownloadBtnInline') showToast(`Mock action: downloading ${selectedMedia.title}`);
       if (event.target.id === 'approveBtn') showToast('Mock action: approved and moved to Jellyfin path');
       if (event.target.id === 'deleteBtn') showToast('Mock action: staged files deleted');
     });
 
     document.getElementById('homeSearch').addEventListener('submit', event => {
       event.preventDefault();
-      renderHomeResults(document.getElementById('homeQuery').value);
+      const query = document.getElementById('homeQuery').value;
+      renderHomeResults(query);
+      const match = sampleResults.find(item => {
+        const q = query.trim().toLowerCase();
+        return !q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q);
+      });
+      if (match) openTorrentDetail(match);
     });
     document.getElementById('homeQuery').addEventListener('input', event => renderHomeResults(event.target.value));
     document.getElementById('torrentSearch').addEventListener('submit', event => {
       event.preventDefault();
-      renderTorrentResults(document.getElementById('torrentQuery').value);
+      const query = document.getElementById('torrentQuery').value;
+      renderTorrentResults(query);
+      const type = document.getElementById('torrentType')?.value || 'movie';
+      const match = sampleResults.find(item => {
+        const q = query.trim().toLowerCase();
+        const typeOk = type === 'all' || item.kind === type;
+        return typeOk && (!q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q));
+      });
+      if (match) openTorrentDetail(match);
     });
     document.getElementById('torrentQuery').addEventListener('input', event => renderTorrentResults(event.target.value));
     document.getElementById('torrentQuery').addEventListener('focus', event => renderTorrentResults(event.target.value));
