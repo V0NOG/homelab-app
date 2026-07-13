@@ -9798,11 +9798,15 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   padding: 10px;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--card) 84%, transparent);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
 }
 
 .mangaReaderChapterPicker input,
 .mangaReaderChapterPicker select {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -9821,8 +9825,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
 .mangaReaderSelectWrap {
   position: relative;
   display: block;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  overflow: hidden;
 }
 
 .mangaReaderSelectWrap::after {
@@ -9836,6 +9842,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   border-bottom: 2px solid var(--muted);
   transform: translateY(-65%) rotate(45deg);
   pointer-events: none;
+  z-index: 2;
 }
 
 .mangaReaderSelectWrap select {
@@ -10404,6 +10411,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .mangaReaderActions .btn {
     flex: 1 1 auto;
   }
+  .mangaReaderPage,
+  .mangaReaderShell,
+  .mangaReaderControls,
+  .mangaReaderChapterPicker {
+    width: 100%;
+    max-width: min(100%, calc(100vw - 24px)) !important;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+  .mangaReaderShell {
+    margin-inline: auto;
+  }
   .mangaReaderControls {
     flex-direction: column;
   }
@@ -10418,16 +10437,25 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
     display: none;
   }
   .mangaReaderChapterPicker {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    grid-template-columns: none;
     width: 100%;
     max-width: 100%;
     padding: 10px 8px;
+    gap: 8px;
   }
   .mangaReaderChapterPicker input,
   .mangaReaderChapterPicker select,
   .mangaReaderSelectWrap {
+    flex: 0 0 auto;
     width: 100%;
     max-width: 100%;
+    min-width: 0;
+  }
+  .mangaReaderChapterPicker input,
+  .mangaReaderChapterPicker select {
+    height: 42px;
   }
   .mangaReaderShell {
     max-width: 100% !important;
