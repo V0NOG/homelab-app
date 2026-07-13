@@ -22,6 +22,8 @@ function activityView() {
     homeRecommendationsLoading: false,
     homeRecommendationsStatus: '',
     homeHeroIndex: 0,
+    homeMangaUpdates: 0,
+    homeTorrentHealth: null,
     notifications: [],
     cleanupSuggestions: [],
     serviceCards: [],
@@ -108,18 +110,28 @@ function activityView() {
     },
 
     async loadQuietPanels() {
-      const [notifications, cleanup, requests, requestSummary, queue] = await Promise.allSettled([
+      const [notifications, cleanup, requests, requestSummary, queue, torrentHealth, mangaLibrary] = await Promise.allSettled([
         API.activityNotifications(30),
         API.activityCleanupSuggestions(),
         API.activityRequestList(true),
         API.activityRequestSummary(),
         API.torrentQueue(),
+        API.torrentQueueHealth(),
+        API.mangaLibrary(),
       ]);
       if (notifications.status === 'fulfilled') this.notifications = notifications.value.items || [];
       if (cleanup.status === 'fulfilled') this.cleanupSuggestions = cleanup.value.items || [];
       if (requests.status === 'fulfilled') this.mediaRequests = requests.value.items || [];
       if (requestSummary.status === 'fulfilled') this.requestSummary = requestSummary.value || this.requestSummary;
       if (queue.status === 'fulfilled') this.activeQueueItems = this.normalizeQueueItems(queue.value);
+      if (torrentHealth.status === 'fulfilled') {
+        this.homeTorrentHealth = torrentHealth.value || null;
+        if (Alpine.store('queue')) Alpine.store('queue').torrentHealth = torrentHealth.value || Alpine.store('queue').torrentHealth;
+      }
+      if (mangaLibrary.status === 'fulfilled') {
+        const rows = mangaLibrary.value.items || mangaLibrary.value || [];
+        this.homeMangaUpdates = rows.filter(item => this.hasMangaUpdate(item)).length;
+      }
       // Service cards probe several optional services. Keep those probes out
       // of the initial API burst and populate the card when they return.
       window.setTimeout(async () => {
@@ -172,7 +184,7 @@ function activityView() {
 
     chooseHomeMode(mode) {
       const option = this.homeModeOptions().find(row => row.id === mode) || this.homeModeOptions()[0];
-      this.homeMode = option.id;
+      this.homeMode = 'home';
       if (option.id === 'queue') {
         this.homeSearchTarget = option.target;
         this.homeSearchStatus = option.message;
@@ -181,7 +193,7 @@ function activityView() {
       this.homeSearchTarget = option.target;
       if (!this.homeSearchQuery.trim()) this.homeSearchStatus = option.message;
       if (this.homeSearchQuery.trim()) this.runHomeSearch(option.target, this.homeSearchQuery);
-      this.homeMode = option.id;
+      this.homeMode = 'home';
     },
 
     homeSearchPlaceholder() {
@@ -338,10 +350,7 @@ function activityView() {
 
     focusHomeSearch(target = this.homeSearchTarget, updateMode = true) {
       this.homeSearchTarget = target || this.homeSearchTarget;
-      if (updateMode) {
-        const modeByTarget = { torrents: 'watch', manga: 'read', music: 'listen' };
-        this.homeMode = modeByTarget[this.homeSearchTarget] || this.homeMode;
-      }
+      this.homeMode = 'home';
       requestAnimationFrame(() => {
         const input = document.querySelector('.homeCinemaSearchField input');
         input?.focus?.();
@@ -359,7 +368,7 @@ function activityView() {
     },
 
     scrollHomeSection(selector) {
-      if (selector === '.activityPanel--live') this.homeMode = 'queue';
+      this.homeMode = 'home';
       requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
@@ -596,7 +605,13 @@ function activityView() {
     },
 
     heroRecommendationItems() {
-      return (this.homeRecommendations || []).slice(0, 8);
+      const rows = (this.homeRecommendations || []).filter(item => item?.title);
+      if (rows.length) return rows.slice(0, 8);
+      return this.homePrototypePosters().map(item => ({
+        ...item,
+        meta: item.subtitle || this.recommendationTargetLabel(item.target),
+        query: item.title,
+      })).slice(0, 4);
     },
 
     startHomeHeroTimer() {
@@ -687,9 +702,14 @@ function activityView() {
 
     homeHeroStyle() {
       const image = this.featuredHomeRecommendation()?.image || '';
-      if (!image) return '';
+      if (!image) return `--home-hero-image:url("${this.homeFallbackHeroImage()}")`;
       const safe = String(image).replace(/"/g, '%22');
       return `--home-hero-image:url("${safe}")`;
+    },
+
+    homeFallbackHeroImage() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="760" viewBox="0 0 1300 760"><rect width="1300" height="760" fill="#111724"/><circle cx="1000" cy="170" r="320" fill="#385d92" opacity=".62"/><circle cx="760" cy="360" r="260" fill="#bd7e50" opacity=".4"/><circle cx="1080" cy="530" r="180" fill="#bb5d88" opacity=".32"/><rect x="700" y="120" width="170" height="250" rx="18" fill="#f0efe9" opacity=".78"/><rect x="890" y="100" width="185" height="282" rx="20" fill="#69a7ff" opacity=".62"/><rect x="1090" y="145" width="150" height="224" rx="18" fill="#ffb86b" opacity=".74"/><rect x="780" y="410" width="150" height="210" rx="16" fill="#ff80b8" opacity=".56"/><rect x="950" y="420" width="150" height="210" rx="16" fill="#6ee7a7" opacity=".5"/></svg>`;
+      return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
     },
 
     openFeaturedHomeRecommendation() {
@@ -967,7 +987,7 @@ function activityView() {
       const action = card?.action || '';
       if (action === 'focus') return this.focusHomeSearch();
       if (action === 'hero-next') return this.nextHomeHero(1, true);
-      if (action === 'queue') return this.scrollHomeSection(this.homeMode === 'home' ? '.activityPanel--live' : '.homeSubpageMetricGrid');
+      if (action === 'queue') return Alpine.store('app').showTab('torrent_cinema');
       if (action === 'refresh') return this.loadQuietPanels();
       if (action === 'open-full-queue') return Alpine.store('app').showTab('queue');
       if (action === 'review') {
@@ -978,8 +998,7 @@ function activityView() {
       }
       if (action.startsWith('target:')) {
         const target = action.split(':')[1] || this.homeSearchTarget;
-        if (this.homeMode === 'home') return this.focusHomeSearch(target);
-        return this.focusHomeSubpageSearch(target);
+        return this.focusHomeSearch(target);
       }
       if (action.startsWith('recommend:')) {
         const target = action.split(':')[1] || this.homeSearchTarget;
@@ -1091,6 +1110,36 @@ function activityView() {
         target: 'audiobooks',
       }));
       return music.concat(audio).slice(0, 5);
+    },
+
+    hasMangaUpdate(item) {
+      const latest = Number.parseFloat(item?.latest_chapter || '0');
+      const current = Number.parseFloat(item?.current_chapter || '0');
+      return latest > current;
+    },
+
+    homeActiveDownloadCount() {
+      const rows = this.activeQueueItems || [];
+      const active = rows.filter(item => {
+        const status = String(item?.status || item?.lifecycle_status || '').toLowerCase();
+        const group = String(item?.queue_group || '').toLowerCase();
+        return group === 'active' || ['queued', 'downloading', 'processing', 'finalising', 'moving', 'stalled', 'stopped'].includes(status);
+      });
+      return active.length || this.dashboard?.summary?.active_downloads || 0;
+    },
+
+    homeDiskValue() {
+      const storage = this.homeTorrentHealth?.storage || Alpine.store('queue')?.torrentHealth?.storage || {};
+      if (storage.used_pct != null) return `${storage.used_pct}%`;
+      if (storage.free_gb != null) return `${storage.free_gb} GB free`;
+      if (this.dashboard?.summary?.disk_percent != null) return `${this.dashboard.summary.disk_percent}%`;
+      return 'Unknown';
+    },
+
+    homeJellyfinSessionValue() {
+      const display = Alpine.store('nowPlaying')?.display;
+      if (display?.source === 'Jellyfin') return 'Live';
+      return 'Idle';
     },
 
     recentFinished() {

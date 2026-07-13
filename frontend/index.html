@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=222" />
-  <script>window.PIMEDIA_ASSET_VERSION = '222';</script>
+  <link rel="stylesheet" href="/css/app.css?v=223" />
+  <script>window.PIMEDIA_ASSET_VERSION = '223';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1034,7 +1034,7 @@
           </div>
         </header>
 
-        <div class="homeCinemaGrid" x-show="homeMode === 'home'" x-cloak>
+        <div class="homeCinemaGrid" x-show="true" x-cloak>
           <main class="homeCinemaMain">
             <section class="homeCinemaHero"
                      :style="homeHeroStyle()"
@@ -1070,7 +1070,15 @@
                        data-main-search />
                 <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
               </div>
-              <div class="homeSearchDropdown" x-show="homeSearchFocused && homeSearchDropdownItems().length" x-cloak>
+              <div class="homeSearchDropdown" x-show="homeSearchFocused && (homeSearchDropdownItems().length || (homeSearchLoading && homeSearchQuery.trim().length >= 2))" x-cloak>
+                <div class="homeSearchDropdownLoading" x-show="homeSearchLoading && homeSearchQuery.trim().length >= 2">
+                  <span class="homeSearchDropdownCover skel"></span>
+                  <span>
+                    <span class="skel skel-line lg"></span>
+                    <span class="skel skel-line"></span>
+                  </span>
+                  <span class="pill sm info">Searching</span>
+                </div>
                 <template x-for="item in homeSearchDropdownItems()" :key="'home-search-dd-' + item.target + ':' + item.id">
                   <button type="button" class="homeSearchDropdownRow" @mousedown.prevent @click="openHomeSearchResult(item)">
                     <span class="homeSearchDropdownCover" :style="coverStyle(item)">
@@ -1220,19 +1228,19 @@
               </div>
               <div class="homePrototypeMetricGrid">
                 <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('queue')">
-                  <strong x-text="activeQueueItems.length || dashboard?.summary?.active_downloads || 0"></strong>
+                  <strong x-text="homeActiveDownloadCount()"></strong>
                   <span>active downloads</span>
                 </button>
                 <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('files')">
-                  <strong x-text="dashboard?.summary?.disk_percent ? (dashboard.summary.disk_percent + '%') : 'OK'"></strong>
+                  <strong x-text="homeDiskValue()"></strong>
                   <span>media disk</span>
                 </button>
                 <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('manga')">
-                  <strong x-text="dashboard?.summary?.new_chapters || 0"></strong>
+                  <strong x-text="homeMangaUpdates || dashboard?.summary?.new_chapters || 0"></strong>
                   <span>new chapters</span>
                 </button>
                 <button type="button" class="homePrototypeMetric" @click="refreshAll()">
-                  <strong>Live</strong>
+                  <strong x-text="homeJellyfinSessionValue()"></strong>
                   <span>Jellyfin session</span>
                 </button>
               </div>
@@ -1249,13 +1257,13 @@
                 <button type="button" class="btn" @click="focusHomeSearch('torrents')">Find movie</button>
                 <button type="button" class="btn" @click="reviewTorrentItems()[0] ? openReviewTorrent(reviewTorrentItems()[0]) : $store.app.showTab('torrent_cinema')">Review</button>
                 <button type="button" class="btn" @click="focusHomeSearch('manga')">Find manga</button>
-                <button type="button" class="btn" @click="focusHomeSearch('books')">Request book</button>
+                <button type="button" class="btn" @click="focusHomeSearch('books')">Find book</button>
               </div>
             </section>
           </aside>
         </div>
 
-        <section class="homeSubpage glassPanel" :class="homeSubpageClass()" x-show="homeMode !== 'home'" x-cloak>
+        <section class="homeSubpage glassPanel" :class="homeSubpageClass()" x-show="false" x-cloak>
           <div class="homeSubpageTitle">
             <div>
               <span class="pill sm info">Home subpage</span>
@@ -1622,12 +1630,20 @@
                       <span class="qualityBadge" :class="'qualityBadge--' + badge.cls" x-text="badge.label"></span>
                     </template>
                   </div>
-                  <h2 x-text="selectedTorrent?.title || 'Torrent details'"></h2>
+                  <h2 x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent details'"></h2>
                   <p x-text="selectedTorrent?.overview || selectedTorrent?.description || downloadWarning(selectedTorrent || {}) || 'Review the selected title, compare torrent candidates, then queue it into Transmission.'"></p>
                   <div class="torrentDetailFacts">
                     <template x-for="fact in selectedTorrentFacts()" :key="'cinema-fact-' + fact.label">
                       <div><span x-text="fact.label"></span><strong x-text="fact.value"></strong></div>
                     </template>
+                  </div>
+                  <div class="torrentSeasonPicker" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent || {}))">
+                    <span class="chip orange">Season <span x-text="torrentDetailSeason"></span></span>
+                    <button type="button" class="btn sm" @click="setTorrentDetailSeason(-1)" :disabled="alternativesLoading || torrentDetailSeason === '01'">−</button>
+                    <button type="button" class="btn sm" @click="setTorrentDetailSeason(1)" :disabled="alternativesLoading">+</button>
+                    <button type="button" class="btn sm" @click="resolveSelectedTorrentCandidates(selectedTorrent || {}, { replaceSelected: true })" :disabled="alternativesLoading">
+                      <span x-text="alternativesLoading ? 'Searching...' : 'Search season'"></span>
+                    </button>
                   </div>
                   <div class="row gap wrap">
                     <button type="button" class="btn" @click="closeTorrentDetail()">Back</button>
@@ -1754,7 +1770,7 @@
                 </div>
                 <div class="previewBox">
                   <span class="chip blue" x-text="selectedTorrent ? 'Recommended torrent' : 'Search ready'"></span>
-                  <strong x-text="selectedTorrent?.title || 'Search or click a recommendation.'"></strong>
+                  <strong x-text="selectedTorrent?.torrentTitle || selectedTorrent?.title || 'Search or click a recommendation.'"></strong>
                   <small x-text="selectedTorrent ? ([sourceLabel(selectedTorrent.source), selectedTorrent.size_bytes ? fmtSize(selectedTorrent.size_bytes) : '', selectedTorrent.seeders != null ? selectedTorrent.seeders + ' seeders' : ''].filter(Boolean).join(' · ') || 'Metadata selected') : 'The first usable torrent appears here with quality, seeders, and provider health.'"></small>
                   <div class="torrentCandidateList" x-show="torrentCandidateRows().length">
                     <template x-for="candidate in torrentCandidateRows().slice(0, 3)" :key="'cinema-preview-candidate-' + dlKey(candidate)">
@@ -1772,7 +1788,7 @@
                 </div>
                 <div class="previewBox">
                   <span class="chip" x-text="selectedTorrent ? (selectedTorrent.category || 'Torrent') : 'No result selected'"></span>
-                  <strong x-text="selectedTorrent?.title || 'Search or click a recommendation.'"></strong>
+                  <strong x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Search or click a recommendation.'"></strong>
                   <small x-text="selectedTorrent?.overview || selectedTorrent?.description || 'This area shows TMDb metadata, quality choices, and provider health.'"></small>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;" x-show="selectedTorrent">
                     <button class="btn primary" type="button" @click="download(selectedTorrent)" :disabled="!hasValidMagnet(selectedTorrent) || !!_dl[dlKey(selectedTorrent)]">
@@ -8462,9 +8478,9 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=222"></script>
-<script src="/js/views/activity.js?v=222"></script>
-<script src="/js/views/torrents.js?v=222"></script>
+<script src="/js/app.js?v=223"></script>
+<script src="/js/views/activity.js?v=223"></script>
+<script src="/js/views/torrents.js?v=223"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>

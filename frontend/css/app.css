@@ -11809,6 +11809,16 @@ body:has(.migration-shell) {
   z-index: 10000;
 }
 
+.migration-shell .homeSearchDropdownLoading {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255,255,255,.09);
+}
+
 .migration-shell .homeCinemaGrid .homeInlineResultsPanel,
 .migration-shell .homeCinemaGrid .homeCinemaShelf {
   display: none !important;
@@ -12286,6 +12296,14 @@ body:has(.migration-shell) {
   border-radius: 12px;
   overflow: hidden;
   background: rgba(255,255,255,.08);
+}
+
+.torrentCinemaPage .torrentSeasonPicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .torrentCinemaPage .carouselPanel,
