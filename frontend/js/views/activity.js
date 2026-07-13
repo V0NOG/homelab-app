@@ -551,6 +551,32 @@ function activityView() {
       this.runHomeSearch(item.target, item.query || item.title);
     },
 
+    homePrototypePosters() {
+      const realItems = []
+        .concat(this.continueItems().map(item => ({
+          ...item,
+          subtitle: item.sub || item.subtitle || 'Resume',
+          target: item.target || 'torrents',
+        })))
+        .concat((this.homeRecommendations || []).map(item => ({
+          ...item,
+          subtitle: item.subtitle || item.meta || this.recommendationTargetLabel(item.target),
+        })));
+      const fallback = [
+        { id: 'prototype-dune', title: 'Dune: Part Two', subtitle: 'Resume · 42 min left', target: 'torrents' },
+        { id: 'prototype-shogun', title: 'Shogun', subtitle: 'Next episode ready', target: 'torrents' },
+        { id: 'prototype-one-piece', title: 'One Piece', subtitle: 'New chapter found', target: 'manga' },
+        { id: 'prototype-massive-attack', title: 'Massive Attack', subtitle: 'Recommended album', target: 'music' },
+      ];
+      const seen = new Set();
+      return realItems.concat(fallback).filter(item => {
+        const key = `${item.target || 'media'}:${item.id || item.title}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, 4);
+    },
+
     recommendationTargetLabel(target) {
       return {
         torrents: 'Movie / TV',

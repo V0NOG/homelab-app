@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=218" />
-  <script>window.PIMEDIA_ASSET_VERSION = '218';</script>
+  <link rel="stylesheet" href="/css/app.css?v=219" />
+  <script>window.PIMEDIA_ASSET_VERSION = '219';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1011,7 +1011,7 @@
 
     <div class="stack homeStack">
       <section class="homeCinemaShell" x-show="!loading || dashboard">
-        <header class="homeCinemaTopbar glassPanel">
+        <header class="homeCinemaTopbar glassPanel" aria-hidden="true">
           <div class="homeCinemaBrand">
             <span class="homeCinemaLogo"><img src="/img/logo.svg" alt="PiMedia" /></span>
             <span>PiMedia</span>
@@ -1041,16 +1041,9 @@
                      @touchstart.passive="startHomeHeroSwipe($event)"
                      @touchend="finishHomeHeroSwipe($event)">
               <div class="homeCinemaHeroCopy">
-                <span class="pill sm info" x-text="featuredHomeRecommendation() ? recommendationTargetLabel(featuredHomeRecommendation().target) : 'PiMedia Home'"></span>
-                <h2 x-text="homeHeroTitle()"></h2>
-                <p x-text="homeHeroSubtitle()"></p>
-                <div class="homeCinemaHeroActions">
-                  <button type="button" class="btn primary" @click="openFeaturedHomeRecommendation()" x-text="featuredHomeRecommendation() ? 'Search this title' : 'Start searching'"></button>
-                  <button type="button" class="btn" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">
-                    <span class="spinner sm" x-show="homeRecommendationsLoading" aria-hidden="true"></span>
-                    <span x-text="homeRecommendationsLoading ? 'Refreshing…' : 'More like this'"></span>
-                  </button>
-                </div>
+                <span class="pill sm warn">Tonight on PiMedia</span>
+                <h2>Fullscreen media command center.</h2>
+                <p>Search, continue, request, review, and discover without landing on a system dashboard first. The home page becomes the main product.</p>
               </div>
               <div class="homeHeroControls" x-show="heroRecommendationItems().length > 1" x-cloak>
                 <button type="button" @click.stop="nextHomeHero(-1, true)" aria-label="Previous recommendation">‹</button>
@@ -1100,7 +1093,7 @@
               </div>
             </section>
 
-            <section class="homeInlineResultsPanel glassPanel" x-show="homeSearchLoading || homeSearchStatus || homeSearchResults.length" x-cloak>
+            <section class="homeInlineResultsPanel glassPanel" x-show="false" x-cloak>
               <div class="homeCinemaSectionHead">
                 <div>
                   <h2 class="title">Search Results</h2>
@@ -1137,7 +1130,16 @@
               </div>
             </section>
 
-            <section class="homeCinemaShelf glassPanel">
+            <section class="homePrototypePosterRail" aria-label="Home media rail">
+              <template x-for="item in homePrototypePosters()" :key="'prototype-home-poster-' + item.target + ':' + item.id">
+                <button type="button" class="homePrototypePoster" :style="coverStyle(item)" @click="openHomeRecommendation(item)">
+                  <strong x-text="item.title"></strong>
+                  <small x-text="item.subtitle || recommendationTargetLabel(item.target)"></small>
+                </button>
+              </template>
+            </section>
+
+            <section class="homeCinemaShelf glassPanel" x-show="false" x-cloak>
               <div class="homeCinemaSectionHead">
                 <div>
                   <h2 class="title">Recommended for you</h2>
@@ -1211,29 +1213,26 @@
             <section class="homeCinemaSidePanel glassPanel">
               <div class="homeCinemaSectionHead compact">
                 <div>
-                  <h2 class="title">Continue</h2>
-                  <p class="hint">One-tap return to recent media.</p>
+                  <h2 class="title">Server pulse</h2>
+                  <p class="hint">Quiet, high-signal status.</p>
                 </div>
               </div>
-              <div class="homeCinemaRows" x-show="continueItems().length">
-                <template x-for="item in continueItems().slice(0, 4)" :key="'home-continue-' + item.id">
-                  <button type="button" class="homeCinemaRow" @click="openContinueItem(item)">
-                    <span class="homeCinemaRowIcon" x-text="item.icon"></span>
-                    <span>
-                      <strong x-text="item.title"></strong>
-                      <small x-text="item.sub"></small>
-                    </span>
-                    <span class="pill sm">Open</span>
-                  </button>
-                </template>
-              </div>
-              <div class="homeCinemaRows" x-show="!continueItems().length">
-                <button type="button" class="homeCinemaRow" @click="runHomeSearch()">
-                  <span class="homeCinemaRowIcon">⌕</span>
-                  <span>
-                    <strong>Start with search</strong>
-                    <small>Continue items will appear when available.</small>
-                  </span>
+              <div class="homePrototypeMetricGrid">
+                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('queue')">
+                  <strong x-text="activeQueueItems.length || dashboard?.summary?.active_downloads || 0"></strong>
+                  <span>active downloads</span>
+                </button>
+                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('files')">
+                  <strong x-text="dashboard?.summary?.disk_percent ? (dashboard.summary.disk_percent + '%') : 'OK'"></strong>
+                  <span>media disk</span>
+                </button>
+                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('manga')">
+                  <strong x-text="dashboard?.summary?.new_chapters || 0"></strong>
+                  <span>new chapters</span>
+                </button>
+                <button type="button" class="homePrototypeMetric" @click="refreshAll()">
+                  <strong>Live</strong>
+                  <span>Jellyfin session</span>
                 </button>
               </div>
             </section>
@@ -1241,25 +1240,15 @@
             <section class="homeCinemaSidePanel glassPanel">
               <div class="homeCinemaSectionHead compact">
                 <div>
-                  <h2 class="title">Today</h2>
-                  <p class="hint">Small status, not a system monitor.</p>
+                  <h2 class="title">Quick actions</h2>
+                  <p class="hint">Functional, not just links.</p>
                 </div>
               </div>
-              <div class="homeCinemaRows">
-                <button type="button" class="homeCinemaRow" @click="$store.app.showTab('queue')">
-                  <span class="homeCinemaRowIcon">Q</span>
-                  <span>
-                    <strong x-text="(activeQueueItems.length || dashboard?.summary?.active_downloads || 0) + ' queue item' + ((activeQueueItems.length || dashboard?.summary?.active_downloads || 0) === 1 ? '' : 's')"></strong>
-                    <small>Active, stalled, and ready work.</small>
-                  </span>
-                </button>
-                <button type="button" class="homeCinemaRow" @click="attentionItems()[0] ? openAttentionItem(attentionItems()[0]) : refreshAll()">
-                  <span class="homeCinemaRowIcon" :class="attentionItems().length ? 'warn' : 'ok'" x-text="attentionItems().length ? '!' : '✓'"></span>
-                  <span>
-                    <strong x-text="attentionItems().length ? (attentionItems().length + ' attention item' + (attentionItems().length === 1 ? '' : 's')) : 'Everything looks calm'"></strong>
-                    <small>Alerts and failed imports.</small>
-                  </span>
-                </button>
+              <div class="homePrototypeActionGrid">
+                <button type="button" class="btn" @click="focusHomeSearch('torrents')">Find movie</button>
+                <button type="button" class="btn" @click="reviewTorrentItems()[0] ? openReviewTorrent(reviewTorrentItems()[0]) : $store.app.showTab('torrents')">Review</button>
+                <button type="button" class="btn" @click="focusHomeSearch('manga')">Find manga</button>
+                <button type="button" class="btn" @click="focusHomeSearch('books')">Request book</button>
               </div>
             </section>
           </aside>
@@ -8094,14 +8083,14 @@
 <script src="/vendor/epub-0.3.93.min.js"></script>
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
-<script src="/js/app.js?v=218"></script>
-<script src="/js/views/activity.js?v=218"></script>
-<script src="/js/views/torrents.js?v=218"></script>
+<script src="/js/app.js?v=219"></script>
+<script src="/js/views/activity.js?v=219"></script>
+<script src="/js/views/torrents.js?v=219"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=218"></script>
-<script src="/js/views/manga.js?v=218"></script>
+<script src="/js/views/services.js?v=219"></script>
+<script src="/js/views/manga.js?v=219"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>
 <script src="/js/views/audiobooks.js?v=201"></script>
