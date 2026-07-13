@@ -1060,17 +1060,25 @@ function mangaView() {
     },
 
     filteredChapters() {
-      const q = this.chapterFilter.trim().toLowerCase();
+      return this.chapterRows(this.chapterFilter);
+    },
+
+    filteredReaderChapters() {
+      return this.chapterRows(this.readerChapterFilter);
+    },
+
+    chapterRows(filter = '') {
+      const q = String(filter || '').trim().toLowerCase();
       const chapters = this.displayChapters();
       if (!q) return chapters;
       return chapters.filter(row => this.filterText(row).includes(q));
     },
 
-    filteredReaderChapters() {
-      const q = this.readerChapterFilter.trim().toLowerCase();
-      const chapters = this.displayChapters();
-      if (!q) return chapters;
-      return chapters.filter(row => this.filterText(row).includes(q));
+    chapterRenderCountLine() {
+      const total = this.displayChapters().length;
+      const shown = this.filteredChapters().length;
+      if (!total) return '';
+      return shown === total ? `Showing all ${total} chapters` : `Showing ${shown} of ${total} chapters`;
     },
 
     chapterNumber(value) {
@@ -1081,6 +1089,10 @@ function mangaView() {
 
     chapterIdentity(chapter) {
       return chapter ? (chapter.id || `${chapter.source}:${chapter.source_id}`) : '';
+    },
+
+    chapterRenderKey(chapter, index = 0) {
+      return `${this.chapterIdentity(chapter) || 'chapter'}:${chapter?.chapter || ''}:${index}`;
     },
 
     normalizeChapters(chapters = []) {
