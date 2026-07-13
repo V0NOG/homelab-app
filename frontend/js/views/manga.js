@@ -28,7 +28,7 @@ function mangaView() {
     chapters: [],
     chapterStatus: null,
     chapterFilter: '',
-    chapterOrder: localStorage.getItem('hl_manga_chapter_order') || 'asc',
+    chapterOrder: localStorage.getItem('hl_manga_chapter_order') || 'desc',
     readerChapterFilter: '',
     selectedReaderChapterId: '',
     loading: false,
