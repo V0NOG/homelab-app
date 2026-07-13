@@ -159,7 +159,8 @@ function reviewModal() {
         const episode = this.previewEpisodeForFile(file);
         if (episode?.episode) {
           const season = episode.season || this.previewSeasonForFile(file);
-          return `S${String(season).padStart(2, '0')}E${String(episode.episode).padStart(2, '0')}${ext}`;
+          const show = this.safeFileTitle(this.titleInput || 'Show');
+          return `${show} S${String(season).padStart(2, '0')}E${String(episode.episode).padStart(2, '0')}${ext}`;
         }
       }
       if (this.destType === 'movies' && this.keptVideoFiles().length === 1 && this.videoExts().has(ext)) {

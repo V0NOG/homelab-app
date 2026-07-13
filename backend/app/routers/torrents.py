@@ -488,6 +488,7 @@ def _canonical_tv_filename(
     rel: str,
     fallback_season: int,
     fallback_episode: Optional[int] = None,
+    show_name: str = "",
 ) -> Optional[str]:
     ext = Path(rel).suffix.lower()
     if ext not in _ALLOWED_VIDEO_EXT and ext not in _ALLOWED_SUB_EXT:
@@ -498,7 +499,9 @@ def _canonical_tv_filename(
     if episode is None:
         return None
     season = season or fallback_season or 1
-    return f"S{season:02d}E{episode:02d}{ext}"
+    episode_code = f"S{season:02d}E{episode:02d}"
+    clean_show = _safe_title(show_name, max_len=120) if show_name else ""
+    return f"{clean_show} {episode_code}{ext}" if clean_show else f"{episode_code}{ext}"
 
 
 def _canonical_movie_filename(rel: str, movie_name: str) -> Optional[str]:
@@ -1487,7 +1490,8 @@ async def process(req: Request, _: None = Depends(require_auth)):
                 fallback_episode = title_episode
                 if title_season is not None:
                     season = title_season
-            return _canonical_tv_filename(rel, season, fallback_episode) or Path(rel).name
+            show_name = user_title or _split_title_year(show_dir.name, None)[0] or show_dir.name
+            return _canonical_tv_filename(rel, season, fallback_episode, show_name) or Path(rel).name
         if dest_type == "movies" and len(kept_video_rels) == 1:
             return _canonical_movie_filename(rel, show_dir.name) or Path(rel).name
         return Path(rel).name

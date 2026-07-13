@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=208" />
-  <script>window.PIMEDIA_ASSET_VERSION = '208';</script>
+  <link rel="stylesheet" href="/css/app.css?v=209" />
+  <script>window.PIMEDIA_ASSET_VERSION = '209';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -6283,7 +6283,7 @@
               <span class="mini" x-text="filteredChapters().filter(ch => !isChapterOffline(ch)).length + ' not saved'"></span>
             </div>
             <div class="mangaChapterList">
-              <template x-for="chapter in filteredChapters().slice(0, 120)" :key="chapter.id">
+              <template x-for="chapter in filteredChapters()" :key="chapterIdentity(chapter)">
                 <article class="mangaChapterRow" :class="{saved:isChapterOffline(chapter), saving:isChapterSaving(chapter)}" @click="openChapter(chapter)" role="button" tabindex="0" @keydown.enter.prevent="openChapter(chapter)" @keydown.space.prevent="openChapter(chapter)">
                   <span>
                     <strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong>
@@ -6352,11 +6352,13 @@
 
         <div class="mangaReaderChapterPicker" x-show="chapters.length">
           <input x-model="readerChapterFilter" placeholder="Search chapters" />
-          <select x-model="selectedReaderChapterId" @change="selectReaderChapter()">
-            <template x-for="chapter in filteredReaderChapters()" :key="chapter.id">
-              <option :value="chapter.id || (chapter.source + ':' + chapter.source_id)" x-text="'Chapter ' + (chapter.chapter || '?') + (chapter.title ? ' · ' + chapter.title : '')"></option>
-            </template>
-          </select>
+          <span class="mangaReaderSelectWrap">
+            <select x-model="selectedReaderChapterId" @change="selectReaderChapter()" aria-label="Choose manga chapter">
+              <template x-for="chapter in filteredReaderChapters()" :key="chapterIdentity(chapter)">
+                <option :value="chapter.id || (chapter.source + ':' + chapter.source_id)" x-text="'Chapter ' + (chapter.chapter || '?') + (chapter.title ? ' · ' + chapter.title : '')"></option>
+              </template>
+            </select>
+          </span>
         </div>
 
         <div class="mangaReaderLoading" x-show="readerLoading">
@@ -7968,12 +7970,12 @@
 <script src="/js/api.js?v=196"></script>
 <script src="/js/offline.js?v=183"></script>
 <script src="/js/app.js?v=164"></script>
-<script src="/js/views/activity.js?v=208"></script>
-<script src="/js/views/torrents.js?v=202"></script>
+<script src="/js/views/activity.js?v=209"></script>
+<script src="/js/views/torrents.js?v=209"></script>
 <script src="/js/views/queue.js?v=145"></script>
 <script src="/js/views/music.js?v=201"></script>
 <script src="/js/views/files.js?v=201"></script>
-<script src="/js/views/services.js?v=208"></script>
+<script src="/js/views/services.js?v=209"></script>
 <script src="/js/views/manga.js?v=201"></script>
 <script src="/js/views/books.js?v=201"></script>
 <script src="/js/views/offline-page.js?v=183"></script>

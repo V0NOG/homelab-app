@@ -1019,7 +1019,7 @@ def test_tv_move_splits_year_out_of_show_title(isolated_queue, monkeypatch):
     body = res.json()
     expected = isolated_queue.final_tv_dir / "Example Show (2026)"
     assert body["dest_dir"] == str(expected)
-    assert (expected / "Season 01" / "S01E01.mkv").is_file()
+    assert (expected / "Season 01" / "Example Show S01E01.mkv").is_file()
 
 
 def test_prepare_prefers_tv_when_movie_category_contains_episode_marker(isolated_queue, monkeypatch):
@@ -1060,7 +1060,7 @@ def test_tv_move_renames_garbage_prefixed_episode_to_canonical_name(isolated_que
         "keep_files": ["jibsadfjbnsajibf.S09E01.sjnwfjsk.mkv"],
     })
     assert res.status_code == 200, res.text
-    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "S09E01.mkv"
+    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "Real Show S09E01.mkv"
     assert expected.is_file()
 
 
@@ -1080,7 +1080,7 @@ def test_tv_move_renames_single_unmarked_video_from_torrent_episode_marker(isola
         "keep_files": ["_info.mkv"],
     })
     assert res.status_code == 200, res.text
-    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "S09E05.mkv"
+    expected = isolated_queue.final_tv_dir / "Real Show (2018)" / "Season 09" / "Real Show S09E05.mkv"
     assert expected.is_file()
 
 
