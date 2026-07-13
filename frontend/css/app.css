@@ -9442,6 +9442,29 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   margin: 10px 0 12px;
 }
 
+.mangaDetailPanel .mangaInlineFilter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.mangaChapterOrderToggle {
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mangaChapterOrderToggle span:first-child {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  color: var(--blue);
+  font-weight: 900;
+}
+
 .mangaResultCard {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
@@ -10401,6 +10424,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   }
   .mangaResultCard {
     border-radius: 14px;
+  }
+  .mangaDetailPanel .mangaInlineFilter {
+    grid-template-columns: 1fr;
+  }
+  .mangaChapterOrderToggle {
+    width: 100%;
+    justify-content: center;
   }
   .mangaReaderBottomNav {
     display: grid;

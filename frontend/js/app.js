@@ -663,6 +663,10 @@ document.addEventListener('alpine:init', () => {
     markUpdateAvailable(worker) {
       this.waitingServiceWorker = worker || this.waitingServiceWorker;
       this.updateAvailable = true;
+      if (worker && !this._autoApplyingUpdate) {
+        this._autoApplyingUpdate = true;
+        setTimeout(() => this.reloadForUpdate(), 350);
+      }
     },
 
     reloadForUpdate() {
@@ -1286,7 +1290,12 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const app = () => Alpine.store('app');
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!app()?._reloadingForUpdate) return;
+      const version = String(window.PIMEDIA_ASSET_VERSION || 'unknown');
+      const key = `hl_sw_controller_reload_${version}`;
+      try {
+        if (sessionStorage.getItem(key) === '1') return;
+        sessionStorage.setItem(key, '1');
+      } catch {}
       window.location.reload();
     });
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {

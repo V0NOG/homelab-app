@@ -28,6 +28,7 @@ function mangaView() {
     chapters: [],
     chapterStatus: null,
     chapterFilter: '',
+    chapterOrder: localStorage.getItem('hl_manga_chapter_order') || 'asc',
     readerChapterFilter: '',
     selectedReaderChapterId: '',
     loading: false,
@@ -1078,7 +1079,8 @@ function mangaView() {
       const total = this.displayChapters().length;
       const shown = this.filteredChapters().length;
       if (!total) return '';
-      return shown === total ? `Showing all ${total} chapters` : `Showing ${shown} of ${total} chapters`;
+      const order = this.chapterOrder === 'desc' ? 'newest first' : 'oldest first';
+      return shown === total ? `Showing all ${total} chapters · ${order}` : `Showing ${shown} of ${total} chapters · ${order}`;
     },
 
     chapterNumber(value) {
@@ -1113,12 +1115,26 @@ function mangaView() {
     },
 
     displayChapters() {
-      return [...this.chapters].sort((a, b) => (
+      const rows = [...this.chapters].sort((a, b) => (
         this.chapterSortValue(a) - this.chapterSortValue(b)
         || String(a?.chapter || '').localeCompare(String(b?.chapter || ''), undefined, { numeric: true, sensitivity: 'base' })
         || String(a?.source || '').localeCompare(String(b?.source || ''))
         || String(a?.source_id || '').localeCompare(String(b?.source_id || ''))
       ));
+      return this.chapterOrder === 'desc' ? rows.reverse() : rows;
+    },
+
+    chapterOrderLabel() {
+      return this.chapterOrder === 'desc' ? 'Newest first' : 'Chapter 1 first';
+    },
+
+    chapterOrderIcon() {
+      return this.chapterOrder === 'desc' ? '↓' : '↑';
+    },
+
+    toggleChapterOrder() {
+      this.chapterOrder = this.chapterOrder === 'desc' ? 'asc' : 'desc';
+      try { localStorage.setItem('hl_manga_chapter_order', this.chapterOrder); } catch {}
     },
 
     nextChapterAfter(chapter) {
