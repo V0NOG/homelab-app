@@ -1511,9 +1511,32 @@ function mangaView() {
 
     scrollReaderTop() {
       this.readerPageIndex = 0;
-      const reader = document.querySelector('.mangaCinemaReaderPages, .mangaReaderPages, .mangaReaderPage');
-      if (reader) reader.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      else window.scrollTo({ top: 0, behavior: 'smooth' });
+      const cinemaActive = Alpine.store('app')?.activeTab === 'manga_cinema';
+      const scope = document.querySelector(cinemaActive ? '.mangaCinemaPage' : '[x-data="mangaView()"]');
+      const reader = scope?.querySelector('.mangaCinemaReaderPages, .mangaReaderPages, .mangaReaderPage');
+      if (!reader) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      let scrollOwner = reader.parentElement;
+      while (scrollOwner && scrollOwner !== document.body && scrollOwner !== document.documentElement) {
+        const style = getComputedStyle(scrollOwner);
+        if (/(auto|scroll)/.test(style.overflowY) && scrollOwner.scrollHeight > scrollOwner.clientHeight) break;
+        scrollOwner = scrollOwner.parentElement;
+      }
+
+      if (scrollOwner && scrollOwner !== document.body && scrollOwner !== document.documentElement) {
+        const top = scrollOwner.scrollTop + reader.getBoundingClientRect().top - scrollOwner.getBoundingClientRect().top - 12;
+        scrollOwner.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        return;
+      }
+
+      const topbarHeight = document.querySelector('.migrationTopbar')?.getBoundingClientRect().height || 0;
+      const top = window.scrollY + reader.getBoundingClientRect().top - topbarHeight - 12;
+      const scrollingElement = document.scrollingElement;
+      if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      else window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     },
 
     readerStyle() {
