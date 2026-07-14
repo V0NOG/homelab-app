@@ -26,7 +26,10 @@ from app.services.files import manager as fm
 logger = logging.getLogger("routers.books")
 router = APIRouter()
 
-_BOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw3", ".txt", ".html", ".htm"}
+_BOOK_EXTS = {
+    ".epub", ".pdf", ".mobi", ".azw", ".azw3", ".txt", ".html", ".htm",
+    ".doc", ".docx", ".rtf", ".fb2", ".djvu", ".cbz", ".cbr",
+}
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MAX_BOOK_BYTES = 250 * 1024 * 1024
 

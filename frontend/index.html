@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=303" />
-  <script>window.PIMEDIA_ASSET_VERSION = '303';</script>
+  <link rel="stylesheet" href="/css/app.css?v=304" />
+  <script>window.PIMEDIA_ASSET_VERSION = '304';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -8425,7 +8425,7 @@
                     </article>
                     <article class="bookAcquisitionStep is-optional">
                       <span class="bookAcquisitionNumber">3</span>
-                      <span class="bookAcquisitionCopy"><strong>Read or send</strong><small>Open saved books inside PiMedia, or deliver the server copy to Kindle or Kobo.</small></span>
+                      <span class="bookAcquisitionCopy"><strong>Read or send</strong><small>Send a direct edition now without downloading it first. PiMedia fetches the server copy automatically.</small></span>
                       <button class="btn" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : setSection('delivery')" x-text="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open reader' : 'E-reader options'"></button>
                     </article>
                   </div>
@@ -8451,7 +8451,7 @@
                 <div class="previewBox">
                   <span class="chip blue">Delivery</span>
                   <strong x-text="selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : 'Select a book first'"></strong>
-                  <small x-text="hasEReader() ? 'Linked e-reader targets are available.' : 'Set up Kindle or Kobo in Settings to send books.'"></small>
+                  <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will download, import into Books, then deliver automatically.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
                   <div class="bookCinemaActions">
                     <button class="btn primary" type="button" @click="sendSelectedBookToKindle(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
                       <span class="spinner sm" x-show="bookDeliveryBusy === 'kindle'" aria-hidden="true"></span>
@@ -8465,6 +8465,31 @@
                   </div>
                 </div>
               </section>
+            </div>
+          </section>
+
+          <section class="panel bookDownloadPanel" x-show="['search','detail','library'].includes(section) && bookDownloadItems().length" x-cloak aria-live="polite">
+            <div class="panelHeader">
+              <div><h3>Book downloads</h3><p>Managed inside Books. Ebook files import automatically and do not enter Torrent Review.</p></div>
+              <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
+            </div>
+            <div class="bookDownloadList">
+              <template x-for="item in bookDownloadItems()" :key="'book-download:' + item.id">
+                <article class="bookDownloadRow">
+                  <span class="bookDownloadGlyph" aria-hidden="true">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 14h6M9 18h4"/></svg>
+                  </span>
+                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small></span>
+                  <span class="bookDownloadState">
+                    <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
+                    <span class="bookDownloadProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100"><span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span></span>
+                  </span>
+                  <span class="bookDownloadActions" x-show="bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
+                    <button class="btn sm" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry</button>
+                    <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel</button>
+                  </span>
+                </article>
+              </template>
             </div>
           </section>
 
@@ -10373,23 +10398,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=303"></script>
-<script defer src="/js/api.js?v=303"></script>
-<script defer src="/js/offline.js?v=303"></script>
-<script defer src="/js/app.js?v=303"></script>
-<script defer src="/js/views/activity.js?v=303"></script>
-<script defer src="/js/views/torrents.js?v=303"></script>
-<script defer src="/js/views/queue.js?v=303"></script>
-<script defer src="/js/views/music-cinema.js?v=303"></script>
-<script defer src="/js/views/music.js?v=303"></script>
-<script defer src="/js/views/files.js?v=303"></script>
-<script defer src="/js/views/services.js?v=303"></script>
-<script defer src="/js/views/manga.js?v=303"></script>
-<script defer src="/js/views/manga-cinema.js?v=303"></script>
-<script defer src="/js/views/books.js?v=303"></script>
-<script defer src="/js/views/offline-page.js?v=303"></script>
-<script defer src="/js/views/audiobooks.js?v=303"></script>
-<script defer src="/js/palette.js?v=303"></script>
+<script defer src="/js/shader.js?v=304"></script>
+<script defer src="/js/api.js?v=304"></script>
+<script defer src="/js/offline.js?v=304"></script>
+<script defer src="/js/app.js?v=304"></script>
+<script defer src="/js/views/activity.js?v=304"></script>
+<script defer src="/js/views/torrents.js?v=304"></script>
+<script defer src="/js/views/queue.js?v=304"></script>
+<script defer src="/js/views/music-cinema.js?v=304"></script>
+<script defer src="/js/views/music.js?v=304"></script>
+<script defer src="/js/views/files.js?v=304"></script>
+<script defer src="/js/views/services.js?v=304"></script>
+<script defer src="/js/views/manga.js?v=304"></script>
+<script defer src="/js/views/manga-cinema.js?v=304"></script>
+<script defer src="/js/views/books.js?v=304"></script>
+<script defer src="/js/views/offline-page.js?v=304"></script>
+<script defer src="/js/views/audiobooks.js?v=304"></script>
+<script defer src="/js/palette.js?v=304"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

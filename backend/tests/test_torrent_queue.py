@@ -835,6 +835,96 @@ def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monke
     assert item["ownership_label"] == "connor, von"
 
 
+def test_books_owned_ebook_imports_without_torrent_review(isolated_queue):
+    root = isolated_queue.staging_base_dir / "ebook_The_Book"
+    epub = _payload(root, "The Book.epub")
+    (root / "cover.jpg").write_bytes(b"cover")
+    _entry(
+        "ebook",
+        root,
+        status="ready",
+        category="ebooks",
+        book_auto_import=True,
+        workflow_owner="books",
+        kindle_user_id="",
+        kindle_requested=False,
+    )
+
+    asyncio.run(tq._auto_book_dispatch("ebook"))
+
+    imported = isolated_queue.final_books_dir / epub.name
+    item = tq.get_item("ebook")
+    assert imported.read_bytes() == b"media"
+    assert item["status"] == "moved"
+    assert item["workflow_owner"] == "books"
+    assert item["book_auto_import"] is False
+    assert item["final_destination_path"] == str(isolated_queue.final_books_dir)
+    assert item["moved_paths"] == [str(imported)]
+
+
+def test_books_owned_mixed_payload_stays_safe_and_needs_attention(isolated_queue):
+    root = isolated_queue.staging_base_dir / "mixed_Book"
+    epub = _payload(root, "Book.epub")
+    _payload(root, "Not.A.Book.mkv")
+    _entry(
+        "mixed",
+        root,
+        status="ready",
+        category="ebooks",
+        book_auto_import=True,
+        workflow_owner="books",
+    )
+
+    asyncio.run(tq._auto_book_dispatch("mixed"))
+
+    item = tq.get_item("mixed")
+    assert item["status"] == "ready"
+    assert item["status_message"] == "Book download needs attention"
+    assert "unsupported files" in item["diagnostic"]
+    assert epub.exists()
+    assert not isolated_queue.final_books_dir.exists()
+
+
+def test_legacy_ebook_queue_entry_is_adopted_by_books():
+    entry = {
+        "id": "legacy-book",
+        "title": "Legacy Book",
+        "category": "ebooks",
+        "status": "ready",
+    }
+
+    tq._migrate_entry(entry)
+
+    assert entry["workflow_owner"] == "books"
+    assert entry["book_auto_import"] is True
+
+
+def test_reconcile_imports_legacy_ready_ebook(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "legacy_Ready_Book"
+    epub = _payload(root, "Ready Book.epub")
+    entry = _entry("legacy-ready", root, status="ready", category="ebooks")
+    entry.pop("book_auto_import")
+    entry.pop("workflow_owner")
+    tq._migrate_entry(entry)
+
+    async def no_transmission_match(_info_hash):
+        return None
+
+    async def no_transmission_items():
+        return []
+
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", no_transmission_match)
+    monkeypatch.setattr(tq.transmission, "list_all_info", no_transmission_items)
+
+    asyncio.run(tq.reconcile_once())
+
+    imported = isolated_queue.final_books_dir / epub.name
+    item = tq.get_item("legacy-ready")
+    assert imported.exists()
+    assert item["status"] == "moved"
+    assert item["workflow_owner"] == "books"
+
+
 def test_frontend_contains_moved_history_sections():
     repo = repo_root()
     html = (repo / "frontend/index.html").read_text()
@@ -888,6 +978,37 @@ def _torrent_app(monkeypatch, settings, scan_results):
 
     monkeypatch.setattr(torrents.audiobookshelf, "scan_library", fake_scan)
     return app
+
+
+def test_books_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
+    captured = {}
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_add(title, magnet, info_hash, category, requested_by="", **kwargs):
+        captured.update(
+            title=title,
+            magnet=magnet,
+            info_hash=info_hash,
+            category=category,
+            requested_by=requested_by,
+            **kwargs,
+        )
+        return {"id": "book-job", "status": "queued", "title": title}
+
+    monkeypatch.setattr(torrents.dl_queue, "add", fake_add)
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:bookhash",
+        "title": "The Book EPUB",
+        "category": "ebooks",
+        "book_auto_import": True,
+        "workflow_owner": "books",
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["category"] == "ebooks"
+    assert captured["requested_by"] == "tester"
+    assert captured["book_auto_import"] is True
+    assert captured["workflow_owner"] == "books"
 
 
 def test_audiobook_move_uses_audiobookshelf_path_and_triggers_one_scan(isolated_queue, monkeypatch):

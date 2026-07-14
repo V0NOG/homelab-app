@@ -11,7 +11,10 @@ from typing import Iterable
 
 logger = logging.getLogger("services.library_scan")
 
-_BOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
+_BOOK_EXTS = {
+    ".epub", ".pdf", ".mobi", ".azw", ".azw3", ".txt", ".html", ".htm",
+    ".doc", ".docx", ".rtf", ".fb2", ".djvu", ".cbz", ".cbr",
+}
 _AUDIOBOOK_EXTS = {".m4b", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".opus"}
 
 

@@ -1051,6 +1051,9 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         category = profile.get("category") or category
     kindle_send = bool(body.get("kindle_send", False))
     kindle_send_all = bool(body.get("kindle_send_all", False))
+    is_book_category = category.lower() in {"book", "books", "ebook", "ebooks"}
+    workflow_owner = "books" if is_book_category and body.get("workflow_owner") == "books" else ""
+    book_auto_import = bool(is_book_category and body.get("book_auto_import", False))
 
     if not magnet or not magnet.startswith("magnet:"):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")
@@ -1142,8 +1145,10 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         kindle_email=kindle_email,
         kindle_requested=bool(kindle_user_id),
         kobo_device_ids=kobo_device_ids,
+        book_auto_import=book_auto_import,
+        workflow_owner=workflow_owner,
     )
-    request_kind = "books" if category == "books" else ("audiobooks" if category == "audiobooks" else "torrents")
+    request_kind = "books" if category in {"book", "books", "ebook", "ebooks"} else ("audiobooks" if category == "audiobooks" else "torrents")
     try:
         activity_service.link_media_request_to_queue(
             requested_by,

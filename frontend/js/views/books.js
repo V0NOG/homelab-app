@@ -36,6 +36,8 @@ function booksView() {
     bookLibraryBusy: false,
     bookLibraryStatus: '',
     bookLibraryItem: null,
+    _bookDownloadSignature: '',
+    _bookQueueBound: false,
     libraryQuery: '',
     libraryFilter: 'all',
     librarySort: 'recent',
@@ -153,6 +155,11 @@ function booksView() {
           const detail = event.detail || {};
           if (detail.tab === 'books') this.setSection(detail.section || 'search');
         });
+      }
+      if (!this._bookQueueBound) {
+        this._bookQueueBound = true;
+        window.addEventListener('pimedia:queue-updated', () => this.syncBookDownloadState());
+        Alpine.store('queue')?.poll?.().then(() => this.syncBookDownloadState());
       }
       if (!this._backBound) {
         this._backBound = true;
@@ -882,6 +889,76 @@ function booksView() {
 
     bookIsTorrentFallback(item) {
       return item?._src === 'piratebay' || !!item?.magnet;
+    },
+
+    bookDownloadItems() {
+      const rows = Alpine.store('queue')?.torrentItems || [];
+      return rows
+        .filter(item => item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(String(item?.category || '').toLowerCase()))
+        .sort((a, b) => Number(b?.updated_at || b?.created_at || 0) - Number(a?.updated_at || a?.created_at || 0))
+        .slice(0, 6);
+    },
+
+    bookDownloadStatus(item) {
+      const status = String(item?.status || '').toLowerCase();
+      if (['moved', 'completed', 'done'].includes(status)) return { label: 'Added to library', tone: 'green' };
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return { label: 'Needs attention', tone: 'orange' };
+      if (['failed', 'error', 'cancelled', 'removed'].includes(status)) return { label: status === 'cancelled' ? 'Cancelled' : 'Failed', tone: 'red' };
+      if (status === 'moving') return { label: 'Importing', tone: 'blue' };
+      if (['queued', 'stopped', 'paused', 'stalled'].includes(status)) return { label: status === 'queued' ? 'Queued' : 'Waiting', tone: 'orange' };
+      return { label: 'Downloading', tone: 'blue' };
+    },
+
+    bookDownloadDetail(item) {
+      const status = this.bookDownloadStatus(item).label;
+      const progress = Number(item?.progress || 0);
+      return [status, progress > 0 && progress < 100 ? `${Math.round(progress)}%` : '', item?.status_message, item?.diagnostic]
+        .filter(Boolean)
+        .join(' · ');
+    },
+
+    bookDownloadCanCancel(item) {
+      return ['queued', 'downloading', 'processing', 'finalising', 'paused', 'stalled', 'stopped', 'ready', 'ready_for_review', 'staging_missing'].includes(String(item?.status || '').toLowerCase());
+    },
+
+    bookDownloadCanRetry(item) {
+      return ['failed', 'error', 'cancelled', 'removed', 'staging_missing'].includes(String(item?.status || '').toLowerCase());
+    },
+
+    async refreshBookDownloads() {
+      await Alpine.store('queue')?.poll?.();
+      this.syncBookDownloadState();
+    },
+
+    async cancelBookDownload(item) {
+      if (!item?.id || !this.bookDownloadCanCancel(item)) return;
+      if (!confirm(`Cancel the book download for "${item.title || 'this book'}"?`)) return;
+      try {
+        await API.torrentCancel(item.id);
+        await this.refreshBookDownloads();
+        Alpine.store('app').toast('Book download cancelled', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not cancel book download', 'bad');
+      }
+    },
+
+    async retryBookDownload(item) {
+      if (!item?.id || !this.bookDownloadCanRetry(item)) return;
+      try {
+        await API.torrentRetry(item.id);
+        await this.refreshBookDownloads();
+        Alpine.store('app').toast('Book download retry started', 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not retry book download', 'bad');
+      }
+    },
+
+    syncBookDownloadState() {
+      const rows = this.bookDownloadItems();
+      const signature = rows.map(item => `${item.id}:${item.status}:${Math.round(Number(item.progress || 0))}`).join('|');
+      const completed = rows.some(item => ['moved', 'completed', 'done'].includes(String(item?.status || '').toLowerCase()));
+      if (this._bookDownloadSignature && signature !== this._bookDownloadSignature && completed) this._loadRecentlyAdded();
+      this._bookDownloadSignature = signature;
     },
 
 	    bookCoverUrl(item) {
@@ -2202,8 +2279,10 @@ function booksView() {
         }
         if (this.bookIsTorrentFallback(resolved)) {
           this.bookLibraryStatus = 'Adding the ebook torrent to the download queue...';
-          await this.queueTorrent(resolved);
-          this.bookLibraryStatus = 'Queued. The book will appear in Library when the download finishes.';
+          const queued = await this.queueTorrent(resolved);
+          this.bookLibraryStatus = queued
+            ? 'Queued in Books. The ebook will import into Library automatically when it finishes.'
+            : 'The ebook could not be queued. Try another edition.';
           return;
         }
         this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
@@ -2234,6 +2313,15 @@ function booksView() {
         this.bookDeliveryBusy = '';
         return;
       }
+      if (this.bookIsTorrentFallback(resolved)) {
+        try {
+          const queued = await this.pirateBaySendToKindle(resolved, opts);
+          if (queued) this.bookDeliveryStatus = 'Queued in Books. It will send to Kindle after the ebook is imported.';
+        } finally {
+          this.bookDeliveryBusy = '';
+        }
+        return;
+      }
       if (!this.bookIsDirectDownload(resolved)) {
         this.bookDeliveryBusy = '';
         this.bookDeliveryStatus = 'Kindle needs a direct ebook file. No direct source is available yet.';
@@ -2242,7 +2330,6 @@ function booksView() {
       }
       try {
         await this.sendToKindle(resolved, opts);
-        this.bookDeliveryStatus = 'Kindle delivery requested.';
       } finally {
         this.bookDeliveryBusy = '';
       }
@@ -2254,6 +2341,15 @@ function booksView() {
       const resolved = await this.ensureBookDetailDownloadable(item);
       if (!resolved) {
         this.bookDeliveryBusy = '';
+        return;
+      }
+      if (this.bookIsTorrentFallback(resolved)) {
+        try {
+          const queued = await this.pirateBaySendToKobo(resolved, opts);
+          if (queued) this.bookDeliveryStatus = 'Queued in Books. It will deliver to Kobo after the ebook is imported.';
+        } finally {
+          this.bookDeliveryBusy = '';
+        }
         return;
       }
       if (!this.bookIsDirectDownload(resolved)) {
@@ -2419,11 +2515,11 @@ function booksView() {
 
     async sendToKindle(item, opts = {}) {
       const key = `kindle:${this.dlKey(item)}`;
-      if (this._dl[key]) return;
-      if (!await this._kindleStatusReady()) return;
+      if (this._dl[key]) return false;
+      if (!await this._kindleStatusReady()) return false;
       if (!(item.direct_download && item._src === 'oceanofpdf')) {
         Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
-        return;
+        return false;
       }
       const target = opts.send_all ? 'all linked Kindles' : (opts.kindle_email || this.kindleAccounts()[0]?.email || 'Kindle');
       this.bookDeliveryBusy = 'kindle';
@@ -2441,9 +2537,11 @@ function booksView() {
           this.bookDeliveryStatus = count > 1 ? `Sent to ${count} Kindle addresses.` : `Sent to ${target}.`;
           Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
         }
+        return failed === 0;
       } catch (e) {
         this.bookDeliveryStatus = e.message || 'Kindle delivery failed.';
         Alpine.store('app').toast(e.message, 'bad');
+        return false;
       } finally {
         const d = { ...this._dl };
         delete d[key];
@@ -2642,11 +2740,17 @@ function booksView() {
       if (this._dl[key]) return;
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'ebooks');
-        Alpine.store('app').toast(`Queued: ${item.title}`, 'ok');
-        Alpine.store('queue').poll();
+        const result = await API.torrentDownload(item.magnet, item.title, 'ebooks', {
+          book_auto_import: true,
+          workflow_owner: 'books',
+        });
+        Alpine.store('app').toast(`Book download started: ${item.title}`, 'ok');
+        await Alpine.store('queue').poll();
+        this.syncBookDownloadState();
+        return result;
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+        return null;
       } finally {
         const d = { ...this._dl };
         delete d[key];
@@ -2677,15 +2781,24 @@ function booksView() {
     },
     async pirateBaySendToKindle(item, opts = {}) {
       const key = this.pbKindleKey(item);
-      if (this._dl[key]) return;
-      if (!await this._kindleStatusReady()) return;
+      if (this._dl[key]) return false;
+      if (!await this._kindleStatusReady()) return false;
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kindle_send: true, ...opts });
-        Alpine.store('app').toast(`Queued — will auto-send to Kindle when download completes`, 'ok', 5000);
-        Alpine.store('queue').poll();
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', {
+          book_auto_import: true,
+          workflow_owner: 'books',
+          kindle_send: true,
+          ...opts,
+        });
+        Alpine.store('app').toast('Queued in Books — Kindle delivery will happen automatically', 'ok', 5000);
+        await Alpine.store('queue').poll();
+        this.syncBookDownloadState();
+        return true;
       } catch (e) {
+        this.bookDeliveryStatus = e.message || 'Could not queue Kindle delivery.';
         Alpine.store('app').toast(e.message, 'bad');
+        return false;
       } finally {
         const d = { ...this._dl };
         delete d[key];
@@ -2711,20 +2824,28 @@ function booksView() {
     },
     async pirateBaySendToKobo(item, opts = {}) {
       const key = this.pbKoboKey(item);
-      if (this._dl[key]) return;
-      if (!await this._koboReady()) return;
+      if (this._dl[key]) return false;
+      if (!await this._koboReady()) return false;
       const ids = opts.send_all ? this.onlineKoboDevices().map(d => d.id) : (opts.device_id ? [opts.device_id] : [this.koboDevices()[0]?.id]);
       if (!ids.filter(Boolean).length) {
         Alpine.store('app').toast('No online Kobo receivers. Open the receiver page on your Kobo and try again.', 'warn', 6000);
-        return;
+        return false;
       }
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'ebooks', { kobo_device_ids: ids.filter(Boolean) });
-        Alpine.store('app').toast('Queued — will deliver to your Kobo when the download completes', 'ok', 5000);
-        Alpine.store('queue').poll();
+        await API.torrentDownload(item.magnet, item.title, 'ebooks', {
+          book_auto_import: true,
+          workflow_owner: 'books',
+          kobo_device_ids: ids.filter(Boolean),
+        });
+        Alpine.store('app').toast('Queued in Books — Kobo delivery will happen automatically', 'ok', 5000);
+        await Alpine.store('queue').poll();
+        this.syncBookDownloadState();
+        return true;
       } catch (e) {
+        this.bookDeliveryStatus = e.message || 'Could not queue Kobo delivery.';
         Alpine.store('app').toast(e.message, 'bad');
+        return false;
       } finally {
         const d = { ...this._dl };
         delete d[key];

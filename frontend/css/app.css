@@ -15149,6 +15149,86 @@ body:has(.migration-shell) {
   gap: 16px;
 }
 
+.booksCinemaPage .bookDownloadPanel {
+  overflow: hidden;
+  margin-bottom: 16px;
+  background:
+    radial-gradient(circle at 96% 0, rgba(110,231,167,.14), transparent 34%),
+    linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+}
+
+.booksCinemaPage .bookDownloadList {
+  display: grid;
+  gap: 7px;
+}
+
+.booksCinemaPage .bookDownloadRow {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) minmax(120px,auto) auto;
+  gap: 11px;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 15px;
+  background: rgba(8,13,22,.34);
+}
+
+.booksCinemaPage .bookDownloadGlyph {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(110,231,167,.2), rgba(255,184,107,.1));
+  color: #8df0bc;
+}
+
+.booksCinemaPage .bookDownloadCopy,
+.booksCinemaPage .bookDownloadState {
+  min-width: 0;
+}
+
+.booksCinemaPage .bookDownloadCopy strong,
+.booksCinemaPage .bookDownloadCopy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booksCinemaPage .bookDownloadCopy small {
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.booksCinemaPage .bookDownloadState {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.booksCinemaPage .bookDownloadProgress {
+  display: block;
+  overflow: hidden;
+  width: 116px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.09);
+}
+
+.booksCinemaPage .bookDownloadProgress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg,#6ee7a7,#64d2ff);
+}
+
+.booksCinemaPage .bookDownloadActions {
+  display: flex;
+  gap: 6px;
+}
+
 .booksCinemaPage .bookLibraryOverview {
   position: relative;
   overflow: hidden;
@@ -15759,6 +15839,15 @@ body:has(.migration-shell) {
     align-items: flex-start;
     flex-direction: column;
   }
+
+  .booksCinemaPage .bookDownloadRow {
+    grid-template-columns: 42px minmax(0,1fr) auto;
+  }
+
+  .booksCinemaPage .bookDownloadActions {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
 }
 
 @media (max-width: 520px) {
@@ -15821,6 +15910,28 @@ body:has(.migration-shell) {
   .booksCinemaPage .bookListCard > .chip {
     grid-column: 2;
     justify-self: start;
+  }
+
+  .booksCinemaPage .bookDownloadPanel {
+    padding: 13px;
+  }
+
+  .booksCinemaPage .bookDownloadRow {
+    grid-template-columns: 38px minmax(0,1fr);
+    gap: 9px;
+    padding: 9px;
+  }
+
+  .booksCinemaPage .bookDownloadGlyph {
+    width: 38px;
+    height: 38px;
+  }
+
+  .booksCinemaPage .bookDownloadState,
+  .booksCinemaPage .bookDownloadActions {
+    grid-column: 2;
+    justify-self: start;
+    justify-items: start;
   }
 }
 

@@ -1006,6 +1006,7 @@ function torrentsView() {
     torrentCinemaReadyItems() {
       const rows = Alpine.store('queue')?.torrentItems || [];
       return rows.filter(item => {
+        if (!this.torrentCinemaOwnsItem(item)) return false;
         const status = String(item?.status || '').toLowerCase();
         const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
         const group = String(item?.queue_group || '').toLowerCase();
@@ -1016,6 +1017,7 @@ function torrentsView() {
     torrentCinemaActiveItems() {
       const rows = Alpine.store('queue')?.torrentItems || [];
       return rows.filter(item => {
+        if (!this.torrentCinemaOwnsItem(item)) return false;
         const status = String(item?.status || '').toLowerCase();
         const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
         const group = String(item?.queue_group || '').toLowerCase();
@@ -1023,6 +1025,11 @@ function torrentsView() {
         if (['ready_for_review', 'moved', 'failed'].includes(lifecycle)) return false;
         return true;
       }).slice(0, 8);
+    },
+
+    torrentCinemaOwnsItem(item) {
+      const category = String(item?.category || '').toLowerCase();
+      return item?.workflow_owner !== 'books' && !['book', 'books', 'ebook', 'ebooks'].includes(category);
     },
 
     torrentCinemaQueueMeta(item) {

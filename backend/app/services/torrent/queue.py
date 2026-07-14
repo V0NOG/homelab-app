@@ -29,11 +29,12 @@ _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _PAYLOAD_EXTS = {
     ".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts",
     ".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav",
-    ".epub", ".pdf", ".mobi", ".azw", ".azw3",
+    ".epub", ".pdf", ".mobi", ".azw", ".azw3", ".txt", ".html", ".htm",
+    ".doc", ".docx", ".rtf", ".fb2", ".djvu", ".cbz", ".cbr",
 }
 _SUPPLEMENTAL_EXTS = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
 _IGNORED_EXTS = {
-    ".torrent", ".nfo", ".txt", ".sfv", ".md5", ".url", ".jpg", ".jpeg", ".png",
+    ".torrent", ".nfo", ".sfv", ".md5", ".url", ".jpg", ".jpeg", ".png",
     ".part", ".tmp", ".crdownload",
 }
 _TERMINAL_STATUSES = {"moved", "completed", "done", "failed", "cancelled", "removed"}
@@ -634,6 +635,17 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry.setdefault("payload_files", entry.get("payload_files") or [])
     entry.setdefault("status_message", entry.get("status_message") or "")
     entry.setdefault("diagnostic", entry.get("diagnostic") or "")
+    category = str(entry.get("category") or "").strip().lower()
+    is_book_download = category in {"book", "books", "ebook", "ebooks"}
+    legacy_book_download = is_book_download and "book_auto_import" not in entry
+    if is_book_download:
+        entry.setdefault("workflow_owner", "books")
+    else:
+        entry.setdefault("workflow_owner", "")
+    entry.setdefault(
+        "book_auto_import",
+        legacy_book_download and entry.get("status") not in _TERMINAL_STATUSES | {"moving"},
+    )
     requesters = _requester_list(entry)
     if requesters:
         entry["requested_by"] = requesters[0]
@@ -1122,7 +1134,11 @@ async def recovery_loop() -> None:
             await asyncio.sleep(300)
 
 
-_EBOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3"}
+_EBOOK_EXTS = {
+    ".epub", ".pdf", ".mobi", ".azw", ".azw3", ".djvu", ".fb2",
+    ".cbz", ".cbr", ".doc", ".docx", ".rtf", ".html", ".htm",
+}
+_EBOOK_SIDECAR_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".nfo", ".opf"}
 
 
 def _is_probable_payload(path: Path) -> bool:
@@ -1261,26 +1277,33 @@ def _remove_managed_staging_paths(entry: dict[str, Any]) -> None:
 
 
 def _all_ebook_files(staging_dir: Path) -> list[Path]:
-    """Return every regular file in staging_dir if and only if EVERY file
-    is a known ebook extension. Otherwise returns an empty list — that
-    signals the caller to fall back to manual review (safety guard so we
-    never auto-move a video pack labelled as ebooks)."""
+    """Return safe ebook files, ignoring harmless release sidecars."""
     files: list[Path] = []
+    text_files: list[Path] = []
     try:
         for p in staging_dir.rglob("*"):
             if not p.is_file():
                 continue
-            if p.suffix.lower() not in _EBOOK_EXTS:
+            suffix = p.suffix.lower()
+            if suffix == ".txt":
+                text_files.append(p)
+                continue
+            if suffix in _EBOOK_SIDECAR_EXTS:
+                continue
+            if suffix not in _EBOOK_EXTS:
                 return []
             files.append(p)
     except Exception:
         return []
-    return files
+    # A lone TXT can itself be the book. Alongside a stronger format it is
+    # normally release notes and should not become a duplicate library item.
+    return files or text_files
 
 
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
               kindle_user_id: str = "", kindle_email: str = "",
-              kindle_requested: bool = False, kobo_device_ids: str = "") -> dict[str, Any]:
+              kindle_requested: bool = False, kobo_device_ids: str = "",
+              book_auto_import: bool = False, workflow_owner: str = "") -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -1292,13 +1315,29 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
                 if existing.get("status") not in _TERMINAL_STATUSES:
                     users = _requester_list(existing)
                     requester = (requested_by or "").strip()
+                    changed = False
                     if requester and requester.lower() not in {u.lower() for u in users}:
                         users.append(requester)
                         existing["requested_by_users"] = users
                         existing["requested_by"] = users[0]
                         existing["shared_request"] = len(users) > 1
-                        existing["updated_at"] = _now()
                         existing["status_message"] = existing.get("status_message") or "Already downloading"
+                        changed = True
+                    if book_auto_import and not existing.get("book_auto_import"):
+                        existing["book_auto_import"] = True
+                        existing["workflow_owner"] = workflow_owner or "books"
+                        changed = True
+                    if kindle_user_id:
+                        existing["kindle_user_id"] = kindle_user_id
+                        existing["kindle_email"] = kindle_email or existing.get("kindle_email") or ""
+                        existing["kindle_requested"] = bool(kindle_requested)
+                        changed = True
+                    if kobo_device_ids:
+                        existing["kindle_user_id"] = kindle_user_id or existing.get("kindle_user_id") or ""
+                        existing["kobo_device_ids"] = kobo_device_ids
+                        changed = True
+                    if changed:
+                        existing["updated_at"] = _now()
                         _save_sync()
                         events.publish("queue.changed", {"source": "torrent", "id": existing_id, "status": existing.get("status"), "reason": "shared_request"})
                     return existing
@@ -1345,6 +1384,11 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "kindle_requested": bool(kindle_requested or (kindle_user_id and not kobo_device_ids)),
             # Comma-separated Kobo receiver device ids to deliver to on ready.
             "kobo_device_ids": kobo_device_ids or "",
+            # Books owns ebook acquisition even though Transmission performs
+            # the transfer. Ebook-only payloads can therefore bypass the
+            # movie/TV review workflow and import directly into Books.
+            "book_auto_import": bool(book_auto_import),
+            "workflow_owner": workflow_owner or "",
             "created_at": _now(),
             "updated_at": _now(),
             "completed_at": None,
@@ -2061,6 +2105,17 @@ async def reconcile_once() -> dict[str, int]:
         if await _recover_orphaned_transmission(info):
             orphaned += 1
 
+    # Adopt legacy ebook jobs that predate the Books-owned workflow. This is
+    # deliberately performed after reconciliation so a completed payload has
+    # its authoritative staging path before the safe importer inspects it.
+    async with _lock:
+        ready_books = [
+            qid for qid, entry in _queue.items()
+            if entry.get("status") == "ready" and entry.get("book_auto_import")
+        ]
+    for qid in ready_books:
+        await _auto_book_dispatch(qid)
+
     if recovered or updated or orphaned:
         logger.info("Torrent reconcile complete recovered=%d orphaned=%d updated=%d", recovered, orphaned, updated)
     return {"recovered": recovered, "orphaned": orphaned, "updated": updated}
@@ -2300,6 +2355,11 @@ async def poll_once() -> None:
                             "error": None,
                         },
                     )
+                    if entry.get("book_auto_import") or (entry.get("kindle_user_id") or ""):
+                        try:
+                            asyncio.create_task(_auto_book_dispatch(qid))
+                        except Exception as e:
+                            logger.warning("auto-book dispatch schedule failed qid=%s: %s", qid, e)
                 elif entry.get("status") in {"queued", "downloading", "finalising", "stalled", "stopped", "paused", "staging_missing"}:
                     msg = "Torrent is no longer in Transmission. Retry will add it again, or remove it if you cancelled it."
                     await _update(
@@ -2463,15 +2523,15 @@ async def poll_once() -> None:
 
             await _update(qid, new_status, progress=update_progress, extra=extra)
 
-            # Auto-send-to-Kindle hook: if this transition just made
-            # the torrent ready AND it carries a per-user Kindle flag,
-            # try the safe auto-process path. Wrapped so any failure
-            # never breaks the poll loop.
-            if new_status == "ready" and entry.get("status") != "ready" and (entry.get("kindle_user_id") or ""):
+            # Books-owned torrents use a safe ebook-only import path instead
+            # of appearing in the movie/TV review workspace.
+            if new_status == "ready" and entry.get("status") != "ready" and (
+                entry.get("book_auto_import") or (entry.get("kindle_user_id") or "")
+            ):
                 try:
-                    asyncio.create_task(_auto_kindle_dispatch(qid))
+                    asyncio.create_task(_auto_book_dispatch(qid))
                 except Exception as e:
-                    logger.warning("auto-kindle dispatch schedule failed qid=%s: %s", qid, e)
+                    logger.warning("auto-book dispatch schedule failed qid=%s: %s", qid, e)
         except Exception as e:
             logger.debug("Poll error for %s: %s", qid, e)
 
@@ -2487,20 +2547,25 @@ async def poll_loop() -> None:
         await asyncio.sleep(_POLL_INTERVAL)
 
 
-async def _auto_kindle_dispatch(qid: str) -> None:
-    """Background task: when a torrent flagged for e-reader auto-send becomes
-    ready, move every ebook file from staging into final_books_dir and deliver
-    each to the requesting user's selected Kindle and/or Kobo devices.
+async def _auto_book_dispatch(qid: str) -> None:
+    """Import a Books-owned ebook torrent and optionally deliver it.
+
+    Every ebook file is moved into final_books_dir. Harmless cover/metadata
+    sidecars are ignored, while any unknown payload type leaves the download
+    ready for attention rather than risking a non-book library import.
+
+    If an e-reader target was selected, each imported file is then delivered
+    to the requesting user's Kindle and/or Kobo devices.
     SAFE-MODE: bails out unless the staging dir contains only known ebook
-    extensions — avoids auto-moving video packs that ended up in the ebooks
+    extensions or harmless sidecars — avoids auto-moving video packs that ended up in the ebooks
     category by mistake. Always clears the auto-send flags when done so we
     never re-fire."""
     entry = _queue.get(qid)
     if not entry:
         return
-    jellyfin_id = (entry.get("kindle_user_id") or "").strip()
-    if not jellyfin_id:
+    if not entry.get("book_auto_import") and not (entry.get("kindle_user_id") or ""):
         return
+    jellyfin_id = (entry.get("kindle_user_id") or "").strip()
 
     # Late imports keep this module free of cross-package side effects.
     from app.auth import kindle_store, kobo_store
@@ -2514,12 +2579,17 @@ async def _auto_kindle_dispatch(qid: str) -> None:
         staging_dir = Path(entry.get("staging_dir") or "")
         ebooks = _all_ebook_files(staging_dir) if staging_dir.exists() else []
         if not ebooks:
-            logger.info("auto-ereader: staging not ebook-only — leaving qid=%s for manual review", qid)
+            logger.info("auto-book: staging is not a safe ebook payload — leaving qid=%s for attention", qid)
+            await _update(qid, "ready", progress=100.0, extra={
+                "status_message": "Book download needs attention",
+                "diagnostic": "The torrent contains unsupported files, so PiMedia did not import it automatically.",
+            })
             return
 
         settings = get_settings()
         dest_dir = settings.final_books_dir
         dest_dir.mkdir(parents=True, exist_ok=True)
+        await mark_moving(qid)
 
         moved_paths: list[Path] = []
         for src in ebooks:
@@ -2539,11 +2609,17 @@ async def _auto_kindle_dispatch(qid: str) -> None:
                 logger.warning("auto-ereader: move failed src=%s: %s", src, e)
 
         if not moved_paths:
-            logger.warning("auto-ereader: nothing moved qid=%s", qid)
+            logger.warning("auto-book: nothing moved qid=%s", qid)
+            await _update(qid, "ready", progress=100.0, extra={
+                "status_message": "Book import could not move any files",
+                "diagnostic": "The ebook download completed, but its files could not be moved into Books.",
+            })
             return
 
+        await mark_moved(qid, str(dest_dir), [str(path) for path in moved_paths])
+
         # ── Kindle delivery ──────────────────────────────────────────────
-        if kindle_requested:
+        if kindle_requested and jellyfin_id:
             linked_emails = kindle_store.get_emails(jellyfin_id)
             if not linked_emails:
                 logger.info("auto-kindle: user %s no longer has Kindle linked qid=%s", jellyfin_id, qid)
@@ -2572,7 +2648,7 @@ async def _auto_kindle_dispatch(qid: str) -> None:
         # Publish each moved ebook to the selected paired receivers. If the
         # receiver page is offline the transfer is held for its TTL so the
         # user can open it and download; we never silently drop the target.
-        for dev_id in kobo_ids:
+        for dev_id in kobo_ids if jellyfin_id else []:
             dev = kobo_store.get_device(jellyfin_id, dev_id)
             if not dev:
                 continue
@@ -2605,4 +2681,5 @@ async def _auto_kindle_dispatch(qid: str) -> None:
                 cur["kindle_email"] = ""
                 cur["kindle_requested"] = False
                 cur["kobo_device_ids"] = ""
+                cur["book_auto_import"] = False
                 _save_sync()
