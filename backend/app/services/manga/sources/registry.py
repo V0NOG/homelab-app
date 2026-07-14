@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -25,6 +26,8 @@ SOURCES: dict[str, MangaSource] = {
     "comick": ComickSource(),
     "hivetoons": HiveToonsSource(),
 }
+_RECOMMENDATION_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_RECOMMENDATION_CACHE_TTL_SECONDS = 10 * 60
 
 
 def list_sources() -> list[dict[str, Any]]:
@@ -674,6 +677,13 @@ async def recommendations(
     if query:
         return await _query_recommendations(query, library_items, limit, source_keys=source_keys)
 
+    keys = enabled_source_keys(source_keys or ["mgeko", "hivetoons"])
+    library_key = "|".join(sorted(_norm(item.get("title") or "") for item in library_items[:12]))
+    cache_key = f"{limit}:{','.join(keys)}:{library_key}"
+    cached = _RECOMMENDATION_CACHE.get(cache_key)
+    if cached and time.monotonic() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS:
+        return cached[1]
+
     errors: list[dict[str, str]] = []
     rows: list[dict[str, Any]] = []
     seen_library = _excluded_titles(library_items)
@@ -687,30 +697,20 @@ async def recommendations(
             store.upsert_series(payload)
             rows.append(payload)
 
-    for key in enabled_source_keys(source_keys or ["mgeko", "hivetoons"]):
+    async def popular(key: str) -> tuple[str, list[MangaSearchResult] | None, Exception | None]:
         try:
-            popular_rows = await asyncio.wait_for(SOURCES[key].popular(limit=limit), timeout=14.0)
-            await add_rows(f"Recently updated on {SOURCES[key].label}", key, popular_rows)
+            result = await asyncio.wait_for(SOURCES[key].popular(limit=limit), timeout=5.0)
+            return key, result, None
         except Exception as exc:
-            errors.append({"source": key, "message": str(exc)})
+            return key, None, exc
 
-    seed_titles = [item.get("title") or "" for item in library_items[:4] if item.get("title")]
-    for title in seed_titles:
-        words = [word for word in _norm(title).split() if len(word) > 4][:3]
-        if not words:
+    for key, popular_rows, error in await asyncio.gather(*(popular(key) for key in keys)):
+        if error is not None:
+            errors.append({"source": key, "message": str(error)})
             continue
-        try:
-            data = await search_all(" ".join(words), limit=6, source_keys=["mgeko", "hivetoons"])
-            for row in data.get("results") or []:
-                if _is_excluded(row, seen_library):
-                    continue
-                row = dict(row)
-                row["reason"] = f"Similar to {title[:80]}"
-                rows.append(row)
-        except Exception as exc:
-            errors.append({"source": "recommendations", "message": str(exc)})
+        await add_rows(f"Recently updated on {SOURCES[key].label}", key, popular_rows or [])
 
-    merged = _merge_results(rows, " ".join(seed_titles))
+    merged = _merge_results(rows, library_key)
     merged.sort(
         key=lambda row: (
             1 if _cover_url(row) else 0,
@@ -720,4 +720,10 @@ async def recommendations(
         reverse=True,
     )
     merged = merged[:limit]
-    return {"items": merged, "errors": errors}
+    payload = {"items": merged, "errors": errors}
+    if merged:
+        _RECOMMENDATION_CACHE[cache_key] = (time.monotonic(), payload)
+        if len(_RECOMMENDATION_CACHE) > 64:
+            oldest = min(_RECOMMENDATION_CACHE, key=lambda key: _RECOMMENDATION_CACHE[key][0])
+            _RECOMMENDATION_CACHE.pop(oldest, None)
+    return payload

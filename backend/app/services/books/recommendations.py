@@ -18,7 +18,7 @@ OPEN_LIBRARY = "https://openlibrary.org"
 GOOGLE_BOOKS = "https://www.googleapis.com/books/v1/volumes"
 COVER_BASE = "https://covers.openlibrary.org/b/id"
 CACHE_TTL_SECONDS = 30 * 60
-COVER_ENRICH_LIMIT = 10
+COVER_ENRICH_LIMIT = 4
 
 DEFAULT_SUBJECTS = {
     "books": [
@@ -294,7 +294,10 @@ async def _find_google_books_cover(title: str, author: str = "", isbn: str = "")
 
 
 async def _enrich_covers(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    targets = [item for item in items if item.get("title")][:COVER_ENRICH_LIMIT]
+    # Recommendation feeds usually already contain OpenLibrary artwork. Only
+    # call Google Books for genuinely missing covers; enriching every card
+    # turned one feed into dozens of upstream requests.
+    targets = [item for item in items if item.get("title") and not item.get("coverUrl")][:COVER_ENRICH_LIMIT]
     if not targets:
         return items
 
@@ -345,7 +348,11 @@ async def seed_search(kind: str, query: str, limit: int = 8) -> dict[str, Any]:
 
 
 async def _subject_items(kind: str, subject: str, title: str, reason: str, limit: int = 8) -> dict[str, Any]:
-    data = await _get_json(f"/subjects/{quote_plus(subject)}.json", {"limit": max(20, limit * 5)})
+    data = await _get_json(
+        f"/subjects/{quote_plus(subject)}.json",
+        {"limit": max(20, limit * 5)},
+        timeout=2.0,
+    )
     seen: set[str] = set()
     candidates: list[dict[str, Any]] = []
     for work in data.get("works") or []:
@@ -359,7 +366,9 @@ async def _subject_items(kind: str, subject: str, title: str, reason: str, limit
         if len(candidates) >= limit * 4:
             break
     candidates.sort(key=lambda item: 0 if item.get("coverUrl") else 1)
-    items = await _enrich_covers(candidates[:limit])
+    # Subject feeds already provide cover IDs for their strongest results.
+    # Do not hold the whole rail open for secondary Google Books lookups.
+    items = candidates[:limit]
     return {"id": _stable_id(kind, subject), "title": title, "items": items}
 
 

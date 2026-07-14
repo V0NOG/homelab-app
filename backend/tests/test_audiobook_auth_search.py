@@ -277,7 +277,7 @@ def test_frontend_books_and_audiobooks_match_torrent_recommendation_pattern():
     assert "torrentSearchJobCreate" in audio_js
     assert "addSearchResultToList(item)" in books_js
     assert "addSearchResultToList(item)" in audio_js
-    assert html.count("@click=\"addSearchResultToList(item)\"") >= 2
+    assert html.count("@click.stop=\"addSearchResultToList(item)\"") >= 2
 
 
 def test_user_lists_and_goodreads_import_are_per_user(monkeypatch, tmp_path):
@@ -349,7 +349,7 @@ def test_book_recommendations_use_saved_lists(monkeypatch, tmp_path):
     payload = asyncio.run(book_recommendations.default_recommendations("books", refresh=True, owner="user-a"))
     assert payload["sections"][0]["title"] == "Based on Your Lists"
     assert payload["sections"][0]["items"][0]["title"] == "The Dosadi Experiment"
-    assert payload["sections"][0]["items"][0]["coverUrl"].startswith("https://covers.example/")
+    assert payload["sections"][0]["items"][0]["coverUrl"].startswith("https://covers.openlibrary.org/")
 
 
 def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
@@ -378,13 +378,13 @@ def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
     assert "return this.kindleAccounts().length > 0;" in books_js
     assert "pimedia:ereaders-changed" in books_js
     assert "pimedia:smart-search" in palette_js
-    assert "Search torrents for" in palette_js and "Search audiobooks for" in palette_js
+    assert "Search ${item.label} for" in palette_js and "target: 'audiobooks'" in palette_js
     assert "helperCoach" in html and "focusHelperTarget" in app_js
     assert "handleSmartSearch" in torrents_js and "handleSmartSearch" in books_js and "handleSmartSearch" in audio_js
     assert "handleSmartSearch" in music_js and "handleSmartSearch" in files_js
     assert ".torrentRecPoster.is-empty" in css
     assert ".csvDropZone.compact.has-file" in css
-    assert "COVER_ENRICH_LIMIT = 10" in book_recs
+    assert "COVER_ENRICH_LIMIT = 4" in book_recs
     assert "Based on Your Lists" in book_recs
     assert "owner=user_lists.owner_key(claims)" in (root / "backend/app/routers/books.py").read_text()
     assert "default=false" in (root / "backend/app/services/books/recommendations.py").read_text()

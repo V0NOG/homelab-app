@@ -29,6 +29,10 @@ function mangaCinemaView() {
         window.addEventListener('pimedia:app-back', (event) => this.handleMangaCinemaBack(event));
         this.consumePendingHomeOpen();
       }
+      if (!this._readerKeysBound) {
+        this._readerKeysBound = true;
+        window.addEventListener('keydown', (event) => this.handleCinemaReaderKey(event));
+      }
       await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
         this.section = 'dashboard';
@@ -583,13 +587,42 @@ function mangaCinemaView() {
       return `${this.readerScale}%`;
     },
 
+    readerScalePresets() {
+      return [
+        { value: 25, label: 'Tiny' },
+        { value: 50, label: 'Small' },
+        { value: 75, label: 'Fit' },
+        { value: 100, label: 'Natural' },
+        { value: 130, label: 'Wide' },
+        { value: 150, label: 'Max' },
+      ];
+    },
+
+    readerScalePresetLabel() {
+      const exact = this.readerScalePresets().find(item => item.value === this.readerScale);
+      return exact?.label || 'Custom';
+    },
+
     handleCinemaReaderImageClick(event) {
-      if (!this.readerOpen || this.readerLoading || this.readerMode !== 'paged') return;
+      if (!this.readerOpen || this.readerLoading) return;
       const rect = event.currentTarget?.getBoundingClientRect?.();
       if (!rect?.width) return;
       const ratio = (event.clientX - rect.left) / rect.width;
       if (ratio < 0.5) this.prevMangaChapter();
       else this.nextMangaChapter();
+    },
+
+    handleCinemaReaderKey(event) {
+      if (Alpine.store('app')?.activeTab !== 'manga_cinema' || this.section !== 'reader' || !this.readerOpen || this.readerLoading) return;
+      const tag = (event.target?.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'select', 'button'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        this.prevMangaChapter();
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        this.nextMangaChapter();
+      }
     },
 
     readerStyle() {

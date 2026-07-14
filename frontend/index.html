@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=294" />
-  <script>window.PIMEDIA_ASSET_VERSION = '294';</script>
+  <link rel="stylesheet" href="/css/app.css?v=298" />
+  <script>window.PIMEDIA_ASSET_VERSION = '298';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3798,12 +3798,8 @@
           <input x-model="reqTitle" placeholder="Artist – Song Title" />
         </div>
         <div x-show="reqDupInfo" style="margin-bottom:8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,159,10,.35);background:rgba(255,159,10,.08);">
-          <div class="mini" style="color:var(--orange);" x-text="reqHint"></div>
-          <button class="btn sm" style="margin-top:8px;border-color:rgba(255,159,10,.4);color:var(--orange);"
-                  @click="forceRequest()" :disabled="reqLoading" :class="{'is-loading': reqLoading}" :aria-busy="reqLoading">
-            <span class="spinner sm" x-show="reqLoading" aria-hidden="true"></span>
-            <span x-text="reqLoading ? 'Submitting…' : 'Force request anyway'"></span>
-          </button>
+          <div class="mini" style="color:var(--orange);font-weight:700;">Duplicate download blocked</div>
+          <div class="mini" style="color:var(--muted);margin-top:3px;" x-text="reqHint"></div>
         </div>
         <button class="btn primary" style="width:100%;justify-content:center;"
                 @click="submitRequest()" :disabled="reqLoading" :class="{'is-loading': reqLoading}" :aria-busy="reqLoading">
@@ -7424,18 +7420,23 @@
 		                      <span><strong>Scroll</strong><small>Full chapter</small></span>
 		                    </button>
 		                  </div>
-	                  <div class="mangaReaderScaleBar mangaReaderScaleBar--cinema" aria-label="Reader page scale">
-	                    <button class="iconBtn" type="button" @click="bumpReaderScale(-5)" :disabled="readerScale <= 25" aria-label="Smaller pages">−</button>
-	                    <input class="mangaReaderScaleRange" type="range" min="25" max="150" step="5" :value="readerScale" @input="setReaderScale($event.target.value)" aria-label="Custom reader page scale" />
-	                    <button class="mangaReaderScaleChip" type="button" @click="resetReaderScale()" x-text="mangaReaderScaleLabel()"></button>
-	                    <button class="iconBtn" type="button" @click="bumpReaderScale(5)" :disabled="readerScale >= 150" aria-label="Larger pages">+</button>
-	                  </div>
-	                  <div class="mangaReaderPresetGroup mangaReaderPresetGroup--cinema" aria-label="Reader scale presets">
-	                    <button class="btn sm" type="button" :class="{active:readerScale===35}" @click="setReaderScale(35)">Tiny</button>
-	                    <button class="btn sm" type="button" :class="{active:readerScale===50}" @click="setReaderScale(50)">Small</button>
-	                    <button class="btn sm" type="button" :class="{active:readerScale===75}" @click="setReaderScale(75)">Fit</button>
-	                    <button class="btn sm" type="button" :class="{active:readerScale===100}" @click="setReaderScale(100)">100</button>
-	                    <button class="btn sm" type="button" :class="{active:readerScale===130}" @click="setReaderScale(130)">Fill</button>
+	                  <div class="mangaReaderSizeControl" aria-label="Reader page size">
+	                    <div class="mangaReaderSizeTitle">
+	                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 15 12 7l4 8M9.5 12h5"/></svg>
+	                      <span><strong>Page size</strong><small x-text="readerScalePresetLabel() + ' · ' + mangaReaderScaleLabel()"></small></span>
+	                    </div>
+	                    <div class="mangaReaderSizePresets" role="group" aria-label="Page size presets">
+	                      <template x-for="preset in readerScalePresets()" :key="'reader-size-' + preset.value">
+	                        <button type="button" :class="{active:readerScale===preset.value}" @click="setReaderScale(preset.value)" :aria-label="preset.label + ' pages, ' + preset.value + '%'">
+	                          <span :style="'height:' + Math.round(6 + preset.value / 12) + 'px'"></span><small x-text="preset.label"></small>
+	                        </button>
+	                      </template>
+	                    </div>
+	                    <div class="mangaReaderSizeFine" aria-label="Fine tune page size">
+	                      <button type="button" @click="bumpReaderScale(-5)" :disabled="readerScale <= 25" aria-label="Make pages smaller">−</button>
+	                      <output x-text="mangaReaderScaleLabel()"></output>
+	                      <button type="button" @click="bumpReaderScale(5)" :disabled="readerScale >= 150" aria-label="Make pages larger">+</button>
+	                    </div>
 	                  </div>
 	                </div>
 	                <div class="mangaReaderLoading" x-show="readerLoading">
@@ -7451,9 +7452,9 @@
 	                </template>
 	                <template x-if="readerPages.length && readerMode === 'paged'">
 		                <div class="mangaCinemaBookReader" :style="readerStyle()">
-		                  <button class="mangaPageHit left" type="button" @click="prevMangaPage()" aria-label="Previous page"></button>
-		                  <img :src="readerPageSrc(readerPages[readerPageIndex] || {})" alt="" loading="eager" fetchpriority="high" decoding="async" @click="handleCinemaReaderImageClick($event)" />
-		                  <button class="mangaPageHit right" type="button" @click="nextMangaPage()" aria-label="Next page"></button>
+	                  <button class="mangaPageHit left" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)" aria-label="Previous chapter"></button>
+	                  <img :src="readerPageSrc(readerPages[readerPageIndex] || {})" alt="" loading="eager" fetchpriority="high" decoding="async" @click="handleCinemaReaderImageClick($event)" />
+	                  <button class="mangaPageHit right" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)" aria-label="Next chapter"></button>
 		                  <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
 		                </div>
 	                </template>
@@ -8448,11 +8449,28 @@
             <div class="contentGrid">
               <section class="panel">
                 <div class="panelHeader"><div><h3>Library</h3><p>Recently added books and audiobooks.</p></div><span class="chip green" x-text="combinedLibraryItems().length + ' items'"></span></div>
-                <div class="queueList" x-show="combinedLibraryItems().length">
+                <div class="queueList booksLibraryList" x-show="combinedLibraryItems().length">
                   <template x-for="item in combinedLibraryItems()" :key="'book-library:' + item._kind + ':' + (item.rel || item.path || item.id)">
-                    <button class="queueRow" type="button" :class="{active: selectedBook && (selectedBook.rel || selectedBook.path || selectedBook.id) === (item.rel || item.path || item.id)}" @click="pickLibraryItem(item)">
-                      <span><strong x-text="bookTitle(item)"></strong><small x-text="[(item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item)), item.size ? fmtSize(item.size) : '', fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small></span>
-                      <span class="chip" :class="item._kind === 'audiobook' ? 'blue' : (isBookOffline(item) ? 'green' : 'blue')" x-text="item._kind === 'audiobook' ? 'Audio' : (isBookOffline(item) ? 'On device' : 'In library')"></span>
+                    <button class="queueRow booksLibraryRow" type="button"
+                            :class="{'is-selected': isBookLibraryItemSelected(item)}"
+                            :aria-pressed="isBookLibraryItemSelected(item)"
+                            @click="pickLibraryItem(item)">
+                      <span class="booksLibraryRowCover" :class="{'is-empty': !bookCoverUrl(item)}" aria-hidden="true">
+                        <img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" />
+                        <span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span>
+                      </span>
+                      <span class="booksLibraryRowCopy">
+                        <strong x-text="bookTitle(item)"></strong>
+                        <small x-text="[(item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item)), item.size ? fmtSize(item.size) : '', fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small>
+                        <span class="booksLibraryRowFeedback">
+                          <span class="booksLibraryRowFeedbackDot" aria-hidden="true"></span>
+                          <span x-text="isBookLibraryItemSelected(item) ? 'Selected · actions ready' : 'Select to view actions'"></span>
+                        </span>
+                      </span>
+                      <span class="booksLibraryRowTail">
+                        <span class="chip" :class="item._kind === 'audiobook' ? 'blue' : (isBookOffline(item) ? 'green' : 'blue')" x-text="item._kind === 'audiobook' ? 'Audio' : (isBookOffline(item) ? 'On device' : 'In library')"></span>
+                        <span class="booksLibrarySelectionMark" :class="{'is-visible': isBookLibraryItemSelected(item)}" aria-hidden="true">✓</span>
+                      </span>
                     </button>
                   </template>
                 </div>
@@ -8461,8 +8479,8 @@
                   <div class="emptyStateText">Download an ebook or audiobook, then refresh after the library scan finishes.</div>
                 </div>
               </section>
-              <section class="panel booksStickyPanel booksFitPanel">
-                <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected book actions.</p></div></div>
+              <section class="panel booksStickyPanel booksFitPanel booksLibraryDetailPanel" :class="{'has-selection': !!selectedBook}">
+                <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected book actions.</p></div><span class="chip" :class="selectedBook ? 'green' : ''" x-text="selectedBook ? 'Selection ready' : 'Choose an item'"></span></div>
                 <div class="previewBox" x-show="selectedBookOrFallback()">
                   <span class="chip blue" x-text="selectedBookOrFallback()?._kind === 'audiobook' ? 'Audiobook' : 'Selected'"></span>
                   <strong x-text="bookTitle(selectedBookOrFallback())"></strong>
@@ -10091,7 +10109,7 @@
      NOW PLAYING MINI PLAYER
 ════════════════════════════════════════════════════════ -->
 <div class="miniPlayer" x-data x-show="$store.nowPlaying.active" x-cloak
-     :class="{ 'is-preview': $store.nowPlaying.display?.kind === 'preview' }"
+     :class="{ 'is-preview': $store.nowPlaying.display?.kind === 'preview', 'has-dismiss': $store.nowPlaying.display?.kind !== 'preview' && ($store.nowPlaying.display?.source === 'Jellyfin' || $store.nowPlaying.isMobileViewport()) }"
      x-transition:enter="miniPlayer-enter"
      x-transition:enter-start="miniPlayer-enter-start"
      x-transition:enter-end="miniPlayer-enter-end"
@@ -10220,23 +10238,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=294"></script>
-<script defer src="/js/api.js?v=294"></script>
-<script defer src="/js/offline.js?v=294"></script>
-<script defer src="/js/app.js?v=294"></script>
-<script defer src="/js/views/activity.js?v=294"></script>
-<script defer src="/js/views/torrents.js?v=294"></script>
-<script defer src="/js/views/queue.js?v=294"></script>
-<script defer src="/js/views/music-cinema.js?v=294"></script>
-<script defer src="/js/views/music.js?v=294"></script>
-<script defer src="/js/views/files.js?v=294"></script>
-<script defer src="/js/views/services.js?v=294"></script>
-<script defer src="/js/views/manga.js?v=294"></script>
-<script defer src="/js/views/manga-cinema.js?v=294"></script>
-<script defer src="/js/views/books.js?v=294"></script>
-<script defer src="/js/views/offline-page.js?v=294"></script>
-<script defer src="/js/views/audiobooks.js?v=294"></script>
-<script defer src="/js/palette.js?v=294"></script>
+<script defer src="/js/shader.js?v=298"></script>
+<script defer src="/js/api.js?v=298"></script>
+<script defer src="/js/offline.js?v=298"></script>
+<script defer src="/js/app.js?v=298"></script>
+<script defer src="/js/views/activity.js?v=298"></script>
+<script defer src="/js/views/torrents.js?v=298"></script>
+<script defer src="/js/views/queue.js?v=298"></script>
+<script defer src="/js/views/music-cinema.js?v=298"></script>
+<script defer src="/js/views/music.js?v=298"></script>
+<script defer src="/js/views/files.js?v=298"></script>
+<script defer src="/js/views/services.js?v=298"></script>
+<script defer src="/js/views/manga.js?v=298"></script>
+<script defer src="/js/views/manga-cinema.js?v=298"></script>
+<script defer src="/js/views/books.js?v=298"></script>
+<script defer src="/js/views/offline-page.js?v=298"></script>
+<script defer src="/js/views/audiobooks.js?v=298"></script>
+<script defer src="/js/palette.js?v=298"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

@@ -757,6 +757,19 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
     provider = fields.get("PROVIDER", "youtube")
     staging_dir = mq._dirs()["staging"] / request_id
 
+    status = mq.read_status(request_id) or {}
+    request_identity = status.get("requestIdentity") if isinstance(status.get("requestIdentity"), dict) else {}
+    request_meta = status.get("recommendation") if isinstance(status.get("recommendation"), dict) else {}
+    identity_artist = str(request_meta.get("artist") or request_identity.get("clean_artist") or request_identity.get("canonical_artist") or "")
+    identity_title = str(request_meta.get("track") or request_identity.get("clean_title") or request_identity.get("canonical_title") or fields.get("TITLE") or "")
+    await asyncio.to_thread(dedup.rebuild_index_if_needed)
+    duplicate = dedup.duplicate_lookup(artist=identity_artist, title=identity_title, raw=fields.get("TITLE", ""))
+    matched_path = str(duplicate.get("matched_path") or "")
+    if duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+        _update_status(request_id, "FAILED", "Duplicate blocked: this song is already in the music library")
+        logger.info("Worker: duplicate blocked id=%s title=%s", request_id, identity_title)
+        return False
+
     if provider == slskd.PROVIDER_ID:
         ok = await _stage_slskd_download(request_id, fields)
         if not ok:
@@ -818,9 +831,17 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
 
     succeeded = 0
     failed_tracks = []
+    duplicate_tracks = []
     staging_dir = mq._dirs()["staging"] / request_id
+    await asyncio.to_thread(dedup.rebuild_index_if_needed)
 
     for artist, title in tracks:
+        duplicate = dedup.duplicate_lookup(artist=artist, title=title)
+        matched_path = str(duplicate.get("matched_path") or "")
+        if duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+            duplicate_tracks.append(f"{artist} - {title}" if artist else title)
+            logger.info("Worker: CSV duplicate blocked id=%s track=%s - %s", request_id, artist, title)
+            continue
         query = f"{artist} {title} explicit" if artist else f"{title} explicit"
         results = await ytdlp.search(query, limit=1)
         if not results:
@@ -851,10 +872,12 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
             failed_tracks.append(f"{artist} - {title}")
 
     msg = f"{succeeded}/{len(tracks)} tracks downloaded"
+    if duplicate_tracks:
+        msg += f". Duplicate blocked: {', '.join(duplicate_tracks[:5])}"
     if failed_tracks:
         msg += f". Failed: {', '.join(failed_tracks[:5])}"
 
-    status = "DONE" if succeeded > 0 else "FAILED"
+    status = "DONE" if succeeded > 0 or (duplicate_tracks and not failed_tracks) else "FAILED"
     _update_status(request_id, status, msg)
     logger.info("Worker: CSV %s complete — %s", request_id, msg)
 

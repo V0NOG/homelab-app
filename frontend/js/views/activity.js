@@ -53,6 +53,7 @@ function activityView() {
     _homeHeroTimer: 0,
     _homeHeroTouchX: 0,
     _homeImagePreloadCache: new Set(),
+    _homeRecommendationsCachedAt: 0,
 
     async init() {
       try {
@@ -61,6 +62,14 @@ function activityView() {
       try {
         this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v1') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
+      try {
+        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v2') || '{}');
+        if (Array.isArray(cached.items) && cached.items.length && Date.now() - Number(cached.savedAt || 0) < 6 * 60 * 60 * 1000) {
+          this.homeRecommendations = cached.items.slice(0, 12);
+          this._homeRecommendationsCachedAt = Number(cached.savedAt || 0);
+          this.homeRecommendationsStatus = 'Ready';
+        }
+      } catch {}
       // x-data is initialized while the sign-in view is still mounted. Do not
       // start a failing set of protected requests before a token exists.
       window.addEventListener('pimedia:queue-updated', () => {
@@ -683,18 +692,23 @@ function activityView() {
 
     async loadHomeRecommendations(refresh = false) {
       if (this.homeRecommendationsLoading) return;
-      this.homeRecommendationsLoading = true;
+      if (!refresh && this._homeRecommendationsCachedAt && Date.now() - this._homeRecommendationsCachedAt < 30 * 60 * 1000) return;
+      const showLoading = refresh || !this.homeRecommendations.length;
+      this.homeRecommendationsLoading = showLoading;
       this.homeRecommendationsStatus = refresh
         ? 'Refreshing recommendations...'
-        : (this.homeRecommendations.length ? 'Refreshing recommendations...' : 'Loading recommendations...');
-      const providers = [
+        : (this.homeRecommendations.length ? 'Ready · refreshing quietly' : 'Loading recommendations...');
+      const fastProviders = [
         ['torrents', () => API.torrentRecommendations(refresh), 0],
         ['music', () => API.musicRecommendations(), 0],
+      ];
+      const slowProviders = [
         ['manga', () => API.mangaRecommendations(8), 450],
         ['books', () => API.bookRecommendations('books', refresh), 900],
         ['audiobooks', () => API.bookRecommendations('audiobooks', refresh), 1350],
       ];
-      const rows = [];
+      const providers = refresh ? fastProviders.concat(slowProviders) : fastProviders;
+      const rows = refresh ? [] : [...this.homeRecommendations];
       let completed = 0;
       const publish = () => {
         const seen = new Set();
@@ -711,6 +725,10 @@ function activityView() {
         if (this.homeHeroIndex >= this.heroRecommendationItems().length) this.homeHeroIndex = 0;
         this.preloadHomeArtwork();
         this.startHomeHeroTimer();
+        if (next.length) {
+          this._homeRecommendationsCachedAt = Date.now();
+          try { localStorage.setItem('hl_home_recommendations_v2', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
+        }
       };
       try {
         await Promise.all(providers.map(async ([target, load, delay]) => {
@@ -766,11 +784,12 @@ function activityView() {
     },
 
     preloadHomeArtwork() {
+      // Warm only the visible hero and its next slide. Preloading every rail
+      // image competed with the artwork already on screen on phones.
       const urls = this.heroRecommendationItems()
-        .concat(this.homePrototypePosters())
         .map(item => this.heroArtworkUrl(item?.image || ''))
         .filter(Boolean)
-        .slice(0, 18);
+        .slice(0, 3);
       urls.forEach(url => {
         if (this._homeImagePreloadCache.has(url)) return;
         this._homeImagePreloadCache.add(url);

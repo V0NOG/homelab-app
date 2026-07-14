@@ -408,10 +408,10 @@ def test_frontend_activity_contract():
     assert 'id="loginPassword" name="password"' in html
     assert 'autocomplete="current-password"' in html
     assert "x-data=\"activityView()\"" in html
-    assert "Action Queue" in html and "Live Work" in html and "Recent Activity" in html
+    assert "Action list" in html and "Live Work" in html and "Recent Activity" in html
     assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
     assert "Schedules" in html and "Notifications" in html and "PWA notifications" in services_js
-    assert "activityShortcut--search" in html and "mediaDetailSheet" in html
+    assert "activityShortcut--search" in css and "mediaDetailSheet" in html
     assert "activityMaintenanceRun" in api and "notificationPreferencesSave" in api
     assert "activityDismissAttention" in api
     assert "activityRequestCreate" in api and "settingsRestorePreview" in api
@@ -423,7 +423,7 @@ def test_frontend_activity_contract():
     assert "recommendationPreferencesSave" in api and "settingsExport" in api
     assert "open-review" in activity_js and "dismissAttention(item)" in activity_js
     assert "quickAction(action)" in activity_js and "attentionItems()" in activity_js
-    assert "Requests" in html and "Service Health" in html and "Shortcuts" in html
+    assert "Requests" in html and "Service Health" in html
     assert "requestStatusTabs" in html and "requestDetailPanel" in html
     assert "Service Health" in html and "Audit Log" in html
     assert "Mark Queued" in activity_js
@@ -443,4 +443,4 @@ def test_frontend_activity_contract():
     queue_js = (root / "frontend/js/views/queue.js").read_text()
     assert "unifiedQueuePanel" in html and "Download Center" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
     assert "toggleUqSection" in queue_js and "hl_uq_collapsed" in queue_js
-    assert "pimedia-shell-v109" in sw
+    assert "pimedia-shell-v298" in sw

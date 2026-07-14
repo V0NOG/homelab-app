@@ -101,6 +101,104 @@ def duplicate_lookup(artist: str = '', title: str = '', raw: str = '') -> dict:
     return {"status": "no_match", "identity": ident}
 
 
+def _status_identity(status: dict) -> dict:
+    stored = status.get("requestIdentity")
+    if isinstance(stored, dict) and stored.get("canonical_track_key"):
+        return stored
+    recommendation = status.get("recommendation")
+    recommendation = recommendation if isinstance(recommendation, dict) else {}
+    artist = str(recommendation.get("artist") or status.get("artist") or "").strip()
+    title = str(recommendation.get("track") or status.get("requested_name") or status.get("title") or "").strip()
+    return canonicalize(artist=artist, title=title, raw=title)
+
+
+def pending_identities() -> list[dict]:
+    """Return canonical identities reserved by queued or processing requests."""
+    from app.services.music import queue as music_queue
+
+    dirs = music_queue._dirs()
+    request_ids: set[str] = set()
+    for folder_name in ("inbox", "retry"):
+        folder = dirs[folder_name]
+        if folder.exists():
+            request_ids.update(path.stem for path in folder.glob("*.txt"))
+    current = music_queue.read_current_processing()
+    if current.get("request_id"):
+        request_ids.add(str(current["request_id"]))
+
+    rows: list[dict] = []
+    for request_id in request_ids:
+        status = music_queue.read_status(request_id) or {}
+        pending_tracks = status.get("pendingTracks")
+        if isinstance(pending_tracks, list):
+            for track in pending_tracks:
+                if not isinstance(track, dict):
+                    continue
+                identity = canonicalize(
+                    artist=str(track.get("artist") or ""),
+                    title=str(track.get("title") or track.get("track") or ""),
+                )
+                if identity.get("canonical_track_key"):
+                    rows.append({
+                        "identity": identity,
+                        "request_id": request_id,
+                        "title": str(track.get("title") or track.get("track") or ""),
+                        "url": "",
+                    })
+            continue
+
+        identity = _status_identity(status)
+        if not identity.get("canonical_track_key"):
+            continue
+        rows.append({
+            "identity": identity,
+            "request_id": request_id,
+            "title": str(status.get("requested_name") or status.get("title") or identity.get("clean_title") or ""),
+            "url": str(status.get("sourceUrl") or status.get("url") or "").strip(),
+        })
+    return rows
+
+
+def pending_duplicate_lookup(
+    artist: str = '',
+    title: str = '',
+    raw: str = '',
+    url: str = '',
+    pending: list[dict] | None = None,
+) -> dict:
+    """Find the same song in the active queue before another request is created."""
+    identity = canonicalize(artist=artist, title=title, raw=raw)
+    source_url = str(url or "").strip()
+    for row in pending if pending is not None else pending_identities():
+        candidate = row.get("identity") if isinstance(row, dict) else None
+        if not isinstance(candidate, dict):
+            continue
+        same_url = bool(source_url and source_url == str(row.get("url") or "").strip())
+        same_key = bool(
+            identity.get("canonical_track_key")
+            and identity.get("canonical_track_key") == candidate.get("canonical_track_key")
+        )
+        same_song = bool(
+            identity.get("canonical_title")
+            and identity.get("canonical_title") == candidate.get("canonical_title")
+            and (
+                identity.get("canonical_artist") == candidate.get("canonical_artist")
+                or not identity.get("canonical_artist")
+                or not candidate.get("canonical_artist")
+            )
+        )
+        if not (same_url or same_key or same_song):
+            continue
+        return {
+            "status": "exact_duplicate" if same_url or same_key else "possible_duplicate",
+            "identity": identity,
+            "matched_request_id": str(row.get("request_id") or ""),
+            "matched_title": str(row.get("title") or candidate.get("clean_title") or ""),
+            "reason": "This song is already queued or downloading",
+        }
+    return {"status": "no_match", "identity": identity}
+
+
 def add_track(artist: str, title: str, path: str, source: str = "import") -> None:
     """Record a newly imported track in the master index."""
     settings = get_settings()

@@ -628,7 +628,6 @@ function musicCinemaView() {
         await API.musicRequest(
           result.url || result.webpage_url || '',
           result.title || this.selectedTitle(),
-          false,
           result.provider || 'youtube',
           {
             ...extra,
@@ -640,7 +639,7 @@ function musicCinemaView() {
         await this.loadQueue();
       } catch (e) {
         const detail = e.data?.detail;
-        const message = detail?.reason || detail?.message || e.message || 'Music request failed';
+        const message = detail?.message || detail?.reason || e.message || 'Music request failed';
         Alpine.store('app').toast(message, e.status === 409 ? 'warn' : 'bad');
       } finally {
         const next = { ...this._requesting };
@@ -1658,7 +1657,9 @@ function musicCinemaView() {
     downloadIdentity(result = {}) {
       const artist = this.itemArtist(this.selected || {}) || result.artist || result.uploader || '';
       const album = this.selected?.album?.name || (typeof this.selected?.album === 'string' ? this.selected.album : this.selected?.album?.album) || this.selected?.albumName || '';
-      const track = this.selected?.track?.name || this.selected?.track || this.selected?.title || result.title || this.selectedTitle();
+      const selectedType = String(this.selected?.type || this.type || 'track').toLowerCase();
+      const explicitTrack = this.selected?.track?.name || this.selected?.track || '';
+      const track = explicitTrack || (selectedType === 'track' ? this.selected?.title : '') || result.title || this.selectedTitle();
       return {
         artist,
         album,

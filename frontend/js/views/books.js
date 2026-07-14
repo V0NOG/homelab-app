@@ -1129,6 +1129,15 @@ function booksView() {
       this.selectedBook = item;
     },
 
+    bookLibraryItemKey(item = {}) {
+      const identity = item.rel || item.path || item.id || this.bookCoverKey(item);
+      return `${item._kind || 'book'}:${identity || this.bookTitle(item)}`;
+    },
+
+    isBookLibraryItemSelected(item = {}) {
+      return !!this.selectedBook && this.bookLibraryItemKey(this.selectedBook) === this.bookLibraryItemKey(item);
+    },
+
 	    combinedLibraryItems() {
       const rows = [
         ...(this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' })),

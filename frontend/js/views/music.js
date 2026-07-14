@@ -649,7 +649,7 @@ function musicView() {
         if (recommendation) {
           extra.recommendation = this.recommendationRequestMeta(recommendation, requestType);
         }
-        await API.musicRequest(result.url || result.webpage_url || '', result.title, false, result.provider || this.selectedProviderId, extra);
+        await API.musicRequest(result.url || result.webpage_url || '', result.title, result.provider || this.selectedProviderId, extra);
         if (recommendation) {
           recommendation.queueStatus = { status: 'QUEUED', message: 'Queued' };
           this.recSourceOpenId = '';
@@ -659,7 +659,7 @@ function musicView() {
         Alpine.store('queue').poll();
       } catch (e) {
         if (e.status === 409 && e.data?.detail) {
-          Alpine.store('app').toast('Duplicate: ' + (e.data.detail.reason || e.data.detail.message), 'warn');
+          Alpine.store('app').toast(e.data.detail.message || e.data.detail.reason || 'Duplicate song blocked', 'warn');
         } else {
           Alpine.store('app').toast(e.message, 'bad');
         }
@@ -693,7 +693,7 @@ function musicView() {
       this.reqLoading = true;
       this.reqHint = 'Submitting…';
       try {
-        await API.musicRequest(url, this.reqTitle.trim(), false, this.selectedProviderId);
+        await API.musicRequest(url, this.reqTitle.trim(), this.selectedProviderId);
         this.reqUrl = '';
         this.reqTitle = '';
         this.reqHint = 'Queued!';
@@ -703,32 +703,11 @@ function musicView() {
         if (e.status === 409 && e.data?.detail) {
           const d = e.data.detail;
           this.reqDupInfo = d;
-          this.reqHint = d.duplicate_status === 'exact_duplicate'
-            ? `Already exists: ${d.reason || ''}`
-            : `Possible duplicate: ${d.reason || ''}`;
+          this.reqHint = d.message || d.reason || 'Duplicate song blocked';
         } else {
           this.reqHint = 'Error: ' + e.message;
           Alpine.store('app').toast(e.message, 'bad');
         }
-      } finally {
-        this.reqLoading = false;
-      }
-    },
-
-    async forceRequest() {
-      const url = this.reqUrl.trim();
-      if (!url.startsWith('http')) return;
-      this.reqLoading = true;
-      try {
-        await API.musicRequest(url, this.reqTitle.trim(), true, this.selectedProviderId);
-        this.reqUrl = '';
-        this.reqTitle = '';
-        this.reqDupInfo = null;
-        this.reqHint = 'Queued (forced)!';
-        Alpine.store('app').toast('Track queued!', 'ok');
-        Alpine.store('queue').poll();
-      } catch (e) {
-        this.reqHint = 'Error: ' + e.message;
       } finally {
         this.reqLoading = false;
       }

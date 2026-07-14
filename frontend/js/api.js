@@ -140,7 +140,7 @@ const API = (() => {
     torrentTop:      (source, category)          =>
       get(`/api/v1/torrents/top?${qs({ source, category })}`),
     torrentRecommendations: (refresh = false)    =>
-      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`),
+      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 5000 }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
@@ -281,8 +281,8 @@ const API = (() => {
       }
       return `/api/v1/music/preview-stream?${qs({ url })}`;
     },
-    musicRequest: (url, custom_title, force, provider, extra = {}) =>
-      post('/api/v1/music/request', { url, custom_title, force, provider, ...extra }),
+    musicRequest: (url, custom_title, provider, extra = {}) =>
+      post('/api/v1/music/request', { url, custom_title, provider, ...extra }),
     musicPreviewUrl: (id) => {
       const t = token();
       if (t) {
@@ -366,7 +366,7 @@ const API = (() => {
     musicQuarantine: ()             => get('/api/v1/music/quarantine'),
     musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
     musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
-    musicRecommendations: ()        => get('/api/v1/music/recommendations'),
+    musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 5000 }),
     musicRecommendationsRefresh: () => post('/api/v1/music/recommendations/refresh'),
     musicRecommendationSeeds: (q, limit = 8) =>
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
@@ -397,7 +397,7 @@ const API = (() => {
     oceanofpdfSessionClear: () => del('/api/v1/books/oceanofpdf/session'),
     oceanofpdfSessionTest: (q = 'dune') => post('/api/v1/books/oceanofpdf/session/test', { q }),
     bookRecommendations: (kind = 'books', refresh = false) =>
-      get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`),
+      get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`, { timeoutMs: 6000 }),
     bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>
       cachedGet(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     bookRecommendationsFromSeed: (kind = 'books', seed) =>
@@ -426,7 +426,7 @@ const API = (() => {
     mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
-      get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 45000 }),
+      get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 6000 }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
       cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
     mangaFollow: (item) => post('/api/v1/manga/library', item),
