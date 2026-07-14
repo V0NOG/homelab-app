@@ -36,6 +36,8 @@ function musicCinemaView() {
     playlistDetailLoading: false,
     playlistSaving: false,
     playlistDeleting: false,
+    playlistDeleteConfirm: false,
+    playlistUndo: null,
     playlistTrackFilter: '',
     playlistMutationIndex: -1,
     playlistStatus: '',
@@ -71,6 +73,7 @@ function musicCinemaView() {
     _suggestSeq: 0,
     _requesting: {},
     _previewEventsBound: false,
+    _playlistUndoTimer: null,
 
     async init() {
       this.bindPreviewPlayerEvents();
@@ -817,6 +820,7 @@ function musicCinemaView() {
     selectPlaylist(item) {
       if (!item?.id) return;
       this.playlistSelected = item;
+      this.playlistDeleteConfirm = false;
       this.playlistTrackFilter = '';
       this.playlistFormName = item.name || '';
       this.loadPlaylistDetail(item.id);
@@ -873,16 +877,26 @@ function musicCinemaView() {
       }
     },
 
+    requestPlaylistDelete() {
+      if (!this.playlistSelected?.id || this.playlistDeleting) return;
+      this.playlistDeleteConfirm = true;
+    },
+
+    cancelPlaylistDelete() {
+      this.playlistDeleteConfirm = false;
+    },
+
     async deletePlaylist() {
       const playlist = this.playlistSelected;
-      if (!playlist?.id || this.playlistDeleting) return;
-      if (!confirm(`Delete playlist "${playlist.name || 'playlist'}" from Navidrome?`)) return;
+      if (!playlist?.id || this.playlistDeleting || !this.playlistDeleteConfirm) return;
       this.playlistDeleting = true;
       this.playlistStatus = 'Deleting playlist...';
       try {
         await API.naviPlaylistDelete(playlist.id);
+        if (this.playlistUndo?.playlistId === playlist.id) this.dismissPlaylistUndo();
         this.playlistItems = this.playlistItems.filter(item => item.id !== playlist.id);
         this.playlistSelected = this.playlistItems[0] || null;
+        this.playlistDeleteConfirm = false;
         this.playlistFormName = this.playlistSelected?.name || '';
         if (this.playlistSelected?.id) await this.loadPlaylistDetail(this.playlistSelected.id, false);
         this.playlistStatus = this.playlistSelected ? 'Playlist deleted.' : 'No Navidrome playlists yet.';
@@ -892,6 +906,48 @@ function musicCinemaView() {
         Alpine.store('app').toast(this.playlistStatus, 'bad');
       } finally {
         this.playlistDeleting = false;
+      }
+    },
+
+    dismissPlaylistUndo() {
+      clearTimeout(this._playlistUndoTimer);
+      this._playlistUndoTimer = null;
+      this.playlistUndo = null;
+    },
+
+    offerPlaylistUndo(playlist, track, index) {
+      clearTimeout(this._playlistUndoTimer);
+      this.playlistUndo = {
+        playlistId: playlist.id,
+        playlistName: playlist.name || 'playlist',
+        track: { ...track },
+        index,
+      };
+      this._playlistUndoTimer = setTimeout(() => this.dismissPlaylistUndo(), 10000);
+    },
+
+    async undoRemovePlaylistTrack() {
+      const undo = this.playlistUndo;
+      const trackId = String(undo?.track?.id || '').trim();
+      if (!undo?.playlistId || !trackId || this.playlistSaving) return;
+      clearTimeout(this._playlistUndoTimer);
+      this._playlistUndoTimer = null;
+      this.playlistSaving = true;
+      this.playlistStatus = 'Restoring track...';
+      try {
+        const data = await API.naviPlaylistUpdate(undo.playlistId, { add_track_ids: [trackId] });
+        const restored = data.item || null;
+        this.playlistItems = this.playlistItems.map(item => item.id === undo.playlistId ? { ...item, ...(restored || {}) } : item);
+        if (this.playlistSelected?.id === undo.playlistId && restored) this.playlistSelected = restored;
+        this.playlistStatus = 'Track restored to playlist.';
+        this.playlistUndo = null;
+        Alpine.store('app').toast('Track restored', 'ok');
+      } catch (e) {
+        this.playlistStatus = e.message || 'Could not restore track';
+        Alpine.store('app').toast(this.playlistStatus, 'bad');
+        this._playlistUndoTimer = setTimeout(() => this.dismissPlaylistUndo(), 6000);
+      } finally {
+        this.playlistSaving = false;
       }
     },
 
@@ -939,6 +995,7 @@ function musicCinemaView() {
         const data = await API.naviPlaylistUpdate(playlist.id, { remove_indexes: [index] });
         this.playlistSelected = data.item || playlist;
         this.playlistItems = this.playlistItems.map(item => item.id === playlist.id ? { ...item, ...(data.item || {}) } : item);
+        this.offerPlaylistUndo(playlist, track, index);
         const removedKey = this.playlistTrackTarget(track, index)?.key || '';
         if (removedKey && Alpine.store('previewPlayer')?.openKey === removedKey) Alpine.store('previewPlayer').close();
         this.playlistStatus = this.playlistSelected?.tracks?.length ? 'Track removed.' : 'Playlist is empty.';

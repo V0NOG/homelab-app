@@ -292,19 +292,7 @@ document.addEventListener('alpine:init', () => {
     };
   }
 
-  function targetPriority(target, q) {
-    const low = q.toLowerCase();
-    const checks = {
-      torrents: /(movie|film|show|series|tv|anime|torrent)/,
-      music: /(music|song|track|album|artist|navidrome)/,
-      manga: /(manga|manhwa|manhua|webtoon|comic|chapter)/,
-      books: /(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/,
-      audiobooks: /(audiobook|audio book|narrator|audible)/,
-    };
-    return checks[target]?.test(low) ? 0 : 1;
-  }
-
-  function withSearchDeadline(promise, timeoutMs = 2400) {
+  function withSearchDeadline(promise, timeoutMs = 1800) {
     return Promise.race([
       promise,
       new Promise((_, reject) => window.setTimeout(
@@ -312,6 +300,15 @@ document.addEventListener('alpine:init', () => {
         timeoutMs,
       )),
     ]);
+  }
+
+  function fastSearchTargets(q) {
+    const low = q.toLowerCase();
+    const targets = ['music', 'torrents'];
+    if (/(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/.test(low)) targets.unshift('books');
+    else if (/(manga|manhwa|manhua|webtoon|comic|chapter)/.test(low)) targets.unshift('manga');
+    else if (/(audiobook|audio book|narrator|audible)/.test(low)) targets.unshift('audiobooks');
+    return [...new Set(targets)].map(target => ({ target }));
   }
 
   function musicSearchRank(q, item) {
@@ -327,6 +324,17 @@ document.addEventListener('alpine:init', () => {
     else if (title.includes(needle)) score -= 6;
     if (hasPlayable) score -= 8;
     return score;
+  }
+
+  function mediaResultRank(q, item) {
+    const needle = q.toLowerCase();
+    const label = String(item?.label || '').toLowerCase();
+    if (label === needle) return -100;
+    if (label.startsWith(needle)) return -70;
+    if (label.includes(needle)) return -50;
+    const terms = needle.split(/\s+/).filter(term => term.length > 1);
+    const matched = terms.filter(term => label.includes(term)).length;
+    return matched ? -10 * matched : 20;
   }
 
   async function fetchMediaResults(target, q) {
@@ -472,7 +480,7 @@ document.addEventListener('alpine:init', () => {
       if (q.length < 2) return;
       const cached = this._mediaCache[q.toLowerCase()];
       if (cached?.length) this.mediaResults = cached;
-      this._mediaTimer = setTimeout(() => this.loadMediaResults(q), cached?.length ? 420 : 120);
+      this._mediaTimer = setTimeout(() => this.loadMediaResults(q), cached?.length ? 280 : 70);
     },
 
     async loadMediaResults(raw = this.query) {
@@ -482,12 +490,10 @@ document.addEventListener('alpine:init', () => {
       this.mediaLoading = true;
       this.mediaStatus = 'Searching media...';
       try {
-        const targets = SEARCH_TARGETS
-          .filter(row => row.id !== 'files')
-          .slice()
-          .sort((a, b) => targetPriority(a.id, q) - targetPriority(b.id, q))
-          .slice(0, 5)
-          .map(row => ({ target: row.id }));
+        // Names are ambiguous, but TV/movie and music catalogs answer quickly
+        // and cover the common navbar-search case. Slower specialist providers
+        // are only included when the query explicitly asks for that media type.
+        const targets = fastSearchTargets(q);
         const groups = new Map();
         let completed = 0;
         const publish = () => {
@@ -506,7 +512,7 @@ document.addEventListener('alpine:init', () => {
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
-          }).slice(0, 10);
+          }).sort((a, b) => mediaResultRank(q, a) - mediaResultRank(q, b)).slice(0, 10);
           this._mediaCache[q.toLowerCase()] = this.mediaResults;
           this.mediaStatus = this.mediaResults.length
             ? `${this.mediaResults.length} media result${this.mediaResults.length === 1 ? '' : 's'}${completed < targets.length ? ' · searching more' : ''}`
@@ -514,7 +520,8 @@ document.addEventListener('alpine:init', () => {
         };
         await Promise.allSettled(targets.map(async row => {
           try {
-            groups.set(row.target, await withSearchDeadline(fetchMediaResults(row.target, q)));
+            const result = await withSearchDeadline(fetchMediaResults(row.target, q));
+            groups.set(row.target, result);
           } catch {
             groups.set(row.target, []);
           } finally {

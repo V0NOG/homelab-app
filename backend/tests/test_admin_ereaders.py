@@ -129,6 +129,56 @@ def test_admin_can_list_users_and_tokens_are_not_returned(monkeypatch, tmp_path)
     assert "secret-token" not in res.text
 
 
+def test_navidrome_track_preview_streams_ranges_without_buffering(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    calls = {}
+
+    class FakeUpstream:
+        status_code = 206
+        headers = {
+            "content-type": "audio/flac",
+            "content-length": "8",
+            "content-range": "bytes 0-7/100",
+            "accept-ranges": "bytes",
+        }
+
+        async def aiter_bytes(self, _chunk_size):
+            yield b"fast"
+            yield b"play"
+
+        async def aclose(self):
+            calls["upstream_closed"] = True
+
+    class FakeClient:
+        async def aclose(self):
+            calls["client_closed"] = True
+
+    async def fake_open(track_id, *, range_header="", user=None, password=None):
+        calls.update(track_id=track_id, range_header=range_header, user=user, password=password)
+        return FakeClient(), FakeUpstream()
+
+    monkeypatch.setattr(services, "_navidrome_user_password", lambda _claims: ("tester", "secret"))
+    monkeypatch.setattr(services.nav, "open_track_stream", fake_open)
+
+    response = TestClient(_app()).get(
+        "/api/v1/navidrome/tracks/song-1/stream",
+        headers={"Authorization": f"Bearer {_token()}", "Range": "bytes=0-7"},
+    )
+
+    assert response.status_code == 206
+    assert response.content == b"fastplay"
+    assert response.headers["content-type"].startswith("audio/flac")
+    assert response.headers["content-range"] == "bytes 0-7/100"
+    assert calls == {
+        "track_id": "song-1",
+        "range_header": "bytes=0-7",
+        "user": "tester",
+        "password": "secret",
+        "upstream_closed": True,
+        "client_closed": True,
+    }
+
+
 def test_admin_create_reports_partial_failure(monkeypatch, tmp_path):
     settings = _settings(tmp_path)
     _patch_settings(monkeypatch, settings)

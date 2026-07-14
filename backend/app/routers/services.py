@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
@@ -662,11 +662,39 @@ async def navidrome_cover(req: Request, cover_id: str):
 async def navidrome_track_stream(req: Request, track_id: str):
     claims = _require_preview_auth(req)
     user, password = _navidrome_user_password(claims)
-    result = await nav.stream_track(track_id, user=user, password=password)
+    result = await nav.open_track_stream(
+        track_id,
+        range_header=req.headers.get("range") or "",
+        user=user,
+        password=password,
+    )
     if not result:
         raise HTTPException(status_code=404, detail="Track stream not available")
-    data, content_type = result
-    return Response(content=data, media_type=content_type, headers={"Cache-Control": "private, max-age=900"})
+    client, upstream = result
+    content_type = (upstream.headers.get("content-type") or "audio/mpeg").split(";", 1)[0]
+    headers = {
+        "Accept-Ranges": upstream.headers.get("accept-ranges") or "bytes",
+        "Cache-Control": "private, max-age=60",
+    }
+    for name in ("content-length", "content-range", "etag", "last-modified"):
+        value = upstream.headers.get(name)
+        if value:
+            headers[name.title()] = value
+
+    async def chunks():
+        try:
+            async for chunk in upstream.aiter_bytes(256 * 1024):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        chunks(),
+        status_code=upstream.status_code,
+        media_type=content_type,
+        headers=headers,
+    )
 
 
 @router.get("/api/v1/navidrome/now-playing")

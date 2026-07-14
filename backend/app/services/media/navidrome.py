@@ -420,6 +420,43 @@ async def stream_track(track_id: str, *, user: Optional[str] = None, password: O
     return response.content, content_type
 
 
+async def open_track_stream(
+    track_id: str,
+    *,
+    range_header: str = "",
+    user: Optional[str] = None,
+    password: Optional[str] = None,
+) -> tuple[httpx.AsyncClient, httpx.Response] | None:
+    """Open a Navidrome audio response without buffering the track in memory."""
+    track_id = str(track_id or "").strip()
+    auth = _auth_params(user, password)
+    if not track_id or not auth or not _base():
+        return None
+    headers = {"Range": range_header} if range_header else {}
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=5.0, read=60.0, write=10.0, pool=5.0),
+        trust_env=False,
+        follow_redirects=True,
+    )
+    try:
+        request = client.build_request(
+            "GET",
+            f"{_base()}/rest/stream.view",
+            params={**auth, "id": track_id},
+            headers=headers,
+        )
+        response = await client.send(request, stream=True)
+        if response.status_code >= 400:
+            await response.aclose()
+            await client.aclose()
+            return None
+        return client, response
+    except Exception as e:
+        logger.debug("Navidrome stream open failed: %s", e)
+        await client.aclose()
+        return None
+
+
 async def search_tracks(query: str, song_count: int = 100,
                          user: Optional[str] = None, password: Optional[str] = None) -> list:
     resp = await _get("/rest/search3.view",

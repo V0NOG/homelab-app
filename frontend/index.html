@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=302" />
-  <script>window.PIMEDIA_ASSET_VERSION = '302';</script>
+  <link rel="stylesheet" href="/css/app.css?v=303" />
+  <script>window.PIMEDIA_ASSET_VERSION = '303';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -3001,9 +3001,9 @@
                 <div class="musicPlaylistRailV2">
                   <div class="panelHeader">
                     <div><h3>Playlists</h3><p>Choose a list or start a new one.</p></div>
-                    <button class="iconBtn musicRefreshBtn" type="button" @click="loadPlaylists(true)" :disabled="playlistLoading" aria-label="Refresh playlists">
+                    <button class="musicPlaylistRefreshBtnV2" type="button" @click="loadPlaylists(true)" :disabled="playlistLoading" :class="{'is-loading': playlistLoading}" aria-label="Refresh playlists" title="Refresh playlists">
                       <span class="spinner sm" x-show="playlistLoading" aria-hidden="true"></span>
-                      <svg x-show="!playlistLoading" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
+                      <svg x-show="!playlistLoading" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5"/><path d="M19 11a7.5 7.5 0 1 0-2.2 5.3"/></svg>
                     </button>
                   </div>
                   <div class="musicPlaylistComposerV2">
@@ -3031,8 +3031,25 @@
                     <div><span class="chip red">Playlist studio</span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ready in Navidrome'"></p></div>
                     <div class="musicPlaylistEditorActions">
                       <button class="btn primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
-                      <button class="btn musicPlaylistDeleteBtn" type="button" @click="deletePlaylist()" :disabled="playlistDeleting">Delete</button>
+                      <button class="btn musicPlaylistDeleteBtn" type="button" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button>
                     </div>
+                  </div>
+                  <div class="musicPlaylistConfirm" x-show="playlistDeleteConfirm" x-cloak role="alertdialog" aria-modal="false" aria-labelledby="musicPlaylistDeleteTitle">
+                    <span class="musicPlaylistConfirmIcon" aria-hidden="true">!</span>
+                    <span class="musicPlaylistConfirmCopy"><strong id="musicPlaylistDeleteTitle" x-text="'Delete ' + (playlistSelected?.name || 'this playlist') + '?'"></strong><small>Only the playlist is removed from Navidrome. Your music files remain untouched.</small></span>
+                    <span class="musicPlaylistConfirmActions">
+                      <button class="btn" type="button" @click="cancelPlaylistDelete()" :disabled="playlistDeleting">Cancel</button>
+                      <button class="btn musicPlaylistDeleteBtn" type="button" @click="deletePlaylist()" :disabled="playlistDeleting">
+                        <span class="spinner sm" x-show="playlistDeleting" aria-hidden="true"></span>
+                        <span x-text="playlistDeleting ? 'Deleting...' : 'Delete playlist'"></span>
+                      </button>
+                    </span>
+                  </div>
+                  <div class="musicPlaylistUndo" x-show="playlistUndo && playlistUndo.playlistId === playlistSelected?.id" x-cloak role="status" aria-live="polite">
+                    <span class="musicPlaylistUndoIcon" aria-hidden="true">↶</span>
+                    <span class="musicPlaylistUndoCopy"><strong x-text="playlistUndo ? itemTitle(playlistUndo.track) + ' removed' : 'Track removed'"></strong><small>Undo restores the track to the end of this playlist.</small></span>
+                    <button class="btn primary" type="button" @click="undoRemovePlaylistTrack()" :disabled="playlistSaving">Undo</button>
+                    <button class="musicPlaylistUndoDismiss" type="button" @click="dismissPlaylistUndo()" aria-label="Dismiss undo">×</button>
                   </div>
                   <div class="musicPlaylistRenameBar">
                     <input x-model="playlistFormName" aria-label="Playlist name" />
@@ -10095,7 +10112,7 @@
       <!-- Section: Media Search -->
       <div x-show="$store.palette.query.trim().length >= 2">
         <div class="paletteSectionLabel">Media Search</div>
-        <div class="paletteLoadingRow" x-show="$store.palette.mediaLoading">
+        <div class="paletteLoadingRow" x-show="$store.palette.mediaLoading && !$store.palette.mediaResults.length">
           <span class="skel poster"></span>
           <span><i class="skel skel-line lg"></i><i class="skel skel-line"></i></span>
           <span class="paletteItemBadge is-new">Searching</span>
@@ -10356,23 +10373,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=302"></script>
-<script defer src="/js/api.js?v=302"></script>
-<script defer src="/js/offline.js?v=302"></script>
-<script defer src="/js/app.js?v=302"></script>
-<script defer src="/js/views/activity.js?v=302"></script>
-<script defer src="/js/views/torrents.js?v=302"></script>
-<script defer src="/js/views/queue.js?v=302"></script>
-<script defer src="/js/views/music-cinema.js?v=302"></script>
-<script defer src="/js/views/music.js?v=302"></script>
-<script defer src="/js/views/files.js?v=302"></script>
-<script defer src="/js/views/services.js?v=302"></script>
-<script defer src="/js/views/manga.js?v=302"></script>
-<script defer src="/js/views/manga-cinema.js?v=302"></script>
-<script defer src="/js/views/books.js?v=302"></script>
-<script defer src="/js/views/offline-page.js?v=302"></script>
-<script defer src="/js/views/audiobooks.js?v=302"></script>
-<script defer src="/js/palette.js?v=302"></script>
+<script defer src="/js/shader.js?v=303"></script>
+<script defer src="/js/api.js?v=303"></script>
+<script defer src="/js/offline.js?v=303"></script>
+<script defer src="/js/app.js?v=303"></script>
+<script defer src="/js/views/activity.js?v=303"></script>
+<script defer src="/js/views/torrents.js?v=303"></script>
+<script defer src="/js/views/queue.js?v=303"></script>
+<script defer src="/js/views/music-cinema.js?v=303"></script>
+<script defer src="/js/views/music.js?v=303"></script>
+<script defer src="/js/views/files.js?v=303"></script>
+<script defer src="/js/views/services.js?v=303"></script>
+<script defer src="/js/views/manga.js?v=303"></script>
+<script defer src="/js/views/manga-cinema.js?v=303"></script>
+<script defer src="/js/views/books.js?v=303"></script>
+<script defer src="/js/views/offline-page.js?v=303"></script>
+<script defer src="/js/views/audiobooks.js?v=303"></script>
+<script defer src="/js/palette.js?v=303"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
