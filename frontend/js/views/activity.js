@@ -54,6 +54,8 @@ function activityView() {
     _homeHeroTouchX: 0,
     _homeImagePreloadCache: new Set(),
     _homeRecommendationsCachedAt: 0,
+    _refreshPromise: null,
+    _lastDashboardAt: 0,
 
     async init() {
       try {
@@ -63,7 +65,7 @@ function activityView() {
         this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v1') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
       try {
-        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v2') || '{}');
+        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v3') || '{}');
         if (Array.isArray(cached.items) && cached.items.length && Date.now() - Number(cached.savedAt || 0) < 6 * 60 * 60 * 1000) {
           this.homeRecommendations = cached.items.slice(0, 12);
           this._homeRecommendationsCachedAt = Number(cached.savedAt || 0);
@@ -77,9 +79,6 @@ function activityView() {
       });
       window.addEventListener('pimedia:activity-refresh', () => this.queueRefresh());
       if (!Alpine.store('app').token) return;
-      try {
-        this.homePrefs = { ...this.homePrefs, ...(await API.activityHomePreferences()) };
-      } catch {}
       await this.refreshAll();
     },
 
@@ -98,25 +97,36 @@ function activityView() {
       this._refreshQueued = setTimeout(() => this.refreshAll(false), 250);
     },
 
-    async refreshAll(showSpinner = true) {
-      if (showSpinner) this.loading = true;
-      try {
-        const dash = await API.activityDashboard();
-        this.dashboard = dash;
-        this.alerts = dash.alerts || [];
-        this.reviewItems = dash.needs_review || this.reviewItems;
-        this.prefs = dash.recommendation_preferences || this.prefs;
-        this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
-        this.seedHomeRecommendationsFromDashboard();
-        window.setTimeout(() => this.loadHomeRecommendations(false), 80);
-        // These panels are below the first interactive view. Deferring them
-        // keeps login/dashboard rendering responsive on a Pi under load.
-        window.setTimeout(() => this.loadQuietPanels(), 400);
-      } catch (e) {
-        Alpine.store('app').toast(e.message || 'Activity failed to load', 'bad');
-      } finally {
-        this.loading = false;
+    refreshAll(showSpinner = true) {
+      if (this._refreshPromise) return this._refreshPromise;
+      if (!showSpinner && this._lastDashboardAt && Date.now() - this._lastDashboardAt < 10000) {
+        return Promise.resolve();
       }
+      if (showSpinner) this.loading = true;
+      const task = (async () => {
+        try {
+          const dash = await API.activityDashboard();
+          this.dashboard = dash;
+          this._lastDashboardAt = Date.now();
+          this.alerts = dash.alerts || [];
+          this.reviewItems = dash.needs_review || this.reviewItems;
+          this.prefs = dash.recommendation_preferences || this.prefs;
+          this.homePrefs = { ...this.homePrefs, ...(dash.home_preferences || {}) };
+          this.seedHomeRecommendationsFromDashboard();
+          window.setTimeout(() => this.loadHomeRecommendations(false), 80);
+          // These panels are below the first interactive view. Deferring them
+          // keeps login/dashboard rendering responsive on a Pi under load.
+          window.setTimeout(() => this.loadQuietPanels(), 400);
+        } catch (e) {
+          Alpine.store('app').toast(e.message || 'Home data is taking too long. Showing cached content.', 'warn');
+          window.setTimeout(() => this.loadHomeRecommendations(false), 80);
+        } finally {
+          this.loading = false;
+          this._refreshPromise = null;
+        }
+      })();
+      this._refreshPromise = task;
+      return task;
     },
 
     async loadQuietPanels() {
@@ -671,6 +681,7 @@ function activityView() {
           image: this.normalizeArtworkUrl(item.posterUrl || item.poster_url || item.coverUrl || item.cover_url || ''),
           overview: item.overview || item.description || '',
           query: item.searchQuery || item.query || item.title || '',
+          provisional: true,
           raw: item,
         };
       });
@@ -707,8 +718,8 @@ function activityView() {
         ['books', () => API.bookRecommendations('books', refresh), 900],
         ['audiobooks', () => API.bookRecommendations('audiobooks', refresh), 1350],
       ];
-      const providers = refresh ? fastProviders.concat(slowProviders) : fastProviders;
-      const rows = refresh ? [] : [...this.homeRecommendations];
+      const providers = fastProviders.concat(slowProviders);
+      const rows = refresh ? [] : this.homeRecommendations.filter(row => !row.provisional);
       let completed = 0;
       const publish = () => {
         const seen = new Set();
@@ -717,7 +728,7 @@ function activityView() {
           if (!row.title || seen.has(key)) return false;
           seen.add(key);
           return true;
-        }).slice(0, 12);
+        }).sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image))).slice(0, 12);
         if (next.length) this.homeRecommendations = next;
         this.homeRecommendationsStatus = next.length
           ? `${next.length} recommendation${next.length === 1 ? '' : 's'} ready${completed < providers.length ? ' · loading more' : ''}`
@@ -727,7 +738,7 @@ function activityView() {
         this.startHomeHeroTimer();
         if (next.length) {
           this._homeRecommendationsCachedAt = Date.now();
-          try { localStorage.setItem('hl_home_recommendations_v2', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
+          try { localStorage.setItem('hl_home_recommendations_v3', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
         }
       };
       try {
@@ -887,7 +898,9 @@ function activityView() {
         .concat((this.homeRecommendations || []).map(item => ({
           ...item,
           subtitle: item.subtitle || item.meta || this.recommendationTargetLabel(item.target),
-        })));
+        })))
+        .filter(item => !item.provisional)
+        .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)));
       const fallback = [
         { id: 'prototype-dune', title: 'Dune: Part Two', subtitle: 'Resume · 42 min left', target: 'torrents' },
         { id: 'prototype-shogun', title: 'Shogun', subtitle: 'Next episode ready', target: 'torrents' },

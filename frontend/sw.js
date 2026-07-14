@@ -1,6 +1,6 @@
-const CACHE_NAME = 'pimedia-shell-v300';
+const CACHE_NAME = 'pimedia-shell-v301';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
-const ARTWORK_CACHE = 'pimedia-artwork-v2';
+const ARTWORK_CACHE = 'pimedia-artwork-v3';
 const STATIC_ASSETS = [
   '/index.html',
   '/css/app.css',

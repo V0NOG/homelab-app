@@ -436,9 +436,9 @@ const API = (() => {
     mangaCheckUpdates: () => post('/api/v1/manga/check-updates'),
 
     // Activity / dashboard
-    activityDashboard: () => get('/api/v1/activity/dashboard'),
+    activityDashboard: () => get('/api/v1/activity/dashboard', { timeoutMs: 6000 }),
     activitySummary: () => get('/api/v1/activity/summary'),
-    activityHomePreferences: () => get('/api/v1/activity/home-preferences'),
+    activityHomePreferences: () => get('/api/v1/activity/home-preferences', { timeoutMs: 4000 }),
     activityHomePreferencesSave: (body) => post('/api/v1/activity/home-preferences', body),
     activityTimeline: (limit = 80) => get(`/api/v1/activity/timeline?${qs({ limit })}`),
     activityAlerts: () => get('/api/v1/activity/alerts'),

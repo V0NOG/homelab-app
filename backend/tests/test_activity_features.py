@@ -443,4 +443,4 @@ def test_frontend_activity_contract():
     queue_js = (root / "frontend/js/views/queue.js").read_text()
     assert "unifiedQueuePanel" in html and "Download Center" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
     assert "toggleUqSection" in queue_js and "hl_uq_collapsed" in queue_js
-    assert "pimedia-shell-v300" in sw
+    assert "pimedia-shell-v301" in sw
