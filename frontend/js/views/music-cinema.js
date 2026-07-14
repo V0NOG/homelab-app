@@ -970,6 +970,15 @@ function musicCinemaView() {
         });
     },
 
+    playlistIncludesLibrarySelected() {
+      const trackId = String(this.librarySelected?.id || '').trim();
+      return Boolean(trackId && (this.playlistSelected?.tracks || []).some(track => String(track?.id || '').trim() === trackId));
+    },
+
+    libraryAlbumCount() {
+      return new Set((this.libraryItems || []).map(item => this.itemAlbum(item)).filter(Boolean)).size;
+    },
+
     filteredLibraryItems() {
       const needle = this.libraryFilter.trim().toLowerCase();
       const rows = (this.libraryItems || []).filter(item => {

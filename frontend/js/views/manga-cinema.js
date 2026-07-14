@@ -10,6 +10,8 @@ function mangaCinemaView() {
 	    readerWide: localStorage.getItem('hl_manga_cinema_reader_wide') === '1',
 	    _seriesCache: {},
 	    _chapterPageCache: {},
+	    _readerWarmToken: 0,
+	    _readerWarmTimer: 0,
 	    mangaLibraryHighlightChapter: '',
 	    _seriesLoadSeq: 0,
 	    _mangaCinemaCarouselEdges: {},
@@ -462,6 +464,28 @@ function mangaCinemaView() {
       return page?.offline_url || this.pageSrc(page);
     },
 
+    warmReaderPages(pages = this.readerPages) {
+      const token = ++this._readerWarmToken;
+      clearTimeout(this._readerWarmTimer);
+      const urls = (pages || [])
+        .map(page => this.readerPageSrc(page))
+        .filter(url => url && !String(url).startsWith('blob:') && !String(url).startsWith('data:'));
+      if (urls.length <= 6) return;
+      this._readerWarmTimer = window.setTimeout(async () => {
+        const queue = urls.slice(6);
+        const worker = async () => {
+          while (queue.length && token === this._readerWarmToken) {
+            const url = queue.shift();
+            try {
+              const response = await fetch(url, { cache: 'force-cache', credentials: 'same-origin' });
+              if (response.ok) await response.blob();
+            } catch { /* visible image loading remains the fallback */ }
+          }
+        };
+        await Promise.all([worker(), worker()]);
+      }, 180);
+    },
+
     chapterCacheKey(chapter) {
       return `${chapter?.source || ''}:${chapter?.source_id || chapter?.chapter_id || chapter?.id || ''}`;
     },
@@ -482,6 +506,7 @@ function mangaCinemaView() {
       const cachedPages = this._chapterPageCache[key];
       if (cachedPages?.length) {
         this.readerPages = cachedPages;
+        this.warmReaderPages(cachedPages);
         this.readerStatus = `${cachedPages.length} cached pages loaded`;
         this.readerLoading = false;
         this.recordRead(chapter).catch(() => {});
@@ -500,6 +525,7 @@ function mangaCinemaView() {
         const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
         const pages = (data.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
         this.readerPages = pages;
+        this.warmReaderPages(pages);
         this._chapterPageCache = { ...this._chapterPageCache, [key]: pages };
         this.readerStatus = pages.length
           ? `${pages.length} page${pages.length === 1 ? '' : 's'} loaded`
@@ -565,6 +591,7 @@ function mangaCinemaView() {
 
     setReaderMode(mode) {
       baseSetReaderMode.call(this, mode);
+      if (this.readerMode === 'scroll') this.warmReaderPages();
     },
 
     setReaderScale(value) {

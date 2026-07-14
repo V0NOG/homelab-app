@@ -13703,6 +13703,854 @@ body:has(.migration-shell) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Keep Music Library component grids from being overwritten by the later
+   generic torrent row and toolbar rules. */
+.torrentCinemaPage.musicCinemaPage .musicLibraryToolsGrid {
+  grid-template-columns: minmax(0, 1.25fr) minmax(360px, .75fr);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposer {
+  grid-template-columns: minmax(0, 1fr) auto 40px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposer .musicRefreshBtn {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistCard {
+  min-height: 78px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.025));
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistCard.active {
+  box-shadow: inset 3px 0 0 rgba(105,167,255,.78), inset 0 1px 0 rgba(255,255,255,.05);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTracksWrap {
+  overflow: hidden;
+  border-color: rgba(105,167,255,.16);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(105,167,255,.08), transparent 34%),
+    rgba(5,8,13,.48);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRow {
+  grid-template-columns: 28px 46px minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  min-height: 68px;
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: rgba(255,255,255,.035);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackNumber {
+  width: 28px;
+  justify-self: center;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackActions {
+  justify-self: end;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackActions .iconBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.055);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistCommandCurrent .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistCommandAdd .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTracksToolbar .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportPanel .musicCinemaActions .btn {
+  min-height: 36px;
+  border-radius: 999px;
+  padding-inline: 13px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryRow.active {
+  border-color: rgba(110,231,167,.34);
+  background: linear-gradient(90deg, rgba(110,231,167,.13), rgba(105,167,255,.07));
+  box-shadow: inset 3px 0 0 rgba(110,231,167,.72);
+}
+
+@media (max-width: 1120px) {
+  .torrentCinemaPage.musicCinemaPage .musicLibraryToolsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistComposer {
+    grid-template-columns: minmax(0, 1fr) 40px;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistComposer input {
+    grid-column: 1 / -1;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistComposer .btn.primary {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRow {
+    grid-template-columns: 24px 42px minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackActions {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+}
+
+/* Approved Music Library workspace: browser, inspector, playlist studio, import. */
+.torrentCinemaPage.musicCinemaPage .musicLibraryExperience {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCard {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: end;
+  padding: 22px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 25px;
+  background:
+    radial-gradient(circle at 88% 8%, rgba(105,167,255,.22), transparent 34%),
+    linear-gradient(135deg, rgba(173,107,255,.19), rgba(255,255,255,.055));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy h2 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: clamp(30px, 4vw, 54px);
+  line-height: .96;
+  letter-spacing: -.04em;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy p,
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy small {
+  margin: 0;
+  color: rgba(248,250,252,.65);
+  line-height: 1.5;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy small {
+  font-size: 11px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryStat {
+  min-width: 104px;
+  padding: 13px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 16px;
+  background: rgba(8,13,22,.42);
+  backdrop-filter: blur(12px);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryStat strong,
+.torrentCinemaPage.musicCinemaPage .musicLibraryStat span {
+  display: block;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryStat strong {
+  color: #f8fafc;
+  font-size: 20px;
+  letter-spacing: -.02em;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryStat span {
+  margin-top: 3px;
+  color: rgba(248,250,252,.5);
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(150px, .28fr) auto;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 19px;
+  background: rgba(255,255,255,.045);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar input,
+.torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar select,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposerV2 input,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar input,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackSearchV2,
+.torrentCinemaPage.musicCinemaPage .musicCsvNameInputV2 {
+  min-width: 0;
+  min-height: 42px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 12px;
+  outline: 0;
+  background: rgba(8,13,22,.58);
+  color: #f8fafc;
+  padding: 0 13px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar input:focus,
+.torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar select:focus,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposerV2 input:focus,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar input:focus,
+.torrentCinemaPage.musicCinemaPage .musicCsvNameInputV2:focus {
+  border-color: rgba(105,167,255,.72);
+  box-shadow: 0 0 0 3px rgba(105,167,255,.1);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryWorkspaceV2 {
+  display: grid;
+  grid-template-columns: minmax(390px, .88fr) minmax(430px, 1.12fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2,
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorV2,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistStudioV2,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportV2 {
+  min-width: 0;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+  box-shadow: 0 18px 46px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.035);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2,
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorV2 {
+  box-sizing: border-box;
+  height: clamp(620px, 72vh, 760px);
+  padding: 16px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2 {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRows {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 5px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: transparent;
+  color: #f8fafc;
+  text-align: left;
+  transition: transform .18s ease, border-color .18s ease, background .18s ease;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow:hover {
+  transform: translateX(3px);
+  border-color: rgba(105,167,255,.25);
+  background: rgba(255,255,255,.055);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow.active {
+  border-color: rgba(105,167,255,.5);
+  background: linear-gradient(90deg, rgba(105,167,255,.17), rgba(173,107,255,.075));
+  box-shadow: inset 3px 0 0 #69a7ff;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseCopy {
+  min-width: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseCopy strong,
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseCopy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryBrowseCopy small {
+  margin-top: 3px;
+  color: rgba(248,250,252,.58);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorV2 {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  background:
+    radial-gradient(circle at 90% 5%, rgba(173,107,255,.19), transparent 32%),
+    linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorHero {
+  display: grid;
+  grid-template-columns: 174px minmax(0, 1fr);
+  gap: 18px;
+  align-items: end;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorArt {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 20px;
+  background-position: center;
+  background-size: cover;
+  box-shadow: 0 20px 38px rgba(0,0,0,.3);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorCopy {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorCopy h3,
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorCopy p {
+  margin: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorCopy h3 {
+  color: #f8fafc;
+  font-size: clamp(27px, 3.2vw, 46px);
+  line-height: .98;
+  letter-spacing: -.035em;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorCopy p {
+  color: rgba(248,250,252,.62);
+  line-height: 1.45;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryFilePath {
+  overflow: hidden;
+  padding: 11px 12px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 13px;
+  background: rgba(8,13,22,.48);
+  color: rgba(248,250,252,.58);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorActions,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryInspectorActions .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorActions .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar .btn,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportFormV2 > .btn {
+  min-height: 36px;
+  border-radius: 999px;
+  padding-inline: 13px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryEditPanelV2 {
+  padding: 12px;
+  border: 1px solid rgba(105,167,255,.18);
+  border-radius: 16px;
+  background: rgba(105,167,255,.06);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryEditPanelV2 .fieldGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistStudioV2 {
+  display: grid;
+  grid-template-columns: minmax(280px, .68fr) minmax(0, 1.32fr);
+  height: clamp(620px, 72vh, 760px);
+  overflow: hidden;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRailV2 {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  min-height: 0;
+  padding: 17px;
+  border-right: 1px solid rgba(255,255,255,.1);
+  background: rgba(8,13,22,.2);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposerV2,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistComposerV2 input,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar input {
+  width: 100%;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRailList {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRailCard {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: rgba(255,255,255,.035);
+  color: #f8fafc;
+  text-align: left;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRailCard:hover,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRailCard.active {
+  border-color: rgba(173,107,255,.42);
+  background: rgba(173,107,255,.11);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistGlyph {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(173,107,255,.34), rgba(105,167,255,.2));
+  color: #f8fafc;
+  font-size: 16px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorV2 {
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 17px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  align-items: flex-start;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2 h3,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2 p {
+  margin: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2 h3 {
+  color: #f8fafc;
+  font-size: 26px;
+  letter-spacing: -.025em;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2 p {
+  margin-top: 4px;
+  color: rgba(248,250,252,.58);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar {
+  margin: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 11px 12px;
+  border: 1px solid rgba(105,167,255,.24);
+  border-radius: 15px;
+  background: rgba(105,167,255,.075);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2.is-empty {
+  opacity: .62;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 strong,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 small {
+  display: block;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 small {
+  margin-top: 3px;
+  color: rgba(248,250,252,.58);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackSearchV2 {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 11px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackSearchV2 input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f8fafc;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackListV2 {
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 16px;
+  background: rgba(8,13,22,.34);
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 {
+  display: grid;
+  grid-template-columns: 25px 42px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+  transition: opacity .15s ease, background .15s ease;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2:last-child {
+  border-bottom: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2:hover {
+  background: rgba(255,255,255,.045);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2.is-busy {
+  opacity: .58;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 .musicQueueArt {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 .musicPlaylistTrackCopy small {
+  margin-top: 3px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 .musicPlaylistTrackActions {
+  justify-self: end;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 .iconBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,.055);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorEmpty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  padding: 28px;
+  color: rgba(248,250,252,.58);
+  text-align: center;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorEmpty h3,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistEditorEmpty p {
+  margin: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportV2 {
+  display: grid;
+  grid-template-columns: minmax(240px, .72fr) minmax(0, 1.28fr);
+  overflow: hidden;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportIntroV2 {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 21px;
+  border-right: 1px solid rgba(255,255,255,.1);
+  background:
+    radial-gradient(circle at 15% 10%, rgba(255,184,107,.18), transparent 40%),
+    rgba(8,13,22,.2);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportIntroV2 h3,
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportIntroV2 p {
+  margin: 0;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportIntroV2 p {
+  color: rgba(248,250,252,.6);
+  line-height: 1.45;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportFormV2 {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(180px, .8fr) auto;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  padding: 20px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 10px;
+  border: 1px dashed rgba(255,184,107,.48);
+  border-radius: 13px;
+  background: rgba(255,184,107,.07);
+  cursor: pointer;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2.has-file {
+  border-color: rgba(110,231,167,.48);
+  background: rgba(110,231,167,.08);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 .musicCsvUploadIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 strong,
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvPickerV2 small {
+  margin-top: 2px;
+  color: rgba(248,250,252,.54);
+}
+
+.torrentCinemaPage.musicCinemaPage .musicPlaylistImportOptionsV2 {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  color: rgba(248,250,252,.58);
+  font-size: 12px;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicCsvSkippedV2 {
+  grid-column: 1 / -1;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+@media (max-width: 1120px) {
+  .torrentCinemaPage.musicCinemaPage .musicLibraryWorkspaceV2,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistStudioV2,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistImportV2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2,
+  .torrentCinemaPage.musicCinemaPage .musicLibraryInspectorV2 {
+    height: auto;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2 {
+    grid-template-rows: auto minmax(0, 620px);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistStudioV2 {
+    height: auto;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistRailV2,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistImportIntroV2 {
+    border-right: 0;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistRailList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-height: 360px;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackListV2 {
+    max-height: 430px;
+  }
+}
+
+@media (max-width: 680px) {
+  .torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCard {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 17px;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryStats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryStat {
+    min-width: 0;
+    padding: 10px;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar select {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryBrowserV2 {
+    grid-template-rows: auto minmax(0, 620px);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryInspectorHero {
+    grid-template-columns: 106px minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryEditPanelV2 .fieldGrid,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistRailList,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistImportFormV2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistEditorHeaderV2,
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistAddTargetV2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistImportOptionsV2 {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicCsvSkippedV2 {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow > .chip {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 {
+    grid-template-columns: 22px 40px minmax(0, 1fr);
+  }
+
+  .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackRowV2 .musicPlaylistTrackActions {
+    grid-column: 2 / -1;
+  }
+}
+
 @media (max-width: 860px) {
   .musicCinemaPage .musicStickyPanel {
     position: static;

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=298" />
-  <script>window.PIMEDIA_ASSET_VERSION = '298';</script>
+  <link rel="stylesheet" href="/css/app.css?v=300" />
+  <script>window.PIMEDIA_ASSET_VERSION = '300';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -2677,7 +2677,7 @@
         </aside>
 
         <main class="torrentCinemaMain torrentMain">
-          <section class="torrentCinemaHero torrentHero musicCinemaHero">
+          <section class="torrentCinemaHero torrentHero musicCinemaHero" x-show="section!=='library'" x-cloak>
             <span class="chip red" x-text="heroChip()"></span>
             <h1 x-text="heroTitle()"></h1>
             <p class="subtitle" x-text="heroText()"></p>
@@ -2907,51 +2907,74 @@
           </section>
 
           <section class="torrentCinemaView torrentView" x-show="section==='library'" x-cloak>
-            <div class="contentGrid musicLibraryPrimaryGrid">
-              <section class="panel">
-                <div class="panelHeader">
-                  <div><h3>Library</h3><p>Recently imported tracks with Navidrome state.</p></div>
-                  <div class="musicCinemaActions">
-                    <button class="btn sm musicRefreshBtn" type="button" @click="loadLibrary(true)" :disabled="libraryLoading">
-                      <span class="spinner sm" x-show="libraryLoading" aria-hidden="true"></span>
-                      <svg x-show="!libraryLoading" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
-                      <span x-text="libraryLoading ? 'Refreshing...' : 'Refresh library'"></span>
-                    </button>
-                    <span class="chip green" x-text="libraryItems.length + ' tracks'"></span>
-                  </div>
+            <div class="musicLibraryExperience">
+              <section class="musicLibraryOverviewCard">
+                <div class="musicLibraryOverviewCopy">
+                  <span class="chip green">Navidrome connected</span>
+                  <h2>Your music, arranged for action.</h2>
+                  <p>Browse the library, inspect the actual file, and build playlists without losing the song you selected.</p>
+                  <small x-text="libraryCacheStatus"></small>
                 </div>
-                <small class="musicLibraryStatus" x-text="libraryCacheStatus"></small>
-                <div class="torrentManualSearch musicLibraryToolbar">
-                  <input x-model="libraryFilter" placeholder="Search library songs, artists, albums..." />
-                  <select x-model="librarySort" aria-label="Sort music library">
-                    <option value="recent">Recently added</option>
-                    <option value="alpha">A-Z song</option>
-                    <option value="artist">Artist</option>
-                    <option value="album">Album</option>
-                  </select>
-                </div>
-                <div class="queueList musicLibraryList">
-                  <template x-for="item in filteredLibraryItems()" :key="'music-library-' + itemKey(item)">
-                    <button class="queueRow musicLibraryRow" type="button" @click="selectLibrary(item)">
-                      <span class="musicQueueArt" :style="coverStyle(item)"></span>
-                      <span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></span>
-                      <span class="chip green">In library</span>
-                    </button>
-                  </template>
-                </div>
-                <div class="emptyState compact" x-show="!libraryLoading && !filteredLibraryItems().length">
-                  <div class="emptyStateTitle" x-text="libraryItems.length ? 'No songs match' : 'Library not loaded yet'"></div>
-                  <div class="emptyStateText" x-text="libraryItems.length ? 'Clear the search box or change the sort.' : 'Refresh after Navidrome finishes scanning.'"></div>
+                <div class="musicLibraryStats">
+                  <div class="musicLibraryStat"><strong x-text="libraryItems.length"></strong><span>Tracks</span></div>
+                  <div class="musicLibraryStat"><strong x-text="playlistItems.length"></strong><span>Playlists</span></div>
+                  <div class="musicLibraryStat"><strong x-text="libraryAlbumCount()"></strong><span>Albums</span></div>
                 </div>
               </section>
-              <section class="panel musicFitPanel musicLibraryDetailCard">
-                <div class="panelHeader"><div><h3>Library detail</h3><p>Artwork, path, and duplicate confidence.</p></div></div>
-                <div class="previewBox">
-                  <span class="mediaCardArt musicLibraryCover" :style="coverStyle(librarySelected || selected || {})"></span>
-                  <span class="chip blue">Album</span>
-                  <strong x-text="itemTitle(librarySelected || selected || {})"></strong>
-                  <small x-text="itemPath(librarySelected || selected || {})"></small>
-                  <div class="musicLibraryEditPanel" x-show="libraryEditing" x-cloak>
+
+              <div class="musicLibraryCommandBar">
+                <input x-model="libraryFilter" type="search" placeholder="Filter title, artist, album, or file..." aria-label="Filter music library" />
+                <select x-model="librarySort" aria-label="Sort music library">
+                  <option value="recent">Recently added</option>
+                  <option value="alpha">Title A-Z</option>
+                  <option value="artist">Artist A-Z</option>
+                  <option value="album">Album A-Z</option>
+                </select>
+                <button class="btn musicRefreshBtn" type="button" @click="loadLibrary(true)" :disabled="libraryLoading">
+                  <span class="spinner sm" x-show="libraryLoading" aria-hidden="true"></span>
+                  <svg x-show="!libraryLoading" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
+                  <span x-text="libraryLoading ? 'Refreshing...' : 'Refresh library'"></span>
+                </button>
+              </div>
+
+              <div class="musicLibraryWorkspaceV2">
+                <section class="musicLibraryBrowserV2">
+                  <div class="panelHeader">
+                    <div><h3>Library browser</h3><p x-text="filteredLibraryItems().length + ' of ' + libraryItems.length + ' clean tracks ready.'"></p></div>
+                    <span class="chip blue">Select a track</span>
+                  </div>
+                  <div class="musicLibraryBrowseRows">
+                    <template x-for="item in filteredLibraryItems()" :key="'music-library-' + itemKey(item)">
+                      <button class="musicLibraryBrowseRow" type="button" @click="selectLibrary(item)" :class="{'active': itemKey(item) === itemKey(librarySelected)}" :aria-pressed="itemKey(item) === itemKey(librarySelected)">
+                        <span class="musicQueueArt" :style="coverStyle(item)"></span>
+                        <span class="musicLibraryBrowseCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></span>
+                        <span class="chip green">Ready</span>
+                      </button>
+                    </template>
+                    <div class="emptyState compact" x-show="!libraryLoading && !filteredLibraryItems().length">
+                      <div class="emptyStateTitle" x-text="libraryItems.length ? 'No songs match' : 'Library not loaded yet'"></div>
+                      <div class="emptyStateText" x-text="libraryItems.length ? 'Clear the search box or change the sort.' : 'Refresh after Navidrome finishes scanning.'"></div>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="musicLibraryInspectorV2">
+                  <div class="panelHeader"><div><h3>Now selected</h3><p>File health and actions for one library track.</p></div><span class="chip green">No duplicate</span></div>
+                  <div class="musicLibraryInspectorHero">
+                    <span class="musicLibraryInspectorArt" :style="coverStyle(librarySelected || selected || {})"></span>
+                    <div class="musicLibraryInspectorCopy">
+                      <span class="chip blue" x-text="[(librarySelected || selected || {}).format || 'Library file', (librarySelected || selected || {}).duration ? fmtDuration((librarySelected || selected || {}).duration) : ''].filter(Boolean).join(' · ')"></span>
+                      <h3 x-text="itemTitle(librarySelected || selected || {}) || 'Choose a track'"></h3>
+                      <p><span x-text="itemArtist(librarySelected || selected || {}) || 'Unknown artist'"></span><br><span x-text="itemAlbum(librarySelected || selected || {}) || 'Unknown album'"></span></p>
+                    </div>
+                  </div>
+                  <div class="detailFacts">
+                    <span class="chip">Artwork matched</span>
+                    <span class="chip">Navidrome ready</span>
+                    <span class="chip" x-text="canDeleteLibrarySelected() ? 'Local file matched' : 'Catalog only'"></span>
+                  </div>
+                  <div class="musicLibraryFilePath" x-text="itemPath(librarySelected || selected || {}) || 'Select a track to inspect its local path.'"></div>
+                  <div class="musicLibraryEditPanel musicLibraryEditPanelV2" x-show="libraryEditing" x-cloak>
                     <div class="fieldGrid">
                       <div class="field"><label>Artist</label><input x-model="libraryEditForm.artist" /></div>
                       <div class="field"><label>Album</label><input x-model="libraryEditForm.album" /></div>
@@ -2959,148 +2982,137 @@
                     </div>
                     <small class="musicRepairStatus" x-text="libraryEditStatus"></small>
                   </div>
-                  <div class="musicCinemaActions">
-                    <button class="btn" type="button" @click="previewLibraryFile(librarySelected || selected)" :disabled="!(librarySelected || selected)" :class="{'is-loading': libraryPreviewState(librarySelected || selected) === 'loading'}">
+                  <div class="musicLibraryInspectorActions">
+                    <button class="btn primary" type="button" @click="previewLibraryFile(librarySelected || selected)" :disabled="!(librarySelected || selected)" :class="{'is-loading': libraryPreviewState(librarySelected || selected) === 'loading'}">
                       <span class="spinner sm" x-show="libraryPreviewState(librarySelected || selected) === 'loading'" aria-hidden="true"></span>
-                      <span x-text="libraryPreviewState(librarySelected || selected) === 'playing' ? 'Playing' : (libraryPreviewState(librarySelected || selected) === 'paused' ? 'Pause' : 'Preview')"></span>
+                      <span x-text="libraryPreviewState(librarySelected || selected) === 'playing' ? 'Pause preview' : 'Preview track'"></span>
                     </button>
-                    <button class="btn primary" type="button" @click="repairLibrarySelected()" :disabled="!(librarySelected || selected)" x-text="libraryEditing ? 'Edit metadata' : 'Repair metadata'"></button>
-                    <button class="btn" type="button" x-show="libraryEditing" @click="saveLibraryMetadataInline()" :disabled="libraryEditLoading">
+                    <button class="btn" type="button" @click="repairLibrarySelected()" :disabled="!(librarySelected || selected)" x-text="libraryEditing ? 'Reset metadata' : 'Repair metadata'"></button>
+                    <button class="btn" type="button" @click="openLibrarySelected()" :disabled="!(librarySelected || selected)">Open classic Music</button>
+                    <button class="btn musicCancelBtn" type="button" @click="deleteLibrarySelected()" :disabled="!canDeleteLibrarySelected() || libraryDeleteLoading">
+                      <span class="spinner sm" x-show="libraryDeleteLoading" aria-hidden="true"></span>
+                      <span x-text="libraryDeleteLoading ? 'Moving...' : 'Quarantine'"></span>
+                    </button>
+                    <button class="btn primary" type="button" x-show="libraryEditing" @click="saveLibraryMetadataInline()" :disabled="libraryEditLoading">
                       <span class="spinner sm" x-show="libraryEditLoading" aria-hidden="true"></span>
                       <span x-text="libraryEditLoading ? 'Saving...' : 'Save metadata'"></span>
                     </button>
-                    <button class="btn" type="button" x-show="libraryEditing" @click="libraryEditing=false">Cancel</button>
-                    <button class="btn musicCancelBtn" type="button" @click="deleteLibrarySelected()" :disabled="!canDeleteLibrarySelected() || libraryDeleteLoading">
-                      <span class="spinner sm" x-show="libraryDeleteLoading" aria-hidden="true"></span>
-                      <span x-text="libraryDeleteLoading ? 'Moving...' : 'Move to quarantine'"></span>
-                    </button>
-                    <button class="btn" type="button" @click="openLibrarySelected()">Open classic Music</button>
+                    <button class="btn" type="button" x-show="libraryEditing" @click="libraryEditing=false">Cancel edit</button>
                   </div>
-                  <small x-show="!canDeleteLibrarySelected()">Delete is available after PiMedia matches the Navidrome song to a local file.</small>
-                </div>
-              </section>
-            </div>
+                  <small x-show="!canDeleteLibrarySelected()">Quarantine is available after PiMedia matches the Navidrome song to a local file.</small>
+                </section>
+              </div>
 
-            <div class="musicLibraryToolsGrid">
-                <section class="panel musicPlaylistWorkbench">
-                  <div class="panelHeader"><div><h3>Playlists</h3><p>Create, preview, and keep Navidrome playlists in sync from this page.</p></div><span class="chip blue" x-text="playlistItems.length + ' lists'"></span></div>
-                  <div class="torrentManualSearch musicLibraryToolbar musicPlaylistComposer">
-                    <input x-model="newPlaylistName" @keydown.enter.prevent="createPlaylist()" placeholder="Name a new playlist" />
-                    <button class="btn sm primary" type="button" @click="createPlaylist()" :disabled="playlistSaving || !newPlaylistName.trim()">
-                      <span class="spinner sm" x-show="playlistSaving && !playlistSelected" aria-hidden="true"></span>
-                      <span>Create playlist</span>
-                    </button>
-                    <button class="btn sm musicRefreshBtn" type="button" @click="loadPlaylists(true)" :disabled="playlistLoading" aria-label="Refresh playlists">
+              <section class="musicPlaylistStudioV2">
+                <div class="musicPlaylistRailV2">
+                  <div class="panelHeader">
+                    <div><h3>Playlists</h3><p>Choose a list or start a new one.</p></div>
+                    <button class="iconBtn musicRefreshBtn" type="button" @click="loadPlaylists(true)" :disabled="playlistLoading" aria-label="Refresh playlists">
                       <span class="spinner sm" x-show="playlistLoading" aria-hidden="true"></span>
                       <svg x-show="!playlistLoading" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
                     </button>
                   </div>
+                  <div class="musicPlaylistComposerV2">
+                    <input x-model="newPlaylistName" @keydown.enter.prevent="createPlaylist()" placeholder="New playlist name" aria-label="New playlist name" />
+                    <button class="btn primary" type="button" @click="createPlaylist()" :disabled="playlistSaving || !newPlaylistName.trim()">Create</button>
+                  </div>
                   <small class="musicRepairStatus" x-show="playlistStatus" x-text="playlistStatus"></small>
-                  <div class="musicPlaylistGrid" x-show="playlistItems.length">
+                  <div class="musicPlaylistRailList" x-show="playlistItems.length">
                     <template x-for="item in playlistItems" :key="'music-playlist-' + item.id">
-                      <button class="musicPlaylistCard" type="button" @click="selectPlaylist(item)" :class="{'active': item.id === playlistSelected?.id}">
-                        <span class="musicQueueArt musicPlaylistCardArt" :style="coverStyle(item)"></span>
-                        <span class="musicPlaylistCardBody">
-                          <strong x-text="item.name || 'Playlist'"></strong>
-                          <small x-text="[(item.songCount || 0) + ' tracks', item.owner].filter(Boolean).join(' · ')"></small>
-                        </span>
-                        <span class="chip blue" x-text="item.id === playlistSelected?.id ? 'Open' : 'List'"></span>
+                      <button class="musicPlaylistRailCard" type="button" @click="selectPlaylist(item)" :class="{'active': item.id === playlistSelected?.id}" :aria-pressed="item.id === playlistSelected?.id">
+                        <span class="musicPlaylistGlyph" aria-hidden="true">♫</span>
+                        <span class="musicPlaylistCardBody"><strong x-text="item.name || 'Playlist'"></strong><small x-text="[(item.songCount || (item.tracks || []).length || 0) + ' tracks', item.owner].filter(Boolean).join(' · ')"></small></span>
+                        <span class="chip" :class="item.id === playlistSelected?.id ? 'red' : 'blue'" x-text="item.id === playlistSelected?.id ? 'Open' : 'View'"></span>
                       </button>
                     </template>
                   </div>
                   <div class="emptyState compact" x-show="!playlistLoading && !playlistItems.length">
                     <div class="emptyStateTitle">No playlists yet</div>
-                    <div class="emptyStateText">Create a Navidrome playlist here or import one from a Spotify or YouTube Music CSV.</div>
+                    <div class="emptyStateText">Create a Navidrome playlist here or import a CSV below.</div>
                   </div>
-                  <div class="musicPlaylistCommandBar" x-show="playlistSelected || librarySelected" x-cloak>
-                    <div class="musicPlaylistCommandCurrent" x-show="playlistSelected">
-                      <span class="musicQueueArt" :style="coverStyle(playlistSelected || {})"></span>
-                      <span class="musicPlaylistCommandCopy"><small>Editing playlist</small><strong x-text="playlistSelected?.name || 'Playlist'"></strong><em x-text="(playlistSelected?.tracks || []).length + ' tracks'"></em></span>
-                      <input class="musicPlaylistRenameInput" x-model="playlistFormName" aria-label="Playlist name" />
-                      <button class="btn sm" type="button" @click="renamePlaylist()" :disabled="playlistSaving || !playlistFormName.trim()">Rename</button>
-                      <button class="btn sm primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play</button>
-                      <button class="iconBtn musicPlaylistDeleteBtn" type="button" @click="deletePlaylist()" :disabled="playlistDeleting" aria-label="Delete playlist">×</button>
-                    </div>
-                    <div class="musicPlaylistCommandAdd" :class="{'is-empty': !librarySelected}">
-                      <span class="musicQueueArt" :style="coverStyle(librarySelected || {})"></span>
-                      <span class="musicPlaylistCommandCopy"><small>Track to add</small><strong x-text="itemTitle(librarySelected || {}) || 'Select a track from Library'"></strong><em x-text="itemSubtitle(librarySelected || {}) || 'The selected library track appears here.'"></em></span>
-                      <button class="btn sm" type="button" @click="previewLibraryFile(librarySelected)" :disabled="!librarySelected">Preview</button>
-                      <button class="btn sm primary" type="button" @click="addLibrarySelectedToPlaylist()" :disabled="playlistSaving || !playlistSelected || !librarySelected">Add track</button>
+                </div>
+
+                <div class="musicPlaylistEditorV2" x-show="playlistSelected" x-cloak>
+                  <div class="musicPlaylistEditorHeaderV2">
+                    <div><span class="chip red">Playlist studio</span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ready in Navidrome'"></p></div>
+                    <div class="musicPlaylistEditorActions">
+                      <button class="btn primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
+                      <button class="btn musicPlaylistDeleteBtn" type="button" @click="deletePlaylist()" :disabled="playlistDeleting">Delete</button>
                     </div>
                   </div>
-                  <div class="musicPlaylistTracksWrap" x-show="playlistSelected" x-cloak>
-                    <div class="musicPlaylistTracksHead">
-                      <div>
-                        <h4>Track list</h4>
-                        <p>Search, preview, and remove tracks without leaving the playlist.</p>
-                      </div>
-                      <div class="musicPlaylistTracksToolbar">
-                        <label class="musicPlaylistTrackSearch">
-                          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                          <input x-model="playlistTrackFilter" placeholder="Filter tracks" aria-label="Filter playlist tracks" />
-                        </label>
-                        <button class="btn sm primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
-                        <span class="chip blue" x-text="playlistTrackRows().length === (playlistSelected?.tracks || []).length ? ((playlistSelected?.tracks || []).length + ' tracks') : (playlistTrackRows().length + ' of ' + (playlistSelected?.tracks || []).length)"></span>
-                      </div>
-                    </div>
-                    <div class="queueList musicPlaylistTracks" x-show="(playlistSelected?.tracks || []).length">
-                      <template x-for="row in playlistTrackRows()" :key="row.key">
-                        <div class="queueRow musicPlaylistTrackRow" :class="{'is-busy': playlistMutationIndex === row.index}">
-                          <span class="musicPlaylistTrackNumber" x-text="row.index + 1"></span>
-                          <span class="musicQueueArt" :style="coverStyle(row.track)"></span>
-                          <span class="musicPlaylistTrackCopy"><strong x-text="itemTitle(row.track)"></strong><small x-text="itemArtist(row.track) || 'Unknown artist'"></small><em x-text="[itemAlbum(row.track), row.track.duration ? fmtDuration(row.track.duration) : ''].filter(Boolean).join(' · ')"></em></span>
-                          <span class="musicPlaylistTrackActions">
-                            <button class="iconBtn musicPlaylistTrackPlay" type="button" @click="playPlaylistTrack(row.track, row.index)" :disabled="playlistSaving" :class="{'is-loading': playlistTrackPreviewState(row.track, row.index) === 'loading', 'active': playlistTrackPreviewState(row.track, row.index) === 'playing'}" :aria-label="playlistTrackPreviewState(row.track, row.index) === 'playing' ? 'Pause track' : 'Preview track'">
-                              <span class="spinner sm" x-show="playlistTrackPreviewState(row.track, row.index) === 'loading'" aria-hidden="true"></span>
-                              <span x-show="playlistTrackPreviewState(row.track, row.index) !== 'loading'" x-text="playlistTrackPreviewState(row.track, row.index) === 'playing' ? 'Ⅱ' : '▶'"></span>
-                            </button>
-                            <button class="iconBtn musicPlaylistDeleteBtn" type="button" @click="removePlaylistTrack(row.index)" :disabled="playlistSaving" aria-label="Remove track">
-                              <span class="spinner sm" x-show="playlistMutationIndex === row.index" aria-hidden="true"></span>
-                              <span x-show="playlistMutationIndex !== row.index">×</span>
-                            </button>
-                          </span>
-                        </div>
-                      </template>
-                    </div>
-                    <div class="emptyState compact" x-show="(playlistSelected?.tracks || []).length && !playlistTrackRows().length">
-                      <div class="emptyStateTitle">No matching tracks</div>
-                      <div class="emptyStateText">Clear the track filter to show the full playlist.</div>
-                    </div>
-                    <div class="emptyState compact" x-show="playlistSelected && !playlistDetailLoading && !(playlistSelected?.tracks || []).length">
-                      <div class="emptyStateTitle">Playlist is empty</div>
-                      <div class="emptyStateText">Pick a library song and add it here, or import a playlist CSV below.</div>
-                    </div>
+                  <div class="musicPlaylistRenameBar">
+                    <input x-model="playlistFormName" aria-label="Playlist name" />
+                    <button class="btn" type="button" @click="renamePlaylist()" :disabled="playlistSaving || !playlistFormName.trim()">Rename playlist</button>
                   </div>
-                </section>
-                <section class="panel musicPlaylistImportPanel">
-                  <div class="panelHeader"><div><h3>Import playlists</h3><p>Upload Spotify exports or converted YouTube Music CSVs. Artist/title rows are queued and can recreate the playlist in Navidrome.</p></div></div>
-                  <label class="booksUploadCard musicCsvUploadCard" :class="{'has-file': !!csvFileName}">
-                    <input type="file" accept=".csv,text/csv" @change="onCsvFile($event)" />
-                    <span class="musicCsvUploadIcon" aria-hidden="true">CSV</span>
-                    <span><strong x-text="csvFileName || 'Drop or choose a playlist CSV'"></strong><small x-text="csvFileName ? 'File selected. Confirm the playlist name below.' : 'Spotify and YouTube Music exports work when they contain artist and title columns.'"></small></span>
-                    <span class="chip" :class="csvFileName ? 'green' : 'blue'" x-text="csvFileName ? 'Selected' : 'Choose file'"></span>
+                  <div class="musicPlaylistAddTargetV2" :class="{'is-empty': !librarySelected}">
+                    <span><strong x-text="librarySelected ? 'Add ' + itemTitle(librarySelected) : 'Select a library track'"></strong><small x-text="librarySelected ? ((itemArtist(librarySelected) || 'Unknown artist') + ' is the selected library track.') : 'Your selected track will appear here.'"></small></span>
+                    <button class="btn" :class="{'primary': !playlistIncludesLibrarySelected()}" type="button" @click="addLibrarySelectedToPlaylist()" :disabled="playlistSaving || !playlistSelected || !librarySelected || playlistIncludesLibrarySelected()" x-text="playlistIncludesLibrarySelected() ? 'Already added' : 'Add to playlist'"></button>
+                  </div>
+                  <label class="musicPlaylistTrackSearchV2">
+                    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <input x-model="playlistTrackFilter" placeholder="Filter this playlist..." aria-label="Filter playlist tracks" />
+                    <span class="chip blue" x-text="playlistTrackRows().length + ' tracks'"></span>
                   </label>
-                  <div class="fieldGrid">
-                    <div class="field"><label>Playlist name</label><input x-model="csvPlaylistName" placeholder="Imported playlist" /></div>
-                    <label class="musicCsvToggle"><input type="checkbox" x-model="csvMakePlaylist" /><span>Create Navidrome playlist after import</span></label>
-                  </div>
-                  <div class="musicCinemaActions">
-                    <button class="btn primary" type="button" @click="uploadCsv()" :disabled="csvLoading || !csvFile">
-                      <span class="spinner sm" x-show="csvLoading" aria-hidden="true"></span>
-                      <span x-text="csvLoading ? 'Uploading...' : 'Queue import'"></span>
-                    </button>
-                    <button class="btn" type="button" @click="clearCsvFile()" :disabled="csvLoading || !csvFileName">Clear</button>
-                  </div>
-                  <small class="musicRepairStatus" x-text="csvHint || 'Imports use the existing download worker and skip weak matches rather than guessing.'"></small>
-                  <div class="queueList" x-show="csvSkipped.length">
-                    <template x-for="(row, index) in csvSkipped.slice(0, 8)" :key="'music-csv-skip-' + index + '-' + (row.artist || '') + '-' + (row.title || '')">
-                      <div class="queueRow musicRepairLogRow">
-                        <span><strong x-text="[row.artist, row.title].filter(Boolean).join(' - ') || row.title || 'Skipped track'"></strong><small x-text="row.reason || 'Low confidence match'"></small></span>
-                        <span class="chip orange">Skipped</span>
+                  <div class="musicPlaylistTrackListV2">
+                    <template x-for="row in playlistTrackRows()" :key="row.key">
+                      <div class="musicPlaylistTrackRowV2" :class="{'is-busy': playlistMutationIndex === row.index}">
+                        <span class="musicPlaylistTrackNumber" x-text="String(row.index + 1).padStart(2, '0')"></span>
+                        <span class="musicQueueArt" :style="coverStyle(row.track)"></span>
+                        <span class="musicPlaylistTrackCopy"><strong x-text="itemTitle(row.track)"></strong><small x-text="[itemArtist(row.track) || 'Unknown artist', itemAlbum(row.track), row.track.duration ? fmtDuration(row.track.duration) : ''].filter(Boolean).join(' · ')"></small></span>
+                        <span class="musicPlaylistTrackActions">
+                          <button class="iconBtn musicPlaylistTrackPlay" type="button" @click="playPlaylistTrack(row.track, row.index)" :disabled="playlistSaving" :class="{'is-loading': playlistTrackPreviewState(row.track, row.index) === 'loading', 'active': playlistTrackPreviewState(row.track, row.index) === 'playing'}" :aria-label="playlistTrackPreviewState(row.track, row.index) === 'playing' ? 'Pause track' : 'Preview track'">
+                            <span class="spinner sm" x-show="playlistTrackPreviewState(row.track, row.index) === 'loading'" aria-hidden="true"></span>
+                            <span x-show="playlistTrackPreviewState(row.track, row.index) !== 'loading'" x-text="playlistTrackPreviewState(row.track, row.index) === 'playing' ? 'Ⅱ' : '▶'"></span>
+                          </button>
+                          <button class="iconBtn musicPlaylistDeleteBtn" type="button" @click="removePlaylistTrack(row.index)" :disabled="playlistSaving" aria-label="Remove track">
+                            <span class="spinner sm" x-show="playlistMutationIndex === row.index" aria-hidden="true"></span>
+                            <span x-show="playlistMutationIndex !== row.index">×</span>
+                          </button>
+                        </span>
                       </div>
                     </template>
+                    <div class="emptyState compact" x-show="(playlistSelected?.tracks || []).length && !playlistTrackRows().length">
+                      <div class="emptyStateTitle">No matching tracks</div><div class="emptyStateText">Clear the filter to show the full playlist.</div>
+                    </div>
+                    <div class="emptyState compact" x-show="playlistSelected && !playlistDetailLoading && !(playlistSelected?.tracks || []).length">
+                      <div class="emptyStateTitle">Playlist is empty</div><div class="emptyStateText">Select a library song and add it above.</div>
+                    </div>
                   </div>
-                </section>
+                </div>
+                <div class="musicPlaylistEditorEmpty" x-show="!playlistSelected">
+                  <span class="musicPlaylistGlyph" aria-hidden="true">♫</span><h3>Choose a playlist</h3><p>Select a list on the left to edit, play, and manage its tracks.</p>
+                </div>
+              </section>
+
+              <section class="musicPlaylistImportV2">
+                <div class="musicPlaylistImportIntroV2">
+                  <span class="chip orange">Import playlist</span>
+                  <h3>Bring an existing list with you.</h3>
+                  <p>Use a Spotify or converted YouTube Music CSV to resolve tracks and queue missing matches for review.</p>
+                </div>
+                <div class="musicPlaylistImportFormV2">
+                  <label class="musicCsvPickerV2" :class="{'has-file': !!csvFileName}">
+                    <input type="file" accept=".csv,text/csv" @change="onCsvFile($event)" />
+                    <span class="musicCsvUploadIcon" aria-hidden="true">CSV</span>
+                    <span><strong x-text="csvFileName || 'Choose a playlist CSV'"></strong><small x-text="csvFileName ? 'Ready to review' : 'Artist and title columns required'"></small></span>
+                  </label>
+                  <input class="musicCsvNameInputV2" x-model="csvPlaylistName" placeholder="Imported playlist name" aria-label="Imported playlist name" />
+                  <button class="btn primary" type="button" @click="uploadCsv()" :disabled="csvLoading || !csvFile">
+                    <span class="spinner sm" x-show="csvLoading" aria-hidden="true"></span>
+                    <span x-text="csvLoading ? 'Uploading...' : 'Review import'"></span>
+                  </button>
+                  <div class="musicPlaylistImportOptionsV2">
+                    <label class="musicCsvToggle"><input type="checkbox" x-model="csvMakePlaylist" /><span>Create in Navidrome after review</span></label>
+                    <span x-text="csvHint || 'Nothing queued. Your library is not changed until review.'"></span>
+                    <button class="btn sm" type="button" @click="clearCsvFile()" :disabled="csvLoading || !csvFileName">Clear</button>
+                  </div>
+                  <div class="queueList musicCsvSkippedV2" x-show="csvSkipped.length">
+                    <template x-for="(row, index) in csvSkipped.slice(0, 8)" :key="'music-csv-skip-' + index + '-' + (row.artist || '') + '-' + (row.title || '')">
+                      <div class="queueRow musicRepairLogRow"><span><strong x-text="[row.artist, row.title].filter(Boolean).join(' - ') || row.title || 'Skipped track'"></strong><small x-text="row.reason || 'Low confidence match'"></small></span><span class="chip orange">Skipped</span></div>
+                    </template>
+                  </div>
+                </div>
+              </section>
             </div>
           </section>
 
@@ -7446,14 +7458,14 @@
 	                <template x-if="readerPages.length && readerMode !== 'paged'">
 		                <div class="mangaCinemaReaderPages" :style="readerStyle()">
 	                  <template x-for="(page, index) in readerPages" :key="'manga-cinema-page-' + index + '-' + (page.url || page.offline_url || page.src)">
-	                    <img :src="readerPageSrc(page)" alt="" :loading="index < 2 ? 'eager' : 'lazy'" :fetchpriority="index === 0 ? 'high' : 'auto'" decoding="async" @click="handleCinemaReaderImageClick($event)" />
+	                    <img :src="readerPageSrc(page)" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" :loading="index < 6 ? 'eager' : 'lazy'" :fetchpriority="index < 3 ? 'high' : 'low'" decoding="async" @click="handleCinemaReaderImageClick($event)" />
 	                  </template>
 	                </div>
 	                </template>
 	                <template x-if="readerPages.length && readerMode === 'paged'">
 		                <div class="mangaCinemaBookReader" :style="readerStyle()">
 	                  <button class="mangaPageHit left" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)" aria-label="Previous chapter"></button>
-	                  <img :src="readerPageSrc(readerPages[readerPageIndex] || {})" alt="" loading="eager" fetchpriority="high" decoding="async" @click="handleCinemaReaderImageClick($event)" />
+	                  <img :src="readerPageSrc(readerPages[readerPageIndex] || {})" alt="" :width="Number((readerPages[readerPageIndex] || {}).width) || 1000" :height="Number((readerPages[readerPageIndex] || {}).height) || 1500" loading="eager" fetchpriority="high" decoding="async" @click="handleCinemaReaderImageClick($event)" />
 	                  <button class="mangaPageHit right" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)" aria-label="Next chapter"></button>
 		                  <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
 		                </div>
@@ -10238,23 +10250,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=298"></script>
-<script defer src="/js/api.js?v=298"></script>
-<script defer src="/js/offline.js?v=298"></script>
-<script defer src="/js/app.js?v=298"></script>
-<script defer src="/js/views/activity.js?v=298"></script>
-<script defer src="/js/views/torrents.js?v=298"></script>
-<script defer src="/js/views/queue.js?v=298"></script>
-<script defer src="/js/views/music-cinema.js?v=298"></script>
-<script defer src="/js/views/music.js?v=298"></script>
-<script defer src="/js/views/files.js?v=298"></script>
-<script defer src="/js/views/services.js?v=298"></script>
-<script defer src="/js/views/manga.js?v=298"></script>
-<script defer src="/js/views/manga-cinema.js?v=298"></script>
-<script defer src="/js/views/books.js?v=298"></script>
-<script defer src="/js/views/offline-page.js?v=298"></script>
-<script defer src="/js/views/audiobooks.js?v=298"></script>
-<script defer src="/js/palette.js?v=298"></script>
+<script defer src="/js/shader.js?v=300"></script>
+<script defer src="/js/api.js?v=300"></script>
+<script defer src="/js/offline.js?v=300"></script>
+<script defer src="/js/app.js?v=300"></script>
+<script defer src="/js/views/activity.js?v=300"></script>
+<script defer src="/js/views/torrents.js?v=300"></script>
+<script defer src="/js/views/queue.js?v=300"></script>
+<script defer src="/js/views/music-cinema.js?v=300"></script>
+<script defer src="/js/views/music.js?v=300"></script>
+<script defer src="/js/views/files.js?v=300"></script>
+<script defer src="/js/views/services.js?v=300"></script>
+<script defer src="/js/views/manga.js?v=300"></script>
+<script defer src="/js/views/manga-cinema.js?v=300"></script>
+<script defer src="/js/views/books.js?v=300"></script>
+<script defer src="/js/views/offline-page.js?v=300"></script>
+<script defer src="/js/views/audiobooks.js?v=300"></script>
+<script defer src="/js/palette.js?v=300"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

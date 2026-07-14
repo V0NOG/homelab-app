@@ -760,7 +760,7 @@
     }
     .seg button.active { text-align: left; }
 
-    .torrentView { display: none; }
+    .torrentView { display: none; scroll-margin-top: 84px; }
     .torrentView.active { display: grid; gap: 16px; }
 
     .torrentSearch {
@@ -1152,6 +1152,561 @@
       gap: 8px;
     }
 
+    .musicLibraryPrototype {
+      display: grid;
+      gap: 16px;
+    }
+
+    .music[data-active-music-view="library"] .torrentHero {
+      display: none;
+    }
+
+    .musicLibraryOverview {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 22px;
+      align-items: end;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      background:
+        radial-gradient(circle at 88% 8%, rgba(100, 210, 255, .2), transparent 34%),
+        linear-gradient(135deg, rgba(191, 90, 242, .17), rgba(255, 255, 255, .055));
+    }
+
+    .musicLibraryOverviewCopy {
+      display: grid;
+      gap: 8px;
+      max-width: 720px;
+    }
+
+    .musicLibraryOverviewCopy h2 {
+      margin: 0;
+      font-size: clamp(30px, 4vw, 54px);
+      line-height: .96;
+      letter-spacing: -.04em;
+    }
+
+    .musicLibraryOverviewCopy p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .musicLibraryStats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(96px, 1fr));
+      gap: 8px;
+    }
+
+    .musicLibraryStat {
+      min-width: 104px;
+      padding: 13px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 16px;
+      background: rgba(8, 13, 22, .36);
+      backdrop-filter: blur(12px);
+    }
+
+    .musicLibraryStat strong,
+    .musicLibraryStat span {
+      display: block;
+    }
+
+    .musicLibraryStat strong {
+      font-size: 20px;
+      letter-spacing: -.02em;
+    }
+
+    .musicLibraryStat span {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .musicLibraryCommand {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(150px, .28fr) auto;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      background: rgba(255, 255, 255, .045);
+    }
+
+    .musicLibraryCommand input,
+    .musicLibraryCommand select,
+    .musicPlaylistComposer input,
+    .musicPlaylistFilter,
+    .musicPlaylistImportForm input[type="text"] {
+      min-width: 0;
+      height: 42px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 12px;
+      background: rgba(8, 13, 22, .54);
+      color: var(--ink);
+      padding: 0 13px;
+      outline: 0;
+    }
+
+    .musicLibraryCommand input:focus,
+    .musicLibraryCommand select:focus,
+    .musicPlaylistComposer input:focus,
+    .musicPlaylistFilter:focus,
+    .musicPlaylistImportForm input[type="text"]:focus {
+      border-color: rgba(100, 210, 255, .72);
+      box-shadow: 0 0 0 3px rgba(100, 210, 255, .1);
+    }
+
+    .musicLibraryWorkspace {
+      display: grid;
+      grid-template-columns: minmax(390px, .88fr) minmax(430px, 1.12fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .musicLibraryBrowser,
+    .musicLibraryInspector,
+    .musicPlaylistStudio,
+    .musicPlaylistImportPrototype {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .035));
+      box-shadow: 0 18px 46px rgba(0, 0, 0, .16);
+    }
+
+    .musicLibraryBrowser,
+    .musicLibraryInspector {
+      padding: 16px;
+      height: 720px;
+      box-sizing: border-box;
+    }
+
+    .musicLibraryBrowser {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .musicLibraryRows {
+      display: grid;
+      align-content: start;
+      gap: 7px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 5px;
+      scrollbar-gutter: stable;
+    }
+
+    .musicLibraryTrack {
+      position: relative;
+      display: grid;
+      grid-template-columns: 50px minmax(0, 1fr) auto;
+      gap: 11px;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+      padding: 8px 9px;
+      border: 1px solid transparent;
+      border-radius: 15px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+
+    .musicLibraryTrack:hover {
+      transform: translateX(3px);
+      border-color: rgba(100, 210, 255, .24);
+      background: rgba(255, 255, 255, .055);
+    }
+
+    .musicLibraryTrack.active {
+      border-color: rgba(100, 210, 255, .48);
+      background: linear-gradient(90deg, rgba(100, 210, 255, .16), rgba(191, 90, 242, .07));
+      box-shadow: inset 3px 0 0 #64d2ff;
+    }
+
+    .musicLibraryTrackArt,
+    .musicPlaylistTrackArt {
+      overflow: hidden;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, .08);
+      aspect-ratio: 1;
+    }
+
+    .musicLibraryTrackArt img,
+    .musicPlaylistTrackArt img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .musicLibraryTrackCopy,
+    .musicPrototypeTrackCopy {
+      min-width: 0;
+    }
+
+    .musicLibraryTrackCopy strong,
+    .musicLibraryTrackCopy small,
+    .musicPrototypeTrackCopy strong,
+    .musicPrototypeTrackCopy small {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .musicLibraryTrackCopy small,
+    .musicPrototypeTrackCopy small {
+      margin-top: 3px;
+      color: var(--muted);
+    }
+
+    .musicLibraryInspector {
+      display: grid;
+      align-content: start;
+      gap: 15px;
+      background:
+        radial-gradient(circle at 90% 5%, rgba(191, 90, 242, .18), transparent 32%),
+        linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .035));
+    }
+
+    .musicLibraryInspectorHero {
+      display: grid;
+      grid-template-columns: 174px minmax(0, 1fr);
+      gap: 18px;
+      align-items: end;
+    }
+
+    .musicLibraryInspectorArt {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 20px;
+      aspect-ratio: 1;
+      box-shadow: 0 20px 38px rgba(0, 0, 0, .3);
+    }
+
+    .musicLibraryInspectorArt img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .musicLibraryInspectorCopy {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .musicLibraryInspectorCopy h3 {
+      margin: 0;
+      font-size: clamp(27px, 3.2vw, 46px);
+      line-height: .98;
+      letter-spacing: -.035em;
+    }
+
+    .musicLibraryInspectorCopy p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .musicLibraryInspectorActions,
+    .musicPlaylistEditorActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .musicLibraryFilePath {
+      overflow: hidden;
+      padding: 11px 12px;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 13px;
+      background: rgba(8, 13, 22, .45);
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .musicPlaylistStudio {
+      display: grid;
+      grid-template-columns: minmax(280px, .68fr) minmax(0, 1.32fr);
+      gap: 0;
+      overflow: hidden;
+      height: 620px;
+    }
+
+    .musicPlaylistRail {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      min-height: 0;
+      padding: 17px;
+      border-right: 1px solid var(--line);
+      background: rgba(8, 13, 22, .2);
+    }
+
+    .musicPlaylistComposer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .musicPlaylistPrototypeGrid {
+      display: grid;
+      align-content: start;
+      gap: 7px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+      scrollbar-gutter: stable;
+    }
+
+    .musicPlaylistPrototypeCard {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      padding: 9px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .musicPlaylistPrototypeCard:hover,
+    .musicPlaylistPrototypeCard.active {
+      border-color: rgba(191, 90, 242, .42);
+      background: rgba(191, 90, 242, .11);
+    }
+
+    .musicPlaylistGlyph {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(191, 90, 242, .34), rgba(100, 210, 255, .2));
+      font-size: 16px;
+    }
+
+    .musicPlaylistPrototypeCard strong,
+    .musicPlaylistPrototypeCard small {
+      display: block;
+    }
+
+    .musicPlaylistPrototypeCard small {
+      margin-top: 2px;
+      color: var(--muted);
+    }
+
+    .musicPlaylistEditor {
+      display: grid;
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      gap: 13px;
+      min-width: 0;
+      min-height: 0;
+      padding: 17px;
+    }
+
+    .musicPlaylistEditorHeader {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      align-items: flex-start;
+    }
+
+    .musicPlaylistEditorHeader h3,
+    .musicPlaylistEditorHeader p {
+      margin: 0;
+    }
+
+    .musicPlaylistEditorHeader h3 {
+      font-size: 26px;
+      letter-spacing: -.025em;
+    }
+
+    .musicPlaylistEditorHeader p {
+      margin-top: 4px;
+      color: var(--muted);
+    }
+
+    .musicPlaylistAddTarget {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      padding: 11px 12px;
+      border: 1px solid rgba(100, 210, 255, .23);
+      border-radius: 15px;
+      background: rgba(100, 210, 255, .07);
+    }
+
+    .musicPlaylistAddTarget strong,
+    .musicPlaylistAddTarget small {
+      display: block;
+    }
+
+    .musicPlaylistAddTarget small {
+      margin-top: 3px;
+      color: var(--muted);
+    }
+
+    .musicPrototypeTrackList {
+      overflow: hidden;
+      overflow-y: auto;
+      min-height: 0;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 16px;
+      background: rgba(8, 13, 22, .32);
+    }
+
+    .musicPrototypeTrackRow {
+      display: grid;
+      grid-template-columns: 25px 42px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      min-width: 0;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, .075);
+    }
+
+    .musicPrototypeTrackRow:last-child {
+      border-bottom: 0;
+    }
+
+    .musicPrototypeTrackIndex {
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .musicPrototypeTrackActions {
+      display: flex;
+      gap: 5px;
+    }
+
+    .musicMiniButton {
+      display: inline-grid;
+      place-items: center;
+      min-width: 34px;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .055);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .musicMiniButton:hover {
+      border-color: rgba(100, 210, 255, .42);
+      background: rgba(100, 210, 255, .11);
+    }
+
+    .musicMiniButton.danger:hover {
+      border-color: rgba(255, 69, 58, .48);
+      background: rgba(255, 69, 58, .12);
+    }
+
+    .musicEmptyState {
+      padding: 28px 16px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .musicPlaylistImportPrototype {
+      display: grid;
+      grid-template-columns: minmax(220px, .72fr) minmax(0, 1.28fr);
+      overflow: hidden;
+    }
+
+    .musicPlaylistImportIntro {
+      display: grid;
+      align-content: center;
+      gap: 8px;
+      padding: 21px;
+      border-right: 1px solid var(--line);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(255, 159, 10, .18), transparent 40%),
+        rgba(8, 13, 22, .2);
+    }
+
+    .musicPlaylistImportIntro h3,
+    .musicPlaylistImportIntro p {
+      margin: 0;
+    }
+
+    .musicPlaylistImportIntro p {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .musicPlaylistImportForm {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 9px;
+      align-items: center;
+      min-width: 0;
+      padding: 20px;
+    }
+
+    .musicPlaylistFilePicker {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      height: 42px;
+      padding: 0 13px;
+      border: 1px dashed rgba(255, 159, 10, .5);
+      border-radius: 12px;
+      background: rgba(255, 159, 10, .07);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .musicPlaylistFilePicker input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .musicPlaylistFilePicker span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .musicPlaylistImportOptions {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .musicPlaylistImportOptions label {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      color: var(--ink);
+    }
+
     .torrentChoiceGrid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 360px;
@@ -1172,9 +1727,76 @@
       .seg {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
+      .musicLibraryWorkspace,
+      .musicPlaylistStudio,
+      .musicPlaylistImportPrototype {
+        grid-template-columns: 1fr;
+      }
+      .musicLibraryBrowser,
+      .musicLibraryInspector {
+        height: auto;
+      }
+      .musicLibraryBrowser {
+        grid-template-rows: auto minmax(0, 620px);
+      }
+      .musicPlaylistStudio {
+        height: auto;
+      }
+      .musicPlaylistPrototypeGrid {
+        max-height: 360px;
+      }
+      .musicPrototypeTrackList {
+        max-height: 430px;
+      }
+      .musicPlaylistRail,
+      .musicPlaylistImportIntro {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .musicPlaylistPrototypeGrid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 760px) {
+      .torrentView { scroll-margin-top: 138px; }
+      .musicLibraryOverview {
+        grid-template-columns: 1fr;
+        padding: 17px;
+      }
+      .musicLibraryStats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .musicLibraryStat {
+        min-width: 0;
+        padding: 10px;
+      }
+      .musicLibraryCommand {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .musicLibraryCommand select {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      .musicLibraryInspectorHero {
+        grid-template-columns: 106px minmax(0, 1fr);
+      }
+      .musicPlaylistPrototypeGrid {
+        grid-template-columns: 1fr;
+      }
+      .musicPlaylistEditorHeader,
+      .musicPlaylistAddTarget {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+      .musicPlaylistImportForm {
+        grid-template-columns: 1fr;
+      }
+      .musicPlaylistImportOptions {
+        grid-column: auto;
+        align-items: flex-start;
+        flex-direction: column;
+      }
       .topbar {
         grid-template-columns: 1fr auto;
         gap: 10px;
@@ -1733,21 +2355,73 @@
             </section>
 
             <section class="torrentView" data-music-view="library">
-              <div class="contentGrid">
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Library</h3><p>Recently imported albums with Navidrome state.</p></div><span class="chip green">Navidrome</span></div>
-                  <button class="queueRow" data-music-result="Mezzanine"><span><strong>Mezzanine</strong><small>Massive Attack · FLAC · imported today</small></span><span class="chip green">Ready</span></button>
-                  <button class="queueRow" data-music-result="Dummy"><span><strong>Dummy</strong><small>Portishead · matched artwork · 11 tracks</small></span><span class="chip green">Ready</span></button>
-                  <button class="queueRow" data-music-result="In Rainbows"><span><strong>In Rainbows</strong><small>Radiohead · scan completed</small></span><span class="chip green">Ready</span></button>
+              <div class="musicLibraryPrototype">
+                <section class="musicLibraryOverview">
+                  <div class="musicLibraryOverviewCopy">
+                    <span class="chip green">Navidrome connected</span>
+                    <h2>Your music, arranged for action.</h2>
+                    <p>Browse the library, inspect the actual file, and build playlists without losing the song you selected.</p>
+                  </div>
+                  <div class="musicLibraryStats">
+                    <div class="musicLibraryStat"><strong id="musicLibraryTrackCount">32</strong><span>Tracks</span></div>
+                    <div class="musicLibraryStat"><strong id="musicLibraryPlaylistCount">9</strong><span>Playlists</span></div>
+                    <div class="musicLibraryStat"><strong>FLAC</strong><span>Preferred</span></div>
+                  </div>
                 </section>
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Library detail</h3><p>Artwork, path, and duplicate confidence.</p></div></div>
-                  <div class="previewBox" id="musicLibraryDetail">
-                    <span class="mediaCardArt" style="width:124px;border-radius:16px;"><img class="coverImg" data-cover-title="Mezzanine" alt="" /></span>
-                    <span class="chip blue">Album</span>
-                    <strong>Massive Attack - Mezzanine</strong>
-                    <small style="color:var(--muted);">/mnt/media/Music/Massive Attack/Mezzanine · 11 tracks · no duplicate detected</small>
-                    <button class="btn primary">Open in Music</button>
+
+                <div class="musicLibraryCommand">
+                  <input id="musicLibrarySearch" type="search" placeholder="Filter title, artist, or album..." aria-label="Filter music library" />
+                  <select id="musicLibrarySort" aria-label="Sort music library">
+                    <option value="recent">Recently added</option>
+                    <option value="title">Title A-Z</option>
+                    <option value="artist">Artist A-Z</option>
+                  </select>
+                  <button class="btn" id="musicLibraryRefresh" type="button">Refresh library</button>
+                </div>
+
+                <div class="musicLibraryWorkspace">
+                  <section class="musicLibraryBrowser">
+                    <div class="panelHeader">
+                      <div><h3>Library browser</h3><p id="musicLibraryResultLabel">8 clean tracks ready in Navidrome.</p></div>
+                      <span class="chip blue">Select a track</span>
+                    </div>
+                    <div class="musicLibraryRows" id="musicLibraryRows"></div>
+                  </section>
+
+                  <section class="musicLibraryInspector" id="musicLibraryDetail" aria-live="polite"></section>
+                </div>
+
+                <section class="musicPlaylistStudio">
+                  <div class="musicPlaylistRail">
+                    <div class="panelHeader">
+                      <div><h3>Playlists</h3><p>Choose a list or start a new one.</p></div>
+                    </div>
+                    <div class="musicPlaylistComposer">
+                      <input id="musicPlaylistCreateName" type="text" placeholder="New playlist name" aria-label="New playlist name" />
+                      <button class="btn primary" id="musicPlaylistCreate" type="button">Create</button>
+                    </div>
+                    <div class="musicPlaylistPrototypeGrid" id="musicPlaylistPrototypeGrid"></div>
+                  </div>
+                  <div class="musicPlaylistEditor" id="musicPlaylistPrototypeEditor"></div>
+                </section>
+
+                <section class="musicPlaylistImportPrototype">
+                  <div class="musicPlaylistImportIntro">
+                    <span class="chip orange">Import playlist</span>
+                    <h3>Bring an existing list with you.</h3>
+                    <p>Use a CSV export to resolve tracks already in the library and queue only the missing matches for review.</p>
+                  </div>
+                  <div class="musicPlaylistImportForm">
+                    <label class="musicPlaylistFilePicker">
+                      <input id="musicPlaylistCsvInput" type="file" accept=".csv,text/csv" />
+                      <span id="musicPlaylistCsvName">Choose a CSV file</span>
+                    </label>
+                    <input id="musicPlaylistImportName" type="text" placeholder="Imported playlist name" aria-label="Imported playlist name" />
+                    <button class="btn primary" id="musicPlaylistImportQueue" type="button">Review import</button>
+                    <div class="musicPlaylistImportOptions">
+                      <label><input id="musicPlaylistImportNavidrome" type="checkbox" checked /> Create in Navidrome after review</label>
+                      <span id="musicPlaylistImportStatus">Nothing queued. Your library is not changed until review.</span>
+                    </div>
                   </div>
                 </section>
               </div>
@@ -2380,6 +3054,54 @@
       { title: 'Blonde', meta: 'Frank Ocean · album · 2016', tone: 'green', a: '#57cc99', b: '#071a14', kind: 'album' },
       { title: 'Unknown Artist - Track 03', meta: 'Low confidence · needs repair', tone: 'red', a: '#8b2f3d', b: '#1b1216', kind: 'repair' },
     ];
+    const musicLibraryTracks = [
+      { id: 'teardrop', title: 'Teardrop', artist: 'Massive Attack', album: 'Mezzanine', duration: '5:31', format: 'FLAC', added: 'Today', a: '#6a4cff', b: '#0b1322' },
+      { id: 'angel', title: 'Angel', artist: 'Massive Attack', album: 'Mezzanine', duration: '6:19', format: 'FLAC', added: 'Today', a: '#5e48cc', b: '#09111f' },
+      { id: 'inertia-creeps', title: 'Inertia Creeps', artist: 'Massive Attack', album: 'Mezzanine', duration: '5:57', format: 'FLAC', added: 'Today', a: '#7657f5', b: '#111729' },
+      { id: 'dissolved-girl', title: 'Dissolved Girl', artist: 'Massive Attack', album: 'Mezzanine', duration: '6:06', format: 'FLAC', added: 'Today', a: '#6543df', b: '#0a1222' },
+      { id: 'roads', title: 'Roads', artist: 'Portishead', album: 'Dummy', duration: '5:02', format: 'FLAC', added: 'Yesterday', a: '#f2f2ee', b: '#202020' },
+      { id: 'sour-times', title: 'Sour Times', artist: 'Portishead', album: 'Dummy', duration: '4:11', format: 'FLAC', added: 'Yesterday', a: '#d9d9d5', b: '#242424' },
+      { id: 'glory-box', title: 'Glory Box', artist: 'Portishead', album: 'Dummy', duration: '5:08', format: 'FLAC', added: 'Yesterday', a: '#e5e1d8', b: '#28251f' },
+      { id: 'wandering-star', title: 'Wandering Star', artist: 'Portishead', album: 'Dummy', duration: '4:53', format: 'FLAC', added: 'Yesterday', a: '#cbc8c1', b: '#191b20' },
+      { id: 'nude', title: 'Nude', artist: 'Radiohead', album: 'In Rainbows', duration: '4:15', format: 'FLAC', added: '3 days ago', a: '#88b9ff', b: '#14213d' },
+      { id: 'weird-fishes', title: 'Weird Fishes / Arpeggi', artist: 'Radiohead', album: 'In Rainbows', duration: '5:18', format: 'FLAC', added: '3 days ago', a: '#75a9ef', b: '#17233c' },
+      { id: 'everything-right-place', title: 'Everything In Its Right Place', artist: 'Radiohead', album: 'Kid A', duration: '4:11', format: 'FLAC', added: '3 days ago', a: '#b6d8ff', b: '#233047' },
+      { id: 'reckoner', title: 'Reckoner', artist: 'Radiohead', album: 'In Rainbows', duration: '4:50', format: 'FLAC', added: '3 days ago', a: '#91c0fb', b: '#25304a' },
+      { id: 'jigsaw', title: 'Jigsaw Falling Into Place', artist: 'Radiohead', album: 'In Rainbows', duration: '4:09', format: 'FLAC', added: '3 days ago', a: '#6f9de0', b: '#162540' },
+      { id: 'let-it-happen', title: 'Let It Happen', artist: 'Tame Impala', album: 'Currents', duration: '7:47', format: 'ALAC', added: 'Last week', a: '#f2a65a', b: '#1b1f2a' },
+      { id: 'less-i-know', title: 'The Less I Know the Better', artist: 'Tame Impala', album: 'Currents', duration: '3:36', format: 'ALAC', added: 'Last week', a: '#ef8d54', b: '#272036' },
+      { id: 'new-person', title: 'New Person, Same Old Mistakes', artist: 'Tame Impala', album: 'Currents', duration: '6:03', format: 'ALAC', added: 'Last week', a: '#df7356', b: '#282442' },
+      { id: 'nights', title: 'Nights', artist: 'Frank Ocean', album: 'Blonde', duration: '5:07', format: 'FLAC', added: 'Last week', a: '#57cc99', b: '#071a14' },
+      { id: 'pink-white', title: 'Pink + White', artist: 'Frank Ocean', album: 'Blonde', duration: '3:04', format: 'FLAC', added: 'Last week', a: '#75d3a6', b: '#10251c' },
+      { id: 'ivy', title: 'Ivy', artist: 'Frank Ocean', album: 'Blonde', duration: '4:09', format: 'FLAC', added: 'Last week', a: '#42aa79', b: '#0a1813' },
+      { id: 'archangel', title: 'Archangel', artist: 'Burial', album: 'Untrue', duration: '4:00', format: 'FLAC', added: '2 weeks ago', a: '#4d5158', b: '#080b10' },
+      { id: 'near-dark', title: 'Near Dark', artist: 'Burial', album: 'Untrue', duration: '3:54', format: 'FLAC', added: '2 weeks ago', a: '#60636b', b: '#101216' },
+      { id: 'ghost-hardware', title: 'Ghost Hardware', artist: 'Burial', album: 'Untrue', duration: '4:53', format: 'FLAC', added: '2 weeks ago', a: '#373a40', b: '#090a0d' },
+      { id: 'joga', title: 'Joga', artist: 'Bjork', album: 'Homogenic', duration: '5:05', format: 'FLAC', added: '2 weeks ago', a: '#d14e5e', b: '#312142' },
+      { id: 'hyperballad', title: 'Hyperballad', artist: 'Bjork', album: 'Post', duration: '5:21', format: 'FLAC', added: '2 weeks ago', a: '#e58d55', b: '#26445f' },
+      { id: 'hidden-place', title: 'Hidden Place', artist: 'Bjork', album: 'Vespertine', duration: '5:29', format: 'FLAC', added: '2 weeks ago', a: '#d6edf2', b: '#5c7080' },
+      { id: 'retrograde', title: 'Retrograde', artist: 'James Blake', album: 'Overgrown', duration: '3:43', format: 'FLAC', added: 'Last month', a: '#d69b64', b: '#17202b' },
+      { id: 'limit-love', title: 'Limit to Your Love', artist: 'James Blake', album: 'James Blake', duration: '4:37', format: 'FLAC', added: 'Last month', a: '#8893a3', b: '#111620' },
+      { id: 'life-round-here', title: 'Life Round Here', artist: 'James Blake', album: 'Overgrown', duration: '3:37', format: 'FLAC', added: 'Last month', a: '#b47c50', b: '#202837' },
+      { id: 'space-song', title: 'Space Song', artist: 'Beach House', album: 'Depression Cherry', duration: '5:20', format: 'FLAC', added: 'Last month', a: '#7b3049', b: '#190d18' },
+      { id: 'myth', title: 'Myth', artist: 'Beach House', album: 'Bloom', duration: '4:18', format: 'FLAC', added: 'Last month', a: '#b197c5', b: '#192039' },
+      { id: 'hand-feeds', title: 'The Hand That Feeds', artist: 'Nine Inch Nails', album: 'With Teeth', duration: '3:31', format: 'FLAC', added: '2 months ago', a: '#d5d1c5', b: '#202020' },
+      { id: 'right-belongs', title: 'Right Where It Belongs', artist: 'Nine Inch Nails', album: 'With Teeth', duration: '5:04', format: 'FLAC', added: '2 months ago', a: '#bfb9ad', b: '#171717' },
+    ];
+    let selectedMusicLibraryId = 'teardrop';
+    let selectedMusicPlaylistId = 'late-night';
+    let playingMusicLibraryId = '';
+    let musicPrototypePlaylists = [
+      { id: 'late-night', name: 'Late night', tracks: ['teardrop', 'roads', 'nude', 'nights', 'archangel', 'joga', 'retrograde', 'space-song', 'near-dark', 'hidden-place', 'reckoner', 'ivy', 'myth', 'right-belongs'] },
+      { id: 'headphones', name: 'Headphones', tracks: ['angel', 'weird-fishes', 'let-it-happen', 'hyperballad', 'limit-love', 'inertia-creeps', 'jigsaw', 'ghost-hardware', 'pink-white', 'hand-feeds'] },
+      { id: 'recent-picks', name: 'Recent picks', tracks: ['teardrop', 'sour-times', 'nude', 'less-i-know', 'pink-white', 'reckoner', 'glory-box', 'everything-right-place'] },
+      { id: 'road-trip', name: 'Road trip', tracks: ['let-it-happen', 'hand-feeds', 'glory-box', 'everything-right-place', 'pink-white', 'hyperballad', 'less-i-know', 'jigsaw', 'myth', 'teardrop', 'new-person', 'roads'] },
+      { id: 'rainy-windows', name: 'Rainy windows', tracks: ['roads', 'archangel', 'near-dark', 'space-song', 'nude', 'retrograde', 'hidden-place', 'myth', 'limit-love', 'ivy', 'joga', 'weird-fishes', 'life-round-here', 'wandering-star', 'right-belongs', 'dissolved-girl'] },
+      { id: 'deep-focus', name: 'Deep focus', tracks: ['everything-right-place', 'weird-fishes', 'archangel', 'ghost-hardware', 'joga', 'hidden-place', 'retrograde', 'life-round-here', 'space-song', 'right-belongs', 'inertia-creeps', 'near-dark', 'reckoner', 'nude', 'roads', 'myth', 'limit-love', 'dissolved-girl'] },
+      { id: 'sunday-morning', name: 'Sunday morning', tracks: ['pink-white', 'ivy', 'myth', 'space-song', 'roads', 'nude', 'glory-box', 'reckoner', 'hyperballad', 'teardrop', 'life-round-here'] },
+      { id: 'electronic-pulse', name: 'Electronic pulse', tracks: ['archangel', 'near-dark', 'ghost-hardware', 'everything-right-place', 'let-it-happen', 'new-person', 'inertia-creeps', 'angel', 'hyperballad', 'joga', 'hand-feeds', 'jigsaw', 'retrograde', 'less-i-know', 'dissolved-girl'] },
+      { id: 'all-time-favorites', name: 'All-time favorites', tracks: ['teardrop', 'roads', 'nude', 'weird-fishes', 'let-it-happen', 'nights', 'archangel', 'joga', 'retrograde', 'space-song', 'glory-box', 'everything-right-place', 'pink-white', 'hyperballad', 'hand-feeds', 'myth', 'reckoner', 'ivy', 'right-belongs', 'angel'] },
+    ];
     const bookResults = [
       { title: 'Project Hail Mary', author: 'Andy Weir', meta: 'EPUB · 2021 · OceanofPDF direct', path: '/Books/Andy Weir/Project Hail Mary (2021).epub', tone: 'green', source: 'OceanofPDF', format: 'EPUB', delivery: 'Kindle and Kobo ready', a: '#294f7a', b: '#d58442', year: '2021', pages: '496', isbn: '9780593135204', summary: 'A lone astronaut wakes with no memory and has to solve an extinction-level problem one clue at a time.' },
       { title: 'The Three-Body Problem', author: 'Cixin Liu', meta: 'EPUB · translated fiction · multiple editions', path: '/Books/Cixin Liu/The Three-Body Problem.epub', tone: 'blue', source: 'OceanofPDF', format: 'EPUB', delivery: 'Saved offline', a: '#46386f', b: '#151b26', year: '2008', pages: '416', isbn: '9780765382030', summary: 'A secret military project and an alien civilization collide across history, science, and ideology.' },
@@ -2509,6 +3231,7 @@
     }
 
     function showMusicTab(tab) {
+      document.getElementById('musicPage')?.setAttribute('data-active-music-view', tab);
       document.querySelectorAll('[data-music-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.musicTab === tab));
       document.querySelectorAll('[data-music-view]').forEach(view => view.classList.toggle('active', view.dataset.musicView === tab));
       document.querySelector('[data-music-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2859,6 +3582,114 @@
       renderTorrentRecommendation();
     }
 
+    function musicLibraryTrack(id) {
+      return musicLibraryTracks.find(track => track.id === id) || musicLibraryTracks[0];
+    }
+
+    function musicLibraryPath(track) {
+      return `/mnt/media/Music/${track.artist}/${track.album}/${track.artist} - ${track.title}.${track.format.toLowerCase()}`;
+    }
+
+    function renderMusicLibraryPrototype() {
+      const rows = document.getElementById('musicLibraryRows');
+      const detail = document.getElementById('musicLibraryDetail');
+      if (!rows || !detail) return;
+      const search = (document.getElementById('musicLibrarySearch')?.value || '').trim().toLowerCase();
+      const sort = document.getElementById('musicLibrarySort')?.value || 'recent';
+      const filtered = musicLibraryTracks.filter(track => !search || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(search));
+      if (sort === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+      if (sort === 'artist') filtered.sort((a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title));
+      rows.innerHTML = filtered.length ? filtered.map(track => `
+        <button class="musicLibraryTrack ${track.id === selectedMusicLibraryId ? 'active' : ''}" type="button" data-music-library-id="${track.id}" aria-pressed="${track.id === selectedMusicLibraryId}">
+          <span class="musicLibraryTrackArt"><img src="${posterSvg(track.album, track.a, track.b)}" alt="" /></span>
+          <span class="musicLibraryTrackCopy"><strong>${track.title}</strong><small>${track.artist} / ${track.album}</small></span>
+          <span class="chip ${track.id === playingMusicLibraryId ? 'green' : 'blue'}">${track.id === playingMusicLibraryId ? 'Playing' : track.added}</span>
+        </button>
+      `).join('') : '<div class="musicEmptyState">No library tracks match that filter.</div>';
+
+      const track = musicLibraryTrack(selectedMusicLibraryId);
+      detail.innerHTML = `
+        <div class="panelHeader"><div><h3>Now selected</h3><p>File health and actions for one library track.</p></div><span class="chip green">No duplicate</span></div>
+        <div class="musicLibraryInspectorHero">
+          <div class="musicLibraryInspectorArt"><img src="${posterSvg(track.album, track.a, track.b)}" alt="${track.album} artwork" /></div>
+          <div class="musicLibraryInspectorCopy">
+            <span class="chip blue">${track.format} / ${track.duration}</span>
+            <h3>${track.title}</h3>
+            <p>${track.artist}<br />${track.album}</p>
+          </div>
+        </div>
+        <div class="detailFacts">
+          <span class="chip">Artwork matched</span>
+          <span class="chip">ReplayGain ready</span>
+          <span class="chip">Added ${track.added.toLowerCase()}</span>
+        </div>
+        <div class="musicLibraryFilePath" title="${musicLibraryPath(track)}">${musicLibraryPath(track)}</div>
+        <div class="musicLibraryInspectorActions">
+          <button class="btn primary" type="button" data-music-library-play="${track.id}">${track.id === playingMusicLibraryId ? 'Pause preview' : 'Preview track'}</button>
+          <button class="btn" type="button" data-music-library-action="repair">Repair metadata</button>
+          <button class="btn" type="button" data-music-library-action="classic">Open classic Music</button>
+          <button class="btn" type="button" data-music-library-action="quarantine">Quarantine</button>
+        </div>
+      `;
+      document.getElementById('musicLibraryTrackCount').textContent = musicLibraryTracks.length;
+      document.getElementById('musicLibraryPlaylistCount').textContent = musicPrototypePlaylists.length;
+      document.getElementById('musicLibraryResultLabel').textContent = `${filtered.length} clean track${filtered.length === 1 ? '' : 's'} ready in Navidrome.`;
+      renderMusicPlaylistPrototype();
+    }
+
+    function renderMusicPlaylistPrototype() {
+      const grid = document.getElementById('musicPlaylistPrototypeGrid');
+      const editor = document.getElementById('musicPlaylistPrototypeEditor');
+      if (!grid || !editor) return;
+      if (!musicPrototypePlaylists.some(playlist => playlist.id === selectedMusicPlaylistId)) selectedMusicPlaylistId = musicPrototypePlaylists[0]?.id || '';
+      grid.innerHTML = musicPrototypePlaylists.length ? musicPrototypePlaylists.map(playlist => `
+        <button class="musicPlaylistPrototypeCard ${playlist.id === selectedMusicPlaylistId ? 'active' : ''}" type="button" data-music-playlist-id="${playlist.id}" aria-pressed="${playlist.id === selectedMusicPlaylistId}">
+          <span class="musicPlaylistGlyph" aria-hidden="true">&#9835;</span>
+          <span><strong>${playlist.name}</strong><small>${playlist.tracks.length} track${playlist.tracks.length === 1 ? '' : 's'}</small></span>
+          <span class="chip ${playlist.id === selectedMusicPlaylistId ? 'red' : ''}">${playlist.id === selectedMusicPlaylistId ? 'Open' : 'View'}</span>
+        </button>
+      `).join('') : '<div class="musicEmptyState">Create your first playlist above.</div>';
+
+      const playlist = musicPrototypePlaylists.find(item => item.id === selectedMusicPlaylistId);
+      if (!playlist) {
+        editor.innerHTML = '<div class="musicEmptyState">Choose a name and create a playlist to begin.</div>';
+        return;
+      }
+      const selectedTrack = musicLibraryTrack(selectedMusicLibraryId);
+      const filter = (document.getElementById('musicPlaylistTrackFilter')?.value || '').trim().toLowerCase();
+      const tracks = playlist.tracks.map(musicLibraryTrack).filter(track => !filter || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(filter));
+      const alreadyAdded = playlist.tracks.includes(selectedTrack.id);
+      editor.innerHTML = `
+        <div class="musicPlaylistEditorHeader">
+          <div><span class="chip red">Playlist studio</span><h3>${playlist.name}</h3><p>${playlist.tracks.length} tracks / ready in Navidrome</p></div>
+          <div class="musicPlaylistEditorActions">
+            <button class="btn primary" type="button" data-music-playlist-action="play">Play all</button>
+            <button class="btn" type="button" data-music-playlist-action="rename">Rename</button>
+            <button class="btn" type="button" data-music-playlist-action="delete">Delete</button>
+          </div>
+        </div>
+        <div class="musicPlaylistAddTarget">
+          <span><strong>Add ${selectedTrack.title}</strong><small>${selectedTrack.artist} is the selected library track.</small></span>
+          <button class="btn ${alreadyAdded ? '' : 'primary'}" type="button" data-music-playlist-add ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? 'Already added' : 'Add to playlist'}</button>
+        </div>
+        <input class="musicPlaylistFilter" id="musicPlaylistTrackFilter" type="search" value="${filter}" placeholder="Filter this playlist..." aria-label="Filter playlist tracks" />
+        <div class="musicPrototypeTrackList">
+          ${tracks.length ? tracks.map((track, index) => `
+            <div class="musicPrototypeTrackRow" data-music-playlist-track-row="${track.id}">
+              <span class="musicPrototypeTrackIndex">${String(index + 1).padStart(2, '0')}</span>
+              <span class="musicPlaylistTrackArt"><img src="${posterSvg(track.album, track.a, track.b)}" alt="" /></span>
+              <span class="musicPrototypeTrackCopy"><strong>${track.title}</strong><small>${track.artist} / ${track.album} / ${track.duration}</small></span>
+              <span class="musicPrototypeTrackActions">
+                <button class="musicMiniButton" type="button" data-music-playlist-preview="${track.id}" aria-label="Preview ${track.title}">&#9654;</button>
+                <button class="musicMiniButton danger" type="button" data-music-playlist-remove="${track.id}" aria-label="Remove ${track.title}">x</button>
+              </span>
+            </div>
+          `).join('') : '<div class="musicEmptyState">No tracks match this playlist filter.</div>'}
+        </div>
+      `;
+      document.getElementById('musicLibraryPlaylistCount').textContent = musicPrototypePlaylists.length;
+    }
+
     function renderMusicSuggestions(query = '') {
       const box = document.getElementById('musicSuggestions');
       if (!box) return;
@@ -2892,7 +3723,11 @@
         `;
       }
       const library = document.getElementById('musicLibraryDetail');
-      if (library) {
+      if (library?.classList.contains('musicLibraryInspector')) {
+        const matchedTrack = musicLibraryTracks.find(track => track.title === item.title || track.album === item.title);
+        if (matchedTrack) selectedMusicLibraryId = matchedTrack.id;
+        renderMusicLibraryPrototype();
+      } else if (library) {
         library.innerHTML = `
           <span class="mediaCardArt" style="width:124px;border-radius:16px;"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
           <span class="chip blue">${item.kind === 'track' ? 'Track' : 'Album'}</span>
@@ -3259,6 +4094,112 @@
         showToast(`Opened ${bookResult.dataset.bookResult}`);
         return;
       }
+      const libraryTrack = event.target.closest('[data-music-library-id]');
+      if (libraryTrack) {
+        selectedMusicLibraryId = libraryTrack.dataset.musicLibraryId;
+        renderMusicLibraryPrototype();
+        return;
+      }
+      const libraryPreview = event.target.closest('[data-music-library-play]');
+      if (libraryPreview) {
+        playingMusicLibraryId = playingMusicLibraryId === libraryPreview.dataset.musicLibraryPlay ? '' : libraryPreview.dataset.musicLibraryPlay;
+        renderMusicLibraryPrototype();
+        showToast(playingMusicLibraryId ? `Previewing ${musicLibraryTrack(playingMusicLibraryId).title}` : 'Preview paused');
+        return;
+      }
+      const libraryAction = event.target.closest('[data-music-library-action]');
+      if (libraryAction) {
+        showToast(`Mock action: ${libraryAction.dataset.musicLibraryAction} for ${musicLibraryTrack(selectedMusicLibraryId).title}`);
+        return;
+      }
+      const playlistCard = event.target.closest('[data-music-playlist-id]');
+      if (playlistCard) {
+        selectedMusicPlaylistId = playlistCard.dataset.musicPlaylistId;
+        renderMusicPlaylistPrototype();
+        return;
+      }
+      if (event.target.closest('#musicPlaylistCreate')) {
+        const input = document.getElementById('musicPlaylistCreateName');
+        const name = input?.value.trim();
+        if (!name) {
+          showToast('Enter a playlist name first');
+          input?.focus();
+          return;
+        }
+        const idBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'playlist';
+        let id = idBase;
+        let suffix = 2;
+        while (musicPrototypePlaylists.some(playlist => playlist.id === id)) id = `${idBase}-${suffix++}`;
+        musicPrototypePlaylists.push({ id, name, tracks: [] });
+        selectedMusicPlaylistId = id;
+        input.value = '';
+        renderMusicLibraryPrototype();
+        showToast(`Created ${name}`);
+        return;
+      }
+      if (event.target.closest('[data-music-playlist-add]')) {
+        const playlist = musicPrototypePlaylists.find(item => item.id === selectedMusicPlaylistId);
+        if (playlist && !playlist.tracks.includes(selectedMusicLibraryId)) playlist.tracks.push(selectedMusicLibraryId);
+        renderMusicPlaylistPrototype();
+        showToast(`Added ${musicLibraryTrack(selectedMusicLibraryId).title}`);
+        return;
+      }
+      const playlistRemove = event.target.closest('[data-music-playlist-remove]');
+      if (playlistRemove) {
+        const playlist = musicPrototypePlaylists.find(item => item.id === selectedMusicPlaylistId);
+        if (playlist) playlist.tracks = playlist.tracks.filter(id => id !== playlistRemove.dataset.musicPlaylistRemove);
+        renderMusicPlaylistPrototype();
+        showToast('Track removed from playlist');
+        return;
+      }
+      const playlistPreview = event.target.closest('[data-music-playlist-preview]');
+      if (playlistPreview) {
+        playingMusicLibraryId = playlistPreview.dataset.musicPlaylistPreview;
+        renderMusicLibraryPrototype();
+        showToast(`Previewing ${musicLibraryTrack(playingMusicLibraryId).title}`);
+        return;
+      }
+      const playlistAction = event.target.closest('[data-music-playlist-action]');
+      if (playlistAction) {
+        const playlist = musicPrototypePlaylists.find(item => item.id === selectedMusicPlaylistId);
+        if (!playlist) return;
+        if (playlistAction.dataset.musicPlaylistAction === 'delete') {
+          musicPrototypePlaylists = musicPrototypePlaylists.filter(item => item.id !== playlist.id);
+          renderMusicLibraryPrototype();
+          showToast(`Deleted ${playlist.name}`);
+        } else if (playlistAction.dataset.musicPlaylistAction === 'rename') {
+          const nextName = window.prompt('Rename playlist', playlist.name)?.trim();
+          if (nextName) {
+            playlist.name = nextName;
+            renderMusicPlaylistPrototype();
+            showToast(`Renamed playlist to ${nextName}`);
+          }
+        } else {
+          showToast(`Playing ${playlist.name}`);
+        }
+        return;
+      }
+      if (event.target.closest('#musicLibraryRefresh')) {
+        const button = document.getElementById('musicLibraryRefresh');
+        button.textContent = 'Synced';
+        renderMusicLibraryPrototype();
+        setTimeout(() => { button.textContent = 'Refresh library'; }, 1400);
+        showToast('Navidrome library refreshed');
+        return;
+      }
+      if (event.target.closest('#musicPlaylistImportQueue')) {
+        const fileName = document.getElementById('musicPlaylistCsvName')?.textContent || '';
+        const name = document.getElementById('musicPlaylistImportName')?.value.trim() || 'Imported playlist';
+        const status = document.getElementById('musicPlaylistImportStatus');
+        if (fileName === 'Choose a CSV file') {
+          status.textContent = 'Choose a CSV file before starting review.';
+          showToast('Choose a CSV file first');
+        } else {
+          status.textContent = `${name}: 24 rows ready for match review; nothing imported yet.`;
+          showToast(`Prepared ${name} for review`);
+        }
+        return;
+      }
       const musicBack = event.target.closest('[data-music-back]');
       if (musicBack) {
         showMusicTab('discover');
@@ -3376,6 +4317,23 @@
       document.getElementById('musicSuggestions')?.classList.add('open');
       showToast('Mock action: music search updated');
     });
+    document.getElementById('musicLibrarySearch')?.addEventListener('input', renderMusicLibraryPrototype);
+    document.getElementById('musicLibrarySort')?.addEventListener('change', renderMusicLibraryPrototype);
+    document.addEventListener('input', event => {
+      if (event.target.id !== 'musicPlaylistTrackFilter') return;
+      const query = event.target.value.trim().toLowerCase();
+      document.querySelectorAll('[data-music-playlist-track-row]').forEach(row => {
+        const track = musicLibraryTrack(row.dataset.musicPlaylistTrackRow);
+        row.hidden = Boolean(query) && !`${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(query);
+      });
+    });
+    document.getElementById('musicPlaylistCsvInput')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      document.getElementById('musicPlaylistCsvName').textContent = file?.name || 'Choose a CSV file';
+      if (file && !document.getElementById('musicPlaylistImportName').value.trim()) {
+        document.getElementById('musicPlaylistImportName').value = file.name.replace(/\.csv$/i, '').replace(/[_-]+/g, ' ');
+      }
+    });
     document.getElementById('bookQuery')?.addEventListener('input', event => renderBookSuggestions(event.target.value));
     document.getElementById('bookQuery')?.addEventListener('focus', event => renderBookSuggestions(event.target.value));
     document.getElementById('bookType')?.addEventListener('change', () => {
@@ -3413,6 +4371,7 @@
     renderTorrentResults();
     renderMusicSuggestions();
     renderSelectedMusic('Teardrop');
+    renderMusicLibraryPrototype();
     renderMangaSelection('Frieren');
     renderBookDetail('Project Hail Mary');
     renderBookReader('Project Hail Mary', false);
