@@ -50,6 +50,9 @@ _CHALLENGE_MARKERS = (
     "turnstile",
     "/cdn-cgi/challenge-platform/",
 )
+_SEARCH_TIMEOUT_SECONDS = 8
+_SEARCH_CACHE_TTL_SECONDS = 15 * 60
+_SEARCH_STALE_SECONDS = 24 * 60 * 60
 
 
 @dataclass
@@ -71,6 +74,8 @@ class BookResult:
 
 
 _session_local = threading.local()
+_search_cache: dict[str, tuple[float, list[BookResult]]] = {}
+_search_cache_lock = threading.Lock()
 
 
 def _session() -> "cffi_requests.Session":
@@ -207,8 +212,11 @@ def _record_test(ok: bool, error: str = "") -> None:
 def test_session(q: str = "dune") -> dict[str, Any]:
     try:
         rows = _search_sync(q, 3)
-        ok = bool(rows)
-        message = f"{len(rows)} result(s)" if ok else "No results returned"
+        if not rows:
+            raise RuntimeError("No search results returned")
+        _resolve_sync(rows[0].download_url, rows[0].extension)
+        ok = True
+        message = f"Search and download access passed ({len(rows)} result(s))"
         _record_test(ok, "" if ok else message)
         return {"ok": ok, "message": message, "count": len(rows), "results": [r.__dict__ for r in rows[:3]], **session_status()}
     except Exception as e:
@@ -272,16 +280,29 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
 
 
 def _search_sync(q: str, limit: int) -> list[BookResult]:
+    cache_key = " ".join((q or "").casefold().split())
+    now = time()
+    with _search_cache_lock:
+        cached = _search_cache.get(cache_key)
+    if cached and now - cached[0] <= _SEARCH_CACHE_TTL_SECONDS:
+        return cached[1][:limit]
+
     sess = _session()
     try:
-        r = sess.get(_SEARCH_URL, params={"s": q}, timeout=20, **_request_kwargs())
+        r = sess.get(_SEARCH_URL, params={"s": q}, timeout=_SEARCH_TIMEOUT_SECONDS, **_request_kwargs())
         if _is_challenge_response(r):
             raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
         r.raise_for_status()
     except Exception as e:
         logger.warning("OceanofPDF search failed q=%r: %s", q, e)
+        if cached and now - cached[0] <= _SEARCH_STALE_SECONDS:
+            return cached[1][:limit]
         return []
-    return _parse_search(r.text, limit)
+    rows = _parse_search(r.text, max(limit, 50))
+    if rows:
+        with _search_cache_lock:
+            _search_cache[cache_key] = (now, rows)
+    return rows[:limit]
 
 
 async def search(q: str, limit: int = 25) -> list[BookResult]:
@@ -326,7 +347,7 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
     data = dict(start_data)
     seen_actions: set[str] = set()
     for _ in range(max_hops):
-        r = sess.post(action, data=data, timeout=30, **_request_kwargs({"Referer": referer}))
+        r = sess.post(action, data=data, timeout=10, **_request_kwargs({"Referer": referer}))
         if _is_challenge_response(r):
             raise RuntimeError("OceanofPDF Cloudflare challenge during download resolution. Update the OceanofPDF session cookie.")
         r.raise_for_status()

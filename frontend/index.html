@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=304" />
-  <script>window.PIMEDIA_ASSET_VERSION = '304';</script>
+  <link rel="stylesheet" href="/css/app.css?v=305" />
+  <script>window.PIMEDIA_ASSET_VERSION = '305';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -8229,6 +8229,31 @@
             <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.')"></p>
           </section>
 
+          <section class="panel bookDownloadPanel" x-show="section !== 'reader' && bookDownloadItems().length" x-cloak aria-live="polite">
+            <div class="panelHeader">
+              <div><h3>Book downloads</h3><p>Managed here in Books. Ebook files import automatically and never enter Torrent Review.</p></div>
+              <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
+            </div>
+            <div class="bookDownloadList">
+              <template x-for="item in bookDownloadItems()" :key="'book-download:' + item.id">
+                <article class="bookDownloadRow">
+                  <span class="bookDownloadGlyph" aria-hidden="true">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 14h6M9 18h4"/></svg>
+                  </span>
+                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small></span>
+                  <span class="bookDownloadState">
+                    <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
+                    <span class="bookDownloadProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100"><span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span></span>
+                  </span>
+                  <span class="bookDownloadActions" x-show="bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
+                    <button class="btn sm" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry</button>
+                    <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel</button>
+                  </span>
+                </article>
+              </template>
+            </div>
+          </section>
+
           <section class="torrentView active" x-show="section==='search'">
             <div class="torrentSearchWrap" id="bookSearchCard" @click.outside="bookSuggestionsOpen=false">
               <form class="torrentSearch" @submit.prevent="searchDropdownOnly()">
@@ -8265,6 +8290,20 @@
                 </template>
               </div>
               <div class="mini" x-show="loading" x-text="status"></div>
+              <details class="bookSourceSession" x-show="$store.app.isAdmin && source === 'oceanofpdf'" x-cloak>
+                <summary>OceanofPDF direct-download access</summary>
+                <div class="mini" x-text="oceanSessionStatus || 'Checking direct-download access...'"></div>
+                <p class="hint" x-show="!oceanSession.configured">Search can work without a session, but Cloudflare may block direct files. Kindle automatically falls back to an ebook torrent; add a browser cookie here to restore direct downloads.</p>
+                <div class="grid2">
+                  <input x-model="oceanCookie" type="password" placeholder="OceanofPDF browser Cookie header" autocomplete="off" />
+                  <input x-model="oceanReferer" placeholder="https://oceanofpdf.com/" />
+                </div>
+                <div class="row gap wrap">
+                  <button class="btn sm primary" type="button" @click="saveOceanSession()" :disabled="oceanSessionLoading">Save session</button>
+                  <button class="btn sm" type="button" @click="testOceanSession()" :disabled="oceanSessionLoading || !oceanSession.configured">Test search + download</button>
+                  <button class="btn sm musicCancelBtn" type="button" @click="clearOceanSession()" :disabled="oceanSessionLoading || !oceanSession.configured">Clear</button>
+                </div>
+              </details>
             </div>
 
             <section class="carouselPanel booksRecommendedEditionsPanel">
@@ -8465,31 +8504,6 @@
                   </div>
                 </div>
               </section>
-            </div>
-          </section>
-
-          <section class="panel bookDownloadPanel" x-show="['search','detail','library'].includes(section) && bookDownloadItems().length" x-cloak aria-live="polite">
-            <div class="panelHeader">
-              <div><h3>Book downloads</h3><p>Managed inside Books. Ebook files import automatically and do not enter Torrent Review.</p></div>
-              <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
-            </div>
-            <div class="bookDownloadList">
-              <template x-for="item in bookDownloadItems()" :key="'book-download:' + item.id">
-                <article class="bookDownloadRow">
-                  <span class="bookDownloadGlyph" aria-hidden="true">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 14h6M9 18h4"/></svg>
-                  </span>
-                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small></span>
-                  <span class="bookDownloadState">
-                    <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
-                    <span class="bookDownloadProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100"><span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span></span>
-                  </span>
-                  <span class="bookDownloadActions" x-show="bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
-                    <button class="btn sm" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry</button>
-                    <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel</button>
-                  </span>
-                </article>
-              </template>
             </div>
           </section>
 
@@ -10398,23 +10412,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=304"></script>
-<script defer src="/js/api.js?v=304"></script>
-<script defer src="/js/offline.js?v=304"></script>
-<script defer src="/js/app.js?v=304"></script>
-<script defer src="/js/views/activity.js?v=304"></script>
-<script defer src="/js/views/torrents.js?v=304"></script>
-<script defer src="/js/views/queue.js?v=304"></script>
-<script defer src="/js/views/music-cinema.js?v=304"></script>
-<script defer src="/js/views/music.js?v=304"></script>
-<script defer src="/js/views/files.js?v=304"></script>
-<script defer src="/js/views/services.js?v=304"></script>
-<script defer src="/js/views/manga.js?v=304"></script>
-<script defer src="/js/views/manga-cinema.js?v=304"></script>
-<script defer src="/js/views/books.js?v=304"></script>
-<script defer src="/js/views/offline-page.js?v=304"></script>
-<script defer src="/js/views/audiobooks.js?v=304"></script>
-<script defer src="/js/palette.js?v=304"></script>
+<script defer src="/js/shader.js?v=305"></script>
+<script defer src="/js/api.js?v=305"></script>
+<script defer src="/js/offline.js?v=305"></script>
+<script defer src="/js/app.js?v=305"></script>
+<script defer src="/js/views/activity.js?v=305"></script>
+<script defer src="/js/views/torrents.js?v=305"></script>
+<script defer src="/js/views/queue.js?v=305"></script>
+<script defer src="/js/views/music-cinema.js?v=305"></script>
+<script defer src="/js/views/music.js?v=305"></script>
+<script defer src="/js/views/files.js?v=305"></script>
+<script defer src="/js/views/services.js?v=305"></script>
+<script defer src="/js/views/manga.js?v=305"></script>
+<script defer src="/js/views/manga-cinema.js?v=305"></script>
+<script defer src="/js/views/books.js?v=305"></script>
+<script defer src="/js/views/offline-page.js?v=305"></script>
+<script defer src="/js/views/audiobooks.js?v=305"></script>
+<script defer src="/js/palette.js?v=305"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

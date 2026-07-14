@@ -44,6 +44,7 @@ function booksView() {
     libraryRefreshing: false,
     bookDeliveryBusy: '',
     bookDeliveryStatus: '',
+    _lastKindleFailure: null,
     bookSuggestionsOpen: false,
     bookSuggestionResults: [],
     bookSuggestionLoading: false,
@@ -854,6 +855,14 @@ function booksView() {
       return item?.title || item?.name || item?.filename || 'Untitled book';
     },
 
+    bookComparableTitle(item) {
+      return this.bookTitle(item)
+        .replace(/\.(epub|pdf|mobi|azw3?|djvu|fb2|cb[rz]|docx?|rtf|html?|txt)$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLocaleLowerCase();
+    },
+
     bookAuthor(item) {
       return item?.author || item?.artist || '';
     },
@@ -880,7 +889,11 @@ function booksView() {
     },
 
     bookSearchQuery(item) {
-      return (item?.searchQuery || [this.bookTitle(item), this.bookAuthor(item)].filter(Boolean).join(' ') || this.query || '').trim();
+      const title = this.bookTitle(item).trim();
+      const author = this.bookAuthor(item).trim();
+      const authorSuffix = author ? new RegExp(`\\s*\\(${author.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\)\\s*$`, 'i') : null;
+      const cleanTitle = authorSuffix ? title.replace(authorSuffix, '').trim() : title;
+      return (cleanTitle && cleanTitle !== 'Untitled book' ? cleanTitle : (item?.searchQuery || this.query || '')).trim();
     },
 
     bookIsDirectDownload(item) {
@@ -1544,10 +1557,26 @@ function booksView() {
     },
 
     bookDetailLocalItem(item = this.selectedBookOrFallback()) {
-      if (this.bookLibraryItem?.rel) return this.bookLibraryItem;
+      const title = this.bookComparableTitle(item);
+      if (this.bookLibraryItem?.rel && this.bookComparableTitle(this.bookLibraryItem) === title) return this.bookLibraryItem;
       if (item?.rel) return item;
-      const title = this.bookTitle(item).trim().toLowerCase();
-      return (this.recentlyAdded || []).find(row => this.bookTitle(row).trim().toLowerCase() === title) || null;
+      return (this.recentlyAdded || []).find(row => this.bookComparableTitle(row) === title) || null;
+    },
+
+    async findLibraryBook(item = this.selectedBookOrFallback()) {
+      const local = this.bookDetailLocalItem(item);
+      if (local?.rel) return local;
+      const title = this.bookTitle(item);
+      if (!title || title === 'Untitled book') return null;
+      try {
+        const data = await API.booksLibraryMatch(title);
+        if (!data?.found || !data.item?.rel) return null;
+        const matched = { ...data.item, _kind: 'book' };
+        this.recentlyAdded = [matched, ...(this.recentlyAdded || []).filter(row => row.rel !== matched.rel)].slice(0, 24);
+        return matched;
+      } catch {
+        return null;
+      }
     },
 
     bookDeviceStatus(item = this.selectedBookOrFallback()) {
@@ -2243,7 +2272,11 @@ function booksView() {
             this.bookDeliveryStatus = 'OceanofPDF could not provide that file. Try another edition or the torrent fallback.';
           }
           Alpine.store('app').toast(e.message, 'bad');
-          return { success: false, error: e.message || 'Book download failed' };
+          return {
+            success: false,
+            error: e.message || 'Book download failed',
+            providerUnavailable: e?.status === 502 || e?.code === 'PROVIDER_UNAVAILABLE',
+          };
         } finally {
           const d = { ...this._dl };
           delete d[key];
@@ -2272,6 +2305,13 @@ function booksView() {
       this.bookLibraryBusy = true;
       this.bookLibraryStatus = 'Finding the best file for your PiMedia Books library...';
       try {
+        const local = await this.findLibraryBook(item);
+        if (local?.rel) {
+          this.bookLibraryItem = local;
+          this.bookLibraryStatus = 'Already in your PiMedia Books library.';
+          Alpine.store('app').toast('This book is already in your library', 'info');
+          return;
+        }
         const resolved = await this.ensureBookDetailDownloadable(item);
         if (!resolved) {
           this.bookLibraryStatus = 'No downloadable edition is available yet.';
@@ -2280,13 +2320,24 @@ function booksView() {
         if (this.bookIsTorrentFallback(resolved)) {
           this.bookLibraryStatus = 'Adding the ebook torrent to the download queue...';
           const queued = await this.queueTorrent(resolved);
-          this.bookLibraryStatus = queued
+          this.bookLibraryStatus = queued?.already_in_library
+            ? 'Already in your PiMedia Books library.'
+            : queued
             ? 'Queued in Books. The ebook will import into Library automatically when it finishes.'
             : 'The ebook could not be queued. Try another edition.';
           return;
         }
         this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
         const result = await this.downloadBook(resolved);
+        if (result?.providerUnavailable) {
+          this.bookLibraryStatus = 'Direct source unavailable. Finding an ebook torrent fallback...';
+          const fallback = await this.findPirateBayBook(resolved);
+          if (fallback) {
+            await this.queueTorrent(fallback);
+            this.bookLibraryStatus = 'Queued in Books. The ebook will import into Library automatically.';
+            return;
+          }
+        }
         if (result?.error) throw new Error(result.error);
         if (result?.success) {
           const local = (this.recentlyAdded || []).find(row =>
@@ -2308,6 +2359,15 @@ function booksView() {
     async sendSelectedBookToKindle(item = this.selectedBookOrFallback(), opts = {}) {
       this.bookDeliveryBusy = 'kindle';
       this.bookDeliveryStatus = 'Preparing Kindle delivery...';
+      const local = await this.findLibraryBook(item);
+      if (local?.rel) {
+        try {
+          await this.sendToKindle(local, opts);
+        } finally {
+          this.bookDeliveryBusy = '';
+        }
+        return;
+      }
       const resolved = await this.ensureBookDetailDownloadable(item);
       if (!resolved) {
         this.bookDeliveryBusy = '';
@@ -2329,7 +2389,15 @@ function booksView() {
         return;
       }
       try {
-        await this.sendToKindle(resolved, opts);
+        const sent = await this.sendToKindle(resolved, opts);
+        if (!sent && this._lastKindleFailure?.providerUnavailable) {
+          this.bookDeliveryStatus = 'Direct source unavailable. Finding a Kindle fallback...';
+          const fallback = await this.findPirateBayBook(resolved);
+          if (fallback) {
+            const queued = await this.pirateBaySendToKindle(fallback, opts);
+            if (queued) this.bookDeliveryStatus = 'Queued in Books. It will send to Kindle automatically when ready.';
+          }
+        }
       } finally {
         this.bookDeliveryBusy = '';
       }
@@ -2517,17 +2585,22 @@ function booksView() {
       const key = `kindle:${this.dlKey(item)}`;
       if (this._dl[key]) return false;
       if (!await this._kindleStatusReady()) return false;
-      if (!(item.direct_download && item._src === 'oceanofpdf')) {
-        Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
+      const local = await this.findLibraryBook(item);
+      const direct = item?.direct_download && item?._src === 'oceanofpdf' && item?.download_url;
+      if (!local?.rel && !direct) {
+        Alpine.store('app').toast('No local or direct ebook file is available', 'warn');
         return false;
       }
       const target = opts.send_all ? 'all linked Kindles' : (opts.kindle_email || this.kindleAccounts()[0]?.email || 'Kindle');
       this.bookDeliveryBusy = 'kindle';
       this.bookDeliveryStatus = `Sending ${item.title || 'book'} to ${target}...`;
+      this._lastKindleFailure = null;
       this._dl = { ...this._dl, [key]: true };
       try {
-        const savedPath = await this._ensureDownloaded(item);
-        const res = await API.bookSendToKindle(savedPath, item.title, opts);
+        const delivery = local?.rel
+          ? { library_rel: local.rel }
+          : { source: 'oceanofpdf', download_url: item.download_url, extension: item.extension || 'epub' };
+        const res = await API.bookSendToKindle(delivery, this.bookTitle(item), opts);
         const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
         const failed = Array.isArray(res.failed) ? res.failed.length : 0;
         if (failed) {
@@ -2539,6 +2612,10 @@ function booksView() {
         }
         return failed === 0;
       } catch (e) {
+        this._lastKindleFailure = {
+          providerUnavailable: Boolean(e?.status === 502 && /oceanofpdf|prepare this book/i.test(e?.message || '')),
+          message: e?.message || 'Kindle delivery failed.',
+        };
         this.bookDeliveryStatus = e.message || 'Kindle delivery failed.';
         Alpine.store('app').toast(e.message, 'bad');
         return false;
@@ -2738,6 +2815,12 @@ function booksView() {
     async queueTorrent(item) {
       const key = item.info_hash || item.magnet || item.title;
       if (this._dl[key]) return;
+      const local = await this.findLibraryBook(item);
+      if (local?.rel) {
+        this.bookLibraryItem = local;
+        Alpine.store('app').toast('This book is already in your library', 'info');
+        return { success: true, already_in_library: true, library_rel: local.rel };
+      }
       this._dl = { ...this._dl, [key]: true };
       try {
         const result = await API.torrentDownload(item.magnet, item.title, 'ebooks', {
@@ -2755,6 +2838,20 @@ function booksView() {
         const d = { ...this._dl };
         delete d[key];
         this._dl = d;
+      }
+    },
+
+    async findPirateBayBook(item) {
+      const q = this.bookSearchQuery(item);
+      if (!q) return null;
+      try {
+        const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 1);
+        const rows = (data.results || [])
+          .map(row => ({ ...row, _src: 'piratebay' }))
+          .filter(row => row.magnet && this.isEbookLikeTitle(row.title));
+        return rows[0] || null;
+      } catch {
+        return null;
       }
     },
 
@@ -2783,6 +2880,8 @@ function booksView() {
       const key = this.pbKindleKey(item);
       if (this._dl[key]) return false;
       if (!await this._kindleStatusReady()) return false;
+      const local = await this.findLibraryBook(item);
+      if (local?.rel) return this.sendToKindle(local, opts);
       this._dl = { ...this._dl, [key]: true };
       try {
         await API.torrentDownload(item.magnet, item.title, 'ebooks', {

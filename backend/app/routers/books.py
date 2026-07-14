@@ -5,6 +5,7 @@ via the torrent flow.
 import logging
 import re
 import asyncio
+import tempfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,61 @@ def _allocate_dest(dest_dir: Path, filename: str) -> Path:
         dest = dest_dir / f"{stem} ({i}){suffix}"
         i += 1
     return dest
+
+
+def _ocean_download_fields(body: dict[str, Any]) -> tuple[str, str, str]:
+    source = str(body.get("source") or "").strip().lower()
+    if source != "oceanofpdf":
+        raise HTTPException(status_code=400, detail="Unsupported download source")
+    url_raw = str(body.get("download_url") or "").strip()
+    if not url_raw:
+        raise HTTPException(status_code=400, detail="download_url required")
+    parsed = urlparse(url_raw)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host != "oceanofpdf.com" or "/authors/" not in parsed.path:
+        raise HTTPException(status_code=400, detail="Unsupported OceanofPDF page")
+    title = str(body.get("title") or "book").strip()
+    extension = str(body.get("extension") or "epub").strip().lower().lstrip(".") or "epub"
+    if f".{extension}" not in _BOOK_EXTS:
+        extension = "epub"
+    return url_raw, title, extension
+
+
+def _resolve_library_book(raw_rel: str) -> Path:
+    rel = str(raw_rel or "").replace("\\", "/").lstrip("/")
+    if not rel:
+        raise HTTPException(status_code=400, detail="library_rel required")
+    root = get_settings().final_books_dir.resolve()
+    try:
+        target = (root / rel).resolve()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid Books library path")
+    if not _is_within(target, root):
+        raise HTTPException(status_code=400, detail="Path outside Books library")
+    if not target.is_file() or target.suffix.lower() not in _BOOK_EXTS:
+        raise HTTPException(status_code=404, detail="Book not found in library")
+    return target
+
+
+def _book_identity(value: str) -> str:
+    name = Path(str(value or "")).stem
+    return re.sub(r"\s+", " ", name).strip().casefold()
+
+
+def _find_library_book(title: str) -> Path | None:
+    wanted = _book_identity(title)
+    if not wanted:
+        return None
+    root = get_settings().final_books_dir
+    if not root.exists():
+        return None
+    try:
+        for candidate in root.rglob("*"):
+            if candidate.is_file() and candidate.suffix.lower() in _BOOK_EXTS and _book_identity(candidate.name) == wanted:
+                return candidate
+    except Exception as e:
+        logger.debug("Books library match failed title=%r: %s", title, e)
+    return None
 
 
 @router.get("/search")
@@ -175,6 +231,33 @@ async def books_cover_test(
     }
 
 
+@router.get("/library-match")
+async def books_library_match(
+    title: str = Query("", max_length=240),
+    _user=Depends(require_auth),
+):
+    match = await asyncio.to_thread(_find_library_book, title)
+    if not match:
+        return {"found": False, "item": None}
+    root = get_settings().final_books_dir
+    try:
+        rel = str(match.relative_to(root))
+    except Exception:
+        rel = match.name
+    stat = match.stat()
+    return {
+        "found": True,
+        "item": {
+            "name": match.stem,
+            "filename": match.name,
+            "rel": rel,
+            "size": stat.st_size,
+            "mtime": stat.st_mtime,
+            "ext": match.suffix.lower().lstrip("."),
+        },
+    }
+
+
 @router.post("/download")
 async def books_download(req: Request, _user=Depends(require_auth)):
     try:
@@ -182,22 +265,7 @@ async def books_download(req: Request, _user=Depends(require_auth)):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-    source = (body.get("source") or "").strip().lower()
-    if source != "oceanofpdf":
-        raise HTTPException(status_code=400, detail="Unsupported download source")
-
-    url_raw = (body.get("download_url") or "").strip()
-    if not url_raw:
-        raise HTTPException(status_code=400, detail="download_url required")
-    parsed = urlparse(url_raw)
-    host = (parsed.hostname or "").lower()
-    if parsed.scheme != "https" or host != "oceanofpdf.com" or "/authors/" not in parsed.path:
-        raise HTTPException(status_code=400, detail="Unsupported OceanofPDF page")
-
-    title = (body.get("title") or "book").strip()
-    extension = (body.get("extension") or "pdf").strip().lower().lstrip(".") or "pdf"
-    if extension not in {"pdf", "epub", "mobi"}:
-        extension = "pdf"
+    url_raw, title, extension = _ocean_download_fields(body)
     filename = _safe_book_filename(title, extension)
 
     settings = get_settings()
@@ -321,13 +389,33 @@ async def books_send_to_kindle(req: Request):
     if not linked_emails:
         raise HTTPException(status_code=400, detail="Kindle not linked — set your address in Settings")
 
-    file_path = _resolve_path_in_roots((body.get("path") or "").strip(), claims)
-    title = (body.get("title") or file_path.stem).strip()
     requested_email = kindle_store.normalize_email((body.get("kindle_email") or "").strip())
     send_all = bool(body.get("send_all", False))
     if requested_email and requested_email not in linked_emails:
         raise HTTPException(status_code=400, detail="Kindle address is not linked to your account")
     targets = linked_emails if send_all else [requested_email or linked_emails[0]]
+
+    temporary_download: tempfile.TemporaryDirectory | None = None
+    raw_path = str(body.get("path") or "").strip()
+    library_rel = str(body.get("library_rel") or "").strip()
+    if raw_path:
+        file_path = _resolve_path_in_roots(raw_path, claims)
+    elif library_rel:
+        file_path = _resolve_library_book(library_rel)
+    elif str(body.get("source") or "").strip().lower() == "oceanofpdf":
+        url_raw, remote_title, extension = _ocean_download_fields(body)
+        temporary_download = tempfile.TemporaryDirectory(prefix="pimedia-kindle-")
+        file_path = Path(temporary_download.name) / _safe_book_filename(remote_title, extension)
+        try:
+            await oceanofpdf.download_to(url_raw, extension, file_path, _MAX_BOOK_BYTES)
+        except Exception as e:
+            temporary_download.cleanup()
+            logger.warning("OceanofPDF Kindle fetch failed url=%s: %s", url_raw, e)
+            raise HTTPException(status_code=502, detail="OceanofPDF could not prepare this book for Kindle")
+    else:
+        raise HTTPException(status_code=400, detail="Choose a Books library file or OceanofPDF edition")
+
+    title = str(body.get("title") or file_path.stem).strip()
 
     sent: list[str] = []
     failed: list[dict[str, str]] = []
@@ -343,6 +431,9 @@ async def books_send_to_kindle(req: Request):
     except Exception as e:
         logger.warning("Kindle send failed jellyfin_id=%s file=%s: %s", jellyfin_id, file_path.name, e)
         raise HTTPException(status_code=502, detail="Kindle send failed")
+    finally:
+        if temporary_download is not None:
+            temporary_download.cleanup()
     if failed and not sent:
         raise HTTPException(status_code=400, detail=failed[0]["error"] or "Kindle send failed")
     if failed:

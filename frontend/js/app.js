@@ -805,8 +805,14 @@ document.addEventListener('alpine:init', () => {
     ytItems: [],
     _lastSignature: '',
 
+    isBooksTorrent(item) {
+      const category = String(item?.category || '').toLowerCase();
+      return item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category);
+    },
+
     get activeCount() {
       const tActive = this.torrentItems.filter(i => {
+        if (this.isBooksTorrent(i)) return false;
         const state = String(i.ui_state || '').toLowerCase();
         const status = String(i.status || '').toLowerCase();
         return state === 'active' || ['queued','downloading','processing','finalising','moving','paused','stalled','stopped'].includes(status);
@@ -819,6 +825,7 @@ document.addEventListener('alpine:init', () => {
 
     get reviewCount() {
       return this.torrentItems.filter(i => {
+        if (this.isBooksTorrent(i)) return false;
         const status = String(i.status || '').toLowerCase();
         const group = String(i.queue_group || '').toLowerCase();
         return group === 'ready' || ['ready', 'ready_for_review', 'staging_missing'].includes(status);

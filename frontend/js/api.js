@@ -404,8 +404,12 @@ const API = (() => {
       post('/api/v1/books/recommendations/seed', { kind, seed }),
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
+    booksLibraryMatch: (title) =>
+      get(`/api/v1/books/library-match?${qs({ title })}`, { timeoutMs: 4000 }),
     booksDownload: (item) => post('/api/v1/books/download', item),
-    bookSendToKindle: (path, title, opts = {}) => post('/api/v1/books/send-to-kindle', { path, title, ...opts }),
+    bookSendToKindle: (book, title, opts = {}) => post('/api/v1/books/send-to-kindle', {
+      ...(typeof book === 'string' ? { path: book } : (book || {})), title, ...opts,
+    }),
     bookSendToKobo: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo', { path, title, ...opts }),
     bookSendToKoboFriend: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo-friend', { path, title, ...opts }),
 

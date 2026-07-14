@@ -262,7 +262,10 @@ function queueView() {
     },
 
     get torrentItems() {
-      return Alpine.store('queue').torrentItems;
+      return (Alpine.store('queue').torrentItems || []).filter(item => {
+        const category = String(item?.category || '').toLowerCase();
+        return item?.workflow_owner !== 'books' && !['book', 'books', 'ebook', 'ebooks'].includes(category);
+      });
     },
     get archivedTorrentItems() {
       return Alpine.store('queue').archivedTorrentItems || [];

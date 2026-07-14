@@ -268,6 +268,82 @@ def test_kindle_store_preserves_multiple_kindles_and_back_migrates(monkeypatch, 
     assert kindle_store.link("12345678", "bad@example.com") is False
 
 
+def test_kindle_sends_existing_books_library_file_without_provider_search(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    book = settings.final_books_dir / "The Book.epub"
+    book.write_bytes(b"epub")
+    sent = []
+
+    monkeypatch.setattr(kindle_store, "get_emails", lambda _user_id: ["reader@kindle.com"])
+    monkeypatch.setattr(books.kindle_service, "is_configured", lambda: True)
+
+    async def fake_send(email, path, title):
+        sent.append((email, path, title, path.read_bytes()))
+
+    monkeypatch.setattr(books.kindle_service, "send_book", fake_send)
+    client = TestClient(_app())
+    response = client.post(
+        "/api/v1/books/send-to-kindle",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={"library_rel": "The Book.epub", "title": "The Book"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert sent == [("reader@kindle.com", book, "The Book", b"epub")]
+
+
+def test_kindle_oceanofpdf_send_uses_temporary_file_not_library(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    sent_paths = []
+
+    monkeypatch.setattr(kindle_store, "get_emails", lambda _user_id: ["reader@kindle.com"])
+    monkeypatch.setattr(books.kindle_service, "is_configured", lambda: True)
+
+    async def fake_download(_url, _extension, destination, _max_bytes):
+        destination.write_bytes(b"temporary-epub")
+        return destination.stat().st_size, destination.name
+
+    async def fake_send(_email, path, _title):
+        assert path.exists()
+        assert path.read_bytes() == b"temporary-epub"
+        sent_paths.append(path)
+
+    monkeypatch.setattr(books.oceanofpdf, "download_to", fake_download)
+    monkeypatch.setattr(books.kindle_service, "send_book", fake_send)
+    client = TestClient(_app())
+    response = client.post(
+        "/api/v1/books/send-to-kindle",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={
+            "source": "oceanofpdf",
+            "download_url": "https://oceanofpdf.com/authors/example/the-book/",
+            "extension": "epub",
+            "title": "The Book",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert sent_paths and not sent_paths[0].exists()
+    assert list(settings.final_books_dir.iterdir()) == []
+
+
+def test_books_library_match_ignores_ebook_extension(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    (settings.final_books_dir / "The Book.epub").write_bytes(b"epub")
+    client = TestClient(_app())
+
+    response = client.get(
+        "/api/v1/books/library-match?title=The%20Book.epub",
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["item"]["rel"] == "The Book.epub"
+
+
 def test_kobo_receiver_pairing_multiple_devices_and_transfer(monkeypatch, tmp_path):
     _reset_kobo_memory()
     settings = _settings(tmp_path)
