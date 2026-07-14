@@ -324,7 +324,10 @@ async def seed_search(kind: str, query: str, limit: int = 8) -> dict[str, Any]:
     cached = _cache_get(cache_key)
     if cached:
         return cached
-    data = await _get_json("/search.json", {"q": query, "limit": max(1, min(limit, 12))})
+    try:
+        data = await _get_json("/search.json", {"q": query, "limit": max(1, min(limit, 12))})
+    except Exception:
+        return {"items": []}
     seen: set[str] = set()
     items: list[dict[str, Any]] = []
     for doc in data.get("docs") or []:

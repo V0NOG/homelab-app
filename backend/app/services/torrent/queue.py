@@ -37,8 +37,8 @@ _IGNORED_EXTS = {
     ".part", ".tmp", ".crdownload",
 }
 _TERMINAL_STATUSES = {"moved", "completed", "done", "failed", "cancelled", "removed"}
-_ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "staging_missing", "moving"}
-_POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "staging_missing"}
+_ACTIVE_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "paused", "staging_missing", "moving"}
+_POLL_STATUSES = {"queued", "downloading", "finalising", "stopped", "stalled", "paused", "staging_missing"}
 _READY_STATUSES = {"ready", "ready_for_review"}
 _MOVED_STATUSES = {"moved", "completed", "done"}
 _REVIVABLE_TERMINAL_STATUSES = {"failed", "cancelled", "removed"}
@@ -163,7 +163,7 @@ def _lifecycle_for_status(status: str) -> str:
         return "ready_for_review"
     if status in _MOVED_STATUSES:
         return "moved"
-    if status in ("queued", "downloading", "finalising", "stopped", "stalled", "staging_missing", "moving"):
+    if status in ("queued", "downloading", "finalising", "stopped", "stalled", "paused", "staging_missing", "moving"):
         return status
     return status or "queued"
 
@@ -200,7 +200,7 @@ def _display_state(entry: dict[str, Any]) -> dict[str, str]:
         return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Ready"}
     if status == "staging_missing":
         return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Needs Recheck"}
-    if status in {"stopped", "stalled"}:
+    if status in {"stopped", "stalled", "paused"}:
         label = "Complete" if progress >= 100 else "Paused"
         group = "ready" if progress >= 100 else "active"
         state = "review" if progress >= 100 else "paused"
@@ -458,7 +458,7 @@ def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: boo
     elif status in {"staging_missing", "finalising"}:
         action = "recheck"
         reason = "Transmission says the download is complete, but PiMedia needs to verify the staging files."
-    elif status in {"stopped", "stalled"}:
+    elif status in {"stopped", "stalled", "paused"}:
         action = "resume"
         reason = "Transmission is not actively transferring this item."
     elif status in {"failed", "cancelled"}:
@@ -547,7 +547,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         action = "recheck"
         reason = "Completed but files are missing"
         detail = detail or "Transmission finished, but the staging path is not mounted or the payload moved unexpectedly."
-    elif status in {"stopped", "stalled"}:
+    elif status in {"stopped", "stalled", "paused"}:
         level = "warn"
         action = "resume" if progress < 100 else "recheck"
         reason = "Paused or stalled"
@@ -839,14 +839,28 @@ def queue_health_snapshot() -> dict[str, Any]:
     ready = all_items("ready")
     failed = all_items("failed")
     archived = all_items("archived")
-    stalled = [item for item in active if str(item.get("status") or "").lower() in {"stalled", "stopped"}]
+    stalled = [item for item in active if str(item.get("status") or "").lower() in {"stalled", "stopped", "paused"}]
     missing = [item for item in ready + failed if str(item.get("status") or "").lower() == "staging_missing"]
     cleanup = [item for item in all_items("moved") if item.get("transmission_cleanup_available")]
     issue_count = len(failed) + len(stalled) + len(missing)
     tone = "bad" if failed or missing else ("warn" if stalled or ready or cleanup else "ok")
+    download_rate_kib = 0.0
+    upload_rate_kib = 0.0
+    for item in active:
+        try:
+            download_rate_kib += float(item.get("rate_download_kib") or 0)
+        except Exception:
+            pass
+        try:
+            upload_rate_kib += float(item.get("rate_upload_kib") or 0)
+        except Exception:
+            pass
     return {
         "tone": tone,
         "summary": "Needs attention" if tone == "bad" else ("Review pending" if tone == "warn" else "Queue healthy"),
+        "download_rate_kib": round(download_rate_kib, 1),
+        "upload_rate_kib": round(upload_rate_kib, 1),
+        "speed": f"{_format_bytes(download_rate_kib * 1024)}/s" if download_rate_kib > 0 else "0 B/s",
         "counts": {
             "active": len(active),
             "ready": len(ready),
@@ -1022,7 +1036,7 @@ async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, An
                 counts["fixed"] += 1
                 results.append({"id": qid, "action": "reconnect", "status": "fixed", "detail": f"Transmission #{found_tid}"})
 
-        if opts["resume_stalled"] and status in {"stalled", "stopped"} and progress < 100:
+        if opts["resume_stalled"] and status in {"stalled", "stopped", "paused"} and progress < 100:
             if _recovery_attempt_count(entry, "auto_resume") >= 1:
                 await _record_recovery(qid, "manual_action_needed", "Manual action needed", "Auto-resume was already attempted once.", "warn")
                 add_result(qid, "resume", "skipped", "Auto-resume was already attempted once.")
@@ -1406,9 +1420,25 @@ async def _start_download(qid: str) -> None:
                         _save_sync()
 
         await _update(qid, "downloading", progress=0.0)
+        asyncio.create_task(_auto_resume_after_add(qid))
     except Exception as e:
         logger.exception("Failed to start download %s", qid)
         await _update(qid, "failed", error=str(e))
+
+
+async def _auto_resume_after_add(qid: str, delay: float = 8.0) -> None:
+    await asyncio.sleep(delay)
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return
+        status = str(entry.get("status") or "").lower()
+        state = str(entry.get("transmission_state") or "").lower()
+        progress = float(entry.get("progress") or 0)
+    if progress >= 100 or status in _READY_STATUSES or status in _TERMINAL_STATUSES:
+        return
+    if status in {"queued", "paused", "stalled", "stopped"} or state in {"idle", "paused", "stopped"}:
+        await resume(qid)
 
 
 def _staging_has_files(staging_dir: Path) -> bool:
@@ -1607,7 +1637,7 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
             if not entry.get("failed_at"):
                 entry["failed_at"] = now
             _append_timeline_event(entry, "failed", "Failed", error or entry.get("error") or "Needs attention.", "bad")
-        if status in {"stalled", "stopped"} and old_status != status:
+        if status in {"stalled", "stopped", "paused"} and old_status != status:
             _append_timeline_event(entry, "paused", "Paused", "Transmission is not actively transferring.", "warn")
         if status == "queued" and old_status != "queued":
             _append_timeline_event(entry, "queued", "Queued", entry.get("status_message") or "Queued for Transmission.", "info")
@@ -2270,7 +2300,7 @@ async def poll_once() -> None:
                             "error": None,
                         },
                     )
-                elif entry.get("status") in {"queued", "downloading", "finalising", "stalled", "stopped", "staging_missing"}:
+                elif entry.get("status") in {"queued", "downloading", "finalising", "stalled", "stopped", "paused", "staging_missing"}:
                     msg = "Torrent is no longer in Transmission. Retry will add it again, or remove it if you cancelled it."
                     await _update(
                         qid,

@@ -23,6 +23,7 @@ from app.services.music.tagger import (
     tag_audio_file,
     write_album_hint,
     write_cover_art,
+    write_metadata_hints,
     write_title_hint,
 )
 from app.services.music.track_identity import canonicalize, clean_youtube_title
@@ -297,6 +298,128 @@ def artwork_history(limit: int = 12) -> dict[str, Any]:
     rows = data if isinstance(data, list) else []
     max_items = max(1, min(int(limit or 12), 40))
     return {"items": rows[:max_items]}
+
+
+def _issue_album(issue: dict[str, Any]) -> dict[str, Any]:
+    album = issue.get("album")
+    return album if isinstance(album, dict) else {}
+
+
+def _issue_item(issue: dict[str, Any]) -> dict[str, Any]:
+    item = issue.get("item")
+    return item if isinstance(item, dict) else {}
+
+
+def _issue_query(issue: dict[str, Any]) -> str:
+    album = _issue_album(issue)
+    item = _issue_item(issue)
+    return " ".join(str(part or "").strip() for part in (
+        item.get("artist") or album.get("artist"),
+        item.get("album") or album.get("album"),
+        item.get("title") or item.get("repairTitle"),
+    ) if str(part or "").strip())
+
+
+async def repair_cover_issues_bulk(limit: int = 20, *, dry_run: bool = False) -> dict[str, Any]:
+    payload = cover_issues(limit=limit, refresh=False, include_ignored=False)
+    issues = payload.get("items") if isinstance(payload.get("items"), list) else []
+    max_items = max(1, min(int(limit or 20), 50))
+    processed: list[dict[str, Any]] = []
+    queued = 0
+    updated = 0
+    skipped = 0
+    failed = 0
+
+    for issue in issues[:max_items]:
+        try:
+            issue_id = str(issue.get("id") or "")
+            target_ids = [str(v).strip() for v in (issue.get("targetFileIds") or []) if str(v).strip()]
+            album = _issue_album(issue)
+            item = _issue_item(issue)
+            row = {
+                "id": issue_id,
+                "kind": str(issue.get("kind") or ""),
+                "title": " - ".join(part for part in (item.get("artist") or album.get("artist") or "", item.get("title") or album.get("album") or "") if part),
+                "reason": str(issue.get("reason") or ""),
+                "status": "skipped",
+                "message": "",
+            }
+
+            choices = issue.get("coverChoices") if isinstance(issue.get("coverChoices"), list) else []
+            choice = next((c for c in choices if isinstance(c, dict) and c.get("recommended")), None) or next((c for c in choices if isinstance(c, dict)), None)
+            source_id = str(((choice or {}).get("item") or {}).get("id") or "")
+            if source_id and target_ids:
+                if dry_run:
+                    row.update({"status": "ready", "message": "Would apply embedded cover across target tracks"})
+                else:
+                    result = await apply_album_cover(source_id, target_ids)
+                    updated += int(result.get("updated") or 0)
+                    row.update({"status": "updated", "message": f"{int(result.get('updated') or 0)} tracks updated"})
+                queued += 1
+                processed.append(row)
+                continue
+
+            query = _issue_query(issue)
+            if not query or not target_ids:
+                skipped += 1
+                row["message"] = "Missing query or target tracks"
+                processed.append(row)
+                continue
+
+            candidates = (await search_artwork(query, limit=1)).get("items") or []
+            image_url = str((candidates[0] or {}).get("imageUrl") or "") if candidates else ""
+            if not image_url:
+                skipped += 1
+                row["message"] = "No artwork candidate found"
+                processed.append(row)
+                continue
+
+            if dry_run:
+                row.update({"status": "ready", "message": "Would queue artwork update"})
+            else:
+                result = await apply_artwork_url(
+                    image_url,
+                    target_ids,
+                    album=album,
+                    apply_scope=str(issue.get("kind") or ""),
+                    artist_hint=str(item.get("artist") or album.get("artist") or ""),
+                    title_hint=str(item.get("title") or ""),
+                    album_hint=str(album.get("album") or item.get("album") or ""),
+                )
+                row.update({"status": "updated", "message": f"{int(result.get('updated') or 0)} tracks updated"})
+                updated += int(result.get("updated") or 0)
+            queued += 1
+            processed.append(row)
+        except Exception as e:
+            failed += 1
+            processed.append({
+                "id": str(issue.get("id") or ""),
+                "kind": str(issue.get("kind") or ""),
+                "title": "",
+                "reason": str(issue.get("reason") or ""),
+                "status": "failed",
+                "message": str(e)[:220],
+            })
+
+    if not dry_run:
+        _record_artwork_history(
+            "repair_all",
+            "Repair all queued",
+            f"{queued} issue{'s' if queued != 1 else ''} queued/applied; {updated} track{'s' if updated != 1 else ''} updated; {skipped} skipped; {failed} failed",
+            severity="ok" if not failed else "warn",
+            updated=updated,
+        )
+
+    return {
+        "ok": True,
+        "dryRun": dry_run,
+        "queued": queued,
+        "updated": updated,
+        "skipped": skipped,
+        "failed": failed,
+        "items": processed,
+        "history": artwork_history(8).get("items", []),
+    }
 
 
 def _cache_rows(*, refresh: bool = False, allow_scan: bool = True) -> list[dict[str, Any]]:
@@ -1108,7 +1231,7 @@ def library_search(query: str = "", limit: int = 40, *, refresh: bool = False) -
     tokens = [t for t in re.split(r"\s+", query) if t]
     rows = _cache_rows(refresh=refresh, allow_scan=refresh)
     scanned_at = float(_CACHE.get("scanned_at") or 0)
-    limit = max(1, min(limit, 100))
+    limit = max(1, min(limit, 500))
     cache_key = f"{scanned_at}:{len(rows)}:{limit}:{query}"
     if not refresh:
         now = time.time()
@@ -1546,6 +1669,7 @@ async def apply_artwork_url(
     *,
     album: dict[str, Any] | None = None,
     apply_scope: str = "",
+    artist_hint: str = "",
     title_hint: str = "",
     album_hint: str = "",
 ) -> dict[str, Any]:
@@ -1562,6 +1686,7 @@ async def apply_artwork_url(
     details: list[dict[str, Any]] = []
     skipped = 0
     metadata_updates = 0
+    artist_hint = (artist_hint or "").strip()
     title_hint = (title_hint or "").strip()
     album_hint = (album_hint or "").strip()
     for file_id in ids:
@@ -1572,9 +1697,12 @@ async def apply_artwork_url(
         before_artist, before_title, before_album = _tags(path)
         before_cover = _cover_info(path)
         try:
-            if title_hint and await write_title_hint(path, title_hint):
-                metadata_updates += 1
-            if album_hint and await write_album_hint(path, album_hint):
+            if any([artist_hint, title_hint, album_hint]) and await write_metadata_hints(
+                path,
+                artist=artist_hint,
+                title=title_hint,
+                album=album_hint,
+            ):
                 metadata_updates += 1
         except Exception:
             pass
@@ -1644,6 +1772,7 @@ def queue_artwork_url(
     *,
     album: dict[str, Any] | None = None,
     apply_scope: str = "",
+    artist_hint: str = "",
     title_hint: str = "",
     album_hint: str = "",
 ) -> dict[str, Any]:
@@ -1668,6 +1797,7 @@ def queue_artwork_url(
                 ids,
                 album=album,
                 apply_scope=apply_scope,
+                artist_hint=artist_hint,
                 title_hint=title_hint,
                 album_hint=album_hint,
             ))
@@ -1686,3 +1816,55 @@ def queue_artwork_url(
 
     threading.Thread(target=_run, name=f"music-artwork-apply-{job_id[:8]}", daemon=True).start()
     return {"ok": True, "queued": True, "job_id": job_id, "status": "running"}
+
+
+async def update_track_metadata(file_id: str, *, artist: str = "", title: str = "", album: str = "") -> dict[str, Any]:
+    path = resolve_file_id(file_id)
+    if not path or not path.exists() or not path.is_file():
+        raise FileNotFoundError("Library file not found in cached music index. Run Scan again.")
+    if path.suffix.lower() not in _REPAIR_EXTS:
+        raise ValueError("Metadata repair supports MP3, FLAC and M4A files")
+    before_artist, before_title, before_album = _tags(path)
+    if not await write_metadata_hints(path, artist=artist, title=title, album=album):
+        raise ValueError("No metadata fields were updated")
+    _replace_cached_file_id(file_id, path)
+    fresh = _row_for_path(path)
+    public = _public_item(fresh) if fresh else {
+        "id": _file_id(path),
+        "filename": path.name,
+        "artist": artist,
+        "title": title,
+        "album": album,
+    }
+    scan_requested = False
+    try:
+        from app.services.media import navidrome as nav
+        scan_requested = bool(await nav.start_scan())
+    except Exception:
+        pass
+    _record_artwork_history(
+        "metadata",
+        "Metadata updated",
+        public.get("filename") or path.name,
+        severity="ok",
+        updated=1,
+        items=[public],
+        details=[{
+            "id": public.get("id") or file_id,
+            "filename": public.get("filename") or path.name,
+            "artistBefore": before_artist,
+            "artistAfter": public.get("artist") or "",
+            "titleBefore": clean_youtube_title(before_title) or before_title,
+            "titleAfter": public.get("title") or "",
+            "albumBefore": before_album,
+            "albumAfter": public.get("album") or "",
+            "metadataChanged": True,
+            "coverChanged": False,
+        }],
+    )
+    return {
+        "ok": True,
+        "updated": 1,
+        "item": public,
+        "navidromeScanRequested": scan_requested,
+    }

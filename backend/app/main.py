@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
@@ -124,6 +125,15 @@ def create_app() -> FastAPI:
     class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request: StarletteRequest, call_next):
             response = await call_next(request)
+            path = request.url.path
+            if path in {"/", "/index.html", "/sw.js", "/manifest.webmanifest"}:
+                response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            elif path.startswith(("/js/", "/css/")):
+                response.headers["Cache-Control"] = (
+                    "public, max-age=31536000, immutable"
+                    if request.query_params.get("v")
+                    else "no-cache, must-revalidate"
+                )
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -132,7 +142,7 @@ def create_app() -> FastAPI:
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
                 "style-src 'self' 'unsafe-inline'; "
-                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://meo.comick.pictures https://*.comick.pictures https://www.mgeko.cc https://imgsrv4.com https://mgekocdn.com https://cdn.mangageko.com https://*.mangageko.com https://mangakatana.com https://*.mangakatana.com https://hivetoons.org https://*.hivetoons.org https://hivetoon.com https://*.hivetoon.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
+                "img-src 'self' data: blob: https://image.tmdb.org https://covers.openlibrary.org https://books.google.com https://*.googleusercontent.com https://books.googleusercontent.com https://m.media-amazon.com https://images-na.ssl-images-amazon.com https://archive.org https://*.archive.org https://coverartarchive.org https://*.coverartarchive.org https://lastfm.freetls.fastly.net https://i.scdn.co https://*.scdn.co https://e-cdns-images.dzcdn.net https://cdns-images.dzcdn.net https://resources.tidal.com https://meo.comick.pictures https://*.comick.pictures https://www.mgeko.cc https://imgsrv4.com https://mgekocdn.com https://cdn.mangageko.com https://*.mangageko.com https://mangakatana.com https://*.mangakatana.com https://hivetoons.org https://*.hivetoons.org https://hivetoon.com https://*.hivetoon.com https://is1-ssl.mzstatic.com https://is2-ssl.mzstatic.com https://is3-ssl.mzstatic.com https://is4-ssl.mzstatic.com https://is5-ssl.mzstatic.com;"
             )
             return response
 
@@ -151,6 +161,7 @@ def create_app() -> FastAPI:
             return response
 
     app.add_middleware(RequestTimingMiddleware)
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
     app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
     app.include_router(activity.router, prefix="/api/v1/activity", tags=["activity"])

@@ -109,6 +109,8 @@ def _clean_for_search(title: str) -> str:
 
 
 def _recommendation_media_type(item: dict) -> str:
+    if str(item.get("category") or "").strip().lower() == "anime":
+        return "anime"
     mt = (item.get("media_type") or "").strip()
     if mt in {"movie", "tv"}:
         return mt
@@ -147,7 +149,7 @@ async def _torrent_recommendation_section(
     seen: set[str] = set()
     for item in items:
         kind = media_type or _recommendation_media_type(item)
-        if kind not in {"movie", "tv"}:
+        if kind not in {"movie", "tv", "anime"}:
             continue
         name = _recommendation_title(item)
         if not name:
@@ -181,7 +183,7 @@ async def _torrent_recommendation_section(
             "rating": round(float(item.get("vote_average") or 0), 1) if item.get("vote_average") is not None else 0,
             "reason": reason,
             "libraryStatus": "missing",
-            "category": "movies" if kind == "movie" else "tv",
+            "category": "movies" if kind == "movie" else ("anime" if kind == "anime" else "tv"),
             "searchQuery": search_query,
         })
         if len(public) >= limit:
@@ -213,11 +215,13 @@ async def _seed_recommendations(seed: dict) -> dict:
     except Exception:
         tmdb_id = 0
     title = str(seed.get("title") or seed.get("name") or "").strip()
+    if kind == "anime":
+        kind = "tv"
     if kind not in {"movie", "tv"} or not tmdb_id:
         raise HTTPException(status_code=400, detail="Choose a movie or TV show first")
 
-    recommended, rec_status = await tmdb.related(kind, tmdb_id, "recommendations", limit=18)
-    similar, sim_status = await tmdb.related(kind, tmdb_id, "similar", limit=18)
+    recommended, rec_status = await tmdb.related(kind, tmdb_id, "recommendations", limit=32)
+    similar, sim_status = await tmdb.related(kind, tmdb_id, "similar", limit=32)
     section_title = f"Because You Picked {title}" if title else "Similar Picks"
     sections: list[dict] = []
     errors: list[dict] = []
@@ -228,7 +232,7 @@ async def _seed_recommendations(seed: dict) -> dict:
             "Similar to your selected title",
             recommended,
             media_type=kind,
-            limit=10,
+            limit=16,
         ))
     else:
         errors.append({"scope": "seed_recommended", "message": rec_status})
@@ -239,7 +243,7 @@ async def _seed_recommendations(seed: dict) -> dict:
             "TMDB similar titles",
             similar,
             media_type=kind,
-            limit=10,
+            limit=16,
         ))
     else:
         errors.append({"scope": "seed_similar", "message": sim_status})
@@ -263,7 +267,7 @@ async def _seed_recommendations(seed: dict) -> dict:
     }
 
 
-async def _tailored_torrent_section(owner: str, limit: int = 8) -> dict | None:
+async def _tailored_torrent_section(owner: str, limit: int = 16) -> dict | None:
     if not owner:
         return None
     try:
@@ -297,9 +301,9 @@ async def _tailored_torrent_section(owner: str, limit: int = 8) -> dict | None:
                 tmdb_id = 0
         if kind not in {"movie", "tv"} or not tmdb_id:
             continue
-        recommended, status = await tmdb.related(kind, tmdb_id, "recommendations", limit=8)
+        recommended, status = await tmdb.related(kind, tmdb_id, "recommendations", limit=16)
         if status != "ok":
-            recommended, status = await tmdb.related(kind, tmdb_id, "similar", limit=8)
+            recommended, status = await tmdb.related(kind, tmdb_id, "similar", limit=16)
         if status != "ok":
             continue
         for item in recommended:
@@ -347,9 +351,10 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
     tailored = await _tailored_torrent_section(owner)
     if tailored:
         sections.append(tailored)
-    trending_items, trending_status = await tmdb.trending("all", "week", limit=20)
-    movie_items, movie_status = await tmdb.popular("movie", limit=16)
-    tv_items, tv_status = await tmdb.popular("tv", limit=16)
+    trending_items, trending_status = await tmdb.trending("all", "week", limit=40)
+    movie_items, movie_status = await tmdb.popular("movie", limit=40)
+    tv_items, tv_status = await tmdb.popular("tv", limit=40)
+    anime_items, anime_status = await tmdb.discover_anime(limit=40)
 
     if trending_status == "ok":
         sections.append(await _torrent_recommendation_section(
@@ -357,7 +362,7 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
             "Trending Now",
             "Popular this week",
             trending_items,
-            limit=8,
+            limit=24,
         ))
     else:
         errors.append({"scope": "trending", "message": trending_status})
@@ -368,7 +373,7 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
             "Popular movies not found in Jellyfin",
             movie_items,
             media_type="movie",
-            limit=8,
+            limit=24,
         ))
     else:
         errors.append({"scope": "movies", "message": movie_status})
@@ -379,10 +384,21 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
             "Popular shows not found in Jellyfin",
             tv_items,
             media_type="tv",
-            limit=8,
+            limit=24,
         ))
     else:
         errors.append({"scope": "tv", "message": tv_status})
+    if anime_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "anime",
+            "Anime Recommendations",
+            "Anime worth adding",
+            anime_items,
+            media_type="anime",
+            limit=24,
+        ))
+    else:
+        errors.append({"scope": "anime", "message": anime_status})
 
     filtered_sections = []
     for section in sections:
@@ -985,6 +1001,38 @@ async def recommendations_from_seed(req: Request, _: None = Depends(require_auth
     return JSONResponse(await _seed_recommendations(seed))
 
 
+@router.get("/media-details/{media_type}/{tmdb_id}")
+async def media_details(
+    media_type: str,
+    tmdb_id: int,
+    _: None = Depends(require_auth),
+):
+    kind = "tv" if media_type in {"tv", "anime", "series"} else media_type
+    data, status = await tmdb.details(kind, tmdb_id)
+    seasons = data.get("seasons") or []
+    return JSONResponse({
+        "provider": {"id": "tmdb", "available": status == "ok", "message": status},
+        "type": media_type,
+        "tmdbId": tmdb_id,
+        "seasonCount": int(data.get("number_of_seasons") or 0),
+        "episodeCount": int(data.get("number_of_episodes") or 0),
+        "status": data.get("status") or "",
+        "runtime": (data.get("runtime") or (data.get("episode_run_time") or [""])[0] or ""),
+        "genres": [g.get("name") for g in data.get("genres") or [] if g.get("name")],
+        "rating": round(float(data.get("vote_average") or 0), 1) if data.get("vote_average") is not None else 0,
+        "seasons": [
+            {
+                "number": season.get("season_number"),
+                "name": season.get("name") or "",
+                "episodeCount": season.get("episode_count") or 0,
+                "airDate": season.get("air_date") or "",
+            }
+            for season in seasons
+            if int(season.get("season_number") or 0) > 0
+        ],
+    })
+
+
 # ── Download management ───────────────────────────────────────────────────────
 
 @router.post("/download")
@@ -1008,6 +1056,38 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")
     if not title:
         raise HTTPException(status_code=400, detail="title required")
+
+    media_title = (body.get("media_title") or body.get("mediaTitle") or body.get("search_title") or "").strip()
+    media_year = str(body.get("media_year") or body.get("year") or "").strip()
+    media_type = str(body.get("media_type") or body.get("type") or "").strip().lower()
+    requested_season = 0
+    try:
+        requested_season = int(body.get("season") or 0)
+    except Exception:
+        requested_season = 0
+    duplicate_category = category.lower()
+    if duplicate_category in {"movies", "movie", "tv", "anime"}:
+        check_title = media_title or _clean_title(title) or title
+        candidates = [check_title]
+        if media_year:
+            candidates.insert(0, f"{check_title} {media_year}".strip())
+        try:
+            matches = await jellyfin.check_titles(candidates)
+        except Exception:
+            matches = {}
+        duplicate_found = any(matches.get(candidate) for candidate in candidates)
+        is_tv_request = duplicate_category in {"tv", "anime"} or media_type in {"tv", "anime", "series"}
+        if duplicate_found and is_tv_request:
+            if requested_season <= 0:
+                _, requested_season = _guess_tv_show_season(title)
+            if requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
+                duplicate_found = False
+        if duplicate_found:
+            season_label = f" season {requested_season}" if is_tv_request and requested_season > 0 else ""
+            raise HTTPException(
+                status_code=409,
+                detail=f"{check_title}{season_label} is already in Jellyfin. Pick something that is not already in your library.",
+            )
 
     # Extract info_hash from magnet
     import urllib.parse
@@ -1200,7 +1280,7 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
     progress = float(entry.get("progress") or 0)
     if status in ("moved", "completed", "done"):
         raise HTTPException(status_code=409, detail="Download already moved to the library")
-    if status in ("stopped", "stalled") and progress < 100.0:
+    if status in ("paused", "stopped", "stalled") and progress < 100.0:
         ok = await dl_queue.resume(qid)
         if not ok:
             raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
@@ -1343,11 +1423,13 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             season_default = detected_seasons[0]
         suggested["season"] = season_default or 1
 
-    # Build file list with is_sample flag for the frontend
+    # Build file list with a strict sample flag for the frontend. Release group
+    # tags such as EZTV/RARBG/YIFY should not make real episodes removable.
     file_list = []
     for f in files:
         name_lower = f["rel"].lower()
-        is_sample = any(h in name_lower for h in _JUNK_HINTS) or "sample" in name_lower
+        is_episode = bool(re.search(r"\bS\d{1,2}E\d{1,3}\b", name_lower, re.I))
+        is_sample = bool(re.search(r"(^|[._\-\s/])sample([._\-\s/]|$)", name_lower, re.I)) and not is_episode
         file_list.append({
             "rel": f["rel"],
             "name": Path(f["rel"]).name,

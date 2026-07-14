@@ -355,6 +355,7 @@ function musicView() {
     },
 
     recAddPreviewCurrent(detail) {
+      if (detail?.item?.musicCinemaRequest) return;
       const id = detail?.recommendationId || detail?.item?.recommendationId || '';
       const item = this.recFindItemById(id);
       if (item) {
@@ -387,6 +388,7 @@ function musicView() {
     },
 
     recOpenPreviewCurrent(detail) {
+      if (detail?.item?.musicCinemaRequest) return;
       const id = detail?.recommendationId || detail?.item?.recommendationId || '';
       if (id && this.recFindItemById(id)) {
         this.section = 'recommendations';

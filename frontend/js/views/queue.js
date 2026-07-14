@@ -676,7 +676,7 @@ function queueView() {
       const s = (item.status || '').toLowerCase();
       const action = String(item.primary_action || '').toLowerCase();
       const progress = Number(item.progress || 0);
-      return action === 'resume' || (['stopped', 'stalled'].includes(s) && progress < 100);
+      return action === 'resume' || (['paused', 'stopped', 'stalled'].includes(s) && progress < 100);
     },
     torrentRetryLabel(item) {
       if (this.torrentCanResume(item)) return 'Resume';
@@ -1188,20 +1188,21 @@ function queueView() {
       return '↓';
     },
 
-    runUnifiedPrimary(row) {
-      if (!row) return;
-      const item = row.item || {};
-      if (row.type === 'torrent') {
-        if (item.archived) return this.restoreTorrent(item.id);
-        if (row.phase === 'review') return this.openReview(item);
+	    runUnifiedPrimary(row) {
+	      if (!row) return;
+	      const item = row.item || {};
+	      if (row.type === 'torrent') {
+	        if (item.archived) return this.restoreTorrent(item.id);
+	        if (row.phase === 'review') return this.openReview(item);
         const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
         if (row.phase === 'attention' && action === 'recheck') return this.openTorrentDoctor(item);
         if (action === 'cleanup_transmission') return this.cleanupTorrentTransmission(item.id);
-        if (['retry','recheck','resume'].includes(action) || row.phase === 'attention') return this.retryTorrent(item.id);
-        if (action === 'cancel') return this.cancelTorrent(item.id);
-        if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
-        return this.openTorrentSheet(item);
-      }
+	        if (['retry','recheck','resume'].includes(action) || row.phase === 'attention') return this.retryTorrent(item.id);
+	        if (action === 'cancel') return this.cancelTorrent(item.id);
+	        if (action === 'scan_library' && this.torrentCanScanAudiobookshelf(item)) return this.scanAudiobookshelf(item.id);
+	        if (row.phase === 'active' || row.phase === 'queued') return this.openNewTorrentQueue(item);
+	        return this.openTorrentSheet(item);
+	      }
       if (row.type === 'music') {
         const requestId = item.request_id || item.id;
         if (this.musicRetryable(item.status)) return this.retryMusic(requestId);
@@ -1220,7 +1221,14 @@ function queueView() {
           ['URL', item.url],
         ]),
       }, []);
-    },
+	    },
+
+	    openNewTorrentQueue(item = {}) {
+	      Alpine.store('app').showTab('torrent_cinema');
+	      window.dispatchEvent(new CustomEvent('pimedia:torrent-cinema-queue-focus', {
+	        detail: { id: item.id || '', status: 'active' },
+	      }));
+	    },
 
     runUnifiedSecondary(row) {
       if (!row) return;

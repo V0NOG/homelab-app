@@ -2,6 +2,7 @@ from pathlib import Path
 import asyncio
 import time
 
+import httpx
 import pytest
 
 def repo_root() -> Path:
@@ -232,6 +233,17 @@ def test_empty_book_recommendations_are_not_cached(monkeypatch):
     monkeypatch.setattr(book_recommendations, "_subject_items", empty_subject)
     empty = asyncio.run(book_recommendations.default_recommendations("books"))
     assert empty["sections"] == []
+
+
+def test_book_seed_search_provider_failure_returns_empty_items(monkeypatch):
+    async def failing_get_json(*_args, **_kwargs):
+        request = httpx.Request("GET", "https://openlibrary.org/search.json")
+        response = httpx.Response(500, request=request)
+        raise httpx.HTTPStatusError("provider failed", request=request, response=response)
+
+    monkeypatch.setattr(book_recommendations, "_get_json", failing_get_json)
+    result = asyncio.run(book_recommendations.seed_search("books", "massive attack"))
+    assert result == {"items": []}
 
     async def populated_subject(_kind, subject, title, _reason, limit=8):
         return {"id": subject, "title": title, "items": [{"id": subject, "title": f"{title} Pick"}]}

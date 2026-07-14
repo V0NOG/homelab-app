@@ -1,3 +1,25 @@
+const PiMediaScriptLoads = new Map();
+
+window.PiMediaLoadScript = (src, globalName = '') => {
+  if (globalName && window[globalName]) return Promise.resolve(window[globalName]);
+  if (PiMediaScriptLoads.has(src)) return PiMediaScriptLoads.get(src);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve(globalName ? window[globalName] : true);
+    script.onerror = () => reject(new Error(`Could not load ${src}`));
+    document.head.appendChild(script);
+  });
+  PiMediaScriptLoads.set(src, promise);
+  return promise;
+};
+
+window.PiMediaLoadEpubReader = async () => {
+  await window.PiMediaLoadScript('/vendor/jszip-3.10.1.min.js', 'JSZip');
+  await window.PiMediaLoadScript('/vendor/epub-0.3.93.min.js', 'ePub');
+};
+
 function syncStandaloneModeClass() {
   const media = window.matchMedia?.('(display-mode: standalone)');
   const standalone = Boolean(media?.matches || window.navigator.standalone);
@@ -15,7 +37,7 @@ window.PiMediaLazyInit = (view, tab) => {
   const start = () => {
     const app = Alpine.store('app');
     const token = app?.token || '';
-    const offlineAllowed = !!app?.offlineMode && ['offline', 'files', 'books', 'manga'].includes(tab);
+    const offlineAllowed = !!app?.offlineMode && ['offline', 'files', 'books', 'books_legacy', 'manga'].includes(tab);
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
@@ -54,6 +76,7 @@ document.addEventListener('alpine:init', () => {
     browserNotifications: localStorage.getItem('hl_browser_notifications') === '1',
     notificationPermission: typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
     helper: { show: false, title: '', text: '' },
+    settingsOverlayOpen: false,
     activitySummary: { alerts: 0, needs_review: 0 },
     realtimeState: 'idle',
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
@@ -61,6 +84,8 @@ document.addEventListener('alpine:init', () => {
     _helperTimer: null,
     _lastAlertCheck: 0,
     _eventSource: null,
+    _eventReconnectTimer: null,
+    _eventReconnectDelay: 1500,
     _eventRefreshTimers: {},
     _lastNeedsReviewCount: 0,
     _needsReviewNoticeReady: false,
@@ -73,7 +98,7 @@ document.addEventListener('alpine:init', () => {
 
     // Tab routing
     activeTab: 'activity',
-    allowedTabs: ['activity','torrent_cinema','torrents','music','queue','files','settings','books','manga','audiobooks','offline'],
+    allowedTabs: ['activity','torrent_cinema','music_cinema','manga_cinema','torrents','music','queue','files','settings','books','books_legacy','manga','audiobooks','offline'],
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.
@@ -286,6 +311,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.allowedTabs.includes(tab)) return;
       localStorage.setItem('hl_active_tab', tab);
       this.classicNavOpen = false;
+      this.settingsOverlayOpen = false;
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
       this._tabScroll[this.activeTab] = window.scrollY || window.pageYOffset || 0;
@@ -314,6 +340,28 @@ document.addEventListener('alpine:init', () => {
       this.classicNavOpen = false;
     },
 
+    openSettingsOverlay() {
+      if (!this.authed) return;
+      this.settingsOverlayOpen = true;
+      this.classicNavOpen = false;
+    },
+
+    closeSettingsOverlay() {
+      this.settingsOverlayOpen = false;
+    },
+
+    openSettingsSection(section = '') {
+      this.pendingSettingsSection = section || '';
+      this.settingsOverlayOpen = false;
+      this.showTab('settings');
+    },
+
+    closeSettingsPage() {
+      this.settingsOverlayOpen = false;
+      if (this.activeTab !== 'settings') return;
+      if (!this.goBack()) this.showTab('activity');
+    },
+
     toggleClassicNav() {
       this.classicNavOpen = !this.classicNavOpen;
     },
@@ -322,6 +370,7 @@ document.addEventListener('alpine:init', () => {
       const detail = { action: 'back', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;
+      if (this._handleActiveTabLocalNavigation('back')) return true;
       const prev = this._navStack.pop();
       if (!prev?.tab || !this.allowedTabs.includes(prev.tab) || prev.tab === this.activeTab) return false;
       this._forwardStack.push({ tab: this.activeTab });
@@ -335,6 +384,7 @@ document.addEventListener('alpine:init', () => {
       const detail = { action: 'forward', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;
+      if (this._handleActiveTabLocalNavigation('forward')) return true;
       const next = this._forwardStack.pop();
       if (!next?.tab || !this.allowedTabs.includes(next.tab) || next.tab === this.activeTab) return false;
       this._navStack.push({ tab: this.activeTab });
@@ -344,22 +394,54 @@ document.addEventListener('alpine:init', () => {
       return true;
     },
 
+    _handleActiveTabLocalNavigation(action = 'back') {
+      const map = {
+        books: '.booksCinemaPage',
+        music_cinema: '.musicCinemaPage',
+        manga_cinema: '.mangaCinemaPage',
+        torrent_cinema: '.torrentCinemaPage',
+      };
+      const selector = map[this.activeTab];
+      if (!selector) return false;
+      const root = document.querySelector(selector);
+      if (!root) return false;
+      const view = Alpine.$data(root);
+      if (!view) return false;
+      if (this.activeTab === 'torrent_cinema') {
+        if (action === 'forward') return false;
+        if (view.cinemaSection === 'detail' || view.section === 'detail') {
+          view.closeTorrentDetail?.();
+          return true;
+        }
+        if (view.cinemaSection && view.cinemaSection !== 'discover') {
+          view.setCinemaSection?.('discover');
+          return true;
+        }
+        return false;
+      }
+      const method = action === 'forward' ? 'goForwardSection' : 'goBackSection';
+      return typeof view[method] === 'function' ? !!view[method]() : false;
+    },
+
     _touchTargetAllowsEdgeBack(target) {
-      const el = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], .glassDropdownMenu');
+      const el = target?.closest?.('input, textarea, select, button, a, [contenteditable="true"], .glassDropdownMenu, .carousel, .homeCinemaCoverRail, .homePrototypePosterRail, .mangaCinemaCarousel, .musicCinemaCarousel, .booksCarousel');
       return !el;
     },
 
     _handleEdgeSwipeStart(event) {
       const touch = event.touches?.[0];
       const width = window.innerWidth || document.documentElement.clientWidth || 0;
-      const edge = Math.min(54, Math.max(36, width * 0.12));
-      const fromLeft = touch && touch.clientX <= edge;
-      const fromRight = touch && width && touch.clientX >= width - edge;
-      if (!touch || (!fromLeft && !fromRight) || !this._touchTargetAllowsEdgeBack(event.target)) {
+      if (width > 860) {
         this._edgeSwipe = null;
         return;
       }
-      this._edgeSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), edge: fromLeft ? 'left' : 'right' };
+      const edge = Math.min(110, Math.max(54, width * 0.28));
+      const fromLeft = touch && touch.clientX <= edge;
+      if (!touch || !fromLeft || !this._touchTargetAllowsEdgeBack(event.target)) {
+        this._edgeSwipe = null;
+        return;
+      }
+      this._edgeSwipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), edge: 'left' };
     },
 
     _handleEdgeSwipeEnd(event) {
@@ -372,7 +454,6 @@ document.addEventListener('alpine:init', () => {
       const elapsed = Date.now() - start.t;
       if (dy > 60 || elapsed > 1100) return;
       if (start.edge === 'left' && dx >= 68) this.goBack();
-      if (start.edge === 'right' && dx <= -68) this.goForward();
     },
 
     setTheme(t) {
@@ -467,10 +548,13 @@ document.addEventListener('alpine:init', () => {
       const source = new EventSource(url);
       this._eventSource = source;
       source.onopen = () => {
-        if (this._eventSource === source) this.realtimeState = 'connected';
+        if (this._eventSource === source) {
+          this._eventReconnectDelay = 1500;
+          this.realtimeState = 'connected';
+        }
       };
       source.onerror = () => {
-        if (this._eventSource === source) this.realtimeState = 'reconnecting';
+        this._scheduleEventStreamReconnect(source);
       };
       source.addEventListener('hello', () => {
         if (this._eventSource === source) this.realtimeState = 'connected';
@@ -480,7 +564,24 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
+    _scheduleEventStreamReconnect(source) {
+      if (this._eventSource !== source) return;
+      this.realtimeState = 'reconnecting';
+      try { source.close(); } catch {}
+      this._eventSource = null;
+      clearTimeout(this._eventReconnectTimer);
+      if (!this.token || this.offlineMode || navigator.onLine === false || typeof EventSource === 'undefined') return;
+      const delay = this._eventReconnectDelay || 1500;
+      this._eventReconnectDelay = Math.min(30000, Math.round(delay * 1.8));
+      this._eventReconnectTimer = setTimeout(() => {
+        this._eventReconnectTimer = null;
+        if (this.token && !this.offlineMode && navigator.onLine !== false) this._startEventStream();
+      }, delay);
+    },
+
     _stopEventStream() {
+      clearTimeout(this._eventReconnectTimer);
+      this._eventReconnectTimer = null;
       if (this._eventSource) {
         try { this._eventSource.close(); } catch {}
       }
@@ -708,12 +809,25 @@ document.addEventListener('alpine:init', () => {
       const tActive = this.torrentItems.filter(i => {
         const state = String(i.ui_state || '').toLowerCase();
         const status = String(i.status || '').toLowerCase();
-        return state === 'active' || ['queued','downloading','processing','finalising','moving'].includes(status);
+        return state === 'active' || ['queued','downloading','processing','finalising','moving','paused','stalled','stopped'].includes(status);
       }).length;
       // Music statuses are uppercase from backend
       const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
       const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
       return tActive + mActive + yActive;
+    },
+
+    get reviewCount() {
+      return this.torrentItems.filter(i => {
+        const status = String(i.status || '').toLowerCase();
+        const group = String(i.queue_group || '').toLowerCase();
+        return group === 'ready' || ['ready', 'ready_for_review', 'staging_missing'].includes(status);
+      }).length;
+    },
+
+    get offlineCount() {
+      const items = Alpine.store('offlineDownloads')?.items || [];
+      return items.filter(i => ['active', 'queued'].includes(String(i.status || '').toLowerCase())).length;
     },
 
     _mergeItems(current, next, keyFn) {
@@ -985,6 +1099,7 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       const normalised = {
+        ...item,
         key,
         id: item.id || key,
         title: item.title || 'Preview',
@@ -1017,7 +1132,6 @@ document.addEventListener('alpine:init', () => {
       this._shouldAutoplay = true;
       this._ignoreErrorsUntil = Date.now() + 900;
       this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
-      this.prefetch(this.audioUrl, 0, 262143);
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
     },
 
@@ -1161,6 +1275,7 @@ document.addEventListener('alpine:init', () => {
     jfItem: null,   // first active Jellyfin session
     navItem: null,  // first active Navidrome entry
     surface: 'auto',
+    jellyfinHidden: localStorage.getItem('hl_hide_jellyfin_now_playing') === '1',
     mobileMediaHidden: localStorage.getItem('hl_mobile_now_playing_hidden') === '1',
     _pollInFlight: false,
     _touchX: 0,
@@ -1175,7 +1290,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     get mediaActive() {
-      return this.navItem || this.jfItem;
+      return this.navItem || (!this.jellyfinHidden && this.jfItem);
     },
 
     isMobileViewport() {
@@ -1204,6 +1319,7 @@ document.addEventListener('alpine:init', () => {
         };
       }
       if (this.jfItem) {
+        if (this.jellyfinHidden) return null;
         if (this.mobileMediaSuppressed()) return null;
         const sub = this.jfItem.series
           ? this.jfItem.series
@@ -1235,6 +1351,18 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       Alpine.store('app').showTab(this.navItem ? 'music' : 'queue');
+    },
+
+    hideJellyfin() {
+      this.jellyfinHidden = true;
+      this.jfItem = null;
+      try { localStorage.setItem('hl_hide_jellyfin_now_playing', '1'); } catch {}
+    },
+
+    showJellyfin() {
+      this.jellyfinHidden = false;
+      try { localStorage.setItem('hl_hide_jellyfin_now_playing', '0'); } catch {}
+      this._poll();
     },
 
     clearMedia() {
@@ -1282,7 +1410,7 @@ document.addEventListener('alpine:init', () => {
       this._pollInFlight = true;
       try {
         const [jf, nav] = await Promise.allSettled([
-          API.jellyfinNowPlaying(),
+          this.jellyfinHidden ? Promise.resolve({ sessions: [] }) : API.jellyfinNowPlaying(),
           API.naviNowPlaying(),
         ]);
         this.jfItem  = jf.status  === 'fulfilled' ? (jf.value.sessions?.[0]  ?? null) : this.jfItem;
@@ -1302,34 +1430,42 @@ if (standaloneMedia?.addEventListener) {
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    const app = () => Alpine.store('app');
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      const version = String(window.PIMEDIA_ASSET_VERSION || 'unknown');
-      const key = `hl_sw_controller_reload_${version}`;
-      try {
-        if (sessionStorage.getItem(key) === '1') return;
-        sessionStorage.setItem(key, '1');
-      } catch {}
-      window.location.reload();
-    });
-    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
-      const markWaiting = () => {
-        if (reg.waiting && navigator.serviceWorker.controller) app()?.markUpdateAvailable(reg.waiting);
-      };
-      markWaiting();
-      reg.addEventListener('updatefound', () => {
-        const worker = reg.installing;
-        if (!worker) return;
-        worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-            app()?.markUpdateAvailable(worker);
-          }
-        });
+    const register = () => {
+      const app = () => Alpine.store('app');
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) return;
+        const version = String(window.PIMEDIA_ASSET_VERSION || 'unknown');
+        const key = `hl_sw_controller_reload_${version}`;
+        try {
+          if (sessionStorage.getItem(key) === '1') return;
+          sessionStorage.setItem(key, '1');
+        } catch {}
+        window.location.reload();
       });
-      reg.update?.();
-    }).catch(() => {
-      // Install support is optional; the app should keep working without it.
-    });
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+        const markWaiting = () => {
+          if (reg.waiting && navigator.serviceWorker.controller) app()?.markUpdateAvailable(reg.waiting);
+        };
+        markWaiting();
+        reg.addEventListener('updatefound', () => {
+          const worker = reg.installing;
+          if (!worker) return;
+          worker.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+              app()?.markUpdateAvailable(worker);
+            }
+          });
+        });
+        reg.update?.();
+      }).catch(() => {
+        // Install support is optional; the app should keep working without it.
+      });
+    };
+    window.setTimeout(() => {
+      if ('requestIdleCallback' in window) window.requestIdleCallback(register, { timeout: 1800 });
+      else register();
+    }, 2200);
   });
 }
 

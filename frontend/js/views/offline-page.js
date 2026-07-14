@@ -49,6 +49,7 @@ function offlineView() {
     saving: {},
     videoConverting: {},
     activeVideoTimer: null,
+    _activeVideoBackoffUntil: 0,
     player: { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false, progress: 0, progressLabel: '' },
     bookPageTurnClass: '',
     _bookSwipe: null,
@@ -1378,8 +1379,10 @@ function offlineView() {
 
     async refreshActiveVideoConversions() {
       if (Alpine.store('app')?.offlineMode || navigator.onLine === false || !API.filesBrowserVideoActive) return;
+      if (Date.now() < (this._activeVideoBackoffUntil || 0)) return;
       try {
         const data = await API.filesBrowserVideoActive();
+        this._activeVideoBackoffUntil = 0;
         for (const item of data.items || []) {
           const root = item.root || 'movies';
           const rel = item.path || item.rel || '';
@@ -1399,7 +1402,15 @@ function offlineView() {
             cancelable: true,
           });
         }
-      } catch {}
+      } catch (e) {
+        if (e?.code === 'NETWORK_ERROR' || e?.code === 'TIMEOUT') {
+          this._activeVideoBackoffUntil = Date.now() + 30000;
+          const app = Alpine.store('app');
+          if (app && !app.offlineMode) {
+            app._enterOfflineMode?.(e.code === 'TIMEOUT' ? 'PiMedia timed out' : 'PiMedia is unreachable');
+          }
+        }
+      }
     },
 
     canCancelDownload(item) {

@@ -42,6 +42,7 @@ from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
+from app.services.music import catalog
 from app.services.music import slskd, ytdlp
 from app.services.music.dedup import duplicate_lookup
 from app.services.music.providers import provider_public_list
@@ -49,6 +50,8 @@ from app.services.music.track_identity import clean_youtube_title
 
 logger = logging.getLogger("routers.music")
 router = APIRouter()
+_SEED_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_SEED_CACHE_TTL_SECONDS = 180
 
 _STOP_WORDS = {"the", "a", "an", "of", "in", "on", "at", "to", "for", "and", "&"}
 _RID_RE = re.compile(r'^[a-zA-Z0-9_\-]{1,200}$')
@@ -199,6 +202,20 @@ async def music_search(req: Request, q: str = "", limit: int = 10, provider: str
     return JSONResponse({"results": results})
 
 
+@router.get("/catalog/search")
+async def music_catalog_search(req: Request, q: str = "", limit: int = 18):
+    require_auth(req)
+    q = q.strip()
+    if not q:
+        raise HTTPException(status_code=400, detail="q is required")
+    try:
+        results = await catalog.search(q, limit)
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning("music catalog search failed: %s", str(e)[:160])
+        raise HTTPException(status_code=502, detail="Music catalog search failed")
+    return JSONResponse({"results": results, "provider": "itunes_catalog"})
+
+
 @router.get("/resolve")
 async def music_resolve(req: Request, url: str = ""):
     require_auth(req)
@@ -324,6 +341,9 @@ async def request_track(req: Request):
     status_extra: dict = {}
     url = (body.get("url") or "").strip()
     recommendation_meta = body.get("recommendation") if isinstance(body.get("recommendation"), dict) else None
+    identity_artist = str((body.get("artist") or (recommendation_meta or {}).get("artist") or "")).strip()
+    identity_title = str((body.get("track") or body.get("title") or (recommendation_meta or {}).get("track") or "")).strip()
+    identity_album = str((body.get("album") or (recommendation_meta or {}).get("album") or "")).strip()
 
     if provider == slskd.PROVIDER_ID:
         if not slskd.is_enabled():
@@ -363,7 +383,7 @@ async def request_track(req: Request):
     clean_ct = clean_youtube_title(custom_title) if custom_title else ""
     raw_identity = clean_ct or clean_youtube_title(filename)
 
-    dup = duplicate_lookup(raw=raw_identity)
+    dup = duplicate_lookup(artist=identity_artist, title=identity_title, raw=raw_identity)
     if dup["status"] in ("exact_duplicate", "possible_duplicate") and not force:
         matched = dup.get("matched_path", "")
         if matched and not Path(matched).exists():
@@ -397,6 +417,16 @@ async def request_track(req: Request):
             "user": username,
         }
         st["recommendation"] = safe_recommendation
+        mq.write_status(request_id, st)
+    elif any([identity_artist, identity_title, identity_album]):
+        st = mq.read_status(request_id) or {}
+        st["recommendation"] = {
+            "artist": identity_artist[:180],
+            "album": identity_album[:180],
+            "track": identity_title[:180],
+            "requestType": "track" if identity_title else "music",
+            "user": username,
+        }
         mq.write_status(request_id, st)
     logger.info("Track requested: %s by %s (id=%s provider=%s)", url[:80], username, request_id, provider)
     try:
@@ -453,6 +483,12 @@ async def music_recommendations_refresh(req: Request):
 @router.get("/recommendations/seeds")
 async def music_recommendation_seeds(req: Request, q: str = "", limit: int = 8):
     claims = require_auth(req)
+    q = (q or "").strip()
+    limit = max(1, min(int(limit or 8), 20))
+    cache_key = f"{claims.get('sub') or claims.get('jellyfin_id') or 'user'}:{q.lower()}:{limit}"
+    cached = _SEED_CACHE.get(cache_key)
+    if cached and time.time() - cached[0] < _SEED_CACHE_TTL_SECONDS:
+        return JSONResponse({"seeds": cached[1], "cached": True})
     jellyfin_id = claims.get("jellyfin_id") or ""
     nav_user = nav_pass = None
     if jellyfin_id:
@@ -460,6 +496,7 @@ async def music_recommendation_seeds(req: Request, q: str = "", limit: int = 8):
         if creds:
             nav_user, nav_pass = creds
     seeds = await recs.search_seed_candidates(q, user=nav_user, password=nav_pass, limit=limit)
+    _SEED_CACHE[cache_key] = (time.time(), seeds)
     return JSONResponse({"seeds": seeds})
 
 
@@ -797,6 +834,37 @@ def music_library_repair_status(req: Request, file_id: str):
     return JSONResponse(music_dupes.repair_status(file_id))
 
 
+@router.post("/library/{file_id}/metadata")
+async def music_library_metadata(req: Request, file_id: str):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    artist = str((body or {}).get("artist") or "").strip()
+    title = str((body or {}).get("title") or (body or {}).get("track") or "").strip()
+    album = str((body or {}).get("album") or "").strip()
+    try:
+        result = await music_dupes.update_track_metadata(file_id, artist=artist, title=title, album=album)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Library metadata updated", result.get("item", {}).get("filename") or file_id, "ok")
+    return JSONResponse(result)
+
+
+@router.delete("/library/{file_id}")
+def music_library_delete(req: Request, file_id: str):
+    claims = require_auth(req)
+    try:
+        result = music_dupes.quarantine_duplicate(file_id)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Library song moved to quarantine", result.get("filename") or file_id, "warn")
+    return JSONResponse(result)
+
+
 @router.get("/library/cover-issues")
 def music_library_cover_issues(req: Request, limit: int = 80, refresh: bool = False, include_ignored: bool = False):
     require_auth(req)
@@ -807,6 +875,26 @@ def music_library_cover_issues(req: Request, limit: int = 80, refresh: bool = Fa
 def music_library_artwork_history(req: Request, limit: int = 12):
     require_auth(req)
     return JSONResponse(music_dupes.artwork_history(limit=limit))
+
+
+@router.post("/library/cover-issues/repair-all")
+async def music_library_cover_issues_repair_all(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    limit = int((body or {}).get("limit") or 20)
+    dry_run = bool((body or {}).get("dry_run") or (body or {}).get("dryRun") or False)
+    result = await music_dupes.repair_cover_issues_bulk(limit=limit, dry_run=dry_run)
+    activity.log_event(
+        user_lists.owner_key(claims),
+        "music",
+        "Music repair all requested",
+        f"{result.get('queued') or 0} queued, {result.get('updated') or 0} updated, {result.get('failed') or 0} failed",
+        "ok" if not result.get("failed") else "warn",
+    )
+    return JSONResponse(result)
 
 
 @router.post("/library/cover-issues/ignore")
@@ -845,6 +933,7 @@ async def music_library_artwork_apply(req: Request):
     target_file_ids = [str(v).strip() for v in target_file_ids_raw if str(v).strip()] if isinstance(target_file_ids_raw, list) else []
     album = (body or {}).get("album") if isinstance((body or {}).get("album"), dict) else {}
     apply_scope = str((body or {}).get("apply_scope") or (body or {}).get("applyScope") or "").strip()
+    artist_hint = str((body or {}).get("artist_hint") or (body or {}).get("artistHint") or "").strip()
     title_hint = str((body or {}).get("title_hint") or (body or {}).get("titleHint") or "").strip()
     album_hint = str((body or {}).get("album_hint") or (body or {}).get("albumHint") or "").strip()
     try:
@@ -853,6 +942,7 @@ async def music_library_artwork_apply(req: Request):
             target_file_ids,
             album=album,
             apply_scope=apply_scope,
+            artist_hint=artist_hint,
             title_hint=title_hint,
             album_hint=album_hint,
         )

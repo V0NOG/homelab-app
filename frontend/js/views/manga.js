@@ -1472,6 +1472,7 @@ function mangaView() {
     setReaderMode(mode) {
       this.readerMode = mode === 'paged' ? 'paged' : 'scroll';
       this.readerPageIndex = Math.min(this.readerPageIndex, Math.max(0, this.readerPages.length - 1));
+      try { localStorage.setItem('hl_manga_reader_mode', this.readerMode); } catch {}
     },
 
     setReaderLayout(layout) {
@@ -1487,13 +1488,15 @@ function mangaView() {
       try {
         const layout = localStorage.getItem('hl_manga_reader_layout') || '';
         if (['compact', 'balanced', 'full'].includes(layout)) this.readerLayout = layout;
+        const mode = localStorage.getItem('hl_manga_reader_mode') || '';
+        if (['scroll', 'paged'].includes(mode)) this.readerMode = mode;
         const scale = Number.parseInt(localStorage.getItem('hl_manga_reader_scale') || '', 10);
-        if (Number.isFinite(scale)) this.readerScale = Math.max(45, Math.min(125, scale));
+        if (Number.isFinite(scale)) this.readerScale = Math.max(25, Math.min(150, scale));
       } catch {}
     },
 
     setReaderScale(value) {
-      const next = Math.max(45, Math.min(125, Number.parseInt(value, 10) || 100));
+      const next = Math.max(25, Math.min(150, Number.parseInt(value, 10) || 100));
       this.readerScale = next;
       try { localStorage.setItem('hl_manga_reader_scale', String(next)); } catch {}
     },
@@ -1508,12 +1511,14 @@ function mangaView() {
 
     scrollReaderTop() {
       this.readerPageIndex = 0;
-      document.querySelector('.mangaReaderPage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const reader = document.querySelector('.mangaCinemaReaderPages, .mangaReaderPages, .mangaReaderPage');
+      if (reader) reader.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     readerStyle() {
       const base = { compact: 760, balanced: 960, full: 1180 }[this.readerLayout] || 960;
-      const pageMax = Math.max(320, Math.round(base * (this.readerScale / 100)));
+      const pageMax = Math.max(180, Math.round(base * (this.readerScale / 100)));
       return `--manga-page-current-max:${pageMax}px;`;
     },
 

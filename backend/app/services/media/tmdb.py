@@ -59,10 +59,14 @@ async def search_multi(query: str, limit: int = 8) -> tuple[list[dict], str]:
     if not q:
         return [], "empty query"
     data, dbg = await _get("/search/multi", {"query": q, "include_adult": False, "region": _REGION})
-    results = [
-        item for item in (data.get("results") or [])
-        if item.get("media_type") in {"movie", "tv"}
-    ]
+    results = []
+    for item in (data.get("results") or []):
+        if item.get("media_type") not in {"movie", "tv"}:
+            continue
+        genre_ids = item.get("genre_ids") or []
+        if item.get("media_type") == "tv" and item.get("original_language") == "ja" and 16 in genre_ids:
+            item = {**item, "category": "anime"}
+        results.append(item)
     return results[: max(1, min(limit, 12))], dbg
 
 
@@ -79,6 +83,17 @@ async def popular(media_type: str = "movie", limit: int = 12) -> tuple[list[dict
     return (data.get("results") or [])[: max(1, min(limit, 20))], dbg
 
 
+async def discover_anime(limit: int = 16) -> tuple[list[dict], str]:
+    data, dbg = await _get("/discover/tv", {
+        "include_adult": False,
+        "sort_by": "popularity.desc",
+        "with_genres": "16",
+        "with_original_language": "ja",
+    })
+    items = [{**item, "media_type": "tv", "category": "anime"} for item in (data.get("results") or [])]
+    return items[: max(1, min(limit, 20))], dbg
+
+
 async def related(media_type: str, tmdb_id: int, relation: str = "recommendations", limit: int = 16) -> tuple[list[dict], str]:
     media_type = media_type if media_type in {"movie", "tv"} else ""
     relation = relation if relation in {"recommendations", "similar"} else "recommendations"
@@ -87,6 +102,13 @@ async def related(media_type: str, tmdb_id: int, relation: str = "recommendation
     data, dbg = await _get(f"/{media_type}/{tmdb_id}/{relation}", {"region": _REGION})
     items = [{**item, "media_type": media_type} for item in (data.get("results") or [])]
     return items[: max(1, min(limit, 20))], dbg
+
+
+async def details(media_type: str, tmdb_id: int) -> tuple[dict, str]:
+    media_type = "tv" if media_type in {"tv", "anime", "series"} else media_type
+    if media_type not in {"movie", "tv"} or not tmdb_id:
+        return {}, "invalid media"
+    return await _get(f"/{media_type}/{tmdb_id}", {"region": _REGION})
 
 
 def poster_url(path: str, size: str = "w342") -> str:

@@ -52,6 +52,7 @@ function activityView() {
     _homeSearchCache: {},
     _homeHeroTimer: 0,
     _homeHeroTouchX: 0,
+    _homeImagePreloadCache: new Set(),
 
     async init() {
       try {
@@ -299,8 +300,8 @@ function activityView() {
           ...item.raw,
           id: item.id,
           title: item.title,
-          posterUrl: item.image,
-          coverUrl: item.image,
+          posterUrl: this.normalizeArtworkUrl(item.image),
+          coverUrl: this.normalizeArtworkUrl(item.image),
           source: item.meta || item.reason || '',
         }));
       if (recs.length) return recs.map(item => ({ ...item, sourceLabel: 'Recommended' }));
@@ -372,6 +373,61 @@ function activityView() {
       requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     },
 
+    homeMusicResultKey(item = {}) {
+      return [
+        item?.title || item?.label || item?.track || item?.name || '',
+        item?.artist || item?.uploader || item?.channel || '',
+      ].join('|').trim().toLowerCase();
+    },
+
+    homeMusicSearchRank(q, item = {}) {
+      const needle = String(q || '').trim().toLowerCase();
+      const title = String(item?.title || item?.label || item?.track || item?.name || '').toLowerCase();
+      const type = String(item?.type || item?.kind || item?.result_type || '').toLowerCase();
+      const hasPlayable = !!(item?.url || item?.webpage_url || item?.id);
+      let score = 50;
+      if (/(track|song|video|single)/.test(type)) score -= 25;
+      if (/(artist|channel|profile|user)/.test(type)) score += title === needle ? -45 : 20;
+      if (title === needle) score -= 20;
+      else if (title.startsWith(needle)) score -= 12;
+      else if (title.includes(needle)) score -= 6;
+      if (hasPlayable) score -= 8;
+      if (item?.artworkThumbUrl || item?.artworkUrl || item?.imageUrl || item?.thumbnail || item?.coverUrl) score -= 4;
+      return score;
+    },
+
+    mergeHomeMusicSearchResults(q, seedRows = [], sourceRows = []) {
+      const merged = new Map();
+      const absorb = (row = {}) => {
+        const key = this.homeMusicResultKey(row);
+        if (!key) return;
+        const current = merged.get(key);
+        if (!current) {
+          merged.set(key, row);
+          return;
+        }
+        merged.set(key, {
+          ...row,
+          ...current,
+          title: current.title || row.title || row.label || row.track || row.name || '',
+          artist: current.artist || row.artist || row.uploader || row.channel || '',
+          album: current.album || row.album || '',
+          type: current.type || row.type || row.kind || (current.url || row.url || current.webpage_url || row.webpage_url ? 'track' : ''),
+          url: current.url || current.webpage_url || row.url || row.webpage_url || '',
+          artworkThumbUrl: current.artworkThumbUrl || row.artworkThumbUrl || current.thumbnail || row.thumbnail || '',
+          artworkUrl: current.artworkUrl || current.imageUrl || current.thumbnail || current.coverUrl || row.artworkUrl || row.imageUrl || row.thumbnail || row.coverUrl || '',
+          imageUrl: current.imageUrl || current.artworkUrl || current.thumbnail || current.coverUrl || row.imageUrl || row.artworkUrl || row.thumbnail || row.coverUrl || '',
+          thumbnail: current.thumbnail || current.artworkUrl || current.imageUrl || row.thumbnail || row.artworkUrl || row.imageUrl || '',
+          coverUrl: current.coverUrl || current.artworkUrl || current.imageUrl || row.coverUrl || row.artworkUrl || row.imageUrl || '',
+        });
+      };
+      seedRows.forEach(absorb);
+      sourceRows.forEach(absorb);
+      return Array.from(merged.values())
+        .sort((a, b) => this.homeMusicSearchRank(q, a) - this.homeMusicSearchRank(q, b))
+        .slice(0, 18);
+    },
+
     async fetchHomeSearchResults(target, q) {
       if (target === 'torrents') {
         const data = await API.torrentRecommendationSeeds(q, 10);
@@ -400,8 +456,25 @@ function activityView() {
         return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
       }
       if (target === 'music') {
-        const data = await API.musicSearch(q, 18, 'youtube');
-        return (data.results || []).map(item => this.normalizeHomeSearchResult(target, item));
+        const [catalogResult, seedResult] = await Promise.allSettled([
+          API.musicCatalogSearch(q, 18),
+          API.musicRecommendationSeeds(q, 10),
+        ]);
+        const seeds = seedResult.status === 'fulfilled'
+          ? ((seedResult.value.seeds || seedResult.value.items || []).map(item => ({
+              ...item,
+              title: item.title || item.label || item.track || item.name || '',
+              type: item.type || item.kind || 'track',
+            })))
+          : [];
+        const catalogRows = catalogResult.status === 'fulfilled'
+          ? ((catalogResult.value.results || []).map(item => ({
+              ...item,
+              title: item.title || item.label || item.track || item.name || '',
+              type: item.type || item.kind || 'track',
+            })))
+          : [];
+        return this.mergeHomeMusicSearchResults(q, catalogRows, seeds).map(item => this.normalizeHomeSearchResult(target, item));
       }
       if (target === 'files') {
         const data = await API.filesSearch(q, 18);
@@ -411,16 +484,8 @@ function activityView() {
     },
 
     async fetchHomeAudiobookResults(q) {
-      const job = await API.torrentSearchJobCreate(q, 'all', 'audiobooks', 1, `home-${Date.now()}`);
-      if (!job?.job_id) throw new Error('Invalid audiobook search response');
-      const deadline = Date.now() + 90000;
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 1400));
-        const poll = await API.torrentSearchJobGet(job.job_id);
-        if (poll.status === 'done') return poll;
-        if (poll.status === 'error') throw new Error(poll.error || 'Audiobook search failed');
-      }
-      throw new Error('Audiobook search timed out');
+      const data = await API.bookRecommendationSeeds('audiobooks', q, 18);
+      return { results: data.items || data.seeds || [] };
     },
 
     normalizeHomeSearchResult(target, item) {
@@ -433,7 +498,7 @@ function activityView() {
         item?.size_bytes ? fmtBytes(item.size_bytes) : '',
         item?.seeders != null ? `${item.seeders} seeders` : '',
         item?.latest_chapter ? `Ch. ${item.latest_chapter}` : '',
-        item?.artist || item?.album,
+        item?.artist || item?.album || item?.author || item?.uploader || item?.channel,
         item?.path,
       ].filter(Boolean).join(' · ');
       return {
@@ -444,40 +509,129 @@ function activityView() {
         sourceId: item?.source_id || item?.sourceId || item?.id || '',
         subtitle,
         overview: item?.overview || item?.description || item?.summary || '',
-        image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || '',
+        image: this.normalizeArtworkUrl(item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || item?.artworkUrl || item?.imageUrl || item?.image || ''),
         raw: item,
       };
+    },
+
+    homeSearchTargetTab(target) {
+      return {
+        torrents: 'torrent_cinema',
+        manga: 'manga_cinema',
+        music: 'music_cinema',
+        books: 'books',
+        audiobooks: 'books',
+        files: 'files',
+      }[target] || 'activity';
+    },
+
+    homeSearchDetailItem(result) {
+      const raw = result?.raw || {};
+      const target = result?.target || 'torrents';
+      if (target === 'torrents') {
+        return {
+          ...raw,
+          title: result.title,
+          category: raw.category || (raw.type === 'tv' ? 'tv' : 'movies'),
+          source: raw.source || 'tmdb',
+          posterUrl: this.normalizeArtworkUrl(result.image || raw.posterUrl || raw.poster_url || ''),
+          overview: result.overview || raw.overview || '',
+          tmdbId: raw.tmdbId || raw.id || null,
+          type: raw.type || 'movie',
+        };
+      }
+      if (target === 'manga') {
+        return {
+          ...raw,
+          title: result.title || raw.title || raw.name || '',
+          source: raw.source || raw.provider || result.source || '',
+          source_id: raw.source_id || raw.sourceId || raw.id || result.sourceId || result.id || '',
+          cover_url: this.normalizeArtworkUrl(result.image || raw.cover_url || raw.coverUrl || raw.thumbnail || ''),
+          image: this.normalizeArtworkUrl(result.image || raw.cover_url || raw.coverUrl || raw.thumbnail || ''),
+        };
+      }
+      if (target === 'music') {
+        return {
+          ...raw,
+          title: result.title || raw.title || raw.name || raw.label || '',
+          label: raw.label || result.title || raw.title || '',
+          type: raw.type || raw.kind || 'track',
+          artist: raw.artist || raw.uploader || raw.channel || '',
+          album: raw.album || '',
+          url: raw.url || raw.webpage_url || '',
+          artworkUrl: this.normalizeArtworkUrl(raw.artworkUrl || raw.imageUrl || result.image || raw.thumbnail || raw.coverUrl || ''),
+        };
+      }
+      if (target === 'books') {
+        return {
+          ...raw,
+          title: result.title || raw.title || raw.name || '',
+          author: raw.author || raw.artist || '',
+          coverUrl: this.normalizeArtworkUrl(result.image || raw.coverUrl || raw.cover_url || raw.thumbnail || ''),
+          _src: raw._src || raw.source || result.source || 'oceanofpdf',
+        };
+      }
+      if (target === 'audiobooks') {
+        return {
+          ...raw,
+          _kind: 'audiobook',
+          title: result.title || raw.title || raw.name || '',
+          author: raw.author || raw.artist || raw.uploader || '',
+          coverUrl: this.normalizeArtworkUrl(result.image || raw.coverUrl || raw.cover_url || raw.thumbnail || ''),
+          searchQuery: raw.searchQuery || [result.title || raw.title || raw.name, raw.author || raw.artist].filter(Boolean).join(' '),
+        };
+      }
+      return raw || result;
+    },
+
+    deliverHomeOpen(detail) {
+      if (!detail?.target) return;
+      try {
+        window.dispatchEvent(new CustomEvent('pimedia:home-open', { detail }));
+      } catch {}
+      const selector = {
+        torrents: '.torrentCinemaPage',
+        manga: '.mangaCinemaPage',
+        music: '.musicCinemaPage',
+        books: '.booksCinemaPage',
+        audiobooks: '.booksCinemaPage',
+      }[detail.target];
+      if (!selector) return;
+      const view = Alpine.$data(document.querySelector(selector));
+      if (detail.target === 'books' && typeof view?.openBookDetail === 'function') {
+        view.openBookDetail(detail.item || detail.result?.raw || detail.result, { resolve: true });
+        if (window.PiMediaPendingHomeOpen?.openId === detail.openId) window.PiMediaPendingHomeOpen = null;
+        return;
+      }
+      if (detail.target === 'audiobooks' && typeof view?.openAudiobookDetail === 'function') {
+        view.openAudiobookDetail(detail.item || detail.result?.raw || detail.result, { search: true });
+        if (window.PiMediaPendingHomeOpen?.openId === detail.openId) window.PiMediaPendingHomeOpen = null;
+        return;
+      }
+      const handler = detail.target === 'manga'
+        ? view?.handleCinemaHomeOpen
+        : view?.handleHomeOpen;
+      if (typeof handler === 'function') handler.call(view, detail);
     },
 
     openHomeSearchResult(result) {
       if (!result) return;
       this.closeHomeSearchDropdown();
       const q = result.title || this.homeSearchQuery;
-      const targetTab = result.target === 'files'
-        ? 'files'
-        : (result.target === 'torrents' ? 'torrent_cinema' : result.target);
-      Alpine.store('app').showTab(targetTab);
+      const targetTab = this.homeSearchTargetTab(result.target);
+      const item = this.homeSearchDetailItem(result);
       const detail = {
         target: result.target,
         query: q,
         result,
-        item: result.target === 'torrents'
-          ? {
-              ...(result.raw || {}),
-              title: result.title,
-              category: result.raw?.category || (result.raw?.type === 'tv' ? 'tv' : 'movies'),
-              source: result.raw?.source || 'tmdb',
-              posterUrl: result.image || result.raw?.posterUrl || '',
-              overview: result.overview || result.raw?.overview || '',
-              tmdbId: result.raw?.tmdbId || result.raw?.id || null,
-              type: result.raw?.type || 'movie',
-            }
-          : (result.raw || null),
+        item,
         results: result.target === 'torrents' ? (this.homeSearchResults || []).map(row => row.raw).filter(Boolean) : [],
         openId: `${Date.now()}:${result.target}:${result.id}`,
       };
-      [120, 700, 1800, 3500].forEach(delay => {
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:home-open', { detail })), delay);
+      window.PiMediaPendingHomeOpen = detail;
+      Alpine.store('app').showTab(targetTab);
+      [40, 160, 700, 1800, 3500].forEach(delay => {
+        window.setTimeout(() => this.deliverHomeOpen(detail), delay);
       });
     },
 
@@ -505,7 +659,7 @@ function activityView() {
           target,
           title: item.title || item.label || 'Recommendation',
           meta: item.message || item.subtitle || this.recommendationTargetLabel(target),
-          image: item.posterUrl || item.poster_url || item.coverUrl || item.cover_url || '',
+          image: this.normalizeArtworkUrl(item.posterUrl || item.poster_url || item.coverUrl || item.cover_url || ''),
           overview: item.overview || item.description || '',
           query: item.searchQuery || item.query || item.title || '',
           raw: item,
@@ -516,7 +670,7 @@ function activityView() {
         target: item.target || 'music',
         title: item.title,
         meta: item.sub || 'Continue',
-        image: item.image || '',
+        image: this.normalizeArtworkUrl(item.image || ''),
         query: item.title,
         raw: item,
       }));
@@ -533,36 +687,43 @@ function activityView() {
       this.homeRecommendationsStatus = refresh
         ? 'Refreshing recommendations...'
         : (this.homeRecommendations.length ? 'Refreshing recommendations...' : 'Loading recommendations...');
-      try {
-        const [torrents, manga, books, audiobooks, music] = await Promise.allSettled([
-          API.torrentRecommendations(refresh),
-          API.mangaRecommendations(8),
-          API.bookRecommendations('books', refresh),
-          API.bookRecommendations('audiobooks', refresh),
-          API.musicRecommendations(),
-        ]);
-        const rows = [
-          ...this.homeRecommendationRows('torrents', torrents),
-          ...this.homeRecommendationRows('manga', manga),
-          ...this.homeRecommendationRows('books', books),
-          ...this.homeRecommendationRows('audiobooks', audiobooks),
-          ...this.homeRecommendationRows('music', music),
-        ];
+      const providers = [
+        ['torrents', () => API.torrentRecommendations(refresh), 0],
+        ['music', () => API.musicRecommendations(), 0],
+        ['manga', () => API.mangaRecommendations(8), 450],
+        ['books', () => API.bookRecommendations('books', refresh), 900],
+        ['audiobooks', () => API.bookRecommendations('audiobooks', refresh), 1350],
+      ];
+      const rows = [];
+      let completed = 0;
+      const publish = () => {
         const seen = new Set();
-        this.homeRecommendations = rows.filter(row => {
+        const next = rows.filter(row => {
           const key = `${row.target}:${String(row.title || '').toLowerCase()}`;
           if (!row.title || seen.has(key)) return false;
           seen.add(key);
           return true;
         }).slice(0, 12);
-        this.homeRecommendationsStatus = this.homeRecommendations.length
-          ? `${this.homeRecommendations.length} recommendations ready`
-          : 'No recommendations available yet';
+        if (next.length) this.homeRecommendations = next;
+        this.homeRecommendationsStatus = next.length
+          ? `${next.length} recommendation${next.length === 1 ? '' : 's'} ready${completed < providers.length ? ' · loading more' : ''}`
+          : (completed < providers.length ? 'Loading recommendations...' : 'No recommendations available yet');
         if (this.homeHeroIndex >= this.heroRecommendationItems().length) this.homeHeroIndex = 0;
+        this.preloadHomeArtwork();
         this.startHomeHeroTimer();
-      } catch (e) {
-        this.homeRecommendations = [];
-        this.homeRecommendationsStatus = e.message || 'Recommendations unavailable';
+      };
+      try {
+        await Promise.all(providers.map(async ([target, load, delay]) => {
+          if (!refresh && delay) await new Promise(resolve => window.setTimeout(resolve, delay));
+          try {
+            const value = await load();
+            rows.push(...this.homeRecommendationRows(target, { status: 'fulfilled', value }));
+          } catch { /* One external catalog must not hold the other cards. */ }
+          finally {
+            completed += 1;
+            publish();
+          }
+        }));
       } finally {
         this.homeRecommendationsLoading = false;
       }
@@ -598,10 +759,28 @@ function activityView() {
         title,
         meta,
         overview: item?.overview || item?.description || item?.summary || '',
-        image: item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.image || '',
+        image: this.normalizeArtworkUrl(item?.backdropUrl || item?.backdrop_url || item?.backdropPath || item?.backdrop_path || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.image || ''),
         query: item?.searchQuery || title,
         raw: item,
       };
+    },
+
+    preloadHomeArtwork() {
+      const urls = this.heroRecommendationItems()
+        .concat(this.homePrototypePosters())
+        .map(item => this.heroArtworkUrl(item?.image || ''))
+        .filter(Boolean)
+        .slice(0, 18);
+      urls.forEach(url => {
+        if (this._homeImagePreloadCache.has(url)) return;
+        this._homeImagePreloadCache.add(url);
+        try {
+          const img = new Image();
+          img.decoding = 'async';
+          img.loading = 'eager';
+          img.src = url;
+        } catch { /* browser image cache is opportunistic */ }
+      });
     },
 
     heroRecommendationItems() {
@@ -660,7 +839,7 @@ function activityView() {
               title,
               category: item.category || (type === 'tv' ? 'tv' : 'movies'),
               source: item.source || 'tmdb',
-              posterUrl: item.image || item.posterUrl || item.raw?.posterUrl || '',
+              posterUrl: this.normalizeArtworkUrl(item.image || item.posterUrl || item.raw?.posterUrl || ''),
               overview: item.overview || item.description || item.raw?.overview || item.subtitle || '',
               tmdbId: item.tmdbId || item.id || item.raw?.tmdbId || item.raw?.id || null,
               type: item.type || type,
@@ -670,7 +849,13 @@ function activityView() {
         }));
         return;
       }
-      this.runHomeSearch(item.target, item.query || item.title);
+      const result = this.normalizeHomeSearchResult(item.target || 'torrents', {
+        ...(item.raw || {}),
+        ...item,
+        posterUrl: this.normalizeArtworkUrl(item.image || item.posterUrl || item.raw?.posterUrl || ''),
+        coverUrl: this.normalizeArtworkUrl(item.image || item.coverUrl || item.raw?.coverUrl || ''),
+      });
+      this.openHomeSearchResult({ ...result, sourceLabel: 'Recommended' });
     },
 
     homePrototypePosters() {
@@ -725,11 +910,44 @@ function activityView() {
       return 'Search across media, continue where you left off, or pick from recommendations without the page feeling like a system monitor.';
     },
 
+    homeHeroKicker() {
+      const item = this.featuredHomeRecommendation();
+      return item ? this.recommendationTargetLabel(item.target) : 'Tonight on PiMedia';
+    },
+
     homeHeroStyle() {
-      const image = this.featuredHomeRecommendation()?.image || '';
+      const image = this.heroArtworkUrl(this.featuredHomeRecommendation()?.image || '');
       if (!image) return `--home-hero-image:url("${this.homeFallbackHeroImage()}")`;
       const safe = String(image).replace(/"/g, '%22');
       return `--home-hero-image:url("${safe}")`;
+    },
+
+    heroArtworkUrl(value) {
+      const image = this.normalizeArtworkUrl(value || '');
+      if (!image) return '';
+      return image.replace(/\/t\/p\/(?:w185|w342|w500)\//, '/t/p/w780/');
+    },
+
+    normalizeArtworkUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw) return '';
+      try {
+        const url = new URL(raw, window.location.origin);
+        const match = url.pathname.match(/^\/Items\/([^/]+)\/Images\/Primary\/?$/i);
+        if (match) {
+          const tag = url.searchParams.get('tag') || '';
+          this.ensureJellyfinImageCookie();
+          return `/api/v1/jellyfin/items/${encodeURIComponent(match[1])}/image${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`;
+        }
+        if (url.origin === window.location.origin && url.pathname.includes('/api/v1/jellyfin/items/')) this.ensureJellyfinImageCookie();
+      } catch {}
+      return raw;
+    },
+
+    ensureJellyfinImageCookie() {
+      const token = localStorage.getItem('hl_token') || '';
+      if (!token) return;
+      document.cookie = `hl_image_token=${encodeURIComponent(token)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/jellyfin/items`;
     },
 
     homeFallbackHeroImage() {
@@ -845,7 +1063,7 @@ function activityView() {
     },
 
     homeSubpageHeroStyle() {
-      const image = this.homeSubpageHeroItems().find(item => item.image)?.image || '';
+      const image = this.normalizeArtworkUrl(this.homeSubpageHeroItems().find(item => item.image)?.image || '');
       if (!image) return '';
       return `--home-subpage-hero-image:url("${String(image).replace(/"/g, '%22')}")`;
     },
@@ -1040,7 +1258,7 @@ function activityView() {
     },
 
     coverStyle(item) {
-      const image = item?.image || '';
+      const image = this.normalizeArtworkUrl(item?.image || '');
       if (image) return `--home-cover-image:url("${String(image).replace(/"/g, '%22')}")`;
       const palettes = {
         torrents: ['#3157ff', '#101827'],
@@ -1116,7 +1334,10 @@ function activityView() {
 
     openReviewTorrent(item) {
       if (!item) return;
-      window.dispatchEvent(new CustomEvent('open-review', { detail: item }));
+      Alpine.store('app').showTab('torrent_cinema');
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('pimedia:torrent-review-open', { detail: item }));
+      }, 120);
     },
 
     continueItems() {
@@ -1581,9 +1802,9 @@ function activityView() {
         app.guide('Books', 'Search books, add them to a list, or send to Kindle and Kobo when devices are linked.');
         app.focusHelperTarget('[data-books-search]');
       } else if (action === 'manga') {
-        app.showTab('manga');
+        app.showTab('manga_cinema');
         app.guide('Manga', 'Search manga, open recommendations, or continue from your library.');
-        app.focusHelperTarget('[data-main-search]');
+        app.focusHelperTarget('[data-manga-cinema-search]');
       } else if (action === 'audiobooks') {
         app.showTab('audiobooks');
         app.guide('Audiobooks', 'Search audiobooks, add them to a list, or use recommendations.');

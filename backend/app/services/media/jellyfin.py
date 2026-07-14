@@ -198,3 +198,49 @@ async def check_titles(titles: list[str]) -> dict[str, bool]:
     async with _LIBRARY_LOCK:
         cache = _LIBRARY_CACHE
     return {t: _normalise_title(t) in cache for t in titles}
+
+
+async def series_has_season(title: str, season: int) -> bool:
+    """Return whether Jellyfin already has a season for a matching series.
+
+    Title-level duplicate checks are too broad for TV: a user can own one
+    season and still legitimately request another. This queries Jellyfin
+    directly so season requests are blocked only when that season exists.
+    """
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        return False
+    season_num = int(season or 0)
+    if not title.strip() or season_num <= 0:
+        return False
+    data = await _get(
+        "/Items",
+        IncludeItemTypes="Series",
+        Recursive="true",
+        SearchTerm=title.strip(),
+        Fields="OriginalTitle,ProductionYear",
+        Limit=12,
+    )
+    items = data.get("Items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    wanted = _normalise_title(title)
+    series = None
+    for item in items or []:
+        names = [item.get("Name") or "", item.get("OriginalTitle") or ""]
+        if any(_normalise_title(name) == wanted for name in names if name):
+            series = item
+            break
+    if not series and items:
+        series = items[0]
+    series_id = (series or {}).get("Id")
+    if not series_id:
+        return False
+    seasons_data = await _get(f"/Shows/{series_id}/Seasons")
+    seasons = seasons_data.get("Items") if isinstance(seasons_data, dict) else (seasons_data if isinstance(seasons_data, list) else [])
+    for row in seasons or []:
+        try:
+            number = int(row.get("IndexNumber") or 0)
+        except Exception:
+            number = 0
+        if number == season_num:
+            return True
+    return False

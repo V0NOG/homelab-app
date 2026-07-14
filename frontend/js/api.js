@@ -1,5 +1,6 @@
 const API = (() => {
   function token() { return localStorage.getItem('hl_token') || ''; }
+  const _cache = new Map();
 
   function authError(detail = 'Your session has expired. Please sign in again.') {
     return Object.assign(new Error(detail), { status: 401, code: 'AUTH_REQUIRED', auth: true });
@@ -27,6 +28,9 @@ const API = (() => {
   }
 
   async function req(method, path, body, options = {}) {
+    if (!token() && !String(path || '').includes('/api/v1/auth/login')) {
+      throw authError();
+    }
     const timeoutMs = Number(options.timeoutMs || 0);
     const controller = timeoutMs > 0 && typeof AbortController !== 'undefined'
       ? new AbortController()
@@ -60,7 +64,10 @@ const API = (() => {
     }
     debugLog('response', { path, method, status: res.status, ms: Math.round((performance.now?.() || Date.now()) - started) });
     if (res.status === 401) {
-      Alpine.store('app').logout('expired');
+      if (!window.PiMediaAuthInvalid) {
+        window.PiMediaAuthInvalid = true;
+        try { Alpine.store('app').logout('expired'); } catch { localStorage.removeItem('hl_token'); }
+      }
       throw authError();
     }
     if (!res.ok) {
@@ -75,6 +82,23 @@ const API = (() => {
   }
 
   const get  = (p, options) => req('GET', p, undefined, options);
+  async function cachedGet(p, options = {}) {
+    const cacheMs = Number(options.cacheMs || 0);
+    const key = p;
+    if (cacheMs > 0) {
+      const hit = _cache.get(key);
+      if (hit && Date.now() - hit.ts < cacheMs) return hit.value;
+    }
+    const value = await get(p, options);
+    if (cacheMs > 0) {
+      _cache.set(key, { ts: Date.now(), value });
+      if (_cache.size > 180) {
+        const first = _cache.keys().next().value;
+        if (first) _cache.delete(first);
+      }
+    }
+    return value;
+  }
   const post = (p, b, options) => req('POST', p, b, options);
   const del  = (p, b) => req('DELETE', p, b);
   const qs   = (o)    => new URLSearchParams(
@@ -118,9 +142,11 @@ const API = (() => {
     torrentRecommendations: (refresh = false)    =>
       get(`/api/v1/torrents/recommendations?${qs({ refresh })}`),
     torrentRecommendationSeeds: (q, limit = 8)   =>
-      get(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`),
+      cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
       post('/api/v1/torrents/recommendations/seed', { seed }),
+    torrentMediaDetails: (mediaType, tmdbId)     =>
+      get(`/api/v1/torrents/media-details/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`),
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
@@ -240,7 +266,10 @@ const API = (() => {
 
     // Music
     musicProviders: ()              => get('/api/v1/music/providers'),
-    musicSearch:  (q, limit, provider) => get(`/api/v1/music/search?${qs({ q, limit, provider })}`),
+    musicSearch:  (q, limit, provider) =>
+      cachedGet(`/api/v1/music/search?${qs({ q, limit, provider })}`, { timeoutMs: 10000, cacheMs: 45000 }),
+    musicCatalogSearch: (q, limit = 18) =>
+      cachedGet(`/api/v1/music/catalog/search?${qs({ q, limit })}`, { timeoutMs: 10000, cacheMs: 120000 }),
     musicResolve: (url)             => get(`/api/v1/music/resolve?${qs({ url })}`),
     // Proxy-streamed preview. Sets a short-lived cookie token because the
     // <audio> element can't send an Authorization header, then returns the
@@ -306,10 +335,14 @@ const API = (() => {
     },
     musicLibraryRepair: (id, body)  => post(`/api/v1/music/library/${encodeURIComponent(id)}/repair`, body),
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
+    musicLibraryMetadata: (id, body) => post(`/api/v1/music/library/${encodeURIComponent(id)}/metadata`, body),
+    musicLibraryDelete: (id) => del(`/api/v1/music/library/${encodeURIComponent(id)}`),
     musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>
       get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
     musicArtworkHistory: (limit = 12) =>
       get('/api/v1/music/library/artwork/history?' + qs({ limit })),
+    musicRepairAllCoverIssues: (limit = 20, dryRun = false) =>
+      post('/api/v1/music/library/cover-issues/repair-all', { limit, dryRun }),
     musicCoverIssueIgnore: (id, ignored = true) =>
       post('/api/v1/music/library/cover-issues/ignore', { id, ignored }),
     musicArtworkSearch: (q, limit = 8) =>
@@ -336,7 +369,7 @@ const API = (() => {
     musicRecommendations: ()        => get('/api/v1/music/recommendations'),
     musicRecommendationsRefresh: () => post('/api/v1/music/recommendations/refresh'),
     musicRecommendationSeeds: (q, limit = 8) =>
-      get('/api/v1/music/recommendations/seeds?' + qs({ q, limit })),
+      cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
     musicRecommendationsFromSeed: (seed, refresh = false) =>
       post('/api/v1/music/recommendations/seed', { seed, refresh }),
     musicRecommendationFeedback: (id, action) =>
@@ -357,7 +390,8 @@ const API = (() => {
     ytFolders:     () => get('/api/v1/youtube/folders'),
 
     // Books
-    booksSearch: (q, source, limit) => get(`/api/v1/books/search?${qs({ q, source, limit })}`),
+    booksSearch: (q, source, limit) =>
+      cachedGet(`/api/v1/books/search?${qs({ q, source, limit })}`, { timeoutMs: 12000, cacheMs: 45000 }),
     oceanofpdfSession: () => get('/api/v1/books/oceanofpdf/session'),
     oceanofpdfSessionSet: (body) => post('/api/v1/books/oceanofpdf/session', body),
     oceanofpdfSessionClear: () => del('/api/v1/books/oceanofpdf/session'),
@@ -365,9 +399,11 @@ const API = (() => {
     bookRecommendations: (kind = 'books', refresh = false) =>
       get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`),
     bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>
-      get(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`),
+      cachedGet(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     bookRecommendationsFromSeed: (kind = 'books', seed) =>
       post('/api/v1/books/recommendations/seed', { kind, seed }),
+    bookCoverTest: (title = '', author = '', isbn = '') =>
+      get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookSendToKindle: (path, title, opts = {}) => post('/api/v1/books/send-to-kindle', { path, title, ...opts }),
     bookSendToKobo: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo', { path, title, ...opts }),
@@ -377,7 +413,7 @@ const API = (() => {
     mangaSources: () => get('/api/v1/manga/sources'),
     mangaSourcesSave: (sources) => post('/api/v1/manga/sources', { sources }),
     mangaSearch: (q, sources = '', limit = 24) =>
-      get(`/api/v1/manga/search?${qs({ q, sources, limit })}`, { timeoutMs: 45000 }),
+      cachedGet(`/api/v1/manga/search?${qs({ q, sources, limit })}`, { timeoutMs: 14000, cacheMs: 60000 }),
     mangaSeries: (source, sourceId, refresh = false) =>
       get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}?${qs({ refresh })}`, { timeoutMs: 45000 }),
     mangaChapters: (source, sourceId, refresh = false, limit = 200) =>
@@ -392,7 +428,7 @@ const API = (() => {
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 45000 }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
-      get(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 45000 }),
+      cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
     mangaFollow: (item) => post('/api/v1/manga/library', item),
     mangaUnfollow: (libraryId) => del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`),
     mangaProgress: (libraryId, body) => req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body),
@@ -447,8 +483,29 @@ const API = (() => {
     jellyfinRecentlyAdded: () => get('/api/v1/jellyfin/recently-added'),
     jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing', { timeoutMs: 2500 }),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),
+    jellyfinCheckTitles:   (titles = []) => post('/api/v1/jellyfin/check-titles', { titles }),
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
+    naviSongs:             (limit = 1000, refresh = false) => get('/api/v1/navidrome/songs?' + qs({ limit, refresh })),
+    naviPlaylists:         () => get('/api/v1/navidrome/playlists'),
+    naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
+    naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),
+    naviPlaylistUpdate:    (id, body) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`, body),
+    naviPlaylistDelete:    (id) => del(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
+    naviCoverUrl:          (id) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
+      }
+      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}`;
+    },
+    naviTrackStreamUrl:    (id) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/navidrome/tracks`;
+      }
+      return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream`;
+    },
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),

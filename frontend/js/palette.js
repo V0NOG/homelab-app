@@ -11,16 +11,28 @@ document.addEventListener('alpine:init', () => {
      so they're safe to define before Alpine initialises views.        */
 
   const NAV = [
-    { id: 'nav-activity',   label: 'Activity',    hint: 'Dashboard, alerts and review queue', icon: 'queue',      tab: 'activity'   },
-    { id: 'nav-torrents',   label: 'Torrents',    hint: 'Search & download torrents',   icon: 'torrents',   tab: 'torrents'   },
-    { id: 'nav-music',      label: 'Music',       hint: 'Request music from YouTube',    icon: 'music',      tab: 'music'      },
-    { id: 'nav-manga',      label: 'Manga',       hint: 'Track manga, manhwa and webtoons', icon: 'manga',      tab: 'manga'      },
-    { id: 'nav-books',      label: 'Books',       hint: 'Search ebooks on OceanofPDF and PirateBay', icon: 'books',      tab: 'books'      },
-    { id: 'nav-offline',    label: 'Offline',     hint: 'Saved movies, books, manga, and offline downloads', icon: 'offline', tab: 'offline' },
-    { id: 'nav-audiobooks', label: 'Audiobooks',  hint: 'Search audiobook torrents',     icon: 'audiobooks', tab: 'audiobooks' },
-    { id: 'nav-files',      label: 'Files',       hint: 'Browse and manage media files', icon: 'files',      tab: 'files'      },
-    { id: 'nav-queue',      label: 'Queue',       hint: 'Active downloads and requests', icon: 'queue',      tab: 'queue'      },
-    { id: 'nav-settings',   label: 'Settings',    hint: 'Services, storage, account',    icon: 'settings',   tab: 'settings'   },
+    { id: 'nav-activity',        label: 'Home',              badge: 'New', hint: 'Dashboard, alerts and review queue', icon: 'queue',      tab: 'activity' },
+    { id: 'nav-torrent-cinema',  label: 'Torrent',           badge: 'New', hint: 'New torrent discovery, detail, queue and review pages', icon: 'torrents', tab: 'torrent_cinema' },
+    { id: 'nav-music-cinema',    label: 'Music',             badge: 'New', hint: 'New music discovery, details, queue, library and repair pages', icon: 'music', tab: 'music_cinema' },
+    { id: 'nav-books',           label: 'Books',             badge: 'New', hint: 'New books, audiobooks, reader, lists and delivery pages', icon: 'books', tab: 'books' },
+    { id: 'nav-manga-cinema',    label: 'Manga',             badge: 'New', hint: 'New manga discovery, library, details and reader pages', icon: 'manga', tab: 'manga_cinema' },
+    { id: 'nav-old-books',       label: 'Old Books',         badge: 'Old', hint: 'Classic ebook search and download page', icon: 'books', tab: 'books_legacy',
+      action() {
+        Alpine.store('app').showTab('books_legacy');
+        requestAnimationFrame(() => {
+          const input = document.querySelector('#bookSearchCardLegacy [data-main-search]');
+          input?.focus?.();
+          input?.select?.();
+        });
+      } },
+    { id: 'nav-old-torrents',    label: 'Old Torrent',       badge: 'Old', hint: 'Classic torrent search and queue page', icon: 'torrents', tab: 'torrents' },
+    { id: 'nav-old-music',       label: 'Old Music',         badge: 'Old', hint: 'Classic music request and repair page', icon: 'music', tab: 'music' },
+    { id: 'nav-old-manga',       label: 'Old Manga',         badge: 'Old', hint: 'Classic manga search, library and reader page', icon: 'manga', tab: 'manga' },
+    { id: 'nav-old-audiobooks',  label: 'Old Audiobooks',    badge: 'Old', hint: 'Classic audiobook search page', icon: 'audiobooks', tab: 'audiobooks' },
+    { id: 'nav-offline',         label: 'Offline',           badge: 'Tool', hint: 'Saved movies, books, manga, and offline downloads', icon: 'offline', tab: 'offline' },
+    { id: 'nav-files',           label: 'Files',             badge: 'Tool', hint: 'Browse and manage media files', icon: 'files', tab: 'files' },
+    { id: 'nav-queue',           label: 'Queue',             badge: 'Tool', hint: 'Active downloads and requests', icon: 'queue', tab: 'queue' },
+    { id: 'nav-settings',        label: 'Settings',          badge: 'Tool', hint: 'Services, storage, account', icon: 'settings', tab: 'settings' },
   ];
 
   const ACTIONS = [
@@ -127,6 +139,14 @@ document.addEventListener('alpine:init', () => {
     ...ACTIONS.map(a => ({ ...a, type: 'action' })),
   ];
 
+  const SEARCH_TARGETS = [
+    { id: 'torrents', label: 'Movies / TV', icon: 'torrents', tab: 'torrent_cinema', hint: 'Movies, TV, anime and torrent details' },
+    { id: 'music', label: 'Music', icon: 'music', tab: 'music_cinema', hint: 'Songs, artists, albums and import details' },
+    { id: 'books', label: 'Books', icon: 'books', tab: 'books', hint: 'Ebooks, delivery and reader details' },
+    { id: 'manga', label: 'Manga', icon: 'manga', tab: 'manga_cinema', hint: 'Manga details, chapters and reader' },
+    { id: 'audiobooks', label: 'Audiobooks', icon: 'audiobooks', tab: 'books', hint: 'Audiobook details and provider search' },
+  ];
+
   function prettyQuery(raw) {
     return raw.trim().replace(/\s+/g, ' ');
   }
@@ -137,19 +157,19 @@ document.addEventListener('alpine:init', () => {
     if (!q) return;
     const guide = {
       torrents: {
-        tab: 'torrents',
+        tab: 'torrent_cinema',
         title: 'Torrent search',
-        text: 'The search field is filled in. Choose a source or category if needed, then run the search.',
+        text: 'The new Torrent search field is filled in. Pick from the dropdown before queueing.',
       },
       music: {
-        tab: 'music',
+        tab: 'music_cinema',
         title: 'Music search',
-        text: 'The Music search field is filled in. Preview results first, then choose the download source.',
+        text: 'The new Music search field is filled in. Preview results first, then choose the source.',
       },
       manga: {
-        tab: 'manga',
+        tab: 'manga_cinema',
         title: 'Manga search',
-        text: 'The Manga search field is filled in. Select sources, then search across adapters.',
+        text: 'The new Manga search field is filled in. Choose a dropdown result to open details.',
       },
       books: {
         tab: 'books',
@@ -157,7 +177,7 @@ document.addEventListener('alpine:init', () => {
         text: 'The Books search field is filled in. Use OceanofPDF for direct downloads or switch source if needed.',
       },
       audiobooks: {
-        tab: 'audiobooks',
+        tab: 'books',
         title: 'Audiobook search',
         text: 'The Audiobooks search field is filled in. Searches can take longer because providers are scraped safely.',
       },
@@ -180,7 +200,7 @@ document.addEventListener('alpine:init', () => {
     app.guide(title || 'Settings', text || 'The relevant Settings section is open.');
   }
 
-  function smartItems(raw) {
+  function mediaIntentTargets(raw) {
     const q = prettyQuery(raw);
     if (!q) return [];
     const low = q.toLowerCase();
@@ -190,14 +210,26 @@ document.addEventListener('alpine:init', () => {
     const audioIntent = /(audiobook|audio book|narrator|audible)/.test(low);
     const musicIntent = /(music|song|track|album|artist|navidrome)/.test(low);
     const fileIntent = /(file|folder|nas|document|storage)/.test(low);
-    const routes = [
-      { id: 'smart-torrents', label: `Search torrents for “${q}”`, hint: 'Movies, TV, anime and general torrents', icon: 'torrents', target: 'torrents', score: mediaIntent ? 0 : 3 },
-      { id: 'smart-music', label: `Search music for “${q}”`, hint: 'Songs, artists, albums and Navidrome adds', icon: 'music', target: 'music', score: musicIntent ? 0 : 4 },
-      { id: 'smart-manga', label: `Search manga for “${q}”`, hint: 'Manga, manhwa, webtoons and chapter tracking', icon: 'manga', target: 'manga', score: mangaIntent ? 0 : 5 },
-      { id: 'smart-books', label: `Search books for “${q}”`, hint: 'Ebooks, Kindle/Kobo files and Goodreads ideas', icon: 'books', target: 'books', score: bookIntent ? 0 : 6 },
-      { id: 'smart-audiobooks', label: `Search audiobooks for “${q}”`, hint: 'Audiobook torrents and audiobook library adds', icon: 'audiobooks', target: 'audiobooks', score: audioIntent ? 0 : 6 },
-      { id: 'smart-files', label: `Search files for “${q}”`, hint: 'Find files and folders across PiMedia roots', icon: 'files', target: 'files', score: fileIntent ? 0 : 7 },
-    ].sort((a, b) => a.score - b.score).slice(0, 5);
+    return [
+      { id: 'torrents', label: 'Movies / TV', icon: 'torrents', target: 'torrents', score: mediaIntent ? 0 : 3 },
+      { id: 'music', label: 'Music', icon: 'music', target: 'music', score: musicIntent ? 0 : 4 },
+      { id: 'manga', label: 'Manga', icon: 'manga', target: 'manga', score: mangaIntent ? 0 : 5 },
+      { id: 'books', label: 'Books', icon: 'books', target: 'books', score: bookIntent ? 0 : 6 },
+      { id: 'audiobooks', label: 'Audiobooks', icon: 'audiobooks', target: 'audiobooks', score: audioIntent ? 0 : 6 },
+      { id: 'files', label: 'Files', icon: 'files', target: 'files', score: fileIntent ? 0 : 7 },
+    ].sort((a, b) => a.score - b.score);
+  }
+
+  function smartItems(raw) {
+    const q = prettyQuery(raw);
+    if (!q) return [];
+    const low = q.toLowerCase();
+    const routes = mediaIntentTargets(q).slice(0, 5).map(item => ({
+      ...item,
+      id: `smart-${item.target}`,
+      label: `Search ${item.label} for “${q}”`,
+      hint: item.target === 'files' ? 'Find files and folders across PiMedia roots' : 'Open the dropdown results and choose an item',
+    }));
     return routes.map(item => ({
       ...item,
       id: `${item.id}:${q}`,
@@ -223,19 +255,184 @@ document.addEventListener('alpine:init', () => {
     ]);
   }
 
+  function mediaTitle(item) {
+    return item?.title || item?.name || item?.label || item?.filename || item?.path || item?.track?.name || 'Result';
+  }
+
+  function mediaArtwork(item) {
+    return item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.thumb || item?.artworkUrl || item?.imageUrl || item?.image || '';
+  }
+
+  function mediaSubtitle(target, item) {
+    return [
+      SEARCH_TARGETS.find(row => row.id === target)?.label || target,
+      item?.source || item?._src || item?.provider,
+      item?.type || item?.kind || item?.category,
+      item?.artist,
+      item?.album,
+      item?.year,
+      item?.seeders != null ? `${item.seeders} seeders` : '',
+      item?.latest_chapter ? `Ch. ${item.latest_chapter}` : '',
+    ].filter(Boolean).join(' · ');
+  }
+
+  function normalizeMediaResult(target, item, index = 0) {
+    const title = mediaTitle(item);
+    return {
+      id: item?.id || item?.source_id || item?.info_hash || item?.magnet || item?.url || item?.path || `${target}:${title}:${index}`,
+      type: 'media',
+      target,
+      icon: SEARCH_TARGETS.find(row => row.id === target)?.icon || 'settings',
+      badge: SEARCH_TARGETS.find(row => row.id === target)?.label || target,
+      label: title,
+      hint: mediaSubtitle(target, item) || 'Choose this result',
+      image: mediaArtwork(item),
+      overview: item?.overview || item?.description || item?.summary || '',
+      raw: item,
+    };
+  }
+
+  function targetPriority(target, q) {
+    const low = q.toLowerCase();
+    const checks = {
+      torrents: /(movie|film|show|series|tv|anime|torrent)/,
+      music: /(music|song|track|album|artist|navidrome)/,
+      manga: /(manga|manhwa|manhua|webtoon|comic|chapter)/,
+      books: /(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/,
+      audiobooks: /(audiobook|audio book|narrator|audible)/,
+    };
+    return checks[target]?.test(low) ? 0 : 1;
+  }
+
+  function withSearchDeadline(promise, timeoutMs = 2400) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => window.setTimeout(
+        () => reject(Object.assign(new Error('Search provider timed out'), { code: 'SEARCH_TIMEOUT' })),
+        timeoutMs,
+      )),
+    ]);
+  }
+
+  function musicSearchRank(q, item) {
+    const needle = q.toLowerCase();
+    const title = String(item?.title || item?.track || item?.name || '').toLowerCase();
+    const type = String(item?.type || item?.kind || item?.result_type || '').toLowerCase();
+    const hasPlayable = !!(item?.url || item?.webpage_url || item?.id);
+    let score = 50;
+    if (/(track|song|video|single)/.test(type)) score -= 25;
+    if (/(artist|channel|profile|user)/.test(type)) score += title === needle ? -45 : 20;
+    if (title === needle) score -= 20;
+    else if (title.startsWith(needle)) score -= 12;
+    else if (title.includes(needle)) score -= 6;
+    if (hasPlayable) score -= 8;
+    return score;
+  }
+
+  async function fetchMediaResults(target, q) {
+    if (target === 'torrents') {
+      const data = await API.torrentRecommendationSeeds(q, 8);
+      return (data.items || []).map((item, index) => normalizeMediaResult(target, {
+        ...item,
+        source: 'tmdb',
+        category: item.type === 'tv' ? 'tv' : 'movies',
+      }, index));
+    }
+    if (target === 'music') {
+      const data = await API.musicCatalogSearch(q, 12);
+      return (data.results || [])
+        .slice()
+        .sort((a, b) => musicSearchRank(q, a) - musicSearchRank(q, b))
+        .map((item, index) => normalizeMediaResult(target, {
+          ...item,
+          type: item.type || item.kind || (item.url || item.webpage_url ? 'track' : ''),
+        }, index));
+    }
+    if (target === 'books') {
+      const seed = await API.bookRecommendationSeeds('books', q, 8).catch(() => ({ items: [] }));
+      const rows = seed.items || seed.seeds || [];
+      if (rows.length) return rows.map((item, index) => normalizeMediaResult(target, { ...item, _src: 'catalog' }, index));
+      const data = await API.booksSearch(q, 'oceanofpdf', 8);
+      return (data.results || []).map((item, index) => normalizeMediaResult(target, { ...item, _src: 'oceanofpdf' }, index));
+    }
+    if (target === 'manga') {
+      const seed = await API.mangaRecommendationSeeds(q, 8, '').catch(() => ({ items: [], seeds: [] }));
+      const rows = seed.items || seed.seeds || [];
+      if (rows.length) return rows.map((item, index) => normalizeMediaResult(target, item, index));
+      const data = await API.mangaSearch(q, '', 8);
+      return (data.results || []).map((item, index) => normalizeMediaResult(target, item, index));
+    }
+    if (target === 'audiobooks') {
+      const seed = await API.bookRecommendationSeeds('audiobooks', q, 8).catch(() => ({ items: [], seeds: [] }));
+      return (seed.items || seed.seeds || []).map((item, index) => normalizeMediaResult(target, { ...item, _src: 'catalog' }, index));
+    }
+    if (target === 'files') {
+      const data = await API.filesSearch(q, 8);
+      return (data.results || []).map((item, index) => normalizeMediaResult(target, item, index));
+    }
+    return [];
+  }
+
+  function dispatchMediaOpen(item, q) {
+    const app = Alpine.store('app');
+    const target = item.target || 'torrents';
+    const raw = item.raw || {};
+    const tab = target === 'files'
+      ? 'files'
+      : (SEARCH_TARGETS.find(row => row.id === target)?.tab || 'torrent_cinema');
+    app.showTab(tab);
+    const detail = {
+      target,
+      query: item.label || q,
+      result: {
+        id: item.id,
+        target,
+        title: item.label,
+        subtitle: item.hint,
+        overview: item.overview,
+        image: item.image,
+        raw,
+      },
+      item: target === 'torrents'
+        ? {
+            ...raw,
+            title: item.label,
+            category: raw.category || (raw.type === 'tv' ? 'tv' : 'movies'),
+            source: raw.source || 'tmdb',
+            posterUrl: item.image || raw.posterUrl || raw.poster_url || '',
+            overview: item.overview || raw.overview || '',
+            tmdbId: raw.tmdbId || raw.id || null,
+            type: raw.type || 'movie',
+          }
+        : raw,
+      results: [],
+      openId: `palette:${Date.now()}:${target}:${item.id}`,
+    };
+    [80, 360, 900, 1800].forEach(delay => {
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:home-open', { detail })), delay);
+    });
+  }
+
   Alpine.store('palette', {
     isOpen: false,
     query: '',
     selectedIdx: 0,
+    mediaResults: [],
+    _mediaCache: {},
+    mediaLoading: false,
+    mediaStatus: '',
+    _mediaSeq: 0,
+    _mediaTimer: 0,
 
     get filtered() {
       const q = this.query.trim().toLowerCase();
       if (!q) return ALL_ITEMS;
+      const media = this.mediaResults || [];
       const matches = ALL_ITEMS.filter(item =>
         item.label.toLowerCase().includes(q) ||
         item.hint.toLowerCase().includes(q)
       );
-      return smartItems(this.query).concat(matches);
+      return media.concat(smartItems(this.query), matches);
     },
 
     show() {
@@ -243,12 +440,17 @@ document.addEventListener('alpine:init', () => {
       this.isOpen  = true;
       this.query   = '';
       this.selectedIdx = 0;
+      this.mediaResults = [];
+      this.mediaStatus = '';
       this._focusInput();
     },
 
     hide() {
       this.isOpen = false;
       this.query  = '';
+      this.mediaLoading = false;
+      this.mediaStatus = '';
+      clearTimeout(this._mediaTimer);
     },
 
     toggle() { this.isOpen ? this.hide() : this.show(); },
@@ -263,6 +465,70 @@ document.addEventListener('alpine:init', () => {
 
     onQueryChange() {
       this.selectedIdx = 0;
+      clearTimeout(this._mediaTimer);
+      const q = prettyQuery(this.query);
+      this.mediaResults = [];
+      this.mediaStatus = '';
+      if (q.length < 2) return;
+      const cached = this._mediaCache[q.toLowerCase()];
+      if (cached?.length) this.mediaResults = cached;
+      this._mediaTimer = setTimeout(() => this.loadMediaResults(q), cached?.length ? 420 : 120);
+    },
+
+    async loadMediaResults(raw = this.query) {
+      const q = prettyQuery(raw);
+      if (q.length < 2) return;
+      const seq = ++this._mediaSeq;
+      this.mediaLoading = true;
+      this.mediaStatus = 'Searching media...';
+      try {
+        const targets = SEARCH_TARGETS
+          .filter(row => row.id !== 'files')
+          .slice()
+          .sort((a, b) => targetPriority(a.id, q) - targetPriority(b.id, q))
+          .slice(0, 5)
+          .map(row => ({ target: row.id }));
+        const groups = new Map();
+        let completed = 0;
+        const publish = () => {
+          if (seq !== this._mediaSeq || q !== prettyQuery(this.query)) return;
+          const rows = [];
+          const orderedGroups = targets.map(row => groups.get(row.target) || []);
+          const longest = Math.max(0, ...orderedGroups.map(group => group.length));
+          for (let index = 0; index < longest; index += 1) {
+            orderedGroups.forEach(group => {
+              if (group[index]) rows.push(group[index]);
+            });
+          }
+          const seen = new Set();
+          this.mediaResults = rows.filter(row => {
+            const key = `${row.target}:${row.id}:${row.label}`.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          }).slice(0, 10);
+          this._mediaCache[q.toLowerCase()] = this.mediaResults;
+          this.mediaStatus = this.mediaResults.length
+            ? `${this.mediaResults.length} media result${this.mediaResults.length === 1 ? '' : 's'}${completed < targets.length ? ' · searching more' : ''}`
+            : (completed < targets.length ? 'Searching media...' : 'No media results yet');
+        };
+        await Promise.allSettled(targets.map(async row => {
+          try {
+            groups.set(row.target, await withSearchDeadline(fetchMediaResults(row.target, q)));
+          } catch {
+            groups.set(row.target, []);
+          } finally {
+            completed += 1;
+            publish();
+          }
+        }));
+      } catch (e) {
+        if (seq !== this._mediaSeq) return;
+        this.mediaResults = [];
+        this.mediaStatus = e.message || 'Media search unavailable';
+      } finally {
+        if (seq === this._mediaSeq) this.mediaLoading = false;
+      }
     },
 
     onKeyDown(e) {
@@ -275,6 +541,10 @@ document.addEventListener('alpine:init', () => {
         this.selectedIdx = len ? (this.selectedIdx - 1 + len) % len : 0;
       } else if (e.key === 'Enter') {
         e.preventDefault();
+        if (this.query.trim().length >= 2 && !this.mediaResults.length) {
+          this.loadMediaResults(this.query);
+          return;
+        }
         const item = this.filtered[this.selectedIdx];
         if (item) this.runItem(item);
       } else if (e.key === 'Escape') {
@@ -285,7 +555,10 @@ document.addEventListener('alpine:init', () => {
     async runItem(item) {
       this.hide();
       if (item.type === 'nav') {
-        Alpine.store('app').showTab(item.tab);
+        if (typeof item.action === 'function') await item.action();
+        else Alpine.store('app').showTab(item.tab);
+      } else if (item.type === 'media') {
+        dispatchMediaOpen(item, this.query);
       } else if (item.type === 'action') {
         await item.action();
       }
@@ -300,7 +573,7 @@ document.addEventListener('alpine:init', () => {
   let gTimer     = null;
   const G_WINDOW = 700; // ms to complete "g X" sequence
 
-  const tabKeys = { t: 'torrents', m: 'music', f: 'files', q: 'queue', s: 'settings', b: 'books', n: 'manga', a: 'audiobooks' };
+  const tabKeys = { t: 'torrent_cinema', m: 'music_cinema', f: 'files', q: 'queue', s: 'settings', b: 'books', n: 'manga_cinema', a: 'books' };
 
   function inInput(el) {
     if (!el) return false;

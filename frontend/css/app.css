@@ -822,10 +822,23 @@ body {
 }
 
 .migrationBrand {
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
   gap: 10px;
   font-size: 15px;
   font-weight: 900;
   letter-spacing: -0.01em;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.migrationBrand:hover .migrationLogo {
+  box-shadow: 0 16px 48px rgba(105,167,255,.34);
 }
 
 .migrationBrandText {
@@ -2657,7 +2670,7 @@ select.btn {
    COMMAND PALETTE
 ══════════════════════════════════════════════════════ */
 .paletteOverlay {
-  position: fixed; inset: 0; z-index: calc(var(--z-modal) + 10);
+  position: fixed; inset: 0; z-index: calc(var(--z-toolbar) + 20);
   background: rgba(0,0,0,0.44);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   display: flex; align-items: flex-start; justify-content: center;
@@ -2671,8 +2684,10 @@ select.btn {
 [data-theme="light"] .paletteOverlay { background: rgba(0,0,0,0.22); }
 
 .palette {
-  width: min(620px, 92vw);
-  background: var(--glass-3);
+  width: min(940px, 94vw);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035)),
+    rgba(18,21,28,.94);
   border: 0.5px solid var(--gb);
   border-radius: var(--r-3xl);
   box-shadow:
@@ -2697,15 +2712,21 @@ select.btn {
 
 .paletteInputRow {
   display: flex; align-items: center; gap: 10px;
-  padding: 14px 16px;
+  padding: 12px;
   border-bottom: 0.5px solid var(--separator);
+  background: rgba(255,255,255,.045);
 }
 .paletteInputIcon { color: var(--text-3); flex-shrink: 0; }
 .paletteInput {
-  flex: 1; background: transparent; border: none; outline: none;
+  flex: 1;
+  min-height: 44px;
+  background: rgba(0,0,0,.24);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  outline: none;
   font-family: inherit; font-size: 15px; font-weight: 400;
   color: var(--text); caret-color: var(--blue);
-  padding: 0;
+  padding: 0 14px;
 }
 .paletteInput::placeholder { color: var(--text-3); }
 .paletteKbd {
@@ -2716,7 +2737,7 @@ select.btn {
 [data-theme="light"] .paletteKbd { background: rgba(0,0,0,0.05); }
 
 .paletteResults {
-  max-height: 52vh; overflow-y: auto;
+  max-height: min(68vh, 720px); overflow-y: auto;
   padding: 6px 6px 8px;
 }
 .paletteResults:empty::after {
@@ -2732,14 +2753,73 @@ select.btn {
 .paletteSectionLabel:first-child { padding-top: 6px; }
 
 .paletteItem {
-  display: flex; align-items: center; gap: 11px;
-  padding: 9px 10px; border-radius: var(--r-lg);
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto 12px;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px; border-radius: 14px;
   cursor: pointer; transition: background 0.07s;
   min-width: 0; width: 100%;
-  background: transparent; border: none; text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  text-align: left;
+}
+
+.paletteMediaItem {
+  grid-template-columns: 48px minmax(0, 1fr) auto 12px;
+  min-height: 64px;
+}
+
+.paletteMediaArt {
+  width: 48px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.12);
+  background:
+    linear-gradient(135deg, rgba(105,167,255,.24), rgba(110,231,167,.12)),
+    rgba(255,255,255,.06);
+  color: rgba(248,250,252,.78);
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.paletteMediaArt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.paletteMediaArt.is-empty {
+  background:
+    radial-gradient(circle at 70% 18%, rgba(255,255,255,.16), transparent 34%),
+    linear-gradient(135deg, rgba(105,167,255,.28), rgba(255,159,10,.14));
+}
+
+.paletteLoadingRow {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(255,255,255,.045);
+}
+
+.paletteLoadingRow .poster {
+  width: 42px;
+  height: 52px;
+  border-radius: 10px;
 }
 .paletteItem:hover,
-.paletteItem.selected { background: rgba(0,122,255,0.10); }
+.paletteItem.selected {
+  border-color: rgba(105,167,255,.24);
+  background: rgba(0,122,255,0.10);
+}
 [data-theme="light"] .paletteItem:hover,
 [data-theme="light"] .paletteItem.selected { background: rgba(0,122,255,0.08); }
 .paletteItem.selected .paletteItemIcon,
@@ -2752,13 +2832,44 @@ select.btn {
   color: var(--text-3); flex-shrink: 0;
   transition: color 0.07s;
 }
+.paletteItemText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
 .paletteItemLabel {
   font-size: 13px; font-weight: 500; color: var(--text);
   transition: color 0.07s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .paletteItemHint {
-  font-size: 11px; color: var(--text-3); margin-left: auto;
-  white-space: nowrap; flex-shrink: 0; padding-left: 8px;
+  font-size: 11px; color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paletteItemBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14);
+  color: rgba(248,250,252,.82);
+  background: rgba(255,255,255,.06);
+  font-size: 10px;
+  font-weight: 800;
+}
+.paletteItemBadge.is-new {
+  border-color: rgba(110,231,167,.3);
+  background: rgba(110,231,167,.13);
+  color: #baf7d3;
+}
+.paletteItemBadge.is-old {
+  border-color: rgba(255,159,10,.3);
+  background: rgba(255,159,10,.12);
+  color: #ffd69a;
 }
 @media (max-width: 480px) { .paletteItemHint { display: none; } }
 
@@ -2782,6 +2893,157 @@ select.btn {
   border-radius: 4px; padding: 1px 4px; color: var(--text-3);
 }
 [data-theme="light"] .paletteFooter kbd { background: rgba(0,0,0,0.05); }
+
+.settingsQuickOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 40);
+  display: grid;
+  justify-items: end;
+  align-items: start;
+  padding: calc(env(safe-area-inset-top,0px) + 96px) 18px 18px;
+  background: rgba(0,0,0,0.34);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+[data-theme="light"] .settingsQuickOverlay {
+  background: rgba(0,0,0,0.2);
+}
+
+.settingsQuickPanel {
+  width: min(430px, calc(100vw - 32px));
+  max-height: min(720px, calc(100dvh - 122px));
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--gb);
+  border-radius: var(--r-xl);
+  background: rgba(28,28,30,.94);
+  box-shadow: var(--shadow-lg);
+  animation: palette-in .18s cubic-bezier(0.34,1.10,0.64,1) both;
+}
+
+[data-theme="light"] .settingsQuickPanel {
+  background: rgba(248,248,252,.96);
+}
+
+@media (max-width: 860px) {
+  .paletteOverlay {
+    z-index: calc(var(--z-toolbar) + 20);
+    padding:
+      calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px) + 12px)
+      10px
+      12px;
+  }
+
+  .palette {
+    width: min(940px, calc(100vw - 20px));
+    max-height: calc(100dvh - var(--migration-topbar-h) - env(safe-area-inset-top, 0px) - 24px);
+  }
+
+  .paletteResults {
+    max-height: calc(100dvh - var(--migration-topbar-h) - env(safe-area-inset-top, 0px) - 150px);
+  }
+
+  .settingsQuickOverlay {
+    z-index: calc(var(--z-modal) + 100);
+    justify-items: stretch;
+    padding:
+      calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px) + 12px)
+      10px
+      12px;
+  }
+
+  .settingsQuickPanel {
+    width: 100%;
+    max-height: calc(100dvh - var(--migration-topbar-h) - env(safe-area-inset-top, 0px) - 24px);
+  }
+}
+
+@media (max-width: 760px) {
+  .paletteOverlay {
+    padding-top: calc(144px + env(safe-area-inset-top, 0px));
+  }
+
+  .palette {
+    max-height: calc(100dvh - 144px - env(safe-area-inset-top, 0px) - 12px);
+  }
+
+  .paletteResults {
+    max-height: calc(100dvh - 144px - env(safe-area-inset-top, 0px) - 138px);
+  }
+}
+
+.settingsQuickHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 12px;
+}
+
+.settingsQuickHead h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.settingsQuickHead p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.settingsQuickGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.settingsQuickGrid button {
+  display: grid;
+  gap: 4px;
+  min-height: 72px;
+  padding: 12px;
+  border: 1px solid var(--gb);
+  border-radius: var(--r-md);
+  background: rgba(255,255,255,.055);
+  color: var(--text);
+  text-align: left;
+}
+
+[data-theme="light"] .settingsQuickGrid button {
+  background: rgba(0,0,0,.035);
+}
+
+.settingsQuickGrid button:hover {
+  border-color: color-mix(in srgb, var(--blue) 36%, var(--gb));
+  background: rgba(0,122,255,.1);
+}
+
+.settingsQuickGrid strong,
+.settingsQuickGrid span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settingsQuickGrid strong {
+  font-size: 14px;
+}
+
+.settingsQuickGrid span {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.settingsQuickFull {
+  width: 100%;
+  margin-top: 10px;
+  justify-content: center;
+}
 
 /* Sidebar ⌘K button */
 .sidebarPaletteBtn {
@@ -2917,7 +3179,9 @@ select.btn {
 }
 
 .miniPlayerHideMobile {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
@@ -6420,6 +6684,57 @@ body.has-mini-player .toastHost { bottom: 106px; }
 }
 
 .settingsContent { flex: 1 1 auto; padding: 20px; min-width: 0; overflow-x: hidden; }
+
+.wrap.settingsPageOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 70);
+  width: auto;
+  max-width: none;
+  overflow: auto;
+  padding: 110px 18px 22px;
+  background:
+    radial-gradient(circle at 76% 10%, rgba(105,167,255,.12), transparent 34%),
+    rgba(4,7,12,.54);
+  backdrop-filter: blur(30px) saturate(1.22);
+  -webkit-backdrop-filter: blur(30px) saturate(1.22);
+}
+
+.migration-shell .wrap.settingsPageOverlay {
+  padding-top: 110px;
+}
+
+.settingsPageOverlay > .pageHdr,
+.settingsPageOverlay > .card {
+  width: min(1180px, calc(100vw - 36px));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.settingsPageOverlay > .pageHdr {
+  position: relative;
+  padding-right: 48px;
+}
+
+.settingsOverlayClose {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right, 0px));
+  top: 110px;
+  z-index: 2;
+}
+
+.settingsPageOverlay > .card {
+  max-height: calc(100dvh - 202px);
+  overflow: hidden;
+}
+
+.settingsPageOverlay .settingsLayout {
+  max-height: calc(100dvh - 238px);
+}
+
+.settingsPageOverlay .settingsContent {
+  overflow: auto;
+}
 .kindleAccountList {
   margin-bottom: 14px;
   padding: 10px 12px;
@@ -7201,14 +7516,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
    RESPONSIVE — 768px: mobile dock
 ══════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
+  :root {
+    --mobile-dock-h: 0px;
+    --mobile-dock-gap: 0px;
+    --mobile-dock-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+
   .mobileDock {
-    display: flex;
-    /* Reduce blur from 48px → 18px — still frosted, dramatically cheaper */
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    display: none !important;
   }
   .mobileDock .dockItem { width: auto; flex: 1 1 0; min-width: 0; max-width: 56px; }
-  .wrap { padding-bottom: calc(var(--mobile-dock-bottom) + var(--mobile-dock-h) + 24px); }
+  .wrap { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* Each page must be at least the small viewport tall so switching tabs
      never causes Safari to snap scrollY back (which would reappear the URL
      bar and visually move the fixed dock). */
@@ -11643,9 +11961,10 @@ body:has(.migration-shell) {
   inset: 0;
   z-index: 0;
   background: var(--home-hero-image, radial-gradient(320px 260px at 74% 24%, rgba(105,167,255,.62), transparent 66%));
-  background-size: cover;
-  background-position: center;
-  opacity: .78;
+  background-size: min(760px, 58vw) auto;
+  background-position: right center;
+  background-repeat: no-repeat;
+  opacity: .86;
 }
 
 .migration-shell .homeCinemaMain::after {
@@ -11664,6 +11983,7 @@ body:has(.migration-shell) {
 }
 
 .migration-shell .homeCinemaHero {
+  position: static;
   min-height: 0;
   overflow: visible;
   display: grid;
@@ -11705,8 +12025,11 @@ body:has(.migration-shell) {
 }
 
 .migration-shell .homeHeroControls {
-  right: 34px;
-  bottom: 34px;
+  top: 5px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
 }
 
 .migration-shell .homeCinemaSearch {
@@ -11797,8 +12120,11 @@ body:has(.migration-shell) {
 }
 
 .migration-shell .homeSearchDropdown {
-  position: static;
-  margin-top: 12px;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 7px;
+  right: 7px;
+  margin-top: 0;
   border: 1px solid rgba(255,255,255,.16);
   border-radius: 22px;
   background: rgba(8,11,16,.94);
@@ -11999,7 +12325,10 @@ body:has(.migration-shell) {
   }
 
   .migrationSyncBtn {
-    display: none;
+    display: inline-flex;
+    min-height: 48px;
+    padding: 0 11px;
+    font-size: 12px;
   }
 
   .migrationIconBtn {
@@ -12012,7 +12341,7 @@ body:has(.migration-shell) {
   }
 
   .migration-shell .wrap.homePageWrap {
-    padding: 10px;
+    padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 20px);
   }
 
   .migration-shell .homeCinemaShell {
@@ -12028,21 +12357,33 @@ body:has(.migration-shell) {
   }
 
   .migration-shell .homeCinemaMain {
-    min-height: 520px;
+    min-height: auto;
     border-radius: 22px;
-    padding: 20px;
+    padding: 18px;
   }
 
   .migration-shell .homePrototypePosterRail {
-    grid-template-columns: 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(132px, 42vw);
+    grid-template-columns: none;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .migration-shell .homePrototypePosterRail::-webkit-scrollbar {
+    display: none;
   }
 
   .migration-shell .homePrototypePoster {
-    min-height: 132px;
+    min-height: 168px;
+    scroll-snap-align: start;
   }
 
   .migration-shell .homeCinemaHero h2 {
-    font-size: clamp(42px, 13vw, 58px);
+    font-size: clamp(32px, 11vw, 48px);
+    line-height: .96;
   }
 
   .migration-shell .homeCinemaSearchField {
@@ -12055,9 +12396,10 @@ body:has(.migration-shell) {
   }
 
   .migration-shell .homeHeroControls {
-    left: 20px;
-    right: auto;
-    bottom: 20px;
+    position: static;
+    width: fit-content;
+    margin-top: 12px;
+    transform: none;
   }
 
   .migration-shell .homeSubpage {
@@ -12227,6 +12569,7 @@ body:has(.migration-shell) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 180px auto;
   gap: 8px;
+  align-items: stretch;
   padding: 8px;
   border: 1px solid rgba(255,255,255,.16);
   border-radius: 22px;
@@ -12234,10 +12577,16 @@ body:has(.migration-shell) {
 }
 
 .torrentCinemaPage .torrentSearch input,
-.torrentCinemaPage .torrentSearch select {
+.torrentCinemaPage .torrentSearch select,
+.torrentCinemaPage .torrentSearch .btn {
   width: 100%;
   min-width: 0;
   height: 46px;
+  min-height: 46px;
+}
+
+.torrentCinemaPage .torrentSearch input,
+.torrentCinemaPage .torrentSearch select {
   border: 1px solid rgba(255,255,255,.13);
   border-radius: 16px;
   background-color: rgba(0,0,0,.22);
@@ -12305,6 +12654,31 @@ body:has(.migration-shell) {
   margin-top: 6px;
 }
 
+.torrentCinemaPage .torrentSeasonPicker small {
+  color: rgba(248,250,252,.66);
+  font-size: 12px;
+}
+
+.torrentCinemaPage .torrentScopeToggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 999px;
+  background: rgba(0,0,0,.22);
+}
+
+.torrentCinemaPage .torrentScopeToggle .btn {
+  border-radius: 999px;
+  min-height: 30px;
+}
+
+.torrentCinemaPage .torrentScopeToggle .btn.active {
+  border-color: rgba(105,167,255,.42);
+  background: rgba(105,167,255,.22);
+  color: #fff;
+}
+
 .torrentCinemaPage .torrentCinemaDetailPage {
   display: grid;
   gap: 16px;
@@ -12315,6 +12689,48 @@ body:has(.migration-shell) {
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 18px;
   align-items: stretch;
+}
+
+.torrentCinemaPage .torrentDetailActions {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  justify-self: start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.torrentCinemaPage .torrentRecommendationActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  justify-self: start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.torrentCinemaPage .torrentDetailActions .btn,
+.torrentCinemaPage .torrentRecommendationActions .btn {
+  flex: 0 0 auto;
+}
+
+.torrentCinemaPage .torrentDetailNotice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: rgba(248,250,252,.72);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.torrentCinemaPage .torrentDetailNotice.bad {
+  color: #ffcaca;
 }
 
 .torrentCinemaPage .detailPoster {
@@ -12412,29 +12828,73 @@ body:has(.migration-shell) {
 }
 
 .torrentCinemaPage .carouselActions .btn.icon {
+  display: inline-grid;
+  place-items: center;
   width: 36px;
   height: 36px;
   padding: 0;
   font-size: 17px;
+  line-height: 1;
 }
 
 .torrentCinemaPage .carouselActions .btn.icon {
   position: absolute;
   top: calc(50% + 18px);
   z-index: 3;
-  border-color: rgba(255,255,255,.22);
-  background: rgba(8,11,16,.72);
-  box-shadow: 0 16px 34px rgba(0,0,0,.34);
+  width: 42px;
+  height: 42px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  border-color: rgba(255,255,255,.24);
+  background: rgba(8,11,16,.6);
+  color: #fff;
+  box-shadow: 0 18px 40px rgba(0,0,0,.4);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  opacity: 0;
+  transform: translateY(-50%) scale(.94);
+  transition: opacity .16s ease, transform .16s ease, background .16s ease;
+}
+
+.torrentCinemaPage .carouselPanel:hover .carouselActions .btn.icon,
+.torrentCinemaPage .carouselPanel:focus-within .carouselActions .btn.icon {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+.torrentCinemaPage .carouselActions .btn.icon:hover {
+  background: rgba(255,255,255,.18);
+}
+
+.torrentCinemaPage .carouselActions .btn.icon.carouselRefresh {
+  position: static;
+  opacity: 1;
+  transform: none;
+  width: 36px;
+  height: 36px;
+  box-shadow: none;
+}
+
+.torrentCinemaPage .carouselPanel:hover .carouselActions .btn.icon.carouselRefresh,
+.torrentCinemaPage .carouselPanel:focus-within .carouselActions .btn.icon.carouselRefresh {
+  transform: none;
 }
 
 .torrentCinemaPage .carouselActions .btn.icon:first-of-type {
-  left: 8px;
+  left: 10px;
 }
 
 .torrentCinemaPage .carouselActions .btn.icon:last-of-type {
-  right: 8px;
+  right: 10px;
+}
+
+.torrentCinemaPage .carouselActions .btn.icon.carouselPrev {
+  left: 10px;
+}
+
+.torrentCinemaPage .carouselActions .btn.icon.carouselNext {
+  right: 10px;
 }
 
 .torrentCinemaPage .carousel {
@@ -12443,9 +12903,25 @@ body:has(.migration-shell) {
   grid-auto-columns: minmax(156px, 188px);
   gap: 12px;
   overflow-x: auto;
-  padding: 0 34px 4px;
+  padding: 0 34px 2px;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-x pan-y;
+}
+
+.torrentCinemaPage .carousel:active {
+  cursor: grabbing;
+}
+
+.torrentCinemaPage .carousel.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+
+.torrentCinemaPage .carousel::-webkit-scrollbar {
+  display: none;
 }
 
 .torrentCinemaPage .mediaCard {
@@ -12465,6 +12941,1030 @@ body:has(.migration-shell) {
   aspect-ratio: 2 / 3;
   overflow: hidden;
   background: rgba(255,255,255,.08);
+}
+
+.torrentCinemaPage .mediaCardArt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.musicCinemaPage .musicCinemaHero {
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.9), rgba(5,7,11,.34)),
+    linear-gradient(135deg, rgba(191,90,242,.34), rgba(100,210,255,.16)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='420' viewBox='0 0 1000 420'%3E%3Crect width='1000' height='420' fill='%23090c14'/%3E%3Ccircle cx='760' cy='140' r='220' fill='%23bf5af2' opacity='.38'/%3E%3Ccircle cx='610' cy='300' r='170' fill='%2364d2ff' opacity='.22'/%3E%3Crect x='612' y='86' width='128' height='128' rx='18' fill='%23f8fafc' opacity='.5'/%3E%3Ccircle cx='676' cy='150' r='36' fill='%23090c14' opacity='.66'/%3E%3Crect x='770' y='62' width='146' height='146' rx='18' fill='%23ff375f' opacity='.5'/%3E%3Ccircle cx='843' cy='135' r='42' fill='%23090c14' opacity='.62'/%3E%3C/svg%3E") center/cover;
+}
+
+.musicCinemaPage .musicSuggestionArt,
+.musicCinemaPage .musicCoverArt,
+.musicCinemaPage .musicDetailCover,
+.musicCinemaPage .musicLibraryCover,
+.musicCinemaPage .musicQueueArt {
+  background-size: cover;
+  background-position: center;
+}
+
+.musicCinemaPage .musicSuggestionArt {
+  height: 54px;
+}
+
+.musicCinemaPage .musicCoverArt {
+  aspect-ratio: 1 / 1;
+}
+
+.musicCinemaPage .musicMediaCard {
+  border-radius: 20px;
+}
+
+.musicCinemaPage .contentGrid,
+.musicCinemaPage .musicDetailGrid {
+  align-items: start;
+}
+
+.musicCinemaPage .musicFitPanel {
+  align-self: start;
+  align-content: start;
+}
+
+@media (min-width: 861px) {
+  .musicCinemaPage .musicPreviewQueuePanel,
+  .musicCinemaPage .musicSelectedTrackPanel,
+  .booksCinemaPage .booksEditionDetailPanel {
+    min-height: 276px;
+    height: 100%;
+    align-self: stretch;
+  }
+
+  .musicCinemaPage .musicPreviewQueuePanel,
+  .musicCinemaPage .musicSelectedTrackPanel,
+  .booksCinemaPage .booksEditionDetailPanel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .musicCinemaPage .musicPreviewQueuePanel .emptyState,
+  .musicCinemaPage .musicSelectedTrackPanel .previewBox,
+  .booksCinemaPage .booksEditionDetailPanel .previewBox {
+    align-self: stretch;
+    display: grid;
+    align-content: center;
+  }
+}
+
+.musicCinemaPage .musicStickyPanel {
+  position: sticky;
+  top: 92px;
+  z-index: 2;
+}
+
+.musicCinemaPage .musicScrollablePanel {
+  align-self: start;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryPrimaryGrid {
+  grid-template-columns: minmax(360px, 1.2fr) minmax(320px, .8fr);
+}
+
+.musicCinemaPage .musicLibraryDetailCard {
+  position: sticky;
+  top: 92px;
+  align-self: start;
+}
+
+.musicCinemaPage .musicLibraryToolsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, .65fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.musicCinemaPage .musicLibraryToolsGrid > .panel {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.torrentCinemaPage.booksCinemaPage .booksEditionWorkspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.booksCinemaPage .booksRecommendedEditionsPanel {
+  height: auto;
+  min-height: 0;
+}
+
+@media (min-width: 761px) {
+  .torrentCinemaPage.booksCinemaPage .booksEditionWorkspace {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .musicCinemaPage .musicLibraryToolsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.musicCinemaPage .musicScrollablePanel .queueList,
+.musicCinemaPage .musicSongList,
+.musicCinemaPage .musicLibraryList {
+  max-height: min(560px, 58vh);
+  overflow: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.musicCinemaPage .musicDetailGrid--artist {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.musicCinemaPage .musicDetailHero {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.musicCinemaPage .musicDetailCover {
+  min-height: 260px;
+  aspect-ratio: 1 / 1;
+}
+
+.musicCinemaPage .musicCinemaActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.musicCinemaPage .musicRefreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  border-color: rgba(105,167,255,.26);
+  background: rgba(105,167,255,.1);
+  color: #dbeaff;
+}
+
+.musicCinemaPage .musicRefreshBtn:hover:not(:disabled) {
+  border-color: rgba(105,167,255,.42);
+  background: rgba(105,167,255,.18);
+}
+
+.musicCinemaPage .musicLibraryRow {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  justify-items: start;
+}
+
+.musicCinemaPage .musicLibraryRow > span:nth-child(2),
+.musicCinemaPage .musicRepairChoice > span:nth-child(2) {
+  min-width: 0;
+  width: 100%;
+}
+
+.musicCinemaPage .musicQueueArt {
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px;
+}
+
+.musicCinemaPage .musicLibraryCover {
+  width: 124px;
+  height: 124px;
+  border-radius: 16px;
+}
+
+.musicCinemaPage .musicLibraryEditPanel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.musicCinemaPage .musicLibraryEditPanel .fieldGrid {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.musicCinemaPage .musicLibraryEditPanel .field {
+  margin: 0;
+}
+
+.musicCinemaPage .musicLibraryEditPanel input {
+  min-height: 38px;
+}
+
+.musicCinemaPage .musicPlaylistList,
+.musicCinemaPage .musicPlaylistTracks {
+  max-height: min(560px, 58vh);
+  overflow: auto;
+  padding: 2px 4px 2px 0;
+  scrollbar-width: thin;
+}
+
+.musicCinemaPage .musicPlaylistWorkspace {
+  gap: 12px;
+}
+
+.musicCinemaPage .musicPlaylistComposer {
+  align-items: stretch;
+}
+
+.musicCinemaPage .musicPlaylistComposer {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.musicCinemaPage .musicPlaylistComposer input {
+  min-height: 42px;
+}
+
+.musicCinemaPage .musicPlaylistStage {
+  display: grid;
+  gap: 10px;
+}
+
+.musicCinemaPage .musicPlaylistHero,
+.musicCinemaPage .musicPlaylistPickup,
+.musicCinemaPage .musicPlaylistTracksWrap {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.025)),
+    rgba(255,255,255,.02);
+}
+
+.musicCinemaPage .musicPlaylistHeroCopy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.musicCinemaPage .musicPlaylistHeroCopy strong,
+.musicCinemaPage .musicPlaylistCardBody strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.musicCinemaPage .musicPlaylistHeroCopy small,
+.musicCinemaPage .musicPlaylistCardBody small,
+.musicCinemaPage .musicPlaylistTracksHead p {
+  margin: 0;
+  color: rgba(248,250,252,.66);
+}
+
+.musicCinemaPage .musicPlaylistGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.musicCinemaPage .musicPlaylistCard {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 18px;
+  background: rgba(255,255,255,.03);
+  color: var(--text);
+  text-align: left;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+
+.musicCinemaPage .musicPlaylistCard:hover {
+  transform: translateY(-1px);
+  border-color: rgba(105,167,255,.24);
+  background: rgba(105,167,255,.08);
+}
+
+.musicCinemaPage .musicPlaylistCard.active {
+  border-color: rgba(105,167,255,.34);
+  background:
+    linear-gradient(180deg, rgba(105,167,255,.14), rgba(105,167,255,.08)),
+    rgba(255,255,255,.04);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+}
+
+.musicCinemaPage .musicPlaylistCardArt {
+  flex: 0 0 auto;
+}
+
+.musicCinemaPage .musicPlaylistCardBody {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.musicCinemaPage .musicPlaylistRow {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+}
+
+.musicCinemaPage .musicPlaylistTrackRow {
+  grid-template-columns: 28px 46px minmax(0, 1fr) auto;
+  min-height: 68px;
+  padding: 9px 10px;
+  cursor: default;
+  transition: opacity .15s ease, background .15s ease, border-color .15s ease;
+}
+
+.musicCinemaPage .musicPlaylistTrackRow.is-busy { opacity: .58; }
+
+.musicCinemaPage .musicPlaylistTrackCopy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.musicCinemaPage .musicPlaylistTrackCopy strong,
+.musicCinemaPage .musicPlaylistTrackCopy small,
+.musicCinemaPage .musicPlaylistTrackCopy em {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.musicCinemaPage .musicPlaylistTrackCopy strong { color: #f8fafc; font-size: 13px; }
+.musicCinemaPage .musicPlaylistTrackCopy small { color: rgba(248,250,252,.72); font-size: 12px; }
+.musicCinemaPage .musicPlaylistTrackCopy em { color: rgba(248,250,252,.46); font-size: 11px; font-style: normal; }
+
+.musicCinemaPage .musicPlaylistTrackNumber {
+  color: rgba(248,250,252,.38);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: center;
+}
+
+.musicCinemaPage .musicPlaylistTrackActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.musicCinemaPage .musicPlaylistTrackActions .iconBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+}
+
+.musicCinemaPage .musicPlaylistTrackPlay.active {
+  border-color: rgba(110,231,167,.34);
+  background: rgba(110,231,167,.14);
+  color: #d8ffe8;
+}
+
+.musicCinemaPage .musicPlaylistTracksHead {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.musicCinemaPage .musicPlaylistTracksHead h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.musicCinemaPage .musicPlaylistTracksToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  min-width: 0;
+}
+
+.musicCinemaPage .musicPlaylistTrackSearch {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  width: min(250px, 32vw);
+  min-width: 150px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 12px;
+  background: rgba(0,0,0,.2);
+  color: rgba(248,250,252,.52);
+}
+
+.musicCinemaPage .musicPlaylistTrackSearch input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f8fafc;
+}
+
+.musicCinemaPage .musicPlaylistTrackRow .musicCinemaActions {
+  justify-content: flex-end;
+}
+
+.musicCinemaPage .musicPlaylistTrackRow:hover {
+  background: rgba(255,255,255,.055);
+  border-color: rgba(255,255,255,.12);
+}
+
+.musicCinemaPage .musicPlaylistDetail {
+  align-items: flex-start;
+}
+
+.musicCinemaPage .musicPlaylistWorkbench,
+.musicCinemaPage .musicPlaylistImportPanel {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(105,167,255,.12), transparent 38%),
+    linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.025));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.musicCinemaPage .musicPlaylistImportPanel {
+  background:
+    radial-gradient(circle at 0% 0%, rgba(110,231,167,.1), transparent 40%),
+    linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.022));
+}
+
+.musicCinemaPage .musicPlaylistCommandBar {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 18px;
+  background: rgba(4,7,12,.34);
+}
+
+.musicCinemaPage .musicPlaylistCommandCurrent,
+.musicCinemaPage .musicPlaylistCommandAdd {
+  display: grid;
+  grid-template-columns: 46px minmax(130px, 1fr) minmax(120px, .8fr) auto auto auto;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 14px;
+}
+
+.musicCinemaPage .musicPlaylistCommandAdd {
+  grid-template-columns: 46px minmax(130px, 1fr) auto auto;
+  border-top: 1px solid rgba(255,255,255,.08);
+}
+
+.musicCinemaPage .musicPlaylistCommandAdd.is-empty { opacity: .58; }
+
+.musicCinemaPage .musicPlaylistCommandCopy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.musicCinemaPage .musicPlaylistCommandCopy small {
+  color: #69a7ff;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.musicCinemaPage .musicPlaylistCommandCopy strong,
+.musicCinemaPage .musicPlaylistCommandCopy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.musicCinemaPage .musicPlaylistCommandCopy strong { color: #f8fafc; font-size: 13px; }
+.musicCinemaPage .musicPlaylistCommandCopy em { color: rgba(248,250,252,.52); font-size: 11px; font-style: normal; }
+
+.musicCinemaPage .musicPlaylistRenameInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 12px;
+  background: rgba(255,255,255,.055);
+  color: #f8fafc;
+  padding: 0 10px;
+}
+
+.musicCinemaPage .musicPlaylistDeleteBtn {
+  color: #ffb9c1;
+  border-color: rgba(255,105,120,.2);
+  background: rgba(255,105,120,.08);
+}
+
+@media (min-width: 861px) {
+  .musicCinemaPage .musicPlaylistStage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .torrentCinemaPage.musicCinemaPage .musicLibraryPrimaryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .musicCinemaPage .musicLibraryDetailCard {
+    position: static;
+  }
+
+  .musicCinemaPage .musicPlaylistComposer {
+    grid-template-columns: 1fr;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .musicCinemaPage .musicPlaylistCommandAdd {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent > .musicQueueArt,
+  .musicCinemaPage .musicPlaylistCommandAdd > .musicQueueArt {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent > .musicPlaylistCommandCopy,
+  .musicCinemaPage .musicPlaylistCommandAdd > .musicPlaylistCommandCopy {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
+
+  .musicCinemaPage .musicPlaylistRenameInput {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent .btn,
+  .musicCinemaPage .musicPlaylistCommandCurrent .musicPlaylistDeleteBtn,
+  .musicCinemaPage .musicPlaylistCommandAdd .btn {
+    grid-row: 3;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent .btn:nth-of-type(1),
+  .musicCinemaPage .musicPlaylistCommandAdd .btn:nth-of-type(1) {
+    grid-column: 1;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent .btn:nth-of-type(2),
+  .musicCinemaPage .musicPlaylistCommandAdd .btn:nth-of-type(2) {
+    grid-column: 2;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandCurrent .musicPlaylistDeleteBtn {
+    grid-column: 3;
+  }
+
+  .musicCinemaPage .musicPlaylistCommandAdd .btn {
+    grid-row: 2;
+  }
+
+  .musicCinemaPage .musicPlaylistTracksHead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .musicCinemaPage .musicPlaylistTracksToolbar {
+    justify-content: stretch;
+    flex-wrap: wrap;
+  }
+
+  .musicCinemaPage .musicPlaylistTrackSearch {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .musicCinemaPage .musicPlaylistTrackRow {
+    grid-template-columns: 24px 42px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .musicCinemaPage .musicPlaylistTrackActions {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+}
+
+.musicCinemaPage .musicCsvUploadCard {
+  position: relative;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 98px;
+  padding: 14px;
+  overflow: hidden;
+  border: 1px dashed rgba(110,231,167,.28);
+  background: rgba(110,231,167,.055);
+}
+
+.musicCinemaPage .musicCsvUploadCard:hover,
+.musicCinemaPage .musicCsvUploadCard.has-file {
+  border-color: rgba(110,231,167,.5);
+  background: rgba(110,231,167,.1);
+}
+
+.musicCinemaPage .musicCsvUploadCard > span:nth-child(2) { display: grid; gap: 4px; min-width: 0; }
+.musicCinemaPage .musicCsvUploadCard strong,
+.musicCinemaPage .musicCsvUploadCard small { display: block; }
+.musicCinemaPage .musicCsvUploadCard small { color: rgba(248,250,252,.58); line-height: 1.35; }
+
+.musicCinemaPage .musicCsvUploadIcon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(110,231,167,.28), rgba(105,167,255,.16));
+  color: #d8ffe8;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+.musicCinemaPage .musicCsvUploadCard input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.musicCinemaPage .musicCsvToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: rgba(248,250,252,.82);
+  font-size: 13px;
+  font-weight: 640;
+}
+
+.musicCinemaPage .musicCsvToggle input {
+  width: 16px;
+  height: 16px;
+}
+
+.musicCinemaPage .musicMediaCard .chip {
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.musicCinemaPage .musicRepairChoices {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+.musicCinemaPage .musicRepairChoices.musicPlaylistWorkbench,
+.musicCinemaPage .musicRepairChoices.musicPlaylistImportPanel {
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid rgba(255,255,255,.12);
+}
+
+.musicCinemaPage .musicRepairChoice {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicRepairLogRow {
+  cursor: default;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicRepairLogRow:hover {
+  background: rgba(255,255,255,.055);
+  border-color: rgba(255,255,255,.12);
+}
+
+.musicCinemaPage .musicRepairStatus {
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+.musicCinemaPage .musicLibraryStatus {
+  display: block;
+  margin: -4px 0 10px;
+  color: rgba(248,250,252,.62);
+  font-size: 12px;
+}
+
+.musicCinemaPage .musicRepairAllButton {
+  min-height: 34px;
+  gap: 7px;
+  border-color: rgba(110,231,167,.34);
+  background:
+    linear-gradient(135deg, rgba(110,231,167,.95), rgba(105,167,255,.92));
+  color: #061016;
+  box-shadow: 0 10px 24px rgba(105,167,255,.18), inset 0 1px 0 rgba(255,255,255,.42);
+}
+
+.musicCinemaPage .musicRepairAllButton:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 30px rgba(105,167,255,.24), inset 0 1px 0 rgba(255,255,255,.52);
+}
+
+.musicCinemaPage .musicRepairSummary {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 860px) {
+  .musicCinemaPage .musicStickyPanel {
+    position: static;
+  }
+  .musicCinemaPage .musicRepairSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.booksCinemaPage .booksCinemaHero {
+  background:
+    linear-gradient(90deg, rgba(5,7,11,.9), rgba(5,7,11,.34)),
+    radial-gradient(circle at 78% 32%, rgba(110,231,167,.24), transparent 34%),
+    linear-gradient(135deg, rgba(105,167,255,.16), rgba(255,184,107,.12));
+}
+
+.booksCinemaPage .booksCoverThumb {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    linear-gradient(145deg, rgba(110,231,167,.2), rgba(105,167,255,.14)),
+    rgba(255,255,255,.07);
+  color: rgba(255,255,255,.9);
+  font-weight: 850;
+}
+
+.booksCinemaPage .booksCoverThumb img,
+.booksCinemaPage .booksDetailPoster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.booksCinemaPage .booksCoverThumb.is-empty span,
+.booksCinemaPage .booksDetailPoster.is-empty span {
+  font-size: 28px;
+}
+
+.booksCinemaPage .booksDetailPoster {
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  overflow: hidden;
+  color: rgba(255,255,255,.9);
+  font-size: 54px;
+  font-weight: 900;
+  background:
+    linear-gradient(145deg, rgba(110,231,167,.28), rgba(255,184,107,.16)),
+    rgba(255,255,255,.07);
+}
+
+.booksCinemaPage .bookCinemaActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.booksCinemaPage .bookAcquisitionFlow {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 20px;
+  background: rgba(5,9,13,.34);
+}
+
+.booksCinemaPage .bookAcquisitionStep {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: rgba(255,255,255,.035);
+}
+
+.booksCinemaPage .bookAcquisitionStep.is-active {
+  border-color: rgba(105,167,255,.28);
+  background: rgba(105,167,255,.1);
+}
+
+.booksCinemaPage .bookAcquisitionStep.is-complete {
+  border-color: rgba(110,231,167,.22);
+  background: rgba(110,231,167,.075);
+}
+
+.booksCinemaPage .bookAcquisitionNumber {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.07);
+  color: #dbeaff;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.booksCinemaPage .bookAcquisitionStep.is-complete .bookAcquisitionNumber {
+  border-color: rgba(110,231,167,.34);
+  background: rgba(110,231,167,.18);
+  color: #caffdf;
+}
+
+.booksCinemaPage .bookAcquisitionCopy { display: grid; gap: 2px; min-width: 0; }
+.booksCinemaPage .bookAcquisitionCopy strong { color: #f8fafc; font-size: 13px; }
+.booksCinemaPage .bookAcquisitionCopy small { color: rgba(248,250,252,.62); line-height: 1.35; }
+
+@media (max-width: 620px) {
+  .booksCinemaPage .bookAcquisitionStep {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+
+  .booksCinemaPage .bookAcquisitionStep .btn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
+.booksCinemaPage .bookCinemaActions input {
+  min-height: 42px;
+  min-width: min(240px, 100%);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 14px;
+  background: rgba(255,255,255,.07);
+  color: var(--text);
+  padding: 0 12px;
+}
+
+.booksCinemaPage .contentGrid {
+  align-items: start;
+}
+
+.booksCinemaPage .panel,
+.booksCinemaPage .booksFitPanel {
+  align-self: start;
+  align-content: start;
+}
+
+.booksCinemaPage .previewBox {
+  align-self: start;
+}
+
+.booksCinemaPage .booksStickyPanel {
+  position: sticky;
+  top: 70px;
+  z-index: 2;
+}
+
+.booksCinemaPage .booksReaderEmpty {
+  min-height: 420px;
+  display: grid;
+  place-content: center;
+}
+
+.booksCinemaPage .booksCompactList {
+  max-height: min(52vh, 520px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.booksCinemaPage .booksCompactDetails {
+  margin-top: 12px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px;
+  background: rgba(255,255,255,.045);
+}
+
+.booksCinemaPage .booksCompactDetails summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: rgba(248,250,252,.9);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.booksCinemaPage .booksCompactDetails .previewBox {
+  margin: 0 10px 10px;
+}
+
+.booksCinemaPage .offlineBookFrameWrap,
+.booksCinemaPage .offlineBookEpubHost {
+  min-height: min(72vh, 720px);
+}
+
+.booksCinemaPage .booksFilePicker {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  width: 100%;
+  padding: 0 14px;
+  border: 1px dashed rgba(255,255,255,.22);
+  border-radius: 16px;
+  background: rgba(255,255,255,.065);
+  color: rgba(248,250,252,.86);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.booksCinemaPage .booksFilePicker:hover {
+  border-color: rgba(110,231,167,.38);
+  background: rgba(110,231,167,.1);
+}
+
+.booksCinemaPage .booksFilePicker input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.booksCinemaPage .booksDeliveryManager {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 16px;
+  background: rgba(255,255,255,.045);
+}
+
+.booksCinemaPage .booksDeliveryManager small {
+  color: rgba(248,250,252,.68);
+}
+
+.booksCinemaPage .booksDeliveryList {
+  gap: 10px;
+}
+
+.booksCinemaPage .booksDeliveryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.booksCinemaPage .booksDeliveryRowMain {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.booksCinemaPage .booksDeliveryRowMain:disabled {
+  opacity: .72;
+  cursor: progress;
+}
+
+.booksCinemaPage .booksDeliveryRowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .booksCinemaPage .booksStickyPanel {
+    position: static;
+  }
 }
 
 .torrentCinemaPage .mediaCardBody {
@@ -12490,6 +13990,55 @@ body:has(.migration-shell) {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr);
   gap: 16px;
+}
+
+.torrentCinemaPage .torrentCinemaQueueGrid {
+  align-items: start;
+}
+
+.torrentCinemaPage .torrentCinemaActiveQueuePanel,
+.torrentCinemaPage .torrentCinemaQueueHealthPanel {
+  align-self: start;
+  align-content: start;
+}
+
+.torrentCinemaPage .torrentCinemaActiveQueuePanel {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.torrentCinemaPage .torrentCinemaActiveQueuePanel.has-active {
+  min-height: 0;
+}
+
+.torrentCinemaPage .torrentCinemaActiveQueueList {
+  display: grid;
+  gap: 8px;
+  max-height: min(390px, calc(100dvh - 330px));
+  overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage .torrentCinemaQueueEmpty {
+  align-self: stretch;
+  min-height: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.torrentCinemaPage .torrentCinemaActiveQueuePanel:not(.has-active) .torrentCinemaQueueEmpty {
+  min-height: min(360px, calc(100dvh - 380px));
+}
+
+.torrentCinemaPage .torrentCinemaQueueIssueBox {
+  margin-top: 12px;
+  align-self: start;
+}
+
+.torrentCinemaPage .torrentCinemaQueueIssueBox .searchButtonRow {
+  margin-top: 2px;
 }
 
 .torrentCinemaPage .previewBox {
@@ -12553,6 +14102,21 @@ body:has(.migration-shell) {
   font-size: 12px;
 }
 
+.torrentCinemaPage.musicCinemaPage .musicDetailGrid.musicDetailGrid--artist {
+  grid-template-columns: 1fr;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryRow,
+.torrentCinemaPage.musicCinemaPage .musicRepairChoice {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+}
+
+.torrentCinemaPage.musicCinemaPage .musicLibraryRow > span:nth-child(2),
+.torrentCinemaPage.musicCinemaPage .musicRepairChoice > span:nth-child(2) {
+  min-width: 0;
+  width: 100%;
+}
+
 .torrentCinemaPage .progress {
   display: block;
   height: 5px;
@@ -12574,6 +14138,40 @@ body:has(.migration-shell) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 16px;
+  align-items: stretch;
+}
+
+.torrentCinemaPage .reviewCard > .panel {
+  align-self: stretch;
+}
+
+.torrentCinemaPage .reviewCard--listOnly {
+  grid-template-columns: 1fr;
+  min-height: min(620px, calc(100vh - 300px));
+}
+
+.torrentCinemaPage .reviewCard--listOnly > .panel {
+  align-content: start;
+}
+
+.torrentCinemaPage .reviewCard--empty {
+  min-height: min(680px, calc(100vh - 260px));
+}
+
+.torrentCinemaPage .reviewCard--empty > .panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: inherit;
+  align-self: stretch;
+}
+
+.torrentCinemaPage .reviewCard--empty .emptyState {
+  align-self: stretch;
+  min-height: 360px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
 }
 
 .torrentCinemaPage .reviewFile {
@@ -12589,6 +14187,12 @@ body:has(.migration-shell) {
   text-align: left;
 }
 
+.torrentCinemaPage .reviewFile.active {
+  border-color: rgba(105,167,255,.46);
+  background: rgba(105,167,255,.12);
+  box-shadow: inset 3px 0 0 rgba(105,167,255,.76);
+}
+
 .torrentCinemaPage .reviewFile input {
   margin-top: 3px;
 }
@@ -12602,6 +14206,145 @@ body:has(.migration-shell) {
   color: rgba(248,250,252,.68);
   margin-top: 3px;
   font-size: 12px;
+}
+
+.torrentCinemaPage .reviewTorrentList {
+  align-content: start;
+}
+
+.torrentCinemaPage .reviewTorrentRow {
+  grid-template-columns: 18px minmax(0, 1fr);
+  padding: 10px 12px;
+}
+
+.torrentCinemaPage .reviewInspect {
+  display: grid;
+  gap: 12px;
+  grid-template-rows: auto minmax(260px, 1fr) auto auto;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+.torrentCinemaPage .reviewInspectHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.torrentCinemaPage .reviewPayloadList {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-height: clamp(320px, 56vh, 680px);
+  min-height: min(360px, 44vh);
+  overflow: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage .reviewPayloadFile {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 14px;
+  background: rgba(255,255,255,.05);
+}
+
+.torrentCinemaPage .reviewPayloadFile.is-remove {
+  border-color: rgba(248,113,113,.22);
+  background: rgba(248,113,113,.08);
+}
+
+.torrentCinemaPage .reviewPayloadDecision {
+  display: inline-grid;
+  place-items: center;
+  align-self: start;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(110,231,167,.22);
+  border-radius: 999px;
+  background: rgba(110,231,167,.14);
+  color: #b8ffd6;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+
+.torrentCinemaPage .reviewPayloadDecision:hover {
+  filter: brightness(1.16);
+}
+
+.torrentCinemaPage .reviewPayloadFile.is-remove .reviewPayloadDecision {
+  background: rgba(248,113,113,.15);
+  color: #ffcaca;
+}
+
+.torrentCinemaPage .reviewPayloadFile strong,
+.torrentCinemaPage .reviewPayloadFile small,
+.torrentCinemaPage .reviewPayloadFile em {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.torrentCinemaPage .reviewPayloadFile strong {
+  color: #f8fafc;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.torrentCinemaPage .reviewPayloadFile small {
+  margin-top: 3px;
+  color: rgba(248,250,252,.58);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.torrentCinemaPage .reviewPayloadFile em {
+  margin-top: 6px;
+  color: #dbeaff;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.35;
+}
+
+.torrentCinemaPage .torrentManualSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+.torrentCinemaPage .torrentManualSearch input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 14px;
+  background: rgba(0,0,0,.22);
+  color: #f8fafc;
+  padding: 0 12px;
+}
+
+.torrentCinemaPage .torrentManualSearch small {
+  grid-column: 1 / -1;
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+.torrentCinemaPage .torrentManualSearch .torrentManualFallbackNote {
+  color: rgba(255,214,102,.8);
 }
 
 .torrentCinemaPage .fieldGrid {
@@ -12668,12 +14411,669 @@ body:has(.migration-shell) {
   font-size: 12px;
 }
 
+.torrentCinemaPage .torrentOfflineGrid {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(360px, 1.05fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.torrentCinemaPage .torrentOfflineList,
+.torrentCinemaPage .torrentOfflineBrowseList {
+  display: grid;
+  gap: 8px;
+  max-height: min(560px, 58vh);
+  overflow: auto;
+  padding-right: 3px;
+  scrollbar-width: thin;
+}
+
+.torrentCinemaPage .torrentOfflineRow,
+.torrentCinemaPage .torrentOfflineBrowseRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  background: rgba(255,255,255,.055);
+  color: #f8fafc;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.torrentCinemaPage .torrentOfflineRow:hover,
+.torrentCinemaPage .torrentOfflineRow.active,
+.torrentCinemaPage .torrentOfflineBrowseRow:hover {
+  border-color: rgba(105,167,255,.36);
+  background: rgba(105,167,255,.12);
+}
+
+.torrentCinemaPage .torrentOfflineIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(105,167,255,.24);
+  border-radius: 14px;
+  background: rgba(105,167,255,.12);
+  color: #dbeaff;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.torrentCinemaPage .torrentOfflineRow strong,
+.torrentCinemaPage .torrentOfflineRow small,
+.torrentCinemaPage .torrentOfflineBrowseRow strong,
+.torrentCinemaPage .torrentOfflineBrowseRow small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrentCinemaPage .torrentOfflineRow small,
+.torrentCinemaPage .torrentOfflineBrowseRow small {
+  margin-top: 3px;
+  color: rgba(248,250,252,.68);
+  font-size: 12px;
+}
+
+.torrentCinemaPage .torrentOfflinePlayer {
+  display: grid;
+  gap: 12px;
+  margin-top: 2px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,.1);
+}
+
+.torrentCinemaPage .torrentOfflinePlayer video {
+  width: 100%;
+  max-height: 420px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 18px;
+  background: #000;
+}
+
+.torrentCinemaPage .miniSeg {
+  display: inline-grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 6px;
+  margin: 0;
+}
+
+.torrentCinemaPage .miniSeg button {
+  min-height: 32px;
+  padding: 0 12px;
+}
+
+.torrentCinemaPage .torrentOfflineToolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.torrentCinemaPage .torrentOfflineToolbar input {
+  width: 100%;
+  height: 38px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 14px;
+  background: rgba(0,0,0,.22);
+  color: #f8fafc;
+  padding: 0 12px;
+}
+
+.torrentCinemaPage .torrentOfflineCrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.torrentCinemaPage .torrentOfflineCrumbs button {
+  min-height: 28px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  background: rgba(255,255,255,.055);
+  color: rgba(248,250,252,.76);
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.musicSourceLoadingBox {
+  min-height: 174px;
+  justify-content: center;
+}
+
+.musicSourcePulseRows {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.musicSourcePulseRows span {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255,255,255,.08), rgba(255,255,255,.22), rgba(255,255,255,.08));
+  background-size: 220% 100%;
+  animation: shimmer 1.15s linear infinite;
+}
+
+.musicSourcePulseRows span:nth-child(2) { width: 78%; }
+.musicSourcePulseRows span:nth-child(3) { width: 56%; }
+
+.mangaCinemaPage .torrentCinemaFrame {
+  background:
+    radial-gradient(circle at 18% 0%, rgba(92,139,255,.18), transparent 34%),
+    linear-gradient(145deg, rgba(8,13,22,.96), rgba(12,17,25,.98));
+}
+
+.mangaCinemaPage .torrentSide {
+  background: linear-gradient(180deg, rgba(26,38,64,.68), rgba(7,10,16,.62));
+}
+
+.mangaCinemaHero {
+  background:
+    linear-gradient(90deg, rgba(6,9,15,.82), rgba(6,9,15,.42)),
+    radial-gradient(circle at 82% 25%, rgba(97,147,255,.24), transparent 42%),
+    linear-gradient(135deg, rgba(34,47,76,.86), rgba(9,13,20,.94));
+}
+
+.mangaCinemaDropdown .mangaSmartDropdownHeader {
+  padding: 10px 12px 4px;
+}
+
+.mangaCinemaPage .torrentCinemaSearch {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mangaCinemaPage .torrentCinemaSearch .btn.primary {
+  min-width: 104px;
+  padding-inline: 18px;
+}
+
+.mangaCinemaThumb,
+.mangaCoverArt,
+.mangaDetailCover {
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+.mangaMediaCard .mediaCardArt {
+  aspect-ratio: 2 / 3;
+}
+
+.mangaCinemaTopGrid,
+.mangaDetailGrid,
+.mangaLibraryCinemaGrid,
+.mangaReaderCinemaGrid {
+  align-items: start;
+}
+
+.mangaCinemaActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mangaCinemaPage .queueRow {
+  transition: background .12s ease, border-color .12s ease, transform .12s ease;
+}
+
+.mangaCinemaPage .queueRow:hover {
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.18);
+  transform: translateY(-1px);
+}
+
+.mangaCinemaPage .mangaLibraryRow {
+  border-color: rgba(255,255,255,.1);
+  background:
+    linear-gradient(90deg, rgba(84,134,255,.09), rgba(255,255,255,.035));
+}
+
+.mangaCinemaPage .mangaLibraryRow.active {
+  border-color: rgba(99,179,237,.42);
+  background:
+    linear-gradient(90deg, rgba(66,153,225,.24), rgba(255,255,255,.06));
+}
+
+.mangaCinemaPage .mangaLibraryRow.has-update {
+  border-color: rgba(255,159,10,.28);
+  background:
+    linear-gradient(90deg, rgba(255,159,10,.18), rgba(99,179,237,.08));
+}
+
+.mangaLibraryChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.mangaCinemaCarousel {
+  cursor: grab;
+  overscroll-behavior-inline: contain;
+}
+
+.mangaCinemaCarousel:active {
+  cursor: grabbing;
+}
+
+.mangaUpdateChip {
+  border: 1px solid rgba(255,159,10,.28);
+  cursor: pointer;
+  transition: transform .1s ease, filter .12s ease;
+}
+
+.mangaUpdateChip:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.mangaUpdateChip:active {
+  transform: translateY(0) scale(.98);
+}
+
+.mangaDetailHero .detailPoster {
+  min-height: 330px;
+}
+
+.mangaDetailCinemaPage .mangaDetailGrid {
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr);
+}
+
+.mangaChapterPanel,
+.mangaLibraryImpactPanel,
+.mangaLibraryDetailPanel,
+.mangaReaderCinemaPanel,
+.mangaReaderQueuePanel {
+  align-self: start;
+  align-content: start;
+}
+
+.mangaChapterPanel,
+.mangaLibraryImpactPanel,
+.mangaReaderCinemaPanel,
+.mangaReaderQueuePanel {
+  min-height: 0;
+}
+
+.mangaCinemaChapterList {
+  max-height: min(390px, 44dvh);
+  overflow-y: auto;
+  padding-right: 3px;
+  scroll-behavior: smooth;
+}
+
+.mangaCinemaPage .mangaChapterUpdateRow {
+  border-color: rgba(255,159,10,.38);
+  background:
+    linear-gradient(90deg, rgba(255,159,10,.22), rgba(99,179,237,.08));
+  box-shadow: inset 3px 0 0 rgba(255,159,10,.86);
+}
+
+.mangaLibraryImpactPanel .previewBox,
+.mangaLibraryDetailPanel .previewBox {
+  align-self: start;
+}
+
+.mangaReaderCinemaGrid {
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, .55fr);
+}
+
+.mangaReaderCinemaGrid.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mangaReaderCinemaPanel {
+  min-height: 0;
+}
+
+.mangaReaderCinemaView .mangaReaderCinemaPanel {
+  min-height: calc(100dvh - var(--topbar-h, 64px) - 42px);
+}
+
+.mangaReaderHeaderActions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.mangaCinemaReaderPages,
+.mangaCinemaBookReader {
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.1);
+  background: linear-gradient(180deg, rgba(8,11,16,.88), rgba(10,14,20,.7));
+}
+
+.mangaCinemaReaderPages {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  justify-items: center;
+  padding: 14px 12px 18px;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
+.mangaCinemaReaderPages img,
+.mangaCinemaBookReader img {
+  display: block;
+  width: min(100%, var(--manga-page-current-max, 980px));
+  max-width: var(--manga-page-current-max, 980px);
+  margin: 0 auto;
+  border-radius: 8px;
+  background: rgba(255,255,255,.04);
+  cursor: pointer;
+}
+
+.mangaCinemaReaderPages img {
+  cursor: default;
+}
+
+.mangaCinemaBookReader {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  overflow: auto;
+  padding: 16px 14px 18px;
+  min-height: var(--manga-reader-shell-h, calc(100dvh - var(--migration-topbar-h, var(--topbar-h, 64px))));
+  height: var(--manga-reader-shell-h, calc(100dvh - var(--migration-topbar-h, var(--topbar-h, 64px))));
+  max-height: var(--manga-reader-shell-h, calc(100dvh - var(--migration-topbar-h, var(--topbar-h, 64px))));
+}
+
+.mangaCinemaBookReader .mangaPageCount {
+  position: absolute;
+  right: 18px;
+  top: 18px;
+  bottom: auto;
+  z-index: 4;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(8,11,16,.72);
+  color: rgba(248,250,252,.82);
+  padding: 5px 9px;
+  font-size: 12px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.mangaReaderControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: -2px 0 12px;
+}
+
+.mangaCinemaReaderControls {
+  justify-content: space-between;
+}
+
+.mangaReaderModeSwitch {
+  width: 178px;
+  min-height: 38px;
+  flex: 0 0 auto;
+}
+
+.mangaReaderModeSwitch--cinema {
+  width: 196px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.mangaReaderViewSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 278px;
+  padding: 5px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 18px;
+  background: rgba(7,10,16,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.mangaReaderViewSwitch button {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: rgba(248,250,252,.56);
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+
+.mangaReaderViewSwitch button:hover {
+  color: rgba(248,250,252,.88);
+  background: rgba(255,255,255,.055);
+}
+
+.mangaReaderViewSwitch button.active {
+  border-color: rgba(105,167,255,.3);
+  background: linear-gradient(145deg, rgba(105,167,255,.22), rgba(105,167,255,.1));
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(32,84,153,.16), inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.mangaReaderViewSwitch button:active { transform: scale(.98); }
+.mangaReaderViewSwitch button span { display: grid; gap: 1px; min-width: 0; }
+.mangaReaderViewSwitch button strong { font-size: 12px; line-height: 1.1; }
+.mangaReaderViewSwitch button small { color: currentColor; opacity: .66; font-size: 10px; line-height: 1.1; }
+
+.mangaReaderModeGroup,
+.mangaReaderPresetGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  background: rgba(0,0,0,.22);
+}
+
+.mangaReaderModeGroup .btn,
+.mangaReaderPresetGroup .btn {
+  border-radius: 999px;
+  min-height: 32px;
+  padding-inline: 11px;
+}
+
+.mangaReaderScaleValue {
+  min-width: 62px;
+  border-color: rgba(105,167,255,.28);
+  background: rgba(105,167,255,.15);
+}
+
+.mangaReaderScaleBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 5px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  background: rgba(8,11,16,.74);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+}
+
+.mangaReaderScaleBar--cinema {
+  border-color: rgba(99,179,237,.2);
+}
+
+.mangaReaderScaleBar .iconBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border-color: rgba(255,255,255,.12);
+  color: rgba(248,250,252,.88);
+}
+
+.mangaReaderScaleBar .iconBtn:disabled {
+  opacity: .42;
+  cursor: default;
+}
+
+.mangaReaderScaleRange {
+  width: clamp(90px, 12vw, 170px);
+  accent-color: var(--accent, #69a7ff);
+  cursor: ew-resize;
+}
+
+.mangaReaderScaleChip {
+  min-width: 64px;
+  height: 34px;
+  border: 1px solid rgba(105,167,255,.3);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(105,167,255,.19), rgba(105,167,255,.12));
+  color: #f8fafc;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mangaReaderPresetGroup--cinema {
+  background: rgba(8,11,16,.74);
+  border-color: rgba(255,255,255,.1);
+}
+
+.mangaReaderPresetGroup .btn.active {
+  border-color: rgba(110,231,167,.32);
+  background: rgba(110,231,167,.16);
+  color: #d8ffe8;
+}
+
+.mangaReaderFooterNav {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(120px, auto) minmax(100px, auto) minmax(82px, 1fr) minmax(100px, auto) minmax(120px, auto);
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(105,167,255,.2);
+  background: linear-gradient(180deg, rgba(19,27,42,.94), rgba(8,12,19,.94));
+  box-shadow: 0 18px 42px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.mangaReaderFooterNav.is-scroll {
+  grid-template-columns: minmax(140px, auto) minmax(82px, 1fr) minmax(140px, auto);
+}
+
+.mangaReaderNavBtn {
+  min-height: 42px;
+  border: 0;
+  color: rgba(248,250,252,.86);
+  background: transparent;
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease, transform .14s ease;
+}
+
+.mangaReaderNavBtn:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(105,167,255,.14);
+}
+
+.mangaReaderNavBtn:active:not(:disabled) { transform: scale(.97); }
+.mangaReaderNavBtn:disabled { opacity: .32; cursor: default; }
+
+.mangaReaderNavBtn.is-chapter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.mangaReaderNavBtn.is-chapter span { color: #69a7ff; font-size: 24px; line-height: 1; }
+
+.mangaReaderNavBtn.is-page {
+  width: 42px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.07);
+  font-size: 18px;
+}
+
+.mangaReaderNavBtn.is-next.is-chapter {
+  color: #07101f;
+  background: linear-gradient(135deg, #8dbdff, #69a7ff);
+  box-shadow: 0 8px 22px rgba(69,133,235,.26);
+}
+
+.mangaReaderNavBtn.is-next.is-chapter:hover:not(:disabled) {
+  color: #07101f;
+  background: linear-gradient(135deg, #a7cbff, #7eb4ff);
+}
+
+.mangaReaderFooterStatus {
+  color: rgba(248,250,252,.76);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mangaReaderQueuePanel {
+  min-height: 0;
+}
+
+.mangaReaderCinemaPanel .emptyState,
+.mangaReaderQueuePanel .emptyState {
+  min-height: 180px;
+  align-content: start;
+  justify-items: start;
+  text-align: left;
+}
+
+.mangaReaderQueuePanel .queueList {
+  max-height: min(520px, calc(100dvh - 330px));
+  overflow-y: auto;
+  padding-right: 3px;
+  scroll-behavior: smooth;
+}
+
+.mangaLibraryCinemaGrid {
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, .9fr);
+}
+
+.mangaCinemaPage .mangaLibraryDetailPanel {
+  position: sticky;
+  top: 18px;
+  max-height: calc(100dvh - 36px);
+  overflow: auto;
+}
+
 @media (max-width: 1100px) {
   .torrentCinemaPage .torrentShell,
   .torrentCinemaPage .contentGrid,
   .torrentCinemaPage .reviewCard,
   .torrentCinemaPage .torrentDetailHero,
-  .torrentCinemaPage .torrentChoiceGrid {
+  .torrentCinemaPage .torrentChoiceGrid,
+  .torrentCinemaPage .torrentOfflineGrid,
+  .mangaReaderCinemaGrid {
     grid-template-columns: 1fr;
   }
 
@@ -12689,16 +15089,64 @@ body:has(.migration-shell) {
 
 @media (max-width: 760px) {
   .migration-shell .wrap.torrentCinemaPage {
-    padding: 10px;
+    padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 20px);
   }
 
   .torrentCinemaPage .torrentCinemaFrame {
+    min-height: 0;
     border-radius: 24px;
+  }
+
+  .torrentCinemaPage .torrentShell {
+    min-height: 0;
+    grid-template-rows: auto auto;
   }
 
   .torrentCinemaPage .torrentMain,
   .torrentCinemaPage .torrentSide {
+    min-width: 0;
+    max-width: 100%;
     padding: 12px;
+    align-self: start;
+  }
+
+  .torrentCinemaPage .torrentMain {
+    display: block;
+  }
+
+  .torrentCinemaPage .torrentMain > * + * {
+    margin-top: 12px;
+  }
+
+  .torrentCinemaPage .reviewCard {
+    align-items: start;
+  }
+
+  .torrentCinemaPage .reviewCard > .panel {
+    align-self: start;
+    min-height: 0;
+  }
+
+  .torrentCinemaPage .reviewInspect {
+    grid-template-rows: auto minmax(0, auto) auto auto;
+  }
+
+  .torrentCinemaPage .reviewPayloadList {
+    min-height: 0;
+    max-height: min(46dvh, 420px);
+  }
+
+  .torrentCinemaPage .reviewCard--listOnly,
+  .torrentCinemaPage .reviewCard--empty {
+    min-height: 0;
+  }
+
+  .torrentCinemaPage .reviewCard--empty > .panel {
+    min-height: min(360px, 58dvh);
+  }
+
+  .torrentCinemaPage .reviewCard--empty .emptyState {
+    min-height: 240px;
   }
 
   .torrentCinemaPage .torrentHero {
@@ -12718,6 +15166,9 @@ body:has(.migration-shell) {
 
   .torrentCinemaPage .seg {
     grid-template-columns: repeat(4, max-content);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     overflow-x: auto;
     margin-top: 0;
     scrollbar-width: none;
@@ -12725,6 +15176,16 @@ body:has(.migration-shell) {
 
   .torrentCinemaPage .seg::-webkit-scrollbar {
     display: none;
+  }
+
+  .booksCinemaPage .torrentSide .seg {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+  }
+
+  .booksCinemaPage .torrentSide .seg button {
+    min-width: max-content;
   }
 
   .torrentCinemaPage .torrentSearch {
@@ -12741,7 +15202,7 @@ body:has(.migration-shell) {
   }
 
   .torrentCinemaPage .carouselActions .chip,
-  .torrentCinemaPage .carouselActions .btn.icon {
+  .torrentCinemaPage .carouselActions .btn.icon:not(.carouselRefresh) {
     display: none;
   }
 
@@ -12749,8 +15210,135 @@ body:has(.migration-shell) {
     grid-auto-columns: minmax(132px, 42vw);
   }
 
+  .torrentCinemaPage .detailPoster {
+    min-height: 260px;
+  }
+
+  .torrentCinemaPage .reviewCard--listOnly {
+    min-height: auto;
+  }
+
+  .torrentCinemaPage .reviewPayloadList {
+    max-height: min(340px, 42vh);
+  }
+
+  .torrentCinemaPage .torrentCinemaActiveQueuePanel {
+    min-height: 0;
+    grid-template-rows: auto auto;
+  }
+
+  .torrentCinemaPage .torrentCinemaQueueEmpty {
+    min-height: 180px;
+  }
+
+  .booksCinemaPage .panel,
+  .booksCinemaPage .booksFitPanel,
+  .booksCinemaPage .previewBox {
+    align-self: start;
+    min-height: 0;
+  }
+
+  .booksCinemaPage .offlineBookFrameWrap,
+  .booksCinemaPage .offlineBookEpubHost {
+    min-height: min(54vh, 420px);
+  }
+
+  .booksCinemaPage .booksDeliveryRow {
+    grid-template-columns: 1fr;
+  }
+
+  .booksCinemaPage .booksDeliveryRowMain {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .booksCinemaPage .booksDeliveryRowActions {
+    justify-content: flex-start;
+  }
+
+  .torrentCinemaPage .torrentManualSearch {
+    grid-template-columns: 1fr;
+  }
+
+  .torrentCinemaPage .torrentOfflineToolbar,
+  .torrentCinemaPage .torrentOfflineRow,
+  .torrentCinemaPage .torrentOfflineBrowseRow {
+    grid-template-columns: 1fr;
+  }
+
+  .torrentCinemaPage .torrentOfflineIcon {
+    display: none;
+  }
+
   .torrentCinemaPage .torrentDetailHero,
   .torrentCinemaPage .torrentChoiceGrid {
     grid-template-columns: 1fr;
+  }
+
+  .mangaCinemaPage .mangaReaderCinemaPanel,
+  .mangaCinemaPage .mangaReaderQueuePanel,
+  .mangaCinemaPage .mangaLibraryDetailPanel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+    min-height: 0;
+  }
+
+  .mangaCinemaReaderPages {
+    max-height: none;
+    min-height: 320px;
+    height: auto;
+  }
+
+  .mangaReaderCinemaView .mangaReaderCinemaPanel {
+    min-height: 0;
+  }
+
+  .mangaCinemaReaderControls,
+  .mangaReaderHeaderActions {
+    justify-content: flex-start;
+  }
+
+  .mangaReaderFooterNav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: 22px;
+  }
+
+  .mangaReaderNavBtn.is-page { width: 100%; border-radius: 999px; }
+
+  .mangaReaderFooterStatus {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .mangaCinemaReaderPages {
+    padding: 8px;
+  }
+
+  .mangaReaderScaleBar,
+  .mangaReaderPresetGroup,
+  .mangaReaderModeSwitch--cinema,
+  .mangaReaderViewSwitch {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mangaReaderViewSwitch {
+    min-width: 0;
+  }
+
+  .mangaReaderScaleRange {
+    flex: 1 1 120px;
+    width: auto;
+    max-width: 240px;
+  }
+
+  .mangaCinemaPage .torrentCinemaSearchWrap,
+  .mangaCinemaPage [data-main-search] {
+    scroll-margin-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 18px);
+  }
+
+  .mangaCinemaPage .torrentCinemaSuggestionDropdown {
+    z-index: calc(var(--z-modal) + 40);
+    max-height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top, 0px) - 128px);
   }
 }

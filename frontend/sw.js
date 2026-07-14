@@ -1,7 +1,7 @@
-const CACHE_NAME = 'pimedia-shell-v224';
+const CACHE_NAME = 'pimedia-shell-v294';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
+const ARTWORK_CACHE = 'pimedia-artwork-v2';
 const STATIC_ASSETS = [
-  '/',
   '/index.html',
   '/css/app.css',
   '/favicon.svg',
@@ -16,18 +16,19 @@ const STATIC_ASSETS = [
   '/icons/maskable-192.png',
   '/icons/maskable-512.png',
   '/vendor/alpine-3.14.1.min.js',
-  '/vendor/jszip-3.10.1.min.js',
-  '/vendor/epub-0.3.93.min.js',
   '/js/api.js',
   '/js/offline.js',
   '/js/app.js',
   '/js/shader.js',
+  '/js/views/activity.js',
   '/js/views/torrents.js',
   '/js/views/queue.js',
+  '/js/views/music-cinema.js',
   '/js/views/music.js',
   '/js/views/files.js',
   '/js/views/services.js',
   '/js/views/manga.js',
+  '/js/views/manga-cinema.js',
   '/js/views/books.js',
   '/js/views/offline-page.js',
   '/js/views/audiobooks.js',
@@ -45,20 +46,49 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.map(key => (key === CACHE_NAME || key === OFFLINE_MEDIA_CACHE) ? null : caches.delete(key))))
+      .then(keys => Promise.all(keys.map(key => (key === CACHE_NAME || key === OFFLINE_MEDIA_CACHE || key === ARTWORK_CACHE) ? null : caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
+
+function isArtworkRequest(request, url) {
+  if (request.destination === 'image') return true;
+  if (url.origin === self.location.origin && url.pathname === '/api/v1/manga/image') return true;
+  if (url.origin === self.location.origin && /^\/api\/v1\/jellyfin\/items\/[^/]+\/image\/?$/i.test(url.pathname)) return true;
+  return /\.(avif|webp|png|jpe?g|gif|svg|ico)$/i.test(url.pathname);
+}
 
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/health') {
+  if (request.method !== 'GET' || url.pathname === '/health') {
     return;
   }
 
-  if (url.pathname === '/api/v1/manga/image' || url.pathname === '/api/v1/books/file') {
+  if (isArtworkRequest(request, url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(ARTWORK_CACHE);
+      const cached = await cache.match(request);
+      const refresh = fetch(request).then(response => {
+        if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
+        return response;
+      }).catch(() => null);
+      if (cached) {
+        event.waitUntil(refresh);
+        return cached;
+      }
+      const response = await refresh;
+      return response || Response.error();
+    })());
+    return;
+  }
+
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  if (url.pathname === '/api/v1/books/file') {
     event.respondWith((async () => {
       const cache = await caches.open(OFFLINE_MEDIA_CACHE);
       const cached = await cache.match(request);
@@ -148,7 +178,7 @@ self.addEventListener('fetch', event => {
         }
         return response;
       } catch {
-        const cached = await caches.match(request);
+        const cached = await caches.match(request) || await caches.match(url.pathname);
         if (cached) return cached;
         throw new Error('Offline and no cached copy');
       }

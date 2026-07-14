@@ -236,7 +236,7 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
     alerts = _filter_alerts_for_user(await _alerts(), owner)
     needs_review = _needs_review_items(owner)
     try:
-        continue_music = await navidrome.now_playing()
+        continue_music = await asyncio.wait_for(navidrome.now_playing(), timeout=0.35)
     except Exception:
         continue_music = []
     recent_downloads = [event for event in timeline if event.get("kind") in {"torrent", "music", "kindle", "kobo"}][:8]

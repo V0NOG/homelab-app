@@ -486,8 +486,8 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     errors: list[dict[str, str]] = []
     try:
         random_items, starred, recent_albums = await asyncio.gather(
-            nav.random_songs(35, user=nav_user, password=nav_pass),
-            nav.starred_tracks(50, user=nav_user, password=nav_pass),
+            nav.random_songs(105, user=nav_user, password=nav_pass),
+            nav.starred_tracks(100, user=nav_user, password=nav_pass),
             nav.recently_added(15, user=nav_user, password=nav_pass),
         )
     except Exception as e:
@@ -499,7 +499,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     sections: list[dict[str, Any]] = []
     fav_artists = _favourite_artists(starred + random_items)
 
-    recommended = [_song_from_nav(s, _reason_for_song(s, fav_artists), user_key, "recommended") for s in starred[:20] + random_items]
+    recommended = [_song_from_nav(s, _reason_for_song(s, fav_artists), user_key, "recommended") for s in starred[:60] + random_items]
     recommended = [i for i in recommended if i["id"] not in hidden]
     sec = _section("Recommended for You", "recommended_for_you", "library", recommended)
     if sec:

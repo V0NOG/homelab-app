@@ -5,6 +5,7 @@ import hashlib
 import logging
 import secrets
 import urllib.parse
+import time
 from typing import Any, Optional
 
 import httpx
@@ -15,6 +16,8 @@ logger = logging.getLogger("services.navidrome")
 
 _API_VER = "1.16.1"
 _CLIENT = "homelab"
+_SONG_CACHE_TTL_SECONDS = 60 * 60
+_SONG_CACHE: dict[str, dict[str, Any]] = {}
 
 
 def _auth_params(user: Optional[str] = None, password: Optional[str] = None) -> Optional[dict[str, str]]:
@@ -49,6 +52,23 @@ async def _get(path: str, params: Optional[dict] = None,
         return {}
 
 
+async def _get_raw(path: str, params: Optional[dict] = None,
+                   user: Optional[str] = None, password: Optional[str] = None,
+                   timeout: float = 10.0) -> httpx.Response | None:
+    auth = _auth_params(user, password)
+    if not auth or not _base():
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=True) as client:
+            r = await client.get(f"{_base()}{path}", params={**auth, **(params or {})})
+        if r.status_code >= 400:
+            return None
+        return r
+    except Exception as e:
+        logger.debug("Navidrome raw GET %s failed: %s", path, e)
+        return None
+
+
 async def start_scan() -> bool:
     resp = await _get("/rest/startScan.view")
     return resp.get("status") == "ok"
@@ -62,6 +82,196 @@ async def recently_added(limit: int = 20,
     if isinstance(albums, dict):
         albums = [albums]
     return albums
+
+
+def _cache_key(user: Optional[str]) -> str:
+    return user or "__default__"
+
+
+def _song_public(song: dict[str, Any]) -> dict[str, Any]:
+    cover_id = str(song.get("coverArt") or song.get("albumId") or song.get("id") or "")
+    return {
+        "id": str(song.get("id") or ""),
+        "type": "track",
+        "title": str(song.get("title") or song.get("name") or ""),
+        "artist": str(song.get("artist") or song.get("artistName") or ""),
+        "album": str(song.get("album") or ""),
+        "artistId": str(song.get("artistId") or ""),
+        "albumId": str(song.get("albumId") or ""),
+        "coverArt": cover_id,
+        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "duration": song.get("duration") or 0,
+        "track": song.get("track") or 0,
+        "disc": song.get("discNumber") or song.get("disc") or 0,
+        "year": song.get("year") or "",
+        "genre": song.get("genre") or "",
+        "suffix": song.get("suffix") or "",
+        "path": song.get("path") or "",
+        "created": song.get("created") or "",
+        "starred": song.get("starred") or "",
+        "played": song.get("played") or "",
+        "playCount": song.get("playCount") or 0,
+        "libraryStatus": "in_library",
+        "source": "navidrome",
+    }
+
+
+def _as_list(value: Any) -> list[Any]:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, dict):
+        return [value]
+    return []
+
+
+def _playlist_public(playlist: dict[str, Any], include_tracks: bool = False) -> dict[str, Any]:
+    entries = [_song_public(song) for song in _as_list(playlist.get("entry")) if isinstance(song, dict)]
+    cover_id = str(
+        playlist.get("coverArt")
+        or (entries[0].get("coverArt") if entries else "")
+        or (entries[0].get("albumId") if entries else "")
+        or ""
+    )
+    row = {
+        "id": str(playlist.get("id") or ""),
+        "name": str(playlist.get("name") or playlist.get("title") or ""),
+        "comment": str(playlist.get("comment") or ""),
+        "owner": str(playlist.get("owner") or ""),
+        "public": bool(playlist.get("public") or False),
+        "songCount": int(playlist.get("songCount") or len(entries) or 0),
+        "duration": int(playlist.get("duration") or sum(int(entry.get("duration") or 0) for entry in entries) or 0),
+        "created": playlist.get("created") or "",
+        "changed": playlist.get("changed") or "",
+        "coverArt": cover_id,
+        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "tracks": entries if include_tracks else [],
+    }
+    return row
+
+
+async def _songs_from_search(limit: int, user: Optional[str], password: Optional[str]) -> list[dict[str, Any]]:
+    songs: list[dict[str, Any]] = []
+    page_size = 500
+    offset = 0
+    while len(songs) < limit:
+        resp = await _get(
+            "/rest/search3.view",
+            {
+                "query": "",
+                "songCount": str(min(page_size, limit - len(songs))),
+                "songOffset": str(offset),
+                "albumCount": "0",
+                "artistCount": "0",
+            },
+            user=user,
+            password=password,
+            timeout=20.0,
+        )
+        page = (resp.get("searchResult3") or {}).get("song") or []
+        if isinstance(page, dict):
+            page = [page]
+        if not page:
+            break
+        songs.extend([s for s in page if isinstance(s, dict)])
+        if len(page) < page_size:
+            break
+        offset += len(page)
+    return songs
+
+
+async def _songs_from_indexes(limit: int, user: Optional[str], password: Optional[str]) -> list[dict[str, Any]]:
+    resp = await _get("/rest/getIndexes.view", {}, user=user, password=password, timeout=20.0)
+    indexes = (resp.get("indexes") or {}).get("index") or []
+    if isinstance(indexes, dict):
+        indexes = [indexes]
+    artists: list[dict[str, Any]] = []
+    for index in indexes:
+        rows = (index or {}).get("artist") or []
+        if isinstance(rows, dict):
+            rows = [rows]
+        artists.extend([row for row in rows if isinstance(row, dict)])
+
+    songs: list[dict[str, Any]] = []
+    for artist in artists:
+        if len(songs) >= limit:
+            break
+        artist_id = str(artist.get("id") or "")
+        if not artist_id:
+            continue
+        artist_resp = await _get("/rest/getArtist.view", {"id": artist_id}, user=user, password=password, timeout=20.0)
+        albums = (artist_resp.get("artist") or {}).get("album") or []
+        if isinstance(albums, dict):
+            albums = [albums]
+        for album in albums:
+            if len(songs) >= limit:
+                break
+            album_id = str((album or {}).get("id") or "")
+            if not album_id:
+                continue
+            album_resp = await _get("/rest/getAlbum.view", {"id": album_id}, user=user, password=password, timeout=20.0)
+            page = (album_resp.get("album") or {}).get("song") or []
+            if isinstance(page, dict):
+                page = [page]
+            songs.extend([s for s in page if isinstance(s, dict)])
+    return songs[:limit]
+
+
+async def songs(limit: int = 1000, *,
+                refresh: bool = False,
+                user: Optional[str] = None,
+                password: Optional[str] = None) -> dict[str, Any]:
+    limit = max(1, min(int(limit or 1000), 5000))
+    key = _cache_key(user)
+    now = time.time()
+    cached = _SONG_CACHE.get(key)
+    if not refresh and cached and now - float(cached.get("ts") or 0) < _SONG_CACHE_TTL_SECONDS:
+        rows = cached.get("items") or []
+        return {
+            "items": rows[:limit],
+            "cached": True,
+            "cachedAt": cached.get("ts"),
+            "total": len(rows),
+            "partial": bool(cached.get("partial")),
+        }
+
+    raw = await _songs_from_search(limit, user, password)
+    source = "search"
+    if not raw:
+        raw = await _songs_from_indexes(limit, user, password)
+        source = "indexes"
+
+    seen: set[str] = set()
+    rows: list[dict[str, Any]] = []
+    for song in raw:
+        public = _song_public(song)
+        key_id = public.get("id") or "|".join([public.get("artist", ""), public.get("album", ""), public.get("title", "")])
+        if not key_id or key_id in seen:
+            continue
+        seen.add(key_id)
+        rows.append(public)
+    rows.sort(key=lambda item: (str(item.get("artist") or "").lower(), str(item.get("album") or "").lower(), int(item.get("disc") or 0), int(item.get("track") or 0), str(item.get("title") or "").lower()))
+    payload = {"ts": now, "items": rows, "partial": len(raw) >= limit, "source": source}
+    _SONG_CACHE[key] = payload
+    return {
+        "items": rows[:limit],
+        "cached": False,
+        "cachedAt": now,
+        "total": len(rows),
+        "partial": bool(payload["partial"]),
+        "source": source,
+        "ttlSeconds": _SONG_CACHE_TTL_SECONDS,
+    }
+
+
+async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Optional[str] = None) -> tuple[bytes, str] | None:
+    cover_id = (cover_id or "").strip()
+    if not cover_id:
+        return None
+    response = await _get_raw("/rest/getCoverArt.view", {"id": cover_id}, user=user, password=password, timeout=15.0)
+    if not response or not response.content:
+        return None
+    content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
+    return response.content, content_type
 
 
 async def random_songs(size: int = 40,
@@ -114,6 +324,25 @@ async def create_playlist(name: str, user: Optional[str] = None, password: Optio
     return pl.get("id")
 
 
+async def playlists(user: Optional[str] = None, password: Optional[str] = None) -> list[dict[str, Any]]:
+    resp = await _get("/rest/getPlaylists.view", {}, user=user, password=password)
+    rows = _as_list((resp.get("playlists") or {}).get("playlist"))
+    payload = [_playlist_public(row, include_tracks=False) for row in rows if isinstance(row, dict)]
+    payload.sort(key=lambda item: str(item.get("name") or "").lower())
+    return payload
+
+
+async def playlist_detail(playlist_id: str, user: Optional[str] = None, password: Optional[str] = None) -> dict[str, Any] | None:
+    playlist_id = str(playlist_id or "").strip()
+    if not playlist_id:
+        return None
+    resp = await _get("/rest/getPlaylist.view", {"id": playlist_id}, user=user, password=password)
+    playlist = resp.get("playlist") or {}
+    if not isinstance(playlist, dict) or not playlist.get("id"):
+        return None
+    return _playlist_public(playlist, include_tracks=True)
+
+
 async def add_tracks_to_playlist(playlist_id: str, track_ids: list[str],
                                   user: Optional[str] = None, password: Optional[str] = None) -> bool:
     auth = _auth_params(user, password)
@@ -128,6 +357,67 @@ async def add_tracks_to_playlist(playlist_id: str, track_ids: list[str],
         except Exception:
             pass
     return True
+
+
+async def update_playlist(
+    playlist_id: str,
+    *,
+    name: Optional[str] = None,
+    add_track_ids: Optional[list[str]] = None,
+    remove_indexes: Optional[list[int]] = None,
+    user: Optional[str] = None,
+    password: Optional[str] = None,
+) -> bool:
+    auth = _auth_params(user, password)
+    if not auth or not _base():
+        return False
+    playlist_id = str(playlist_id or "").strip()
+    if not playlist_id:
+        return False
+    params: list[tuple[str, str]] = list(auth.items())
+    params.append(("playlistId", playlist_id))
+    if name is not None:
+        params.append(("name", str(name).strip()))
+    for sid in add_track_ids or []:
+        sid = str(sid or "").strip()
+        if sid:
+            params.append(("songIdToAdd", sid))
+    for index in sorted({int(i) for i in (remove_indexes or []) if str(i).strip() != ""}, reverse=True):
+        params.append(("songIndexToRemove", str(max(0, index))))
+    try:
+        async with httpx.AsyncClient(timeout=12.0, trust_env=False) as client:
+            response = await client.get(f"{_base()}/rest/updatePlaylist.view", params=params)
+        return response.status_code < 400
+    except Exception as e:
+        logger.debug("Navidrome update playlist failed: %s", e)
+        return False
+
+
+async def delete_playlist(playlist_id: str, user: Optional[str] = None, password: Optional[str] = None) -> bool:
+    playlist_id = str(playlist_id or "").strip()
+    if not playlist_id:
+        return False
+    auth = _auth_params(user, password)
+    if not auth or not _base():
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+            response = await client.get(f"{_base()}/rest/deletePlaylist.view", params={**auth, "id": playlist_id})
+        return response.status_code < 400
+    except Exception as e:
+        logger.debug("Navidrome delete playlist failed: %s", e)
+        return False
+
+
+async def stream_track(track_id: str, *, user: Optional[str] = None, password: Optional[str] = None) -> tuple[bytes, str] | None:
+    track_id = str(track_id or "").strip()
+    if not track_id:
+        return None
+    response = await _get_raw("/rest/stream.view", {"id": track_id}, user=user, password=password, timeout=20.0)
+    if not response or not response.content:
+        return None
+    content_type = (response.headers.get("content-type") or "audio/mpeg").split(";", 1)[0]
+    return response.content, content_type
 
 
 async def search_tracks(query: str, song_count: int = 100,

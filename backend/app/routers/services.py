@@ -19,10 +19,11 @@ from math import ceil
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
 
 from app.auth.deps import require_admin, require_auth
+from app.auth.jwt import verify_token
 from app.config import get_settings
 from app.services.media import audiobookshelf as abs
 from app.services.media import jellyfin as jf
@@ -35,6 +36,41 @@ _HEALTH_TTL_SECONDS = 30.0
 _HEALTH_CACHE: dict | None = None
 _HEALTH_CACHE_AT = 0.0
 _HEALTH_REFRESH_TASK: asyncio.Task | None = None
+
+_JELLYFIN_IMAGE_PLACEHOLDER = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="780" viewBox="0 0 520 780">'
+    '<defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1">'
+    '<stop stop-color="#1f2937"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs>'
+    '<rect width="520" height="780" rx="34" fill="url(#g)"/>'
+    '<circle cx="400" cy="130" r="120" fill="rgba(255,255,255,.10)"/>'
+    '<text x="44" y="704" fill="rgba(255,255,255,.82)" font-family="Arial,sans-serif" font-size="42" font-weight="800">PiMedia</text>'
+    '</svg>'
+)
+
+
+def _require_cookie_auth(req: Request, *cookie_names: str) -> dict:
+    try:
+        return require_auth(req)
+    except HTTPException as e:
+        if e.status_code != 401:
+            raise
+    claims = None
+    for cookie_name in cookie_names:
+        token = (req.cookies.get(cookie_name) or "").strip()
+        claims = verify_token(token) if token else None
+        if claims:
+            break
+    if not claims:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return claims
+
+
+def _require_image_auth(req: Request) -> dict:
+    return _require_cookie_auth(req, "hl_image_token")
+
+
+def _require_preview_auth(req: Request) -> dict:
+    return _require_cookie_auth(req, "hl_preview_token", "hl_image_token")
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -429,6 +465,47 @@ async def jellyfin_recently_added(req: Request):
     return JSONResponse({"items": items})
 
 
+@router.get("/api/v1/jellyfin/items/{item_id}/image")
+async def jellyfin_item_image(item_id: str, req: Request):
+    _require_image_auth(req)
+    settings = get_settings()
+    if not settings.jellyfin_url or not settings.jellyfin_api_key:
+        raise HTTPException(status_code=404, detail="Jellyfin artwork unavailable")
+    params = {
+        "maxWidth": (req.query_params.get("maxWidth") or "520").strip(),
+        "quality": (req.query_params.get("quality") or "88").strip(),
+    }
+    tag = (req.query_params.get("tag") or "").strip()
+    if tag:
+        params["tag"] = tag
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, trust_env=False) as client:
+            res = await client.get(
+                f"{settings.jellyfin_url.rstrip('/')}/Items/{item_id}/Images/Primary",
+                headers=jf._headers(),
+                params=params,
+            )
+        if res.status_code >= 400:
+            return Response(
+                content=_JELLYFIN_IMAGE_PLACEHOLDER,
+                media_type="image/svg+xml",
+                headers={"Cache-Control": "no-store"},
+            )
+        media_type = res.headers.get("content-type") or "image/jpeg"
+        return Response(
+            content=res.content,
+            media_type=media_type,
+            headers={
+                "Cache-Control": "public, max-age=604800, immutable",
+                "Content-Length": str(len(res.content)),
+            },
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not load Jellyfin artwork")
+
+
 @router.get("/api/v1/jellyfin/now-playing")
 async def jellyfin_now_playing(req: Request):
     require_auth(req)
@@ -468,8 +545,14 @@ async def jellyfin_library_status(_: None = Depends(require_auth)):
 @router.get("/api/v1/navidrome/recently-added")
 async def navidrome_recently_added(req: Request):
     claims = require_auth(req)
-    # Prefer the caller's linked Navidrome credentials so the list reflects
-    # what they'd see in Navidrome itself; fall back to admin creds.
+    user, password = _navidrome_user_password(claims)
+    items = await nav.recently_added(user=user, password=password)
+    return JSONResponse({"items": items})
+
+
+def _navidrome_user_password(claims: dict) -> tuple[str | None, str | None]:
+    # Prefer the caller's linked Navidrome credentials so library and artwork
+    # match what they see in Navidrome itself; fall back to service creds.
     jellyfin_id = claims.get("jellyfin_id") or ""
     user, password = None, None
     if jellyfin_id:
@@ -477,8 +560,113 @@ async def navidrome_recently_added(req: Request):
         creds = get_credentials(jellyfin_id)
         if creds:
             user, password = creds
-    items = await nav.recently_added(user=user, password=password)
+    return user, password
+
+
+@router.get("/api/v1/navidrome/songs")
+async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False):
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    return JSONResponse(await nav.songs(limit=limit, refresh=refresh, user=user, password=password))
+
+
+@router.get("/api/v1/navidrome/playlists")
+async def navidrome_playlists(req: Request):
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    items = await nav.playlists(user=user, password=password)
     return JSONResponse({"items": items})
+
+
+@router.get("/api/v1/navidrome/playlists/{playlist_id}")
+async def navidrome_playlist_detail(req: Request, playlist_id: str):
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    if not item:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return JSONResponse({"item": item})
+
+
+@router.post("/api/v1/navidrome/playlists")
+async def navidrome_playlist_create(req: Request):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    name = str((body or {}).get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Playlist name is required")
+    user, password = _navidrome_user_password(claims)
+    playlist_id = await nav.create_playlist(name, user=user, password=password)
+    if not playlist_id:
+        raise HTTPException(status_code=502, detail="Could not create playlist")
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    return JSONResponse({"ok": True, "item": item or {"id": playlist_id, "name": name}})
+
+
+@router.post("/api/v1/navidrome/playlists/{playlist_id}")
+async def navidrome_playlist_update(req: Request, playlist_id: str):
+    claims = require_auth(req)
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    name = body.get("name") if isinstance(body, dict) else None
+    add_track_ids = body.get("add_track_ids") if isinstance(body, dict) else None
+    remove_indexes = body.get("remove_indexes") if isinstance(body, dict) else None
+    if add_track_ids is not None and not isinstance(add_track_ids, list):
+        raise HTTPException(status_code=400, detail="add_track_ids must be a list")
+    if remove_indexes is not None and not isinstance(remove_indexes, list):
+        raise HTTPException(status_code=400, detail="remove_indexes must be a list")
+    user, password = _navidrome_user_password(claims)
+    ok = await nav.update_playlist(
+        playlist_id,
+        name=name,
+        add_track_ids=[str(track_id or "").strip() for track_id in (add_track_ids or []) if str(track_id or "").strip()],
+        remove_indexes=[int(index) for index in (remove_indexes or [])],
+        user=user,
+        password=password,
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail="Could not update playlist")
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    if not item:
+        raise HTTPException(status_code=404, detail="Playlist not found after update")
+    return JSONResponse({"ok": True, "item": item})
+
+
+@router.delete("/api/v1/navidrome/playlists/{playlist_id}")
+async def navidrome_playlist_delete(req: Request, playlist_id: str):
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    ok = await nav.delete_playlist(playlist_id, user=user, password=password)
+    if not ok:
+        raise HTTPException(status_code=502, detail="Could not delete playlist")
+    return JSONResponse({"ok": True})
+
+
+@router.get("/api/v1/navidrome/cover/{cover_id:path}")
+async def navidrome_cover(req: Request, cover_id: str):
+    claims = _require_image_auth(req)
+    user, password = _navidrome_user_password(claims)
+    result = await nav.cover_art(cover_id, user=user, password=password)
+    if not result:
+        raise HTTPException(status_code=404, detail="Cover art not found")
+    data, content_type = result
+    return Response(content=data, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/api/v1/navidrome/tracks/{track_id}/stream")
+async def navidrome_track_stream(req: Request, track_id: str):
+    claims = _require_preview_auth(req)
+    user, password = _navidrome_user_password(claims)
+    result = await nav.stream_track(track_id, user=user, password=password)
+    if not result:
+        raise HTTPException(status_code=404, detail="Track stream not available")
+    data, content_type = result
+    return Response(content=data, media_type=content_type, headers={"Cache-Control": "private, max-age=900"})
 
 
 @router.get("/api/v1/navidrome/now-playing")
@@ -517,7 +705,7 @@ async def books_recently_added(req: Request):
     import asyncio
     from app.services.media import library_scan
     settings = get_settings()
-    items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 12)
+    items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 24)
     return JSONResponse({"items": items})
 
 
@@ -527,5 +715,5 @@ async def audiobooks_recently_added(req: Request):
     import asyncio
     from app.services.media import library_scan
     settings = get_settings()
-    items = await asyncio.to_thread(library_scan.recent_audiobooks, settings.final_audiobooks_dir, 12)
+    items = await asyncio.to_thread(library_scan.recent_audiobooks, settings.final_audiobooks_dir, 24)
     return JSONResponse({"items": items})

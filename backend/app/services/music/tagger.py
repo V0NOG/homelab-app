@@ -515,6 +515,19 @@ async def write_album_hint(path: Path, album_hint: str) -> bool:
     return await asyncio.to_thread(_write_tags, path, metadata.get("artist", ""), metadata.get("title", ""), album)
 
 
+async def write_metadata_hints(path: Path, *, artist: str = "", title: str = "", album: str = "") -> bool:
+    """Update supplied artist/title/album tags while preserving blank fields."""
+    if not path.exists() or path.suffix.lower() not in {".mp3", ".m4a", ".flac"}:
+        return False
+    current = _read_audio_metadata(path)
+    clean_artist = clean_youtube_title(artist.strip()) if artist else current.get("artist", "")
+    clean_title = clean_youtube_title(title.strip()) if title else current.get("title", "")
+    clean_album = re.sub(r"\s+", " ", album.strip()) if album else current.get("album", "")
+    if not any([clean_artist, clean_title, clean_album]):
+        return False
+    return await asyncio.to_thread(_write_tags, path, clean_artist, clean_title, clean_album)
+
+
 async def tag_audio_file(path: Path) -> bool:
     """
     Full pipeline: parse current tags → MusicBrainz lookup → rewrite

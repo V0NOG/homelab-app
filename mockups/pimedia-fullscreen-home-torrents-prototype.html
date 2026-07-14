@@ -605,6 +605,147 @@
       max-width: 760px;
     }
 
+    .mangaHero {
+      background:
+        linear-gradient(90deg, rgba(5,7,11,.9), rgba(5,7,11,.34)),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='420' viewBox='0 0 1000 420'%3E%3Crect width='1000' height='420' fill='%23090d14'/%3E%3Crect x='620' y='58' width='118' height='270' rx='14' fill='%2369a7ff' opacity='.62'/%3E%3Crect x='752' y='38' width='132' height='292' rx='14' fill='%23ff6b8b' opacity='.66'/%3E%3Crect x='498' y='88' width='104' height='238' rx='13' fill='%236ee7a7' opacity='.5'/%3E%3Ccircle cx='762' cy='170' r='226' fill='%2369a7ff' opacity='.13'/%3E%3C/svg%3E") center/cover;
+    }
+
+    .mangaActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .mangaDetailGrid {
+      display: grid;
+      grid-template-columns: minmax(0, .72fr) minmax(320px, .28fr);
+      gap: 16px;
+    }
+
+    .mangaDetailHero {
+      display: grid;
+      grid-template-columns: 170px minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .mangaDetailCover {
+      aspect-ratio: 2 / 3;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.08);
+    }
+
+    .mangaDetailCover img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    .mangaDetailMeta {
+      min-width: 0;
+      display: grid;
+      gap: 12px;
+    }
+
+    .mangaDetailMeta h2 {
+      margin: 0;
+      font-size: clamp(32px, 4vw, 58px);
+      line-height: .95;
+    }
+
+    .mangaChapterPicker {
+      max-height: 430px;
+      overflow: auto;
+      display: grid;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .mangaReaderToolbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .mangaReaderGrid.is-full {
+      grid-template-columns: 1fr;
+    }
+
+    .mangaReaderGrid.is-full .mangaReaderQueuePanel {
+      display: none;
+    }
+
+    .mangaReaderGrid.is-full .mangaReaderSurface {
+      min-height: 680px;
+    }
+
+    .mangaReaderGrid.is-full .mangaReaderPageMock {
+      min-height: 500px;
+    }
+
+    .mangaReaderSurface {
+      min-height: 520px;
+      display: grid;
+      align-content: start;
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid rgba(105,167,255,.26);
+      border-radius: 22px;
+      background:
+        radial-gradient(420px 300px at 72% 8%, rgba(105,167,255,.2), transparent 68%),
+        rgba(105,167,255,.08);
+    }
+
+    .mangaReaderSurface > strong {
+      font-size: 24px;
+    }
+
+    .mangaReaderSurface > small {
+      color: var(--muted);
+    }
+
+    .mangaReaderPageMock {
+      position: relative;
+      min-height: 330px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 18px;
+      background:
+        linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.025)),
+        linear-gradient(90deg, rgba(5,7,11,.85), rgba(17,24,39,.78));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+    }
+
+    .mangaReaderPageMock span {
+      width: 120px;
+      height: 170px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px;
+      background: rgba(255,255,255,.86);
+      color: #10141f;
+      font-size: 44px;
+      font-weight: 950;
+    }
+
+    .mangaReaderPageMock small {
+      position: absolute;
+      margin-top: 230px;
+      color: rgba(16, 20, 31, .72);
+      font-size: 12px;
+      font-weight: 850;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
     .seg {
       display: grid;
       gap: 8px;
@@ -809,6 +950,40 @@
       overflow-wrap: anywhere;
     }
 
+    .bookDeliveryPanel {
+      display: none;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid rgba(110, 231, 167, .26);
+      border-radius: 18px;
+      background: rgba(110, 231, 167, .1);
+    }
+    .bookDeliveryPanel.open { display: grid; }
+    .bookDeliveryGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .bookDeliveryOption {
+      min-height: 76px;
+      display: grid;
+      gap: 4px;
+      align-content: center;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .06);
+      padding: 11px;
+      text-align: left;
+    }
+    .bookDeliveryOption strong,
+    .bookDeliveryOption small { display: block; }
+    .bookDeliveryOption small {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
     .toast {
       position: fixed;
       right: 18px;
@@ -911,6 +1086,70 @@
       max-width: 820px;
       color: var(--muted);
       line-height: 1.55;
+    }
+
+    .musicDetailPage {
+      display: grid;
+      gap: 16px;
+    }
+
+    .musicDetailBack {
+      justify-self: start;
+    }
+
+    .musicDetailHero {
+      display: grid;
+      grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: end;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: linear-gradient(135deg, rgba(255,255,255,.1), rgba(255,255,255,.045));
+    }
+
+    .musicDetailHero .detailPoster {
+      min-height: 220px;
+      aspect-ratio: 1;
+      border-radius: 20px;
+    }
+
+    .musicDetailHero .detailMeta {
+      align-content: center;
+      gap: 10px;
+    }
+
+    .musicDetailHero .detailMeta h2 {
+      margin: 0;
+      font-size: clamp(34px, 5.4vw, 78px);
+      line-height: .95;
+    }
+
+    .musicDetailHero .detailPlot {
+      max-width: 720px;
+      margin: 0;
+    }
+
+    .musicDetailGrid {
+      grid-template-columns: minmax(0, .92fr) minmax(360px, 1.08fr);
+      align-items: start;
+    }
+
+    .musicDetailSourceCard {
+      gap: 12px;
+      padding: 15px;
+    }
+
+    .musicDetailActions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .musicDetailCandidates {
+      display: grid;
+      gap: 8px;
     }
 
     .torrentChoiceGrid {
@@ -1047,6 +1286,9 @@
       <nav class="nav" aria-label="Prototype navigation">
         <button class="active" data-page="home">Home</button>
         <button data-page="torrent">Torrent</button>
+        <button data-page="music">Music</button>
+        <button data-page="books">Books</button>
+        <button data-page="manga">Manga</button>
         <button type="button" id="oldNavBtn">Old</button>
       </nav>
       <div class="topActions">
@@ -1335,11 +1577,11 @@
                   <div class="panelHeader">
                     <div><h3>Active queue</h3><p>Dense but readable.</p></div>
                   </div>
-                  <button class="queueRow">
+                  <button class="queueRow" data-music-result="Teardrop">
                     <span><strong>Fallout S02E01</strong><small>Downloading · 18 MB/s · ETA 8 min</small><span class="progress" style="--p:72%"><span></span></span></span>
                     <span class="chip blue">72%</span>
                   </button>
-                  <button class="queueRow">
+                  <button class="queueRow" data-music-result="Everything In Its Right Place">
                     <span><strong>Nosferatu 2024</strong><small>Finalising · checking files</small><span class="progress" style="--p:96%"><span></span></span></span>
                     <span class="chip orange">Review soon</span>
                   </button>
@@ -1384,6 +1626,655 @@
           </div>
         </div>
       </section>
+
+      <section class="page music" id="musicPage">
+        <div class="torrentShell">
+          <aside class="torrentSide">
+            <span class="chip red">Music workspace</span>
+            <h2>Preview, request, import.</h2>
+            <p style="color:var(--muted);line-height:1.45;">A fullscreen music page in the same PiMedia language: search first, preview before adding, queue status visible, and Navidrome-ready imports.</p>
+            <div class="seg" id="musicTabs">
+              <button class="active" data-music-tab="discover">Discover</button>
+              <button data-music-tab="library">Library</button>
+              <button data-music-tab="queue">Queue</button>
+              <button data-music-tab="repair">Repair</button>
+            </div>
+          </aside>
+
+          <div class="torrentMain">
+            <section class="torrentHero" style="background:linear-gradient(135deg,rgba(191,90,242,.24),rgba(100,210,255,.12));">
+              <span class="chip red">PiMedia music</span>
+              <h1>Find the track, hear it first, then import cleanly.</h1>
+              <p class="subtitle">Search artists, albums, and songs with preview state, provider health, and queue confidence on one focused page.</p>
+            </section>
+
+            <section class="torrentView active" data-music-view="discover">
+              <div class="torrentSearchWrap">
+                <form class="torrentSearch" id="musicSearch">
+                  <input id="musicQuery" placeholder="Search an artist, album, or track..." autocomplete="off" />
+                  <select id="musicType">
+                    <option>All music</option>
+                    <option>Track</option>
+                    <option>Album</option>
+                    <option>Artist</option>
+                  </select>
+                  <button type="submit" class="btn primary">Search</button>
+                </form>
+                <div class="torrentSuggestionDropdown" id="musicSuggestions"></div>
+              </div>
+
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Preview queue</h3><p>Listen before adding to Navidrome.</p></div>
+                    <span class="chip blue">3 ready</span>
+                  </div>
+                  <button class="queueRow" data-music-result="Teardrop">
+                    <span><strong>Teardrop</strong><small>Massive Attack · preview playing · 0:41 / 5:31</small><span class="progress" style="--p:24%"><span></span></span></span>
+                    <span class="chip green">Playing</span>
+                  </button>
+                  <button class="queueRow" data-music-result="Everything In Its Right Place">
+                    <span><strong>Everything In Its Right Place</strong><small>Radiohead · matched on provider</small></span>
+                    <span class="chip blue">Preview</span>
+                  </button>
+                  <button class="queueRow" data-music-result="Roads">
+                    <span><strong>Roads</strong><small>Portishead · album version</small></span>
+                    <span class="chip blue">Preview</span>
+                  </button>
+                </section>
+
+                <section class="panel">
+                  <div class="panelHeader">
+                    <div><h3>Selected track</h3><p>Provider, quality, and import target.</p></div>
+                  </div>
+                  <div class="previewBox" id="musicSelectedTrack">
+                    <span class="chip red">Recommended match</span>
+                    <strong>Massive Attack - Teardrop</strong>
+                    <small style="color:var(--muted);">FLAC preferred · 5:31 · album artwork found · Navidrome scan after import</small>
+                    <small style="color:var(--muted);">Dropdown API: /api/v1/music/recommendations/seeds?q=teardrop · Selected source preview: music recommendation preview/search, backed by music provider + Soulseek candidates.</small>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button class="btn primary">Import selected</button>
+                      <button class="btn">Change source</button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div><h3>Recommended albums</h3><p>Based on recently played artists and missing albums.</p></div>
+                  <div class="carouselActions"><span class="chip green">Albums</span></div>
+                </div>
+                <div class="carousel">
+                  <button class="mediaCard" data-music-cover="Mezzanine" data-music-result="Mezzanine"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Mezzanine</strong><small>Massive Attack</small></span></button>
+                  <button class="mediaCard" data-music-cover="Dummy" data-music-result="Dummy"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Dummy</strong><small>Portishead</small></span></button>
+                  <button class="mediaCard" data-music-cover="In Rainbows" data-music-result="In Rainbows"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>In Rainbows</strong><small>Radiohead</small></span></button>
+                  <button class="mediaCard" data-music-cover="Currents" data-music-result="Currents"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Currents</strong><small>Tame Impala</small></span></button>
+                  <button class="mediaCard" data-music-cover="Blonde" data-music-result="Blonde"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Blonde</strong><small>Frank Ocean</small></span></button>
+                </div>
+              </section>
+            </section>
+
+            <section class="torrentView" data-music-view="detail">
+              <div class="musicDetailPage">
+                <button class="btn musicDetailBack" type="button" data-music-back>Back to Music</button>
+                <div class="detailHero" id="musicDetailHero"></div>
+                <div class="contentGrid musicDetailGrid">
+                  <section class="panel">
+                    <div class="panelHeader"><div><h3>Recommended source</h3><p>Preview, quality, provider, and duplicate confidence.</p></div><span class="chip green">Best match</span></div>
+                    <div id="musicDetailSource"></div>
+                  </section>
+                  <section class="panel">
+                    <div class="panelHeader"><div><h3>Other candidates</h3><p>Same song from provider and Soulseek results.</p></div><span class="chip blue">4 options</span></div>
+                    <div id="musicDetailCandidates"></div>
+                  </section>
+                </div>
+              </div>
+            </section>
+
+            <section class="torrentView" data-music-view="library">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library</h3><p>Recently imported albums with Navidrome state.</p></div><span class="chip green">Navidrome</span></div>
+                  <button class="queueRow" data-music-result="Mezzanine"><span><strong>Mezzanine</strong><small>Massive Attack · FLAC · imported today</small></span><span class="chip green">Ready</span></button>
+                  <button class="queueRow" data-music-result="Dummy"><span><strong>Dummy</strong><small>Portishead · matched artwork · 11 tracks</small></span><span class="chip green">Ready</span></button>
+                  <button class="queueRow" data-music-result="In Rainbows"><span><strong>In Rainbows</strong><small>Radiohead · scan completed</small></span><span class="chip green">Ready</span></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library detail</h3><p>Artwork, path, and duplicate confidence.</p></div></div>
+                  <div class="previewBox" id="musicLibraryDetail">
+                    <span class="mediaCardArt" style="width:124px;border-radius:16px;"><img class="coverImg" data-cover-title="Mezzanine" alt="" /></span>
+                    <span class="chip blue">Album</span>
+                    <strong>Massive Attack - Mezzanine</strong>
+                    <small style="color:var(--muted);">/mnt/media/Music/Massive Attack/Mezzanine · 11 tracks · no duplicate detected</small>
+                    <button class="btn primary">Open in Music</button>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-music-view="queue">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Import queue</h3><p>Requests, downloads, scans, and failed imports.</p></div><span class="chip orange">2 active</span></div>
+                  <button class="queueRow" data-music-result="Roads"><span><strong>Portishead - Roads</strong><small>Downloading · 58% · provider healthy</small><span class="progress" style="--p:58%"><span></span></span></span><span class="chip blue">58%</span></button>
+                  <button class="queueRow" data-music-result="Nude"><span><strong>Radiohead - Nude</strong><small>Converting · replaygain pending</small><span class="progress" style="--p:82%"><span></span></span></span><span class="chip orange">82%</span></button>
+                  <button class="queueRow" data-music-result="Teardrop"><span><strong>Massive Attack - Teardrop</strong><small>Imported · Navidrome scan complete</small></span><span class="chip green">Done</span></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Queue health</h3><p>Only show states that affect confidence.</p></div></div>
+                  <div class="metricGrid" id="musicQueueDetail">
+                    <div class="metric"><strong>2</strong><span>active</span></div>
+                    <div class="metric"><strong>0</strong><span>failed</span></div>
+                    <div class="metric"><strong>OK</strong><span>Navidrome</span></div>
+                    <div class="metric"><strong>FLAC</strong><span>preferred</span></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-music-view="repair">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Repair</h3><p>Fix failed matches before they become messy library files.</p></div><span class="chip red">1 needs review</span></div>
+                  <button class="queueRow" data-music-result="Unknown Artist - Track 03"><span><strong>Unknown Artist - Track 03</strong><small>Low confidence match · artwork missing</small></span><span class="chip red">Repair</span></button>
+                  <button class="queueRow" data-music-result="Teardrop"><span><strong>Duplicate: Teardrop</strong><small>Existing library track found with same duration</small></span><span class="chip orange">Check</span></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Repair preview</h3><p>Choose the keep target, metadata, and artwork.</p></div><span class="chip orange">Interactive</span></div>
+                  <div class="previewBox" id="musicRepairDetail">
+                    <span class="chip red">Low confidence</span>
+                    <strong>Unknown Artist - Track 03</strong>
+                    <small style="color:var(--muted);">Suggested: Portishead - Roads · 74% match · album artwork available</small>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Use suggestion</button><button class="btn">Search manually</button></div>
+                  </div>
+                  <div class="fieldGrid" style="margin-top:12px;">
+                    <div class="field"><label>Artist</label><input id="musicRepairArtist" value="Portishead" /></div>
+                    <div class="field"><label>Album</label><input id="musicRepairAlbum" value="Dummy" /></div>
+                    <div class="field"><label>Track</label><input id="musicRepairTrack" value="Roads" /></div>
+                    <div class="field"><label>Artwork</label><select id="musicRepairArtwork"><option>Use suggested cover</option><option>Keep existing</option><option>Search artwork</option></select></div>
+                  </div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip blue">Candidates</span>
+                    <button class="queueRow" data-repair-candidate="Portishead|Dummy|Roads|94"><span><strong>Portishead - Roads</strong><small>Dummy · FLAC · 94% metadata match</small></span><span class="chip green">Use</span></button>
+                    <button class="queueRow" data-repair-candidate="Portishead|Roseland NYC Live|Roads|81"><span><strong>Portishead - Roads live</strong><small>Roseland NYC Live · 81% match</small></span><span class="chip orange">Check</span></button>
+                    <button class="queueRow" data-repair-candidate="Unknown Artist|Recovered Files|Track 03|42"><span><strong>Keep current metadata</strong><small>No confident match · 42%</small></span><span class="chip red">Low</span></button>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="page books" id="booksPage">
+        <div class="torrentShell">
+          <aside class="torrentSide">
+            <span class="chip green">Books workspace</span>
+            <h2 style="font-size:34px;line-height:1;margin:16px 0 8px;">Find, send, read, organise.</h2>
+            <p style="color:var(--muted);line-height:1.45;">Search ebooks and audiobooks, download clean files, send to Kindle or Kobo, open the reader/player, and manage lists without splitting the experience.</p>
+            <div class="seg" id="bookTabs">
+              <button class="active" data-book-tab="discover">Discover</button>
+              <button data-book-tab="library">Library</button>
+              <button data-book-tab="audio">Audio</button>
+              <button data-book-tab="reader">Reader</button>
+              <button data-book-tab="lists">Lists</button>
+              <button data-book-tab="delivery">Delivery</button>
+              <button data-book-tab="designs">3 layouts</button>
+            </div>
+          </aside>
+
+          <div class="torrentMain">
+            <section class="torrentHero" style="background:linear-gradient(90deg, rgba(5,7,11,.9), rgba(5,7,11,.34)),url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221000%22 height=%22420%22 viewBox=%220 0 1000 420%22%3E%3Crect width=%221000%22 height=%22420%22 fill=%220b121c%22/%3E%3Crect x=%22625%22 y=%2265%22 width=%22118%22 height=%22205%22 rx=%2212%22 fill=%22%236ee7a7%22 opacity=%22.66%22/%3E%3Crect x=%22765%22 y=%2248%22 width=%22132%22 height=%22228%22 rx=%2214%22 fill=%22%23ffb86b%22 opacity=%22.7%22/%3E%3Crect x=%22502%22 y=%2298%22 width=%22108%22 height=%22188%22 rx=%2212%22 fill=%22%2369a7ff%22 opacity=%22.56%22/%3E%3Ccircle cx=%22780%22 cy=%22160%22 r=%22220%22 fill=%22%236ee7a7%22 opacity=%22.16%22/%3E%3C/svg%3E') center/cover;">
+              <span class="chip green">Books mockup</span>
+              <h1>Books without library clutter.</h1>
+              <p class="subtitle">One workspace for ebooks, audiobooks, discovery, direct downloads, reader/listening state, e-reader delivery, Goodreads imports, and personal lists.</p>
+            </section>
+
+            <section class="torrentView active" data-book-view="discover">
+              <div class="torrentSearchWrap">
+                <form class="torrentSearch" id="bookSearch">
+                  <input id="bookQuery" placeholder="Search an author, title, series, or ISBN..." autocomplete="off" />
+                  <select id="bookType"><option>All books/audio</option><option>OceanofPDF</option><option>PirateBay ebooks</option><option>AudiobookBay</option><option>Audiobookshelf</option><option>ISBN/title</option></select>
+                  <button class="btn primary" type="submit">Search</button>
+                </form>
+                <div class="torrentSuggestionDropdown" id="bookSuggestions"></div>
+              </div>
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Recommended editions</h3><p>Direct downloads first, torrent fallback when needed.</p></div><span class="chip green">Metadata checked</span></div>
+                  <div class="posterRail">
+                    <button class="poster" data-book-result="Project Hail Mary" style="--pa:#294f7a;--pb:#d58442"><strong>Project Hail Mary</strong><small>Andy Weir</small></button>
+                    <button class="poster" data-book-result="The Three-Body Problem" style="--pa:#46386f;--pb:#151b26"><strong>The Three-Body Problem</strong><small>Cixin Liu</small></button>
+                    <button class="poster" data-book-result="Piranesi" style="--pa:#2f7153;--pb:#08130f"><strong>Piranesi</strong><small>Susanna Clarke</small></button>
+                    <button class="poster" data-book-result="Dune" style="--pa:#7c4d2a;--pb:#1a1010"><strong>Dune</strong><small>Frank Herbert</small></button>
+                    <button class="poster" data-book-result="Dungeon Crawler Carl" style="--pa:#5a2f45;--pb:#f1b34e"><strong>Dungeon Crawler Carl</strong><small>Audiobook</small></button>
+                  </div>
+                  <div class="metricGrid" style="margin-top:12px;">
+                    <div class="metric"><strong>Ocean</strong><span>direct source</span></div>
+                    <div class="metric"><strong>EPUB</strong><span>preferred</span></div>
+                    <div class="metric"><strong>Audio</strong><span>AudiobookBay / ABS</span></div>
+                    <div class="metric"><strong>Devices</strong><span>Kindle, Kobo, player</span></div>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Edition detail</h3><p>Cover, format, source, destination, and delivery actions.</p></div></div>
+                  <div class="previewBox" id="bookDetailBox">
+                    <span class="chip green">Best edition</span>
+                    <strong>Project Hail Mary</strong>
+                    <small style="color:var(--muted);">Andy Weir · EPUB · 2021 · cover 1200x1800</small>
+                    <div class="path">/Books/Andy Weir/Project Hail Mary (2021).epub</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Download to library</button><button class="btn">Send to Kindle</button><button class="btn">Send to Kobo</button><button class="btn">Change source</button></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="detail">
+              <section class="panel">
+                <div class="torrentDetailHero">
+                  <div class="detailPoster" id="bookDetailPoster"></div>
+                  <div class="detailMeta">
+                    <span class="chip green" id="bookDetailKind">EPUB</span>
+                    <h2 id="bookDetailTitle">Project Hail Mary</h2>
+                    <div class="detailFacts" id="bookDetailFacts"></div>
+                    <p class="detailPlot" id="bookDetailSummary">Open a search result to inspect the edition, source, destination, offline state, and e-reader delivery choices.</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button class="btn" type="button" data-book-back>Back to Discover</button>
+                      <button class="btn primary" type="button" data-book-action="download">Download to library</button>
+                      <button class="btn" type="button" data-book-read>Open reader</button>
+                      <button class="btn" type="button" data-book-send="kindle">Send to Kindle</button>
+                      <button class="btn" type="button" data-book-send="kobo">Send to Kobo</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Source candidates</h3><p>Direct sources first, fallback torrent only if needed.</p></div><span class="chip green" id="bookSourceBadge">Best</span></div>
+                  <div class="previewBox" id="bookSourceDetail"></div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>E-reader delivery</h3><p>Choose Kindle, Kobo, or a one-time friend link.</p></div><span class="chip blue">Interactive</span></div>
+                  <div class="previewBox" id="bookDeliverySummary"></div>
+                  <div class="bookDeliveryPanel" id="bookDeliveryPanel"></div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="library">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library</h3><p>Recently added books from the current Books folder.</p></div><span class="chip green">248 books</span></div>
+                  <div class="queueList">
+                    <button class="queueRow" data-book-result="Project Hail Mary"><span><strong>Project Hail Mary</strong><small>Andy Weir · EPUB · Kindle ready</small></span><span class="chip green">Ready</span></button>
+                    <button class="queueRow" data-book-result="Piranesi"><span><strong>Piranesi</strong><small>Susanna Clarke · Kobo synced</small></span><span class="chip green">Synced</span></button>
+                    <button class="queueRow" data-book-result="Dune"><span><strong>Dune</strong><small>Frank Herbert · cover verified</small></span><span class="chip green">Ready</span></button>
+                    <button class="queueRow" data-book-result="The Three-Body Problem"><span><strong>The Three-Body Problem</strong><small>Cixin Liu · saved offline</small></span><span class="chip blue">Offline</span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected book actions.</p></div></div>
+                  <div class="previewBox" id="bookLibraryDetail">
+                    <span class="chip blue">Selected</span>
+                    <strong>Project Hail Mary</strong>
+                    <small style="color:var(--muted);">EPUB · 496 pages · saved at /Books/Andy Weir/Project Hail Mary (2021).epub</small>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" data-book-tab="reader">Open reader</button><button class="btn">Save offline</button><button class="btn">Send to Kindle</button><button class="btn">Send to Kobo</button></div>
+                  </div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip green">Offline state</span>
+                    <strong>2 books stored on this device</strong>
+                    <small style="color:var(--muted);">EPUB/PDF/TXT open inside PiMedia when saved offline. Other formats open outside the app.</small>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="reader">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Offline reader</h3><p>Open saved books without leaving the PWA.</p></div><span class="chip blue">EPUB</span></div>
+                  <div class="previewBox" id="bookReaderPanel" style="min-height:420px;align-content:start;">
+                    <span class="chip green">Reading</span>
+                    <strong>Project Hail Mary</strong>
+                    <small style="color:var(--muted);">Chapter 4 · dark theme · offline EPUB renderer</small>
+                    <div class="path">"I did not wake up in a room. I woke up in a problem."</div>
+                    <p style="color:var(--muted);line-height:1.7;margin:0;">Reader controls would sit here: previous/next chapter, theme, open outside app, and remove offline copy. This mock keeps the reader as a full-height surface instead of another small card.</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn">Previous</button><button class="btn primary">Next chapter</button><button class="btn">Theme</button><button class="btn danger">Remove offline</button></div>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Saved offline</h3><p>Local copies available on this device.</p></div></div>
+                  <button class="queueRow" data-book-read="Project Hail Mary"><span><strong>Project Hail Mary</strong><small>EPUB · saved today · 3.1 MB</small></span><span class="chip green">Open</span></button>
+                  <button class="queueRow" data-book-read="The Three-Body Problem"><span><strong>The Three-Body Problem</strong><small>PDF · saved yesterday · 12.8 MB</small></span><span class="chip green">Open</span></button>
+                  <button class="queueRow" data-book-read="Piranesi"><span><strong>Piranesi</strong><small>EPUB · saved last week · 1.9 MB</small></span><span class="chip green">Open</span></button>
+                  <div class="previewBox" style="margin-top:12px;"><span class="chip orange">Empty state</span><strong>No offline books yet</strong><small style="color:var(--muted);">Use Save offline from Library after a download finishes.</small></div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="audio">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Audiobook discovery</h3><p>Same search language, but candidates are chapters, torrents, or Audiobookshelf-ready folders.</p></div><span class="chip red">Audio</span></div>
+                  <div class="queueList">
+                    <button class="queueRow" data-book-result="Dungeon Crawler Carl"><span><strong>Dungeon Crawler Carl</strong><small>Matt Dinniman · M4B · 13h 31m · AudiobookBay</small></span><span class="chip orange">Torrent</span></button>
+                    <button class="queueRow" data-book-result="Project Hail Mary"><span><strong>Project Hail Mary</strong><small>Andy Weir · Audible edition · match ebook metadata</small></span><span class="chip blue">Pair</span></button>
+                    <button class="queueRow" data-book-result="Dune"><span><strong>Dune</strong><small>Frank Herbert · existing ebook · audiobook missing</small></span><span class="chip green">Find</span></button>
+                  </div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip blue">Download path</span>
+                    <strong>/Audiobooks/Matt Dinniman/Dungeon Crawler Carl/Dungeon Crawler Carl.m4b</strong>
+                    <small style="color:var(--muted);">After approval: move to Audiobooks, trigger Audiobookshelf scan, then show listening state here.</small>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Listening detail</h3><p>Audiobook version of the reader card.</p></div><span class="chip green">Audiobookshelf</span></div>
+                  <div class="previewBox" style="min-height:300px;align-content:start;">
+                    <span class="chip red">Now listening</span>
+                    <strong>Dungeon Crawler Carl</strong>
+                    <small style="color:var(--muted);">Chapter 11 · 42% · resume from Audiobookshelf</small>
+                    <div class="progress" style="--p:42%"><span></span></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Resume</button><button class="btn">Open Audiobookshelf</button><button class="btn">Download offline</button><button class="btn">Match ebook</button></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="lists">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Reading lists</h3><p>User lists and imported Goodreads shelves.</p></div><button class="btn primary">New list</button></div>
+                  <button class="queueRow" data-book-result="Project Hail Mary"><span><strong>Want to read</strong><small>18 books · drag results here from search</small></span><span class="chip blue">List</span></button>
+                  <button class="queueRow" data-book-result="Piranesi"><span><strong>Goodreads</strong><small>Imported CSV · 42 books · 6 missing locally</small></span><span class="chip green">Imported</span></button>
+                  <button class="queueRow" data-book-result="Dune"><span><strong>Sci-fi backlog</strong><small>12 books · recommendations enabled</small></span><span class="chip blue">List</span></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Goodreads import</h3><p>CSV drop flow from the current Books page.</p></div><span class="chip orange">CSV</span></div>
+                  <div class="previewBox">
+                    <span class="chip green">Drop zone</span>
+                    <strong>goodreads_library_export.csv</strong>
+                    <small style="color:var(--muted);">Import into "Goodreads", then search missing books from the list.</small>
+                    <div class="fieldGrid"><div class="field"><label>List name</label><input value="Goodreads" /></div><div class="field"><label>Import mode</label><select><option>Create missing list items</option><option>Merge with existing</option></select></div></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Import Goodreads</button><button class="btn">Search missing books</button></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="delivery">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Delivery queue</h3><p>Imports, conversions, Kindle emails, and Kobo transfers.</p></div><span class="chip orange">2 active</span></div>
+                  <button class="queueRow"><span><strong>The Three-Body Problem</strong><small>OceanofPDF download · saving EPUB · 72%</small><span class="progress" style="--p:72%"><span></span></span></span><span class="chip blue">72%</span></button>
+                  <button class="queueRow"><span><strong>Dune</strong><small>Sending to Kobo Libra · waiting for device</small></span><span class="chip orange">Wait</span></button>
+                  <button class="queueRow"><span><strong>Piranesi</strong><small>Sent to Kindle · delivered to 2 accounts</small></span><span class="chip green">Done</span></button>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>E-reader setup</h3><p>Personal Kindle/Kobo plus one-time friend links.</p></div></div>
+                  <div class="metricGrid"><div class="metric"><strong>2</strong><span>Kindles linked</span></div><div class="metric"><strong>1</strong><span>Kobo paired</span></div><div class="metric"><strong>KEPUB</strong><span>available</span></div><div class="metric"><strong>Funnel</strong><span>friend links</span></div></div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip green">Delivery menu</span>
+                    <strong>Send Project Hail Mary</strong>
+                    <small style="color:var(--muted);">Send to all Kindles, a specific Kindle, paired Kobo, or create a one-time Kobo friend link.</small>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">All Kindles</button><button class="btn">Connor's Kindle</button><button class="btn">Kobo Libra</button><button class="btn">Friend link</button></div>
+                  </div>
+                  <div class="previewBox" style="margin-top:12px;">
+                    <span class="chip orange">OceanofPDF session</span>
+                    <strong>Admin-only source health</strong>
+                    <small style="color:var(--muted);">Cookie, referer, proxy, and session test belong here rather than taking over the search page.</small>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-book-view="designs">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Option 1: Unified media search</h3><p>Recommended default: one Discover page, type chips, one detail page that changes actions by format.</p></div><span class="chip green">Recommended</span></div>
+                  <div class="previewBox">
+                    <span class="chip green">Search</span>
+                    <strong>Books + audiobooks together</strong>
+                    <small style="color:var(--muted);">Dropdown mixes EPUB/PDF/M4B results with clear chips. Detail page shows Send to Kindle/Kobo for ebooks and Listen/Audiobookshelf actions for audio.</small>
+                    <div class="metricGrid"><div class="metric"><strong>Fast</strong><span>one input</span></div><div class="metric"><strong>Clear</strong><span>format chips</span></div><div class="metric"><strong>Low nav</strong><span>few tabs</span></div><div class="metric"><strong>Shared</strong><span>lists/recs</span></div></div>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Option 2: Split Discover tabs</h3><p>Discover has Books and Audiobooks sub-tabs, while Library/Lists/Delivery stay shared.</p></div><span class="chip blue">Clean split</span></div>
+                  <div class="previewBox">
+                    <span class="chip blue">Sub-tabs</span>
+                    <strong>Books | Audiobooks</strong>
+                    <small style="color:var(--muted);">Best if audiobook sources need different filters: narrator, duration, M4B/MP3, AudiobookBay, and Audiobookshelf status.</small>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Books search</button><button class="btn">Audiobook search</button><button class="btn">Shared lists</button></div>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Option 3: Library-first shelves</h3><p>Homepage-style shelves for Missing audiobook, Missing ebook, Continue reading, Continue listening.</p></div><span class="chip orange">Power user</span></div>
+                  <div class="previewBox">
+                    <span class="chip orange">Shelves</span>
+                    <strong>Pairs ebooks and audiobooks by title</strong>
+                    <small style="color:var(--muted);">Best for managing a large library: each title shows whether ebook, audiobook, offline, Kindle, Kobo, and Audiobookshelf are complete.</small>
+                    <div class="metricGrid"><div class="metric"><strong>248</strong><span>ebooks</span></div><div class="metric"><strong>61</strong><span>audiobooks</span></div><div class="metric"><strong>18</strong><span>missing audio</span></div><div class="metric"><strong>7</strong><span>needs match</span></div></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="page manga" id="mangaPage">
+        <div class="torrentShell">
+          <aside class="torrentSide">
+            <span class="chip blue">Manga workspace</span>
+            <h2 style="font-size:34px;line-height:1;margin:16px 0 8px;">Read, sync, continue.</h2>
+            <p style="color:var(--muted);line-height:1.45;">A fullscreen manga workspace in the same PiMedia language: search first, preview chapters, keep queue state visible, and open the reader without admin clutter.</p>
+            <div class="seg" id="mangaTabs">
+              <button class="active" data-manga-tab="discover">Discover</button>
+              <button data-manga-tab="detail">Details</button>
+              <button data-manga-tab="library">Library</button>
+              <button data-manga-tab="reader">Reader</button>
+              <button data-manga-tab="queue">Queue</button>
+              <button data-manga-tab="lists">Lists</button>
+            </div>
+          </aside>
+
+          <div class="torrentMain">
+            <section class="torrentHero mangaHero">
+              <span class="chip blue">PiMedia manga</span>
+              <h1>Find the series, choose chapters, read cleanly.</h1>
+              <p class="subtitle">Search MangaDex-style results, compare chapter state, download missing CBZ files, and continue reading from one focused page.</p>
+            </section>
+
+            <section class="torrentView active" data-manga-view="discover">
+              <div class="torrentSearchWrap">
+                <form class="torrentSearch" id="mangaSearchForm">
+                  <input id="mangaQuery" placeholder="Search manga, author, or chapter..." autocomplete="off" />
+                  <select aria-label="Manga source">
+                    <option>All sources</option>
+                    <option>MangaDex</option>
+                    <option>ComicK</option>
+                    <option>Library</option>
+                  </select>
+                  <button class="btn primary" type="submit">Search</button>
+                </form>
+                <div class="torrentSuggestionDropdown" id="mangaSuggestions"></div>
+              </div>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div><h3>Continue reading</h3><p>Library and tracker progress shown as the same poster rail language.</p></div>
+                  <div class="carouselActions"><span class="chip green">3 active</span></div>
+                </div>
+                <div class="carousel">
+                  <button class="mediaCard" data-manga-result="Frieren"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Frieren</strong><small>Chapter 129 · 4 missing</small></span></button>
+                  <button class="mediaCard" data-manga-result="Chainsaw Man"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Chainsaw Man</strong><small>Chapter 171 · synced</small></span></button>
+                  <button class="mediaCard" data-manga-result="One Piece"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>One Piece</strong><small>Chapter 1122 · reading</small></span></button>
+                  <button class="mediaCard" data-manga-result="Dandadan"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Dandadan</strong><small>Chapter 158 · new arc</small></span></button>
+                </div>
+              </section>
+
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Chapter candidates</h3><p>Choose exactly what will be downloaded before queueing.</p></div><span class="chip blue">MangaDex</span></div>
+                  <div class="torrentCandidateList" id="mangaChapterCandidates">
+                    <button class="torrentCandidate active" type="button"><span><strong>Frieren 130-133</strong><small>4 missing chapters · English · CBZ output</small></span><span class="chip blue">Selected</span></button>
+                    <button class="torrentCandidate" type="button"><span><strong>Frieren 129-133</strong><small>Includes current chapter again · useful for repair</small></span><span class="chip">Use</span></button>
+                    <button class="torrentCandidate" type="button"><span><strong>Full volume bundle</strong><small>Volume batch · larger download · slower source</small></span><span class="chip">Use</span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Series preview</h3><p>Choose a result before download or reader actions.</p></div><span class="chip blue">Selected</span></div>
+                  <div class="previewBox" id="mangaPreview">
+                    <span class="chip blue">MangaDex</span>
+                    <strong>Frieren</strong>
+                    <small>Fantasy · reading chapter 129 · 4 new chapters available</small>
+                    <div class="metricGrid"><div class="metric"><strong>129</strong><span>current</span></div><div class="metric"><strong>133</strong><span>latest</span></div><div class="metric"><strong>4</strong><span>missing</span></div><div class="metric"><strong>CBZ</strong><span>format</span></div></div>
+                    <div class="mangaActions"><button class="btn primary" data-manga-tab="reader">Read</button><button class="btn">Download missing</button><button class="btn" data-manga-tab="lists">Add to list</button></div>
+                  </div>
+                </section>
+              </div>
+
+              <section class="carouselPanel">
+                <div class="carouselHead">
+                  <div><h3>Recommendations</h3><p>Based on reading history and missing library entries.</p></div>
+                  <div class="carouselActions"><span class="chip blue">Suggested</span><button class="btn sm">Refresh</button></div>
+                </div>
+                <div class="carousel">
+                  <button class="mediaCard" data-manga-result="Dandadan"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Dandadan</strong><small>Comedy action · 158 chapters</small></span></button>
+                  <button class="mediaCard" data-manga-result="Spy x Family"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Spy x Family</strong><small>Action comedy · family backlog</small></span></button>
+                  <button class="mediaCard" data-manga-result="Kingdom"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Kingdom</strong><small>Historical · long series</small></span></button>
+                  <button class="mediaCard" data-manga-result="Blue Lock"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Blue Lock</strong><small>Sports · new chapters</small></span></button>
+                  <button class="mediaCard" data-manga-result="Sakamoto Days"><span class="mediaCardArt"></span><span class="mediaCardBody"><strong>Sakamoto Days</strong><small>Action · popular missing</small></span></button>
+                </div>
+              </section>
+            </section>
+
+            <section class="torrentView" data-manga-view="detail">
+              <div class="mangaDetailGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Series detail</h3><p>Search result state before downloading or reading.</p></div><button class="btn sm" data-manga-tab="discover">Back</button></div>
+                  <div class="mangaDetailHero">
+                    <div class="mangaDetailCover" id="mangaDetailCover"></div>
+                    <div class="mangaDetailMeta">
+                      <span class="chip blue" id="mangaDetailSource">MangaDex</span>
+                      <h2 id="mangaDetailTitle">Frieren</h2>
+                      <p style="color:var(--muted);line-height:1.55;margin:0;" id="mangaDetailDescription">Fantasy road story with a clean library path, saved progress, and missing chapter checks before queueing.</p>
+                      <div class="metricGrid" id="mangaDetailMetrics"></div>
+                      <div class="mangaActions">
+                        <button class="btn primary" data-manga-read>Read selected chapter</button>
+                        <button class="btn" data-manga-download>Download missing</button>
+                        <button class="btn" data-manga-tab="library">View in library</button>
+                        <button class="btn" data-manga-tab="lists">Add to list</button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Chapters</h3><p>Click a chapter to update the reader.</p></div><span class="chip blue" id="mangaDetailChapterCount">133 chapters</span></div>
+                  <div class="mangaChapterPicker" id="mangaDetailChapters"></div>
+                </section>
+              </div>
+              <div class="contentGrid" style="margin-top:16px;">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Recommended source</h3><p>What the downloader would use first.</p></div><span class="chip green">Best match</span></div>
+                  <div class="previewBox" id="mangaDetailSourceCard"></div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library impact</h3><p>Destination, progress, and duplicate check.</p></div><span class="chip blue">Preview</span></div>
+                  <div class="previewBox" id="mangaDetailImpact"></div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-manga-view="library">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library</h3><p>Downloaded CBZ folders and tracked series.</p></div><span class="chip green">184 series</span></div>
+                  <div class="queueList">
+                    <button class="queueRow" data-manga-result="Frieren"><span><strong>Frieren</strong><small>129 chapters · 4 missing · CBZ</small></span><span class="chip orange">Update</span></button>
+                    <button class="queueRow" data-manga-result="Chainsaw Man"><span><strong>Chainsaw Man</strong><small>171 chapters · synced today</small></span><span class="chip green">Ready</span></button>
+                    <button class="queueRow" data-manga-result="One Piece"><span><strong>One Piece</strong><small>1122 chapters · long shelf</small></span><span class="chip blue">Reading</span></button>
+                    <button class="queueRow" data-manga-result="Dandadan"><span><strong>Dandadan</strong><small>150 chapters · 8 missing · recommendation</small></span><span class="chip orange">Fetch</span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky actions for the selected series.</p></div><span class="chip blue">Frieren</span></div>
+                  <div class="previewBox" id="mangaLibraryDetail">
+                    <span class="chip orange">Missing chapters</span>
+                    <strong>Frieren</strong>
+                    <small>/Manga/Frieren · chapters 001-129 saved · latest 133</small>
+                    <div class="metricGrid"><div class="metric"><strong>129</strong><span>saved</span></div><div class="metric"><strong>4</strong><span>missing</span></div><div class="metric"><strong>CBZ</strong><span>format</span></div><div class="metric"><strong>OK</strong><span>Komga</span></div></div>
+                    <div class="mangaActions"><button class="btn primary" data-manga-tab="reader">Open reader</button><button class="btn">Download 130-133</button><button class="btn">Refresh metadata</button></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-manga-view="reader">
+              <div class="contentGrid mangaReaderGrid" id="mangaReaderGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Reader</h3><p>Chapter surface with minimal controls.</p></div><div class="mangaActions"><button class="btn sm" type="button" data-manga-reader-width>Full width</button><span class="chip blue" id="mangaReaderBadge">Chapter 129</span></div></div>
+                  <div class="mangaReaderSurface">
+                    <div class="mangaReaderToolbar">
+                      <span class="chip blue" id="mangaReaderSeries">Frieren</span>
+                      <span class="chip green" id="mangaReaderProgress">Page 14 / 22</span>
+                    </div>
+                    <strong id="mangaReaderTitle">Frieren · Chapter 129</strong>
+                    <small id="mangaReaderMeta">Page 14 of 22 · reading direction right-to-left · dark canvas</small>
+                    <div class="mangaReaderPageMock"><span id="mangaReaderPageNumber">129</span><small id="mangaReaderPageLabel">Frieren</small></div>
+                    <div class="mangaActions"><button class="btn" data-manga-page="-1">Previous</button><button class="btn primary" data-manga-page="1">Next page</button><button class="btn" data-manga-reader-mode>Fit width</button><button class="btn" data-manga-download>Save offline</button></div>
+                  </div>
+                </section>
+                <section class="panel mangaReaderQueuePanel">
+                  <div class="panelHeader"><div><h3>Reader queue</h3><p>Switch chapters without leaving the reader.</p></div></div>
+                  <div class="queueList" id="mangaReaderQueue">
+                  </div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-manga-view="queue">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Download queue</h3><p>Chapter jobs and imports.</p></div><span class="chip green">2 active</span></div>
+                  <div class="queueList">
+                    <button class="queueRow"><span><strong>Frieren chapters 130-133</strong><small>Downloading images · 68%</small><span class="progress" style="--p:68%"><span></span></span></span><span class="chip blue">68%</span></button>
+                    <button class="queueRow"><span><strong>Dandadan chapters 150-158</strong><small>Packaging CBZ · 91%</small><span class="progress" style="--p:91%"><span></span></span></span><span class="chip green">91%</span></button>
+                    <button class="queueRow"><span><strong>Komga scan</strong><small>Waiting for completed CBZ batch</small></span><span class="chip orange">Next</span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Queue health</h3><p>Source status and duplicate protection.</p></div><span class="chip green">Healthy</span></div>
+                  <div class="metricGrid"><div class="metric"><strong>2.4 MB/s</strong><span>images</span></div><div class="metric"><strong>0</strong><span>duplicates</span></div><div class="metric"><strong>CBZ</strong><span>output</span></div><div class="metric"><strong>Komga</strong><span>scan</span></div></div>
+                </section>
+              </div>
+            </section>
+
+            <section class="torrentView" data-manga-view="lists">
+              <div class="contentGrid">
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>Reading lists</h3><p>Compact collections for series and arcs.</p></div><button class="btn sm">New list</button></div>
+                  <div class="queueList">
+                    <button class="queueRow"><span><strong>Weekly reads</strong><small>8 series · 3 have updates</small></span><span class="chip blue">Open</span></button>
+                    <button class="queueRow"><span><strong>Completed classics</strong><small>24 series · local only</small></span><span class="chip green">Synced</span></button>
+                    <button class="queueRow"><span><strong>Try next</strong><small>12 recommendations</small></span><span class="chip orange">Review</span></button>
+                  </div>
+                </section>
+                <section class="panel">
+                  <div class="panelHeader"><div><h3>List detail</h3><p>Keep list management close to the series cards.</p></div><span class="chip blue">Weekly</span></div>
+                  <div class="previewBox">
+                    <span class="chip blue">Weekly reads</span>
+                    <strong>8 series, 3 updates</strong>
+                    <small>Frieren, One Piece, Dandadan, Chainsaw Man, Sakamoto Days, Blue Lock, Kingdom, Spy x Family.</small>
+                    <div class="mangaActions"><button class="btn primary">Download all updates</button><button class="btn">Open first unread</button><button class="btn">Edit list</button></div>
+                  </div>
+                </section>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -1401,8 +2292,8 @@
         <button data-page="torrent">Torrents <span>↓</span></button>
         <button>Music <span>♪</span></button>
         <button>Files <span>▣</span></button>
-        <button>Manga <span>M</span></button>
-        <button>Books <span>□</span></button>
+        <button data-page="manga">Manga <span>M</span></button>
+        <button data-page="books">Books <span>□</span></button>
         <button>Settings <span>⚙</span></button>
       </div>
     </aside>
@@ -1414,6 +2305,9 @@
     const pages = {
       home: document.getElementById('homePage'),
       torrent: document.getElementById('torrentPage'),
+      music: document.getElementById('musicPage'),
+      books: document.getElementById('booksPage'),
+      manga: document.getElementById('mangaPage'),
     };
     const toast = document.getElementById('toast');
     const sampleResults = [
@@ -1474,6 +2368,65 @@
       { quality: '1080p WEB-DL · x265 · 4.6 GB', source: 'Balanced', seeders: 402 },
       { quality: '720p WEB · mobile save · 1.8 GB', source: 'Small file', seeders: 226 },
     ];
+    const musicResults = [
+      { title: 'Teardrop', meta: 'Massive Attack · Mezzanine · track', tone: 'red', a: '#6a4cff', b: '#0b1322', kind: 'track' },
+      { title: 'Everything In Its Right Place', meta: 'Radiohead · Kid A · track', tone: 'blue', a: '#b6d8ff', b: '#233047', kind: 'track' },
+      { title: 'Mezzanine', meta: 'Massive Attack · album · 1998', tone: 'red', a: '#6a4cff', b: '#0b1322', kind: 'album' },
+      { title: 'Dummy', meta: 'Portishead · album · 1994', tone: 'blue', a: '#f2f2ee', b: '#202020', kind: 'album' },
+      { title: 'Roads', meta: 'Portishead · Dummy · track', tone: 'blue', a: '#f2f2ee', b: '#202020', kind: 'track' },
+      { title: 'Nude', meta: 'Radiohead · In Rainbows · track', tone: 'blue', a: '#88b9ff', b: '#14213d', kind: 'track' },
+      { title: 'In Rainbows', meta: 'Radiohead · album · 2007', tone: 'blue', a: '#88b9ff', b: '#14213d', kind: 'album' },
+      { title: 'Currents', meta: 'Tame Impala · album · 2015', tone: 'orange', a: '#f2a65a', b: '#1b1f2a', kind: 'album' },
+      { title: 'Blonde', meta: 'Frank Ocean · album · 2016', tone: 'green', a: '#57cc99', b: '#071a14', kind: 'album' },
+      { title: 'Unknown Artist - Track 03', meta: 'Low confidence · needs repair', tone: 'red', a: '#8b2f3d', b: '#1b1216', kind: 'repair' },
+    ];
+    const bookResults = [
+      { title: 'Project Hail Mary', author: 'Andy Weir', meta: 'EPUB · 2021 · OceanofPDF direct', path: '/Books/Andy Weir/Project Hail Mary (2021).epub', tone: 'green', source: 'OceanofPDF', format: 'EPUB', delivery: 'Kindle and Kobo ready', a: '#294f7a', b: '#d58442', year: '2021', pages: '496', isbn: '9780593135204', summary: 'A lone astronaut wakes with no memory and has to solve an extinction-level problem one clue at a time.' },
+      { title: 'The Three-Body Problem', author: 'Cixin Liu', meta: 'EPUB · translated fiction · multiple editions', path: '/Books/Cixin Liu/The Three-Body Problem.epub', tone: 'blue', source: 'OceanofPDF', format: 'EPUB', delivery: 'Saved offline', a: '#46386f', b: '#151b26', year: '2008', pages: '416', isbn: '9780765382030', summary: 'A secret military project and an alien civilization collide across history, science, and ideology.' },
+      { title: 'Piranesi', author: 'Susanna Clarke', meta: 'EPUB · Kobo synced', path: '/Books/Susanna Clarke/Piranesi.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Sent to Kindle', a: '#2f7153', b: '#08130f', year: '2020', pages: '272', isbn: '9781635575637', summary: 'A man living in an endless house of halls and statues slowly uncovers what has been hidden from him.' },
+      { title: 'Dune', author: 'Frank Herbert', meta: 'EPUB · PirateBay fallback available', path: '/Books/Frank Herbert/Dune.epub', tone: 'orange', source: 'PirateBay ebooks', format: 'EPUB/PDF', delivery: 'Kobo friend link ready', a: '#7c4d2a', b: '#1a1010', year: '1965', pages: '688', isbn: '9780441172719', summary: 'A young heir is pulled into prophecy, politics, ecology, and war on the desert planet Arrakis.' },
+      { title: 'Dungeon Crawler Carl', author: 'Matt Dinniman', meta: 'M4B · audiobook · AudiobookBay candidate', path: '/Audiobooks/Matt Dinniman/Dungeon Crawler Carl/Dungeon Crawler Carl.m4b', tone: 'red', source: 'AudiobookBay', format: 'M4B', delivery: 'Audiobookshelf scan after move', a: '#5a2f45', b: '#f1b34e', year: '2020', pages: '13h 31m', isbn: 'audio', summary: 'A high-energy audiobook result with narrator, duration, chapter, and Audiobookshelf scan actions instead of Kindle/Kobo delivery.' },
+    ];
+    const mangaResults = [
+      { title: 'Frieren', meta: 'Fantasy · chapter 129 of 133 · 4 missing', tone: 'blue', a: '#365c71', b: '#8d5d9d', current: '129', latest: '133', missing: '4', author: 'Kanehito Yamada', tags: 'Fantasy · Adventure · Slice of life', description: 'A quiet fantasy journey where progress, missing chapters, and clean CBZ output matter more than noisy source controls.' },
+      { title: 'Chainsaw Man', meta: 'Action · chapter 171 · fully synced', tone: 'red', a: '#70312b', b: '#1a1f28', current: '171', latest: '171', missing: '0', author: 'Tatsuki Fujimoto', tags: 'Action · Horror · Supernatural', description: 'A fast series state for checking how synced titles look when there is nothing new to download.' },
+      { title: 'One Piece', meta: 'Adventure · chapter 1122 · long shelf', tone: 'green', a: '#2f7153', b: '#08130f', current: '1122', latest: '1122', missing: '0', author: 'Eiichiro Oda', tags: 'Adventure · Comedy · Long series', description: 'A very large library title for testing long chapter counts, reader queue density, and sticky library detail behavior.' },
+      { title: 'Dandadan', meta: 'Comedy action · chapter 158 · recommended', tone: 'blue', a: '#46386f', b: '#151b26', current: '150', latest: '158', missing: '8', author: 'Yukinobu Tatsu', tags: 'Comedy · Action · Supernatural', description: 'A recommendation with several missing chapters, useful for testing download batches and selected chapter switching.' },
+      { title: 'Spy x Family', meta: 'Comedy action · backlog candidate', tone: 'orange', a: '#f1b34e', b: '#1a1010', current: '0', latest: '103', missing: '103', author: 'Tatsuya Endo', tags: 'Comedy · Action · Family', description: 'A brand-new library candidate to test first-time follow, full backlog download, and list actions.' },
+      { title: 'Kingdom', meta: 'Historical · long series candidate', tone: 'orange', a: '#5d4632', b: '#132034', current: '0', latest: '803', missing: '803', author: 'Yasuhisa Hara', tags: 'Historical · War · Drama', description: 'A heavy backlog title for testing whether the page warns before queueing hundreds of chapters.' },
+      { title: 'Blue Lock', meta: 'Sports · popular missing', tone: 'blue', a: '#172033', b: '#6e7cff', current: '0', latest: '270', missing: '270', author: 'Muneyuki Kaneshiro', tags: 'Sports · Drama · Competition', description: 'A sports title candidate with source and library impact laid out before any download.' },
+      { title: 'Sakamoto Days', meta: 'Action · try next', tone: 'red', a: '#31204f', b: '#ca5d72', current: '0', latest: '174', missing: '174', author: 'Yuto Suzuki', tags: 'Action · Comedy · Crime', description: 'A try-next recommendation to test adding a title to a list before downloading it.' },
+    ];
+    const bookReaderSamples = {
+      'Project Hail Mary': {
+        chapter: 'Chapter 4',
+        progress: '18%',
+        quote: '"I did not wake up in a room. I woke up in a problem."',
+        body: 'The mock reader keeps the active book visible, with chapter progress, theme controls, offline actions, and e-reader delivery close at hand. Opening another saved book should swap this surface immediately.'
+      },
+      'The Three-Body Problem': {
+        chapter: 'Chapter 9',
+        progress: '34%',
+        quote: '"It was impossible to expect a moral awakening from humankind itself."',
+        body: 'This PDF-style state is useful for testing non-EPUB layout: the reader would still show navigation, open-outside-app, remove offline, and send-to-device controls without pretending every book renders the same.'
+      },
+      Piranesi: {
+        chapter: 'The Statues',
+        progress: '52%',
+        quote: '"The Beauty of the House is immeasurable; its Kindness infinite."',
+        body: 'A calmer reading state with a shorter book, useful for checking spacing, line height, and whether the selected title is obvious when switching between saved books.'
+      },
+      Dune: {
+        chapter: 'Book I',
+        progress: '7%',
+        quote: '"A beginning is the time for taking the most delicate care that the balances are correct."',
+        body: 'Dune represents a larger EPUB/PDF fallback item, so the mock can show how a long book would still fit the same reader and delivery controls.'
+      }
+    };
+    let selectedBookTitle = 'Project Hail Mary';
+    let selectedMangaTitle = 'Frieren';
+    let selectedMangaChapter = 129;
+    let selectedMangaPage = 14;
     let selectedMedia = sampleResults[0];
     let torrentOptionIndex = 0;
     let detailReturn = { page: 'torrent', tab: 'discover', label: 'Back to Discover' };
@@ -1517,6 +2470,22 @@
       });
     }
 
+    function renderMusicCovers() {
+      document.querySelectorAll('[data-music-cover]').forEach(el => {
+        const title = el.dataset.musicCover || 'Album';
+        const item = musicResults.find(row => row.title === title) || musicResults[0];
+        const art = el.querySelector('.mediaCardArt');
+        if (art && !art.querySelector('img')) {
+          art.innerHTML = `<img class="coverImg" src="${posterSvg(title, item.a, item.b)}" alt="${title} album cover" />`;
+        }
+      });
+      document.querySelectorAll('[data-cover-title]').forEach(img => {
+        const title = img.dataset.coverTitle || 'Album';
+        const item = musicResults.find(row => row.title === title) || musicResults[0];
+        img.src = posterSvg(title, item.a, item.b);
+      });
+    }
+
     function showToast(message) {
       toast.textContent = message;
       toast.classList.add('show');
@@ -1539,6 +2508,338 @@
       document.querySelector('.torrentView.active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
+    function showMusicTab(tab) {
+      document.querySelectorAll('[data-music-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.musicTab === tab));
+      document.querySelectorAll('[data-music-view]').forEach(view => view.classList.toggle('active', view.dataset.musicView === tab));
+      document.querySelector('[data-music-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function showBookTab(tab) {
+      document.querySelectorAll('[data-book-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.bookTab === tab));
+      document.querySelectorAll('[data-book-view]').forEach(view => view.classList.toggle('active', view.dataset.bookView === tab));
+      document.querySelector('[data-book-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function showMangaTab(tab) {
+      document.querySelectorAll('[data-manga-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.mangaTab === tab));
+      document.querySelectorAll('[data-manga-view]').forEach(view => view.classList.toggle('active', view.dataset.mangaView === tab));
+      document.querySelector('[data-manga-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function bookItem(title) {
+      return bookResults.find(item => item.title === title) || bookResults[0];
+    }
+
+    function mangaItem(title) {
+      return mangaResults.find(item => item.title === title) || mangaResults[0];
+    }
+
+    function renderMangaSuggestions(query = '') {
+      const box = document.getElementById('mangaSuggestions');
+      if (!box) return;
+      const q = query.trim().toLowerCase();
+      const rows = (q ? mangaResults.filter(item => `${item.title} ${item.meta}`.toLowerCase().includes(q)) : mangaResults).slice(0, 6);
+      box.innerHTML = rows.length ? rows.map(item => `
+        <button class="torrentSuggestion" data-manga-result="${item.title}">
+          <span class="torrentSuggestionArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span class="torrentSuggestionText"><strong>${item.title}</strong><small>${item.meta}</small></span>
+          <span class="chip ${item.tone}">${Number(item.missing) > 0 ? 'Missing' : 'Ready'}</span>
+        </button>
+      `).join('') : '<div class="torrentSuggestion"><span><strong>No mock result</strong><small>Try Frieren, Dandadan, One Piece, or Chainsaw Man</small></span></div>';
+      box.classList.add('open');
+    }
+
+    function renderMangaSelection(title) {
+      const item = mangaItem(title);
+      selectedMangaTitle = item.title;
+      const missing = Number(item.missing) || 0;
+      const start = Math.max(1, Number(item.current || 0) + 1);
+      const latest = Number(item.latest || item.current || 1);
+      const chapterRange = missing > 1 ? `${start}-${latest}` : String(latest);
+      document.getElementById('mangaPreview').innerHTML = `
+        <span class="chip ${item.tone}">MangaDex</span>
+        <strong>${item.title}</strong>
+        <small>${item.meta}</small>
+        <div class="metricGrid"><div class="metric"><strong>${item.current}</strong><span>current</span></div><div class="metric"><strong>${item.latest}</strong><span>latest</span></div><div class="metric"><strong>${item.missing}</strong><span>missing</span></div><div class="metric"><strong>CBZ</strong><span>format</span></div></div>
+        <div class="mangaActions"><button class="btn primary" data-manga-read>Read</button><button class="btn" data-manga-download>Download missing</button><button class="btn" data-manga-tab="detail">Open details</button><button class="btn" data-manga-tab="lists">Add to list</button></div>
+      `;
+      document.getElementById('mangaLibraryDetail').innerHTML = `
+        <span class="chip ${missing > 0 ? 'orange' : 'green'}">${missing > 0 ? 'Missing chapters' : 'Ready'}</span>
+        <strong>${item.title}</strong>
+        <small>/Manga/${item.title} · current ${item.current} · latest ${item.latest}</small>
+        <div class="metricGrid"><div class="metric"><strong>${item.current}</strong><span>saved</span></div><div class="metric"><strong>${item.missing}</strong><span>missing</span></div><div class="metric"><strong>CBZ</strong><span>format</span></div><div class="metric"><strong>OK</strong><span>Komga</span></div></div>
+        <div class="mangaActions"><button class="btn primary" data-manga-read>Open reader</button><button class="btn" data-manga-download>Download missing</button><button class="btn" data-manga-tab="detail">Details</button><button class="btn">Refresh metadata</button></div>
+      `;
+      document.getElementById('mangaChapterCandidates').innerHTML = `
+        <button class="torrentCandidate active" type="button"><span><strong>${item.title} ${chapterRange}</strong><small>${missing || 1} missing chapter${missing === 1 ? '' : 's'} · English · CBZ output</small></span><span class="chip blue">Selected</span></button>
+        <button class="torrentCandidate" type="button"><span><strong>${item.title} ${item.current}-${item.latest}</strong><small>Includes current chapter again · useful for repair</small></span><span class="chip">Use</span></button>
+        <button class="torrentCandidate" type="button"><span><strong>Full volume bundle</strong><small>Volume batch · larger download · slower source</small></span><span class="chip">Use</span></button>
+      `;
+      renderMangaDetail(item);
+      renderMangaReaderQueue(item);
+      renderMangaReader(item, selectedMangaChapter || Number(item.current) || 1, selectedMangaPage);
+    }
+
+    function mangaChapterRows(item) {
+      const current = Number(item.current || 0);
+      const latest = Number(item.latest || current || 1);
+      const start = Math.max(1, Math.min(latest, current > 0 ? current - 2 : 1));
+      const rows = [];
+      for (let chapter = start; chapter <= latest; chapter += 1) {
+        const saved = chapter <= current;
+        rows.push({
+          chapter,
+          saved,
+          status: chapter === selectedMangaChapter ? 'Reading' : saved ? 'Saved' : 'Missing',
+        });
+      }
+      return rows.slice(-12);
+    }
+
+    function renderMangaDetail(item = mangaItem(selectedMangaTitle)) {
+      const missing = Number(item.missing) || 0;
+      const current = Number(item.current || 0);
+      const latest = Number(item.latest || current || 1);
+      if (selectedMangaChapter < 1 || selectedMangaChapter > latest || mangaItem(selectedMangaTitle).title !== item.title) {
+        selectedMangaChapter = current || latest || 1;
+        selectedMangaPage = 1;
+      }
+      const cover = document.getElementById('mangaDetailCover');
+      if (cover) cover.innerHTML = `<img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} cover" />`;
+      document.getElementById('mangaDetailSource').textContent = missing > 0 ? 'MangaDex update' : 'Library match';
+      document.getElementById('mangaDetailSource').className = `chip ${missing > 0 ? 'blue' : 'green'}`;
+      document.getElementById('mangaDetailTitle').textContent = item.title;
+      document.getElementById('mangaDetailDescription').textContent = `${item.description} ${item.author} · ${item.tags}.`;
+      document.getElementById('mangaDetailMetrics').innerHTML = [
+        [current || 'New', current ? 'saved' : 'new'],
+        [latest, 'latest'],
+        [missing, 'missing'],
+        ['CBZ', 'format'],
+      ].map(([value, label]) => `<div class="metric"><strong>${value}</strong><span>${label}</span></div>`).join('');
+      document.getElementById('mangaDetailChapterCount').textContent = `${latest} chapters`;
+      document.getElementById('mangaDetailChapters').innerHTML = mangaChapterRows(item).map(row => `
+        <button class="queueRow" type="button" data-manga-chapter="${row.chapter}">
+          <span><strong>Chapter ${row.chapter}</strong><small>${row.saved ? 'Saved locally' : 'Will be downloaded before reading'} · ${item.title}</small></span>
+          <span class="chip ${row.status === 'Reading' ? 'blue' : row.saved ? 'green' : 'orange'}">${row.status}</span>
+        </button>
+      `).join('');
+      document.getElementById('mangaDetailSourceCard').innerHTML = `
+        <span class="chip ${missing > 0 ? 'blue' : 'green'}">${missing > 0 ? 'Recommended batch' : 'Already synced'}</span>
+        <strong>${item.title} ${missing > 1 ? `${current + 1}-${latest}` : `Chapter ${latest}`}</strong>
+        <small>${missing > 0 ? `${missing} chapter${missing === 1 ? '' : 's'} · English · MangaDex · CBZ output` : 'No new chapters. Reader opens the saved local copy.'}</small>
+        <div class="path">/Manga/${item.title}/${item.title.replace(/[^a-z0-9]+/gi, '.')} Chapter ${String(selectedMangaChapter).padStart(3, '0')}.cbz</div>
+        <div class="mangaActions"><button class="btn primary" data-manga-read>Read selected</button><button class="btn" data-manga-download>${missing > 0 ? 'Queue missing' : 'Check updates'}</button></div>
+      `;
+      document.getElementById('mangaDetailImpact').innerHTML = `
+        <span class="chip ${missing > 0 ? 'orange' : 'green'}">${missing > 0 ? 'Library update' : 'No action needed'}</span>
+        <strong>${item.title}</strong>
+        <small>${missing > 0 ? `Adds chapters ${current + 1}-${latest}, refreshes Komga, and keeps chapter ${selectedMangaChapter} selected.` : 'Series is fully synced; opening the reader will not queue downloads.'}</small>
+        <div class="metricGrid"><div class="metric"><strong>${missing}</strong><span>queued</span></div><div class="metric"><strong>0</strong><span>duplicates</span></div><div class="metric"><strong>Komga</strong><span>scan</span></div><div class="metric"><strong>Offline</strong><span>reader</span></div></div>
+      `;
+    }
+
+    function renderMangaReader(item = mangaItem(selectedMangaTitle), chapter = selectedMangaChapter, page = selectedMangaPage) {
+      selectedMangaTitle = item.title;
+      selectedMangaChapter = Number(chapter) || Number(item.current) || 1;
+      selectedMangaPage = Math.max(1, Math.min(22, Number(page) || 1));
+      const readerBadge = document.getElementById('mangaReaderBadge');
+      const readerTitle = document.getElementById('mangaReaderTitle');
+      const readerMeta = document.getElementById('mangaReaderMeta');
+      const readerSeries = document.getElementById('mangaReaderSeries');
+      const readerProgress = document.getElementById('mangaReaderProgress');
+      const readerPage = document.getElementById('mangaReaderPageNumber');
+      const readerLabel = document.getElementById('mangaReaderPageLabel');
+      if (readerBadge) readerBadge.textContent = `Chapter ${selectedMangaChapter}`;
+      if (readerSeries) readerSeries.textContent = item.title;
+      if (readerProgress) readerProgress.textContent = `Page ${selectedMangaPage} / 22`;
+      if (readerTitle) readerTitle.textContent = `${item.title} · Chapter ${selectedMangaChapter}`;
+      if (readerMeta) readerMeta.textContent = `Page ${selectedMangaPage} of 22 · latest ${item.latest} · ${item.missing} missing · right-to-left`;
+      if (readerPage) readerPage.textContent = selectedMangaPage;
+      if (readerLabel) readerLabel.textContent = `Chapter ${selectedMangaChapter}`;
+      renderMangaReaderQueue(item);
+    }
+
+    function renderMangaReaderQueue(item = mangaItem(selectedMangaTitle)) {
+      const queue = document.getElementById('mangaReaderQueue');
+      if (!queue) return;
+      queue.innerHTML = mangaChapterRows(item).slice(-5).map(row => `
+        <button class="queueRow" type="button" data-manga-chapter="${row.chapter}" data-manga-tab="reader">
+          <span><strong>Chapter ${row.chapter}</strong><small>${row.chapter === selectedMangaChapter ? `Current position · page ${selectedMangaPage} of 22` : row.saved ? 'Downloaded · ready to read' : 'Missing locally · queue before reading'}</small></span>
+          <span class="chip ${row.chapter === selectedMangaChapter ? 'blue' : row.saved ? 'green' : 'orange'}">${row.chapter === selectedMangaChapter ? 'Open' : row.saved ? 'Read' : 'Fetch'}</span>
+        </button>
+      `).join('');
+    }
+
+    function openMangaDetail(title) {
+      renderMangaSelection(title);
+      showMangaTab('detail');
+    }
+
+    function renderMangaCovers() {
+      document.querySelectorAll('.mediaCard[data-manga-result]').forEach(el => {
+        const item = mangaItem(el.dataset.mangaResult);
+        const art = el.querySelector('.mediaCardArt');
+        if (art && !art.querySelector('img')) {
+          art.innerHTML = `<img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} cover" />`;
+        }
+      });
+    }
+
+    function renderBookSuggestions(query = '') {
+      const box = document.getElementById('bookSuggestions');
+      if (!box) return;
+      const q = query.trim().toLowerCase();
+      const rows = bookResults.filter(item => !q
+        || item.title.toLowerCase().includes(q)
+        || item.author.toLowerCase().includes(q)
+        || item.meta.toLowerCase().includes(q)
+        || item.isbn.includes(q)
+      );
+      box.innerHTML = rows.map(item => `
+        <button class="torrentSuggestion" data-book-result="${item.title}">
+          <span class="torrentSuggestionArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span><strong>${item.title}</strong><small>${item.author} · ${item.meta}</small></span>
+          <span class="chip ${item.tone}">${item.format === 'M4B' ? 'Audio' : (item.source === 'PirateBay ebooks' ? 'Torrent' : 'Book')}</span>
+        </button>
+      `).join('') || `
+        <button class="torrentSuggestion" type="button">
+          <span class="torrentSuggestionArt" style="background:linear-gradient(145deg,#233047,#0b111b);"></span>
+          <span><strong>No mock result</strong><small>Try Project Hail Mary, Dune, Piranesi, or Cixin Liu</small></span>
+          <span class="chip orange">Empty</span>
+        </button>
+      `;
+      box.classList.add('open');
+    }
+
+    function renderBookDetail(title) {
+      const item = bookItem(title);
+      selectedBookTitle = item.title;
+      const chipClass = item.tone || 'green';
+      const detail = `
+        <span class="chip ${chipClass}">Selected edition</span>
+        <strong>${item.title}</strong>
+        <small style="color:var(--muted);">${item.author} · ${item.meta}</small>
+        <div class="path">${item.path}</div>
+        <div class="metricGrid"><div class="metric"><strong>${item.source}</strong><span>source</span></div><div class="metric"><strong>${item.format}</strong><span>format</span></div><div class="metric"><strong>Clean</strong><span>metadata</span></div><div class="metric"><strong>Ready</strong><span>cover</span></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" data-book-action="download">Download to library</button><button class="btn" data-book-read="${item.title}">Open reader</button><button class="btn" data-book-send="kindle">Send to Kindle</button><button class="btn" data-book-send="kobo">Send to Kobo</button><button class="btn" data-book-action="offline">Save offline</button></div>
+      `;
+      const library = `
+        <span class="chip ${chipClass}">Selected</span>
+        <strong>${item.title}</strong>
+        <small style="color:var(--muted);">${item.author} · ${item.meta}</small>
+        <div class="path">${item.path}</div>
+        <small style="color:var(--muted);">${item.delivery}</small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" data-book-read="${item.title}">Open reader</button><button class="btn" data-book-action="offline">Save offline</button><button class="btn" data-book-send="kindle">Send to Kindle</button><button class="btn" data-book-send="kobo">Send to Kobo</button></div>
+      `;
+      if (document.getElementById('bookDetailBox')) document.getElementById('bookDetailBox').innerHTML = detail;
+      if (document.getElementById('bookLibraryDetail')) document.getElementById('bookLibraryDetail').innerHTML = library;
+    }
+
+    function openBookDetail(title) {
+      const item = bookItem(title);
+      renderBookDetail(item.title);
+      renderBookReader(item.title, false);
+      document.getElementById('bookDetailPoster').innerHTML = `<img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} cover" />`;
+      document.getElementById('bookDetailKind').textContent = item.format;
+      document.getElementById('bookDetailKind').className = `chip ${item.tone || 'green'}`;
+      document.getElementById('bookDetailTitle').textContent = item.title;
+      document.getElementById('bookDetailFacts').innerHTML = [
+        ['Author', item.author],
+        ['Year', item.year],
+        ['Pages', item.pages],
+        ['ISBN', item.isbn],
+      ].map(([label, value]) => `<span class="chip">${label}: ${value}</span>`).join('');
+      document.getElementById('bookDetailSummary').textContent = item.summary;
+      document.getElementById('bookSourceBadge').textContent = item.source;
+      document.getElementById('bookSourceDetail').innerHTML = `
+        <span class="chip ${item.tone || 'green'}">Recommended source</span>
+        <strong>${item.format === 'M4B' ? 'Audiobook source candidate' : (item.source === 'PirateBay ebooks' ? 'PirateBay ebook fallback' : 'OceanofPDF direct download')}</strong>
+        <small style="color:var(--muted);">${item.title} · ${item.format} · clean filename · cover and author metadata ready</small>
+        <div class="path">${item.path}</div>
+        <button class="torrentCandidate active" type="button"><span><strong>${item.source}</strong><small>${item.format} · strongest match · destination ${item.format === 'M4B' ? 'Audiobooks library' : 'Books library'}</small></span><span class="chip blue">Selected</span></button>
+        <button class="torrentCandidate" type="button"><span><strong>Alternative ${item.format === 'M4B' ? 'narration' : 'edition'}</strong><small>${item.format === 'M4B' ? 'MP3 folder fallback · same narrator family' : 'PDF fallback · larger file · same author'}</small></span><span class="chip">Use</span></button>
+      `;
+      document.getElementById('bookDeliverySummary').innerHTML = `
+        <span class="chip blue">${item.format === 'M4B' ? 'Listening ready' : 'Delivery ready'}</span>
+        <strong>${item.title}</strong>
+        <small style="color:var(--muted);">${item.delivery}. ${item.format === 'M4B' ? 'Scan Audiobookshelf, resume listening, or pair this audiobook with an ebook.' : 'Choose an e-reader target below, or create a one-time Kobo friend link.'}</small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">${item.format === 'M4B' ? '<button class="btn primary" data-book-tab="audio">Open audio page</button><button class="btn">Scan Audiobookshelf</button><button class="btn">Pair ebook</button>' : '<button class="btn primary" data-book-send="kindle">Send to Kindle</button><button class="btn" data-book-send="kobo">Send to Kobo</button><button class="btn" data-book-send="friend">Kobo friend link</button>'}</div>
+      `;
+      renderBookDelivery('');
+      showBookTab('detail');
+    }
+
+    function renderBookReader(title, switchTab = true) {
+      const item = bookItem(title);
+      selectedBookTitle = item.title;
+      const sample = bookReaderSamples[item.title] || bookReaderSamples['Project Hail Mary'];
+      const panel = document.getElementById('bookReaderPanel');
+      if (!panel) return;
+      panel.innerHTML = `
+        <span class="chip ${item.tone || 'green'}">Reading ${item.format}</span>
+        <strong>${item.title}</strong>
+        <small style="color:var(--muted);">${item.author} · ${sample.chapter} · ${sample.progress} read · dark theme</small>
+        <div class="path">${sample.quote}</div>
+        <p style="color:var(--muted);line-height:1.7;margin:0;">${sample.body}</p>
+        <div class="metricGrid">
+          <div class="metric"><strong>${sample.progress}</strong><span>progress</span></div>
+          <div class="metric"><strong>${item.format}</strong><span>format</span></div>
+          <div class="metric"><strong>${item.pages}</strong><span>pages</span></div>
+          <div class="metric"><strong>Offline</strong><span>storage</span></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn">Previous</button>
+          <button class="btn primary">Next chapter</button>
+          <button class="btn">Theme</button>
+          <button class="btn" data-book-send="kindle">Send to Kindle</button>
+          <button class="btn" data-book-send="kobo">Send to Kobo</button>
+          <button class="btn danger">Remove offline</button>
+        </div>
+      `;
+      if (switchTab) showBookTab('reader');
+    }
+
+    function renderBookDelivery(mode) {
+      const panel = document.getElementById('bookDeliveryPanel');
+      if (!panel) return;
+      const item = bookItem(selectedBookTitle);
+      if (!mode) {
+        panel.classList.remove('open');
+        panel.innerHTML = '';
+        return;
+      }
+      const title = mode === 'kindle' ? 'Send to Kindle'
+        : mode === 'kobo' ? 'Send to Kobo'
+        : 'Create Kobo friend link';
+      const options = mode === 'kindle'
+        ? [
+            ['All Kindles', 'Send to every linked Kindle address'],
+            ["Connor's Kindle", 'connor@kindle.com'],
+            ['iPad Kindle app', 'reading-tablet@kindle.com'],
+            ['Manage Kindle setup', 'Approved sender and linked addresses'],
+          ]
+        : mode === 'kobo'
+          ? [
+              ['Kobo Libra', 'Paired · KEPUB conversion on'],
+              ['Bedroom Kobo', 'Paired · EPUB direct'],
+              ['Send when online', 'Queue until receiver checks in'],
+              ['Pair another Kobo', 'Open receiver pairing flow'],
+            ]
+          : [
+              ['Generate one-time link', 'Public /kobo friend URL'],
+              ['Copy link', 'Expires after the configured window'],
+              ['Show QR code', 'Useful for a remote Kobo browser'],
+              ['Revoke links', 'Cancel active public delivery links'],
+            ];
+      panel.innerHTML = `
+        <div class="panelHeader"><div><h3>${title}</h3><p>${item.title} · ${item.format} · ${item.author}</p></div><button class="btn" type="button" data-book-delivery-close>Close</button></div>
+        <div class="bookDeliveryGrid">
+          ${options.map(([label, sub], index) => `<button class="bookDeliveryOption" type="button" data-book-delivery-choice="${label}"><strong>${label}</strong><small>${sub}</small>${index === 0 ? '<span class="chip green">Recommended</span>' : ''}</button>`).join('')}
+        </div>
+      `;
+      panel.classList.add('open');
+    }
+
     function renderHomeResults(query) {
       const box = document.getElementById('homeResults');
       const q = query.trim().toLowerCase();
@@ -1556,6 +2857,127 @@
     function renderTorrentResults(query = '') {
       renderTorrentSuggestions(query);
       renderTorrentRecommendation();
+    }
+
+    function renderMusicSuggestions(query = '') {
+      const box = document.getElementById('musicSuggestions');
+      if (!box) return;
+      const q = query.trim().toLowerCase();
+      const rows = musicResults.filter(item => !q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q));
+      box.innerHTML = rows.map(item => `
+        <button class="torrentSuggestion" data-music-result="${item.title}">
+          <span class="torrentSuggestionArt"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span><strong>${item.title}</strong><small>${item.meta}</small></span>
+          <span class="chip ${item.tone}">${item.kind}</span>
+        </button>
+      `).join('');
+      box.classList.toggle('open', rows.length > 0 && document.activeElement === document.getElementById('musicQuery'));
+    }
+
+    function musicItem(title) {
+      return musicResults.find(item => item.title === title) || musicResults.find(item => title.toLowerCase().includes(item.title.toLowerCase())) || musicResults[0];
+    }
+
+    function renderSelectedMusic(title) {
+      const item = musicItem(title);
+      const apiQuery = encodeURIComponent(item.title);
+      const selected = document.getElementById('musicSelectedTrack');
+      if (selected) {
+        selected.innerHTML = `
+          <span class="chip ${item.tone}">${item.kind === 'album' ? 'Recommended album' : 'Recommended track'}</span>
+          <strong>${item.title}</strong>
+          <small style="color:var(--muted);">${item.meta} · FLAC preferred · artwork found · duplicate check before import</small>
+          <small style="color:var(--muted);">Dropdown API: /api/v1/music/recommendations/seeds?q=${apiQuery} · Source preview: /api/v1/music/recommendations/:id/preview/search for Soulseek/provider candidates.</small>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Import selected</button><button class="btn">Change source</button></div>
+        `;
+      }
+      const library = document.getElementById('musicLibraryDetail');
+      if (library) {
+        library.innerHTML = `
+          <span class="mediaCardArt" style="width:124px;border-radius:16px;"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+          <span class="chip blue">${item.kind === 'track' ? 'Track' : 'Album'}</span>
+          <strong>${item.title}</strong>
+          <small style="color:var(--muted);">/mnt/media/Music/${item.meta.split(' · ')[0] || 'Artist'}/${item.title} · matched artwork · no duplicate detected</small>
+          <button class="btn primary">Open in Music</button>
+        `;
+      }
+      const queue = document.getElementById('musicQueueDetail');
+      if (queue) {
+        queue.innerHTML = `
+          <div class="metric"><strong>${item.kind === 'repair' ? 'Fix' : '58%'}</strong><span>${item.title}</span></div>
+          <div class="metric"><strong>Soulseek</strong><span>source</span></div>
+          <div class="metric"><strong>FLAC</strong><span>preferred</span></div>
+          <div class="metric"><strong>OK</strong><span>Navidrome</span></div>
+        `;
+      }
+      const repair = document.getElementById('musicRepairDetail');
+      if (repair) {
+        repair.innerHTML = `
+          <span class="chip ${item.kind === 'repair' ? 'red' : 'orange'}">${item.kind === 'repair' ? 'Low confidence' : 'Duplicate check'}</span>
+          <strong>${item.title}</strong>
+          <small style="color:var(--muted);">${item.kind === 'repair' ? 'Suggested: Portishead - Roads · artwork available' : 'Existing library match found by title and duration before import.'}</small>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Use suggestion</button><button class="btn">Search manually</button></div>
+        `;
+      }
+    }
+
+    function renderMusicDetail(title) {
+      const item = musicItem(title);
+      const artist = item.meta.split(' · ')[0] || 'Artist';
+      const album = item.meta.split(' · ')[1] || (item.kind === 'album' ? item.title : 'Album');
+      const kindLabel = item.kind === 'album' ? 'Album' : 'Track';
+      document.getElementById('musicDetailHero').innerHTML = `
+        <div class="musicDetailHero">
+          <div class="detailPoster"><img class="coverImg" src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} cover" /></div>
+          <div class="detailMeta">
+            <span class="chip ${item.tone}">${kindLabel}</span>
+            <h2>${item.title}</h2>
+            <p class="detailPlot">${item.meta}. Preview the best source, compare Soulseek/provider matches, then import to the clean Navidrome library path.</p>
+            <div class="detailFacts">
+              <span class="chip blue">${artist}</span>
+              <span class="chip green">${album}</span>
+              <span class="chip orange">FLAC preferred</span>
+              <span class="chip red">Duplicate check</span>
+            </div>
+          </div>
+        </div>
+      `;
+      document.getElementById('musicDetailSource').innerHTML = `
+        <div class="musicDetailSourceCard previewBox">
+        <span class="chip green">Soulseek candidate</span>
+        <strong>${artist} - ${item.title}</strong>
+        <small style="color:var(--muted);">FLAC · 16-bit / 44.1 kHz · strong metadata match · album art found</small>
+        <small style="color:var(--muted);">Download API shape: selected seed from /api/v1/music/recommendations/seeds, candidates from /preview/search, then selected source import into Navidrome.</small>
+        <div class="musicDetailActions"><button class="btn primary">Download recommended song</button><button class="btn">Change source</button><button class="btn">Preview 30s</button></div>
+        </div>
+      `;
+      document.getElementById('musicDetailCandidates').innerHTML = `<div class="musicDetailCandidates">${['FLAC · Soulseek · 18 seeders', 'MP3 320 · Provider · instant', 'ALAC · Soulseek · slower', 'Album bundle · Soulseek · includes artwork'].map((label, index) => `
+        <button class="queueRow" data-music-source="${index}">
+          <span><strong>${artist} - ${item.title}</strong><small>${label}</small></span>
+          <span class="chip ${index === 0 ? 'green' : 'blue'}">${index === 0 ? 'Selected' : 'Use'}</span>
+        </button>
+      `).join('')}</div>`;
+    }
+
+    function openMusicDetail(title) {
+      renderSelectedMusic(title);
+      renderMusicDetail(title);
+      document.querySelectorAll('[data-music-tab]').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('[data-music-view]').forEach(view => view.classList.toggle('active', view.dataset.musicView === 'detail'));
+      document.querySelector('[data-music-view="detail"]')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+
+    function applyRepairCandidate(value) {
+      const [artist, album, track, score] = String(value || '').split('|');
+      document.getElementById('musicRepairArtist').value = artist || '';
+      document.getElementById('musicRepairAlbum').value = album || '';
+      document.getElementById('musicRepairTrack').value = track || '';
+      document.getElementById('musicRepairDetail').innerHTML = `
+        <span class="chip ${Number(score) > 85 ? 'green' : 'orange'}">${score || 0}% match</span>
+        <strong>${artist || 'Unknown Artist'} - ${track || 'Unknown Track'}</strong>
+        <small style="color:var(--muted);">${album || 'Unknown album'} · artwork will be ${document.getElementById('musicRepairArtwork').value.toLowerCase()} · duplicate check before import</small>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Apply repair</button><button class="btn">Preview source</button></div>
+      `;
     }
 
     function renderTorrentSuggestions(query = '') {
@@ -1739,6 +3161,134 @@
         showTorrentTab(torrentTab.dataset.torrentTab);
         return;
       }
+      const musicTab = event.target.closest('[data-music-tab]');
+      if (musicTab) {
+        showMusicTab(musicTab.dataset.musicTab);
+        return;
+      }
+      const bookTab = event.target.closest('[data-book-tab]');
+      if (bookTab) {
+        if (bookTab.dataset.bookTab === 'reader') renderBookReader(selectedBookTitle, true);
+        else showBookTab(bookTab.dataset.bookTab);
+        return;
+      }
+      const mangaChapter = event.target.closest('[data-manga-chapter]');
+      if (mangaChapter) {
+        const item = mangaItem(selectedMangaTitle);
+        selectedMangaChapter = Number(mangaChapter.dataset.mangaChapter) || selectedMangaChapter;
+        selectedMangaPage = 1;
+        renderMangaDetail(item);
+        renderMangaReader(item, selectedMangaChapter, selectedMangaPage);
+        if (mangaChapter.dataset.mangaTab) showMangaTab(mangaChapter.dataset.mangaTab);
+        showToast(`Opened ${item.title} chapter ${selectedMangaChapter}`);
+        return;
+      }
+      if (event.target.closest('[data-manga-read]')) {
+        renderMangaReader(mangaItem(selectedMangaTitle), selectedMangaChapter, selectedMangaPage);
+        showMangaTab('reader');
+        showToast(`Reader opened for ${selectedMangaTitle}`);
+        return;
+      }
+      const mangaPage = event.target.closest('[data-manga-page]');
+      if (mangaPage) {
+        const delta = Number(mangaPage.dataset.mangaPage) || 0;
+        selectedMangaPage = Math.max(1, Math.min(22, selectedMangaPage + delta));
+        renderMangaReader(mangaItem(selectedMangaTitle), selectedMangaChapter, selectedMangaPage);
+        return;
+      }
+      if (event.target.closest('[data-manga-reader-mode]')) {
+        showToast('Mock action: reader fit mode toggled');
+        return;
+      }
+      const mangaReaderWidth = event.target.closest('[data-manga-reader-width]');
+      if (mangaReaderWidth) {
+        const grid = document.getElementById('mangaReaderGrid');
+        const full = !grid?.classList.contains('is-full');
+        grid?.classList.toggle('is-full', full);
+        mangaReaderWidth.textContent = full ? 'Show queue' : 'Full width';
+        showToast(full ? 'Reader expanded full width' : 'Reader queue restored');
+        return;
+      }
+      if (event.target.closest('[data-manga-download]')) {
+        const item = mangaItem(selectedMangaTitle);
+        showToast(Number(item.missing) > 0 ? `Queued ${item.missing} missing chapter${Number(item.missing) === 1 ? '' : 's'} for ${item.title}` : `Checked ${item.title} for updates`);
+        return;
+      }
+      const mangaTab = event.target.closest('[data-manga-tab]');
+      if (mangaTab) {
+        showMangaTab(mangaTab.dataset.mangaTab);
+        return;
+      }
+      const bookRead = event.target.closest('[data-book-read]');
+      if (bookRead) {
+        renderBookReader(bookRead.dataset.bookRead || selectedBookTitle, true);
+        showToast(`Opened reader for ${selectedBookTitle}`);
+        return;
+      }
+      const bookBack = event.target.closest('[data-book-back]');
+      if (bookBack) {
+        showBookTab('discover');
+        renderBookSuggestions(document.getElementById('bookQuery')?.value || '');
+        return;
+      }
+      const bookSend = event.target.closest('[data-book-send]');
+      if (bookSend) {
+        renderBookDelivery(bookSend.dataset.bookSend);
+        showToast(`Mock action: ${bookSend.textContent.trim()} for ${selectedBookTitle}`);
+        return;
+      }
+      const bookDeliveryChoice = event.target.closest('[data-book-delivery-choice]');
+      if (bookDeliveryChoice) {
+        showToast(`Mock action: ${bookDeliveryChoice.dataset.bookDeliveryChoice} selected for ${selectedBookTitle}`);
+        return;
+      }
+      if (event.target.closest('[data-book-delivery-close]')) {
+        renderBookDelivery('');
+        return;
+      }
+      const bookAction = event.target.closest('[data-book-action]');
+      if (bookAction) {
+        const action = bookAction.dataset.bookAction === 'offline' ? 'saved offline' : 'download queued';
+        showToast(`Mock action: ${selectedBookTitle} ${action}`);
+        return;
+      }
+      const bookResult = event.target.closest('[data-book-result]');
+      if (bookResult) {
+        openBookDetail(bookResult.dataset.bookResult);
+        document.getElementById('bookSuggestions')?.classList.remove('open');
+        showToast(`Opened ${bookResult.dataset.bookResult}`);
+        return;
+      }
+      const musicBack = event.target.closest('[data-music-back]');
+      if (musicBack) {
+        showMusicTab('discover');
+        return;
+      }
+      const repairCandidate = event.target.closest('[data-repair-candidate]');
+      if (repairCandidate) {
+        applyRepairCandidate(repairCandidate.dataset.repairCandidate);
+        showToast('Repair candidate applied');
+        return;
+      }
+      const musicResult = event.target.closest('[data-music-result]');
+      if (musicResult) {
+        const currentMusicView = event.target.closest('[data-music-view]')?.dataset.musicView || '';
+        if (currentMusicView === 'repair') {
+          renderSelectedMusic(musicResult.dataset.musicResult);
+        } else {
+          openMusicDetail(musicResult.dataset.musicResult);
+        }
+        showToast(`Selected ${musicResult.dataset.musicResult}`);
+        document.getElementById('musicSuggestions')?.classList.remove('open');
+        return;
+      }
+      const mangaResult = event.target.closest('[data-manga-result]');
+      if (mangaResult) {
+        openMangaDetail(mangaResult.dataset.mangaResult);
+        document.getElementById('mangaSuggestions')?.classList.remove('open');
+        showToast(`Opened ${mangaResult.dataset.mangaResult}`);
+        return;
+      }
       if (event.target.closest('#detailBackBtn')) {
         backFromTorrentDetail();
         return;
@@ -1809,13 +3359,8 @@
       event.preventDefault();
       const query = document.getElementById('torrentQuery').value;
       renderTorrentResults(query);
-      const type = document.getElementById('torrentType')?.value || 'movie';
-      const match = sampleResults.find(item => {
-        const q = query.trim().toLowerCase();
-        const typeOk = type === 'all' || item.kind === type;
-        return typeOk && (!q || item.title.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q));
-      });
-      if (match) openTorrentDetail(match);
+      document.getElementById('torrentSuggestions')?.classList.add('open');
+      showToast('Mock action: torrent dropdown updated');
     });
     document.getElementById('torrentQuery').addEventListener('input', event => renderTorrentResults(event.target.value));
     document.getElementById('torrentQuery').addEventListener('focus', event => renderTorrentResults(event.target.value));
@@ -1823,17 +3368,56 @@
       document.getElementById('torrentQuery').focus();
       renderTorrentResults(document.getElementById('torrentQuery').value);
     });
+    document.getElementById('musicQuery')?.addEventListener('input', event => renderMusicSuggestions(event.target.value));
+    document.getElementById('musicQuery')?.addEventListener('focus', event => renderMusicSuggestions(event.target.value));
+    document.getElementById('musicSearch')?.addEventListener('submit', event => {
+      event.preventDefault();
+      renderMusicSuggestions(document.getElementById('musicQuery').value);
+      document.getElementById('musicSuggestions')?.classList.add('open');
+      showToast('Mock action: music search updated');
+    });
+    document.getElementById('bookQuery')?.addEventListener('input', event => renderBookSuggestions(event.target.value));
+    document.getElementById('bookQuery')?.addEventListener('focus', event => renderBookSuggestions(event.target.value));
+    document.getElementById('bookType')?.addEventListener('change', () => {
+      document.getElementById('bookQuery')?.focus();
+      renderBookSuggestions(document.getElementById('bookQuery')?.value || '');
+    });
+    document.getElementById('bookSearch')?.addEventListener('submit', event => {
+      event.preventDefault();
+      renderBookSuggestions(document.getElementById('bookQuery')?.value || '');
+      document.getElementById('bookSuggestions')?.classList.add('open');
+      showToast('Mock action: books dropdown updated');
+    });
+    document.getElementById('mangaQuery')?.addEventListener('input', event => renderMangaSuggestions(event.target.value));
+    document.getElementById('mangaQuery')?.addEventListener('focus', event => renderMangaSuggestions(event.target.value));
+    document.getElementById('mangaSearchForm')?.addEventListener('submit', event => {
+      event.preventDefault();
+      renderMangaSuggestions(document.getElementById('mangaQuery')?.value || '');
+      showToast('Mock action: manga dropdown updated');
+    });
     document.addEventListener('pointerdown', event => {
       if (!event.target.closest('#homeSearch') && !event.target.closest('#homeResults')) document.getElementById('homeResults')?.classList.remove('open');
       if (!event.target.closest('.torrentSearchWrap')) document.getElementById('torrentSuggestions')?.classList.remove('open');
+      if (!event.target.closest('#musicSearch') && !event.target.closest('#musicSuggestions')) document.getElementById('musicSuggestions')?.classList.remove('open');
+      if (!event.target.closest('#bookSearch') && !event.target.closest('#bookSuggestions')) document.getElementById('bookSuggestions')?.classList.remove('open');
+      if (!event.target.closest('#mangaSearchForm') && !event.target.closest('#mangaSuggestions')) document.getElementById('mangaSuggestions')?.classList.remove('open');
     });
     ['reviewTitle', 'reviewYear', 'reviewSeason', 'reviewEpisode'].forEach(id => {
       document.getElementById(id).addEventListener('input', updateMovePreview);
     });
 
     renderHomePosters();
+    renderMusicCovers();
+    renderMangaCovers();
     renderCarousels();
     renderTorrentResults();
+    renderMusicSuggestions();
+    renderSelectedMusic('Teardrop');
+    renderMangaSelection('Frieren');
+    renderBookDetail('Project Hail Mary');
+    renderBookReader('Project Hail Mary', false);
+    openBookDetail('Project Hail Mary');
+    showBookTab('discover');
   </script>
 </body>
 </html>
