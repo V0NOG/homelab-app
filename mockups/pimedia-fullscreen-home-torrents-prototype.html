@@ -1707,6 +1707,536 @@
       color: var(--ink);
     }
 
+    .bookLibraryPrototype {
+      display: grid;
+      gap: 16px;
+    }
+
+    .books[data-active-book-view="library"] .torrentHero {
+      display: none;
+    }
+
+    .bookLibraryOverview {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 22px;
+      align-items: end;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      background:
+        radial-gradient(circle at 90% 8%, rgba(110, 231, 167, .2), transparent 34%),
+        linear-gradient(135deg, rgba(255, 184, 107, .13), rgba(255, 255, 255, .05));
+    }
+
+    .bookLibraryOverviewCopy {
+      display: grid;
+      gap: 8px;
+      max-width: 720px;
+    }
+
+    .bookLibraryOverviewCopy h2 {
+      margin: 0;
+      font-size: clamp(30px, 4vw, 54px);
+      line-height: .96;
+      letter-spacing: -.04em;
+    }
+
+    .bookLibraryOverviewCopy p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .bookLibraryStats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(96px, 1fr));
+      gap: 8px;
+    }
+
+    .bookLibraryStat {
+      min-width: 104px;
+      padding: 13px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 16px;
+      background: rgba(8, 13, 22, .36);
+      backdrop-filter: blur(12px);
+    }
+
+    .bookLibraryStat strong,
+    .bookLibraryStat span {
+      display: block;
+    }
+
+    .bookLibraryStat strong {
+      font-size: 20px;
+      letter-spacing: -.02em;
+    }
+
+    .bookLibraryStat span {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .bookLibraryCommand {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) minmax(130px, .22fr) minmax(145px, .24fr) auto;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      background: rgba(255, 255, 255, .045);
+    }
+
+    .bookLibraryCommand input,
+    .bookLibraryCommand select,
+    .bookListComposer input,
+    .bookGoodreadsForm input[type="text"] {
+      min-width: 0;
+      height: 42px;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 12px;
+      background: rgba(8, 13, 22, .54);
+      color: var(--ink);
+      padding: 0 13px;
+      outline: 0;
+    }
+
+    .bookLibraryCommand input:focus,
+    .bookLibraryCommand select:focus,
+    .bookListComposer input:focus,
+    .bookGoodreadsForm input[type="text"]:focus {
+      border-color: rgba(110, 231, 167, .72);
+      box-shadow: 0 0 0 3px rgba(110, 231, 167, .1);
+    }
+
+    .bookLibraryWorkspace {
+      display: grid;
+      grid-template-columns: minmax(390px, .9fr) minmax(430px, 1.1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .bookLibraryBrowser,
+    .bookLibraryInspector,
+    .bookListStudio,
+    .bookGoodreadsPrototype {
+      min-width: 0;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .035));
+      box-shadow: 0 18px 46px rgba(0, 0, 0, .16);
+    }
+
+    .bookLibraryBrowser,
+    .bookLibraryInspector {
+      height: 720px;
+      box-sizing: border-box;
+      padding: 16px;
+    }
+
+    .bookLibraryBrowser {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .bookLibraryRows {
+      display: grid;
+      align-content: start;
+      gap: 7px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 5px;
+      scrollbar-gutter: stable;
+    }
+
+    .bookLibraryBook {
+      display: grid;
+      grid-template-columns: 46px minmax(0, 1fr) auto;
+      gap: 11px;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+      padding: 8px 9px;
+      border: 1px solid transparent;
+      border-radius: 15px;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease;
+    }
+
+    .bookLibraryBook:hover {
+      transform: translateX(3px);
+      border-color: rgba(110, 231, 167, .24);
+      background: rgba(255, 255, 255, .055);
+    }
+
+    .bookLibraryBook.active {
+      border-color: rgba(110, 231, 167, .48);
+      background: linear-gradient(90deg, rgba(110, 231, 167, .15), rgba(255, 184, 107, .06));
+      box-shadow: inset 3px 0 0 #6ee7a7;
+    }
+
+    .bookLibraryBookArt,
+    .bookListBookArt {
+      overflow: hidden;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, .08);
+      aspect-ratio: 2 / 3;
+    }
+
+    .bookLibraryBookArt img,
+    .bookListBookArt img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .bookLibraryBookCopy,
+    .bookListBookCopy {
+      min-width: 0;
+    }
+
+    .bookLibraryBookCopy strong,
+    .bookLibraryBookCopy small,
+    .bookListBookCopy strong,
+    .bookListBookCopy small {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookLibraryBookCopy small,
+    .bookListBookCopy small {
+      margin-top: 3px;
+      color: var(--muted);
+    }
+
+    .bookLibraryInspector {
+      display: grid;
+      align-content: start;
+      gap: 14px;
+      overflow-y: auto;
+      background:
+        radial-gradient(circle at 91% 4%, rgba(110, 231, 167, .17), transparent 32%),
+        linear-gradient(145deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .035));
+    }
+
+    .bookLibraryInspectorHero {
+      display: grid;
+      grid-template-columns: 164px minmax(0, 1fr);
+      gap: 18px;
+      align-items: end;
+    }
+
+    .bookLibraryInspectorArt {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 17px;
+      aspect-ratio: 2 / 3;
+      box-shadow: 0 20px 38px rgba(0, 0, 0, .3);
+    }
+
+    .bookLibraryInspectorArt img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .bookLibraryInspectorCopy {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .bookLibraryInspectorCopy h3 {
+      margin: 0;
+      font-size: clamp(27px, 3.2vw, 46px);
+      line-height: .98;
+      letter-spacing: -.035em;
+    }
+
+    .bookLibraryInspectorCopy p,
+    .bookLibrarySummary {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .bookLibraryProgress {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 11px 12px;
+      border: 1px solid rgba(110, 231, 167, .18);
+      border-radius: 14px;
+      background: rgba(110, 231, 167, .06);
+    }
+
+    .bookLibraryProgressBar {
+      grid-column: 1 / -1;
+      height: 5px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .09);
+    }
+
+    .bookLibraryProgressBar span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #6ee7a7, #64d2ff);
+    }
+
+    .bookLibraryPath {
+      overflow: hidden;
+      padding: 11px 12px;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 13px;
+      background: rgba(8, 13, 22, .45);
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookLibraryInspectorActions,
+    .bookListEditorActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .bookListStudio {
+      display: grid;
+      grid-template-columns: minmax(280px, .68fr) minmax(0, 1.32fr);
+      gap: 0;
+      overflow: hidden;
+      height: 600px;
+    }
+
+    .bookListRail {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      min-height: 0;
+      padding: 17px;
+      border-right: 1px solid var(--line);
+      background: rgba(8, 13, 22, .2);
+    }
+
+    .bookListComposer {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .bookListGrid {
+      display: grid;
+      align-content: start;
+      gap: 7px;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .bookListCard {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      padding: 9px;
+      border: 1px solid transparent;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .bookListCard:hover,
+    .bookListCard.active {
+      border-color: rgba(110, 231, 167, .4);
+      background: rgba(110, 231, 167, .1);
+    }
+
+    .bookListGlyph {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, rgba(110, 231, 167, .28), rgba(255, 184, 107, .16));
+      font-weight: 850;
+    }
+
+    .bookListCard strong,
+    .bookListCard small {
+      display: block;
+    }
+
+    .bookListCard small {
+      margin-top: 2px;
+      color: var(--muted);
+    }
+
+    .bookListEditor {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      gap: 13px;
+      min-width: 0;
+      min-height: 0;
+      padding: 17px;
+    }
+
+    .bookListEditorHeader {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      align-items: flex-start;
+    }
+
+    .bookListEditorHeader h3,
+    .bookListEditorHeader p {
+      margin: 0;
+    }
+
+    .bookListEditorHeader h3 {
+      font-size: 26px;
+      letter-spacing: -.025em;
+    }
+
+    .bookListEditorHeader p {
+      margin-top: 4px;
+      color: var(--muted);
+    }
+
+    .bookListAddTarget {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+      padding: 11px 12px;
+      border: 1px solid rgba(110, 231, 167, .23);
+      border-radius: 15px;
+      background: rgba(110, 231, 167, .07);
+    }
+
+    .bookListAddTarget strong,
+    .bookListAddTarget small {
+      display: block;
+    }
+
+    .bookListAddTarget small {
+      margin-top: 3px;
+      color: var(--muted);
+    }
+
+    .bookListBooks {
+      min-height: 0;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 16px;
+      background: rgba(8, 13, 22, .32);
+    }
+
+    .bookListBookRow {
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      min-width: 0;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, .075);
+    }
+
+    .bookListBookRow:last-child {
+      border-bottom: 0;
+    }
+
+    .bookGoodreadsPrototype {
+      display: grid;
+      grid-template-columns: minmax(220px, .72fr) minmax(0, 1.28fr);
+      overflow: hidden;
+    }
+
+    .bookGoodreadsIntro {
+      display: grid;
+      align-content: center;
+      gap: 8px;
+      padding: 21px;
+      border-right: 1px solid var(--line);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(255, 184, 107, .18), transparent 40%),
+        rgba(8, 13, 22, .2);
+    }
+
+    .bookGoodreadsIntro h3,
+    .bookGoodreadsIntro p {
+      margin: 0;
+    }
+
+    .bookGoodreadsIntro p {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .bookGoodreadsForm {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 9px;
+      align-items: center;
+      min-width: 0;
+      padding: 20px;
+    }
+
+    .bookGoodreadsPicker {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      height: 42px;
+      padding: 0 13px;
+      border: 1px dashed rgba(255, 184, 107, .5);
+      border-radius: 12px;
+      background: rgba(255, 184, 107, .07);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .bookGoodreadsPicker input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .bookGoodreadsPicker span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookGoodreadsOptions {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
     .torrentChoiceGrid {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 360px;
@@ -1729,17 +2259,24 @@
       }
       .musicLibraryWorkspace,
       .musicPlaylistStudio,
-      .musicPlaylistImportPrototype {
+      .musicPlaylistImportPrototype,
+      .bookLibraryWorkspace,
+      .bookListStudio,
+      .bookGoodreadsPrototype {
         grid-template-columns: 1fr;
       }
       .musicLibraryBrowser,
-      .musicLibraryInspector {
+      .musicLibraryInspector,
+      .bookLibraryBrowser,
+      .bookLibraryInspector {
         height: auto;
       }
-      .musicLibraryBrowser {
+      .musicLibraryBrowser,
+      .bookLibraryBrowser {
         grid-template-rows: auto minmax(0, 620px);
       }
-      .musicPlaylistStudio {
+      .musicPlaylistStudio,
+      .bookListStudio {
         height: auto;
       }
       .musicPlaylistPrototypeGrid {
@@ -1749,7 +2286,9 @@
         max-height: 430px;
       }
       .musicPlaylistRail,
-      .musicPlaylistImportIntro {
+      .musicPlaylistImportIntro,
+      .bookListRail,
+      .bookGoodreadsIntro {
         border-right: 0;
         border-bottom: 1px solid var(--line);
       }
@@ -1764,10 +2303,21 @@
         grid-template-columns: 1fr;
         padding: 17px;
       }
+      .bookLibraryOverview {
+        grid-template-columns: 1fr;
+        padding: 17px;
+      }
       .musicLibraryStats {
         grid-template-columns: repeat(3, minmax(0, 1fr));
       }
+      .bookLibraryStats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
       .musicLibraryStat {
+        min-width: 0;
+        padding: 10px;
+      }
+      .bookLibraryStat {
         min-width: 0;
         padding: 10px;
       }
@@ -1778,8 +2328,18 @@
         grid-column: 1 / -1;
         grid-row: 2;
       }
+      .bookLibraryCommand {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .bookLibraryCommand select {
+        grid-column: 1 / -1;
+      }
       .musicLibraryInspectorHero {
         grid-template-columns: 106px minmax(0, 1fr);
+      }
+      .bookLibraryInspectorHero {
+        grid-template-columns: 105px minmax(0, 1fr);
+        align-items: start;
       }
       .musicPlaylistPrototypeGrid {
         grid-template-columns: 1fr;
@@ -1789,10 +2349,23 @@
         grid-template-columns: 1fr;
         display: grid;
       }
+      .bookListEditorHeader,
+      .bookListAddTarget {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
       .musicPlaylistImportForm {
         grid-template-columns: 1fr;
       }
       .musicPlaylistImportOptions {
+        grid-column: auto;
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .bookGoodreadsForm {
+        grid-template-columns: 1fr;
+      }
+      .bookGoodreadsOptions {
         grid-column: auto;
         align-items: flex-start;
         flex-direction: column;
@@ -2481,7 +3054,7 @@
         </div>
       </section>
 
-      <section class="page books" id="booksPage">
+      <section class="page books" id="booksPage" data-active-book-view="discover">
         <div class="torrentShell">
           <aside class="torrentSide">
             <span class="chip green">Books workspace</span>
@@ -2577,28 +3150,80 @@
             </section>
 
             <section class="torrentView" data-book-view="library">
-              <div class="contentGrid">
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Library</h3><p>Recently added books from the current Books folder.</p></div><span class="chip green">248 books</span></div>
-                  <div class="queueList">
-                    <button class="queueRow" data-book-result="Project Hail Mary"><span><strong>Project Hail Mary</strong><small>Andy Weir · EPUB · Kindle ready</small></span><span class="chip green">Ready</span></button>
-                    <button class="queueRow" data-book-result="Piranesi"><span><strong>Piranesi</strong><small>Susanna Clarke · Kobo synced</small></span><span class="chip green">Synced</span></button>
-                    <button class="queueRow" data-book-result="Dune"><span><strong>Dune</strong><small>Frank Herbert · cover verified</small></span><span class="chip green">Ready</span></button>
-                    <button class="queueRow" data-book-result="The Three-Body Problem"><span><strong>The Three-Body Problem</strong><small>Cixin Liu · saved offline</small></span><span class="chip blue">Offline</span></button>
+              <div class="bookLibraryPrototype">
+                <section class="bookLibraryOverview">
+                  <div class="bookLibraryOverviewCopy">
+                    <span class="chip green">Books folder online</span>
+                    <h2>Your library, ready for the next page.</h2>
+                    <p>Browse the actual files, resume reading, save a copy to this device, or deliver a selected edition without losing your place.</p>
+                  </div>
+                  <div class="bookLibraryStats">
+                    <div class="bookLibraryStat"><strong id="bookLibraryCount">18</strong><span>Titles</span></div>
+                    <div class="bookLibraryStat"><strong id="bookLibraryOfflineCount">6</strong><span>Offline</span></div>
+                    <div class="bookLibraryStat"><strong>3</strong><span>Targets</span></div>
                   </div>
                 </section>
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected book actions.</p></div></div>
-                  <div class="previewBox" id="bookLibraryDetail">
-                    <span class="chip blue">Selected</span>
-                    <strong>Project Hail Mary</strong>
-                    <small style="color:var(--muted);">EPUB · 496 pages · saved at /Books/Andy Weir/Project Hail Mary (2021).epub</small>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" data-book-tab="reader">Open reader</button><button class="btn">Save offline</button><button class="btn">Send to Kindle</button><button class="btn">Send to Kobo</button></div>
+
+                <div class="bookLibraryCommand">
+                  <input id="bookLibrarySearch" type="search" placeholder="Filter title, author, or series..." aria-label="Filter books library" />
+                  <select id="bookLibraryFilter" aria-label="Filter books by state">
+                    <option value="all">All states</option>
+                    <option value="offline">Saved offline</option>
+                    <option value="reading">In progress</option>
+                    <option value="delivery">Sent to device</option>
+                  </select>
+                  <select id="bookLibrarySort" aria-label="Sort books library">
+                    <option value="recent">Recently added</option>
+                    <option value="title">Title A-Z</option>
+                    <option value="author">Author A-Z</option>
+                    <option value="progress">Reading progress</option>
+                  </select>
+                  <button class="btn" id="bookLibraryRefresh" type="button">Refresh library</button>
+                </div>
+
+                <div class="bookLibraryWorkspace">
+                  <section class="bookLibraryBrowser">
+                    <div class="panelHeader">
+                      <div><h3>Library browser</h3><p id="bookLibraryResultLabel">18 clean books ready.</p></div>
+                      <span class="chip green">Select a book</span>
+                    </div>
+                    <div class="bookLibraryRows" id="bookLibraryRows"></div>
+                  </section>
+
+                  <section class="bookLibraryInspector" id="bookLibraryInspector" aria-live="polite"></section>
+                </div>
+
+                <section class="bookListStudio">
+                  <div class="bookListRail">
+                    <div class="panelHeader">
+                      <div><h3>Reading lists</h3><p>Choose a shelf or make a new one.</p></div>
+                    </div>
+                    <div class="bookListComposer">
+                      <input id="bookListCreateName" type="text" placeholder="New reading list" aria-label="New reading list name" />
+                      <button class="btn primary" id="bookListCreate" type="button">Create</button>
+                    </div>
+                    <div class="bookListGrid" id="bookListGrid"></div>
                   </div>
-                  <div class="previewBox" style="margin-top:12px;">
-                    <span class="chip green">Offline state</span>
-                    <strong>2 books stored on this device</strong>
-                    <small style="color:var(--muted);">EPUB/PDF/TXT open inside PiMedia when saved offline. Other formats open outside the app.</small>
+                  <div class="bookListEditor" id="bookListEditor"></div>
+                </section>
+
+                <section class="bookGoodreadsPrototype">
+                  <div class="bookGoodreadsIntro">
+                    <span class="chip orange">Goodreads import</span>
+                    <h3>Turn an export into a useful shelf.</h3>
+                    <p>Review matched library books and missing titles before creating a list. Nothing downloads during import.</p>
+                  </div>
+                  <div class="bookGoodreadsForm">
+                    <label class="bookGoodreadsPicker">
+                      <input id="bookGoodreadsCsvInput" type="file" accept=".csv,text/csv" />
+                      <span id="bookGoodreadsCsvName">Choose Goodreads CSV</span>
+                    </label>
+                    <input id="bookGoodreadsListName" type="text" placeholder="Imported list name" aria-label="Imported Goodreads list name" />
+                    <button class="btn primary" id="bookGoodreadsReview" type="button">Review 42 books</button>
+                    <div class="bookGoodreadsOptions">
+                      <span id="bookGoodreadsStatus">Nothing queued. Existing library files stay untouched.</span>
+                      <span>36 matched / 6 missing in sample export</span>
+                    </div>
                   </div>
                 </section>
               </div>
@@ -3103,11 +3728,34 @@
       { id: 'all-time-favorites', name: 'All-time favorites', tracks: ['teardrop', 'roads', 'nude', 'weird-fishes', 'let-it-happen', 'nights', 'archangel', 'joga', 'retrograde', 'space-song', 'glory-box', 'everything-right-place', 'pink-white', 'hyperballad', 'hand-feeds', 'myth', 'reckoner', 'ivy', 'right-belongs', 'angel'] },
     ];
     const bookResults = [
-      { title: 'Project Hail Mary', author: 'Andy Weir', meta: 'EPUB · 2021 · OceanofPDF direct', path: '/Books/Andy Weir/Project Hail Mary (2021).epub', tone: 'green', source: 'OceanofPDF', format: 'EPUB', delivery: 'Kindle and Kobo ready', a: '#294f7a', b: '#d58442', year: '2021', pages: '496', isbn: '9780593135204', summary: 'A lone astronaut wakes with no memory and has to solve an extinction-level problem one clue at a time.' },
-      { title: 'The Three-Body Problem', author: 'Cixin Liu', meta: 'EPUB · translated fiction · multiple editions', path: '/Books/Cixin Liu/The Three-Body Problem.epub', tone: 'blue', source: 'OceanofPDF', format: 'EPUB', delivery: 'Saved offline', a: '#46386f', b: '#151b26', year: '2008', pages: '416', isbn: '9780765382030', summary: 'A secret military project and an alien civilization collide across history, science, and ideology.' },
-      { title: 'Piranesi', author: 'Susanna Clarke', meta: 'EPUB · Kobo synced', path: '/Books/Susanna Clarke/Piranesi.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Sent to Kindle', a: '#2f7153', b: '#08130f', year: '2020', pages: '272', isbn: '9781635575637', summary: 'A man living in an endless house of halls and statues slowly uncovers what has been hidden from him.' },
-      { title: 'Dune', author: 'Frank Herbert', meta: 'EPUB · PirateBay fallback available', path: '/Books/Frank Herbert/Dune.epub', tone: 'orange', source: 'PirateBay ebooks', format: 'EPUB/PDF', delivery: 'Kobo friend link ready', a: '#7c4d2a', b: '#1a1010', year: '1965', pages: '688', isbn: '9780441172719', summary: 'A young heir is pulled into prophecy, politics, ecology, and war on the desert planet Arrakis.' },
-      { title: 'Dungeon Crawler Carl', author: 'Matt Dinniman', meta: 'M4B · audiobook · AudiobookBay candidate', path: '/Audiobooks/Matt Dinniman/Dungeon Crawler Carl/Dungeon Crawler Carl.m4b', tone: 'red', source: 'AudiobookBay', format: 'M4B', delivery: 'Audiobookshelf scan after move', a: '#5a2f45', b: '#f1b34e', year: '2020', pages: '13h 31m', isbn: 'audio', summary: 'A high-energy audiobook result with narrator, duration, chapter, and Audiobookshelf scan actions instead of Kindle/Kobo delivery.' },
+      { title: 'Project Hail Mary', author: 'Andy Weir', meta: 'EPUB · 2021 · OceanofPDF direct', path: '/Books/Andy Weir/Project Hail Mary (2021).epub', tone: 'green', source: 'OceanofPDF', format: 'EPUB', delivery: 'Kindle and Kobo ready', a: '#294f7a', b: '#d58442', year: '2021', pages: '496', isbn: '9780593135204', progress: 18, offline: true, sent: '', added: 'Today', size: '3.1 MB', summary: 'A lone astronaut wakes with no memory and has to solve an extinction-level problem one clue at a time.' },
+      { title: 'The Three-Body Problem', author: 'Cixin Liu', meta: 'EPUB · translated fiction · multiple editions', path: '/Books/Cixin Liu/The Three-Body Problem.epub', tone: 'blue', source: 'OceanofPDF', format: 'EPUB', delivery: 'Saved offline', a: '#46386f', b: '#151b26', year: '2008', pages: '416', isbn: '9780765382030', progress: 34, offline: true, sent: '', added: 'Yesterday', size: '2.7 MB', summary: 'A secret military project and an alien civilization collide across history, science, and ideology.' },
+      { title: 'Piranesi', author: 'Susanna Clarke', meta: 'EPUB · Kobo synced', path: '/Books/Susanna Clarke/Piranesi.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Sent to Kindle', a: '#2f7153', b: '#08130f', year: '2020', pages: '272', isbn: '9781635575637', progress: 52, offline: true, sent: 'Kindle', added: '3 days ago', size: '1.9 MB', summary: 'A man living in an endless house of halls and statues slowly uncovers what has been hidden from him.' },
+      { title: 'Dune', author: 'Frank Herbert', meta: 'EPUB · PirateBay fallback available', path: '/Books/Frank Herbert/Dune.epub', tone: 'orange', source: 'PirateBay ebooks', format: 'EPUB/PDF', delivery: 'Kobo friend link ready', a: '#7c4d2a', b: '#1a1010', year: '1965', pages: '688', isbn: '9780441172719', progress: 7, offline: false, sent: 'Kobo', added: 'Last week', size: '5.6 MB', summary: 'A young heir is pulled into prophecy, politics, ecology, and war on the desert planet Arrakis.' },
+      { title: 'Dungeon Crawler Carl', author: 'Matt Dinniman', meta: 'M4B · audiobook · AudiobookBay candidate', path: '/Audiobooks/Matt Dinniman/Dungeon Crawler Carl/Dungeon Crawler Carl.m4b', tone: 'red', source: 'AudiobookBay', format: 'M4B', delivery: 'Audiobookshelf scan after move', a: '#5a2f45', b: '#f1b34e', year: '2020', pages: '13h 31m', isbn: 'audio', progress: 0, offline: false, sent: '', added: 'Today', size: '612 MB', summary: 'A high-energy audiobook result with narrator, duration, chapter, and Audiobookshelf scan actions instead of Kindle/Kobo delivery.' },
+      { title: 'Sea of Tranquility', author: 'Emily St. John Mandel', meta: 'EPUB · literary science fiction', path: '/Books/Emily St. John Mandel/Sea of Tranquility (2022).epub', tone: 'blue', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#355c75', b: '#c5a56d', year: '2022', pages: '272', isbn: '9780593321447', progress: 0, offline: false, sent: '', added: 'Today', size: '2.2 MB', summary: 'Lives separated by centuries become connected by an anomaly in time and a haunting piece of music.' },
+      { title: 'The Left Hand of Darkness', author: 'Ursula K. Le Guin', meta: 'EPUB · Hainish Cycle', path: '/Books/Ursula K Le Guin/The Left Hand of Darkness.epub', tone: 'blue', source: 'Library', format: 'EPUB', delivery: 'Kindle synced', a: '#718aa1', b: '#14202d', year: '1969', pages: '304', isbn: '9780441478125', progress: 63, offline: true, sent: 'Kindle', added: 'Yesterday', size: '1.6 MB', summary: 'An envoy navigates politics, loyalty, and gender on a planet locked in an age of ice.' },
+      { title: 'Tomorrow, and Tomorrow, and Tomorrow', author: 'Gabrielle Zevin', meta: 'EPUB · contemporary fiction', path: '/Books/Gabrielle Zevin/Tomorrow and Tomorrow and Tomorrow.epub', tone: 'orange', source: 'OceanofPDF', format: 'EPUB', delivery: 'Ready to send', a: '#a85f58', b: '#203a59', year: '2022', pages: '416', isbn: '9780593321201', progress: 0, offline: false, sent: '', added: '2 days ago', size: '2.4 MB', summary: 'Two friends build games and a creative partnership across decades of ambition, success, and hurt.' },
+      { title: 'Klara and the Sun', author: 'Kazuo Ishiguro', meta: 'EPUB · literary fiction', path: '/Books/Kazuo Ishiguro/Klara and the Sun.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Kobo synced', a: '#d69a54', b: '#324d61', year: '2021', pages: '320', isbn: '9780593318171', progress: 81, offline: true, sent: 'Kobo', added: '4 days ago', size: '1.8 MB', summary: 'An artificial friend observes human love and loneliness while waiting to be chosen.' },
+      { title: 'The Fifth Season', author: 'N. K. Jemisin', meta: 'EPUB · Broken Earth #1', path: '/Books/N K Jemisin/The Broken Earth/The Fifth Season.epub', tone: 'red', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#7b4035', b: '#171b24', year: '2015', pages: '512', isbn: '9780316229296', progress: 11, offline: false, sent: '', added: 'Last week', size: '3.4 MB', summary: 'A woman searches for her daughter as a continent fractures and civilization begins to end.' },
+      { title: 'A Memory Called Empire', author: 'Arkady Martine', meta: 'EPUB · Teixcalaan #1', path: '/Books/Arkady Martine/Teixcalaan/A Memory Called Empire.epub', tone: 'blue', source: 'Library', format: 'EPUB', delivery: 'Sent to Kindle', a: '#543f72', b: '#191724', year: '2019', pages: '464', isbn: '9781250186430', progress: 0, offline: false, sent: 'Kindle', added: 'Last week', size: '2.8 MB', summary: 'An ambassador enters an empire of poetry and intrigue while carrying the memories of her predecessor.' },
+      { title: 'The Dispossessed', author: 'Ursula K. Le Guin', meta: 'EPUB · Hainish Cycle', path: '/Books/Ursula K Le Guin/The Dispossessed.epub', tone: 'orange', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#a96943', b: '#24222b', year: '1974', pages: '400', isbn: '9780061054884', progress: 0, offline: false, sent: '', added: '2 weeks ago', size: '1.7 MB', summary: 'A physicist crosses between rival societies and discovers the cost of belonging to either one.' },
+      { title: 'Station Eleven', author: 'Emily St. John Mandel', meta: 'EPUB · literary dystopia', path: '/Books/Emily St. John Mandel/Station Eleven.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Saved offline', a: '#2e665b', b: '#111b25', year: '2014', pages: '352', isbn: '9780385353304', progress: 26, offline: true, sent: '', added: '2 weeks ago', size: '2.0 MB', summary: 'A travelling theatre keeps art alive after a pandemic while old connections surface.' },
+      { title: 'The City & the City', author: 'China Mieville', meta: 'EPUB · speculative mystery', path: '/Books/China Mieville/The City and the City.epub', tone: 'red', source: 'Library', format: 'EPUB', delivery: 'Kobo synced', a: '#78453f', b: '#1c2630', year: '2009', pages: '336', isbn: '9780345497512', progress: 0, offline: false, sent: 'Kobo', added: '3 weeks ago', size: '1.5 MB', summary: 'A detective investigates a murder across two cities that occupy the same physical space.' },
+      { title: 'Cloud Cuckoo Land', author: 'Anthony Doerr', meta: 'EPUB · historical fiction', path: '/Books/Anthony Doerr/Cloud Cuckoo Land.epub', tone: 'blue', source: 'OceanofPDF', format: 'EPUB', delivery: 'Ready to send', a: '#577798', b: '#c28a50', year: '2021', pages: '640', isbn: '9781982168438', progress: 0, offline: false, sent: '', added: 'Last month', size: '4.1 MB', summary: 'Readers across centuries preserve one strange story through war, isolation, and deep space.' },
+      { title: 'Annihilation', author: 'Jeff VanderMeer', meta: 'EPUB · Southern Reach #1', path: '/Books/Jeff VanderMeer/Southern Reach/Annihilation.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Sent to Kindle', a: '#3f7760', b: '#18222a', year: '2014', pages: '208', isbn: '9780374104092', progress: 100, offline: true, sent: 'Kindle', added: 'Last month', size: '1.4 MB', summary: 'A biologist enters an expanding wilderness where nature and identity refuse to remain stable.' },
+      { title: 'The Long Way to a Small, Angry Planet', author: 'Becky Chambers', meta: 'EPUB · Wayfarers #1', path: '/Books/Becky Chambers/Wayfarers/The Long Way to a Small Angry Planet.epub', tone: 'orange', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#b66e45', b: '#2b3752', year: '2014', pages: '464', isbn: '9780062444134', progress: 45, offline: false, sent: '', added: 'Last month', size: '2.6 MB', summary: 'A mixed-species crew crosses the galaxy and becomes a family between dangerous jobs.' },
+      { title: 'Never Let Me Go', author: 'Kazuo Ishiguro', meta: 'EPUB · literary fiction', path: '/Books/Kazuo Ishiguro/Never Let Me Go.epub', tone: 'blue', source: 'Library', format: 'EPUB', delivery: 'Kobo synced', a: '#6f8b93', b: '#3b2e3d', year: '2005', pages: '304', isbn: '9781400078776', progress: 0, offline: false, sent: 'Kobo', added: '2 months ago', size: '1.6 MB', summary: 'Three friends look back on school, love, and the truth about the lives designed for them.' },
+      { title: 'Children of Time', author: 'Adrian Tchaikovsky', meta: 'EPUB · Children of Time #1', path: '/Books/Adrian Tchaikovsky/Children of Time/Children of Time.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#426b53', b: '#20253d', year: '2015', pages: '608', isbn: '9781447273301', progress: 0, offline: false, sent: '', added: '2 months ago', size: '3.8 MB', summary: 'Human survivors and a rapidly evolving species compete to inherit a terraformed world.' },
+    ];
+    const bookLibraryItems = bookResults.filter(item => item.format !== 'M4B');
+    let selectedBookListId = 'currently-reading';
+    let bookPrototypeLists = [
+      { id: 'currently-reading', name: 'Currently reading', books: ['Project Hail Mary', 'The Three-Body Problem', 'Piranesi', 'Dune', 'The Left Hand of Darkness', 'Klara and the Sun', 'Station Eleven'] },
+      { id: 'want-to-read', name: 'Want to read', books: ['Sea of Tranquility', 'The Fifth Season', 'A Memory Called Empire', 'The Dispossessed', 'Cloud Cuckoo Land', 'Children of Time'] },
+      { id: 'science-fiction', name: 'Science fiction', books: ['Project Hail Mary', 'The Three-Body Problem', 'Dune', 'The Left Hand of Darkness', 'A Memory Called Empire', 'Annihilation', 'Children of Time'] },
+      { id: 'quiet-strange', name: 'Quiet and strange', books: ['Piranesi', 'Klara and the Sun', 'Never Let Me Go', 'Sea of Tranquility', 'Station Eleven'] },
+      { id: 'goodreads-2026', name: 'Goodreads 2026', books: ['Tomorrow, and Tomorrow, and Tomorrow', 'Cloud Cuckoo Land', 'The City & the City', 'The Long Way to a Small, Angry Planet'] },
     ];
     const mangaResults = [
       { title: 'Frieren', meta: 'Fantasy · chapter 129 of 133 · 4 missing', tone: 'blue', a: '#365c71', b: '#8d5d9d', current: '129', latest: '133', missing: '4', author: 'Kanehito Yamada', tags: 'Fantasy · Adventure · Slice of life', description: 'A quiet fantasy journey where progress, missing chapters, and clean CBZ output matter more than noisy source controls.' },
@@ -3238,8 +3886,10 @@
     }
 
     function showBookTab(tab) {
+      document.getElementById('booksPage')?.setAttribute('data-active-book-view', tab);
       document.querySelectorAll('[data-book-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.bookTab === tab));
       document.querySelectorAll('[data-book-view]').forEach(view => view.classList.toggle('active', view.dataset.bookView === tab));
+      if (tab === 'library') renderBookLibraryPrototype();
       document.querySelector('[data-book-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
@@ -3251,6 +3901,129 @@
 
     function bookItem(title) {
       return bookResults.find(item => item.title === title) || bookResults[0];
+    }
+
+    function bookLibraryState(item) {
+      if (item.offline) return { label: 'Offline', tone: 'blue' };
+      if (item.sent) return { label: item.sent, tone: 'green' };
+      if (Number(item.progress) > 0) return { label: 'Reading', tone: 'orange' };
+      return { label: 'Ready', tone: 'green' };
+    }
+
+    function renderBookLibraryPrototype() {
+      const rows = document.getElementById('bookLibraryRows');
+      const detail = document.getElementById('bookLibraryInspector');
+      if (!rows || !detail) return;
+      if (!bookLibraryItems.some(item => item.title === selectedBookTitle)) selectedBookTitle = bookLibraryItems[0].title;
+      const search = (document.getElementById('bookLibrarySearch')?.value || '').trim().toLowerCase();
+      const filter = document.getElementById('bookLibraryFilter')?.value || 'all';
+      const sort = document.getElementById('bookLibrarySort')?.value || 'recent';
+      const filtered = bookLibraryItems.filter(item => {
+        if (search && !`${item.title} ${item.author} ${item.meta}`.toLowerCase().includes(search)) return false;
+        if (filter === 'offline' && !item.offline) return false;
+        if (filter === 'reading' && !(Number(item.progress) > 0 && Number(item.progress) < 100)) return false;
+        if (filter === 'delivery' && !item.sent) return false;
+        return true;
+      });
+      if (sort === 'title') filtered.sort((a, b) => a.title.localeCompare(b.title));
+      if (sort === 'author') filtered.sort((a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title));
+      if (sort === 'progress') filtered.sort((a, b) => Number(b.progress) - Number(a.progress) || a.title.localeCompare(b.title));
+      rows.innerHTML = filtered.length ? filtered.map(item => {
+        const state = bookLibraryState(item);
+        return `
+          <button class="bookLibraryBook ${item.title === selectedBookTitle ? 'active' : ''}" type="button" data-book-library-title="${item.title}" aria-pressed="${item.title === selectedBookTitle}">
+            <span class="bookLibraryBookArt"><img src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+            <span class="bookLibraryBookCopy"><strong>${item.title}</strong><small>${item.author} / ${item.format} / ${Number(item.progress) ? `${item.progress}% read` : item.added}</small></span>
+            <span class="chip ${state.tone}">${state.label}</span>
+          </button>
+        `;
+      }).join('') : '<div class="musicEmptyState">No books match this library filter.</div>';
+
+      const item = bookItem(selectedBookTitle);
+      const state = bookLibraryState(item);
+      const progressLabel = Number(item.progress) >= 100 ? 'Finished' : (Number(item.progress) > 0 ? `${item.progress}% read` : 'Not started');
+      detail.innerHTML = `
+        <div class="panelHeader"><div><h3>Now selected</h3><p>Reader, file, and delivery actions for one book.</p></div><span class="chip ${state.tone}">${state.label}</span></div>
+        <div class="bookLibraryInspectorHero">
+          <div class="bookLibraryInspectorArt"><img src="${posterSvg(item.title, item.a, item.b)}" alt="${item.title} cover" /></div>
+          <div class="bookLibraryInspectorCopy">
+            <span class="chip green">${item.format} / ${item.year}</span>
+            <h3>${item.title}</h3>
+            <p>${item.author}<br />${item.pages} pages / ${item.size}</p>
+          </div>
+        </div>
+        <div class="bookLibraryProgress">
+          <span><strong>${progressLabel}</strong><small style="display:block;color:var(--muted);margin-top:3px;">${Number(item.progress) ? 'Resume from your last saved position.' : 'Open the reader to begin.'}</small></span>
+          <span class="chip ${Number(item.progress) ? 'orange' : ''}">${Number(item.progress) ? `${item.progress}%` : 'New'}</span>
+          <span class="bookLibraryProgressBar"><span style="width:${Math.max(0, Number(item.progress) || 0)}%"></span></span>
+        </div>
+        <p class="bookLibrarySummary">${item.summary}</p>
+        <div class="detailFacts">
+          <span class="chip">Cover verified</span>
+          <span class="chip">Metadata clean</span>
+          <span class="chip">Added ${item.added.toLowerCase()}</span>
+          <span class="chip">${item.sent ? `Sent to ${item.sent}` : 'Not sent yet'}</span>
+        </div>
+        <div class="bookLibraryPath" title="${item.path}">${item.path}</div>
+        <div class="bookLibraryInspectorActions">
+          <button class="btn primary" type="button" data-book-read="${item.title}">${Number(item.progress) ? 'Resume reading' : 'Open reader'}</button>
+          <button class="btn" type="button" data-book-library-action="offline">${item.offline ? 'Remove offline copy' : 'Save to this device'}</button>
+          <button class="btn" type="button" data-book-send="kindle">Send to Kindle</button>
+          <button class="btn" type="button" data-book-send="kobo">Send to Kobo</button>
+          <button class="btn" type="button" data-book-library-detail>Full details</button>
+        </div>
+      `;
+      document.getElementById('bookLibraryCount').textContent = bookLibraryItems.length;
+      document.getElementById('bookLibraryOfflineCount').textContent = bookLibraryItems.filter(row => row.offline).length;
+      document.getElementById('bookLibraryResultLabel').textContent = `${filtered.length} book${filtered.length === 1 ? '' : 's'} shown / ${bookLibraryItems.length} in this sample library.`;
+      renderBookListPrototype();
+    }
+
+    function renderBookListPrototype() {
+      const grid = document.getElementById('bookListGrid');
+      const editor = document.getElementById('bookListEditor');
+      if (!grid || !editor) return;
+      if (!bookPrototypeLists.some(list => list.id === selectedBookListId)) selectedBookListId = bookPrototypeLists[0]?.id || '';
+      grid.innerHTML = bookPrototypeLists.length ? bookPrototypeLists.map(list => `
+        <button class="bookListCard ${list.id === selectedBookListId ? 'active' : ''}" type="button" data-book-list-id="${list.id}" aria-pressed="${list.id === selectedBookListId}">
+          <span class="bookListGlyph" aria-hidden="true">B</span>
+          <span><strong>${list.name}</strong><small>${list.books.length} book${list.books.length === 1 ? '' : 's'}</small></span>
+          <span class="chip ${list.id === selectedBookListId ? 'green' : ''}">${list.id === selectedBookListId ? 'Open' : 'View'}</span>
+        </button>
+      `).join('') : '<div class="musicEmptyState">Create your first reading list above.</div>';
+
+      const list = bookPrototypeLists.find(item => item.id === selectedBookListId);
+      if (!list) {
+        editor.innerHTML = '<div class="musicEmptyState">Create or choose a reading list to begin.</div>';
+        return;
+      }
+      const selected = bookItem(selectedBookTitle);
+      const alreadyAdded = list.books.includes(selected.title);
+      editor.innerHTML = `
+        <div class="bookListEditorHeader">
+          <div><span class="chip green">Reading list</span><h3>${list.name}</h3><p>${list.books.length} books / synced to your PiMedia account</p></div>
+          <div class="bookListEditorActions">
+            <button class="btn" type="button" data-book-list-action="rename">Rename</button>
+            <button class="btn" type="button" data-book-list-action="delete">Delete list</button>
+          </div>
+        </div>
+        <div class="bookListAddTarget">
+          <span><strong>Add ${selected.title}</strong><small>${selected.author} is selected in the library above.</small></span>
+          <button class="btn ${alreadyAdded ? '' : 'primary'}" type="button" data-book-list-add ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? 'Already on list' : 'Add to list'}</button>
+        </div>
+        <div class="bookListBooks">
+          ${list.books.length ? list.books.map(title => {
+            const item = bookItem(title);
+            return `
+              <div class="bookListBookRow">
+                <span class="bookListBookArt"><img src="${posterSvg(item.title, item.a, item.b)}" alt="" /></span>
+                <button class="bookListBookCopy" type="button" data-book-list-select="${item.title}" style="border:0;background:transparent;color:inherit;text-align:left;padding:0;cursor:pointer;"><strong>${item.title}</strong><small>${item.author} / ${item.progress ? `${item.progress}% read` : item.format}</small></button>
+                <button class="musicMiniButton danger" type="button" data-book-list-remove="${item.title}" aria-label="Remove ${item.title}">x</button>
+              </div>
+            `;
+          }).join('') : '<div class="musicEmptyState">This list is empty. Add the selected book above.</div>'}
+        </div>
+      `;
     }
 
     function mangaItem(title) {
@@ -4054,6 +4827,100 @@
         showMangaTab(mangaTab.dataset.mangaTab);
         return;
       }
+      const bookLibraryTitle = event.target.closest('[data-book-library-title]');
+      if (bookLibraryTitle) {
+        selectedBookTitle = bookLibraryTitle.dataset.bookLibraryTitle;
+        renderBookLibraryPrototype();
+        return;
+      }
+      const bookLibraryAction = event.target.closest('[data-book-library-action]');
+      if (bookLibraryAction) {
+        const item = bookItem(selectedBookTitle);
+        if (bookLibraryAction.dataset.bookLibraryAction === 'offline') {
+          item.offline = !item.offline;
+          renderBookLibraryPrototype();
+          showToast(item.offline ? `${item.title} saved to this device` : `Removed offline copy of ${item.title}`);
+        }
+        return;
+      }
+      if (event.target.closest('[data-book-library-detail]')) {
+        openBookDetail(selectedBookTitle);
+        return;
+      }
+      const bookListCard = event.target.closest('[data-book-list-id]');
+      if (bookListCard) {
+        selectedBookListId = bookListCard.dataset.bookListId;
+        renderBookListPrototype();
+        return;
+      }
+      const bookListSelect = event.target.closest('[data-book-list-select]');
+      if (bookListSelect) {
+        selectedBookTitle = bookListSelect.dataset.bookListSelect;
+        renderBookLibraryPrototype();
+        document.getElementById('bookLibraryInspector')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+      }
+      const bookListRemove = event.target.closest('[data-book-list-remove]');
+      if (bookListRemove) {
+        const list = bookPrototypeLists.find(item => item.id === selectedBookListId);
+        if (list) list.books = list.books.filter(title => title !== bookListRemove.dataset.bookListRemove);
+        renderBookListPrototype();
+        showToast(`Removed ${bookListRemove.dataset.bookListRemove} from the list`);
+        return;
+      }
+      if (event.target.closest('[data-book-list-add]')) {
+        const list = bookPrototypeLists.find(item => item.id === selectedBookListId);
+        if (list && !list.books.includes(selectedBookTitle)) list.books.push(selectedBookTitle);
+        renderBookListPrototype();
+        showToast(`Added ${selectedBookTitle} to ${list?.name || 'reading list'}`);
+        return;
+      }
+      const bookListAction = event.target.closest('[data-book-list-action]');
+      if (bookListAction) {
+        const list = bookPrototypeLists.find(item => item.id === selectedBookListId);
+        if (bookListAction.dataset.bookListAction === 'delete' && list && bookPrototypeLists.length > 1) {
+          bookPrototypeLists = bookPrototypeLists.filter(item => item.id !== list.id);
+          selectedBookListId = bookPrototypeLists[0].id;
+          renderBookListPrototype();
+          showToast(`Deleted ${list.name}`);
+        } else {
+          showToast(bookListAction.dataset.bookListAction === 'delete' ? 'Keep at least one reading list' : `Mock rename ready for ${list?.name || 'list'}`);
+        }
+        return;
+      }
+      if (event.target.closest('#bookListCreate')) {
+        const input = document.getElementById('bookListCreateName');
+        const name = input?.value.trim();
+        if (!name) {
+          showToast('Enter a reading list name first');
+          return;
+        }
+        const id = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reading-list'}-${Date.now()}`;
+        bookPrototypeLists.unshift({ id, name, books: [] });
+        selectedBookListId = id;
+        input.value = '';
+        renderBookListPrototype();
+        showToast(`Created ${name}`);
+        return;
+      }
+      if (event.target.closest('#bookLibraryRefresh')) {
+        const button = document.getElementById('bookLibraryRefresh');
+        button.textContent = 'Scanning...';
+        button.disabled = true;
+        window.setTimeout(() => {
+          button.textContent = 'Refresh library';
+          button.disabled = false;
+          renderBookLibraryPrototype();
+          showToast('Books folder refreshed');
+        }, 700);
+        return;
+      }
+      if (event.target.closest('#bookGoodreadsReview')) {
+        const status = document.getElementById('bookGoodreadsStatus');
+        status.textContent = 'Review ready / 36 matched locally / 6 missing.';
+        showToast('Goodreads review prepared without downloading');
+        return;
+      }
       const bookRead = event.target.closest('[data-book-read]');
       if (bookRead) {
         renderBookReader(bookRead.dataset.bookRead || selectedBookTitle, true);
@@ -4336,6 +5203,16 @@
     });
     document.getElementById('bookQuery')?.addEventListener('input', event => renderBookSuggestions(event.target.value));
     document.getElementById('bookQuery')?.addEventListener('focus', event => renderBookSuggestions(event.target.value));
+    document.getElementById('bookLibrarySearch')?.addEventListener('input', renderBookLibraryPrototype);
+    document.getElementById('bookLibraryFilter')?.addEventListener('change', renderBookLibraryPrototype);
+    document.getElementById('bookLibrarySort')?.addEventListener('change', renderBookLibraryPrototype);
+    document.getElementById('bookGoodreadsCsvInput')?.addEventListener('change', event => {
+      const file = event.target.files?.[0];
+      document.getElementById('bookGoodreadsCsvName').textContent = file?.name || 'Choose Goodreads CSV';
+      if (file && !document.getElementById('bookGoodreadsListName').value.trim()) {
+        document.getElementById('bookGoodreadsListName').value = file.name.replace(/\.csv$/i, '').replace(/[_-]+/g, ' ');
+      }
+    });
     document.getElementById('bookType')?.addEventListener('change', () => {
       document.getElementById('bookQuery')?.focus();
       renderBookSuggestions(document.getElementById('bookQuery')?.value || '');
@@ -4375,6 +5252,7 @@
     renderMangaSelection('Frieren');
     renderBookDetail('Project Hail Mary');
     renderBookReader('Project Hail Mary', false);
+    renderBookLibraryPrototype();
     openBookDetail('Project Hail Mary');
     showBookTab('discover');
   </script>

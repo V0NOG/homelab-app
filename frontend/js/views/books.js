@@ -36,6 +36,10 @@ function booksView() {
     bookLibraryBusy: false,
     bookLibraryStatus: '',
     bookLibraryItem: null,
+    libraryQuery: '',
+    libraryFilter: 'all',
+    librarySort: 'recent',
+    libraryRefreshing: false,
     bookDeliveryBusy: '',
     bookDeliveryStatus: '',
     bookSuggestionsOpen: false,
@@ -828,9 +832,12 @@ function booksView() {
       this.section = next;
       if (this.section === 'lists') this._loadLists();
       if (this.section === 'library') {
-        this._loadRecentlyAdded();
-        this.loadAudioTab();
-        this._loadOfflineBooks();
+        Promise.allSettled([
+          this._loadRecentlyAdded(),
+          this.loadAudioTab(),
+          this._loadOfflineBooks(),
+          this._loadLists(),
+        ]).then(() => this.ensureLibrarySelection());
       }
       if (this.section === 'audio') this.loadAudioTab();
       if (this.section === 'search' && !this.bookRecommendations.length) this._loadRecommendations(false);
@@ -1151,6 +1158,74 @@ function booksView() {
         return true;
 	      });
 	    },
+
+    librarySelectedItem() {
+      const items = this.combinedLibraryItems();
+      if (!items.length) return null;
+      const selectedKey = this.selectedBook ? this.bookLibraryItemKey(this.selectedBook) : '';
+      return items.find(item => this.bookLibraryItemKey(item) === selectedKey) || items[0];
+    },
+
+    ensureLibrarySelection() {
+      const item = this.librarySelectedItem();
+      if (item && !this.isBookLibraryItemSelected(item)) this.pickLibraryItem(item);
+      return item;
+    },
+
+    filteredLibraryItems() {
+      const query = this.libraryQuery.trim().toLowerCase();
+      const rows = this.combinedLibraryItems().filter(item => {
+        if (query && ![this.bookTitle(item), this.bookAuthor(item), item.series, item.parent, this.bookFormat(item)]
+          .filter(Boolean).join(' ').toLowerCase().includes(query)) return false;
+        if (this.libraryFilter === 'ebooks' && item._kind === 'audiobook') return false;
+        if (this.libraryFilter === 'audiobooks' && item._kind !== 'audiobook') return false;
+        if (this.libraryFilter === 'offline' && !this.isBookOffline(item)) return false;
+        return true;
+      });
+      const title = item => this.bookTitle(item).toLocaleLowerCase();
+      const author = item => this.bookAuthor(item).toLocaleLowerCase();
+      if (this.librarySort === 'title') rows.sort((a, b) => title(a).localeCompare(title(b)));
+      else if (this.librarySort === 'author') rows.sort((a, b) => author(a).localeCompare(author(b)) || title(a).localeCompare(title(b)));
+      else if (this.librarySort === 'size') rows.sort((a, b) => Number(b.size || b.size_bytes || 0) - Number(a.size || a.size_bytes || 0));
+      else rows.sort((a, b) => Number(b.mtime || b.added_at || 0) - Number(a.mtime || a.added_at || 0));
+      return rows;
+    },
+
+    syncLibrarySelectionToFilter() {
+      const rows = this.filteredLibraryItems();
+      if (!rows.length) return;
+      const selectedKey = this.selectedBook ? this.bookLibraryItemKey(this.selectedBook) : '';
+      if (!rows.some(item => this.bookLibraryItemKey(item) === selectedKey)) this.pickLibraryItem(rows[0]);
+    },
+
+    bookLibraryState(item = {}) {
+      item = item || {};
+      if (item._kind === 'audiobook') return { label: 'Audiobook', tone: 'blue' };
+      if (this.isBookOffline(item)) return { label: 'On device', tone: 'green' };
+      return { label: 'In library', tone: '' };
+    },
+
+    libraryTargetCount() {
+      return this.kindleAccounts().length + this.koboDevices().length;
+    },
+
+    async refreshBookLibrary() {
+      if (this.libraryRefreshing) return;
+      this.libraryRefreshing = true;
+      try {
+        await Promise.allSettled([
+          this._loadRecentlyAdded(),
+          this._loadAudioRecentlyAdded(),
+          this._loadOfflineBooks(),
+          this._loadLists(),
+          this.refreshEReaderStatus(),
+        ]);
+        this.ensureLibrarySelection();
+        Alpine.store('app').toast('Books library refreshed', 'ok');
+      } finally {
+        this.libraryRefreshing = false;
+      }
+    },
 
 	    bookCarouselUpdate(selector) {
 	      const el = document.querySelector(selector);
@@ -1963,6 +2038,30 @@ function booksView() {
           source: item._src || 'search',
           searchQuery: [title, author].filter(Boolean).join(' ') || title,
         }, { defaultName: 'Reading List' });
+      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    },
+
+    selectedLibraryItemOnList() {
+      const item = this.librarySelectedItem();
+      if (!item || !this.selectedList) return false;
+      const title = this.bookTitle(item).trim().toLowerCase();
+      return (this.selectedList.items || []).some(row => this.bookTitle(row).trim().toLowerCase() === title);
+    },
+
+    async addSelectedLibraryItemToList() {
+      const item = this.librarySelectedItem();
+      if (!item || !this.selectedList || this.selectedLibraryItemOnList()) return;
+      try {
+        const list = await window.PiMediaLists.add(this, 'books', {
+          title: this.bookTitle(item),
+          author: this.bookAuthor(item),
+          year: item.year,
+          subtitle: item._kind === 'audiobook' ? this.audioMetaLine(item) : this.bookMetaLine(item),
+          coverUrl: this.bookCoverUrl(item),
+          source: item._kind || 'library',
+          searchQuery: this.bookSearchQuery(item),
+        }, { defaultName: 'Reading List', listId: this.selectedList.id, toast: `Added to ${this.selectedList.name}` });
+        if (list) this.selectedList = list;
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
 

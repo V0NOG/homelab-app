@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=301" />
-  <script>window.PIMEDIA_ASSET_VERSION = '301';</script>
+  <link rel="stylesheet" href="/css/app.css?v=302" />
+  <script>window.PIMEDIA_ASSET_VERSION = '302';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -8189,7 +8189,7 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage">
+  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :class="{'booksCinemaLibraryMode': section === 'library'}">
     <div class="torrentCinemaFrame">
       <div class="torrentShell">
         <aside class="torrentSide">
@@ -8452,60 +8452,172 @@
           </section>
 
           <section class="torrentView active" x-show="section==='library'">
-            <div class="contentGrid">
-              <section class="panel">
-                <div class="panelHeader"><div><h3>Library</h3><p>Recently added books and audiobooks.</p></div><span class="chip green" x-text="combinedLibraryItems().length + ' items'"></span></div>
-                <div class="queueList booksLibraryList" x-show="combinedLibraryItems().length">
-                  <template x-for="item in combinedLibraryItems()" :key="'book-library:' + item._kind + ':' + (item.rel || item.path || item.id)">
-                    <button class="queueRow booksLibraryRow" type="button"
-                            :class="{'is-selected': isBookLibraryItemSelected(item)}"
-                            :aria-pressed="isBookLibraryItemSelected(item)"
-                            @click="pickLibraryItem(item)">
-                      <span class="booksLibraryRowCover" :class="{'is-empty': !bookCoverUrl(item)}" aria-hidden="true">
-                        <img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" />
-                        <span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span>
-                      </span>
-                      <span class="booksLibraryRowCopy">
-                        <strong x-text="bookTitle(item)"></strong>
-                        <small x-text="[(item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item)), item.size ? fmtSize(item.size) : '', fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small>
-                        <span class="booksLibraryRowFeedback">
-                          <span class="booksLibraryRowFeedbackDot" aria-hidden="true"></span>
-                          <span x-text="isBookLibraryItemSelected(item) ? 'Selected · actions ready' : 'Select to view actions'"></span>
-                        </span>
-                      </span>
-                      <span class="booksLibraryRowTail">
-                        <span class="chip" :class="item._kind === 'audiobook' ? 'blue' : (isBookOffline(item) ? 'green' : 'blue')" x-text="item._kind === 'audiobook' ? 'Audio' : (isBookOffline(item) ? 'On device' : 'In library')"></span>
-                        <span class="booksLibrarySelectionMark" :class="{'is-visible': isBookLibraryItemSelected(item)}" aria-hidden="true">✓</span>
-                      </span>
-                    </button>
-                  </template>
+            <div class="bookLibraryPrototype">
+              <section class="bookLibraryOverview">
+                <div class="bookLibraryOverviewCopy">
+                  <span class="chip green">Books folder online</span>
+                  <h2>Your library, ready for the next page.</h2>
+                  <p>Browse the actual files, open the reader, save a copy to this device, or deliver a selected edition without losing context.</p>
                 </div>
-                <div class="emptyState compact flush" x-show="!recentLoading && !audioRecentLoading && !combinedLibraryItems().length">
-                  <div class="emptyStateTitle">No books or audiobooks found</div>
-                  <div class="emptyStateText">Download an ebook or audiobook, then refresh after the library scan finishes.</div>
+                <div class="bookLibraryStats">
+                  <div class="bookLibraryStat"><strong x-text="combinedLibraryItems().length"></strong><span>Titles</span></div>
+                  <div class="bookLibraryStat"><strong x-text="offlineBooks.length"></strong><span>Offline</span></div>
+                  <div class="bookLibraryStat"><strong x-text="libraryTargetCount()"></strong><span>Targets</span></div>
                 </div>
               </section>
-              <section class="panel booksStickyPanel booksFitPanel booksLibraryDetailPanel" :class="{'has-selection': !!selectedBook}">
-                <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected book actions.</p></div><span class="chip" :class="selectedBook ? 'green' : ''" x-text="selectedBook ? 'Selection ready' : 'Choose an item'"></span></div>
-                <div class="previewBox" x-show="selectedBookOrFallback()">
-                  <span class="chip blue" x-text="selectedBookOrFallback()?._kind === 'audiobook' ? 'Audiobook' : 'Selected'"></span>
-                  <strong x-text="bookTitle(selectedBookOrFallback())"></strong>
-                  <small x-text="selectedBookOrFallback()?._kind === 'audiobook' ? audioMetaLine(selectedBookOrFallback()) : bookMetaLine(selectedBookOrFallback())"></small>
-                  <div class="path" x-text="bookPathLine(selectedBookOrFallback())"></div>
-                  <div class="bookCinemaActions" x-show="selectedBookOrFallback()?._kind !== 'audiobook'">
-                    <button class="btn primary" type="button" @click="openSelectedReader(selectedBookOrFallback())">Open reader</button>
-                    <button class="btn" type="button" @click="saveSelectedOffline(selectedBookOrFallback())" :disabled="!selectedBookOrFallback()?.rel">Save offline</button>
-                    <button class="btn" type="button" @click="openBookOnline(selectedBookOrFallback())" :disabled="!selectedBookOrFallback()?.rel">Open outside</button>
+
+              <div class="bookLibraryCommand">
+                <input x-model="libraryQuery" type="search" placeholder="Filter title, author, or series..." aria-label="Filter books library" @input="$nextTick(() => syncLibrarySelectionToFilter())" />
+                <select x-model="libraryFilter" aria-label="Filter books by state" @change="$nextTick(() => syncLibrarySelectionToFilter())">
+                  <option value="all">All media</option>
+                  <option value="ebooks">Ebooks</option>
+                  <option value="audiobooks">Audiobooks</option>
+                  <option value="offline">Saved offline</option>
+                </select>
+                <select x-model="librarySort" aria-label="Sort books library" @change="$nextTick(() => syncLibrarySelectionToFilter())">
+                  <option value="recent">Recently added</option>
+                  <option value="title">Title A-Z</option>
+                  <option value="author">Author A-Z</option>
+                  <option value="size">Largest file</option>
+                </select>
+                <button class="btn" type="button" @click="refreshBookLibrary()" :disabled="libraryRefreshing">
+                  <span class="spinner sm" x-show="libraryRefreshing" aria-hidden="true"></span>
+                  <span x-text="libraryRefreshing ? 'Refreshing...' : 'Refresh library'"></span>
+                </button>
+              </div>
+
+              <div class="bookLibraryWorkspace">
+                <section class="bookLibraryBrowser">
+                  <div class="panelHeader">
+                    <div><h3>Library browser</h3><p x-text="filteredLibraryItems().length + ' shown · ' + combinedLibraryItems().length + ' total'"></p></div>
+                    <span class="chip green">Select a book</span>
                   </div>
-                  <div class="bookCinemaActions" x-show="selectedBookOrFallback()?._kind === 'audiobook'">
-                    <button class="btn primary" type="button" @click="openAudiobookDetail(selectedBookOrFallback(), {search:false})">Open audiobook</button>
+                  <div class="bookLibraryRows" x-show="filteredLibraryItems().length">
+                    <template x-for="item in filteredLibraryItems()" :key="'book-library-v2:' + bookLibraryItemKey(item)">
+                      <button class="bookLibraryBook" type="button" :class="{'active': isBookLibraryItemSelected(item)}" :aria-pressed="isBookLibraryItemSelected(item)" @click="pickLibraryItem(item)">
+                        <span class="bookLibraryBookArt" :class="{'is-empty': !bookCoverUrl(item)}" aria-hidden="true">
+                          <img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" />
+                          <span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span>
+                        </span>
+                        <span class="bookLibraryBookCopy">
+                          <strong x-text="bookTitle(item)"></strong>
+                          <small x-text="[bookAuthor(item), item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item), item.size ? fmtSize(item.size) : '', fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small>
+                        </span>
+                        <span class="chip" :class="bookLibraryState(item).tone" x-text="bookLibraryState(item).label"></span>
+                      </button>
+                    </template>
+                  </div>
+                  <div class="musicEmptyState" x-show="!recentLoading && !audioRecentLoading && !filteredLibraryItems().length">
+                    <strong x-text="combinedLibraryItems().length ? 'No books match this filter.' : 'No books or audiobooks found.'"></strong>
+                    <p x-show="!combinedLibraryItems().length">Download a title, then refresh after the library scan finishes.</p>
+                  </div>
+                </section>
+
+                <section class="bookLibraryInspector" aria-live="polite" x-show="librarySelectedItem()">
+                  <div class="panelHeader">
+                    <div><h3>Now selected</h3><p>Reader, file, and delivery actions for one title.</p></div>
+                    <span class="chip" :class="bookLibraryState(librarySelectedItem()).tone" x-text="bookLibraryState(librarySelectedItem()).label"></span>
+                  </div>
+                  <div class="bookLibraryInspectorHero">
+                    <div class="bookLibraryInspectorArt" :class="{'is-empty': !bookCoverUrl(librarySelectedItem())}">
+                      <img x-show="bookCoverUrl(librarySelectedItem())" :src="bookCoverUrl(librarySelectedItem())" :alt="bookTitle(librarySelectedItem()) + ' cover'" />
+                      <span x-show="!bookCoverUrl(librarySelectedItem())" x-text="bookInitial(librarySelectedItem())"></span>
+                    </div>
+                    <div class="bookLibraryInspectorCopy">
+                      <span class="chip green" x-text="librarySelectedItem()?._kind === 'audiobook' ? 'AUDIOBOOK' : bookFormat(librarySelectedItem())"></span>
+                      <h3 x-text="bookTitle(librarySelectedItem())"></h3>
+                      <p x-text="[bookAuthor(librarySelectedItem()), librarySelectedItem()?.year, librarySelectedItem()?.size ? fmtSize(librarySelectedItem().size) : ''].filter(Boolean).join(' · ')"></p>
+                    </div>
+                  </div>
+                  <div class="bookLibraryProgress">
+                    <span><strong x-text="librarySelectedItem()?._kind === 'audiobook' ? 'Ready in Audiobooks' : (isBookOffline(librarySelectedItem()) ? 'Ready on this device' : 'Server copy ready')"></strong><small x-text="librarySelectedItem()?._kind === 'audiobook' ? 'Open the audiobook workspace to listen or scan Audiobookshelf.' : (isBookOffline(librarySelectedItem()) ? 'Open inside PiMedia even when the server is unavailable.' : 'Save a local browser copy before reading offline.')"></small></span>
+                    <span class="chip" :class="isBookOffline(librarySelectedItem()) ? 'green' : 'blue'" x-text="isBookOffline(librarySelectedItem()) ? 'Offline' : 'Library'"></span>
+                    <span class="bookLibraryProgressBar"><span style="width:100%"></span></span>
+                  </div>
+                  <p class="bookLibrarySummary" x-text="bookDescription(librarySelectedItem())"></p>
+                  <div class="detailFacts">
+                    <span class="chip" x-text="librarySelectedItem()?._kind === 'audiobook' ? 'Audio library' : bookFormat(librarySelectedItem())"></span>
+                    <span class="chip" x-show="librarySelectedItem()?.mtime" x-text="'Added ' + fmtRecentWhen(librarySelectedItem()?.mtime)"></span>
+                    <span class="chip" x-text="libraryTargetCount() ? libraryTargetCount() + ' delivery targets' : 'No delivery target'"></span>
+                  </div>
+                  <div class="bookLibraryPath" :title="bookPathLine(librarySelectedItem())" x-text="bookPathLine(librarySelectedItem())"></div>
+                  <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind !== 'audiobook'">
+                    <button class="btn primary" type="button" @click="openSelectedReader(librarySelectedItem())">Open reader</button>
+                    <button class="btn" type="button" @click="saveSelectedOffline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel || isBookOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Saved on this device' : 'Save to this device'"></button>
+                    <button class="btn" type="button" @click="sendSelectedBookToKindle(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kindle</button>
+                    <button class="btn" type="button" @click="sendSelectedBookToKobo(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kobo</button>
+                    <button class="btn" type="button" @click="openBookOnline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel">Open outside</button>
+                  </div>
+                  <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind === 'audiobook'">
+                    <button class="btn primary" type="button" @click="openAudiobookDetail(librarySelectedItem(), {search:false})">Open audiobook</button>
                     <button class="btn" type="button" @click="refreshAudiobookshelf()" :disabled="audiobookshelfLoading">Scan Audiobookshelf</button>
                   </div>
+                  <small class="bookLibraryActionStatus" x-show="bookDeliveryStatus || offlineStatus" x-text="bookDeliveryStatus || offlineStatus"></small>
+                </section>
+
+                <section class="bookLibraryInspector bookLibraryInspectorEmpty" x-show="!librarySelectedItem()">
+                  <div class="musicEmptyState"><strong>Your library is empty.</strong><p>Downloaded ebooks and audiobooks will appear here.</p></div>
+                </section>
+              </div>
+
+              <section class="bookListStudio">
+                <div class="bookListRail">
+                  <div class="panelHeader"><div><h3>Reading lists</h3><p>Choose a shelf or make a new one.</p></div><button class="musicMiniButton" type="button" @click="_loadLists()" :disabled="listsLoading" aria-label="Refresh reading lists">↻</button></div>
+                  <div class="bookListComposer">
+                    <input x-model="newListName" type="text" placeholder="New reading list" aria-label="New reading list name" @keydown.enter.prevent="createList()" />
+                    <button class="btn primary" type="button" @click="createList()" :disabled="!newListName.trim()">Create</button>
+                  </div>
+                  <div class="bookListGrid" x-show="lists.length">
+                    <template x-for="list in lists" :key="'library-list:' + list.id">
+                      <button class="bookListCard" type="button" :class="{'active': selectedList?.id === list.id}" :aria-pressed="selectedList?.id === list.id" @click="selectList(list); dropListItem(list)">
+                        <span class="bookListGlyph" aria-hidden="true">B</span>
+                        <span><strong x-text="list.name"></strong><small x-text="(list.items || []).length + ' books'"></small></span>
+                        <span class="chip" :class="selectedList?.id === list.id ? 'green' : ''" x-text="selectedList?.id === list.id ? 'Open' : 'View'"></span>
+                      </button>
+                    </template>
+                  </div>
+                  <div class="musicEmptyState" x-show="!listsLoading && !lists.length" x-text="listsStatus || 'Create your first reading list.'"></div>
                 </div>
-                <div class="previewBox" style="margin-top:12px;">
-                  <span class="chip green">Offline state</span>
-                  <strong x-text="offlineBooks.length + ' books stored on this device'"></strong>
-                  <small>EPUB/PDF/TXT open inside PiMedia when saved offline.</small>
+                <div class="bookListEditor" x-show="selectedList">
+                  <div class="bookListEditorHeader">
+                    <div><span class="chip green">Reading list</span><h3 x-text="selectedList?.name"></h3><p x-text="(selectedList?.items || []).length + ' saved books'"></p></div>
+                    <div class="bookListEditorActions"><button class="btn" type="button" @click="confirmDeleteListId === selectedList?.id ? deleteList(selectedList) : requestDeleteList(selectedList)" x-text="confirmDeleteListId === selectedList?.id ? 'Confirm delete' : 'Delete list'"></button></div>
+                  </div>
+                  <div class="bookListAddTarget" x-show="librarySelectedItem()">
+                    <span><strong x-text="'Add ' + bookTitle(librarySelectedItem())"></strong><small x-text="bookAuthor(librarySelectedItem()) || 'Selected in the library above'"></small></span>
+                    <button class="btn" :class="{'primary': !selectedLibraryItemOnList()}" type="button" @click="addSelectedLibraryItemToList()" :disabled="selectedLibraryItemOnList()" x-text="selectedLibraryItemOnList() ? 'Already on list' : 'Add to list'"></button>
+                  </div>
+                  <div class="bookListBooks">
+                    <template x-for="item in selectedList?.items || []" :key="'library-list-book:' + item.id">
+                      <div class="bookListBookRow" draggable="true" @dragstart="startListDrag(selectedList, item)">
+                        <span class="bookListBookArt" :class="{'is-empty': !bookCoverUrl(item)}"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span>
+                        <button class="bookListBookCopy" type="button" @click="openListItem(item)"><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item.year, item.subtitle].filter(Boolean).join(' · ')"></small></button>
+                        <button class="musicMiniButton danger" type="button" @click="removeListItem(selectedList, item)" :aria-label="'Remove ' + bookTitle(item)">×</button>
+                      </div>
+                    </template>
+                    <div class="musicEmptyState" x-show="!(selectedList?.items || []).length">This list is empty. Add the selected book above.</div>
+                  </div>
+                </div>
+                <div class="bookListEditor bookListEditorEmpty" x-show="!selectedList"><div class="musicEmptyState"><strong>No list selected.</strong><p>Create or choose a reading list to begin.</p></div></div>
+              </section>
+
+              <section class="bookGoodreadsPrototype">
+                <div class="bookGoodreadsIntro">
+                  <span class="chip orange">Goodreads import</span>
+                  <h3>Turn an export into a useful shelf.</h3>
+                  <p>Import the CSV into a named reading list. Nothing downloads during import.</p>
+                </div>
+                <div class="bookGoodreadsForm">
+                  <label class="bookGoodreadsPicker">
+                    <input type="file" accept=".csv,text/csv" x-ref="goodreadsFileInput" @change="onGoodreadsFile($event)" />
+                    <span x-text="goodreadsFileName || 'Choose Goodreads CSV'"></span>
+                  </label>
+                  <input x-model="goodreadsListName" type="text" placeholder="Imported list name" aria-label="Imported Goodreads list name" />
+                  <button class="btn primary" type="button" @click="importGoodreads()" :disabled="!goodreadsFile || goodreadsLoading">
+                    <span class="spinner sm" x-show="goodreadsLoading" aria-hidden="true"></span>
+                    <span x-text="goodreadsLoading ? 'Importing...' : 'Import Goodreads'"></span>
+                  </button>
+                  <div class="bookGoodreadsOptions"><span x-text="goodreadsStatus || 'Creates or updates one personal Books list.'"></span><span>CSV stays on this device until import.</span></div>
                 </div>
               </section>
             </div>
@@ -10244,23 +10356,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=301"></script>
-<script defer src="/js/api.js?v=301"></script>
-<script defer src="/js/offline.js?v=301"></script>
-<script defer src="/js/app.js?v=301"></script>
-<script defer src="/js/views/activity.js?v=301"></script>
-<script defer src="/js/views/torrents.js?v=301"></script>
-<script defer src="/js/views/queue.js?v=301"></script>
-<script defer src="/js/views/music-cinema.js?v=301"></script>
-<script defer src="/js/views/music.js?v=301"></script>
-<script defer src="/js/views/files.js?v=301"></script>
-<script defer src="/js/views/services.js?v=301"></script>
-<script defer src="/js/views/manga.js?v=301"></script>
-<script defer src="/js/views/manga-cinema.js?v=301"></script>
-<script defer src="/js/views/books.js?v=301"></script>
-<script defer src="/js/views/offline-page.js?v=301"></script>
-<script defer src="/js/views/audiobooks.js?v=301"></script>
-<script defer src="/js/palette.js?v=301"></script>
+<script defer src="/js/shader.js?v=302"></script>
+<script defer src="/js/api.js?v=302"></script>
+<script defer src="/js/offline.js?v=302"></script>
+<script defer src="/js/app.js?v=302"></script>
+<script defer src="/js/views/activity.js?v=302"></script>
+<script defer src="/js/views/torrents.js?v=302"></script>
+<script defer src="/js/views/queue.js?v=302"></script>
+<script defer src="/js/views/music-cinema.js?v=302"></script>
+<script defer src="/js/views/music.js?v=302"></script>
+<script defer src="/js/views/files.js?v=302"></script>
+<script defer src="/js/views/services.js?v=302"></script>
+<script defer src="/js/views/manga.js?v=302"></script>
+<script defer src="/js/views/manga-cinema.js?v=302"></script>
+<script defer src="/js/views/books.js?v=302"></script>
+<script defer src="/js/views/offline-page.js?v=302"></script>
+<script defer src="/js/views/audiobooks.js?v=302"></script>
+<script defer src="/js/palette.js?v=302"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
