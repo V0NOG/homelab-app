@@ -3,10 +3,13 @@ Transmission torrent client — wraps transmission-remote CLI.
 All disk I/O via asyncio.to_thread to avoid blocking the event loop.
 """
 import asyncio
+import json
 import math
 import re
 import subprocess
 from typing import Any, Optional
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from app.config import get_settings
 
@@ -26,6 +29,30 @@ def _run(*args: str) -> str:
 def _host() -> str:
     settings = get_settings()
     return f"{settings.transmission_host}:{settings.transmission_port}"
+
+
+def _rpc_sync(method: str, arguments: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """Call Transmission RPC, negotiating its CSRF session id."""
+    settings = get_settings()
+    url = f"http://{settings.transmission_host}:{settings.transmission_port}/transmission/rpc"
+    payload = json.dumps({"method": method, "arguments": arguments or {}}).encode("utf-8")
+    session_id = ""
+    for _ in range(2):
+        headers = {"Content-Type": "application/json"}
+        if session_id:
+            headers["X-Transmission-Session-Id"] = session_id
+        try:
+            with urlopen(Request(url, data=payload, headers=headers), timeout=10) as response:
+                body = json.loads(response.read().decode("utf-8") or "{}")
+            if body.get("result") != "success":
+                raise RuntimeError(f"Transmission RPC {method}: {body.get('result') or 'unknown error'}")
+            return body.get("arguments") or {}
+        except HTTPError as error:
+            if error.code == 409:
+                session_id = error.headers.get("X-Transmission-Session-Id", "")
+                continue
+            raise
+    raise RuntimeError(f"Transmission RPC {method}: session negotiation failed")
 
 
 def _parse_bytes(txt: str) -> Optional[int]:
@@ -190,8 +217,6 @@ def get_info_sync(tid: int) -> dict[str, Any]:
                 f = float(v)
                 if not math.isfinite(f):
                     continue
-                if f <= 1.0:
-                    f = f * 100.0
                 pct = max(0.0, min(100.0, f))
             except Exception:
                 pass
@@ -263,8 +288,6 @@ def list_all_info_sync() -> list[dict[str, Any]]:
                 f = float(v)
                 if not math.isfinite(f):
                     continue
-                if f <= 1.0:
-                    f = f * 100.0
                 cur["percent"] = max(0.0, min(100.0, f))
             except Exception:
                 pass
@@ -313,7 +336,27 @@ def stop_sync(tid: int) -> None:
 
 
 def start_sync(tid: int) -> None:
-    _run("transmission-remote", _host(), "-t", str(tid), "--start")
+    # Explicit PiMedia requests should not sit behind stale magnets in
+    # Transmission's normal download queue.
+    try:
+        _rpc_sync("torrent-start-now", {"ids": [int(tid)]})
+    except Exception:
+        # Older/authenticated daemons may not expose RPC to the app process.
+        # Normal CLI start is still better than failing an accepted request.
+        _run("transmission-remote", _host(), "-t", str(tid), "--start")
+
+
+def reannounce_sync(tid: int) -> None:
+    _run("transmission-remote", _host(), "-t", str(tid), "--reannounce")
+
+
+def configure_queue_sync(download_queue_size: int = 12, stalled_minutes: int = 2) -> None:
+    _rpc_sync("session-set", {
+        "download-queue-enabled": True,
+        "download-queue-size": max(1, int(download_queue_size)),
+        "queue-stalled-enabled": True,
+        "queue-stalled-minutes": max(1, int(stalled_minutes)),
+    })
 
 
 def verify_sync(tid: int) -> None:
@@ -348,6 +391,14 @@ async def stop(tid: int) -> None:
 
 async def start(tid: int) -> None:
     await asyncio.to_thread(start_sync, tid)
+
+
+async def reannounce(tid: int) -> None:
+    await asyncio.to_thread(reannounce_sync, tid)
+
+
+async def configure_queue(download_queue_size: int = 12, stalled_minutes: int = 2) -> None:
+    await asyncio.to_thread(configure_queue_sync, download_queue_size, stalled_minutes)
 
 
 async def verify(tid: int) -> None:

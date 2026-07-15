@@ -35,6 +35,7 @@ from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import activity as activity_service
 from app.services import user_lists
+from app.services.books import recommendations as book_recommendations
 from app.services.media import audiobookshelf, jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
@@ -589,6 +590,70 @@ _AUDIOBOOK_TITLE_HINTS = re.compile(
 )
 
 
+def _clean_audiobook_query(title: str) -> str:
+    value = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', str(title or ''))
+    value = value.replace('.', ' ').replace('_', ' ')
+    value = re.sub(
+        r'\b(?:unabridged|audiobook|audio\s+book|m4b|aax|mp3|flac|aac|opus|'
+        r'\d{2,3}\s*kbps|retail|chaptered|chapters?)\b',
+        ' ',
+        value,
+        flags=re.IGNORECASE,
+    )
+    value = re.sub(r'\b(?:19|20)\d{2}\b', ' ', value)
+    return ' '.join(value.split()).strip(' -')
+
+
+def _audiobook_match_score(query: str, candidate: dict) -> float:
+    normalise = lambda value: re.sub(r'[^a-z0-9]+', ' ', str(value or '').casefold()).strip()
+    query_text = normalise(query)
+    query_tokens = set(query_text.split())
+    title_text = normalise(candidate.get('title'))
+    title_tokens = set(title_text.split())
+    author_text = normalise(candidate.get('author'))
+    author_tokens = set(author_text.split())
+    if not query_tokens or not title_tokens:
+        return 0.0
+    title_overlap = len(query_tokens & title_tokens) / len(title_tokens)
+    author_overlap = len(query_tokens & author_tokens) / len(author_tokens) if author_tokens else 0.0
+    score = title_overlap * 2.0 + author_overlap
+    if title_text and title_text in query_text:
+        score += 1.0
+    return score
+
+
+async def _audiobook_metadata(title: str, limit: int = 6) -> tuple[list[dict], float]:
+    query = _clean_audiobook_query(title)
+    if len(query) < 2:
+        return [], 0.0
+    try:
+        payload = await book_recommendations.seed_search('audiobooks', query, limit=limit)
+    except Exception as exc:
+        logger.debug('Audiobook metadata lookup failed query=%r: %s', query, exc)
+        return [], 0.0
+    rows: list[tuple[float, dict]] = []
+    for item in payload.get('items') or []:
+        if not isinstance(item, dict) or not item.get('title'):
+            continue
+        candidate = {
+            'source': 'openlibrary',
+            'kind': 'audiobooks',
+            'type': 'audiobook',
+            'id': item.get('id'),
+            'title': item.get('title'),
+            'name': item.get('title'),
+            'author': item.get('author') or '',
+            'year': item.get('year'),
+            'isbn': item.get('isbn') or '',
+            'coverUrl': item.get('coverUrl') or item.get('posterUrl') or '',
+            'posterUrl': item.get('posterUrl') or item.get('coverUrl') or '',
+            'label': ' · '.join(str(value) for value in (item.get('title'), item.get('author'), item.get('year')) if value),
+        }
+        rows.append((_audiobook_match_score(query, candidate), candidate))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    return [row[1] for row in rows], (rows[0][0] if rows else 0.0)
+
+
 def _guess_category(title: str, files: list[dict]) -> str:
     video = [f for f in files if f["ext"] in _ALLOWED_VIDEO_EXT]
     audio = [f for f in files if f["ext"] in _ALLOWED_AUDIO_EXT]
@@ -1139,6 +1204,24 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
                 auto_user_id = jid
                 kobo_device_ids = ",".join(valid)
 
+    fallback_candidates = []
+    for row in (body.get("fallback_candidates") or [])[:4]:
+        if not isinstance(row, dict):
+            continue
+        fallback_magnet = str(row.get("magnet") or "").strip()
+        if not fallback_magnet.startswith("magnet:"):
+            continue
+        try:
+            fallback_seeders = max(0, int(row.get("seeders") or 0))
+        except (TypeError, ValueError):
+            fallback_seeders = 0
+        fallback_candidates.append({
+            "magnet": fallback_magnet[:8000],
+            "title": str(row.get("title") or "")[:300],
+            "source": str(row.get("source") or "")[:80],
+            "seeders": fallback_seeders,
+        })
+
     entry = await dl_queue.add(
         title, magnet, info_hash, category, requested_by,
         kindle_user_id=auto_user_id,
@@ -1147,6 +1230,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         kobo_device_ids=kobo_device_ids,
         book_auto_import=book_auto_import,
         workflow_owner=workflow_owner,
+        fallback_candidates=fallback_candidates,
     )
     request_kind = "books" if category in {"book", "books", "ebook", "ebooks"} else ("audiobooks" if category == "audiobooks" else "torrents")
     try:
@@ -1295,6 +1379,10 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         await dl_queue.reconcile_once()
         activity_router.invalidate_alerts_cache()
         return JSONResponse({"success": True, "id": qid, "reconciled": True})
+    if status in ("queued", "downloading"):
+        # Retry is intentionally idempotent for active work. Older cached
+        # clients may still issue several kickstart requests after queuing.
+        return JSONResponse({"success": True, "id": qid, "active": True, "item": entry})
     if status not in ("failed", "cancelled"):
         raise HTTPException(status_code=409, detail="Only failed/cancelled items can be retried")
     new_entry = await dl_queue.retry_existing(qid)
@@ -1390,6 +1478,20 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     candidates: list = []
     tmdb_debug = ""
 
+    audio_only = any(f["ext"] in _ALLOWED_AUDIO_EXT for f in files) and not any(f["ext"] in _ALLOWED_VIDEO_EXT for f in files)
+    should_probe_audiobook = category == "audiobooks" or (
+        audio_only and guessed_cat == "music" and stored_cat not in {"movies", "tv", "music"}
+    )
+    if should_probe_audiobook:
+        audiobook_candidates, audiobook_score = await _audiobook_metadata(raw_title)
+        if category == "audiobooks" or audiobook_score >= 3.5:
+            category = "audiobooks"
+            suggested["kind"] = "audiobooks"
+            suggested["title"] = _clean_audiobook_query(raw_title) or clean_title
+            if audiobook_candidates:
+                candidates = audiobook_candidates
+                suggested.update(audiobook_candidates[0])
+
     # Use the clean show name for TV search, clean title for movies
     tmdb_query = show_guess or clean_title
 
@@ -1435,12 +1537,15 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         name_lower = f["rel"].lower()
         is_episode = bool(re.search(r"\bS\d{1,2}E\d{1,3}\b", name_lower, re.I))
         is_sample = bool(re.search(r"(^|[._\-\s/])sample([._\-\s/]|$)", name_lower, re.I)) and not is_episode
+        default_action = f["default_action"]
+        if category == "audiobooks" and f["ext"] in {".jpg", ".jpeg", ".png"} and re.search(r"(^|/)(cover|folder|front)[._\-\s]", name_lower):
+            default_action = "keep"
         file_list.append({
             "rel": f["rel"],
             "name": Path(f["rel"]).name,
             "size": f["size"],
             "ext": f.get("ext") or Path(f["rel"]).suffix.lower(),
-            "default_action": f["default_action"],
+            "default_action": default_action,
             "is_sample": is_sample,
         })
 
@@ -1461,6 +1566,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "suggested_dest": _normalise_dest_type(str(suggested.get("kind") or category)),
         "suggested_title": final_title,
         "suggested_year": suggested.get("year") or final_year,
+        "suggested_author": suggested.get("author") or "",
         "tmdb_debug": tmdb_debug,
         # Seasons detected across the staged files — lets the UI show
         # "N seasons detected" and decide whether auto-split is useful.

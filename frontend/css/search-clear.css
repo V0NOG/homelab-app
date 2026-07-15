@@ -1,0 +1,85 @@
+.themedSearchInput {
+  position: relative;
+  display: block;
+  min-width: 0;
+  width: 100%;
+  --search-clear-accent: 110, 231, 167;
+}
+
+.themedSearchInput > input {
+  width: 100%;
+  padding-right: 48px !important;
+}
+
+.themedSearchInput > input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
+}
+
+.themedSearchClear {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 7px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .07);
+  box-shadow: inset 0 1px rgba(255, 255, 255, .05);
+  color: rgba(232, 239, 249, .76);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: opacity .16s ease, transform .16s ease, border-color .16s ease, background .16s ease, color .16s ease;
+}
+
+.themedSearchInput:has(input:placeholder-shown) .themedSearchClear {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) scale(.84);
+}
+
+.themedSearchClear:hover {
+  border-color: rgba(var(--search-clear-accent), .54);
+  background: rgba(var(--search-clear-accent), .13);
+  color: rgb(var(--search-clear-accent));
+  transform: translateY(-50%) scale(1.04);
+}
+
+.themedSearchClear:active {
+  transform: translateY(-50%) scale(.94);
+}
+
+.themedSearchClear:focus-visible {
+  outline: 2px solid rgba(var(--search-clear-accent), .72);
+  outline-offset: 2px;
+}
+
+.musicCinemaPage .themedSearchInput { --search-clear-accent: 255, 112, 122; }
+.mangaCinemaPage .themedSearchInput { --search-clear-accent: 105, 167, 255; }
+.booksCinemaPage .themedSearchInput { --search-clear-accent: 110, 231, 167; }
+.torrentCinemaPage:not(.musicCinemaPage):not(.mangaCinemaPage):not(.booksCinemaPage) .themedSearchInput { --search-clear-accent: 255, 184, 107; }
+
+.paletteInputRow .themedSearchInput {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.paletteInputRow .themedSearchClear {
+  right: 1px;
+}
+
+@media (max-width: 520px) {
+  .themedSearchClear {
+    width: 36px;
+    height: 36px;
+    right: 5px;
+  }
+
+  .themedSearchInput > input {
+    padding-right: 47px !important;
+  }
+}

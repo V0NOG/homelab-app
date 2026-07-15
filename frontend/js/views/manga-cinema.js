@@ -3,6 +3,7 @@ function mangaCinemaView() {
   const baseSetSection = view.setSection;
   const baseSetReaderMode = view.setReaderMode;
   const baseSetReaderScale = view.setReaderScale;
+  const baseBackToChapterList = view.backToChapterList;
   return {
     ...view,
     section: 'dashboard',
@@ -37,7 +38,7 @@ function mangaCinemaView() {
       }
       await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
-        this.section = 'dashboard';
+        this.section = 'offline';
       } else {
         await Promise.allSettled([this.loadSources(), this.loadLibrary()]);
         this.loadRecommendations();
@@ -45,13 +46,14 @@ function mangaCinemaView() {
     },
 
     setSection(section) {
-      const next = ['dashboard', 'results', 'detail', 'library', 'reader'].includes(section) ? section : 'dashboard';
+      const next = ['dashboard', 'results', 'detail', 'library', 'offline', 'reader'].includes(section) ? section : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
+      if (next === 'offline') this.loadOfflineItems();
     },
 
     goBackSection() {
@@ -85,6 +87,7 @@ function mangaCinemaView() {
     heroChip() {
       if (this.section === 'detail') return 'Manga detail';
       if (this.section === 'library') return 'Tracked library';
+      if (this.section === 'offline') return 'Offline manga';
       if (this.section === 'reader') return 'Reader';
       return 'Manga workspace';
     },
@@ -92,6 +95,7 @@ function mangaCinemaView() {
     heroTitle() {
       if (this.section === 'detail') return this.selected?.title || 'Series detail';
       if (this.section === 'library') return 'Followed series and chapter health.';
+      if (this.section === 'offline') return 'Saved chapters, ready anywhere.';
       if (this.section === 'reader') return this.readerChapter ? `${this.selected?.title || 'Manga'} · Chapter ${this.readerChapter.chapter || ''}` : 'Open a saved chapter.';
       return 'Search, follow, and read manga cleanly.';
     },
@@ -99,13 +103,38 @@ function mangaCinemaView() {
     heroText() {
       if (this.section === 'detail') return this.detailStatus || 'Choose chapters, save offline, or continue reading from the same panel.';
       if (this.section === 'library') return 'Latest checks, current chapter, missing chapters, and reader actions stay visible without opening the classic manga page.';
+      if (this.section === 'offline') return 'Read and manage chapters stored on this device without leaving the Manga workspace.';
       if (this.section === 'reader') return this.readerStatus || 'Use focused reader mode or keep the chapter queue beside the page.';
       return 'Dropdown search uses the manga recommendation seed API first, then the enabled manga sources for live results.';
     },
 
     navIndex() {
-      const map = { dashboard: 0, results: 0, detail: -1, library: 1, reader: 2 };
+      const map = { dashboard: 0, results: 0, detail: -1, library: 1, offline: 2, reader: 3 };
       return map[this.section] ?? 0;
+    },
+
+    openCinemaOfflineSeries(group) {
+      if (!group) return;
+      this.offlineSelectedSeries = group.key;
+      this.selected = group.series || null;
+      this.chapters = (group.records || []).map(record => record.chapter).filter(Boolean);
+      this.chapterFilter = '';
+      this.readerChapterFilter = '';
+      this.detailStatus = this.offlineGroupMeta(group);
+      this.setSection('offline');
+    },
+
+    backToCinemaOfflineSeries() {
+      this.offlineSelectedSeries = '';
+      this.setSection('offline');
+    },
+
+    backToChapterList() {
+      if (this.readerOrigin === 'offline') {
+        this.setSection('offline');
+        return;
+      }
+      return baseBackToChapterList.call(this);
     },
 
     searchSubmit() {

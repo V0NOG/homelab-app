@@ -40,6 +40,7 @@ const API = (() => {
       method,
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token()}` },
     };
+    if (options.cache) opts.cache = options.cache;
     if (controller) {
       opts.signal = controller.signal;
       timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -150,7 +151,7 @@ const API = (() => {
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
-    torrentQueue:    ()     => get('/api/v1/torrents/queue'),
+    torrentQueue:    ()     => get('/api/v1/torrents/queue', { cache: 'no-store', timeoutMs: 10000 }),
     torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
     torrentRecover:  (options = {}) => post('/api/v1/torrents/queue/recover', options),
     torrentRecoverySettings: () => get('/api/v1/torrents/queue/recovery-settings'),

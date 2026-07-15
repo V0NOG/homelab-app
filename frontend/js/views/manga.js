@@ -153,7 +153,7 @@ function mangaView() {
 
     setSection(name) {
       const normalized = name === 'search' || name === 'sources' ? 'dashboard' : name;
-      const next = ['dashboard', 'results', 'detail', 'reader', 'library'].includes(normalized) ? normalized : 'dashboard';
+      const next = ['dashboard', 'results', 'detail', 'reader', 'library', 'offline'].includes(normalized) ? normalized : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory && next !== 'reader' && this.section !== 'reader') {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -203,7 +203,7 @@ function mangaView() {
         const saved = localStorage.getItem('hl_manga_section') || '';
         if (saved === 'search' || saved === 'sources') {
           this.section = 'dashboard';
-        } else if (['dashboard', 'library'].includes(saved)) {
+        } else if (['dashboard', 'library', 'offline'].includes(saved)) {
           this.section = saved;
         } else if (['results', 'detail', 'reader'].includes(saved)) {
           this.section = 'dashboard';
@@ -1514,29 +1514,21 @@ function mangaView() {
       const cinemaActive = Alpine.store('app')?.activeTab === 'manga_cinema';
       const scope = document.querySelector(cinemaActive ? '.mangaCinemaPage' : '[x-data="mangaView()"]');
       const reader = scope?.querySelector('.mangaCinemaReaderPages, .mangaReaderPages, .mangaReaderPage');
-      if (!reader) {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+      const scrollOwners = [];
+      let node = reader || scope;
+      while (node && node !== document.body && node !== document.documentElement) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) scrollOwners.push(node);
+        node = node.parentElement;
       }
 
-      let scrollOwner = reader.parentElement;
-      while (scrollOwner && scrollOwner !== document.body && scrollOwner !== document.documentElement) {
-        const style = getComputedStyle(scrollOwner);
-        if (/(auto|scroll)/.test(style.overflowY) && scrollOwner.scrollHeight > scrollOwner.clientHeight) break;
-        scrollOwner = scrollOwner.parentElement;
-      }
-
-      if (scrollOwner && scrollOwner !== document.body && scrollOwner !== document.documentElement) {
-        const top = scrollOwner.scrollTop + reader.getBoundingClientRect().top - scrollOwner.getBoundingClientRect().top - 12;
-        scrollOwner.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-        return;
-      }
-
-      const topbarHeight = document.querySelector('.migrationTopbar')?.getBoundingClientRect().height || 0;
-      const top = window.scrollY + reader.getBoundingClientRect().top - topbarHeight - 12;
+      // The reader can sit inside a page-level scrolling shell on mobile.
+      // Reset every owner as well as the document so this means page top,
+      // not merely the first manga image.
+      scrollOwners.forEach(owner => owner.scrollTo({ top: 0, left: 0, behavior: 'smooth' }));
       const scrollingElement = document.scrollingElement;
-      if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-      else window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
     },
 
     readerStyle() {

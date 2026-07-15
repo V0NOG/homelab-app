@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # Auth
     jwt_secret: str = ""
-    jwt_expire_minutes: int = 480
+    jwt_expire_minutes: int = 60 * 24 * 7
     torrent_api_key: str = ""
 
     # Jellyfin

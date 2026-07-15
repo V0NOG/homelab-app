@@ -15,8 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=307" />
-  <script>window.PIMEDIA_ASSET_VERSION = '307';</script>
+  <link rel="stylesheet" href="/css/app.css?v=313" />
+  <link rel="stylesheet" href="/css/search-clear.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '313';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -1659,6 +1660,29 @@
                       </button>
                       <small x-show="torrentDetailSeasonCount" x-text="'Season ' + Number(torrentDetailSeason) + ' of ' + torrentDetailSeasonCount + (torrentDetailMaxEpisode() ? ' · ' + torrentDetailMaxEpisode() + ' episodes' : '')"></small>
                     </div>
+                    <section class="torrentSeasonPlan" x-show="torrentDetailDownloadScope==='season' && torrentDetailMaxEpisode()">
+                      <div class="torrentSeasonPlanHeader">
+                        <div>
+                          <strong>Can’t find a complete season?</strong>
+                          <small>Build one verified episode at a time without manually opening every search.</small>
+                        </div>
+                        <button type="button" class="btn sm" @click="buildTorrentSeasonPlan()" :disabled="torrentSeasonPlanLoading || torrentSeasonPlanQueuing">
+                          <span x-text="torrentSeasonPlanLoading ? 'Checking episodes...' : (torrentSeasonPlan.length ? 'Check again' : 'Find full season')"></span>
+                        </button>
+                      </div>
+                      <p class="torrentSeasonPlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
+                      <div class="torrentSeasonPlanEpisodes" x-show="torrentSeasonPlan.length">
+                        <template x-for="row in torrentSeasonPlan" :key="'season-plan-' + row.episode">
+                          <div class="torrentSeasonPlanEpisode" :class="{ready:row.candidate, missing:!row.loading && !row.candidate, queued:row.queued}">
+                            <span x-text="'E' + String(row.episode).padStart(2, '0')"></span>
+                            <strong x-text="row.loading ? 'Checking' : (row.queued ? 'Queued' : (row.candidate ? ((row.candidate.seeders || 0) + ' reported') : 'Missing'))"></strong>
+                          </div>
+                        </template>
+                      </div>
+                      <button type="button" class="btn primary torrentSeasonPlanQueue" x-show="torrentSeasonPlan.length" @click="queueTorrentSeasonPlan()" :disabled="!torrentSeasonPlanReady() || torrentSeasonPlanQueuing">
+                        <span x-text="torrentSeasonPlanQueuing ? 'Queuing season...' : (torrentSeasonPlan.every(row => row.queued) ? 'Season queued' : (torrentSeasonPlanReady() ? (torrentSeasonPlan.some(row => row.queued) ? 'Retry remaining episodes' : 'Queue verified season') : 'Complete coverage required'))"></span>
+                      </button>
+                    </section>
                     <p class="torrentDetailNotice bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p>
                     <div class="torrentDetailActions">
                       <button type="button" class="btn" @click="closeTorrentDetail()">Back</button>
@@ -1933,12 +1957,14 @@
                   <div><h3>Move preview</h3><p>Jellyfin-safe destination.</p></div>
                 </div>
                 <div class="fieldGrid">
-                  <div class="field"><label>Type</label><select :value="torrentCinemaReviewTypeValue()"><option value="movie">Movie</option><option value="tv">TV</option></select></div>
-                  <div class="field"><label>Year</label><input :value="torrentCinemaReviewYear()" /></div>
-                  <div class="field" style="grid-column:1/-1;"><label>Title</label><input :value="torrentCinemaReviewTitle()" /></div>
-                  <div class="field" x-show="torrentCinemaReviewTypeValue() === 'tv'"><label x-text="torrentCinemaReviewEpisodeRows().length > 1 ? 'Seasons' : 'Season'"></label><input :value="torrentCinemaReviewSeasonSummary()" /></div>
+                  <div class="field"><label>Type</label><select :value="torrentCinemaReviewTypeValue()" @change="updateTorrentCinemaReviewField('destType', $event.target.value)"><option value="movie">Movie</option><option value="tv">TV</option><option value="audiobooks">Audiobook</option></select></div>
+                  <div class="field"><label>Year</label><input :value="torrentCinemaReviewYear()" @input="updateTorrentCinemaReviewField('year', $event.target.value)" /></div>
+                  <div class="field" x-show="torrentCinemaReviewTypeValue() === 'audiobooks'" style="grid-column:1/-1;"><label>Author</label><input :value="torrentCinemaReviewAuthor()" @input="updateTorrentCinemaReviewField('author', $event.target.value)" placeholder="Audiobook author" /></div>
+                  <div class="field" style="grid-column:1/-1;"><label x-text="torrentCinemaReviewTypeValue() === 'audiobooks' ? 'Book title' : 'Title'"></label><input :value="torrentCinemaReviewTitle()" @input="updateTorrentCinemaReviewField('title', $event.target.value)" /></div>
+                  <div class="field" x-show="torrentCinemaReviewTypeValue() === 'tv'"><label x-text="torrentCinemaReviewEpisodeRows().length > 1 ? 'Seasons' : 'Season'"></label><input :value="torrentCinemaReviewSeasonSummary()" @input="updateTorrentCinemaReviewField('season', $event.target.value)" /></div>
                   <div class="field" x-show="torrentCinemaReviewTypeValue() === 'tv'"><label x-text="torrentCinemaReviewEpisodeRows().length > 1 ? 'Episodes' : 'Episode'"></label><input :value="torrentCinemaReviewEpisodeSummary()" /></div>
                 </div>
+                <div class="torrentDetailNotice" x-show="torrentCinemaReviewTypeValue() === 'audiobooks' && torrentCinemaReviewMetadataMatches().length" x-text="'Matched ' + torrentCinemaReviewMetadataMatches().length + ' OpenLibrary result' + (torrentCinemaReviewMetadataMatches().length === 1 ? '' : 's') + '. Title, author, year, and cover metadata were prefilled.'"></div>
                 <div class="previewBox" style="margin-top:12px;">
                   <span class="chip blue">Final path</span>
                   <template x-for="path in torrentCinemaReviewPreviewPaths().slice(0, 6)" :key="'cinema-review-path-' + path">
@@ -1970,7 +1996,7 @@
                   <template x-for="item in torrentCinemaActiveItems()" :key="'cinema-active-' + item.id">
                     <button type="button" class="queueRow" :class="{active: cinemaQueueSelectedId === item.id}" @click="openTorrentCinemaQueueItem(item)">
                       <span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small><span class="progress" :style="'--p:' + Math.max(1, Math.round(Number(item.progress || 0))) + '%'"><span></span></span></span>
-                      <span class="chip blue" x-text="item.progress != null ? Math.round(Number(item.progress || 0)) + '%' : (item.status_label || item.status || 'Active')"></span>
+                      <span class="chip blue" x-text="item.progress != null ? torrentProgressLabel(item.progress) : (item.status_label || item.status || 'Active')"></span>
                     </button>
                   </template>
                 </div>
@@ -4493,7 +4519,7 @@
                           <span x-text="chip"></span>
                         </template>
                       </div>
-                      <div class="progressBar tqRowProgress" x-show="torrentShowProgress(item)" :title="Math.round(item.progress || 0) + '%'">
+                      <div class="progressBar tqRowProgress" x-show="torrentShowProgress(item)" :title="torrentProgressLabel(item.progress)">
                         <div :style="'width:' + Math.max(0, Math.min(100, item.progress || 0)) + '%'"></div>
                       </div>
                       <div class="mqRowBadges">
@@ -7189,6 +7215,10 @@
               Library
               <span class="pill sm info" x-show="library.length" x-text="library.length"></span>
             </button>
+            <button type="button" :class="{active:section==='offline'}" @click="setSection('offline')">
+              Offline
+              <span class="pill sm info" x-show="offlineItems.length" x-text="offlineItems.length"></span>
+            </button>
             <button type="button" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
           </div>
         </aside>
@@ -7441,6 +7471,84 @@
                 <div class="emptyState compact" x-show="!selectedLibraryItem()">
                   <div class="emptyStateTitle">No series selected</div>
                   <div class="emptyStateText">Choose a followed series to inspect chapter state and reader actions.</div>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="torrentCinemaView torrentView active mangaOfflineCinemaView" x-show="section==='offline'" x-cloak>
+            <div class="contentGrid mangaOfflineCinemaGrid">
+              <section class="panel mangaOfflineLibraryPanel">
+                <div class="panelHeader">
+                  <div><h3 x-text="selectedOfflineGroup() ? (selected?.title || 'Saved manga') : 'Saved on this device'"></h3><p x-text="selectedOfflineGroup() ? offlineGroupMeta(selectedOfflineGroup()) : 'Chapters stored in this browser and available without the server.'"></p></div>
+                  <div class="mangaCinemaActions">
+                    <button class="btn sm" type="button" x-show="selectedOfflineGroup()" @click="backToCinemaOfflineSeries()">All titles</button>
+                    <button class="btn sm" type="button" @click="loadOfflineItems()" :disabled="offlineLoading">
+                      <span class="spinner sm" x-show="offlineLoading" aria-hidden="true"></span>
+                      <span x-text="offlineLoading ? 'Checking...' : 'Refresh'"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="mangaOfflineCinemaCards" x-show="offlineItems.length && !selectedOfflineGroup()">
+                  <template x-for="group in offlineSeriesGroups()" :key="'manga-offline-cinema:' + group.key">
+                    <button class="mangaOfflineCinemaCard" type="button" @click="openCinemaOfflineSeries(group)">
+                      <span class="mangaOfflineCinemaCover" :class="{'is-empty': !cover(group.series)}" :style="mangaCoverStyle(group.series || {})">
+                        <span x-show="!cover(group.series)" x-text="String(group.series?.title || 'M').slice(0,1)"></span>
+                      </span>
+                      <span class="mangaOfflineCinemaCopy">
+                        <span class="chip green">Available offline</span>
+                        <strong x-text="group.series?.title || 'Saved manga'"></strong>
+                        <small x-text="offlineGroupMeta(group)"></small>
+                      </span>
+                      <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    </button>
+                  </template>
+                </div>
+
+                <div class="mangaOfflineCinemaChapters" x-show="selectedOfflineGroup()">
+                  <template x-for="record in offlineChapterRecordsForSelected()" :key="'manga-offline-chapter:' + record.id">
+                    <article class="mangaOfflineCinemaChapter">
+                      <button class="mangaOfflineCinemaChapterMain" type="button" @click="openOfflineRecord(record)">
+                        <span class="mangaOfflineCinemaChapterGlyph" aria-hidden="true" x-text="record.chapter?.chapter || '?' "></span>
+                        <span><strong x-text="'Chapter ' + (record.chapter?.chapter || '?')"></strong><small x-text="offlineMeta(record)"></small></span>
+                        <span class="chip green">Read</span>
+                      </button>
+                      <button class="mangaOfflineRemoveBtn" type="button" @click="removeOfflineChapter(record)" :aria-label="'Remove chapter ' + (record.chapter?.chapter || '') + ' from offline storage'" title="Remove offline copy">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>
+                      </button>
+                    </article>
+                  </template>
+                </div>
+
+                <div class="emptyState compact" x-show="!offlineLoading && !offlineItems.length">
+                  <div class="emptyStateTitle">No saved chapters yet</div>
+                  <div class="emptyStateText">Open a manga, choose a chapter, then use Save offline. Its pages will remain available on this device.</div>
+                  <button class="btn primary" type="button" @click="setSection('dashboard')">Find manga</button>
+                </div>
+              </section>
+
+              <section class="panel mangaOfflineStoragePanel">
+                <div class="panelHeader"><div><h3>Offline storage</h3><p>Local state for this browser.</p></div><span class="chip blue">Device only</span></div>
+                <div class="mangaOfflineStorageHero">
+                  <span class="chip green" x-text="offlineItems.length ? 'Ready without reception' : 'Ready to save'"></span>
+                  <strong x-text="offlineItems.length + ' saved chapter' + (offlineItems.length === 1 ? '' : 's')"></strong>
+                  <small x-text="offlineStatus || 'Saved manga pages stay on this device until you remove them.'"></small>
+                  <div class="metricGrid">
+                    <div class="metric"><strong x-text="offlineSeriesGroups().length"></strong><span>titles</span></div>
+                    <div class="metric"><strong x-text="offlineItems.length"></strong><span>chapters</span></div>
+                    <div class="metric"><strong x-text="offlineItems.reduce((sum, item) => sum + Number(item.page_count || 0), 0)"></strong><span>pages</span></div>
+                    <div class="metric"><strong>IndexedDB</strong><span>storage</span></div>
+                  </div>
+                </div>
+                <div class="mangaOfflineProgress" x-show="offlineProgress" x-cloak>
+                  <div class="bookDownloadProgress"><span :style="'width:' + (offlineProgress && offlineProgress.total ? Math.round((offlineProgress.saved / offlineProgress.total) * 100) : 0) + '%'"></span></div>
+                  <small x-text="offlineProgress ? ('Saving ' + offlineProgress.saved + ' of ' + offlineProgress.total + ' pages') : ''"></small>
+                </div>
+                <div class="previewBox">
+                  <strong>How offline manga works</strong>
+                  <small>PiMedia saves the actual chapter images to this browser. Open this tab while disconnected and choose any saved chapter to read it normally.</small>
+                  <button class="btn" type="button" @click="$store.app.showTab('offline'); setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:offline-tab', { detail: { tab: 'manga' } })), 0)">Open all offline media</button>
                 </div>
               </section>
             </div>
@@ -8254,33 +8362,71 @@
           </section>
 
           <section class="panel bookDownloadPanel" x-show="['search','delivery'].includes(section) && bookDownloadItems().length" x-cloak aria-live="polite">
-            <div class="panelHeader">
-              <div><h3>Book request activity</h3><p><span x-text="bookDownloadSummary()"></span> · Downloads import automatically and stay out of Torrent Review.</p></div>
-              <div class="bookDownloadHeaderActions">
-                <button class="btn sm" type="button" @click="setSection('library')">Open library</button>
-                <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
+            <template x-for="item in bookDownloadPrimaryItems()" :key="'book-download-primary:' + (item.id || item.title)">
+              <article class="bookDownloadCommandHero">
+                <div class="bookDownloadCommandTop">
+                  <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
+                  <strong x-text="bookDownloadProgressLabel(item)"></strong>
+                </div>
+                <div class="bookDownloadCommandCopy">
+                  <h3 x-text="item.title || 'Book download'"></h3>
+                  <p x-text="bookDownloadDetail(item)"></p>
+                  <small x-text="bookDownloadPurpose(item)"></small>
+                </div>
+                <span class="bookDownloadProgress bookDownloadCommandProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100">
+                  <span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span>
+                </span>
+                <div class="bookDownloadCommandActions">
+                  <button class="btn sm primary" type="button" x-show="bookDownloadIsComplete(item)" @click="openBookDownloadInLibrary(item)">Open book</button>
+                  <button class="btn sm" type="button" x-show="bookDownloadIsComplete(item) && hasKindle()" @click="sendBookDownloadToKindle(item)">Send to Kindle</button>
+                  <button class="btn sm primary" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry request</button>
+                  <button class="btn sm" type="button" x-show="!bookDownloadIsComplete(item)" @click="openBookDownloadRow(item)">View details</button>
+                  <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel request</button>
+                </div>
+              </article>
+            </template>
+
+            <section class="bookDownloadShelf">
+              <div class="bookDownloadShelfHeader">
+                <div><strong>Recent requests</strong><small x-text="bookDownloadSummary() + ' · Downloads stay inside Books.'"></small></div>
+                <div class="bookDownloadShelfTools">
+                  <button class="bookDownloadToolBtn" type="button" @click="setSection('library')" aria-label="Open books library" title="Open books library">
+                    <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20"/></svg>
+                  </button>
+                  <button class="bookDownloadToolBtn" type="button" @click="refreshBookDownloads()" aria-label="Refresh book requests" title="Refresh book requests">
+                    <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2.6L20 9M4 15l2.2 2.6A7 7 0 0 0 17.9 15"/></svg>
+                  </button>
+                </div>
               </div>
-            </div>
-            <div class="bookDownloadList">
-              <template x-for="item in bookDownloadItems()" :key="'book-download:' + item.id">
-                <article class="bookDownloadRow">
-                  <span class="bookDownloadGlyph" aria-hidden="true">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 14h6M9 18h4"/></svg>
-                  </span>
-                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small><small class="bookDownloadPurpose" x-text="bookDownloadPurpose(item)"></small></span>
-                  <span class="bookDownloadState">
-                    <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
-                    <span class="bookDownloadProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100"><span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span></span>
-                  </span>
-                  <span class="bookDownloadActions" x-show="bookDownloadIsComplete(item) || bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
-                    <button class="btn sm primary" type="button" x-show="bookDownloadIsComplete(item)" @click="openBookDownloadInLibrary(item)">Open in library</button>
-                    <button class="btn sm" type="button" x-show="bookDownloadIsComplete(item) && hasKindle()" @click="sendBookDownloadToKindle(item)">Send to Kindle</button>
-                    <button class="btn sm" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry</button>
-                    <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel</button>
-                  </span>
-                </article>
-              </template>
-            </div>
+              <div class="bookDownloadList" x-show="bookDownloadRecentItems().length">
+                <template x-for="item in bookDownloadRecentItems()" :key="'book-download-recent:' + (item.id || item.title)">
+                  <article class="bookDownloadRow">
+                    <button class="bookDownloadRowTarget" type="button"
+                            :aria-label="bookDownloadRowActionLabel(item)"
+                            :title="bookDownloadRowActionLabel(item)"
+                            @click="openBookDownloadRow(item)"></button>
+                    <span class="bookDownloadGlyph" aria-hidden="true" x-text="bookDownloadInitials(item)"></span>
+                    <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small></span>
+                    <span class="bookDownloadState"><span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadProgressLabel(item)"></span></span>
+                    <span class="bookDownloadActions">
+                      <button class="bookDownloadRowAction" type="button" x-show="bookDownloadIsComplete(item) && hasKindle()" @click.stop="sendBookDownloadToKindle(item)" :aria-label="'Send ' + (item.title || 'book') + ' to Kindle'" title="Send to Kindle">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="m8 8 4 4 4-4M12 12v5"/></svg>
+                      </button>
+                      <button class="bookDownloadRowAction" type="button" x-show="bookDownloadCanRetry(item)" @click.stop="retryBookDownload(item)" :aria-label="'Retry ' + (item.title || 'book request')" title="Retry request">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2.6L20 9M4 15l2.2 2.6A7 7 0 0 0 17.9 15"/></svg>
+                      </button>
+                      <button class="bookDownloadRowAction" type="button" x-show="bookDownloadCanCancel(item)" @click.stop="cancelBookDownload(item)" :aria-label="'Cancel ' + (item.title || 'book request')" title="Cancel request">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                      </button>
+                      <button class="bookDownloadRowAction" type="button" @click.stop="openBookDownloadRow(item)" :aria-label="bookDownloadRowActionLabel(item)" :title="bookDownloadRowActionLabel(item)">
+                        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                      </button>
+                    </span>
+                  </article>
+                </template>
+              </div>
+              <p class="bookDownloadShelfEmpty" x-show="!bookDownloadRecentItems().length">No older requests. This activity will stay here after the next download.</p>
+            </section>
           </section>
 
           <section class="torrentView active" x-show="section==='search'">
@@ -8741,9 +8887,9 @@
                     <p class="torrentDetailNotice" x-show="audioStatus" x-text="audioStatus"></p>
                     <div class="torrentDetailActions">
                       <button class="btn" type="button" @click="goBackSection() || setSection('search')">Back</button>
-                      <button class="btn primary" type="button" @click="queueAudiobook(audioSelected)" :disabled="!audioSelected?.magnet || _dl['audio:' + audioResultKey(audioSelected)]">
-                        <span class="spinner sm" x-show="_dl['audio:' + audioResultKey(audioSelected)]" aria-hidden="true"></span>
-                        <span x-text="_dl['audio:' + audioResultKey(audioSelected)] ? 'Queueing...' : (audioSelected?.magnet ? 'Download audiobook' : 'Choose source below')"></span>
+                      <button class="btn primary" type="button" @click="queueAudiobook(audioDownloadSource())" :disabled="!audioDownloadSource() || audioDownloadBusy()">
+                        <span class="spinner sm" x-show="audioDownloadBusy()" aria-hidden="true"></span>
+                        <span x-text="audioDownloadBusy() ? 'Queueing...' : (audioDownloadSource() ? 'Download audiobook' : 'Choose source below')"></span>
                       </button>
                       <button class="btn" type="button" @click="addAudiobookToList(audioSelected)">Add to list</button>
                     </div>
@@ -9966,12 +10112,13 @@
             </div>
 
             <div x-show="tmdbMatches.length > 0" style="margin-top:12px;">
-              <div class="mini" style="color:var(--muted);margin-bottom:6px;">TMDb Match</div>
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="destType === 'audiobooks' ? 'OpenLibrary match' : 'TMDb match'"></div>
               <div class="tmdbMatchList">
                 <template x-for="m in tmdbMatches" :key="tmdbKey(m)">
                   <div class="tmdbMatchCard" :class="{active: tmdbKey(selectedTmdb) === tmdbKey(m)}"
                        @click="selectTmdb(m)">
                     <span x-text="tmdbTitle(m)"></span>
+                    <span class="mini" x-show="m.author" x-text="' · ' + m.author"></span>
                     <span class="mini" x-show="tmdbYear(m)" x-text="' · ' + tmdbYear(m)"></span>
                   </div>
                 </template>
@@ -10304,7 +10451,13 @@
       <button type="button" x-show="$store.app.isAdmin" @click="$store.app.openSettingsSection('users')"><strong>Users</strong><span>Accounts and access</span></button>
       <button type="button" @click="$store.app.openSettingsSection('account')"><strong>Account</strong><span>Session and profile</span></button>
     </div>
-    <button type="button" class="btn primary settingsQuickFull" @click="$store.app.openSettingsSection('health')">Open full settings</button>
+    <div class="settingsQuickActions">
+      <button type="button" class="btn primary settingsQuickFull" @click="$store.app.openSettingsSection('health')">Open full settings</button>
+      <button type="button" class="btn settingsQuickLogout" @click="$store.app.closeSettingsOverlay(); $store.app.logout()">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+        Sign out
+      </button>
+    </div>
   </aside>
 </div>
 
@@ -10441,23 +10594,24 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=307"></script>
-<script defer src="/js/api.js?v=307"></script>
-<script defer src="/js/offline.js?v=307"></script>
-<script defer src="/js/app.js?v=307"></script>
-<script defer src="/js/views/activity.js?v=307"></script>
-<script defer src="/js/views/torrents.js?v=307"></script>
-<script defer src="/js/views/queue.js?v=307"></script>
-<script defer src="/js/views/music-cinema.js?v=307"></script>
-<script defer src="/js/views/music.js?v=307"></script>
-<script defer src="/js/views/files.js?v=307"></script>
-<script defer src="/js/views/services.js?v=307"></script>
-<script defer src="/js/views/manga.js?v=307"></script>
-<script defer src="/js/views/manga-cinema.js?v=307"></script>
-<script defer src="/js/views/books.js?v=307"></script>
-<script defer src="/js/views/offline-page.js?v=307"></script>
-<script defer src="/js/views/audiobooks.js?v=307"></script>
-<script defer src="/js/palette.js?v=307"></script>
+<script defer src="/js/shader.js?v=313"></script>
+<script defer src="/js/api.js?v=313"></script>
+<script defer src="/js/offline.js?v=313"></script>
+<script defer src="/js/app.js?v=313"></script>
+<script defer src="/js/views/activity.js?v=313"></script>
+<script defer src="/js/views/torrents.js?v=313"></script>
+<script defer src="/js/views/queue.js?v=313"></script>
+<script defer src="/js/views/music-cinema.js?v=313"></script>
+<script defer src="/js/views/music.js?v=313"></script>
+<script defer src="/js/views/files.js?v=313"></script>
+<script defer src="/js/views/services.js?v=313"></script>
+<script defer src="/js/views/manga.js?v=313"></script>
+<script defer src="/js/views/manga-cinema.js?v=313"></script>
+<script defer src="/js/views/books.js?v=313"></script>
+<script defer src="/js/views/offline-page.js?v=313"></script>
+<script defer src="/js/views/audiobooks.js?v=313"></script>
+<script defer src="/js/palette.js?v=313"></script>
+<script defer src="/js/search-clear.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

@@ -304,10 +304,12 @@ document.addEventListener('alpine:init', () => {
 
   function fastSearchTargets(q) {
     const low = q.toLowerCase();
-    const targets = ['music', 'torrents'];
+    const targets = ['torrents', 'music', 'books', 'audiobooks', 'manga'];
+    if (/(audiobook|audio book|narrator|audible)/.test(low)) targets.unshift('audiobooks');
     if (/(book|ebook|epub|pdf|goodreads|novel|kindle|kobo)/.test(low)) targets.unshift('books');
-    else if (/(manga|manhwa|manhua|webtoon|comic|chapter)/.test(low)) targets.unshift('manga');
-    else if (/(audiobook|audio book|narrator|audible)/.test(low)) targets.unshift('audiobooks');
+    if (/(manga|manhwa|manhua|webtoon|comic|chapter)/.test(low)) targets.unshift('manga');
+    if (/(movie|film|show|series|tv|anime|torrent)/.test(low)) targets.unshift('torrents');
+    if (/(music|song|track|album|artist|navidrome)/.test(low)) targets.unshift('music');
     return [...new Set(targets)].map(target => ({ target }));
   }
 
@@ -490,9 +492,8 @@ document.addEventListener('alpine:init', () => {
       this.mediaLoading = true;
       this.mediaStatus = 'Searching media...';
       try {
-        // Names are ambiguous, but TV/movie and music catalogs answer quickly
-        // and cover the common navbar-search case. Slower specialist providers
-        // are only included when the query explicitly asks for that media type.
+        // Search every fast metadata catalog because a bare title does not
+        // reveal whether the user means a book, audiobook, song, movie, or manga.
         const targets = fastSearchTargets(q);
         const groups = new Map();
         let completed = 0;

@@ -164,6 +164,29 @@ def test_frontend_audiobook_search_distinguishes_auth_provider_network_and_inval
     assert "Array.isArray(data.results)" in js
 
 
+def test_books_audiobook_download_normalises_hash_only_sources():
+    root = repo_root()
+    js = (root / "frontend/js/views/books.js").read_text()
+    html = (root / "frontend/index.html").read_text()
+
+    assert "normalizeAudioSource(item)" in js
+    assert "magnet:?xt=urn:btih:${infoHash}" in js
+    assert "const firstDownloadable = this.audioResults.find(row => row?.magnet)" in js
+    assert "queueAudiobook(audioDownloadSource())" in html
+    assert ':disabled="!audioDownloadSource() || audioDownloadBusy()"' in html
+
+
+def test_desktop_universal_back_button_precedes_brand():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    css = (root / "frontend/css/app.css").read_text()
+    cluster = html.split('<div class="migrationBrandCluster">', 1)[1].split("</div>", 1)[0]
+
+    assert cluster.index('class="universalBackBtn"') < cluster.index('class="migrationBrand"')
+    assert ".migrationBrandCluster .migrationBrand {\n    order: 2;" in css
+    assert ".migrationBrandCluster > .universalBackBtn {\n    order: 1;" in css
+
+
 def test_frontend_api_uses_current_origin_and_no_built_in_token_secret():
     repo = repo_root()
     api = (repo / "frontend/js/api.js").read_text()

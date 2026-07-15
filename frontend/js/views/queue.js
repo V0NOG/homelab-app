@@ -68,6 +68,9 @@ function queueView() {
       history: true,
     },
     _torrentOpen: {},
+    _livePollTimer: null,
+    _livePollBusy: false,
+    _queueTabBound: false,
 
     async init() {
       try {
@@ -100,6 +103,35 @@ function queueView() {
           this.loadStuckItems();
           this.refreshDiagnostics();
         });
+      }
+      if (!this._queueTabBound) {
+        this._queueTabBound = true;
+        window.addEventListener('app-tab-change', event => {
+          if (event.detail === 'queue') this.startLiveQueuePoll();
+          else this.stopLiveQueuePoll();
+        });
+      }
+      this.startLiveQueuePoll();
+    },
+
+    startLiveQueuePoll() {
+      this.stopLiveQueuePoll();
+      if (Alpine.store('app')?.activeTab !== 'queue') return;
+      this._livePollTimer = setInterval(() => this.pollLiveQueue(), 3000);
+    },
+
+    stopLiveQueuePoll() {
+      if (this._livePollTimer) clearInterval(this._livePollTimer);
+      this._livePollTimer = null;
+    },
+
+    async pollLiveQueue() {
+      if (this._livePollBusy || document.hidden || Alpine.store('app')?.activeTab !== 'queue') return;
+      this._livePollBusy = true;
+      try {
+        await Alpine.store('queue').poll();
+      } finally {
+        this._livePollBusy = false;
       }
     },
 
@@ -644,7 +676,7 @@ function queueView() {
       const pct = Number(item.progress);
       const status = String(item.status || '').toLowerCase();
       const state = String(item.transmission_state || item.ui_state || '').toLowerCase();
-      if (Number.isFinite(pct)) chips.push(`${Math.round(pct)}%`);
+      if (Number.isFinite(pct)) chips.push(this.torrentProgressLabel(pct));
       if (item.downloaded_bytes || item.size_bytes) {
         chips.push(`${item.downloaded_bytes ? fmtBytes(item.downloaded_bytes) : '0 B'} / ${item.size_bytes ? fmtBytes(item.size_bytes) : 'unknown'}`);
       }
@@ -657,11 +689,16 @@ function queueView() {
     torrentTransferLabel(item) {
       const parts = [];
       const progress = Number(item.progress);
-      if (Number.isFinite(progress) && progress > 0 && progress < 100) parts.push(`${Math.round(progress)}%`);
+      if (Number.isFinite(progress) && progress > 0 && progress < 100) parts.push(this.torrentProgressLabel(progress));
       if (item.rate_download_kib) parts.push(`${fmtBytes((item.rate_download_kib || 0) * 1024)}/s`);
       const eta = String(item.eta || '').trim();
       if (eta && !['0', '0 seconds', '0 second', 'done', 'unknown'].includes(eta.toLowerCase())) parts.push(`${eta} remaining`);
       return parts.join(' · ');
+    },
+    torrentProgressLabel(value) {
+      const progress = Math.max(0, Math.min(100, Number(value || 0)));
+      if (progress > 99 && progress < 100) return `${Math.floor(progress * 10) / 10}%`;
+      return `${Math.round(progress)}%`;
     },
     torrentCanScanAudiobookshelf(item) {
       const moved = ['moved','completed','done'].includes((item.status || '').toLowerCase());
@@ -722,7 +759,7 @@ function queueView() {
         ['Requested by', item.ownership_label || item.requested_by],
         ['Status', item.status],
         ['Display state', item.ui_state_label || item.ui_state],
-        ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
+        ['Progress', item.progress !== undefined && item.progress !== null ? this.torrentProgressLabel(item.progress) : ''],
         ['Size', item.size_bytes ? fmtBytes(item.size_bytes) : ''],
         ['Download speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
         ['Upload speed', item.rate_upload_kib ? `${fmtBytes(item.rate_upload_kib * 1024)}/s` : ''],
@@ -1266,7 +1303,7 @@ function queueView() {
           ['Suggested fix', item.suggested_action_label],
           ['Visibility', item.visibility_label],
           ['Owner', item.ownership_label || item.requested_by],
-          ['Progress', item.progress !== undefined && item.progress !== null ? `${Math.round(item.progress)}%` : ''],
+          ['Progress', item.progress !== undefined && item.progress !== null ? this.torrentProgressLabel(item.progress) : ''],
           ['Speed', item.rate_download_kib ? `${fmtBytes(item.rate_download_kib * 1024)}/s` : ''],
           ['ETA', item.eta],
           ['Remaining', item.remaining_bytes ? fmtBytes(item.remaining_bytes) : ''],

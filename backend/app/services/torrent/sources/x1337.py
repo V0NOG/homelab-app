@@ -29,7 +29,12 @@ def _import_py1337x():
         from py1337x import Py1337x
         return Py1337x
     except ImportError:
-        return None
+        try:
+            # PyPI 0.3 installs a capitalized package directory.
+            from Py1337x import Py1337x
+            return Py1337x
+        except ImportError:
+            return None
 
 
 def _parse_size(s: str) -> int:
@@ -54,7 +59,30 @@ def _search_sync(query: str, category: str, page: int) -> list[dict]:
     try:
         p = Py1337x()
         cat = _CATEGORIES.get(category, "All")
-        results = p.search(query, page=page, category=cat if cat != "All" else None)
+        try:
+            results = p.search(query, page=page, category=cat if cat != "All" else None)
+        except TypeError:
+            # PyPI 0.3 exposes a simpler API and returns fully populated dicts.
+            legacy = p.search(query, removeZeroSeeds=False, smallToLargeTorrents=False)
+            items = []
+            for row in legacy or []:
+                magnet = str(row.get("MagnetLink") or "")
+                if not magnet:
+                    continue
+                import urllib.parse
+                parsed = urllib.parse.parse_qs(urllib.parse.urlparse(magnet).query)
+                xt = (parsed.get("xt") or [""])[0]
+                items.append({
+                    "title": str(row.get("title") or ""),
+                    "magnet": magnet,
+                    "info_hash": xt.split(":")[-1] if xt else "",
+                    "seeders": int(row.get("Seeders") or 0),
+                    "leechers": int(row.get("Leechers") or 0),
+                    "size_bytes": int(float(row.get("Total_size_in_MB") or 0) * 1024 * 1024),
+                    "uploader": str(row.get("Uploaded By") or ""),
+                    "category": cat,
+                })
+            return items
         items = []
         for r in (results.items or []):
             try:

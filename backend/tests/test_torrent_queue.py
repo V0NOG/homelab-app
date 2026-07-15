@@ -775,7 +775,7 @@ def test_queue_state_filtering(isolated_queue):
     assert len(tq.all_items("all")) == 4
 
 
-def test_queue_items_include_stable_display_state_and_owner(isolated_queue):
+def test_stalled_queue_items_are_automatically_recovering(isolated_queue):
     _entry(
         "paused",
         isolated_queue.staging_base_dir / "paused",
@@ -784,18 +784,233 @@ def test_queue_items_include_stable_display_state_and_owner(isolated_queue):
         requested_by="connor",
     )
     item = tq.all_items("all")[0]
-    assert item["ui_state"] == "paused"
+    assert item["ui_state"] == "active"
     assert item["queue_group"] == "active"
-    assert item["ui_state_label"] == "Paused"
-    assert item["primary_action"] == "resume"
+    assert item["ui_state_label"] == "Restarting"
+    assert item["primary_action"] == "cancel"
     assert item["ownership_label"] == "connor"
     assert item["health_level"] == "warn"
-    assert item["health_reason"] == "Paused or stalled"
-    assert item["suggested_action"] == "resume"
-    assert item["suggested_action_label"] == "Resume"
+    assert item["health_reason"] == "Restarting automatically"
+    assert item["suggested_action"] == "cancel"
+    assert item["suggested_action_label"] == "Cancel"
     assert item["visibility_label"] == "Personal download"
-    assert any(row["label"] == "Suggested fix" and row["value"] == "Resume" for row in item["diagnostic_facts"])
+    assert any(row["label"] == "Suggested fix" and row["value"] == "Cancel" for row in item["diagnostic_facts"])
 
+
+def test_metadata_starved_torrent_is_started_and_reannounced_on_cooldown(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "metadata_Title"
+    root.mkdir()
+    _entry("metadata", root, status="stalled", progress=0.0, last_transfer_recovery_at=0)
+    starts = []
+    announces = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 0.0,
+        "state": "idle",
+        "size_bytes": None,
+        "downloaded_bytes": None,
+        "download_dir": str(root),
+        "name": "Metadata Title",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "start", lambda tid: asyncio.sleep(0, starts.append(tid)))
+    monkeypatch.setattr(tq.transmission, "reannounce", lambda tid: asyncio.sleep(0, announces.append(tid)))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("metadata")
+    assert item["status"] == "downloading"
+    assert item["status_message"] == "Finding torrent metadata and seeded peers"
+    assert item["transfer_recovery_attempts"] == 1
+    assert starts == [15]
+    assert announces == [15]
+
+    asyncio.run(tq.poll_once())
+    assert starts == [15]
+    assert announces == [15]
+
+
+def test_metadata_starved_torrent_switches_to_next_fallback(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "fallback_Title"
+    root.mkdir()
+    fallback_hash = "b" * 40
+    _entry(
+        "fallback",
+        root,
+        status="downloading",
+        progress=0.0,
+        metadata_wait_started_at=int(time.time()) - 100,
+        fallback_candidates=[{
+            "magnet": f"magnet:?xt=urn:btih:{fallback_hash}",
+            "title": "Display Title alternate",
+            "seeders": 5,
+        }],
+        fallback_index=0,
+    )
+    removed = []
+    started = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 0.0,
+        "state": "idle",
+        "size_bytes": None,
+        "downloaded_bytes": None,
+        "download_dir": str(root),
+        "name": "Display Title",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+    monkeypatch.setattr(tq, "_start_download", lambda qid: asyncio.sleep(0, started.append(qid)))
+
+    async def run():
+        await tq.poll_once()
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    item = tq.get_item("fallback")
+    assert item["status"] == "queued"
+    assert item["info_hash"] == fallback_hash
+    assert item["fallback_index"] == 1
+    assert item["transmission_id"] is None
+    assert removed == [(15, True)]
+    assert started == ["fallback"]
+
+
+def test_exhausted_metadata_source_stops_instead_of_resuming_forever(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "unavailable_Title"
+    root.mkdir()
+    _entry(
+        "unavailable",
+        root,
+        status="downloading",
+        progress=0.0,
+        metadata_wait_started_at=int(time.time()) - 301,
+        fallback_candidates=[],
+    )
+    stopped = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": None,
+        "state": "idle",
+        "size_bytes": None,
+        "downloaded_bytes": None,
+        "download_dir": str(root),
+        "name": "Unavailable Title",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "stop", lambda tid: asyncio.sleep(0, stopped.append(tid)))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("unavailable")
+    assert item["status"] == "failed"
+    assert item["source_unavailable"] is True
+    assert tq.all_items("all")[0]["primary_action"] == "cancel"
+    assert stopped == [15]
+
+
+def test_low_progress_idle_torrent_rotates_after_five_minutes(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "peer_stall_Title"
+    root.mkdir()
+    fallback_hash = "c" * 40
+    _entry(
+        "peer_stall",
+        root,
+        status="downloading",
+        progress=1.2,
+        last_observed_progress=1.2,
+        last_progress_at=int(time.time()) - 301,
+        fallback_candidates=[{"magnet": f"magnet:?xt=urn:btih:{fallback_hash}"}],
+    )
+    removed = []
+    started = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 1.2,
+        "state": "idle",
+        "size_bytes": 200 * 1024 * 1024,
+        "downloaded_bytes": 2 * 1024 * 1024,
+        "download_dir": str(root),
+        "name": "Peer Stall",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+    monkeypatch.setattr(tq, "_start_download", lambda qid: asyncio.sleep(0, started.append(qid)))
+
+    async def run():
+        await tq.poll_once()
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    item = tq.get_item("peer_stall")
+    assert item["info_hash"] == fallback_hash
+    assert item["fallback_index"] == 1
+    assert removed == [(15, True)]
+    assert started == ["peer_stall"]
+
+
+def test_low_progress_idle_torrent_without_fallback_stops_after_fifteen_minutes(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "peer_exhausted_Title"
+    root.mkdir()
+    _entry(
+        "peer_exhausted",
+        root,
+        status="downloading",
+        progress=1.2,
+        last_observed_progress=1.2,
+        last_progress_at=int(time.time()) - 901,
+        fallback_candidates=[],
+    )
+    stopped = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 1.2,
+        "state": "idle",
+        "size_bytes": 200 * 1024 * 1024,
+        "downloaded_bytes": 2 * 1024 * 1024,
+        "download_dir": str(root),
+        "name": "Peer Exhausted",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "stop", lambda tid: asyncio.sleep(0, stopped.append(tid)))
+
+    asyncio.run(tq.poll_once())
+    item = tq.get_item("peer_exhausted")
+    assert item["status"] == "failed"
+    assert item["source_unavailable"] is True
+    assert tq.all_items("all")[0]["primary_action"] == "cancel"
+    assert stopped == [15]
+
+
+def test_nearly_complete_dead_swarm_rotates_after_fifteen_minutes(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "near_complete_Title"
+    root.mkdir()
+    fallback_hash = "d" * 40
+    _entry(
+        "near_complete",
+        root,
+        status="downloading",
+        progress=99.9,
+        last_observed_progress=99.9,
+        last_progress_at=int(time.time()) - 901,
+        fallback_candidates=[{"magnet": f"magnet:?xt=urn:btih:{fallback_hash}"}],
+    )
+    removed = []
+    started = []
+    monkeypatch.setattr(tq.transmission, "get_info", lambda tid: asyncio.sleep(0, {
+        "percent": 99.9,
+        "state": "idle",
+        "size_bytes": 200 * 1024 * 1024,
+        "downloaded_bytes": 199 * 1024 * 1024,
+        "download_dir": str(root),
+        "name": "Near Complete",
+        "hash": "abc",
+    }))
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+    monkeypatch.setattr(tq, "_start_download", lambda qid: asyncio.sleep(0, started.append(qid)))
+
+    async def run():
+        await tq.poll_once()
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+    item = tq.get_item("near_complete")
+    assert item["info_hash"] == fallback_hash
+    assert removed == [(15, True)]
+    assert started == ["near_complete"]
 
 def test_queue_diagnostics_explain_missing_completed_files_and_shared_visibility(isolated_queue):
     _entry(
@@ -1011,6 +1226,19 @@ def test_books_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     assert captured["workflow_owner"] == "books"
 
 
+def test_retry_active_torrent_is_idempotent(monkeypatch, isolated_queue):
+    root = isolated_queue.staging_base_dir / "active_Title"
+    root.mkdir()
+    _entry("active", root, status="downloading", progress=0.0)
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    response = TestClient(app).post("/api/v1/torrents/queue/active/retry")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["active"] is True
+    assert tq.get_item("active")["status"] == "downloading"
+
+
 def test_audiobook_move_uses_audiobookshelf_path_and_triggers_one_scan(isolated_queue, monkeypatch):
     scans = []
     app = _torrent_app(monkeypatch, isolated_queue, scans)
@@ -1163,6 +1391,55 @@ def test_prepare_prefers_tv_when_movie_category_contains_episode_marker(isolated
     assert body["suggested"]["season"] == 1
     assert body["suggested_title"] == "Example Show"
     assert body["suggested_year"] == "2020"
+
+
+def test_prepare_audiobook_prefills_openlibrary_metadata(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "audiobook_Title"
+    _payload(root, "chapter-01.mp3")
+    _entry("audiobook_metadata", root, status="ready", category="audiobooks", title="Andy Weir - Project Hail Mary Unabridged MP3")
+
+    async def fake_seed_search(kind, query, limit=6):
+        assert kind == "audiobooks"
+        assert "Project Hail Mary" in query
+        return {"items": [{
+            "id": "ol-project-hail-mary",
+            "title": "Project Hail Mary",
+            "author": "Andy Weir",
+            "year": 2021,
+            "isbn": "9780593135204",
+            "coverUrl": "https://covers.openlibrary.org/b/id/1-M.jpg",
+        }]}
+
+    monkeypatch.setattr(torrents.book_recommendations, "seed_search", fake_seed_search)
+
+    response = TestClient(app).get("/api/v1/torrents/prepare/audiobook_metadata")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["category"] == "audiobooks"
+    assert body["suggested_dest"] == "audiobooks"
+    assert body["suggested_title"] == "Project Hail Mary"
+    assert body["suggested_author"] == "Andy Weir"
+    assert body["suggested_year"] == 2021
+    assert body["candidates"][0]["source"] == "openlibrary"
+
+
+def test_prepare_detects_generic_audio_payload_as_audiobook_from_metadata(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "generic_audio_Title"
+    _payload(root, "Part 01.mp3")
+    _payload(root, "Part 02.mp3")
+    _entry("generic_audiobook", root, status="ready", category="all", title="Andy Weir Project Hail Mary Unabridged")
+
+    async def fake_seed_search(kind, query, limit=6):
+        return {"items": [{"id": "ol-1", "title": "Project Hail Mary", "author": "Andy Weir", "year": 2021}]}
+
+    monkeypatch.setattr(torrents.book_recommendations, "seed_search", fake_seed_search)
+
+    response = TestClient(app).get("/api/v1/torrents/prepare/generic_audiobook")
+    assert response.status_code == 200, response.text
+    assert response.json()["suggested_dest"] == "audiobooks"
+    assert response.json()["suggested_author"] == "Andy Weir"
 
 
 def test_tv_move_renames_garbage_prefixed_episode_to_canonical_name(isolated_queue, monkeypatch):

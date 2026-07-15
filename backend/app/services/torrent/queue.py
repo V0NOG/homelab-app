@@ -22,6 +22,7 @@ QUEUE_MAX_ITEMS = 200
 HISTORY_MAX_ITEMS = 100
 TIMELINE_MAX_ITEMS = 24
 _POLL_INTERVAL = 5  # seconds between status polls
+_TRANSFER_RECOVERY_COOLDOWN = 120
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
 
@@ -202,9 +203,9 @@ def _display_state(entry: dict[str, Any]) -> dict[str, str]:
     if status == "staging_missing":
         return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Needs Recheck"}
     if status in {"stopped", "stalled", "paused"}:
-        label = "Complete" if progress >= 100 else "Paused"
+        label = "Complete" if progress >= 100 else "Restarting"
         group = "ready" if progress >= 100 else "active"
-        state = "review" if progress >= 100 else "paused"
+        state = "review" if progress >= 100 else "active"
         return {"ui_state": state, "queue_group": group, "ui_state_label": label}
     if status in {"queued", "downloading", "processing", "finalising", "moving"}:
         label = {
@@ -229,6 +230,8 @@ def _primary_action(entry: dict[str, Any]) -> str:
     if state == "paused":
         return "resume"
     if state == "failed":
+        if entry.get("source_unavailable"):
+            return "cancel"
         return "retry"
     if state == "active":
         return "cancel"
@@ -460,8 +463,8 @@ def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: boo
         action = "recheck"
         reason = "Transmission says the download is complete, but PiMedia needs to verify the staging files."
     elif status in {"stopped", "stalled", "paused"}:
-        action = "resume"
-        reason = "Transmission is not actively transferring this item."
+        action = "wait"
+        reason = "PiMedia automatically restarts requested downloads and periodically asks trackers for peers."
     elif status in {"failed", "cancelled"}:
         action = "retry"
         reason = "This queue item is not active; retry will create a fresh Transmission job."
@@ -550,13 +553,13 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         detail = detail or "Transmission finished, but the staging path is not mounted or the payload moved unexpectedly."
     elif status in {"stopped", "stalled", "paused"}:
         level = "warn"
-        action = "resume" if progress < 100 else "recheck"
-        reason = "Paused or stalled"
-        detail = detail or ("Transmission reports no active transfer. Resume it or recheck if the files are already present.")
+        action = "cancel" if progress < 100 else "recheck"
+        reason = "Restarting automatically" if progress < 100 else "Completed; checking files"
+        detail = detail or "PiMedia will keep the torrent started and periodically reannounce it while waiting for peers."
     elif status == "failed":
         level = "bad"
-        action = "retry"
-        reason = "Failed"
+        action = "cancel" if item.get("source_unavailable") else "retry"
+        reason = "No reachable torrent source" if item.get("source_unavailable") else "Failed"
         detail = detail or "Transmission or the import step reported a failure."
     elif status == "finalising":
         level = "info"
@@ -1303,7 +1306,8 @@ def _all_ebook_files(staging_dir: Path) -> list[Path]:
 async def add(title: str, magnet: str, info_hash: str, category: str, requested_by: str = "",
               kindle_user_id: str = "", kindle_email: str = "",
               kindle_requested: bool = False, kobo_device_ids: str = "",
-              book_auto_import: bool = False, workflow_owner: str = "") -> dict[str, Any]:
+              book_auto_import: bool = False, workflow_owner: str = "",
+              fallback_candidates: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
 
@@ -1389,6 +1393,8 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             # movie/TV review workflow and import directly into Books.
             "book_auto_import": bool(book_auto_import),
             "workflow_owner": workflow_owner or "",
+            "fallback_candidates": (fallback_candidates or [])[:4],
+            "fallback_index": 0,
             "created_at": _now(),
             "updated_at": _now(),
             "completed_at": None,
@@ -1463,11 +1469,68 @@ async def _start_download(qid: str) -> None:
                         _append_timeline_event(_queue[qid], "started", "Started", "Transmission accepted the torrent.", "info")
                         _save_sync()
 
+                # Transmission normally autostarts new magnets, but explicitly
+                # start here so daemon/session settings cannot leave user-
+                # requested downloads paused.
+                await transmission.start(tid)
+
         await _update(qid, "downloading", progress=0.0)
         asyncio.create_task(_auto_resume_after_add(qid))
     except Exception as e:
         logger.exception("Failed to start download %s", qid)
         await _update(qid, "failed", error=str(e))
+
+
+def _magnet_info_hash(magnet: str) -> str:
+    match = re.search(r"(?i)btih:([a-f0-9]{40})", str(magnet or ""))
+    return match.group(1).lower() if match else ""
+
+
+async def _switch_to_fallback(qid: str, entry: dict[str, Any], old_tid: int) -> bool:
+    candidates = entry.get("fallback_candidates") or []
+    index = int(entry.get("fallback_index") or 0)
+    while index < len(candidates):
+        candidate = candidates[index] if isinstance(candidates[index], dict) else {}
+        index += 1
+        magnet = str(candidate.get("magnet") or "").strip()
+        info_hash = _magnet_info_hash(magnet)
+        if not magnet.startswith("magnet:") or not info_hash or info_hash == entry.get("info_hash"):
+            continue
+        try:
+            await transmission.remove(old_tid, delete_data=True)
+        except Exception as e:
+            logger.warning("Could not remove unavailable torrent %s before fallback: %s", old_tid, e)
+        async with _lock:
+            current = _queue.get(qid)
+            if not current:
+                return False
+            previous_hash = str(current.get("info_hash") or "").lower()
+            if previous_hash and _btih_index.get(previous_hash) == qid:
+                _btih_index.pop(previous_hash, None)
+            current.update({
+                "magnet": magnet,
+                "info_hash": info_hash,
+                "transmission_hash": info_hash,
+                "transmission_id": None,
+                "transmission_name": "",
+                "fallback_index": index,
+                "metadata_wait_started_at": None,
+                "last_transfer_recovery_at": 0,
+                "status": "queued",
+                "lifecycle_status": "queued",
+                "status_message": f"Trying alternate source {index} of {len(candidates)}",
+                "diagnostic": "The previous magnet could not obtain metadata, so PiMedia selected another exact match automatically.",
+                "error": None,
+                "source_unavailable": False,
+                "updated_at": _now(),
+            })
+            _btih_index[info_hash] = qid
+            _append_timeline_event(current, "fallback", "Alternate source", current["status_message"], "warn")
+            _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "queued", "reason": "fallback"})
+        asyncio.create_task(_start_download(qid))
+        return True
+    return False
 
 
 async def _auto_resume_after_add(qid: str, delay: float = 8.0) -> None:
@@ -1481,7 +1544,7 @@ async def _auto_resume_after_add(qid: str, delay: float = 8.0) -> None:
         progress = float(entry.get("progress") or 0)
     if progress >= 100 or status in _READY_STATUSES or status in _TERMINAL_STATUSES:
         return
-    if status in {"queued", "paused", "stalled", "stopped"} or state in {"idle", "paused", "stopped"}:
+    if status in {"paused", "stalled", "stopped"} or state in {"paused", "stopped"}:
         await resume(qid)
 
 
@@ -2431,14 +2494,44 @@ async def poll_once() -> None:
             }
 
             metadata_unavailable = (
-                pct is None
+                (pct is None or pct <= 0.0)
                 and info.get("size_bytes") is None
                 and info.get("downloaded_bytes") is None
                 and state in {"", "idle", "stopped"}
             )
 
             if metadata_unavailable:
-                new_status = "stalled"
+                now = _now()
+                metadata_started = int(entry.get("metadata_wait_started_at") or now)
+                if now - metadata_started >= 90 and await _switch_to_fallback(qid, entry, tid):
+                    continue
+                if now - metadata_started >= 300:
+                    try:
+                        await transmission.stop(tid)
+                    except Exception:
+                        pass
+                    await _update(
+                        qid,
+                        "failed",
+                        progress=0.0,
+                        error="No reachable seeders supplied torrent metadata after five minutes.",
+                        extra={
+                            "source_unavailable": True,
+                            "status_message": "Torrent source unavailable",
+                            "diagnostic": "PiMedia automatically started, reannounced, and tried every supplied alternate. Choose a different result instead of resuming this hash.",
+                        },
+                    )
+                    continue
+                last_recovery = int(entry.get("last_transfer_recovery_at") or 0)
+                if now - last_recovery >= _TRANSFER_RECOVERY_COOLDOWN:
+                    try:
+                        await transmission.start(tid)
+                        await transmission.reannounce(tid)
+                        extra["last_transfer_recovery_at"] = now
+                        extra["transfer_recovery_attempts"] = int(entry.get("transfer_recovery_attempts") or 0) + 1
+                    except Exception as e:
+                        logger.warning("Automatic metadata recovery failed for %s: %s", qid, e)
+                new_status = "downloading"
                 update_progress = 0.0
                 extra["ready_missing_count"] = 0
                 extra["ready_missing_first_seen_at"] = None
@@ -2446,8 +2539,9 @@ async def poll_once() -> None:
                 extra["eta_seconds"] = None
                 extra["remaining_bytes"] = None
                 extra["payload_files"] = []
-                extra["status_message"] = "Waiting for torrent metadata"
-                extra["diagnostic"] = "Transmission has the torrent, but it has no file list or size yet. Resume/retry can ask Transmission to fetch metadata again, or remove the entry if the magnet is bad."
+                extra["metadata_wait_started_at"] = metadata_started
+                extra["status_message"] = "Finding torrent metadata and seeded peers"
+                extra["diagnostic"] = "PiMedia is keeping this torrent started and periodically reannouncing it. If metadata remains unavailable, the source has no reachable seeders and another torrent is required."
                 extra["error"] = None
             elif pct is not None and pct >= 100.0:
                 found = _find_payload_root(entry, info)
@@ -2495,8 +2589,18 @@ async def poll_once() -> None:
                         extra["diagnostic"] = ""
                         extra["error"] = None
             elif state == "stopped":
-                new_status = "stopped"
-                extra["status_message"] = "Stopped"
+                now = _now()
+                last_recovery = int(entry.get("last_transfer_recovery_at") or 0)
+                if now - last_recovery >= _TRANSFER_RECOVERY_COOLDOWN:
+                    try:
+                        await transmission.start(tid)
+                        await transmission.reannounce(tid)
+                        extra["last_transfer_recovery_at"] = now
+                        extra["transfer_recovery_attempts"] = int(entry.get("transfer_recovery_attempts") or 0) + 1
+                    except Exception as e:
+                        logger.warning("Automatic restart failed for %s: %s", qid, e)
+                new_status = "downloading"
+                extra["status_message"] = "Restarting automatically"
             elif _is_verifying_state(state):
                 new_status = "downloading"
                 extra["ready_missing_count"] = 0
@@ -2513,8 +2617,47 @@ async def poll_once() -> None:
                 extra["diagnostic"] = ""
                 extra["error"] = None
             elif state == "idle" and (pct or 0) < 100.0:
+                now = _now()
+                previous_progress = float(entry.get("last_observed_progress") or 0)
+                last_progress_at = int(entry.get("last_progress_at") or now)
+                if (pct or 0) > previous_progress + 0.01:
+                    previous_progress = float(pct or 0)
+                    last_progress_at = now
+                elif (pct or 0) < 100.0 and now - last_progress_at >= 300:
+                    fallback_after = 300 if (pct or 0) < 5.0 else 900
+                    if now - last_progress_at >= fallback_after and await _switch_to_fallback(qid, entry, tid):
+                        continue
+                    terminal_after = 900 if (pct or 0) < 5.0 else 3600
+                    if now - last_progress_at >= terminal_after:
+                        try:
+                            await transmission.stop(tid)
+                        except Exception:
+                            pass
+                        await _update(
+                            qid,
+                            "failed",
+                            progress=pct,
+                            error="No reachable peers made progress for fifteen minutes.",
+                            extra={
+                                "source_unavailable": True,
+                                "status_message": "Torrent source unavailable",
+                                "diagnostic": "PiMedia reannounced and exhausted every supplied alternate. Choose a different release; Resume will not repair this swarm.",
+                            },
+                        )
+                        continue
+                last_recovery = int(entry.get("last_transfer_recovery_at") or 0)
+                if now - last_recovery >= _TRANSFER_RECOVERY_COOLDOWN:
+                    try:
+                        await transmission.start(tid)
+                        await transmission.reannounce(tid)
+                        extra["last_transfer_recovery_at"] = now
+                        extra["transfer_recovery_attempts"] = int(entry.get("transfer_recovery_attempts") or 0) + 1
+                    except Exception as e:
+                        logger.warning("Automatic peer recovery failed for %s: %s", qid, e)
                 new_status = "downloading"
                 extra["eta"] = None
+                extra["last_observed_progress"] = previous_progress
+                extra["last_progress_at"] = last_progress_at
                 extra["ready_missing_count"] = 0
                 extra["ready_missing_first_seen_at"] = None
                 extra["status_message"] = "Waiting for peers"
@@ -2538,6 +2681,10 @@ async def poll_once() -> None:
 
 async def poll_loop() -> None:
     """Background loop that polls Transmission for active download status."""
+    try:
+        await transmission.configure_queue(download_queue_size=12, stalled_minutes=2)
+    except Exception as e:
+        logger.warning("Could not apply Transmission queue policy: %s", e)
     while True:
         try:
             await poll_once()

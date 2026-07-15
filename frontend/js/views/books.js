@@ -921,6 +921,42 @@ function booksView() {
         .slice(0, 6);
     },
 
+    bookDownloadPrimaryItem() {
+      const rows = this.bookDownloadItems();
+      return rows.find(item => !this.bookDownloadIsComplete(item) && !this.bookDownloadCanRetry(item))
+        || rows.find(item => this.bookDownloadCanRetry(item))
+        || rows[0]
+        || null;
+    },
+
+    bookDownloadPrimaryItems() {
+      const item = this.bookDownloadPrimaryItem();
+      return item ? [item] : [];
+    },
+
+    bookDownloadRecentItems() {
+      const primary = this.bookDownloadPrimaryItem();
+      return this.bookDownloadItems().filter(item => {
+        if (!primary) return true;
+        if (item?.id != null && primary?.id != null) return String(item.id) !== String(primary.id);
+        return item !== primary;
+      });
+    },
+
+    bookDownloadProgressLabel(item) {
+      const progress = Number(item?.progress || 0);
+      if (!this.bookDownloadIsComplete(item) && progress > 0 && progress < 100) return `${Math.round(progress)}%`;
+      return this.bookDownloadStatus(item).label;
+    },
+
+    bookDownloadInitials(item) {
+      const title = String(item?.title || item?.display_title || 'Book')
+        .replace(/\.(?:epub|pdf|mobi|azw3?|cbz|cbr)$/i, '')
+        .trim();
+      const words = title.split(/\s+/).filter(Boolean);
+      return (words.length > 1 ? `${words[0][0]}${words[1][0]}` : words[0]?.slice(0, 2) || 'BK').toUpperCase();
+    },
+
     bookDownloadIsComplete(item) {
       return ['moved', 'completed', 'done'].includes(String(item?.status || '').toLowerCase());
     },
@@ -945,6 +981,27 @@ function booksView() {
       if (item?.kindle_requested || item?.kindle_user_id) return 'Downloading to Books, then sending automatically to your Kindle.';
       if (item?.kobo_device_ids) return 'Downloading to Books, then delivering automatically to your Kobo receiver.';
       return 'Downloading and importing automatically into your Books library.';
+    },
+
+    bookDownloadRowActionLabel(item) {
+      return this.bookDownloadIsComplete(item)
+        ? `Open ${item?.title || 'book'} in the library`
+        : `Open details for ${item?.title || 'book download'}`;
+    },
+
+    async openBookDownloadRow(item) {
+      if (!item) return;
+      if (this.bookDownloadIsComplete(item)) {
+        await this.openBookDownloadInLibrary(item);
+        return;
+      }
+      this.openBookDetail({
+        ...item,
+        title: item.title || item.display_title || 'Book download',
+        _src: item._src || (item.magnet ? 'piratebay' : 'library'),
+        _bookRequestActive: !this.bookDownloadCanRetry(item),
+        _bookRequestQueueId: item.id || '',
+      });
     },
 
     async openBookDownloadInLibrary(item) {
@@ -1883,6 +1940,35 @@ function booksView() {
       return item?.info_hash || item?.magnet || item?.id || this.bookCoverKey(item) || `${item?.title || 'audio'}:${index}`;
     },
 
+    normalizeAudioSource(item) {
+      if (!item) return null;
+      const magnet = String(item.magnet || '').trim();
+      if (magnet.startsWith('magnet:')) return { ...item, magnet };
+      const infoHash = String(item.info_hash || item.infoHash || '').trim();
+      if (!/^(?:[a-f0-9]{40}|[a-z2-7]{32})$/i.test(infoHash)) return { ...item, magnet: '' };
+      const title = this.bookTitle(item);
+      return {
+        ...item,
+        info_hash: infoHash,
+        magnet: `magnet:?xt=urn:btih:${infoHash}&dn=${encodeURIComponent(title)}`,
+      };
+    },
+
+    audioDownloadSource() {
+      const selected = this.normalizeAudioSource(this.audioSelected);
+      if (selected?.magnet) return selected;
+      for (const item of this.audioResults || []) {
+        const source = this.normalizeAudioSource(item);
+        if (source?.magnet) return source;
+      }
+      return null;
+    },
+
+    audioDownloadBusy() {
+      const item = this.audioDownloadSource();
+      return !!(item && this._dl[`audio:${this.audioResultKey(item)}`]);
+    },
+
     audioSuggestionItems() {
       const q = this.query.trim().toLowerCase();
       const rows = [
@@ -1929,8 +2015,18 @@ function booksView() {
 
     selectAudioItem(item) {
       if (!item) return;
-      this.audioSelected = item;
-      this.hydrateBookCovers([item], 1);
+      const previous = this.audioSelected || {};
+      const source = this.normalizeAudioSource(item);
+      this.audioSelected = {
+        coverUrl: previous.coverUrl || previous.posterUrl || '',
+        posterUrl: previous.posterUrl || previous.coverUrl || '',
+        overview: previous.overview || previous.description || '',
+        description: previous.description || previous.overview || '',
+        author: previous.author || previous.artist || '',
+        ...source,
+        _kind: 'audiobook',
+      };
+      this.hydrateBookCovers([this.audioSelected], 1);
     },
 
     openAudiobookDetail(item, opts = {}) {
@@ -2000,8 +2096,12 @@ function booksView() {
         }
         if (seq !== this._audioSearchSeq) return;
         if (!data) throw Object.assign(new Error('Search timed out'), { code: 'TIMEOUT' });
-        this.audioResults = (data.results || []).map(row => ({ ...row, _src: row.source || this.audioSource }));
-        if (this.audioResults[0]) this.selectAudioItem(this.audioResults[0]);
+        this.audioResults = (data.results || []).map(row => this.normalizeAudioSource({
+          ...row,
+          _src: row.source || this.audioSource,
+        }));
+        const firstDownloadable = this.audioResults.find(row => row?.magnet);
+        if (firstDownloadable || this.audioResults[0]) this.selectAudioItem(firstDownloadable || this.audioResults[0]);
         this.audioStatus = this.audioResults.length
           ? `${this.audioResults.length} audiobook result${this.audioResults.length === 1 ? '' : 's'}`
           : 'No audiobook torrent was found on AudioBookBay or the selected sources yet. The catalog result can stay in your list, or try fewer words later.';
@@ -2032,7 +2132,8 @@ function booksView() {
       return `Error: ${e?.message || 'Audiobook search failed'}`;
     },
 
-    async queueAudiobook(item = this.audioSelected) {
+    async queueAudiobook(item = this.audioDownloadSource()) {
+      item = this.normalizeAudioSource(item);
       if (!item?.magnet) {
         Alpine.store('app').toast('Select an audiobook torrent first', 'warn');
         return;

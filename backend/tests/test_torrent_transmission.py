@@ -58,6 +58,21 @@ TRANSFER
     assert info["remaining_bytes"] == 4 * 1024**3
 
 
+def test_get_info_does_not_treat_sub_one_percent_as_fraction(monkeypatch):
+    monkeypatch.setattr(tx, "_host", lambda: "127.0.0.1:9091")
+    monkeypatch.setattr(tx, "_run", lambda *args: """
+TRANSFER
+  State: Downloading
+  Percent Done: 0.97%
+  Total size: 200 MB (200 MB wanted)
+  Downloaded: 1.94 MB
+""")
+
+    info = tx.get_info_sync(29)
+
+    assert info["percent"] == 0.97
+
+
 def test_get_info_keeps_have_bytes_when_downloaded_is_none(monkeypatch):
     monkeypatch.setattr(tx, "_host", lambda: "127.0.0.1:9091")
     monkeypatch.setattr(tx, "_run", lambda *args: """
@@ -83,3 +98,26 @@ TRANSFER
     assert info["eta"] is None
     assert info["downloaded_bytes"] == int(4.02 * 1024**3)
     assert info["remaining_bytes"] == info["size_bytes"] - info["downloaded_bytes"]
+
+
+def test_start_bypasses_stale_download_queue(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tx, "_rpc_sync", lambda method, arguments=None: calls.append((method, arguments)) or {})
+
+    tx.start_sync(42)
+
+    assert calls == [("torrent-start-now", {"ids": [42]})]
+
+
+def test_configure_queue_uses_short_stall_window(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tx, "_rpc_sync", lambda method, arguments=None: calls.append((method, arguments)) or {})
+
+    tx.configure_queue_sync(download_queue_size=12, stalled_minutes=2)
+
+    assert calls == [("session-set", {
+        "download-queue-enabled": True,
+        "download-queue-size": 12,
+        "queue-stalled-enabled": True,
+        "queue-stalled-minutes": 2,
+    })]

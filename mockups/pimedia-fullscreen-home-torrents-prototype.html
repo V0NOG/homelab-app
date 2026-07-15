@@ -1783,6 +1783,633 @@
       letter-spacing: .08em;
     }
 
+    .bookActivityConceptIntro {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: end;
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 23px;
+      background:
+        radial-gradient(circle at 88% 0, rgba(110, 231, 167, .15), transparent 34%),
+        linear-gradient(135deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .025));
+    }
+
+    .bookActivityConceptIntro h2 {
+      max-width: 720px;
+      margin: 7px 0 5px;
+      font-size: clamp(27px, 3vw, 44px);
+      line-height: 1;
+      letter-spacing: -.035em;
+    }
+
+    .bookActivityConceptIntro p,
+    .bookActivityConceptHead p,
+    .bookActivityMeta,
+    .bookActivityTimelineCopy small,
+    .bookActivityCompactCopy small {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .bookActivityConceptGrid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .bookActivityConcept {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 14px;
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: linear-gradient(150deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .025));
+      box-shadow: 0 22px 52px rgba(0, 0, 0, .18);
+    }
+
+    .bookActivityConcept.recommended {
+      border-color: rgba(110, 231, 167, .32);
+      box-shadow: inset 0 1px rgba(255, 255, 255, .06), 0 22px 52px rgba(0, 0, 0, .18);
+    }
+
+    .bookActivityConceptHead {
+      display: grid;
+      gap: 8px;
+      padding: 3px 3px 0;
+    }
+
+    .bookActivityConceptKicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bookActivityConceptHead h3 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -.025em;
+    }
+
+    .bookActivitySurface {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 19px;
+      background: rgba(7, 11, 18, .56);
+    }
+
+    .bookActivitySurfaceBar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+    }
+
+    .bookActivitySurfaceBar strong {
+      font-size: 13px;
+      letter-spacing: .01em;
+    }
+
+    .bookActivityIconBtn {
+      width: 34px;
+      height: 34px;
+      display: inline-grid;
+      place-items: center;
+      flex: 0 0 auto;
+      border: 1px solid rgba(255, 255, 255, .13);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, .055);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .bookActivityIconBtn:hover {
+      border-color: rgba(110, 231, 167, .48);
+      background: rgba(110, 231, 167, .1);
+    }
+
+    .bookActivityTimeline {
+      display: grid;
+      padding: 5px 14px 14px;
+    }
+
+    .bookActivityTimelineRow {
+      position: relative;
+      display: grid;
+      grid-template-columns: 24px minmax(0, 1fr);
+      gap: 10px;
+      padding: 13px 0 4px;
+    }
+
+    .bookActivityTimelineRow:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 28px;
+      bottom: -10px;
+      width: 1px;
+      background: rgba(255, 255, 255, .12);
+    }
+
+    .bookActivityTimelineDot {
+      position: relative;
+      z-index: 1;
+      width: 15px;
+      height: 15px;
+      margin-top: 2px;
+      border: 4px solid rgba(7, 11, 18, .95);
+      border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, .15);
+    }
+
+    .bookActivityTimelineDot.ready { background: var(--green); }
+    .bookActivityTimelineDot.active { background: var(--blue); box-shadow: 0 0 0 1px rgba(100, 210, 255, .3), 0 0 15px rgba(100, 210, 255, .38); }
+    .bookActivityTimelineDot.failed { background: var(--orange); }
+
+    .bookActivityTimelineCopy {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+
+    .bookActivityTimelineTitle,
+    .bookActivityCompactTitle {
+      display: flex;
+      align-items: start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bookActivityTimelineTitle strong,
+    .bookActivityCompactTitle strong {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookActivityInlineActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+
+    .bookActivityInlineActions .btn {
+      min-height: 32px;
+      padding: 0 10px;
+      font-size: 11px;
+    }
+
+    .bookActivityProgress {
+      height: 4px;
+      overflow: hidden;
+      margin-top: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .09);
+    }
+
+    .bookActivityProgress span {
+      display: block;
+      width: var(--progress, 50%);
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--green));
+    }
+
+    .bookActivityCoverList {
+      display: grid;
+      gap: 9px;
+      padding: 11px;
+    }
+
+    .bookActivityCoverCard {
+      display: grid;
+      grid-template-columns: 54px minmax(0, 1fr);
+      gap: 11px;
+      padding: 9px;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 15px;
+      background: rgba(255, 255, 255, .04);
+      transition: border-color .18s ease, transform .18s ease, background .18s ease;
+    }
+
+    .bookActivityCoverCard:hover {
+      transform: translateY(-1px);
+      border-color: rgba(110, 231, 167, .32);
+      background: rgba(255, 255, 255, .065);
+    }
+
+    .bookActivityCover {
+      position: relative;
+      min-height: 76px;
+      overflow: hidden;
+      display: grid;
+      place-items: end start;
+      padding: 7px;
+      border-radius: 10px;
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, .1), transparent 42%),
+        linear-gradient(160deg, var(--cover-a), var(--cover-b));
+      box-shadow: 0 8px 18px rgba(0, 0, 0, .25);
+      color: rgba(255, 255, 255, .86);
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .bookActivityCover::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 5px;
+      width: 1px;
+      background: rgba(255, 255, 255, .25);
+    }
+
+    .bookActivityCoverCopy {
+      min-width: 0;
+      display: grid;
+      align-content: center;
+      gap: 4px;
+    }
+
+    .bookActivityCoverCopy strong,
+    .bookActivityCoverCopy small {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bookActivityCoverCopy strong { font-size: 13px; }
+    .bookActivityCoverCopy small { color: var(--muted); font-size: 11px; }
+
+    .bookActivityCoverFooter {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 3px;
+    }
+
+    .bookActivityCoverFooter .btn {
+      min-height: 30px;
+      padding: 0 9px;
+      font-size: 10px;
+    }
+
+    .bookActivityCommandHero {
+      display: grid;
+      gap: 11px;
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+      background:
+        radial-gradient(circle at 100% 0, rgba(100, 210, 255, .16), transparent 45%),
+        rgba(255, 255, 255, .025);
+    }
+
+    .bookActivityCommandHeroTop {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .bookActivityCommandHero h4 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: -.015em;
+    }
+
+    .bookActivityCommandHero p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.45;
+    }
+
+    .bookActivityCompactList {
+      display: grid;
+      padding: 5px 12px 12px;
+    }
+
+    .bookActivityCompactRow {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      gap: 9px;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .075);
+    }
+
+    .bookActivityCompactRow:last-child { border-bottom: 0; }
+
+    .bookActivityCompactGlyph {
+      width: 36px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      background: linear-gradient(150deg, var(--glyph-a), var(--glyph-b));
+      color: rgba(255, 255, 255, .88);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .bookActivityCompactCopy {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+
+    .bookActivityCompactAction {
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .12);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, .05);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .bookReviewSurface {
+      min-width: 0;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, .1);
+      border-radius: 19px;
+      background: rgba(7, 11, 18, .67);
+    }
+
+    .bookReviewPipeline {
+      display: grid;
+      gap: 0;
+    }
+
+    .bookReviewStage {
+      position: relative;
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+      opacity: .68;
+    }
+
+    .bookReviewStage:last-child { border-bottom: 0; }
+    .bookReviewStage.active {
+      opacity: 1;
+      background: radial-gradient(circle at 100% 0, rgba(100, 210, 255, .15), transparent 48%), rgba(255, 255, 255, .025);
+    }
+    .bookReviewStage.complete { opacity: .9; }
+
+    .bookReviewStageHead {
+      display: grid;
+      grid-template-columns: 25px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .bookReviewStageHead > span:first-child {
+      color: var(--muted);
+      font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .bookReviewStageHead strong { font-size: 12px; letter-spacing: .02em; }
+
+    .bookReviewMiniBook {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      align-items: center;
+      gap: 9px;
+    }
+
+    .bookReviewMiniBook > div { min-width: 0; display: grid; gap: 2px; }
+    .bookReviewMiniBook strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .bookReviewMiniBook small, .bookReviewStage > small { color: var(--muted); font-size: 10px; line-height: 1.4; }
+
+    .bookReviewMiniCover,
+    .bookReviewInboxGlyph {
+      display: grid;
+      place-items: center;
+      color: rgba(255, 255, 255, .9);
+      font-weight: 850;
+      box-shadow: inset 0 1px rgba(255, 255, 255, .14);
+    }
+
+    .bookReviewMiniCover {
+      width: 36px;
+      height: 43px;
+      border-radius: 9px;
+      font-size: 10px;
+    }
+
+    .bookReviewMiniCover.audio,
+    .bookReviewInboxGlyph.audio { background: linear-gradient(145deg, #294c65, #d67d4c); }
+    .bookReviewInboxGlyph.ebook { background: linear-gradient(145deg, #3d674e, #91b26e); }
+
+    .bookReviewMatchScore {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      padding: 9px 10px;
+      border: 1px solid rgba(100, 210, 255, .2);
+      border-radius: 12px;
+      background: rgba(100, 210, 255, .07);
+    }
+
+    .bookReviewMatchScore strong { color: var(--blue); font-size: 20px; }
+    .bookReviewMatchScore span { color: var(--muted); font-size: 10px; }
+
+    .bookReviewField {
+      display: grid;
+      grid-template-columns: 60px minmax(0, 1fr);
+      gap: 9px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, .065);
+      font-size: 11px;
+    }
+
+    .bookReviewField label { color: var(--muted); }
+    .bookReviewField span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .bookReviewWideAction { width: 100%; min-height: 36px; }
+
+    .bookReviewPath {
+      overflow: hidden;
+      padding: 9px 10px;
+      border: 1px solid rgba(110, 231, 167, .15);
+      border-radius: 10px;
+      background: rgba(110, 231, 167, .055);
+      color: #b7eacb;
+      font: 500 9px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .bookReviewEditionDesk { display: grid; }
+
+    .bookReviewEditionHero {
+      display: grid;
+      grid-template-columns: 82px minmax(0, 1fr);
+      gap: 13px;
+      padding: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, .09);
+      background: radial-gradient(circle at 100% 0, rgba(110, 231, 167, .13), transparent 52%);
+    }
+
+    .bookReviewLargeCover {
+      min-height: 112px;
+      display: grid;
+      place-content: center;
+      gap: 15px;
+      border-radius: 10px 14px 14px 10px;
+      background: linear-gradient(155deg, #1f384b, #bf6942);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, .28), inset 5px 0 rgba(255, 255, 255, .08);
+      text-align: center;
+      font-size: 24px;
+      font-weight: 900;
+    }
+
+    .bookReviewLargeCover span { font-size: 6px; letter-spacing: .19em; }
+    .bookReviewEditionCopy { min-width: 0; display: grid; align-content: center; justify-items: start; gap: 4px; }
+    .bookReviewEditionCopy h4 { margin: 4px 0 0; font-size: 16px; line-height: 1.08; letter-spacing: -.02em; }
+    .bookReviewEditionCopy p, .bookReviewEditionCopy small { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
+
+    .bookReviewDeskFields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      padding: 12px;
+    }
+
+    .bookReviewDeskFields label { min-width: 0; display: grid; gap: 4px; }
+    .bookReviewDeskFields label.wide { grid-column: 1 / -1; }
+    .bookReviewDeskFields label > span { color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: .07em; }
+    .bookReviewDeskFields input, .bookReviewDeskFields select {
+      min-width: 0;
+      height: 32px;
+      padding: 0 9px;
+      border: 1px solid rgba(255, 255, 255, .11);
+      border-radius: 9px;
+      background: rgba(255, 255, 255, .045);
+      color: var(--ink);
+      font: inherit;
+      font-size: 10px;
+    }
+
+    .bookReviewFiles {
+      display: grid;
+      gap: 2px;
+      padding: 0 12px 12px;
+    }
+
+    .bookReviewFiles > strong { margin-bottom: 4px; font-size: 11px; }
+    .bookReviewFiles label {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 7px;
+      padding: 7px;
+      border-radius: 8px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, .03);
+      font-size: 9px;
+    }
+    .bookReviewFiles label span { color: var(--ink); }
+
+    .bookReviewDeskActions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 7px;
+      padding: 11px 12px;
+      border-top: 1px solid rgba(255, 255, 255, .08);
+    }
+
+    .bookReviewDeskActions .btn { min-height: 34px; padding: 0 10px; font-size: 10px; }
+
+    .bookReviewInbox {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .bookReviewInboxList { border-bottom: 1px solid rgba(255, 255, 255, .09); }
+    .bookReviewInboxHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 12px;
+    }
+    .bookReviewInboxHead > div { display: grid; gap: 2px; }
+    .bookReviewInboxHead strong { font-size: 12px; }
+    .bookReviewInboxHead small { color: var(--muted); font-size: 9px; }
+
+    .bookReviewInboxRow {
+      width: 100%;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 31px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border: 0;
+      border-top: 1px solid rgba(255, 255, 255, .065);
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+    }
+    .bookReviewInboxRow.active { background: linear-gradient(90deg, rgba(100, 210, 255, .12), transparent); box-shadow: inset 2px 0 var(--blue); }
+    .bookReviewInboxGlyph { width: 31px; height: 38px; border-radius: 8px; font-size: 10px; }
+    .bookReviewInboxRow > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
+    .bookReviewInboxRow strong, .bookReviewInboxRow small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bookReviewInboxRow strong { font-size: 10px; }
+    .bookReviewInboxRow small { color: var(--muted); font-size: 8px; }
+
+    .bookReviewInspector { display: grid; align-content: start; gap: 8px; padding: 14px; }
+    .bookReviewInspectorTop { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .bookReviewInspectorTop > strong { color: var(--blue); font-size: 19px; }
+    .bookReviewInspector h4 { margin: 2px 0 0; font-size: 17px; line-height: 1; }
+    .bookReviewInspector > p { margin: 0; color: var(--muted); font-size: 10px; }
+    .bookReviewInspectorFacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .bookReviewInspectorFacts > span { display: grid; gap: 3px; padding: 7px; border-radius: 9px; background: rgba(255, 255, 255, .045); font-size: 9px; }
+    .bookReviewInspectorFacts small { color: var(--muted); font-size: 6px; letter-spacing: .08em; }
+
+    @media (max-width: 1280px) {
+      .bookActivityConceptGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .bookActivityConcept:last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .bookActivityConceptIntro {
+        display: grid;
+        align-items: start;
+        padding: 17px;
+      }
+
+      .bookActivityConceptGrid {
+        grid-template-columns: 1fr;
+      }
+
+      .bookActivityConcept:last-child {
+        grid-column: auto;
+      }
+    }
+
     .bookLibraryCommand {
       display: grid;
       grid-template-columns: minmax(220px, 1fr) minmax(130px, .22fr) minmax(145px, .24fr) auto;
@@ -3067,7 +3694,7 @@
               <button data-book-tab="reader">Reader</button>
               <button data-book-tab="lists">Lists</button>
               <button data-book-tab="delivery">Delivery</button>
-              <button data-book-tab="designs">3 layouts</button>
+              <button data-book-tab="designs">3 review layouts</button>
             </div>
           </aside>
 
@@ -3328,34 +3955,102 @@
             </section>
 
             <section class="torrentView" data-book-view="designs">
-              <div class="contentGrid">
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Option 1: Unified media search</h3><p>Recommended default: one Discover page, type chips, one detail page that changes actions by format.</p></div><span class="chip green">Recommended</span></div>
-                  <div class="previewBox">
-                    <span class="chip green">Search</span>
-                    <strong>Books + audiobooks together</strong>
-                    <small style="color:var(--muted);">Dropdown mixes EPUB/PDF/M4B results with clear chips. Detail page shows Send to Kindle/Kobo for ebooks and Listen/Audiobookshelf actions for audio.</small>
-                    <div class="metricGrid"><div class="metric"><strong>Fast</strong><span>one input</span></div><div class="metric"><strong>Clear</strong><span>format chips</span></div><div class="metric"><strong>Low nav</strong><span>few tabs</span></div><div class="metric"><strong>Shared</strong><span>lists/recs</span></div></div>
+              <div class="bookLibraryPrototype">
+                <section class="bookActivityConceptIntro">
+                  <div>
+                    <span class="chip green">Books-owned workflow</span>
+                    <h2>Three ways to review and import a book.</h2>
+                    <p>Search, download, identify, and move ebooks or audiobooks without sending the user into Torrent Review. Each direction uses the same automatic OpenLibrary metadata.</p>
                   </div>
+                  <span class="chip">Separate from Torrents</span>
                 </section>
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Option 2: Split Discover tabs</h3><p>Discover has Books and Audiobooks sub-tabs, while Library/Lists/Delivery stay shared.</p></div><span class="chip blue">Clean split</span></div>
-                  <div class="previewBox">
-                    <span class="chip blue">Sub-tabs</span>
-                    <strong>Books | Audiobooks</strong>
-                    <small style="color:var(--muted);">Best if audiobook sources need different filters: narrator, duration, M4B/MP3, AudiobookBay, and Audiobookshelf status.</small>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">Books search</button><button class="btn">Audiobook search</button><button class="btn">Shared lists</button></div>
-                  </div>
-                </section>
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Option 3: Library-first shelves</h3><p>Homepage-style shelves for Missing audiobook, Missing ebook, Continue reading, Continue listening.</p></div><span class="chip orange">Power user</span></div>
-                  <div class="previewBox">
-                    <span class="chip orange">Shelves</span>
-                    <strong>Pairs ebooks and audiobooks by title</strong>
-                    <small style="color:var(--muted);">Best for managing a large library: each title shows whether ebook, audiobook, offline, Kindle, Kobo, and Audiobookshelf are complete.</small>
-                    <div class="metricGrid"><div class="metric"><strong>248</strong><span>ebooks</span></div><div class="metric"><strong>61</strong><span>audiobooks</span></div><div class="metric"><strong>18</strong><span>missing audio</span></div><div class="metric"><strong>7</strong><span>needs match</span></div></div>
-                  </div>
-                </section>
+
+                <div class="bookActivityConceptGrid">
+                  <section class="bookActivityConcept recommended">
+                    <header class="bookActivityConceptHead">
+                      <div class="bookActivityConceptKicker"><span class="chip green">Direction 01</span><span class="chip green">Recommended</span></div>
+                      <h3>Books pipeline</h3>
+                      <p>A guided three-stage flow. Best for making the next required action unmistakable while completed work stays visible.</p>
+                    </header>
+                    <div class="bookReviewSurface bookReviewPipeline">
+                      <div class="bookReviewStage complete">
+                        <div class="bookReviewStageHead"><span>01</span><strong>Downloaded</strong><span class="chip green">Complete</span></div>
+                        <div class="bookReviewMiniBook"><span class="bookReviewMiniCover audio">PH</span><div><strong>Project Hail Mary</strong><small>16 audio files · 15h 42m</small></div></div>
+                      </div>
+                      <div class="bookReviewStage active">
+                        <div class="bookReviewStageHead"><span>02</span><strong>Review match</strong><span class="chip blue">Now</span></div>
+                        <div class="bookReviewMatchScore"><strong>96%</strong><span>OpenLibrary match</span></div>
+                        <div class="bookReviewField"><label>Type</label><span>Audiobook</span></div>
+                        <div class="bookReviewField"><label>Author</label><span>Andy Weir</span></div>
+                        <div class="bookReviewField"><label>Title</label><span>Project Hail Mary</span></div>
+                        <div class="bookReviewField"><label>Year</label><span>2021</span></div>
+                        <button class="btn primary bookReviewWideAction" type="button">Confirm and import</button>
+                      </div>
+                      <div class="bookReviewStage">
+                        <div class="bookReviewStageHead"><span>03</span><strong>Books library</strong><span class="chip">Next</span></div>
+                        <div class="bookReviewPath">Audiobooks / Andy Weir / Project Hail Mary (2021)</div>
+                        <small>Audiobookshelf scans automatically after import.</small>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="bookActivityConcept">
+                    <header class="bookActivityConceptHead">
+                      <div class="bookActivityConceptKicker"><span class="chip blue">Direction 02</span><span class="chip">Metadata first</span></div>
+                      <h3>Edition desk</h3>
+                      <p>A focused cover-and-fields editor. Best when users want to verify richer metadata and file choices before import.</p>
+                    </header>
+                    <div class="bookReviewSurface bookReviewEditionDesk">
+                      <div class="bookReviewEditionHero">
+                        <div class="bookReviewLargeCover">PH<span>AUDIOBOOK</span></div>
+                        <div class="bookReviewEditionCopy">
+                          <span class="chip green">High-confidence match</span>
+                          <h4>Project Hail Mary</h4>
+                          <p>Andy Weir · 2021</p>
+                          <small>Cover and details filled from OpenLibrary. Edit anything before importing.</small>
+                        </div>
+                      </div>
+                      <div class="bookReviewDeskFields">
+                        <label><span>Library type</span><select><option>Audiobook</option><option>Ebook</option></select></label>
+                        <label><span>Author</span><input value="Andy Weir" /></label>
+                        <label class="wide"><span>Title</span><input value="Project Hail Mary" /></label>
+                        <label><span>Published</span><input value="2021" /></label>
+                        <label><span>ISBN</span><input value="9780593135204" /></label>
+                      </div>
+                      <div class="bookReviewFiles">
+                        <strong>Files to import</strong>
+                        <label><input type="checkbox" checked /> 01-16 · MP3 chapters <span>1.2 GB</span></label>
+                        <label><input type="checkbox" checked /> cover.jpg <span>842 KB</span></label>
+                        <label><input type="checkbox" /> sample.mp3 <span>4 MB</span></label>
+                      </div>
+                      <div class="bookReviewDeskActions"><button class="btn" type="button">Find another match</button><button class="btn primary" type="button">Import audiobook</button></div>
+                    </div>
+                  </section>
+
+                  <section class="bookActivityConcept">
+                    <header class="bookActivityConceptHead">
+                      <div class="bookActivityConceptKicker"><span class="chip orange">Direction 03</span><span class="chip">Power user</span></div>
+                      <h3>Request inbox</h3>
+                      <p>A dense queue and inspector. Best when several ebook and audiobook requests need review at the same time.</p>
+                    </header>
+                    <div class="bookReviewSurface bookReviewInbox">
+                      <div class="bookReviewInboxList">
+                        <div class="bookReviewInboxHead"><div><strong>Books inbox</strong><small>3 requests</small></div><button class="bookActivityIconBtn" type="button" aria-label="Refresh requests"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 9a7 7 0 0 1 12-2l2 2M4 15l2 2a7 7 0 0 0 12-2"></path></svg></button></div>
+                        <button class="bookReviewInboxRow active" type="button"><span class="bookReviewInboxGlyph audio">A</span><span><strong>Project Hail Mary</strong><small>Audiobook · ready to review</small></span><span class="chip blue">Review</span></button>
+                        <button class="bookReviewInboxRow" type="button"><span class="bookReviewInboxGlyph ebook">E</span><span><strong>Piranesi</strong><small>EPUB · downloading 72%</small></span><span class="chip">72%</span></button>
+                        <button class="bookReviewInboxRow" type="button"><span class="bookReviewInboxGlyph ebook">E</span><span><strong>Dune</strong><small>Imported to Books</small></span><span class="chip green">Ready</span></button>
+                      </div>
+                      <div class="bookReviewInspector">
+                        <div class="bookReviewInspectorTop"><span class="chip blue">Audiobook match</span><strong>96%</strong></div>
+                        <h4>Project Hail Mary</h4>
+                        <p>Andy Weir · 2021 · 16 chapters</p>
+                        <div class="bookReviewInspectorFacts"><span><small>FORMAT</small>MP3</span><span><small>SIZE</small>1.2 GB</span><span><small>DESTINATION</small>Audiobookshelf</span></div>
+                        <div class="bookReviewPath">/Audiobooks/Andy Weir/Project Hail Mary (2021)/</div>
+                        <div class="bookReviewDeskActions"><button class="btn" type="button">Edit details</button><button class="btn primary" type="button">Import</button></div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
               </div>
             </section>
           </div>
