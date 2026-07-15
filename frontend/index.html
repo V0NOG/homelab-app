@@ -8253,10 +8253,13 @@
             <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.')"></p>
           </section>
 
-          <section class="panel bookDownloadPanel" x-show="section !== 'reader' && bookDownloadItems().length" x-cloak aria-live="polite">
+          <section class="panel bookDownloadPanel" x-show="['search','delivery'].includes(section) && bookDownloadItems().length" x-cloak aria-live="polite">
             <div class="panelHeader">
-              <div><h3>Book downloads</h3><p>Managed here in Books. Ebook files import automatically and never enter Torrent Review.</p></div>
-              <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
+              <div><h3>Book request activity</h3><p><span x-text="bookDownloadSummary()"></span> · Downloads import automatically and stay out of Torrent Review.</p></div>
+              <div class="bookDownloadHeaderActions">
+                <button class="btn sm" type="button" @click="setSection('library')">Open library</button>
+                <button class="btn sm" type="button" @click="refreshBookDownloads()">Refresh</button>
+              </div>
             </div>
             <div class="bookDownloadList">
               <template x-for="item in bookDownloadItems()" :key="'book-download:' + item.id">
@@ -8264,12 +8267,14 @@
                   <span class="bookDownloadGlyph" aria-hidden="true">
                     <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M6 2h9l4 4v16H6z"/><path d="M14 2v5h5"/><path d="M9 14h6M9 18h4"/></svg>
                   </span>
-                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small></span>
+                  <span class="bookDownloadCopy"><strong x-text="item.title || 'Book download'"></strong><small x-text="bookDownloadDetail(item)"></small><small class="bookDownloadPurpose" x-text="bookDownloadPurpose(item)"></small></span>
                   <span class="bookDownloadState">
                     <span class="chip" :class="bookDownloadStatus(item).tone" x-text="bookDownloadStatus(item).label"></span>
                     <span class="bookDownloadProgress" x-show="Number(item.progress || 0) > 0 && Number(item.progress || 0) < 100"><span :style="'width:' + Math.max(2, Math.min(100, Number(item.progress || 0))) + '%'" ></span></span>
                   </span>
-                  <span class="bookDownloadActions" x-show="bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
+                  <span class="bookDownloadActions" x-show="bookDownloadIsComplete(item) || bookDownloadCanCancel(item) || bookDownloadCanRetry(item)">
+                    <button class="btn sm primary" type="button" x-show="bookDownloadIsComplete(item)" @click="openBookDownloadInLibrary(item)">Open in library</button>
+                    <button class="btn sm" type="button" x-show="bookDownloadIsComplete(item) && hasKindle()" @click="sendBookDownloadToKindle(item)">Send to Kindle</button>
                     <button class="btn sm" type="button" x-show="bookDownloadCanRetry(item)" @click="retryBookDownload(item)">Retry</button>
                     <button class="btn sm musicCancelBtn" type="button" x-show="bookDownloadCanCancel(item)" @click="cancelBookDownload(item)">Cancel</button>
                   </span>

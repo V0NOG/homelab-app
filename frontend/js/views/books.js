@@ -921,6 +921,61 @@ function booksView() {
         .slice(0, 6);
     },
 
+    bookDownloadIsComplete(item) {
+      return ['moved', 'completed', 'done'].includes(String(item?.status || '').toLowerCase());
+    },
+
+    bookDownloadSummary() {
+      const rows = this.bookDownloadItems();
+      const ready = rows.filter(item => this.bookDownloadIsComplete(item)).length;
+      const attention = rows.filter(item => this.bookDownloadCanRetry(item)).length;
+      const active = Math.max(0, rows.length - ready - attention);
+      return [
+        active ? `${active} active` : '',
+        ready ? `${ready} ready` : '',
+        attention ? `${attention} need attention` : '',
+      ].filter(Boolean).join(' · ') || 'No current book requests';
+    },
+
+    bookDownloadPurpose(item) {
+      const status = String(item?.status || '').toLowerCase();
+      if (this.bookDownloadIsComplete(item)) return 'Imported into Books. Open it, read it, or send it to an e-reader.';
+      if (this.bookDownloadCanRetry(item)) return 'The request needs action. Retry it here without opening Torrent Review.';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return 'Downloaded, but PiMedia needs help identifying a safe ebook file.';
+      if (item?.kindle_requested || item?.kindle_user_id) return 'Downloading to Books, then sending automatically to your Kindle.';
+      if (item?.kobo_device_ids) return 'Downloading to Books, then delivering automatically to your Kobo receiver.';
+      return 'Downloading and importing automatically into your Books library.';
+    },
+
+    async openBookDownloadInLibrary(item) {
+      if (!this.bookDownloadIsComplete(item)) return;
+      await this._loadRecentlyAdded();
+      const local = await this.findLibraryBook({
+        title: item?.title || item?.display_title || 'Book',
+        author: item?.author || '',
+      });
+      if (!local?.rel) {
+        Alpine.store('app').toast('The download finished, but the imported library file is still being indexed.', 'info', 6000);
+        return;
+      }
+      this.pickLibraryItem({ ...local, _kind: 'book' });
+      this.setSection('library');
+      Alpine.nextTick(() => document.querySelector('.booksCinemaPage .bookLibraryWorkspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+
+    async sendBookDownloadToKindle(item) {
+      if (!this.bookDownloadIsComplete(item)) return;
+      const local = await this.findLibraryBook({
+        title: item?.title || item?.display_title || 'Book',
+        author: item?.author || '',
+      });
+      if (!local?.rel) {
+        Alpine.store('app').toast('The imported book is still being indexed. Refresh and try again shortly.', 'info', 6000);
+        return;
+      }
+      await this.sendSelectedBookToKindle(local);
+    },
+
     bookDownloadStatus(item) {
       const status = String(item?.status || '').toLowerCase();
       if (['moved', 'completed', 'done'].includes(status)) return { label: 'Added to library', tone: 'green' };
