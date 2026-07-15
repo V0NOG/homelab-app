@@ -868,6 +868,17 @@ body {
   height: 34px;
 }
 
+@media (min-width: 761px) {
+  .migrationBrandCluster .migrationBrand {
+    order: 1;
+  }
+
+  .migrationBrandCluster > .universalBackBtn {
+    order: 2;
+    margin-left: 2px;
+  }
+}
+
 .migrationBrand {
   justify-self: start;
   width: fit-content;
