@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=313" />
+  <link rel="stylesheet" href="/css/app.css?v=314" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '313';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '314';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -7366,6 +7366,12 @@
                     <button class="btn" type="button" @click="goBackSection() || setSection('dashboard')">Back</button>
                     <button class="btn primary" type="button" @click="follow()" :disabled="!selected" x-text="followLabel()"></button>
                     <button class="btn" type="button" @click="openSelectedContinue()" :disabled="!chapters.length">Continue reading</button>
+                    <button class="btn mangaOfflineHeroAction" type="button"
+                            @click="offlineDownloadScope='latest'; saveOfflineSelection()"
+                            :disabled="!latestOfflineChapter() || isChapterOffline(latestOfflineChapter()) || isChapterSaving(latestOfflineChapter())">
+                      <span class="spinner sm" x-show="latestOfflineChapter() && isChapterSaving(latestOfflineChapter())" aria-hidden="true"></span>
+                      <span x-text="latestOfflineChapter() && isChapterOffline(latestOfflineChapter()) ? 'Latest saved offline' : 'Download latest offline'"></span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -7383,16 +7389,26 @@
                 </div>
                 <div class="queueList mangaCinemaChapterList">
                   <template x-for="(chapter, index) in selectedChapterRows()" :key="'manga-cinema-chapter-' + index + '-' + (chapter.source || '') + '-' + (chapter.source_id || chapter.id || chapter.chapter)">
-                    <button class="queueRow" type="button" :class="{active:selectedReaderChapterId === (chapter.id || (chapter.source + ':' + chapter.source_id)), mangaChapterUpdateRow: mangaChapterIsLibraryUpdate(chapter)}" @click="openChapter(chapter)">
+                    <article class="queueRow mangaCinemaChapterRow" role="button" tabindex="0"
+                             :class="{active:selectedReaderChapterId === (chapter.id || (chapter.source + ':' + chapter.source_id)), saved:isChapterOffline(chapter), saving:isChapterSaving(chapter), mangaChapterUpdateRow: mangaChapterIsLibraryUpdate(chapter)}"
+                             @click="openChapter(chapter)" @keydown.enter.prevent="openChapter(chapter)" @keydown.space.prevent="openChapter(chapter)">
                       <span>
                         <strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong>
                         <small x-text="[chapter.title, sourceLabel(chapter.source || selected?.source || ''), chapter.date].filter(Boolean).join(' · ')"></small>
                       </span>
-                      <span class="bookCinemaActions">
-                        <button class="btn sm" type="button" @click.stop="saveOfflineChapter(chapter)" :disabled="savingChapterIds[offlineKeyForChapter(chapter)]">Save</button>
-                        <span class="chip blue">Read</span>
+                      <span class="mangaCinemaChapterActions">
+                        <span class="chip green" x-show="isChapterOffline(chapter)">On device</span>
+                        <button class="btn sm mangaChapterDownloadBtn" :class="{'primary': !isChapterOffline(chapter)}" type="button"
+                                @click.stop="saveOfflineChapter(chapter)"
+                                :disabled="isChapterOffline(chapter) || isChapterSaving(chapter)"
+                                :aria-label="downloadChapterLabel(chapter) + ' chapter ' + (chapter.chapter || '')">
+                          <span class="spinner sm" x-show="isChapterSaving(chapter)" aria-hidden="true"></span>
+                          <svg x-show="!isChapterSaving(chapter) && !isChapterOffline(chapter)" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M5 21h14"></path></svg>
+                          <span x-text="downloadChapterLabel(chapter)"></span>
+                        </button>
+                        <button class="btn sm" type="button" @click.stop="openChapter(chapter)">Read</button>
                       </span>
-                    </button>
+                    </article>
                   </template>
                 </div>
                 <div class="emptyState compact" x-show="!detailLoading && !selectedChapterRows().length">
@@ -7400,25 +7416,46 @@
                   <div class="emptyStateText" x-text="detailStatus || 'Try refreshing this series or another source.'"></div>
                 </div>
               </section>
-              <section class="panel mangaLibraryImpactPanel">
-                <div class="panelHeader"><div><h3>Library impact</h3><p>What following and offline saves will change.</p></div><span class="chip" :class="isFollowed(selected) ? 'green' : 'orange'" x-text="isFollowed(selected) ? 'Followed' : 'Not followed'"></span></div>
-                <div class="previewBox">
-                  <span class="chip blue">Selected series</span>
-                  <strong x-text="selected?.title || 'No series selected'"></strong>
-                  <small x-text="detailStatus || 'Open a series from search to see chapter and library state.'"></small>
-                  <div class="metricGrid">
-                    <div class="metric"><strong x-text="chapters.length"></strong><span>chapters</span></div>
-                    <div class="metric"><strong x-text="chapterStatus?.merged_sources?.length || 1"></strong><span>sources</span></div>
-                    <div class="metric"><strong x-text="offlineItems.length"></strong><span>offline</span></div>
-                    <div class="metric"><strong>Reader</strong><span>ready</span></div>
+              <section class="panel mangaLibraryImpactPanel mangaOfflinePlannerPanel">
+                <div class="panelHeader"><div><h3>Download for offline</h3><p>Save the real page images to this device.</p></div><span class="chip blue">No reader step needed</span></div>
+                <div class="mangaOfflinePlanner">
+                  <div class="mangaOfflinePlannerIntro">
+                    <span class="mangaOfflinePlannerIcon" aria-hidden="true">
+                      <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M12 3v11M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+                    </span>
+                    <span><strong x-text="selected?.title || 'Selected manga'"></strong><small>Keep PiMedia open until the progress reaches 100%. Afterwards these chapters work without the server.</small></span>
                   </div>
-                  <div class="mangaCinemaActions">
-                    <button class="btn primary" type="button" @click="saveAllFilteredChapters()" :disabled="!chapters.length || bulkSaving">
-                      <span class="spinner sm" x-show="bulkSaving" aria-hidden="true"></span>
-                      <span x-text="bulkSaving ? 'Saving...' : 'Save visible offline'"></span>
-                    </button>
-                    <button class="btn" type="button" @click="openSeries(selected, true)" :disabled="!selected || detailLoading">Refresh series</button>
+
+                  <label class="mangaOfflineScopeField">
+                    <span>What should be downloaded?</span>
+                    <select x-model="offlineDownloadScope" :disabled="bulkSaving">
+                      <option value="latest">Latest chapter</option>
+                      <option value="3">Latest 3 chapters</option>
+                      <option value="5">Latest 5 chapters</option>
+                      <option value="10">Latest 10 chapters</option>
+                      <option value="all">Every displayed chapter</option>
+                    </select>
+                  </label>
+
+                  <div class="mangaOfflinePlannerStats">
+                    <span><strong x-text="offlineSavedChapterCount()"></strong><small>already downloaded</small></span>
+                    <span><strong x-text="offlineDownloadCandidates().length"></strong><small>selected now</small></span>
+                    <span><strong x-text="chapters.length"></strong><small>chapters found</small></span>
                   </div>
+
+                  <div class="mangaOfflinePlannerProgress" x-show="offlineProgress || bulkSaving" x-cloak>
+                    <div class="bookDownloadProgress"><span :style="'width:' + (offlineProgress && offlineProgress.total ? Math.round((offlineProgress.saved / offlineProgress.total) * 100) : 2) + '%'"></span></div>
+                    <small x-text="offlineStatus || 'Preparing chapter pages...'"></small>
+                  </div>
+
+                  <p class="mangaOfflinePlannerHelp" x-text="offlineDownloadHelpText()"></p>
+                  <button class="btn primary mangaOfflineDownloadAction" type="button" @click="saveOfflineSelection()"
+                          :disabled="!offlineDownloadCandidates().length || bulkSaving">
+                    <span class="spinner sm" x-show="bulkSaving" aria-hidden="true"></span>
+                    <svg x-show="!bulkSaving" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+                    <span x-text="bulkSaving ? 'Downloading chapters...' : offlineDownloadSelectionLabel()"></span>
+                  </button>
+                  <button class="btn mangaOfflineViewAction" type="button" x-show="offlineSavedChapterCount()" @click="setSection('offline')">View downloaded chapters</button>
                 </div>
               </section>
             </div>
@@ -7521,10 +7558,20 @@
                   </template>
                 </div>
 
-                <div class="emptyState compact" x-show="!offlineLoading && !offlineItems.length">
-                  <div class="emptyStateTitle">No saved chapters yet</div>
-                  <div class="emptyStateText">Open a manga, choose a chapter, then use Save offline. Its pages will remain available on this device.</div>
-                  <button class="btn primary" type="button" @click="setSection('dashboard')">Find manga</button>
+                <div class="mangaOfflineEmptyGuide" x-show="!offlineLoading && !offlineItems.length">
+                  <span class="chip blue">Start here</span>
+                  <h3>Take manga with you.</h3>
+                  <p>You do not need to open every chapter first. Find a title, open its details, then choose how many chapters to download.</p>
+                  <p class="mangaOfflineConnectionNote" x-show="$store.app.offlineMode">PiMedia is currently offline. Reconnect before adding chapters; anything already saved remains readable here.</p>
+                  <ol class="mangaOfflineSteps">
+                    <li><span>1</span><div><strong>Find a manga</strong><small>Search from Discover and open the correct series.</small></div></li>
+                    <li><span>2</span><div><strong>Choose your chapters</strong><small>Use the Download for offline card on the series page.</small></div></li>
+                    <li><span>3</span><div><strong>Read from Offline</strong><small>Return here whenever you have no connection.</small></div></li>
+                  </ol>
+                  <button class="btn primary mangaOfflineStartAction" type="button" :disabled="$store.app.offlineMode" @click="setSection('dashboard'); $nextTick(() => $store.app.focusHelperTarget('[data-manga-cinema-search]'))">
+                    <span x-text="$store.app.offlineMode ? 'Reconnect to add chapters' : 'Find manga to download'"></span>
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+                  </button>
                 </div>
               </section>
 
@@ -7546,9 +7593,10 @@
                   <small x-text="offlineProgress ? ('Saving ' + offlineProgress.saved + ' of ' + offlineProgress.total + ' pages') : ''"></small>
                 </div>
                 <div class="previewBox">
-                  <strong>How offline manga works</strong>
-                  <small>PiMedia saves the actual chapter images to this browser. Open this tab while disconnected and choose any saved chapter to read it normally.</small>
-                  <button class="btn" type="button" @click="$store.app.showTab('offline'); setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:offline-tab', { detail: { tab: 'manga' } })), 0)">Open all offline media</button>
+                  <span class="chip blue">Add chapters</span>
+                  <strong>Download from a manga's details page</strong>
+                  <small>Choose a title and use its Download for offline card. A chapter is ready only when it appears in this Offline tab.</small>
+                  <button class="btn primary" type="button" :disabled="$store.app.offlineMode" @click="setSection('dashboard'); $nextTick(() => $store.app.focusHelperTarget('[data-manga-cinema-search]'))" x-text="$store.app.offlineMode ? 'Reconnect to add chapters' : 'Find more manga'"></button>
                 </div>
               </section>
             </div>
@@ -10594,23 +10642,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=313"></script>
-<script defer src="/js/api.js?v=313"></script>
-<script defer src="/js/offline.js?v=313"></script>
-<script defer src="/js/app.js?v=313"></script>
-<script defer src="/js/views/activity.js?v=313"></script>
-<script defer src="/js/views/torrents.js?v=313"></script>
-<script defer src="/js/views/queue.js?v=313"></script>
-<script defer src="/js/views/music-cinema.js?v=313"></script>
-<script defer src="/js/views/music.js?v=313"></script>
-<script defer src="/js/views/files.js?v=313"></script>
-<script defer src="/js/views/services.js?v=313"></script>
-<script defer src="/js/views/manga.js?v=313"></script>
-<script defer src="/js/views/manga-cinema.js?v=313"></script>
-<script defer src="/js/views/books.js?v=313"></script>
-<script defer src="/js/views/offline-page.js?v=313"></script>
-<script defer src="/js/views/audiobooks.js?v=313"></script>
-<script defer src="/js/palette.js?v=313"></script>
+<script defer src="/js/shader.js?v=314"></script>
+<script defer src="/js/api.js?v=314"></script>
+<script defer src="/js/offline.js?v=314"></script>
+<script defer src="/js/app.js?v=314"></script>
+<script defer src="/js/views/activity.js?v=314"></script>
+<script defer src="/js/views/torrents.js?v=314"></script>
+<script defer src="/js/views/queue.js?v=314"></script>
+<script defer src="/js/views/music-cinema.js?v=314"></script>
+<script defer src="/js/views/music.js?v=314"></script>
+<script defer src="/js/views/files.js?v=314"></script>
+<script defer src="/js/views/services.js?v=314"></script>
+<script defer src="/js/views/manga.js?v=314"></script>
+<script defer src="/js/views/manga-cinema.js?v=314"></script>
+<script defer src="/js/views/books.js?v=314"></script>
+<script defer src="/js/views/offline-page.js?v=314"></script>
+<script defer src="/js/views/audiobooks.js?v=314"></script>
+<script defer src="/js/palette.js?v=314"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->

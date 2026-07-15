@@ -229,18 +229,45 @@ const PiMediaOffline = (() => {
     return (pages || []).map(page => imageUrl(page.offline_url || page.url)).filter(Boolean);
   }
 
+  async function requestPersistentStorage() {
+    if (!navigator.storage?.persist) return false;
+    try {
+      if (navigator.storage.persisted && await navigator.storage.persisted()) return true;
+      return await navigator.storage.persist();
+    } catch {
+      return false;
+    }
+  }
+
   async function saveMangaChapter({ series, chapter, pages }, onProgress) {
     if (!chapter?.source || !chapter?.source_id) throw new Error('Chapter is missing source metadata');
-    if (!Array.isArray(pages) || !pages.length) throw new Error('Open the chapter online before saving it offline');
+    if (!Array.isArray(pages) || !pages.length) throw new Error('This source did not return any pages to download');
     const urls = pageUrls(pages);
+    if (!urls.length) throw new Error('This chapter did not include downloadable page images');
+    await requestPersistentStorage();
     let saved = 0;
-    for (const url of urls) {
-      const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
-      if (!res.ok) throw new Error(`Could not save page ${saved + 1}`);
-      await cachePut(url, res).catch(() => false);
-      await putMediaBlob(url, res);
-      saved += 1;
-      onProgress?.({ saved, total: urls.length });
+    let cursor = 0;
+    const storedUrls = [];
+    const worker = async () => {
+      while (cursor < urls.length) {
+        const index = cursor++;
+        const url = urls[index];
+        const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
+        if (!res.ok) throw new Error(`Page ${index + 1} could not be downloaded (${res.status})`);
+        await putMediaBlob(url, res);
+        storedUrls.push(url);
+        saved += 1;
+        onProgress?.({ saved, total: urls.length });
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
+    } catch (error) {
+      await Promise.allSettled(storedUrls.map(url => deleteMediaBlob(url)));
+      if (error?.name === 'QuotaExceededError') {
+        throw new Error('This device is out of browser storage. Remove an offline chapter and try again.');
+      }
+      throw error;
     }
     const now = Math.floor(Date.now() / 1000);
     const record = {
@@ -584,6 +611,7 @@ const PiMediaOffline = (() => {
     bookUrl,
     mediaObjectUrl,
     saveMangaChapter,
+    requestPersistentStorage,
     getMangaChapter,
     listMangaChapters,
     removeMangaChapter,
