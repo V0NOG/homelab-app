@@ -19,14 +19,16 @@ _CATEGORIES: dict[str, str] = {
     "all": "0",
     "movies": "200",
     "movies_hd": "207",
-    "tv": "205",
+    # Search the parent video category so both TV (205) and HD TV (208)
+    # releases are returned. apibay does not include 208 when filtering by 205.
+    "tv": "200",
     "tv_hd": "208",
     "music": "101",
     "audiobooks": "102",
     "ebooks": "601",
     "games": "400",
     "apps": "300",
-    "anime": "205",  # TPB doesn't have a dedicated anime category
+    "anime": "200",  # TPB has no anime category; include HD TV releases too.
 }
 
 # apibay returns "0" seeders for no-data; "No results" sentinel has id "0"

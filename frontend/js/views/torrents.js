@@ -705,18 +705,66 @@ function torrentsView() {
     },
 
     torrentSearchQueryForMedia(item = this.selectedTorrent || {}) {
-      const title = (item.mediaTitle || item.searchTitle || this.torrentCinemaTitle(item)).replace(/\s+\(\d{4}\)\s*$/, '').trim();
+      return this.torrentSearchQueriesForMedia(item)[0] || '';
+    },
+
+    torrentMediaTitleAliases(item = this.selectedTorrent || {}) {
+      const arrayValues = [item.aliases, item.alternativeTitles, item.alternative_titles]
+        .flatMap(value => Array.isArray(value) ? value : []);
+      const values = [
+        item.mediaTitle,
+        item.searchTitle,
+        this.torrentCinemaTitle(item),
+        item.originalTitle,
+        item.original_title,
+        item.originalName,
+        item.original_name,
+        ...arrayValues,
+      ];
+      const seen = new Set();
+      return values
+        .map(value => String(value || '').replace(/\s+\(\d{4}\)\s*$/, '').trim())
+        .filter(value => {
+          const key = value.toLowerCase();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+    },
+
+    torrentTitleQueryVariants(value) {
+      const title = String(value || '').replace(/\s+\(\d{4}\)\s*$/, '').trim();
+      if (!title) return [];
+      const spaced = title.replace(/[^a-z0-9]+/gi, ' ').replace(/\s+/g, ' ').trim();
+      const joined = title
+        .replace(/([a-z0-9])[-'\u2019]([a-z0-9])/gi, '$1$2')
+        .replace(/[^a-z0-9]+/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return [title, spaced, joined].filter(Boolean)
+        .filter((query, index, rows) => rows.findIndex(row => row.toLowerCase() === query.toLowerCase()) === index);
+    },
+
+    torrentSearchQueriesForMedia(item = this.selectedTorrent || {}) {
       const kind = this.torrentMediaKind(item);
       const year = item.year || String(item.release_date || item.first_air_date || '').slice(0, 4);
+      let suffix = '';
       if (kind === 'tv' || kind === 'anime') {
         const season = String(this.torrentDetailSeason || item.season || 1).replace(/^s/i, '').padStart(2, '0');
         if (this.torrentDetailDownloadScope === 'episode') {
           const episode = String(this.torrentDetailEpisode || item.episode || 1).replace(/^e/i, '').padStart(2, '0');
-          return `${title} S${season}E${episode}`.trim();
+          suffix = `S${season}E${episode}`;
+        } else {
+          suffix = `S${season}`;
         }
-        return `${title} S${season}`.trim();
       }
-      return [title, year].filter(Boolean).join(' ');
+      const titles = this.torrentMediaTitleAliases(item).flatMap(title => this.torrentTitleQueryVariants(title));
+      const exact = titles.map(title => [title, suffix || year].filter(Boolean).join(' '));
+      const broad = (kind === 'tv' || kind === 'anime') ? titles : [];
+      return [...exact, ...broad]
+        .filter(Boolean)
+        .filter((query, index, rows) => rows.findIndex(row => row.toLowerCase() === query.toLowerCase()) === index)
+        .slice(0, 8);
     },
 
     async setTorrentDetailScope(scope) {
@@ -798,10 +846,9 @@ function torrentsView() {
     },
 
     torrentCandidateScore(item, media = this.selectedTorrent || {}) {
-      const title = this.torrentCinemaTitle(media).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const haystack = String(item?.title || '').toLowerCase();
       let score = Number(item?.seeders || 0) * 10 - Number(item?.leechers || 0);
-      if (title && haystack.includes(title)) score += 500;
+      if (this.torrentCandidateTitleMatches(item, media)) score += 500;
       if (/\b(2160p|4k|uhd)\b/i.test(haystack)) score += 90;
       if (/\b1080p\b/i.test(haystack)) score += 70;
       if (/\b720p\b/i.test(haystack)) score += 35;
@@ -846,13 +893,37 @@ function torrentsView() {
 
     torrentCandidateTitleMatches(item, media = this.selectedTorrent || {}) {
       const normalize = value => String(value || '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/\s+\(\d{4}\)\s*$/, '')
+        .replace(/&/g, ' and ')
         .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
-      const wanted = normalize(media.mediaTitle || media.searchTitle || this.torrentCinemaTitle(media));
       const candidate = normalize(item?.title || item?.torrentTitle || '');
-      return !!wanted && (` ${candidate} `).includes(` ${wanted} `);
+      const candidateTokens = candidate.split(' ').filter(Boolean);
+      if (!candidateTokens.length) return false;
+      return this.torrentMediaTitleAliases(media).some(alias => {
+        const wanted = normalize(alias);
+        if (!wanted) return false;
+        if (` ${candidate} `.includes(` ${wanted} `)) return true;
+
+        // Torrent releases frequently merge words split by punctuation in
+        // catalogue titles ("In-Between" -> "Inbetween"). Compare complete
+        // token sequences so short prefixes cannot create fuzzy false matches.
+        const fingerprint = wanted.replace(/\s/g, '');
+        if (fingerprint.length < 7 || !wanted.includes(' ')) return false;
+        for (let start = 0; start < candidateTokens.length; start += 1) {
+          let joined = '';
+          for (let index = start; index < candidateTokens.length && joined.length < fingerprint.length; index += 1) {
+            joined += candidateTokens[index];
+            if (!fingerprint.startsWith(joined)) break;
+            if (joined === fingerprint) return true;
+          }
+        }
+        return false;
+      });
     },
 
     torrentEpisodeCandidateMatches(item, season, episode) {
@@ -1003,7 +1074,8 @@ function torrentsView() {
     },
 
     async resolveSelectedTorrentCandidates(media = this.selectedTorrent || {}, options = {}) {
-      const q = this.torrentSearchQueryForMedia(media);
+      const queries = this.torrentSearchQueriesForMedia(media);
+      const q = queries[0] || '';
       if (!q || this.alternativesLoading) return;
       const kind = this.torrentMediaKind(media);
       this.query = q;
@@ -1014,6 +1086,14 @@ function torrentsView() {
       try {
         const data = await API.torrentSearch(q, this.source, this.category, 1);
         let fetched = data.results || [];
+        let best = this.bestTorrentCandidate(this.visibleTorrentCandidates(fetched, false), media);
+        if (!best && queries.length > 1) {
+          this.status = `Checking alternate title spellings for ${this.torrentCinemaTitle(media)}...`;
+          const fallbackBatches = await Promise.all(queries.slice(1).map(query =>
+            API.torrentSearch(query, 'all', this.category, 1).catch(() => ({ results: [] }))));
+          fetched = [...fetched, ...fallbackBatches.flatMap(batch => batch.results || [])];
+          best = this.bestTorrentCandidate(this.visibleTorrentCandidates(fetched, false), media);
+        }
         if (kind === 'anime' && !fetched.some(item => String(item?.source || '').toLowerCase() === 'nyaa')) {
           const title = this.torrentCinemaTitle(media).replace(/\s+\(\d{4}\)\s*$/, '').trim();
           const seasonNumber = parseInt(this.torrentDetailSeason || media.season || '1', 10) || 1;
@@ -1028,7 +1108,7 @@ function torrentsView() {
           }
         }
         const visibleFetched = this.visibleTorrentCandidates(fetched);
-        const best = this.bestTorrentCandidate(visibleFetched, media);
+        best = this.bestTorrentCandidate(visibleFetched, media);
         const metadata = {
           mediaTitle: this.torrentCinemaTitle(media),
           searchTitle: media.searchTitle || media.mediaTitle || this.torrentCinemaTitle(media),
