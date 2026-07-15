@@ -2397,15 +2397,31 @@ function booksView() {
         return;
       }
       if (!this.bookIsDirectDownload(resolved)) {
+        this.bookDeliveryStatus = 'No owned file is available yet. Finding a Books download for Kindle...';
+        const fallback = await this.findPirateBayBook(resolved || item);
+        if (fallback) {
+          try {
+            const queued = await this.pirateBaySendToKindle(fallback, opts);
+            if (queued) this.bookDeliveryStatus = 'Queued in Books. It will send to Kindle automatically after import.';
+          } finally {
+            this.bookDeliveryBusy = '';
+          }
+          return;
+        }
         this.bookDeliveryBusy = '';
-        this.bookDeliveryStatus = 'Kindle needs a direct ebook file. No direct source is available yet.';
-        Alpine.store('app').toast('No direct ebook file is available to send to Kindle yet.', 'warn');
+        this.bookDeliveryStatus = 'No downloadable ebook edition was found. Try another edition or search title.';
+        Alpine.store('app').toast(this.bookDeliveryStatus, 'warn', 6000);
         return;
       }
       try {
         const sent = await this.sendToKindle(resolved, opts);
         if (!sent && this._lastKindleFailure?.providerUnavailable) {
-          this.bookDeliveryStatus = 'OceanofPDF could not prepare this edition. Download it to Books first, then send the owned library copy.';
+          this.bookDeliveryStatus = 'OceanofPDF could not prepare this edition. Finding a Books download for Kindle...';
+          const fallback = await this.findPirateBayBook(resolved);
+          if (fallback) {
+            const queued = await this.pirateBaySendToKindle(fallback, opts);
+            if (queued) this.bookDeliveryStatus = 'Queued in Books. It will send to Kindle automatically after import.';
+          }
         }
       } finally {
         this.bookDeliveryBusy = '';
@@ -2574,7 +2590,7 @@ function booksView() {
       const status = await this._kindleStatusReady();
       if (!status) return;
       if (this.kindleAccounts().length <= 1) {
-        await this.sendToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
+        await this.sendSelectedBookToKindle(item, { kindle_email: this.kindleAccounts()[0]?.email || status.kindle_email || '' });
         return;
       }
       this._kindleDd = { ...this._kindleDd, [key]: !this._kindleDd[key] };

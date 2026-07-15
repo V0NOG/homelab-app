@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=306" />
-  <script>window.PIMEDIA_ASSET_VERSION = '306';</script>
+  <link rel="stylesheet" href="/css/app.css?v=307" />
+  <script>window.PIMEDIA_ASSET_VERSION = '307';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -9125,11 +9125,11 @@
                     <div class="glassDropdownHeader" x-show="hasKindle()">Kindle</div>
                     <button x-show="kindleAccounts().length > 1" class="glassDropdownItem" type="button" role="menuitem"
                             @pointerdown.stop
-                            @click.stop="sendToKindle(item, {send_all: true})">Send to all Kindles</button>
+                            @click.stop="sendSelectedBookToKindle(item, {send_all: true})">Send to all Kindles</button>
                     <template x-for="acct in kindleAccounts()" :key="acct.email">
                       <button class="glassDropdownItem" type="button" role="menuitem"
                               @pointerdown.stop
-                              @click.stop="sendToKindle(item, {kindle_email: acct.email})" x-text="'Send to ' + acct.email"></button>
+                              @click.stop="sendSelectedBookToKindle(item, {kindle_email: acct.email})" x-text="'Send to ' + acct.email"></button>
                     </template>
                     <div class="glassDropdownHeader" x-show="hasKobo()">Kobo</div>
                     <button x-show="koboDevices().length" class="glassDropdownItem" type="button" role="menuitem"
@@ -10436,23 +10436,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=306"></script>
-<script defer src="/js/api.js?v=306"></script>
-<script defer src="/js/offline.js?v=306"></script>
-<script defer src="/js/app.js?v=306"></script>
-<script defer src="/js/views/activity.js?v=306"></script>
-<script defer src="/js/views/torrents.js?v=306"></script>
-<script defer src="/js/views/queue.js?v=306"></script>
-<script defer src="/js/views/music-cinema.js?v=306"></script>
-<script defer src="/js/views/music.js?v=306"></script>
-<script defer src="/js/views/files.js?v=306"></script>
-<script defer src="/js/views/services.js?v=306"></script>
-<script defer src="/js/views/manga.js?v=306"></script>
-<script defer src="/js/views/manga-cinema.js?v=306"></script>
-<script defer src="/js/views/books.js?v=306"></script>
-<script defer src="/js/views/offline-page.js?v=306"></script>
-<script defer src="/js/views/audiobooks.js?v=306"></script>
-<script defer src="/js/palette.js?v=306"></script>
+<script defer src="/js/shader.js?v=307"></script>
+<script defer src="/js/api.js?v=307"></script>
+<script defer src="/js/offline.js?v=307"></script>
+<script defer src="/js/app.js?v=307"></script>
+<script defer src="/js/views/activity.js?v=307"></script>
+<script defer src="/js/views/torrents.js?v=307"></script>
+<script defer src="/js/views/queue.js?v=307"></script>
+<script defer src="/js/views/music-cinema.js?v=307"></script>
+<script defer src="/js/views/music.js?v=307"></script>
+<script defer src="/js/views/files.js?v=307"></script>
+<script defer src="/js/views/services.js?v=307"></script>
+<script defer src="/js/views/manga.js?v=307"></script>
+<script defer src="/js/views/manga-cinema.js?v=307"></script>
+<script defer src="/js/views/books.js?v=307"></script>
+<script defer src="/js/views/offline-page.js?v=307"></script>
+<script defer src="/js/views/audiobooks.js?v=307"></script>
+<script defer src="/js/palette.js?v=307"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
