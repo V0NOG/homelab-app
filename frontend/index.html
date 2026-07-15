@@ -2665,7 +2665,7 @@
           <h2>Preview, request, import.</h2>
           <p>Search artists, albums, and songs with preview state, provider health, and queue confidence on one focused page.</p>
           <div class="torrentCinemaNav seg musicCinemaNav" :style="'--idx:' + ['discover','library','queue','repair'].indexOf(section)">
-            <button type="button" :class="{active:section==='discover' || section==='detail'}" @click="setSection('discover')">Discover</button>
+            <button type="button" :class="{active:section==='discover'}" @click="setSection('discover')">Discover</button>
             <button type="button" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
             <button type="button" :class="{active:section==='queue'}" @click="setSection('queue')">
               Queue
@@ -8238,7 +8238,7 @@
           <h2>Find, send, read, organise.</h2>
           <p>Search ebooks, send EPUB/PDF files to Kindle or Kobo, read offline, and manage lists.</p>
           <div class="seg" :style="'--seg-n:5;--seg-idx:' + Math.max(0, ['search','library','reader','lists','delivery'].indexOf(section))">
-            <button :class="{active:section==='search' || section==='detail'}" @click="setSection('search')">Discover</button>
+            <button :class="{active:section==='search'}" @click="setSection('search')">Discover</button>
             <button :class="{active:section==='library'}" @click="setSection('library')">Library</button>
             <button :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
             <button :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
