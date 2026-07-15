@@ -38,6 +38,8 @@ function musicCinemaView() {
     playlistDeleting: false,
     playlistDeleteConfirm: false,
     playlistUndo: null,
+    playlistAddQuery: '',
+    playlistAddOpen: false,
     playlistTrackFilter: '',
     playlistMutationIndex: -1,
     playlistStatus: '',
@@ -821,6 +823,8 @@ function musicCinemaView() {
       if (!item?.id) return;
       this.playlistSelected = item;
       this.playlistDeleteConfirm = false;
+      this.playlistAddQuery = '';
+      this.playlistAddOpen = false;
       this.playlistTrackFilter = '';
       this.playlistFormName = item.name || '';
       this.loadPlaylistDetail(item.id);
@@ -951,9 +955,39 @@ function musicCinemaView() {
       }
     },
 
-    async addLibrarySelectedToPlaylist() {
+    openPlaylistSongSearch() {
+      this.playlistAddOpen = true;
+      if (!this.libraryItems.length && !this.libraryLoading) this.loadLibrary(false);
+    },
+
+    closePlaylistSongSearch() {
+      this.playlistAddOpen = false;
+    },
+
+    playlistSongSearchRows() {
+      const needle = String(this.playlistAddQuery || '').trim().toLowerCase();
+      if (!needle) return [];
+      const existing = new Set((this.playlistSelected?.tracks || []).map(track => String(track?.id || '').trim()).filter(Boolean));
+      return (this.libraryItems || [])
+        .filter(song => {
+          const id = String(song?.id || '').trim();
+          if (!id || existing.has(id)) return false;
+          return [this.itemTitle(song), this.itemArtist(song), this.itemAlbum(song)]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(needle);
+        })
+        .sort((a, b) => {
+          const aTitle = this.itemTitle(a).toLowerCase();
+          const bTitle = this.itemTitle(b).toLowerCase();
+          return Number(bTitle.startsWith(needle)) - Number(aTitle.startsWith(needle)) || aTitle.localeCompare(bTitle);
+        })
+        .slice(0, 8);
+    },
+
+    async addTrackToPlaylist(song) {
       const playlist = this.playlistSelected;
-      const song = this.librarySelected;
       const trackId = String(song?.id || '').trim();
       if (!playlist?.id) {
         Alpine.store('app').toast('Choose a playlist first', 'warn');
@@ -973,14 +1007,20 @@ function musicCinemaView() {
         const data = await API.naviPlaylistUpdate(playlist.id, { add_track_ids: [trackId] });
         this.playlistSelected = data.item || playlist;
         this.playlistItems = this.playlistItems.map(item => item.id === playlist.id ? { ...item, ...(data.item || {}) } : item);
+        this.playlistAddQuery = '';
+        this.playlistAddOpen = false;
         this.playlistStatus = 'Song added to playlist.';
-        Alpine.store('app').toast('Song added to playlist', 'ok');
+        Alpine.store('app').toast(`${this.itemTitle(song)} added to playlist`, 'ok');
       } catch (e) {
         this.playlistStatus = e.message || 'Could not add song to playlist';
         Alpine.store('app').toast(this.playlistStatus, 'bad');
       } finally {
         this.playlistSaving = false;
       }
+    },
+
+    async addLibrarySelectedToPlaylist() {
+      return this.addTrackToPlaylist(this.librarySelected);
     },
 
     async removePlaylistTrack(index) {

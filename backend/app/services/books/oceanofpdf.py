@@ -51,6 +51,7 @@ _CHALLENGE_MARKERS = (
     "/cdn-cgi/challenge-platform/",
 )
 _SEARCH_TIMEOUT_SECONDS = 8
+_DETAIL_TIMEOUT_SECONDS = 10
 _SEARCH_CACHE_TTL_SECONDS = 15 * 60
 _SEARCH_STALE_SECONDS = 24 * 60 * 60
 
@@ -382,7 +383,7 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
     if not _is_book_link(detail_url):
         raise ValueError("Detail URL must be an oceanofpdf.com /authors/ page")
     sess = _session()
-    r = sess.get(detail_url, timeout=30, **_request_kwargs())
+    r = sess.get(detail_url, timeout=_DETAIL_TIMEOUT_SECONDS, **_request_kwargs())
     if _is_challenge_response(r):
         raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
     r.raise_for_status()

@@ -15,8 +15,8 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=305" />
-  <script>window.PIMEDIA_ASSET_VERSION = '305';</script>
+  <link rel="stylesheet" href="/css/app.css?v=306" />
+  <script>window.PIMEDIA_ASSET_VERSION = '306';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.init()"
@@ -119,10 +119,15 @@
   </div>
 
   <header class="migrationTopbar">
-    <button type="button" class="migrationBrand" @click="$store.app.showTab('activity')" aria-label="Go to Home">
-      <img src="/img/logo.svg" alt="PiMedia" class="migrationLogo" />
-      <span class="migrationBrandText"><strong>PiMedia</strong><small>Home Server</small></span>
-    </button>
+    <div class="migrationBrandCluster">
+      <button type="button" class="universalBackBtn" @click="$store.app.goBackOrHome()" :disabled="!$store.app.canGoBack" aria-label="Go back" title="Back">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button type="button" class="migrationBrand" @click="$store.app.showTab('activity')" aria-label="Go to Home">
+        <img src="/img/logo.svg" alt="PiMedia" class="migrationLogo" />
+        <span class="migrationBrandText"><strong>PiMedia</strong><small>Home Server</small></span>
+      </button>
+    </div>
     <nav class="migrationNav" aria-label="Primary navigation">
       <button type="button" :class="{active:$store.app.activeTab==='activity'}" @click="$store.app.showTab('activity')">Home</button>
       <button type="button" :class="{active:$store.app.activeTab==='torrent_cinema'}" @click="$store.app.showTab('torrent_cinema')">Torrent</button>
@@ -315,6 +320,9 @@
   <div class="topbar">
     <div class="wrap">
       <div class="brand">
+        <button type="button" class="universalBackBtn universalBackBtnMobile" @click="$store.app.goBackOrHome()" :disabled="!$store.app.canGoBack" aria-label="Go back" title="Back">
+          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
         <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:30px;height:30px;border-radius:8px;" />
         <div>
           <h1>PiMedia</h1>
@@ -3055,9 +3063,25 @@
                     <input x-model="playlistFormName" aria-label="Playlist name" />
                     <button class="btn" type="button" @click="renamePlaylist()" :disabled="playlistSaving || !playlistFormName.trim()">Rename playlist</button>
                   </div>
-                  <div class="musicPlaylistAddTargetV2" :class="{'is-empty': !librarySelected}">
-                    <span><strong x-text="librarySelected ? 'Add ' + itemTitle(librarySelected) : 'Select a library track'"></strong><small x-text="librarySelected ? ((itemArtist(librarySelected) || 'Unknown artist') + ' is the selected library track.') : 'Your selected track will appear here.'"></small></span>
-                    <button class="btn" :class="{'primary': !playlistIncludesLibrarySelected()}" type="button" @click="addLibrarySelectedToPlaylist()" :disabled="playlistSaving || !playlistSelected || !librarySelected || playlistIncludesLibrarySelected()" x-text="playlistIncludesLibrarySelected() ? 'Already added' : 'Add to playlist'"></button>
+                  <div class="musicPlaylistSongPickerV2" @click.outside="closePlaylistSongSearch()">
+                    <label class="musicPlaylistSongPickerInputV2">
+                      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                      <input x-model="playlistAddQuery" @focus="openPlaylistSongSearch()" @input="playlistAddOpen=true" @keydown.escape.prevent="closePlaylistSongSearch()" placeholder="Search your library to add a song..." aria-label="Search library songs to add" autocomplete="off" />
+                      <span class="spinner sm" x-show="libraryLoading" aria-hidden="true"></span>
+                      <button type="button" x-show="playlistAddQuery" @click.prevent="playlistAddQuery=''; playlistAddOpen=true" aria-label="Clear song search">×</button>
+                    </label>
+                    <div class="musicPlaylistSongResultsV2" x-show="playlistAddOpen && playlistAddQuery.trim()" x-transition.opacity x-cloak>
+                      <template x-for="song in playlistSongSearchRows()" :key="'playlist-add-' + itemKey(song)">
+                        <button class="musicPlaylistSongResultV2" type="button" @click="addTrackToPlaylist(song)" :disabled="playlistSaving">
+                          <span class="musicQueueArt" :style="coverStyle(song)"></span>
+                          <span><strong x-text="itemTitle(song)"></strong><small x-text="[itemArtist(song) || 'Unknown artist', itemAlbum(song)].filter(Boolean).join(' · ')"></small></span>
+                          <span class="musicPlaylistSongAddIcon" aria-hidden="true">+</span>
+                        </button>
+                      </template>
+                      <div class="musicPlaylistSongEmptyV2" x-show="!libraryLoading && !playlistSongSearchRows().length">
+                        <strong>No available songs found</strong><small>Try a title, artist, or album. Songs already in this playlist are hidden.</small>
+                      </div>
+                    </div>
                   </div>
                   <label class="musicPlaylistTrackSearchV2">
                     <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -10412,23 +10436,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=305"></script>
-<script defer src="/js/api.js?v=305"></script>
-<script defer src="/js/offline.js?v=305"></script>
-<script defer src="/js/app.js?v=305"></script>
-<script defer src="/js/views/activity.js?v=305"></script>
-<script defer src="/js/views/torrents.js?v=305"></script>
-<script defer src="/js/views/queue.js?v=305"></script>
-<script defer src="/js/views/music-cinema.js?v=305"></script>
-<script defer src="/js/views/music.js?v=305"></script>
-<script defer src="/js/views/files.js?v=305"></script>
-<script defer src="/js/views/services.js?v=305"></script>
-<script defer src="/js/views/manga.js?v=305"></script>
-<script defer src="/js/views/manga-cinema.js?v=305"></script>
-<script defer src="/js/views/books.js?v=305"></script>
-<script defer src="/js/views/offline-page.js?v=305"></script>
-<script defer src="/js/views/audiobooks.js?v=305"></script>
-<script defer src="/js/palette.js?v=305"></script>
+<script defer src="/js/shader.js?v=306"></script>
+<script defer src="/js/api.js?v=306"></script>
+<script defer src="/js/offline.js?v=306"></script>
+<script defer src="/js/app.js?v=306"></script>
+<script defer src="/js/views/activity.js?v=306"></script>
+<script defer src="/js/views/torrents.js?v=306"></script>
+<script defer src="/js/views/queue.js?v=306"></script>
+<script defer src="/js/views/music-cinema.js?v=306"></script>
+<script defer src="/js/views/music.js?v=306"></script>
+<script defer src="/js/views/files.js?v=306"></script>
+<script defer src="/js/views/services.js?v=306"></script>
+<script defer src="/js/views/manga.js?v=306"></script>
+<script defer src="/js/views/manga-cinema.js?v=306"></script>
+<script defer src="/js/views/books.js?v=306"></script>
+<script defer src="/js/views/offline-page.js?v=306"></script>
+<script defer src="/js/views/audiobooks.js?v=306"></script>
+<script defer src="/js/palette.js?v=306"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

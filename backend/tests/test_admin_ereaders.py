@@ -344,6 +344,47 @@ def test_books_library_match_ignores_ebook_extension(monkeypatch, tmp_path):
     assert response.json()["item"]["rel"] == "The Book.epub"
 
 
+def test_books_library_match_handles_provider_heading_and_author(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+    (settings.final_books_dir / "The Porpoise (Mark Haddon).epub").write_bytes(b"epub")
+    (settings.final_books_dir / "The Porpoise 2.epub").write_bytes(b"sequel")
+    client = TestClient(_app())
+
+    response = client.get(
+        "/api/v1/books/library-match?title=PDF%20EPUB%20The%20Porpoise%20by%20Mark%20Haddon%20Download&author=Mark%20Haddon",
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["item"]["rel"] == "The Porpoise (Mark Haddon).epub"
+
+
+def test_books_download_returns_owned_library_identity(monkeypatch, tmp_path):
+    settings = _settings(tmp_path)
+    _patch_settings(monkeypatch, settings)
+
+    async def fake_download(_url, _extension, destination, _max_bytes):
+        destination.write_bytes(b"downloaded-epub")
+        return destination.stat().st_size, destination.name
+
+    monkeypatch.setattr(books.oceanofpdf, "download_to", fake_download)
+    response = TestClient(_app()).post(
+        "/api/v1/books/download",
+        headers={"Authorization": f"Bearer {_token()}"},
+        json={
+            "source": "oceanofpdf",
+            "download_url": "https://oceanofpdf.com/authors/example/the-book/",
+            "extension": "epub",
+            "title": "The Book",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["library_rel"] == "The Book.epub"
+    assert response.json()["item"]["rel"] == "The Book.epub"
+
+
 def test_kobo_receiver_pairing_multiple_devices_and_transfer(monkeypatch, tmp_path):
     _reset_kobo_memory()
     settings = _settings(tmp_path)

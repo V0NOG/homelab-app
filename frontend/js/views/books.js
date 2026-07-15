@@ -892,7 +892,16 @@ function booksView() {
       const title = this.bookTitle(item).trim();
       const author = this.bookAuthor(item).trim();
       const authorSuffix = author ? new RegExp(`\\s*\\(${author.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\)\\s*$`, 'i') : null;
-      const cleanTitle = authorSuffix ? title.replace(authorSuffix, '').trim() : title;
+      let cleanTitle = authorSuffix ? title.replace(authorSuffix, '').trim() : title;
+      cleanTitle = cleanTitle
+        .replace(/^(?:(?:pdf|epub|mobi|azw3?|ebook)\s+)+/i, '')
+        .replace(/\s+download$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (author) {
+        const byAuthor = new RegExp(`\\s+by\\s+${author.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\s*$`, 'i');
+        cleanTitle = cleanTitle.replace(byAuthor, '').trim();
+      }
       return (cleanTitle && cleanTitle !== 'Untitled book' ? cleanTitle : (item?.searchQuery || this.query || '')).trim();
     },
 
@@ -1557,6 +1566,7 @@ function booksView() {
     },
 
     bookDetailLocalItem(item = this.selectedBookOrFallback()) {
+      if (item?._libraryRel && !item.rel) item.rel = item._libraryRel;
       const title = this.bookComparableTitle(item);
       if (this.bookLibraryItem?.rel && this.bookComparableTitle(this.bookLibraryItem) === title) return this.bookLibraryItem;
       if (item?.rel) return item;
@@ -1569,7 +1579,7 @@ function booksView() {
       const title = this.bookTitle(item);
       if (!title || title === 'Untitled book') return null;
       try {
-        const data = await API.booksLibraryMatch(title);
+        const data = await API.booksLibraryMatch(title, this.bookAuthor(item));
         if (!data?.found || !data.item?.rel) return null;
         const matched = { ...data.item, _kind: 'book' };
         this.recentlyAdded = [matched, ...(this.recentlyAdded || []).filter(row => row.rel !== matched.rel)].slice(0, 24);
@@ -2251,7 +2261,7 @@ function booksView() {
       window.open(item.download_url, '_blank', 'noopener,noreferrer');
     },
 
-    async downloadBook(item) {
+    async downloadBook(item, opts = {}) {
       if (item.direct_download && item._src === 'oceanofpdf') {
         const key = item.download_url || item.id || item.title;
         if (this._dl[key]) return { busy: true };
@@ -2263,6 +2273,9 @@ function booksView() {
             extension: item.extension,
             download_url: item.download_url,
           });
+          item._savedPath = res.path || item._savedPath;
+          item._libraryRel = res.library_rel || res.item?.rel || item._libraryRel;
+          if (item._libraryRel) item.rel = item._libraryRel;
           const size = res.size ? ` · ${fmtBytes(res.size)}` : '';
           Alpine.store('app').toast(`Added to Books: ${item.title}${size}`, 'ok', 5000);
           await this._loadRecentlyAdded();
@@ -2271,7 +2284,7 @@ function booksView() {
           if (e?.status === 502 || e?.code === 'PROVIDER_UNAVAILABLE') {
             this.bookDeliveryStatus = 'OceanofPDF could not provide that file. Try another edition or the torrent fallback.';
           }
-          Alpine.store('app').toast(e.message, 'bad');
+          if (!opts.silentProviderError) Alpine.store('app').toast(e.message, 'bad');
           return {
             success: false,
             error: e.message || 'Book download failed',
@@ -2328,7 +2341,7 @@ function booksView() {
           return;
         }
         this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
-        const result = await this.downloadBook(resolved);
+        const result = await this.downloadBook(resolved, { silentProviderError: true });
         if (result?.providerUnavailable) {
           this.bookLibraryStatus = 'Direct source unavailable. Finding an ebook torrent fallback...';
           const fallback = await this.findPirateBayBook(resolved);
@@ -2340,7 +2353,7 @@ function booksView() {
         }
         if (result?.error) throw new Error(result.error);
         if (result?.success) {
-          const local = (this.recentlyAdded || []).find(row =>
+          const local = result.item || (this.recentlyAdded || []).find(row =>
             row.filename === result.filename || row.name === result.filename || this.bookTitle(row).trim().toLowerCase() === this.bookTitle(resolved).trim().toLowerCase()
           );
           this.bookLibraryItem = local || this.bookLibraryItem;
@@ -2351,6 +2364,7 @@ function booksView() {
         }
       } catch (e) {
         this.bookLibraryStatus = e.message || 'The library download failed.';
+        Alpine.store('app').toast(this.bookLibraryStatus, 'bad', 6000);
       } finally {
         this.bookLibraryBusy = false;
       }
@@ -2391,12 +2405,7 @@ function booksView() {
       try {
         const sent = await this.sendToKindle(resolved, opts);
         if (!sent && this._lastKindleFailure?.providerUnavailable) {
-          this.bookDeliveryStatus = 'Direct source unavailable. Finding a Kindle fallback...';
-          const fallback = await this.findPirateBayBook(resolved);
-          if (fallback) {
-            const queued = await this.pirateBaySendToKindle(fallback, opts);
-            if (queued) this.bookDeliveryStatus = 'Queued in Books. It will send to Kindle automatically when ready.';
-          }
+          this.bookDeliveryStatus = 'OceanofPDF could not prepare this edition. Download it to Books first, then send the owned library copy.';
         }
       } finally {
         this.bookDeliveryBusy = '';
@@ -2845,10 +2854,11 @@ function booksView() {
       const q = this.bookSearchQuery(item);
       if (!q) return null;
       try {
-        const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 1);
+        const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 8);
         const rows = (data.results || [])
           .map(row => ({ ...row, _src: 'piratebay' }))
-          .filter(row => row.magnet && this.isEbookLikeTitle(row.title));
+          .filter(row => row.magnet && this.isEbookLikeTitle(row.title))
+          .sort((a, b) => Number(b.seeders || 0) - Number(a.seeders || 0));
         return rows[0] || null;
       } catch {
         return null;

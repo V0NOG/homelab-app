@@ -5,7 +5,9 @@ via the torrent flow.
 import logging
 import re
 import asyncio
+from difflib import SequenceMatcher
 import tempfile
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -93,22 +95,45 @@ def _resolve_library_book(raw_rel: str) -> Path:
     return target
 
 
-def _book_identity(value: str) -> str:
-    name = Path(str(value or "")).stem
-    return re.sub(r"\s+", " ", name).strip().casefold()
+def _book_identity(value: str, author: str = "") -> str:
+    name = re.sub(r"\.(?:epub|pdf|mobi|azw3?|txt|html?|docx?|rtf|fb2|djvu|cb[rz])$", "", str(value or ""), flags=re.IGNORECASE)
+    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").casefold()
+    name = re.sub(r"\b(?:pdf|epub|mobi|azw3?|ebook|download)\b", " ", name)
+    if author:
+        author_id = re.sub(
+            r"[^a-z0-9]+",
+            " ",
+            unicodedata.normalize("NFKD", author).encode("ascii", "ignore").decode("ascii").casefold(),
+        ).strip()
+        if author_id:
+            name = re.sub(rf"\bby\s+{re.escape(author_id)}\b", " ", name)
+            name = re.sub(rf"\b{re.escape(author_id)}\b", " ", name)
+    return re.sub(r"[^a-z0-9]+", " ", name).strip()
 
 
-def _find_library_book(title: str) -> Path | None:
-    wanted = _book_identity(title)
+def _find_library_book(title: str, author: str = "") -> Path | None:
+    wanted = _book_identity(title, author)
     if not wanted:
         return None
     root = get_settings().final_books_dir
     if not root.exists():
         return None
     try:
+        candidates: list[tuple[float, float, Path]] = []
+        wanted_tokens = set(wanted.split())
         for candidate in root.rglob("*"):
-            if candidate.is_file() and candidate.suffix.lower() in _BOOK_EXTS and _book_identity(candidate.name) == wanted:
+            if not candidate.is_file() or candidate.suffix.lower() not in _BOOK_EXTS:
+                continue
+            identity = _book_identity(candidate.name, author)
+            if identity == wanted:
                 return candidate
+            identity_tokens = set(identity.split())
+            overlap = len(wanted_tokens & identity_tokens) / max(1, len(wanted_tokens | identity_tokens))
+            similarity = SequenceMatcher(None, wanted, identity).ratio()
+            if similarity >= 0.92 or (similarity >= 0.84 and overlap >= 0.8):
+                candidates.append((similarity, candidate.stat().st_mtime, candidate))
+        if candidates:
+            return max(candidates, key=lambda row: (row[0], row[1]))[2]
     except Exception as e:
         logger.debug("Books library match failed title=%r: %s", title, e)
     return None
@@ -234,9 +259,10 @@ async def books_cover_test(
 @router.get("/library-match")
 async def books_library_match(
     title: str = Query("", max_length=240),
+    author: str = Query("", max_length=240),
     _user=Depends(require_auth),
 ):
-    match = await asyncio.to_thread(_find_library_book, title)
+    match = await asyncio.to_thread(_find_library_book, title, author)
     if not match:
         return {"found": False, "item": None}
     root = get_settings().final_books_dir
@@ -291,8 +317,17 @@ async def books_download(req: Request, _user=Depends(require_auth)):
     return JSONResponse({
         "success": True,
         "path": str(dest),
+        "library_rel": dest.name,
         "filename": dest.name,
         "size": size,
+        "item": {
+            "name": dest.stem,
+            "filename": dest.name,
+            "rel": dest.name,
+            "size": size,
+            "mtime": dest.stat().st_mtime,
+            "ext": dest.suffix.lower().lstrip("."),
+        },
     })
 
 

@@ -404,8 +404,8 @@ const API = (() => {
       post('/api/v1/books/recommendations/seed', { kind, seed }),
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
-    booksLibraryMatch: (title) =>
-      get(`/api/v1/books/library-match?${qs({ title })}`, { timeoutMs: 4000 }),
+    booksLibraryMatch: (title, author = '') =>
+      get(`/api/v1/books/library-match?${qs({ title, author })}`, { timeoutMs: 4000 }),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookSendToKindle: (book, title, opts = {}) => post('/api/v1/books/send-to-kindle', {
       ...(typeof book === 'string' ? { path: book } : (book || {})), title, ...opts,

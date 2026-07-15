@@ -95,6 +95,9 @@ document.addEventListener('alpine:init', () => {
     get attentionCount() {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
     },
+    get canGoBack() {
+      return this.settingsOverlayOpen || this.activeTab !== 'activity' || this._navStack.length > 0;
+    },
 
     // Tab routing
     activeTab: 'activity',
@@ -378,6 +381,19 @@ document.addEventListener('alpine:init', () => {
       try { this.showTab(prev.tab); }
       finally { this._suppressNavPush = false; }
       return true;
+    },
+
+    goBackOrHome() {
+      if (this.settingsOverlayOpen) {
+        this.closeSettingsOverlay();
+        return true;
+      }
+      if (this.goBack()) return true;
+      if (this.activeTab !== 'activity') {
+        this.showTab('activity');
+        return true;
+      }
+      return false;
     },
 
     goForward() {
@@ -731,7 +747,11 @@ document.addEventListener('alpine:init', () => {
 
     _snapshotQueueNotifications(torrents = [], music = [], yt = []) {
       const seen = {};
-      for (const item of torrents || []) seen[this._queueNotificationKey(item, 'torrent')] = this._queueNotificationState(item, 'torrent');
+      for (const item of torrents || []) {
+        const category = String(item?.category || '').toLowerCase();
+        if (item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category)) continue;
+        seen[this._queueNotificationKey(item, 'torrent')] = this._queueNotificationState(item, 'torrent');
+      }
       for (const item of music || []) seen[this._queueNotificationKey(item, 'music')] = this._queueNotificationState(item, 'music');
       for (const item of yt || []) seen[this._queueNotificationKey(item, 'video')] = this._queueNotificationState(item, 'video');
       this._queueNotifySeen = seen;
@@ -755,6 +775,8 @@ document.addEventListener('alpine:init', () => {
       };
 
       for (const item of torrents || []) {
+        const category = String(item?.category || '').toLowerCase();
+        if (item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category)) continue;
         const state = this._queueNotificationState(item, 'torrent');
         const name = item.display_title || item.title || 'Torrent';
         if (state === 'review') notify(item, 'torrent', 'Ready for review', name);
