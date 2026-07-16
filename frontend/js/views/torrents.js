@@ -365,7 +365,7 @@ function torrentsView() {
     manualTorrentStatus: '',
     _recentArtworkRefreshTimer: null,
 
-    async init() {
+    async lazyInit() {
       try {
         this.downloadRules = { ...this.downloadRules, ...JSON.parse(localStorage.getItem('hl_torrent_download_rules') || '{}') };
       } catch {}
@@ -393,13 +393,23 @@ function torrentsView() {
         });
         window.addEventListener('pimedia:offline-downloads-changed', () => this.loadOfflineItems());
       }
-      await this.loadOfflineItems();
-      if (Alpine.store('app')?.offlineMode) return;
+      const offlineItems = this.loadOfflineItems();
+      if (Alpine.store('app')?.offlineMode) {
+        await offlineItems;
+        return;
+      }
       Alpine.store('queue').loadTorrentExtras?.();
       Alpine.store('queue').poll?.();
-      await this._loadSources();
-      await this._loadRecentlyAdded();
-      window.setTimeout(() => this._loadRecommendations(false), 120);
+      // Recommendations are the largest Discover request. Start them with the
+      // lightweight setup work instead of making them wait for Jellyfin/source
+      // requests to finish first.
+      const recommendations = this._loadRecommendations(false);
+      await Promise.allSettled([
+        offlineItems,
+        this._loadSources(),
+        this._loadRecentlyAdded(),
+        recommendations,
+      ]);
       window.setTimeout(() => this.torrentCinemaUpdateAllCarousels(), 180);
     },
 

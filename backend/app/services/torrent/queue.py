@@ -2859,14 +2859,25 @@ async def _auto_book_dispatch(qid: str) -> None:
                 _save_sync()
 
 
-async def deliver_approved_book_files(qid: str, moved_files: list[str]) -> dict[str, Any]:
+async def deliver_approved_book_files(
+    qid: str,
+    moved_files: list[str],
+    *,
+    delivery_override: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
     """Complete deferred Kindle/Kobo delivery after a user-approved Books move."""
     entry = _queue.get(qid)
     if not entry:
         return {"kindle_sent": 0, "kobo_ready": 0}
-    jellyfin_id = (entry.get("kindle_user_id") or "").strip()
-    kindle_requested = bool(entry.get("kindle_requested"))
-    kobo_ids = [value for value in (entry.get("kobo_device_ids") or "").split(",") if value]
+    delivery = delivery_override if delivery_override is not None else entry
+    jellyfin_id = (delivery.get("kindle_user_id") or "").strip()
+    kindle_requested = bool(delivery.get("kindle_requested"))
+    kindle_email = (delivery.get("kindle_email") or "").strip()
+    raw_kobo_ids = delivery.get("kobo_device_ids") or ""
+    if isinstance(raw_kobo_ids, (list, tuple, set)):
+        kobo_ids = [str(value) for value in raw_kobo_ids if value]
+    else:
+        kobo_ids = [value for value in str(raw_kobo_ids).split(",") if value]
     paths = [Path(value) for value in moved_files if Path(value).suffix.lower() in _EBOOK_EXTS and Path(value).is_file()]
     result = {"kindle_sent": 0, "kindle_failed": 0, "kobo_ready": 0, "kobo_waiting": 0, "kobo_failed": 0}
 
@@ -2878,7 +2889,7 @@ async def deliver_approved_book_files(qid: str, moved_files: list[str]) -> dict[
         if kindle_requested and jellyfin_id and paths:
             linked_emails = kindle_store.get_emails(jellyfin_id)
             if linked_emails and kindle_service.is_configured():
-                selected = (entry.get("kindle_email") or "").strip().lower()
+                selected = kindle_email.lower()
                 kindle_emails = linked_emails if selected == "__all__" else [selected if selected in linked_emails else linked_emails[0]]
                 for path in paths:
                     for kindle_email in kindle_emails:

@@ -167,7 +167,7 @@ function servicesView() {
       { version: '192', title: 'Manga source and reader fixes', detail: 'Improved source matching, cover fallback, duplicate history handling, and reader navigation.' },
     ],
 
-    async init() {
+    async lazyInit() {
       const pending = Alpine.store('app').pendingSettingsSection;
       if (pending) {
         Alpine.store('app').pendingSettingsSection = '';

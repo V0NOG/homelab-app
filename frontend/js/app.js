@@ -40,6 +40,22 @@ function pimediaTokenExpiresAt(token) {
 
 syncStandaloneModeClass();
 
+const PIMEDIA_ALLOWED_TABS = Object.freeze([
+  'activity','torrent_cinema','music_cinema','manga_cinema','torrents','music',
+  'queue','files','settings','books','books_legacy','manga','audiobooks','offline',
+]);
+
+function pimediaInitialTab() {
+  try {
+    const requested = new URLSearchParams(window.location.search).get('tab')
+      || localStorage.getItem('hl_active_tab')
+      || '';
+    return PIMEDIA_ALLOWED_TABS.includes(requested) ? requested : 'activity';
+  } catch {
+    return 'activity';
+  }
+}
+
 // All tab panels stay mounted so switching is instant, but Alpine otherwise
 // runs every x-init at page load (including hidden tabs). That caused login to
 // launch the work for every feature at once. Start each view only when its tab
@@ -53,7 +69,7 @@ window.PiMediaLazyInit = (view, tab) => {
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
-    Promise.resolve(view.init()).catch(() => {});
+    Promise.resolve(view.lazyInit()).catch(() => {});
   };
   const startIfActive = () => {
     if (Alpine.store('app')?.activeTab === tab) start();
@@ -113,8 +129,8 @@ document.addEventListener('alpine:init', () => {
     },
 
     // Tab routing
-    activeTab: 'activity',
-    allowedTabs: ['activity','torrent_cinema','music_cinema','manga_cinema','torrents','music','queue','files','settings','books','books_legacy','manga','audiobooks','offline'],
+    activeTab: pimediaInitialTab(),
+    allowedTabs: [...PIMEDIA_ALLOWED_TABS],
     // Cross-tab deep-link: set before showTab('settings') to open a
     // specific Settings sub-section (e.g. 'kindle'). Settings view reads
     // and clears it on tab activation.
@@ -136,7 +152,7 @@ document.addEventListener('alpine:init', () => {
     // to appear to jump between pages).
     _tabScroll: Object.create(null),
 
-    init() {
+    start() {
       const theme = localStorage.getItem('hl_theme') || 'dark';
       this.theme = theme;
       document.documentElement.setAttribute('data-theme', theme);
@@ -860,6 +876,7 @@ document.addEventListener('alpine:init', () => {
     musicItems: [],
     ytItems: [],
     _lastSignature: '',
+    _polling: false,
 
     isBooksTorrent(item) {
       const category = String(item?.category || '').toLowerCase();
@@ -926,6 +943,8 @@ document.addEventListener('alpine:init', () => {
     },
 
     async poll() {
+      if (this._polling) return;
+      this._polling = true;
       try {
         const [tq, mq, yq] = await Promise.allSettled([
           API.torrentQueue(),
@@ -960,6 +979,7 @@ document.addEventListener('alpine:init', () => {
           window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
         }
       } catch { /* ignore poll errors */ }
+      finally { this._polling = false; }
     },
 
     async loadTorrentExtras() {
@@ -979,7 +999,7 @@ document.addEventListener('alpine:init', () => {
 
   Alpine.store('offlineDownloads', {
     items: [],
-    init() {
+    hydrate() {
       try { this.items = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || []; }
       catch { this.items = []; }
     },
@@ -1036,7 +1056,7 @@ document.addEventListener('alpine:init', () => {
       this.persist();
     },
   });
-  Alpine.store('offlineDownloads').init();
+  Alpine.store('offlineDownloads').hydrate();
 
   Alpine.store('mediaDetail', {
     open: false,

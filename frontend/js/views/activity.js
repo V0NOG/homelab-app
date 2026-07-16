@@ -57,7 +57,7 @@ function activityView() {
     _refreshPromise: null,
     _lastDashboardAt: 0,
 
-    async init() {
+    async lazyInit() {
       try {
         this.homePrefs = { ...this.homePrefs, ...JSON.parse(localStorage.getItem('hl_home_prefs') || '{}') };
       } catch {}

@@ -33,7 +33,7 @@ function audiobooksView() {
     confirmDeleteListId: '',
     draggedListItem: null,
 
-    async init() {
+    async lazyInit() {
       await Promise.all([
         this._loadRecentlyAdded(),
       ]);

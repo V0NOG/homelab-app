@@ -70,7 +70,7 @@ function mangaView() {
     _libraryLoaded: false,
     _recommendationsLoaded: false,
 
-    async init() {
+    async lazyInit() {
       this.restoreSection();
       this.restoreReaderPrefs();
       await this.initOffline();

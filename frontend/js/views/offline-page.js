@@ -55,7 +55,7 @@ function offlineView() {
     _bookSwipe: null,
     bookReader: booksView(),
 
-    async init() {
+    async lazyInit() {
       this.loadMangaProgress();
       await this.loadAll();
       this.refreshActiveVideoConversions();

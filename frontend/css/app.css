@@ -18540,21 +18540,6 @@ body:has(.migration-shell) {
 }
 
 /* Books-owned download queue */
-.booksCinemaPage .booksQueueNavCount {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  margin-left: auto;
-  padding: 0 6px;
-  border: 1px solid rgba(255,184,107,.34);
-  border-radius: 999px;
-  background: rgba(255,184,107,.12);
-  color: #ffd39d;
-  font-size: 10px;
-  line-height: 1;
-}
-
 .booksCinemaPage .booksQueueView {
   display: grid;
   gap: 16px;
@@ -18591,6 +18576,77 @@ body:has(.migration-shell) {
   margin: 0;
   color: var(--muted);
   line-height: 1.45;
+}
+
+.booksCinemaPage .booksTransferTargets {
+  display: grid;
+  grid-template-columns: minmax(210px,1.18fr) repeat(4,minmax(145px,.82fr));
+  gap: 8px;
+  align-items: stretch;
+  padding: 11px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 20px;
+  background: rgba(7,11,18,.52);
+}
+
+.booksCinemaPage .booksTransferTargetsIntro {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 4px;
+  padding: 4px 7px;
+}
+
+.booksCinemaPage .booksTransferTargetsIntro strong { font-size: 13px; }
+.booksCinemaPage .booksTransferTargetsIntro small { color: var(--muted); line-height: 1.35; }
+
+.booksCinemaPage .booksTransferTarget {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 32px minmax(0,1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 14px;
+  background: rgba(255,255,255,.035);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease, opacity .16s ease;
+}
+
+.booksCinemaPage .booksTransferTarget:not(:disabled):hover {
+  border-color: rgba(110,231,167,.34);
+  background: rgba(110,231,167,.075);
+  transform: translateY(-1px);
+}
+
+.booksCinemaPage .booksTransferTarget.active {
+  border-color: rgba(110,231,167,.46);
+  background: rgba(110,231,167,.11);
+  box-shadow: inset 0 0 0 1px rgba(110,231,167,.08);
+}
+
+.booksCinemaPage .booksTransferTarget:disabled { cursor: not-allowed; opacity: .45; }
+.booksCinemaPage .booksTransferTarget > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
+.booksCinemaPage .booksTransferTarget strong,
+.booksCinemaPage .booksTransferTarget small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksCinemaPage .booksTransferTarget small { color: var(--muted); font-size: 9px; }
+.booksCinemaPage .booksTransferTarget > .chip { grid-column: 2; justify-self: start; }
+
+.booksCinemaPage .booksTransferTargetIcon {
+  grid-row: 1 / span 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(110,231,167,.12);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 900;
 }
 
 .booksCinemaPage .booksQueueWorkspace {
@@ -18738,6 +18794,8 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .booksQueueCover {
+  position: relative;
+  overflow: hidden;
   min-height: 126px;
   display: grid;
   place-content: center;
@@ -18749,6 +18807,23 @@ body:has(.migration-shell) {
   text-align: center;
   font-size: 20px;
   font-weight: 900;
+}
+
+.booksCinemaPage .booksQueueCover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.booksCinemaPage .booksQueueMetadataMatch {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .booksCinemaPage .booksQueueCover.audio {
@@ -18840,7 +18915,7 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .booksQueueMoveGrid .field > span,
-.booksCinemaPage .booksQueueFiles > strong,
+.booksCinemaPage .booksTransferPlan .field > span,
 .booksCinemaPage .booksQueueDestination > small {
   color: rgba(238,244,252,.72);
   font-size: 11px;
@@ -18848,7 +18923,8 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .booksQueueMoveGrid input,
-.booksCinemaPage .booksQueueMoveGrid select {
+.booksCinemaPage .booksQueueMoveGrid select,
+.booksCinemaPage .booksTransferPlan select {
   min-width: 0;
   height: 42px;
   border: 1px solid rgba(255,255,255,.13);
@@ -18858,41 +18934,141 @@ body:has(.migration-shell) {
   padding: 0 13px;
 }
 
-.booksCinemaPage .booksQueueFiles {
-  display: grid;
-  gap: 6px;
-}
-
-.booksCinemaPage .booksQueueFiles > label {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
-  gap: 9px;
-  align-items: center;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: rgba(255,255,255,.035);
-}
-
-.booksCinemaPage .booksQueueFiles > label > span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.booksCinemaPage .booksQueueFiles label strong,
-.booksCinemaPage .booksQueueFiles label small {
+.booksCinemaPage .booksTransferFilePicker {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid rgba(105,167,255,.18);
+  border-radius: 17px;
+  background: radial-gradient(circle at 100% 0,rgba(105,167,255,.1),transparent 38%), rgba(8,13,21,.74);
 }
 
-.booksCinemaPage .booksQueueFiles label small,
-.booksCinemaPage .booksQueueFiles label em {
-  color: var(--muted);
-  font-size: 10px;
-  font-style: normal;
+.booksCinemaPage .booksTransferFileHead {
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 13px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
 }
+
+.booksCinemaPage .booksTransferFileHeadIcon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(105,167,255,.24);
+  border-radius: 12px;
+  background: rgba(105,167,255,.11);
+  color: #bcd6ff;
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: inset 0 1px rgba(255,255,255,.08);
+}
+
+.booksCinemaPage .booksTransferFileHeadCopy { min-width: 0; display: grid; gap: 2px; }
+.booksCinemaPage .booksTransferFileHeadCopy > span {
+  color: var(--blue);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.booksCinemaPage .booksTransferFileHeadCopy strong { font-size: 13px; }
+.booksCinemaPage .booksTransferFileHeadCopy small { color: var(--muted); font-size: 9px; line-height: 1.35; }
+.booksCinemaPage .booksTransferFileHead > .chip { align-self: start; }
+.booksCinemaPage .booksTransferFileList { display: grid; padding: 5px; }
+
+.booksCinemaPage .booksTransferFileRow {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 22px 34px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, opacity .16s ease;
+}
+
+.booksCinemaPage .booksTransferFileRow:hover { border-color: rgba(255,255,255,.09); background: rgba(255,255,255,.035); }
+.booksCinemaPage .booksTransferFileRow + .booksTransferFileRow { margin-top: 2px; }
+.booksCinemaPage .booksTransferFileRow.skipped { opacity: .62; }
+.booksCinemaPage .booksTransferFileRow input { position: absolute; opacity: 0; pointer-events: none; }
+
+.booksCinemaPage .booksTransferFileCheck {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.19);
+  border-radius: 7px;
+  background: rgba(255,255,255,.035);
+  color: transparent;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.booksCinemaPage .booksTransferFileRow input:checked + .booksTransferFileCheck {
+  border-color: rgba(110,231,167,.46);
+  background: rgba(110,231,167,.17);
+  color: var(--green);
+}
+
+.booksCinemaPage .booksTransferFileRow input:focus-visible + .booksTransferFileCheck { outline: 2px solid rgba(105,167,255,.78); outline-offset: 2px; }
+.booksCinemaPage .booksTransferFileType {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(105,167,255,.1);
+  color: #bcd6ff;
+  font-size: 9px;
+  font-weight: 900;
+}
+.booksCinemaPage .booksTransferFileType.art { background: rgba(110,231,167,.1); color: var(--green); }
+.booksCinemaPage .booksTransferFileType.skip { background: rgba(255,255,255,.055); color: var(--muted); }
+.booksCinemaPage .booksTransferFileCopy,
+.booksCinemaPage .booksTransferFileMeta { min-width: 0; display: grid; gap: 2px; }
+.booksCinemaPage .booksTransferFileCopy strong,
+.booksCinemaPage .booksTransferFileCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksCinemaPage .booksTransferFileCopy strong { font-size: 10px; }
+.booksCinemaPage .booksTransferFileCopy small,
+.booksCinemaPage .booksTransferFileMeta small { color: var(--muted); font-size: 8px; }
+.booksCinemaPage .booksTransferFileMeta { justify-items: end; text-align: right; }
+.booksCinemaPage .booksTransferFileMeta strong { font-size: 9px; }
+
+.booksCinemaPage .booksTransferFileFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-top: 1px solid rgba(255,255,255,.075);
+  background: rgba(255,255,255,.018);
+  color: var(--muted);
+  font-size: 9px;
+}
+.booksCinemaPage .booksTransferFileFoot strong { color: var(--ink); }
+
+.booksCinemaPage .booksTransferPlan {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid rgba(105,167,255,.2);
+  border-radius: 14px;
+  background: rgba(105,167,255,.055);
+}
+.booksCinemaPage .booksTransferPlan > strong,
+.booksCinemaPage .booksTransferPlan > small,
+.booksCinemaPage .booksTransferPlanStatus { grid-column: 1 / -1; }
+.booksCinemaPage .booksTransferPlan > small { color: var(--muted); line-height: 1.4; }
+.booksCinemaPage .booksTransferPlan .field { display: grid; gap: 6px; }
+.booksCinemaPage .booksTransferPlanStatus { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+
+.booksCinemaPage .booksTransferManagerView { margin-top: 0; }
 
 .booksCinemaPage .booksQueueDestination {
   display: grid;
@@ -18915,6 +19091,14 @@ body:has(.migration-shell) {
 }
 
 @media (max-width: 1280px) {
+  .booksCinemaPage .booksTransferTargets {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+
+  .booksCinemaPage .booksTransferTargetsIntro {
+    grid-column: 1 / -1;
+  }
+
   .booksCinemaPage .booksQueueWorkspace {
     grid-template-columns: 1fr;
   }
@@ -18948,8 +19132,20 @@ body:has(.migration-shell) {
   }
 
   .booksCinemaPage .booksQueueInspectorHero,
-  .booksCinemaPage .booksQueueMoveGrid {
+  .booksCinemaPage .booksQueueMoveGrid,
+  .booksCinemaPage .booksTransferPlan {
     grid-template-columns: 1fr;
+  }
+
+  .booksCinemaPage .booksTransferTargets {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+
+  .booksCinemaPage .booksTransferTargetsIntro,
+  .booksCinemaPage .booksTransferPlan > strong,
+  .booksCinemaPage .booksTransferPlan > small,
+  .booksCinemaPage .booksTransferPlanStatus {
+    grid-column: 1 / -1;
   }
 
   .booksCinemaPage .booksQueueCover {
@@ -18963,4 +19159,15 @@ body:has(.migration-shell) {
   .booksCinemaPage .booksQueueRow {
     padding-inline: 12px;
   }
+}
+
+@media (max-width: 520px) {
+  .booksCinemaPage .booksTransferFileHead {
+    grid-template-columns: 38px minmax(0,1fr);
+    align-items: start;
+  }
+
+  .booksCinemaPage .booksTransferFileHeadIcon { width: 38px; height: 38px; }
+  .booksCinemaPage .booksTransferFileHead > .chip { grid-column: 2; justify-self: start; }
+  .booksCinemaPage .booksTransferFileFoot { display: grid; justify-content: start; }
 }

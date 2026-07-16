@@ -44,6 +44,7 @@ from app.routers import activity as activity_router
 logger = logging.getLogger("routers.torrents")
 router = APIRouter()
 _RECOMMENDATIONS_CACHE: dict[str, object] = {"payload": None, "ts": 0.0}
+_RECOMMENDATIONS_INFLIGHT: dict[str, asyncio.Task] = {}
 _RECOMMENDATIONS_TTL_SECONDS = 30 * 60
 
 _SOURCE_TIMEOUTS = {
@@ -351,13 +352,21 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
         for item in user_lists.list_items(owner, "torrents", limit=200)
         if owner and item.get("title")
     }
-    tailored = await _tailored_torrent_section(owner)
+    (
+        tailored,
+        (trending_items, trending_status),
+        (movie_items, movie_status),
+        (tv_items, tv_status),
+        (anime_items, anime_status),
+    ) = await asyncio.gather(
+        _tailored_torrent_section(owner),
+        tmdb.trending("all", "week", limit=40),
+        tmdb.popular("movie", limit=40),
+        tmdb.popular("tv", limit=40),
+        tmdb.discover_anime(limit=40),
+    )
     if tailored:
         sections.append(tailored)
-    trending_items, trending_status = await tmdb.trending("all", "week", limit=40)
-    movie_items, movie_status = await tmdb.popular("movie", limit=40)
-    tv_items, tv_status = await tmdb.popular("tv", limit=40)
-    anime_items, anime_status = await tmdb.discover_anime(limit=40)
 
     if trending_status == "ok":
         sections.append(await _torrent_recommendation_section(
@@ -425,6 +434,20 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
     _RECOMMENDATIONS_CACHE[payload_key] = payload
     _RECOMMENDATIONS_CACHE[ts_key] = now
     return payload
+
+
+async def _torrent_recommendations_payload(refresh: bool = False, owner: str = "") -> dict:
+    """Share one recommendation build between overlapping requests per user."""
+    key = owner or "__default__"
+    task = _RECOMMENDATIONS_INFLIGHT.get(key)
+    if task is None or task.done():
+        task = asyncio.create_task(_build_torrent_recommendations(refresh=refresh, owner=owner))
+        _RECOMMENDATIONS_INFLIGHT[key] = task
+    try:
+        return await asyncio.shield(task)
+    finally:
+        if task.done() and _RECOMMENDATIONS_INFLIGHT.get(key) is task:
+            _RECOMMENDATIONS_INFLIGHT.pop(key, None)
 
 
 def _extract_year(title: str) -> Optional[int]:
@@ -592,6 +615,11 @@ _AUDIOBOOK_FILE_EXT = {".m4b", ".aax"}
 _AUDIOBOOK_TITLE_HINTS = re.compile(
     r'\b(unabridged|audiobook|audio\s+book|narrated\s+by|read\s+by)\b', re.IGNORECASE
 )
+_BOOK_FORMAT_HINTS = re.compile(
+    r'\b(?:epub|pdf|mobi|azw3?|ebook|retail|true\s*pdf|converted|ocr|calibre|english|eng)\b',
+    re.IGNORECASE,
+)
+_PRIMARY_BOOK_EXT = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".djvu", ".fb2", ".cbz", ".cbr"}
 
 
 def _clean_audiobook_query(title: str) -> str:
@@ -606,6 +634,106 @@ def _clean_audiobook_query(title: str) -> str:
     )
     value = re.sub(r'\b(?:19|20)\d{2}\b', ' ', value)
     return ' '.join(value.split()).strip(' -')
+
+
+def _clean_book_release_hints(title: str) -> tuple[str, str, str]:
+    """Return a catalog query plus best-effort title and author hints."""
+    value = str(title or '').replace('_', ' ').strip()
+    value = re.sub(r'\.(?:epub|pdf|mobi|azw3?|djvu|fb2|cb[rz])$', '', value, flags=re.IGNORECASE)
+    value = _BOOK_FORMAT_HINTS.sub(' ', value)
+    value = re.sub(r'\[[^\]]*(?:book|series|volume|vol\.?)[^\]]*\]', ' ', value, flags=re.IGNORECASE)
+    value = ' '.join(value.split()).strip(' -–—')
+    if not value:
+        return '', '', ''
+
+    title_hint = value
+    author_hint = ''
+    patterns = (
+        r'^(?P<title>.+?)\s+by\s+(?P<author>[^|]{3,100})$',
+        r'^(?P<title>.+?)\s*\((?P<author>[^()\d]{3,100})\)\s*$',
+        r'^(?P<title>.+?)\s+[-–—]\s+(?P<author>[^\[\]|\d]{3,100})$',
+    )
+    for pattern in patterns:
+        match = re.match(pattern, value, flags=re.IGNORECASE)
+        if not match:
+            continue
+        candidate_title = ' '.join(match.group('title').split()).strip(' -–—')
+        candidate_author = ' '.join(match.group('author').split()).strip(' -–—')
+        if candidate_title and 1 < len(candidate_author.split()) <= 8:
+            title_hint, author_hint = candidate_title, candidate_author
+            break
+    query = ' '.join(part for part in (title_hint, author_hint) if part).strip() or value
+    return query, title_hint, author_hint
+
+
+def _book_match_score(release_query: str, candidate: dict) -> float:
+    normalise = lambda value: re.sub(r'[^a-z0-9]+', ' ', str(value or '').casefold()).strip()
+    release_text = normalise(release_query)
+    release_tokens = set(release_text.split())
+    title_text = normalise(candidate.get('title'))
+    title_tokens = set(title_text.split())
+    author_text = normalise(candidate.get('author'))
+    author_tokens = set(author_text.split())
+    if not release_tokens or not title_tokens:
+        return 0.0
+    score = 3.0 * (len(release_tokens & title_tokens) / len(title_tokens))
+    if title_text and title_text in release_text:
+        score += 1.5
+    if author_tokens:
+        score += 2.0 * (len(release_tokens & author_tokens) / len(author_tokens))
+        if author_text in release_text:
+            score += 1.0
+    if candidate.get('coverUrl') or candidate.get('posterUrl'):
+        score += 0.1
+    return score
+
+
+async def _ebook_metadata(title: str, limit: int = 8) -> tuple[list[dict], float, dict]:
+    query, title_hint, author_hint = _clean_book_release_hints(title)
+    hints = {'title': title_hint, 'author': author_hint, 'query': query}
+    if len(query) < 2:
+        return [], 0.0, hints
+    try:
+        payload = await book_recommendations.seed_search('books', query, limit=limit)
+    except Exception as exc:
+        logger.debug('Ebook metadata lookup failed query=%r: %s', query, exc)
+        return [], 0.0, hints
+    rows: list[tuple[float, dict]] = []
+    for item in payload.get('items') or []:
+        if not isinstance(item, dict) or not item.get('title'):
+            continue
+        candidate = {
+            'source': item.get('source') or 'openlibrary',
+            'kind': 'books',
+            'type': 'book',
+            'id': item.get('id'),
+            'title': item.get('title'),
+            'name': item.get('title'),
+            'author': item.get('author') or '',
+            'year': item.get('year'),
+            'isbn': item.get('isbn') or '',
+            'coverUrl': item.get('coverUrl') or item.get('posterUrl') or '',
+            'posterUrl': item.get('posterUrl') or item.get('coverUrl') or '',
+            'overview': item.get('overview') or '',
+            'label': ' · '.join(str(value) for value in (item.get('title'), item.get('author'), item.get('year')) if value),
+        }
+        rows.append((_book_match_score(query, candidate), candidate))
+    rows.sort(key=lambda row: row[0], reverse=True)
+    if rows:
+        best = rows[0][1]
+        try:
+            google_cover = await book_recommendations.find_cover(
+                str(best.get('title') or title_hint),
+                str(best.get('author') or author_hint),
+                str(best.get('isbn') or ''),
+            )
+        except Exception as exc:
+            logger.debug('Google Books cover lookup failed title=%r: %s', best.get('title'), exc)
+            google_cover = ''
+        if google_cover:
+            best['coverUrl'] = google_cover
+            best['posterUrl'] = google_cover
+    return [row[1] for row in rows], (rows[0][0] if rows else 0.0), hints
 
 
 def _audiobook_match_score(query: str, candidate: dict) -> float:
@@ -1045,7 +1173,7 @@ async def recommendations(
     This endpoint never searches torrent providers. It only prepares safe
     search suggestions; the user must explicitly search and choose a torrent.
     """
-    return JSONResponse(await _build_torrent_recommendations(refresh=refresh, owner=user_lists.owner_key(claims)))
+    return JSONResponse(await _torrent_recommendations_payload(refresh=refresh, owner=user_lists.owner_key(claims)))
 
 
 @router.get("/recommendations/seeds")
@@ -1488,6 +1616,8 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     suggested: dict = {"kind": category}
     candidates: list = []
     tmdb_debug = ""
+    metadata_query = ""
+    metadata_provider = ""
 
     audio_only = any(f["ext"] in _ALLOWED_AUDIO_EXT for f in files) and not any(f["ext"] in _ALLOWED_VIDEO_EXT for f in files)
     should_probe_audiobook = category == "audiobooks" or (
@@ -1502,6 +1632,20 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
             if audiobook_candidates:
                 candidates = audiobook_candidates
                 suggested.update(audiobook_candidates[0])
+
+    if category == "books":
+        ebook_candidates, ebook_score, ebook_hints = await _ebook_metadata(raw_title)
+        metadata_query = ebook_hints.get("query") or ""
+        metadata_provider = "Open Library metadata + Google Books cover"
+        if ebook_hints.get("title"):
+            suggested["title"] = ebook_hints["title"]
+        if ebook_hints.get("author"):
+            suggested["author"] = ebook_hints["author"]
+        # A full title match is already strong enough without an author; the
+        # extra author overlap pushes exact editions well above this threshold.
+        if ebook_candidates and ebook_score >= 2.8:
+            candidates = ebook_candidates
+            suggested.update(ebook_candidates[0])
 
     # Use the clean show name for TV search, clean title for movies
     tmdb_query = show_guess or clean_title
@@ -1544,11 +1688,16 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     # Build file list with a strict sample flag for the frontend. Release group
     # tags such as EZTV/RARBG/YIFY should not make real episodes removable.
     file_list = []
+    has_primary_book = category == "books" and any(f["ext"] in _PRIMARY_BOOK_EXT for f in files)
     for f in files:
         name_lower = f["rel"].lower()
         is_episode = bool(re.search(r"\bS\d{1,2}E\d{1,3}\b", name_lower, re.I))
         is_sample = bool(re.search(r"(^|[._\-\s/])sample([._\-\s/]|$)", name_lower, re.I)) and not is_episode
         default_action = f["default_action"]
+        if has_primary_book and f["ext"] in {".txt", ".html", ".htm", ".rtf"}:
+            # Release notes and promotional text often sit beside the real
+            # EPUB/PDF. Keep text as a book only when it is the sole format.
+            default_action = "delete"
         if category == "audiobooks" and f["ext"] in {".jpg", ".jpeg", ".png"} and re.search(r"(^|/)(cover|folder|front)[._\-\s]", name_lower):
             default_action = "keep"
         file_list.append({
@@ -1578,6 +1727,10 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         "suggested_title": final_title,
         "suggested_year": suggested.get("year") or final_year,
         "suggested_author": suggested.get("author") or "",
+        "suggested_cover_url": suggested.get("coverUrl") or suggested.get("posterUrl") or "",
+        "suggested_isbn": suggested.get("isbn") or "",
+        "metadata_query": metadata_query,
+        "metadata_provider": metadata_provider,
         "tmdb_debug": tmdb_debug,
         # Seasons detected across the staged files — lets the UI show
         # "N seasons detected" and decide whether auto-split is useful.
@@ -1586,7 +1739,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
 
 
 @router.post("/process")
-async def process(req: Request, _: None = Depends(require_auth)):
+async def process(req: Request, claims: dict = Depends(require_auth)):
     """Move downloaded files from staging to final destination."""
     try:
         body = await req.json()
@@ -1618,6 +1771,60 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "other": getattr(settings, "media_root_dir", settings.staging_base_dir.parent),
     }
     dest_base = dest_map.get(dest_type, settings.final_movies_dir)
+
+    # A Books approval may also choose its post-import destination. Existing
+    # clients that omit delivery_target retain the deferred choice stored when
+    # the torrent was queued; the Transfers page sends it explicitly so users
+    # can change or clear that choice at approval time.
+    delivery_target = str(body.get("delivery_target") or "").strip().lower()
+    delivery_override = None
+    if dest_type == "books" and "delivery_target" in body:
+        if delivery_target not in {"library", "kindle", "kobo", "friend"}:
+            raise HTTPException(status_code=400, detail="Invalid book delivery target")
+        jellyfin_id = str(claims.get("jellyfin_id") or "").strip()
+        delivery_override = {
+            "kindle_user_id": "",
+            "kindle_email": "",
+            "kindle_requested": False,
+            "kobo_device_ids": "",
+        }
+        if delivery_target == "kindle":
+            if not jellyfin_id:
+                raise HTTPException(status_code=400, detail="A linked Jellyfin account is required for Kindle delivery")
+            from app.auth import kindle_store as _kindle_store
+            linked = _kindle_store.get_emails(jellyfin_id)
+            if not linked:
+                raise HTTPException(status_code=400, detail="Link a Kindle address before approving this transfer")
+            requested_raw = str(body.get("kindle_email") or "").strip()
+            requested = _kindle_store.normalize_email(requested_raw)
+            if bool(body.get("kindle_send_all")):
+                selected_email = "__all__"
+            elif requested and requested in linked:
+                selected_email = requested
+            elif requested_raw:
+                raise HTTPException(status_code=400, detail="Kindle address is not linked to your account")
+            else:
+                selected_email = linked[0]
+            delivery_override.update({
+                "kindle_user_id": jellyfin_id,
+                "kindle_email": selected_email,
+                "kindle_requested": True,
+            })
+        elif delivery_target == "kobo":
+            if not jellyfin_id:
+                raise HTTPException(status_code=400, detail="A linked Jellyfin account is required for Kobo delivery")
+            from app.auth import kobo_store as _kobo_store
+            requested_ids = body.get("kobo_device_ids") or []
+            if not isinstance(requested_ids, list):
+                raise HTTPException(status_code=400, detail="kobo_device_ids must be a list")
+            owned_ids = {device["id"] for device in _kobo_store.list_devices(jellyfin_id)}
+            valid_ids = [value for value in requested_ids if isinstance(value, str) and value in owned_ids]
+            if not valid_ids:
+                raise HTTPException(status_code=400, detail="Pair a Kobo before approving this transfer")
+            delivery_override.update({
+                "kindle_user_id": jellyfin_id,
+                "kobo_device_ids": ",".join(valid_ids),
+            })
 
     # Subfolder name — prefer user-edited title, then custom_subfolder, then entry title
     user_title = (body.get("title") or "").strip()
@@ -1756,7 +1963,11 @@ async def process(req: Request, _: None = Depends(require_auth)):
         if not audiobookshelf_scan.get("ok"):
             scan_warning = "Audiobook moved successfully, but Audiobookshelf scan failed."
     elif dest_type == "books" and moved and not errors:
-        book_delivery = await dl_queue.deliver_approved_book_files(qid, moved)
+        book_delivery = await dl_queue.deliver_approved_book_files(
+            qid,
+            moved,
+            delivery_override=delivery_override,
+        )
 
     moved_item = next((item for item in dl_queue.all_items("moved") if item.get("id") == qid), None)
 
@@ -1768,6 +1979,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "item": moved_item,
         "audiobookshelf_scan": audiobookshelf_scan,
         "book_delivery": book_delivery,
+        "delivery_target": delivery_target or None,
         "warning": scan_warning,
     })
 

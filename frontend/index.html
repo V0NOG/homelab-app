@@ -15,12 +15,12 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=317" />
+  <link rel="stylesheet" href="/css/app.css?v=324" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '317';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '324';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
-<body x-data x-init="$store.app.init()"
+<body x-data x-init="$store.app.start()"
       :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active }">
 
 <!-- ════════════════════════════════════════════════════════
@@ -8391,27 +8391,27 @@
           <span class="chip green">Books workspace</span>
           <h2>Find, send, read, organise.</h2>
           <p>Search ebooks, send EPUB/PDF files to Kindle or Kobo, read offline, and manage lists.</p>
-          <div class="seg" x-ref="booksTabs" :style="'--seg-n:7;--seg-idx:' + Math.max(0, ['search','library','audio','reader','lists','delivery','queue'].indexOf(section))">
+          <div class="seg" x-ref="booksTabs" :style="'--seg-n:6;--seg-idx:' + Math.max(0, ['search','library','audio','reader','lists','queue'].indexOf(section))">
             <button data-book-section="search" :class="{active:section==='search'}" @click="setSection('search')">Discover</button>
             <button data-book-section="library" :class="{active:section==='library'}" @click="setSection('library')">Library</button>
             <button data-book-section="audio" :class="{active:section==='audio'}" @click="setSection('audio')">Audio</button>
             <button data-book-section="reader" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
             <button data-book-section="lists" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
-            <button data-book-section="delivery" :class="{active:section==='delivery'}" @click="setSection('delivery')">Delivery</button>
             <button data-book-section="queue" :class="{active:section==='queue'}" @click="setSection('queue')">
-              <span>Queue</span><span class="booksQueueNavCount" x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></span>
+              Transfers
+              <span class="pill sm warn" x-show="bookQueueAttentionCount() > 0" x-text="bookQueueAttentionCount()"></span>
             </button>
           </div>
         </aside>
 
         <main class="torrentMain">
           <section class="torrentHero booksCinemaHero">
-            <span class="chip green" x-text="section === 'detail' ? 'Book detail' : (section === 'reader' ? 'Offline reader' : (section === 'audio' ? 'Audiobook detail' : (section === 'queue' ? 'Books-owned queue' : 'Books'))) "></span>
-            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Book downloads stay with Books.' : 'Books without library clutter.'))) "></h1>
-            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Review completed audiobook and PirateBay ebook downloads, choose the files, approve their metadata, and move them into the right library.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
+            <span class="chip green" x-text="section === 'detail' ? 'Book detail' : (section === 'reader' ? 'Offline reader' : (section === 'audio' ? 'Audiobook detail' : (section === 'queue' ? 'Books transfers' : 'Books'))) "></span>
+            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Review it, move it, send it.' : 'Books without library clutter.'))) "></h1>
+            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Downloads, metadata approval, library import, Kindle email, and Kobo delivery now live in one continuous workflow.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
           </section>
 
-          <section class="panel bookDownloadPanel" x-show="['search','delivery'].includes(section) && bookDownloadItems().length" x-cloak aria-live="polite">
+          <section class="panel bookDownloadPanel" x-show="section==='search' && bookDownloadItems().length" x-cloak aria-live="polite">
             <template x-for="item in bookDownloadPrimaryItems()" :key="'book-download-primary:' + (item.id || item.title)">
               <article class="bookDownloadCommandHero">
                 <div class="bookDownloadCommandTop">
@@ -8482,33 +8482,54 @@
           <section class="torrentView active booksQueueView" x-show="section==='queue'" x-cloak>
             <div class="booksQueueIntro">
               <div>
-                <span class="chip green">Books-owned workflow</span>
-                <h2>Approve the file, metadata, and destination.</h2>
-                <p>AudioBookBay and PirateBay ebook requests download through Transmission behind the scenes, but remain hidden from Torrent and wait here before anything enters a library.</p>
+                <span class="chip green">One Books workflow</span>
+                <h2>Review it, move it, send it.</h2>
+                <p>A book stays in Transfers from download through metadata approval, library import, and optional Kindle or Kobo delivery.</p>
               </div>
               <span class="chip green">Hidden from Torrent</span>
             </div>
 
+            <section class="booksTransferTargets" aria-label="Book transfer targets">
+              <div class="booksTransferTargetsIntro">
+                <span class="chip blue">Delivery targets</span>
+                <strong>Choose during approval or send again later.</strong>
+                <small>Delivery is optional. Audiobooks move to Audiobookshelf instead.</small>
+              </div>
+              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='library'}" @click="selectBookTransferTarget('library')">
+                <span class="booksTransferTargetIcon">L</span><span><strong>Library only</strong><small>Default after import</small></span><span class="chip green">Ready</span>
+              </button>
+              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='kindle'}" @click="selectBookTransferTarget('kindle')" :disabled="bookQueueKind()==='audiobooks'">
+                <span class="booksTransferTargetIcon">K</span><span><strong x-text="kindleAccounts().length ? kindleAccounts().length + ' Kindle' + (kindleAccounts().length === 1 ? '' : 's') : 'Kindle'"></strong><small>Email delivery</small></span><span class="chip" :class="hasKindle() ? 'green' : 'orange'" x-text="hasKindle() ? 'Ready' : 'Setup'"></span>
+              </button>
+              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='kobo'}" @click="selectBookTransferTarget('kobo')" :disabled="bookQueueKind()==='audiobooks'">
+                <span class="booksTransferTargetIcon">K</span><span><strong x-text="koboDevices().length ? koboLabel(koboDevices()[0]) : 'Kobo'"></strong><small>Paired receiver</small></span><span class="chip" :class="onlineKoboDevices().length ? 'green' : 'orange'" x-text="onlineKoboDevices().length ? 'Online' : (hasKobo() ? 'Offline' : 'Setup')"></span>
+              </button>
+              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='friend'}" @click="selectBookTransferTarget('friend')" :disabled="bookQueueKind()==='audiobooks'">
+                <span class="booksTransferTargetIcon">↗</span><span><strong>Friend link</strong><small>One-time Kobo URL</small></span><span class="chip" :class="_koboStatus?.public_enabled ? 'green' : 'orange'" x-text="_koboStatus?.public_enabled ? 'Ready' : 'Setup'"></span>
+              </button>
+            </section>
+
             <div class="booksQueueWorkspace">
               <aside class="booksQueueRail">
                 <div class="booksQueueHeader">
-                  <div><h3>Books queue</h3><p x-text="bookDownloadItems().length + ' requests · ' + bookQueueAttentionCount() + ' need attention'"></p></div>
-                  <button class="bookDownloadToolBtn" type="button" @click="refreshBookQueue()" aria-label="Refresh Books queue" title="Refresh Books queue">
+                  <div><h3>Transfers</h3><p x-text="bookDownloadItems().length + ' requests · ' + bookQueueAttentionCount() + ' need attention'"></p></div>
+                  <button class="bookDownloadToolBtn" type="button" @click="refreshBookQueue()" aria-label="Refresh book transfers" title="Refresh book transfers">
                     <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2.6L20 9M4 15l2.2 2.6A7 7 0 0 0 17.9 15"/></svg>
                   </button>
                 </div>
-                <div class="booksQueueFilters" role="group" aria-label="Filter Books queue">
+                <div class="booksQueueFilters" role="group" aria-label="Filter book transfers">
                   <button class="chip" :class="{active:bookQueueFilter==='all'}" @click="setBookQueueFilter('all')">All</button>
                   <button class="chip" :class="{active:bookQueueFilter==='review'}" @click="setBookQueueFilter('review')">Review</button>
                   <button class="chip" :class="{active:bookQueueFilter==='active'}" @click="setBookQueueFilter('active')">Downloading</button>
+                  <button class="chip" :class="{active:bookQueueFilter==='delivery'}" @click="setBookQueueFilter('delivery')">Delivery</button>
                   <button class="chip" :class="{active:bookQueueFilter==='failed'}" @click="setBookQueueFilter('failed')">Failed</button>
-                  <button class="chip" :class="{active:bookQueueFilter==='moved'}" @click="setBookQueueFilter('moved')">Imported</button>
+                  <button class="chip" :class="{active:bookQueueFilter==='moved'}" @click="setBookQueueFilter('moved')">Done</button>
                 </div>
                 <div class="booksQueueRows" x-show="bookQueueItems().length">
                   <template x-for="item in bookQueueItems()" :key="'books-queue:' + item.id">
                     <button class="booksQueueRow" type="button" :class="{active:String(bookQueueSelected()?.id)===String(item.id)}" @click="bookQueueSelect(item)">
                       <span class="booksQueueGlyph" :class="bookQueueKind(item)==='audiobooks' ? 'audio' : 'ebook'" x-text="bookQueueKind(item)==='audiobooks' ? 'A' : 'E'"></span>
-                      <span class="booksQueueRowCopy"><strong x-text="item.display_title || item.title || 'Book request'"></strong><small x-text="bookQueueKindLabel(item) + ' · ' + bookQueueSource(item) + (bookQueueGroup(item)==='active' && Number(item.progress || 0) ? ' · ' + Math.round(Number(item.progress)) + '%' : '')"></small></span>
+                      <span class="booksQueueRowCopy"><strong x-text="item.display_title || item.title || 'Book request'"></strong><small x-text="bookQueueKindLabel(item) + ' · ' + bookQueueSource(item) + (bookQueueGroup(item)==='active' && Number(item.progress || 0) ? ' · ' + Math.round(Number(item.progress)) + '%' : '') + (['delivery','moved'].includes(bookQueueGroup(item)) && bookQueueDeliverySummary(item) ? ' · ' + bookQueueDeliverySummary(item) : '')"></small></span>
                       <span class="chip" :class="bookQueueStatus(item).tone" x-text="bookQueueStatus(item).label"></span>
                     </button>
                   </template>
@@ -8519,7 +8540,8 @@
               <section class="booksQueueInspector" x-show="bookQueueSelected()">
                 <div class="booksQueueInspectorHero">
                   <div class="booksQueueCover" :class="bookQueueKind(bookQueueSelected())==='audiobooks' ? 'audio' : 'ebook'">
-                    <span x-text="bookDownloadInitials(bookQueueSelected())"></span><small x-text="bookQueueKindLabel(bookQueueSelected())"></small>
+                    <img x-show="bookQueueCoverUrl()" :src="bookQueueCoverUrl()" :alt="(bookQueuePrepValue('title') || bookQueueSelected()?.title || 'Book') + ' cover'" @load="markBookQueueCoverReady()" @error="handleBookQueueCoverError()" />
+                    <span x-show="!bookQueuePrepValue('coverReady')" x-text="bookDownloadInitials(bookQueueSelected())"></span><small x-show="!bookQueuePrepValue('coverReady')" x-text="bookQueueKindLabel(bookQueueSelected())"></small>
                   </div>
                   <div class="booksQueueInspectorCopy">
                     <span class="chip" :class="bookQueueStatus(bookQueueSelected()).tone" x-text="bookQueueStatus(bookQueueSelected()).label"></span>
@@ -8528,8 +8550,8 @@
                   </div>
                 </div>
 
-                <div class="booksQueueNotice" :class="{'is-failed':bookQueueGroup(bookQueueSelected())==='failed','is-active':bookQueueGroup(bookQueueSelected())==='active'}">
-                  <strong x-text="bookQueueGroup(bookQueueSelected())==='review' ? 'Ready for your approval' : (bookQueueGroup(bookQueueSelected())==='failed' ? 'Release unavailable' : (bookQueueGroup(bookQueueSelected())==='moved' ? 'Import complete' : 'Downloading in Books'))"></strong>
+                <div class="booksQueueNotice" :class="{'is-failed':bookQueueGroup(bookQueueSelected())==='failed' || (bookQueueGroup(bookQueueSelected())==='delivery' && bookQueueStatus(bookQueueSelected()).tone==='red'),'is-active':['active','delivery'].includes(bookQueueGroup(bookQueueSelected()))}">
+                  <strong x-text="bookQueueNoticeTitle(bookQueueSelected())"></strong>
                   <span x-text="bookQueueNotice(bookQueueSelected())"></span>
                   <span class="bookDownloadProgress booksQueueProgress" x-show="bookQueueGroup(bookQueueSelected())==='active' && Number(bookQueueSelected()?.progress || 0) > 0">
                     <span :style="'width:' + Math.max(2, Math.min(100, Number(bookQueueSelected()?.progress || 0))) + '%'" ></span>
@@ -8545,25 +8567,56 @@
                   <label class="field wide"><span>Title</span><input :value="bookQueuePrepValue('title')" @input="updateBookQueuePrep('title', $event.target.value)" /></label>
                   <label class="field wide"><span>Author</span><input :value="bookQueuePrepValue('author')" @input="updateBookQueuePrep('author', $event.target.value)" placeholder="Unknown author" /></label>
                 </div>
+                <div class="booksQueueMetadataMatch" x-show="bookQueueGroup(bookQueueSelected())==='review' && bookQueueMetadataLabel()"><span class="chip" :class="bookQueuePrepFor()?.matches?.length ? 'green' : 'orange'" x-text="bookQueuePrepFor()?.matches?.length ? 'Catalog matched' : 'Check metadata'"></span><span x-text="bookQueueMetadataLabel()"></span></div>
 
-                <div class="booksQueueFiles" x-show="bookQueueGroup(bookQueueSelected())==='review' && bookQueuePrepFor(bookQueueSelected())">
-                  <strong>Files to import</strong>
-                  <template x-for="file in bookQueuePrepFiles()" :key="'book-queue-file:' + file.rel">
-                    <label><input type="checkbox" :checked="file.keep" @change="toggleBookQueueFile(file.rel, $event.target.checked)" /><span><strong x-text="file.name || file.rel"></strong><small x-text="file.rel"></small></span><em x-text="bookQueueFileSize(file.size)"></em></label>
-                  </template>
-                </div>
+                <section class="booksTransferFilePicker" x-show="bookQueueGroup(bookQueueSelected())==='review' && bookQueuePrepFor(bookQueueSelected())" aria-label="Files to import">
+                  <div class="booksTransferFileHead">
+                    <span class="booksTransferFileHeadIcon" aria-hidden="true" x-text="bookQueueKind()==='audiobooks' ? '♪' : 'E'"></span>
+                    <span class="booksTransferFileHeadCopy">
+                      <span>Import selection</span>
+                      <strong x-text="bookQueueSelectedFiles().length + ' of ' + bookQueuePrepFiles().length + ' files selected'"></strong>
+                      <small>Only checked files move into the approved library folder.</small>
+                    </span>
+                    <span class="chip green" x-text="bookQueueSelectedFileSize() + ' selected'"></span>
+                  </div>
+                  <div class="booksTransferFileList">
+                    <template x-for="file in bookQueuePrepFiles()" :key="'book-transfer-file:' + file.rel">
+                      <label class="booksTransferFileRow" :class="{skipped:!file.keep}">
+                        <input type="checkbox" :checked="file.keep" @change="toggleBookQueueFile(file.rel, $event.target.checked)" />
+                        <span class="booksTransferFileCheck" aria-hidden="true">✓</span>
+                        <span class="booksTransferFileType" :class="{art:/\.(jpe?g|png|webp)$/i.test(file.rel || ''),skip:!file.keep}" x-text="bookQueueFileType(file)"></span>
+                        <span class="booksTransferFileCopy"><strong x-text="file.name || file.rel"></strong><small x-text="bookQueueFileDescription(file)"></small></span>
+                        <span class="booksTransferFileMeta"><strong x-text="bookQueueFileSize(file.size)"></strong><small x-text="bookQueueFileRole(file)"></small></span>
+                      </label>
+                    </template>
+                  </div>
+                  <div class="booksTransferFileFoot">
+                    <span><strong x-text="bookQueueSelectedFiles().length + ' files'"></strong> will move</span>
+                    <span x-text="(bookQueuePrepFiles().length - bookQueueSelectedFiles().length) + ' excluded · staging cleaned after import'"></span>
+                  </div>
+                </section>
 
                 <div class="booksQueueDestination" x-show="bookQueueGroup(bookQueueSelected())!=='failed'">
                   <small>APPROVED DESTINATION</small><div class="path" x-text="bookQueueDestination()"></div>
                 </div>
+                <div class="booksTransferPlan" x-show="bookQueueGroup(bookQueueSelected())==='review' && bookQueuePrepFor(bookQueueSelected())">
+                  <strong>After approval</strong>
+                  <small x-text="bookQueueKind()==='audiobooks' ? 'Move to the Audiobooks library and trigger an Audiobookshelf scan.' : 'Move the clean ebook into Books, then optionally continue to an e-reader.'"></small>
+                  <template x-if="bookQueueKind()==='books'">
+                    <label class="field"><span>Transfer target</span><select x-model="bookTransferTarget" @change="selectBookTransferTarget($event.target.value)"><option value="library">Library only</option><option value="kindle">Kindle</option><option value="kobo">Kobo</option><option value="friend">Friend link</option></select></label>
+                  </template>
+                  <label class="field" x-show="bookQueueKind()==='books' && bookTransferTarget==='kindle'"><span>Kindle address</span><select x-model="bookTransferKindleEmail"><option value="__all__" x-show="kindleAccounts().length > 1">All linked Kindles</option><template x-for="account in kindleAccounts()" :key="'transfer-kindle:' + kindleAddressValue(account)"><option :value="kindleAddressValue(account)" x-text="kindleAddressValue(account)"></option></template></select></label>
+                  <label class="field" x-show="bookQueueKind()==='books' && bookTransferTarget==='kobo'"><span>Kobo receiver</span><select x-model="bookTransferKoboDeviceId"><template x-for="device in koboDevices()" :key="'transfer-kobo:' + device.id"><option :value="device.id" x-text="koboLabel(device)"></option></template></select></label>
+                  <div class="booksTransferPlanStatus" x-show="bookQueueKind()==='books'"><span class="chip" :class="bookTransferTargetReady() ? 'green' : 'orange'" x-text="bookTransferTargetReady() ? 'Ready' : 'Setup needed'"></span><span x-text="bookTransferTargetLabel()"></span></div>
+                </div>
                 <div class="booksQueueFacts">
-                  <span class="chip">Books-owned queue</span><span class="chip">Not shown in Torrent</span><span class="chip" x-text="bookQueueKind(bookQueueSelected())==='audiobooks' ? 'Audiobookshelf scan' : 'Clean staging after move'"></span>
+                  <span class="chip">Books-owned transfer</span><span class="chip">Not shown in Torrent</span><span class="chip" x-text="bookQueueKind(bookQueueSelected())==='audiobooks' ? 'Audiobookshelf scan' : (bookQueueDeliverySummary(bookQueueSelected()) || bookTransferTargetLabel())"></span>
                 </div>
 
                 <div class="booksQueueActions">
                   <template x-if="bookQueueGroup(bookQueueSelected())==='review'">
                     <div class="row gap wrap">
-                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueBusyId || !bookQueuePrepFor(bookQueueSelected())"><span class="spinner sm" x-show="bookQueueBusyId"></span><span x-text="bookQueueBusyId ? 'Moving…' : 'Approve & move'"></span></button>
+                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueBusyId || !bookQueuePrepFor(bookQueueSelected()) || !bookTransferTargetReady()"><span class="spinner sm" x-show="bookQueueBusyId"></span><span x-text="bookQueueBusyId ? 'Moving…' : 'Approve, move & continue'"></span></button>
                       <button class="btn" type="button" @click="useNextBookQueueMatch()" :disabled="bookQueueBusyId">Find another match</button>
                       <button class="btn musicCancelBtn" type="button" @click="deleteBookQueueItem()" :disabled="bookQueueBusyId">Delete staged files</button>
                     </div>
@@ -8574,12 +8627,15 @@
                   <template x-if="bookQueueGroup(bookQueueSelected())==='active'">
                     <button class="btn musicCancelBtn" type="button" @click="cancelBookQueueItem()" :disabled="bookQueueBusyId">Cancel download</button>
                   </template>
+                  <template x-if="bookQueueGroup(bookQueueSelected())==='delivery'">
+                    <div class="row gap wrap"><button class="btn primary" type="button" @click="setSection('library')">Open library</button><button class="btn" type="button" @click="document.querySelector('.booksTransferManagerView')?.scrollIntoView({behavior:'smooth',block:'start'})">Manage targets</button></div>
+                  </template>
                   <template x-if="bookQueueGroup(bookQueueSelected())==='moved'">
                     <div class="row gap wrap"><button class="btn primary" type="button" @click="setSection('library')">Open library</button><button class="btn" type="button" x-show="bookQueueKind(bookQueueSelected())==='audiobooks' && bookQueueSelected()?.audiobookshelf_scan_warning" @click="retryBookQueueScan()" :disabled="bookQueueBusyId">Retry Audiobookshelf scan</button></div>
                   </template>
                 </div>
               </section>
-              <section class="booksQueueInspector booksQueueInspectorEmpty" x-show="!bookQueueSelected()"><div class="musicEmptyState"><strong>No request selected.</strong><p>Choose a queue item to inspect its download, files, and destination.</p></div></section>
+              <section class="booksQueueInspector booksQueueInspectorEmpty" x-show="!bookQueueSelected()"><div class="musicEmptyState"><strong>No transfer selected.</strong><p>Choose a transfer to inspect its download, files, and destination.</p></div></section>
             </div>
           </section>
 
@@ -8819,7 +8875,7 @@
                 <div class="previewBox">
                   <span class="chip blue">Delivery</span>
                   <strong x-text="selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : 'Select a book first'"></strong>
-                  <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will download into Books Queue. Approve its files before import and delivery.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
+                  <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will appear in Transfers. Approve its files before import and delivery.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
                   <div class="bookCinemaActions">
                     <button class="btn primary" type="button" @click="sendSelectedBookToKindle(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
                       <span class="spinner sm" x-show="bookDeliveryBusy === 'kindle'" aria-hidden="true"></span>
@@ -9189,11 +9245,11 @@
             </div>
           </section>
 
-          <section class="torrentView active" x-show="section==='delivery'">
+          <section class="torrentView active booksTransferManagerView" x-show="section==='queue'" x-cloak aria-label="E-reader target management">
             <div class="contentGrid">
               <section class="panel booksFitPanel">
                 <div class="panelHeader">
-                  <div><h3>E-reader targets</h3><p>Send the selected book to Kindle or Kobo.</p></div>
+                  <div><h3>Manage transfer targets</h3><p>Add, edit, and test the Kindle or Kobo destinations used above.</p></div>
                   <button class="btn sm" type="button" @click="refreshEReaderStatus()" :disabled="kindleAddressBusy || bookDeliveryBusy">Refresh</button>
                 </div>
                 <div class="previewBox">
@@ -10748,23 +10804,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=317"></script>
-<script defer src="/js/api.js?v=317"></script>
-<script defer src="/js/offline.js?v=317"></script>
-<script defer src="/js/app.js?v=317"></script>
-<script defer src="/js/views/activity.js?v=317"></script>
-<script defer src="/js/views/torrents.js?v=317"></script>
-<script defer src="/js/views/queue.js?v=317"></script>
-<script defer src="/js/views/music-cinema.js?v=317"></script>
-<script defer src="/js/views/music.js?v=317"></script>
-<script defer src="/js/views/files.js?v=317"></script>
-<script defer src="/js/views/services.js?v=317"></script>
-<script defer src="/js/views/manga.js?v=317"></script>
-<script defer src="/js/views/manga-cinema.js?v=317"></script>
-<script defer src="/js/views/books.js?v=317"></script>
-<script defer src="/js/views/offline-page.js?v=317"></script>
-<script defer src="/js/views/audiobooks.js?v=317"></script>
-<script defer src="/js/palette.js?v=317"></script>
+<script defer src="/js/shader.js?v=324"></script>
+<script defer src="/js/api.js?v=324"></script>
+<script defer src="/js/offline.js?v=324"></script>
+<script defer src="/js/app.js?v=324"></script>
+<script defer src="/js/views/activity.js?v=324"></script>
+<script defer src="/js/views/torrents.js?v=324"></script>
+<script defer src="/js/views/queue.js?v=324"></script>
+<script defer src="/js/views/music-cinema.js?v=324"></script>
+<script defer src="/js/views/music.js?v=324"></script>
+<script defer src="/js/views/files.js?v=324"></script>
+<script defer src="/js/views/services.js?v=324"></script>
+<script defer src="/js/views/manga.js?v=324"></script>
+<script defer src="/js/views/manga-cinema.js?v=324"></script>
+<script defer src="/js/views/books.js?v=324"></script>
+<script defer src="/js/views/offline-page.js?v=324"></script>
+<script defer src="/js/views/audiobooks.js?v=324"></script>
+<script defer src="/js/palette.js?v=324"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->

@@ -44,6 +44,9 @@ function booksView() {
     bookQueueLoadingId: '',
     bookQueueBusyId: '',
     bookQueueError: '',
+    bookTransferTarget: 'library',
+    bookTransferKindleEmail: '',
+    bookTransferKoboDeviceId: '',
     libraryQuery: '',
     libraryFilter: 'all',
     librarySort: 'recent',
@@ -127,7 +130,7 @@ function booksView() {
     goodreadsLoading: false,
     goodreadsStatus: '',
 
-    async init() {
+    async lazyInit() {
       this.restoreBookCoverCache();
       if (Alpine.store('app')?.offlineMode) {
         await this._loadOfflineBooks();
@@ -837,7 +840,10 @@ function booksView() {
     },
 
     setSection(name) {
-      const next = ['search', 'detail', 'library', 'audio', 'delivery', 'recommendations', 'lists', 'reader', 'queue'].includes(name) ? name : 'search';
+      // Delivery and Queue were merged into the single Transfers surface.
+      // Keep old deep links working by resolving the retired delivery key.
+      if (name === 'delivery' || name === 'transfers') name = 'queue';
+      const next = ['search', 'detail', 'library', 'audio', 'recommendations', 'lists', 'reader', 'queue'].includes(name) ? name : 'search';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -854,7 +860,10 @@ function booksView() {
         ]).then(() => this.ensureLibrarySelection());
       }
       if (this.section === 'audio') this.loadAudioTab();
-      if (this.section === 'queue') this.refreshBookQueue();
+      if (this.section === 'queue') {
+        this.refreshBookQueue();
+        this.refreshEReaderStatus();
+      }
       if (this.section === 'search' && !this.bookRecommendations.length) this._loadRecommendations(false);
       Alpine.nextTick(() => this.scrollBookSectionTab(next));
     },
@@ -863,13 +872,18 @@ function booksView() {
       const tabs = this.$refs?.booksTabs;
       const active = tabs?.querySelector?.(`[data-book-section="${name}"]`);
       if (!tabs || !active) return;
+      let attempts = 0;
       const align = () => {
-        if (!tabs.clientWidth || tabs.scrollWidth <= tabs.clientWidth) return;
+        if (!tabs.clientWidth) {
+          if (attempts++ < 4) window.setTimeout(align, 60);
+          return;
+        }
+        if (tabs.scrollWidth <= tabs.clientWidth) return;
         const tabsRect = tabs.getBoundingClientRect();
         const activeRect = active.getBoundingClientRect();
         tabs.scrollTo({
           left: tabs.scrollLeft + activeRect.left - tabsRect.left - ((tabs.clientWidth - activeRect.width) / 2),
-          behavior: 'smooth',
+          behavior: 'auto',
         });
       };
       requestAnimationFrame(() => requestAnimationFrame(align));
@@ -1115,7 +1129,11 @@ function booksView() {
       const status = String(item?.status || '').toLowerCase();
       if (['ready', 'ready_for_review'].includes(status)) return 'review';
       if (['failed', 'error', 'cancelled', 'removed', 'staging_missing'].includes(status)) return 'failed';
-      if (['moved', 'completed', 'done'].includes(status)) return 'moved';
+      if (['moved', 'completed', 'done'].includes(status)) {
+        const delivery = item?.book_delivery_result || {};
+        if (Number(delivery.kobo_waiting || 0) + Number(delivery.kobo_failed || 0) + Number(delivery.kindle_failed || 0) > 0) return 'delivery';
+        return 'moved';
+      }
       return 'active';
     },
 
@@ -1124,7 +1142,7 @@ function booksView() {
     },
 
     bookQueueAttentionCount() {
-      return this.bookDownloadItems().filter(item => ['review', 'failed'].includes(this.bookQueueGroup(item))).length;
+      return this.bookDownloadItems().filter(item => ['review', 'failed', 'delivery'].includes(this.bookQueueGroup(item))).length;
     },
 
     bookQueueSelected() {
@@ -1136,13 +1154,15 @@ function booksView() {
       if (!item?.id) return;
       this.bookQueueSelectedId = item.id;
       this.bookQueueError = '';
+      this.syncBookTransferTarget(item);
       if (this.bookQueueGroup(item) === 'review') this.loadBookQueuePrep(item);
     },
 
     setBookQueueFilter(filter) {
-      this.bookQueueFilter = ['all', 'review', 'active', 'failed', 'moved'].includes(filter) ? filter : 'all';
+      this.bookQueueFilter = ['all', 'review', 'active', 'delivery', 'failed', 'moved'].includes(filter) ? filter : 'all';
       const selected = this.bookQueueSelected();
       this.bookQueueSelectedId = selected?.id || '';
+      if (selected) this.syncBookTransferTarget(selected);
       if (selected && this.bookQueueGroup(selected) === 'review') this.loadBookQueuePrep(selected);
     },
 
@@ -1166,7 +1186,16 @@ function booksView() {
       const group = this.bookQueueGroup(item);
       if (group === 'review') return { label: 'Review', tone: 'blue' };
       if (group === 'failed') return { label: 'Needs source', tone: 'red' };
-      if (group === 'moved') return { label: 'Imported', tone: 'green' };
+      if (group === 'delivery') {
+        const delivery = item?.book_delivery_result || {};
+        const failed = Number(delivery.kobo_failed || 0) + Number(delivery.kindle_failed || 0);
+        return { label: failed ? 'Delivery failed' : 'Waiting', tone: failed ? 'red' : 'orange' };
+      }
+      if (group === 'moved') {
+        const delivery = item?.book_delivery_result || {};
+        const delivered = Number(delivery.kindle_sent || 0) + Number(delivery.kobo_ready || 0);
+        return { label: delivered ? 'Delivered' : 'Imported', tone: 'green' };
+      }
       if (String(item?.status || '').toLowerCase() === 'moving') return { label: 'Moving', tone: 'orange' };
       const progress = Math.round(Number(item?.progress || 0));
       return { label: progress > 0 ? `${progress}%` : 'Queued', tone: 'orange' };
@@ -1182,6 +1211,40 @@ function booksView() {
 
     bookQueuePrepValue(field) {
       return this.bookQueuePrepFor()?.[field] ?? '';
+    },
+
+    bookQueueCoverUrl() {
+      const prep = this.bookQueuePrepFor();
+      return prep?.coverUrl || prep?.posterUrl || '';
+    },
+
+    handleBookQueueCoverError() {
+      const item = this.bookQueueSelected();
+      const prep = this.bookQueuePrepFor(item);
+      if (!item?.id || !prep) return;
+      this.bookQueuePrep = {
+        ...this.bookQueuePrep,
+        [item.id]: { ...prep, coverUrl: '', posterUrl: '', coverReady: false },
+      };
+    },
+
+    markBookQueueCoverReady() {
+      const item = this.bookQueueSelected();
+      const prep = this.bookQueuePrepFor(item);
+      if (!item?.id || !prep) return;
+      this.bookQueuePrep = {
+        ...this.bookQueuePrep,
+        [item.id]: { ...prep, coverReady: true },
+      };
+    },
+
+    bookQueueMetadataLabel() {
+      const prep = this.bookQueuePrepFor();
+      if (!prep) return '';
+      const matches = Array.isArray(prep.matches) ? prep.matches.length : 0;
+      if (!matches) return prep.metadataQuery ? `No catalog match for “${prep.metadataQuery}”` : '';
+      const provider = prep.metadataProvider || 'Open Library';
+      return `${matches} catalog match${matches === 1 ? '' : 'es'} · ${provider}`;
     },
 
     updateBookQueuePrep(field, value) {
@@ -1201,6 +1264,92 @@ function booksView() {
       };
     },
 
+    bookQueueSelectedFiles() {
+      return this.bookQueuePrepFiles().filter(file => file.keep);
+    },
+
+    bookQueueSelectedFileSize() {
+      return this.bookQueueFileSize(this.bookQueueSelectedFiles().reduce((total, file) => total + Number(file.size || 0), 0));
+    },
+
+    bookQueueFileType(file = {}) {
+      const ext = String(file.ext || file.name?.match(/\.[^.]+$/)?.[0] || '').replace(/^\./, '').toUpperCase();
+      return ext.slice(0, 5) || 'FILE';
+    },
+
+    bookQueueFileRole(file = {}) {
+      if (!file.keep || file.is_sample) return 'Skipped';
+      if (/\.(jpe?g|png|webp)$/i.test(file.rel || file.name || '')) return 'Supporting';
+      return 'Required';
+    },
+
+    bookQueueFileDescription(file = {}) {
+      if (file.is_sample) return 'Preview file · excluded by default';
+      if (/\.(jpe?g|png|webp)$/i.test(file.rel || file.name || '')) return 'Matched artwork · saved with metadata';
+      if (this.bookQueueKind() === 'audiobooks') return 'Audiobook media · verified for import';
+      return 'Ebook media · verified for import';
+    },
+
+    syncBookTransferTarget(item = this.bookQueueSelected()) {
+      if (!item || this.bookQueueKind(item) === 'audiobooks') {
+        this.bookTransferTarget = 'library';
+        return;
+      }
+      const koboIds = String(item.kobo_device_ids || '').split(',').filter(Boolean);
+      if (koboIds.length) {
+        this.bookTransferTarget = 'kobo';
+        this.bookTransferKoboDeviceId = koboIds[0];
+        return;
+      }
+      if (item.kindle_requested || item.kindle_user_id) {
+        this.bookTransferTarget = 'kindle';
+        this.bookTransferKindleEmail = item.kindle_email || '__all__';
+        return;
+      }
+      this.bookTransferTarget = 'library';
+    },
+
+    selectBookTransferTarget(target) {
+      const allowed = ['library', 'kindle', 'kobo', 'friend'];
+      if (!allowed.includes(target)) return;
+      if (this.bookQueueKind() === 'audiobooks' && target !== 'library') {
+        Alpine.store('app').toast('Audiobooks move to Audiobookshelf instead of an e-reader', 'info');
+        return;
+      }
+      this.bookTransferTarget = target;
+      if (target === 'kindle' && !this.bookTransferKindleEmail) {
+        this.bookTransferKindleEmail = this.kindleAccounts().length > 1 ? '__all__' : (this.kindleAddressValue(this.kindleAccounts()[0]) || '');
+      }
+      if (target === 'kobo' && !this.bookTransferKoboDeviceId) {
+        this.bookTransferKoboDeviceId = (this.onlineKoboDevices()[0] || this.koboDevices()[0])?.id || '';
+      }
+    },
+
+    bookTransferTargetReady(target = this.bookTransferTarget) {
+      if (target === 'library' || this.bookQueueKind() === 'audiobooks') return true;
+      if (target === 'kindle') return this.kindleAccounts().length > 0 && Boolean(this.bookTransferKindleEmail);
+      if (target === 'kobo') return Boolean(this.bookTransferKoboDeviceId) && this.koboDevices().some(device => device.id === this.bookTransferKoboDeviceId);
+      if (target === 'friend') return Boolean(this._koboStatus?.public_enabled);
+      return false;
+    },
+
+    bookTransferTargetLabel(target = this.bookTransferTarget) {
+      if (target === 'kindle') return this.bookTransferKindleEmail === '__all__' ? 'All Kindles' : (this.bookTransferKindleEmail || 'Kindle');
+      if (target === 'kobo') return this.koboLabel(this.koboDevices().find(device => device.id === this.bookTransferKoboDeviceId) || {});
+      if (target === 'friend') return 'Friend link';
+      return this.bookQueueKind() === 'audiobooks' ? 'Audiobookshelf' : 'Library only';
+    },
+
+    bookTransferProcessOptions() {
+      const target = this.bookQueueKind() === 'audiobooks' ? 'library' : this.bookTransferTarget;
+      return {
+        delivery_target: target,
+        kindle_send_all: target === 'kindle' && this.bookTransferKindleEmail === '__all__',
+        kindle_email: target === 'kindle' && this.bookTransferKindleEmail !== '__all__' ? this.bookTransferKindleEmail : '',
+        kobo_device_ids: target === 'kobo' && this.bookTransferKoboDeviceId ? [this.bookTransferKoboDeviceId] : [],
+      };
+    },
+
     normalizeBookQueuePrep(item, data) {
       const suggested = data?.suggested || {};
       const kind = this.bookQueueKind(item);
@@ -1210,6 +1359,12 @@ function booksView() {
         title: data?.suggested_title || suggested.title || item?.display_title || item?.title || '',
         author: data?.suggested_author || suggested.author || item?.author || '',
         year: data?.suggested_year || suggested.year || item?.year || '',
+        coverUrl: data?.suggested_cover_url || suggested.coverUrl || suggested.posterUrl || item?.coverUrl || item?.posterUrl || '',
+        posterUrl: data?.suggested_cover_url || suggested.posterUrl || suggested.coverUrl || item?.posterUrl || item?.coverUrl || '',
+        coverReady: false,
+        isbn: data?.suggested_isbn || suggested.isbn || item?.isbn || '',
+        metadataQuery: data?.metadata_query || '',
+        metadataProvider: data?.metadata_provider || '',
         matchIndex: 0,
         matches: data?.candidates || data?.tmdb_matches || [],
         files: (data?.files || []).map(file => ({
@@ -1252,6 +1407,10 @@ function booksView() {
           title: match.title || match.name || prep.title,
           author: match.author || prep.author,
           year: match.year || prep.year,
+          coverUrl: match.coverUrl || match.posterUrl || prep.coverUrl,
+          posterUrl: match.posterUrl || match.coverUrl || prep.posterUrl,
+          coverReady: false,
+          isbn: match.isbn || prep.isbn,
         },
       };
     },
@@ -1280,8 +1439,35 @@ function booksView() {
       const group = this.bookQueueGroup(item);
       if (group === 'review') return 'Nothing moves until the metadata, selected files, and destination are approved.';
       if (group === 'failed') return item?.diagnostic || item?.error || item?.status_message || 'This release could not start or no peers supplied its metadata.';
-      if (group === 'moved') return item?.audiobookshelf_scan_warning || 'The selected files were imported successfully.';
+      if (group === 'delivery') return this.bookQueueDeliverySummary(item);
+      if (group === 'moved') return item?.audiobookshelf_scan_warning || this.bookQueueDeliverySummary(item) || 'The selected files were imported successfully.';
       return item?.status_message || item?.diagnostic || 'Downloading through Transmission, owned and displayed by Books.';
+    },
+
+    bookQueueNoticeTitle(item = this.bookQueueSelected()) {
+      const group = this.bookQueueGroup(item);
+      if (group === 'review') return 'Ready for your approval';
+      if (group === 'failed') return 'Release unavailable';
+      if (group === 'delivery') {
+        const delivery = item?.book_delivery_result || {};
+        return Number(delivery.kobo_failed || 0) + Number(delivery.kindle_failed || 0) ? 'Delivery needs attention' : 'Waiting for receiver';
+      }
+      if (group === 'moved') return this.bookQueueStatus(item).label === 'Delivered' ? 'Imported and delivered' : 'Import complete';
+      return 'Downloading in Books';
+    },
+
+    bookQueueDeliverySummary(item = this.bookQueueSelected()) {
+      const delivery = item?.book_delivery_result || {};
+      const sent = Number(delivery.kindle_sent || 0);
+      const ready = Number(delivery.kobo_ready || 0);
+      const waiting = Number(delivery.kobo_waiting || 0);
+      const failed = Number(delivery.kindle_failed || 0) + Number(delivery.kobo_failed || 0);
+      const parts = [];
+      if (sent) parts.push(`${sent} Kindle delivery${sent === 1 ? '' : 'ies'} sent`);
+      if (ready) parts.push(`${ready} Kobo transfer${ready === 1 ? '' : 's'} ready`);
+      if (waiting) parts.push(`${waiting} waiting for a Kobo receiver`);
+      if (failed) parts.push(`${failed} delivery attempt${failed === 1 ? '' : 's'} failed`);
+      return parts.join(' · ');
     },
 
     async approveBookQueueItem() {
@@ -1293,6 +1479,11 @@ function booksView() {
         Alpine.store('app').toast('Select at least one file to import', 'warn');
         return;
       }
+      if (prep.destType === 'books' && !this.bookTransferTargetReady()) {
+        Alpine.store('app').toast(`Set up ${this.bookTransferTargetLabel()} before approving this transfer`, 'warn', 6000);
+        return;
+      }
+      const transferTarget = prep.destType === 'books' ? this.bookTransferTarget : 'library';
       this.bookQueueBusyId = item.id;
       this.bookQueueError = '';
       try {
@@ -1305,11 +1496,37 @@ function booksView() {
           book_author: prep.destType === 'books' ? String(prep.author || '').trim() : '',
           keep_files: keepFiles,
           delete_files: prep.files.filter(file => !file.keep).map(file => file.rel).filter(Boolean),
+          ...this.bookTransferProcessOptions(),
         });
+        let friendWarning = '';
+        if (transferTarget === 'friend') {
+          const movedBook = (result?.moved || []).find(path => /\.(epub|pdf|mobi|azw3?)$/i.test(path || ''));
+          if (movedBook) {
+            try {
+              const friendResult = await API.bookSendToKoboFriend(movedBook, prep.title || item.title, {});
+              if (friendResult?.friend) {
+                this.friendTransfers = [{ ...friendResult.friend, book_title: prep.title || item.title }, ...this.friendTransfers].slice(0, 5);
+              }
+            } catch (error) {
+              friendWarning = error?.message || 'The book imported, but the friend link could not be created.';
+            }
+          }
+        }
         await this.refreshBookQueue();
         this._loadRecentlyAdded();
         this._loadAudioRecentlyAdded();
-        Alpine.store('app').toast(result?.warning || `${prep.title || item.title} imported`, result?.warning ? 'warn' : 'ok', 6000);
+        const delivery = result?.book_delivery || {};
+        const delivered = Number(delivery.kindle_sent || 0) + Number(delivery.kobo_ready || 0);
+        const waiting = Number(delivery.kobo_waiting || 0);
+        const transferMessage = transferTarget === 'friend' && !friendWarning
+          ? `${prep.title || item.title} imported · friend link created`
+          : delivered
+            ? `${prep.title || item.title} imported · ${delivered} delivery${delivered === 1 ? '' : 'ies'} ready`
+            : waiting
+              ? `${prep.title || item.title} imported · waiting for Kobo`
+              : `${prep.title || item.title} imported`;
+        const warning = friendWarning || result?.warning || '';
+        Alpine.store('app').toast(warning || transferMessage, warning ? 'warn' : 'ok', 6500);
       } catch (e) {
         this.bookQueueError = e.message || 'Could not import this book.';
         Alpine.store('app').toast(this.bookQueueError, 'bad');
@@ -1322,6 +1539,7 @@ function booksView() {
       await Alpine.store('queue')?.poll?.();
       const selected = this.bookQueueSelected();
       this.bookQueueSelectedId = selected?.id || '';
+      if (selected) this.syncBookTransferTarget(selected);
       if (selected && this.bookQueueGroup(selected) === 'review') await this.loadBookQueuePrep(selected);
       this.syncBookDownloadState();
     },
@@ -1356,7 +1574,7 @@ function booksView() {
 
     async deleteBookQueueItem(item = this.bookQueueSelected()) {
       if (!item?.id || this.bookQueueBusyId) return;
-      if (!confirm(`Remove "${item.title || 'this request'}" from the Books queue?`)) return;
+      if (!confirm(`Remove "${item.title || 'this request'}" from Transfers?`)) return;
       this.bookQueueBusyId = item.id;
       try {
         await API.torrentDelete(item.id);
@@ -2790,7 +3008,7 @@ function booksView() {
           this.bookLibraryStatus = queued?.already_in_library
             ? 'Already in your PiMedia Books library.'
             : queued
-            ? 'Queued in Books. Approve the ebook in Queue when the download finishes.'
+            ? 'Queued in Books. Approve the ebook in Transfers when the download finishes.'
             : 'The ebook could not be queued. Try another edition.';
           return;
         }
@@ -2801,7 +3019,7 @@ function booksView() {
           const fallback = await this.findPirateBayBook(resolved);
           if (fallback) {
             await this.queueTorrent(fallback);
-            this.bookLibraryStatus = 'Queued in Books. Approve the ebook in Queue when it is ready.';
+            this.bookLibraryStatus = 'Queued in Books. Approve the ebook in Transfers when it is ready.';
             return;
           }
         }
@@ -2856,7 +3074,7 @@ function booksView() {
         if (fallback) {
           try {
             const queued = await this.pirateBaySendToKindle(fallback, opts);
-            if (queued) this.bookDeliveryStatus = 'Queued in Books. Approve the import in Queue before Kindle delivery.';
+            if (queued) this.bookDeliveryStatus = 'Queued in Books. Approve the import in Transfers before Kindle delivery.';
           } finally {
             this.bookDeliveryBusy = '';
           }
@@ -2874,7 +3092,7 @@ function booksView() {
           const fallback = await this.findPirateBayBook(resolved);
           if (fallback) {
             const queued = await this.pirateBaySendToKindle(fallback, opts);
-            if (queued) this.bookDeliveryStatus = 'Queued in Books. Approve the import in Queue before Kindle delivery.';
+            if (queued) this.bookDeliveryStatus = 'Queued in Books. Approve the import in Transfers before Kindle delivery.';
           }
         }
       } finally {
@@ -3306,7 +3524,7 @@ function booksView() {
           book_auto_import: false,
           workflow_owner: 'books',
         });
-        Alpine.store('app').toast(`Book download started: ${item.title}. Approve it in Books Queue when ready.`, 'ok', 6500);
+        Alpine.store('app').toast(`Book download started: ${item.title}. Approve it in Transfers when ready.`, 'ok', 6500);
         await Alpine.store('queue').poll();
         this.syncBookDownloadState();
         return result;

@@ -86,7 +86,7 @@ function musicView() {
     recSourceResults: [],
     recSourceType: 'track',
 
-    async init() {
+    async lazyInit() {
       await this._loadProviders();
       await this._loadRecentlyAdded();
       await this._loadYtFolders();

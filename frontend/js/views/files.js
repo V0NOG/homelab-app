@@ -72,7 +72,7 @@ function filesView() {
     uploading: false,
     uploadError: '',
 
-    async init() {
+    async lazyInit() {
       window.addEventListener('app-tab-change', (event) => {
         if (event.detail === 'files') this.ensureLoaded();
       });

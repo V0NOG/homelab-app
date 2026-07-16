@@ -77,7 +77,7 @@ function musicCinemaView() {
     _previewEventsBound: false,
     _playlistUndoTimer: null,
 
-    async init() {
+    async lazyInit() {
       this.bindPreviewPlayerEvents();
       if (!this._homeOpenBound) {
         this._homeOpenBound = true;

@@ -402,7 +402,18 @@ def test_frontend_activity_contract():
     css = (root / "frontend/css/app.css").read_text()
     sw = (root / "frontend/sw.js").read_text()
 
-    assert "activeTab: 'activity'" in app_js
+    assert "activeTab: pimediaInitialTab()" in app_js
+    assert "localStorage.getItem('hl_active_tab')" in app_js
+    assert 'x-init="$store.app.start()"' in html
+    assert "Promise.resolve(view.lazyInit())" in app_js
+    for view_name in (
+        "activity.js", "torrents.js", "music-cinema.js", "music.js",
+        "queue.js", "files.js", "services.js", "manga-cinema.js",
+        "manga.js", "books.js", "audiobooks.js", "offline-page.js",
+    ):
+        view_js = (root / "frontend/js/views" / view_name).read_text()
+        assert "lazyInit()" in view_js
+        assert "async init()" not in view_js
     assert "attentionCount" in app_js and "_refreshAttentionFromQueues" in app_js
     assert 'id="loginUsername" name="username"' in html
     assert 'id="loginPassword" name="password"' in html

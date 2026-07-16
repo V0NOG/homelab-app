@@ -72,7 +72,7 @@ function queueView() {
     _livePollBusy: false,
     _queueTabBound: false,
 
-    async init() {
+    async lazyInit() {
       try {
         const saved = localStorage.getItem('hl_mq_collapsed');
         if (saved) this.mqCollapsed = { ...this.mqCollapsed, ...JSON.parse(saved) };

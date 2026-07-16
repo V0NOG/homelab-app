@@ -2339,25 +2339,145 @@
       font-size: 10px;
     }
 
-    .bookReviewFiles {
-      display: grid;
-      gap: 2px;
-      padding: 0 12px 12px;
+    .bookQueueFilePicker {
+      overflow: hidden;
+      border: 1px solid rgba(105, 167, 255, .18);
+      border-radius: 17px;
+      background:
+        radial-gradient(circle at 100% 0, rgba(105, 167, 255, .1), transparent 38%),
+        rgba(8, 13, 21, .74);
     }
 
-    .bookReviewFiles > strong { margin-bottom: 4px; font-size: 11px; }
-    .bookReviewFiles label {
+    .bookQueueFilePickerHead {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-columns: 42px minmax(0, 1fr) auto;
       align-items: center;
-      gap: 7px;
-      padding: 7px;
-      border-radius: 8px;
+      gap: 11px;
+      padding: 12px 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, .075);
+    }
+
+    .bookQueueFilePickerIcon {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(105, 167, 255, .24);
+      border-radius: 12px;
+      background: rgba(105, 167, 255, .11);
+      color: #bcd6ff;
+      font-size: 17px;
+      font-weight: 900;
+      box-shadow: inset 0 1px rgba(255, 255, 255, .08);
+    }
+
+    .bookQueueFilePickerCopy { min-width: 0; display: grid; gap: 2px; }
+    .bookQueueFilePickerCopy > span {
+      color: var(--blue);
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: .11em;
+      text-transform: uppercase;
+    }
+    .bookQueueFilePickerCopy strong { font-size: 13px; }
+    .bookQueueFilePickerCopy small { color: var(--muted); font-size: 9px; line-height: 1.35; }
+
+    .bookQueueFilePickerHead > .chip {
+      align-self: start;
+      border-color: rgba(110, 231, 167, .25);
+      background: rgba(110, 231, 167, .09);
+      color: #c8f7da;
+    }
+
+    .bookQueueFileList { display: grid; padding: 5px; }
+
+    .bookQueueFileRow {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 22px 34px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      padding: 9px;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease;
+    }
+
+    .bookQueueFileRow:hover {
+      border-color: rgba(255, 255, 255, .09);
+      background: rgba(255, 255, 255, .035);
+    }
+
+    .bookQueueFileRow + .bookQueueFileRow { margin-top: 2px; }
+    .bookQueueFileRow.skipped { opacity: .62; }
+    .bookQueueFileRow input { position: absolute; opacity: 0; pointer-events: none; }
+
+    .bookQueueFileCheck {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255, 255, 255, .19);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, .035);
+      color: transparent;
+      font-size: 11px;
+      font-weight: 900;
+      transition: border-color .16s ease, background .16s ease, color .16s ease;
+    }
+
+    .bookQueueFileRow input:checked + .bookQueueFileCheck {
+      border-color: rgba(110, 231, 167, .46);
+      background: rgba(110, 231, 167, .17);
+      color: var(--green);
+    }
+
+    .bookQueueFileRow input:focus-visible + .bookQueueFileCheck {
+      outline: 2px solid rgba(105, 167, 255, .78);
+      outline-offset: 2px;
+    }
+
+    .bookQueueFileType {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: rgba(105, 167, 255, .1);
+      color: #bcd6ff;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: .04em;
+    }
+
+    .bookQueueFileType.art { background: rgba(110, 231, 167, .1); color: var(--green); }
+    .bookQueueFileType.skip { background: rgba(255, 255, 255, .055); color: var(--muted); }
+
+    .bookQueueFileCopy,
+    .bookQueueFileMeta { min-width: 0; display: grid; gap: 2px; }
+    .bookQueueFileCopy strong,
+    .bookQueueFileCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bookQueueFileCopy strong { font-size: 10px; }
+    .bookQueueFileCopy small,
+    .bookQueueFileMeta small { color: var(--muted); font-size: 8px; }
+    .bookQueueFileMeta { justify-items: end; text-align: right; }
+    .bookQueueFileMeta strong { font-size: 9px; }
+
+    .bookQueueFilePickerFoot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 13px;
+      border-top: 1px solid rgba(255, 255, 255, .075);
+      background: rgba(255, 255, 255, .018);
       color: var(--muted);
-      background: rgba(255, 255, 255, .03);
       font-size: 9px;
     }
-    .bookReviewFiles label span { color: var(--ink); }
+
+    .bookQueueFilePickerFoot strong { color: var(--ink); }
 
     .bookReviewDeskActions {
       display: flex;
@@ -2415,6 +2535,89 @@
     .bookReviewInspectorFacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
     .bookReviewInspectorFacts > span { display: grid; gap: 3px; padding: 7px; border-radius: 9px; background: rgba(255, 255, 255, .045); font-size: 9px; }
     .bookReviewInspectorFacts small { color: var(--muted); font-size: 6px; letter-spacing: .08em; }
+
+    .bookQueueDeliveryStrip {
+      display: grid;
+      grid-template-columns: minmax(210px, 1.18fr) repeat(4, minmax(145px, .82fr));
+      gap: 8px;
+      align-items: stretch;
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: rgba(7, 11, 18, .52);
+    }
+
+    .bookQueueDeliveryIntro {
+      min-width: 0;
+      display: grid;
+      align-content: center;
+      justify-items: start;
+      gap: 4px;
+      padding: 4px 7px;
+    }
+
+    .bookQueueDeliveryIntro strong { font-size: 13px; }
+    .bookQueueDeliveryIntro small { color: var(--muted); line-height: 1.35; }
+
+    .bookQueueTarget {
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid rgba(255, 255, 255, .08);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .035);
+      color: var(--ink);
+      text-align: left;
+      transition: border-color .16s ease, background .16s ease, transform .16s ease;
+    }
+
+    .bookQueueTarget:hover {
+      border-color: rgba(110, 231, 167, .34);
+      background: rgba(110, 231, 167, .075);
+      transform: translateY(-1px);
+    }
+
+    .bookQueueTarget.active {
+      border-color: rgba(110, 231, 167, .46);
+      background: rgba(110, 231, 167, .11);
+      box-shadow: inset 0 0 0 1px rgba(110, 231, 167, .08);
+    }
+
+    .bookQueueTarget > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
+    .bookQueueTarget strong,
+    .bookQueueTarget small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bookQueueTarget small { color: var(--muted); font-size: 9px; }
+    .bookQueueTarget > .chip { grid-column: 2; justify-self: start; }
+
+    .bookQueueTargetIcon {
+      grid-row: 1 / span 2;
+      width: 32px;
+      height: 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: rgba(110, 231, 167, .12);
+      color: var(--green);
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    .bookQueueDeliveryPlan {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+      padding: 12px;
+      border: 1px solid rgba(105, 167, 255, .2);
+      border-radius: 14px;
+      background: rgba(105, 167, 255, .055);
+    }
+
+    .bookQueueDeliveryPlan > strong,
+    .bookQueueDeliveryPlan > small { grid-column: 1 / -1; }
+    .bookQueueDeliveryPlan > small { color: var(--muted); line-height: 1.4; }
 
     .bookQueueWorkspace {
       min-height: 590px;
@@ -2549,6 +2752,12 @@
         grid-template-columns: 1fr;
       }
 
+      .bookQueueDeliveryStrip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .bookQueueDeliveryIntro { grid-column: 1 / -1; }
+
       .bookQueueRail {
         border-right: 0;
         border-bottom: 1px solid var(--line);
@@ -2569,6 +2778,30 @@
       .bookActivityConcept:last-child {
         grid-column: auto;
       }
+
+      .bookQueueDeliveryStrip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .bookQueueDeliveryIntro { grid-column: 1 / -1; }
+
+      .bookQueueDeliveryPlan,
+      .bookQueueMoveGrid { grid-template-columns: 1fr; }
+
+      .bookQueueDeliveryPlan > strong,
+      .bookQueueDeliveryPlan > small,
+      .bookQueueMoveGrid .field.wide { grid-column: auto; }
+    }
+
+    @media (max-width: 520px) {
+      .bookQueueFilePickerHead {
+        grid-template-columns: 38px minmax(0, 1fr);
+        align-items: start;
+      }
+
+      .bookQueueFilePickerIcon { width: 38px; height: 38px; }
+      .bookQueueFilePickerHead > .chip { grid-column: 2; justify-self: start; }
+      .bookQueueFilePickerFoot { display: grid; justify-content: start; }
     }
 
     .bookLibraryCommand {
@@ -3892,8 +4125,7 @@
               <button data-book-tab="audio">Audio</button>
               <button data-book-tab="reader">Reader</button>
               <button data-book-tab="lists">Lists</button>
-              <button data-book-tab="delivery">Delivery</button>
-              <button data-book-tab="queue">Queue <span class="chip orange" style="margin-left:6px;">3</span></button>
+              <button data-book-tab="queue">Queue &amp; delivery <span class="chip orange" style="margin-left:6px;">3</span></button>
             </div>
           </aside>
 
@@ -4127,52 +4359,39 @@
               </div>
             </section>
 
-            <section class="torrentView" data-book-view="delivery">
-              <div class="contentGrid">
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>Delivery queue</h3><p>Imports, conversions, Kindle emails, and Kobo transfers.</p></div><span class="chip orange">2 active</span></div>
-                  <button class="queueRow"><span><strong>The Three-Body Problem</strong><small>OceanofPDF download · saving EPUB · 72%</small><span class="progress" style="--p:72%"><span></span></span></span><span class="chip blue">72%</span></button>
-                  <button class="queueRow"><span><strong>Dune</strong><small>Sending to Kobo Libra · waiting for device</small></span><span class="chip orange">Wait</span></button>
-                  <button class="queueRow"><span><strong>Piranesi</strong><small>Sent to Kindle · delivered to 2 accounts</small></span><span class="chip green">Done</span></button>
-                </section>
-                <section class="panel">
-                  <div class="panelHeader"><div><h3>E-reader setup</h3><p>Personal Kindle/Kobo plus one-time friend links.</p></div></div>
-                  <div class="metricGrid"><div class="metric"><strong>2</strong><span>Kindles linked</span></div><div class="metric"><strong>1</strong><span>Kobo paired</span></div><div class="metric"><strong>KEPUB</strong><span>available</span></div><div class="metric"><strong>Funnel</strong><span>friend links</span></div></div>
-                  <div class="previewBox" style="margin-top:12px;">
-                    <span class="chip green">Delivery menu</span>
-                    <strong>Send Project Hail Mary</strong>
-                    <small style="color:var(--muted);">Send to all Kindles, a specific Kindle, paired Kobo, or create a one-time Kobo friend link.</small>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary">All Kindles</button><button class="btn">Connor's Kindle</button><button class="btn">Kobo Libra</button><button class="btn">Friend link</button></div>
-                  </div>
-                  <div class="previewBox" style="margin-top:12px;">
-                    <span class="chip orange">OceanofPDF session</span>
-                    <strong>Admin-only source health</strong>
-                    <small style="color:var(--muted);">Cookie, referer, proxy, and session test belong here rather than taking over the search page.</small>
-                  </div>
-                </section>
-              </div>
-            </section>
-
             <section class="torrentView" data-book-view="queue">
               <div class="bookLibraryPrototype">
                 <section class="bookActivityConceptIntro">
                   <div>
-                    <span class="chip green">Books-owned workflow</span>
-                    <h2>Book downloads stay with Books.</h2>
-                    <p>AudiobookBay and PirateBay ebook requests download through Transmission behind the scenes, then appear here for metadata review, file selection, approval, and library import.</p>
+                    <span class="chip green">One Books workflow</span>
+                    <h2>Review it, move it, send it.</h2>
+                    <p>Downloads, metadata approval, library import, Kindle email, and Kobo transfer now live in one timeline. A book stays here until the whole job is finished.</p>
                   </div>
                   <span class="chip green">Hidden from Torrent</span>
                 </section>
 
+                <section class="bookQueueDeliveryStrip" aria-label="Book delivery targets">
+                  <div class="bookQueueDeliveryIntro">
+                    <span class="chip blue">Delivery targets</span>
+                    <strong>Choose during approval or send again later.</strong>
+                    <small>Delivery is optional. Audiobooks move to Audiobookshelf instead.</small>
+                  </div>
+                  <button class="bookQueueTarget active" type="button" data-book-delivery-target="library"><span class="bookQueueTargetIcon">L</span><span><strong>Library only</strong><small>Default after import</small></span><span class="chip green">Ready</span></button>
+                  <button class="bookQueueTarget" type="button" data-book-delivery-target="kindle"><span class="bookQueueTargetIcon">K</span><span><strong>2 Kindles</strong><small>Email delivery linked</small></span><span class="chip green">Ready</span></button>
+                  <button class="bookQueueTarget" type="button" data-book-delivery-target="kobo"><span class="bookQueueTargetIcon">K</span><span><strong>Kobo Libra</strong><small>Paired · KEPUB on</small></span><span class="chip green">Online</span></button>
+                  <button class="bookQueueTarget" type="button" data-book-delivery-target="friend"><span class="bookQueueTargetIcon">↗</span><span><strong>Friend link</strong><small>One-time Kobo URL</small></span><span class="chip">Create</span></button>
+                </section>
+
                 <div class="bookQueueWorkspace">
                   <section class="bookQueueRail">
-                    <div class="panelHeader"><div><h3>Books queue</h3><p id="bookQueueCount">4 requests · 2 need attention</p></div><button class="bookActivityIconBtn" type="button" data-book-queue-action="refresh" aria-label="Refresh Books queue">↻</button></div>
+                    <div class="panelHeader"><div><h3>Queue &amp; delivery</h3><p id="bookQueueCount">5 requests · 2 need attention</p></div><button class="bookActivityIconBtn" type="button" data-book-queue-action="refresh" aria-label="Refresh Books queue">↻</button></div>
                     <div class="bookQueueToolbar" aria-label="Filter Books queue">
                       <button class="chip active" type="button" data-book-queue-filter="all">All</button>
                       <button class="chip" type="button" data-book-queue-filter="review">Review</button>
                       <button class="chip" type="button" data-book-queue-filter="active">Downloading</button>
+                      <button class="chip" type="button" data-book-queue-filter="delivery">Delivery</button>
                       <button class="chip" type="button" data-book-queue-filter="failed">Failed</button>
-                      <button class="chip" type="button" data-book-queue-filter="moved">Imported</button>
+                      <button class="chip" type="button" data-book-queue-filter="moved">Done</button>
                     </div>
                     <div class="bookQueueRows" id="bookQueueRows"></div>
                   </section>
@@ -4579,10 +4798,10 @@
         path: '/Audiobooks/Andy Weir/Project Hail Mary (2021)/', a: '#294f7a', b: '#d58442'
       },
       {
-        id: 'piranesi-ebook', title: 'Piranesi', author: 'Susanna Clarke', year: '2020', kind: 'ebook',
-        format: 'EPUB', size: '1.9 MB', files: '1 ebook file', source: 'PirateBay ebooks', status: 'active', progress: 72,
+        id: 'three-body-ebook', title: 'The Three-Body Problem', author: 'Cixin Liu', year: '2008', kind: 'ebook',
+        format: 'EPUB', size: '2.7 MB', files: '1 ebook file', source: 'PirateBay ebooks', status: 'active', progress: 72,
         detail: 'Downloading through Transmission, owned and displayed by Books.',
-        path: '/Books/Susanna Clarke/Piranesi (2020).epub', a: '#2f7153', b: '#08130f'
+        path: '/Books/Cixin Liu/The Three-Body Problem (2008).epub', a: '#46386f', b: '#151b26'
       },
       {
         id: 'white-nights-audio', title: 'White Nights and Other Short Stories', author: 'Fyodor Dostoevsky', year: '1848', kind: 'audiobook',
@@ -4592,13 +4811,20 @@
       },
       {
         id: 'dune-ebook', title: 'Dune', author: 'Frank Herbert', year: '1965', kind: 'ebook',
-        format: 'EPUB', size: '3.4 MB', files: '1 ebook file + cover', source: 'PirateBay ebooks', status: 'moved',
-        detail: 'Imported to Books and removed from Transmission staging.',
+        format: 'EPUB', size: '3.4 MB', files: '1 ebook file + cover', source: 'PirateBay ebooks', status: 'delivery', target: 'Kobo Libra',
+        detail: 'Imported to Books. The KEPUB copy is waiting for the paired Kobo Libra to check in.',
         path: '/Books/Frank Herbert/Dune (1965).epub', a: '#7c4d2a', b: '#1a1010'
+      },
+      {
+        id: 'piranesi-delivered', title: 'Piranesi', author: 'Susanna Clarke', year: '2020', kind: 'ebook',
+        format: 'EPUB', size: '1.9 MB', files: '1 ebook file', source: 'Library', status: 'delivered', target: '2 Kindles',
+        detail: 'Imported to Books and delivered to both linked Kindle accounts.',
+        path: '/Books/Susanna Clarke/Piranesi (2020).epub', a: '#2f7153', b: '#08130f'
       },
     ];
     let selectedBookQueueId = 'hail-mary-audio';
     let bookQueueFilter = 'all';
+    let selectedBookDeliveryTarget = 'library';
     let selectedBookListId = 'currently-reading';
     let bookPrototypeLists = [
       { id: 'currently-reading', name: 'Currently reading', books: ['Project Hail Mary', 'The Three-Body Problem', 'Piranesi', 'Dune', 'The Left Hand of Darkness', 'Klara and the Sun', 'Station Eleven'] },
@@ -4775,7 +5001,9 @@
       if (item.status === 'review') return { label: 'Review', tone: 'blue', group: 'review' };
       if (item.status === 'active') return { label: `${item.progress || 0}%`, tone: 'orange', group: 'active' };
       if (item.status === 'moving') return { label: 'Moving', tone: 'orange', group: 'active' };
+      if (item.status === 'delivery') return { label: 'Sending', tone: 'orange', group: 'delivery' };
       if (item.status === 'failed') return { label: 'Needs source', tone: 'red', group: 'failed' };
+      if (item.status === 'delivered') return { label: 'Delivered', tone: 'green', group: 'moved' };
       return { label: 'Imported', tone: 'green', group: 'moved' };
     }
 
@@ -4790,7 +5018,9 @@
         const glyph = item.kind === 'audiobook' ? 'A' : 'E';
         const meta = item.status === 'active'
           ? `${item.source} · downloading ${item.progress || 0}%`
-          : `${item.kind === 'audiobook' ? 'Audiobook' : 'Ebook'} · ${item.source}`;
+          : item.status === 'delivery' || item.status === 'delivered'
+            ? `${item.status === 'delivery' ? 'Sending to' : 'Sent to'} ${item.target}`
+            : `${item.kind === 'audiobook' ? 'Audiobook' : 'Ebook'} · ${item.source}`;
         return `
           <button class="bookQueueRow ${item.id === selectedBookQueueId ? 'active' : ''}" type="button" data-book-queue-id="${item.id}" aria-pressed="${item.id === selectedBookQueueId}">
             <span class="bookReviewInboxGlyph ${item.kind === 'audiobook' ? 'audio' : 'ebook'}">${glyph}</span>
@@ -4822,6 +5052,10 @@
             ? `<div class="bookQueueNotice" style="--notice:255,184,107"><strong>Downloading in Books</strong>${item.detail}<span class="progress" style="--p:${item.progress || 0}%"><span></span></span></div>`
             : item.status === 'moving'
               ? `<div class="bookQueueNotice" style="--notice:255,184,107"><strong>Import in progress</strong>Moving selected files, cleaning staging, and requesting the library scan.</div>`
+              : item.status === 'delivery'
+                ? `<div class="bookQueueNotice" style="--notice:255,184,107"><strong>Waiting on ${item.target}</strong>${item.detail}</div>`
+                : item.status === 'delivered'
+                  ? `<div class="bookQueueNotice"><strong>Imported and delivered</strong>${item.detail}</div>`
               : `<div class="bookQueueNotice"><strong>Import complete</strong>${item.detail}</div>`;
       const reviewFields = item.status === 'review' ? `
         <div class="bookQueueMoveGrid">
@@ -4831,22 +5065,69 @@
           <div class="field"><label>Author</label><input value="${item.author}" /></div>
           <div class="field"><label>Match confidence</label><input value="${item.score}% · OpenLibrary" /></div>
         </div>
-        <div class="bookReviewFiles" style="padding:0;">
-          <strong>Files to import</strong>
-          <label><input type="checkbox" checked /> ${item.files} <span>${item.size}</span></label>
-          <label><input type="checkbox" checked /> cover.jpg <span>Metadata art</span></label>
-          <label><input type="checkbox" /> sample.mp3 <span>Skip</span></label>
-        </div>
+        <section class="bookQueueFilePicker" aria-label="Files to import">
+          <div class="bookQueueFilePickerHead">
+            <span class="bookQueueFilePickerIcon" aria-hidden="true">${item.kind === 'audiobook' ? '♪' : 'E'}</span>
+            <span class="bookQueueFilePickerCopy">
+              <span>Import selection</span>
+              <strong>${item.kind === 'audiobook' ? '17 of 18 files selected' : '2 of 3 files selected'}</strong>
+              <small>Only checked files move into the approved library folder.</small>
+            </span>
+            <span class="chip green">${item.size} selected</span>
+          </div>
+          <div class="bookQueueFileList">
+            <label class="bookQueueFileRow">
+              <input type="checkbox" checked />
+              <span class="bookQueueFileCheck" aria-hidden="true">✓</span>
+              <span class="bookQueueFileType">${item.kind === 'audiobook' ? 'MP3' : 'EPUB'}</span>
+              <span class="bookQueueFileCopy"><strong>${item.kind === 'audiobook' ? 'Main audiobook chapters' : 'Primary ebook file'}</strong><small>${item.files} · verified media</small></span>
+              <span class="bookQueueFileMeta"><strong>${item.size}</strong><small>Required</small></span>
+            </label>
+            <label class="bookQueueFileRow">
+              <input type="checkbox" checked />
+              <span class="bookQueueFileCheck" aria-hidden="true">✓</span>
+              <span class="bookQueueFileType art">JPG</span>
+              <span class="bookQueueFileCopy"><strong>cover.jpg</strong><small>1200 × 1800 · matched metadata artwork</small></span>
+              <span class="bookQueueFileMeta"><strong>286 KB</strong><small>Supporting</small></span>
+            </label>
+            <label class="bookQueueFileRow skipped">
+              <input type="checkbox" />
+              <span class="bookQueueFileCheck" aria-hidden="true">✓</span>
+              <span class="bookQueueFileType skip">MP3</span>
+              <span class="bookQueueFileCopy"><strong>sample.mp3</strong><small>Publisher preview · not part of the book</small></span>
+              <span class="bookQueueFileMeta"><strong>1.8 MB</strong><small>Skipped</small></span>
+            </label>
+          </div>
+          <div class="bookQueueFilePickerFoot">
+            <span><strong>${item.kind === 'audiobook' ? '17 files' : '2 files'}</strong> will move</span>
+            <span>1 excluded · staging cleaned after import</span>
+          </div>
+        </section>
       ` : '';
+      const deliveryPlan = item.kind === 'ebook' ? `
+        <div class="bookQueueDeliveryPlan">
+          <strong>${item.status === 'review' ? 'After approval' : item.status === 'delivery' ? 'Delivery destination' : 'Send another copy'}</strong>
+          <small>${item.status === 'review' ? 'Move the clean EPUB into Books first, then optionally deliver it without leaving this approval.' : 'Library import and device delivery are recorded as steps of the same job.'}</small>
+          <div class="field"><label>Delivery action</label><select id="bookQueueDeliveryMode"><option>Library only</option><option>All Kindles</option><option>Connor's Kindle</option><option>Kobo Libra</option><option>One-time friend link</option></select></div>
+          <div class="field"><label>Format</label><select><option>${item.target?.includes('Kobo') ? 'KEPUB · automatic' : 'EPUB · original'}</option><option>Convert before sending</option></select></div>
+        </div>
+      ` : `
+        <div class="bookQueueDeliveryPlan">
+          <strong>After approval</strong>
+          <small>Audiobooks move to the Audiobooks library and trigger an Audiobookshelf scan. E-reader delivery is intentionally skipped.</small>
+        </div>
+      `;
       const actions = item.status === 'review'
-        ? `<button class="btn primary" type="button" data-book-queue-action="approve">Approve & move</button><button class="btn" type="button" data-book-queue-action="match">Find another match</button><button class="btn danger" type="button" data-book-queue-action="remove">Delete staged files</button>`
+        ? `<button class="btn primary" type="button" data-book-queue-action="approve">Approve, move & continue</button><button class="btn" type="button" data-book-queue-action="match">Find another match</button><button class="btn danger" type="button" data-book-queue-action="remove">Delete staged files</button>`
         : item.status === 'failed'
           ? `<button class="btn primary" type="button" data-book-queue-action="alternate">Find another release</button><button class="btn danger" type="button" data-book-queue-action="remove">Remove request</button>`
           : item.status === 'active'
             ? `<button class="btn danger" type="button" data-book-queue-action="cancel">Cancel download</button>`
             : item.status === 'moving'
               ? `<button class="btn" type="button" disabled>Moving files…</button>`
-              : `<button class="btn primary" type="button" data-book-queue-action="library">Open in ${item.kind === 'audiobook' ? 'Audiobookshelf' : 'Library'}</button>`;
+              : item.status === 'delivery'
+                ? `<button class="btn primary" type="button" data-book-queue-action="delivery-complete">Mark device received</button><button class="btn" type="button" data-book-queue-action="resend">Retry delivery</button><button class="btn" type="button" data-book-queue-action="library">Open in Library</button>`
+                : `<button class="btn primary" type="button" data-book-queue-action="library">Open in ${item.kind === 'audiobook' ? 'Audiobookshelf' : 'Library'}</button>${item.kind === 'ebook' ? '<button class="btn" type="button" data-book-queue-action="resend">Send another copy</button>' : ''}`;
       inspector.innerHTML = `
         <div class="bookQueueInspectorHero">
           <div class="bookQueueCover" style="--cover-a:${item.a};--cover-b:${item.b}">${initials}<small>${item.kind.toUpperCase()}</small></div>
@@ -4855,9 +5136,18 @@
         ${notice}
         ${reviewFields}
         <div><small style="display:block;color:var(--muted);margin-bottom:7px;">APPROVED DESTINATION</small><div class="bookReviewPath">${item.path}</div></div>
-        <div class="detailFacts"><span class="chip">Books-owned queue</span><span class="chip">Not shown in Torrent</span><span class="chip">${item.kind === 'audiobook' ? 'Audiobookshelf scan' : 'Clean staging after move'}</span></div>
+        ${deliveryPlan}
+        <div class="detailFacts"><span class="chip">Books-owned queue</span><span class="chip">Not shown in Torrent</span><span class="chip">${item.kind === 'audiobook' ? 'Audiobookshelf scan' : (item.target ? item.target : 'Clean staging after move')}</span></div>
         <div class="bookQueueActions">${actions}</div>
       `;
+      const deliveryMode = document.getElementById('bookQueueDeliveryMode');
+      if (deliveryMode) {
+        const selectedTargetLabels = { library: 'Library only', kindle: 'All Kindles', kobo: 'Kobo Libra', friend: 'One-time friend link' };
+        deliveryMode.value = item.target === '2 Kindles' ? 'All Kindles' : (item.target || selectedTargetLabels[selectedBookDeliveryTarget] || 'Library only');
+      }
+      document.querySelectorAll('[data-book-delivery-target]').forEach(button => {
+        button.classList.toggle('active', button.dataset.bookDeliveryTarget === selectedBookDeliveryTarget);
+      });
     }
 
     function renderBookLibraryPrototype() {
@@ -5719,6 +6009,18 @@
         showTorrentTab(torrentTab.dataset.torrentTab);
         return;
       }
+      const bookDeliveryTarget = event.target.closest('[data-book-delivery-target]');
+      if (bookDeliveryTarget) {
+        selectedBookDeliveryTarget = bookDeliveryTarget.dataset.bookDeliveryTarget || 'library';
+        document.querySelectorAll('[data-book-delivery-target]').forEach(button => {
+          button.classList.toggle('active', button.dataset.bookDeliveryTarget === selectedBookDeliveryTarget);
+        });
+        const select = document.getElementById('bookQueueDeliveryMode');
+        const targetLabels = { library: 'Library only', kindle: 'All Kindles', kobo: 'Kobo Libra', friend: 'One-time friend link' };
+        if (select) select.value = targetLabels[selectedBookDeliveryTarget] || 'Library only';
+        showToast(`${targetLabels[selectedBookDeliveryTarget]} selected for the next ebook approval`);
+        return;
+      }
       const bookQueueRow = event.target.closest('[data-book-queue-id]');
       if (bookQueueRow) {
         selectedBookQueueId = bookQueueRow.dataset.bookQueueId;
@@ -5748,12 +6050,17 @@
           showToast(`Moving ${item.title}`);
           window.setTimeout(() => {
             if (item.status !== 'moving') return;
-            item.status = 'moved';
+            const targets = { kindle: '2 Kindles', kobo: 'Kobo Libra', friend: 'One-time friend link' };
+            const continueToDelivery = item.kind === 'ebook' && selectedBookDeliveryTarget !== 'library';
+            item.status = continueToDelivery ? 'delivery' : 'moved';
+            item.target = continueToDelivery ? targets[selectedBookDeliveryTarget] : '';
             item.detail = item.kind === 'audiobook'
               ? 'Imported to Audiobooks and Audiobookshelf scan requested.'
-              : 'Imported to Books and Transmission staging cleaned.';
+              : continueToDelivery
+                ? `Imported to Books. Preparing delivery to ${item.target}.`
+                : 'Imported to Books and Transmission staging cleaned.';
             renderBookQueue();
-            showToast(`${item.title} imported`);
+            showToast(continueToDelivery ? `${item.title} moved; delivery started` : `${item.title} imported`);
           }, 1100);
           return;
         }
@@ -5778,6 +6085,21 @@
           item.detail = 'Download cancelled. Choose another release or remove the request.';
           renderBookQueue();
           showToast(`${item.title} cancelled`);
+          return;
+        }
+        if (action === 'delivery-complete') {
+          item.status = 'delivered';
+          item.detail = `Imported to Books and delivered to ${item.target || 'the selected device'}.`;
+          renderBookQueue();
+          showToast(`${item.title} delivery complete`);
+          return;
+        }
+        if (action === 'resend') {
+          item.status = 'delivery';
+          item.target = item.target || '2 Kindles';
+          item.detail = `Imported to Books. Sending another copy to ${item.target}.`;
+          renderBookQueue();
+          showToast(`Sending ${item.title} again`);
           return;
         }
         if (action === 'match') showToast(`Mock metadata search opened for ${item.title}`);

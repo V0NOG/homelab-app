@@ -23,7 +23,7 @@ function mangaCinemaView() {
 	    _sectionForward: [],
 	    _suppressSectionHistory: false,
 
-    async init() {
+	    async lazyInit() {
       this.restoreReaderPrefs();
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;

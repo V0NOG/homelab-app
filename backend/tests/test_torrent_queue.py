@@ -1320,14 +1320,102 @@ def test_frontend_books_queue_is_wired_to_review_and_move_actions():
     js = (root / "frontend/js/views/books.js").read_text()
 
     assert "section==='queue'" in html
-    assert "Approve & move" in html
-    assert "Files to import" in html
+    assert "Transfers" in html
+    assert '<span class="pill sm warn" x-show="bookQueueAttentionCount() > 0"' in html
+    assert "booksQueueNavCount" not in html
+    assert "booksQueueNavCount" not in (root / "frontend/css/app.css").read_text()
+    assert "Approve, move & continue" in html
+    assert "booksTransferFilePicker" in html
     assert "Hidden from Torrent" in html
     assert "approveBookQueueItem()" in html
+    assert "x-show=\"section==='delivery'\"" not in html
     assert "await API.torrentPrepare(item.id)" in js
     assert "await API.torrentProcess" in js
+    assert "delivery_target" in js
+    assert "suggested_cover_url" in js
+    assert "bookQueueMetadataLabel" in js
+    assert "handleBookQueueCoverError" in js
     assert "workflow_owner: 'books'" in js
     assert "book_auto_import: false" in js
+
+
+def test_approved_ebook_library_target_clears_deferred_delivery(isolated_queue, monkeypatch):
+    captured = {}
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    app.dependency_overrides[require_auth] = lambda: {
+        "sub": "tester", "role": "user", "jellyfin_id": "jf-user",
+    }
+    root = isolated_queue.staging_base_dir / "library_only_book"
+    _payload(root, "book.epub")
+    _entry(
+        "library_only_book",
+        root,
+        status="ready",
+        category="ebooks",
+        workflow_owner="books",
+        kindle_user_id="jf-user",
+        kindle_email="old@kindle.com",
+        kindle_requested=True,
+    )
+
+    async def fake_delivery(qid, moved, *, delivery_override=None):
+        captured.update(qid=qid, moved=moved, override=delivery_override)
+        return {"kindle_sent": 0, "kobo_ready": 0}
+
+    monkeypatch.setattr(torrents.dl_queue, "deliver_approved_book_files", fake_delivery)
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "library_only_book",
+        "dest_type": "books",
+        "title": "Library Only",
+        "keep_files": ["book.epub"],
+        "delivery_target": "library",
+    })
+
+    assert response.status_code == 200, response.text
+    assert response.json()["delivery_target"] == "library"
+    assert captured["qid"] == "library_only_book"
+    assert captured["override"] == {
+        "kindle_user_id": "",
+        "kindle_email": "",
+        "kindle_requested": False,
+        "kobo_device_ids": "",
+    }
+
+
+def test_approved_ebook_kindle_target_is_validated_and_forwarded(isolated_queue, monkeypatch):
+    from app.auth import kindle_store
+
+    captured = {}
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    app.dependency_overrides[require_auth] = lambda: {
+        "sub": "tester", "role": "user", "jellyfin_id": "jf-user",
+    }
+    monkeypatch.setattr(kindle_store, "get_emails", lambda user_id: ["reader@kindle.com"] if user_id == "jf-user" else [])
+    root = isolated_queue.staging_base_dir / "kindle_book"
+    _payload(root, "book.epub")
+    _entry("kindle_book", root, status="ready", category="ebooks", workflow_owner="books")
+
+    async def fake_delivery(qid, moved, *, delivery_override=None):
+        captured["override"] = delivery_override
+        return {"kindle_sent": 1, "kobo_ready": 0}
+
+    monkeypatch.setattr(torrents.dl_queue, "deliver_approved_book_files", fake_delivery)
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "kindle_book",
+        "dest_type": "books",
+        "title": "Kindle Book",
+        "keep_files": ["book.epub"],
+        "delivery_target": "kindle",
+        "kindle_send_all": True,
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["override"] == {
+        "kindle_user_id": "jf-user",
+        "kindle_email": "__all__",
+        "kindle_requested": True,
+        "kobo_device_ids": "",
+    }
 
 
 def test_retry_active_torrent_is_idempotent(monkeypatch, isolated_queue):
@@ -1526,6 +1614,54 @@ def test_prepare_audiobook_prefills_openlibrary_metadata(isolated_queue, monkeyp
     assert body["suggested_author"] == "Andy Weir"
     assert body["suggested_year"] == 2021
     assert body["candidates"][0]["source"] == "openlibrary"
+
+
+def test_prepare_ebook_prefills_catalog_metadata_and_excludes_release_notes(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "ebook_Title"
+    _payload(root, "The Pier Falls_ And Other Stories by Mark Haddon.epub")
+    _payload(root, "free audiobook version.txt")
+    _entry(
+        "ebook_metadata",
+        root,
+        status="ready",
+        category="ebooks",
+        title="The Pier Falls: And Other Stories by Mark Haddon EPUB",
+    )
+
+    async def fake_seed_search(kind, query, limit=8):
+        assert kind == "books"
+        assert query == "The Pier Falls: And Other Stories Mark Haddon"
+        return {"items": [{
+            "id": "ol-the-pier-falls",
+            "title": "The Pier Falls",
+            "author": "Mark Haddon",
+            "year": 2016,
+            "isbn": "9780385544310",
+            "coverUrl": "https://covers.openlibrary.org/b/id/8286964-M.jpg",
+        }]}
+
+    async def fake_find_cover(title, author="", isbn=""):
+        assert (title, author) == ("The Pier Falls", "Mark Haddon")
+        return "https://books.google.com/books/content?id=pier-falls&img=1"
+
+    monkeypatch.setattr(torrents.book_recommendations, "seed_search", fake_seed_search)
+    monkeypatch.setattr(torrents.book_recommendations, "find_cover", fake_find_cover)
+
+    response = TestClient(app).get("/api/v1/torrents/prepare/ebook_metadata")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["category"] == "books"
+    assert body["suggested_dest"] == "books"
+    assert body["suggested_title"] == "The Pier Falls"
+    assert body["suggested_author"] == "Mark Haddon"
+    assert body["suggested_year"] == 2016
+    assert body["suggested_isbn"] == "9780385544310"
+    assert body["suggested_cover_url"].startswith("https://books.google.com/")
+    assert body["metadata_provider"] == "Open Library metadata + Google Books cover"
+    actions = {row["name"]: row["default_action"] for row in body["files"]}
+    assert actions["The Pier Falls_ And Other Stories by Mark Haddon.epub"] == "keep"
+    assert actions["free audiobook version.txt"] == "delete"
 
 
 def test_prepare_detects_generic_audio_payload_as_audiobook_from_metadata(isolated_queue, monkeypatch):
@@ -1766,6 +1902,7 @@ def test_frontend_torrent_recommendations_contract():
     assert "torrentResults')?.scrollIntoView" not in js
     assert "musicPillNav" in torrent_html
     assert "segPill" in torrent_html
+    assert "const recommendations = this._loadRecommendations(false)" in js
     assert "'--seg-n:3" in torrent_html
     assert "section==='lists'" in torrent_html
     assert '<div class="stack" style="margin-top:14px;">' in torrent_html
@@ -1788,3 +1925,28 @@ def test_frontend_torrent_recommendations_contract():
     css = (repo / "frontend/css/app.css").read_text()
     assert ".torrentSeedDropdown" in css and "position: absolute" in css
     assert ".torrentSeedButton" in css and "align-self: end" in css
+
+
+def test_torrent_recommendation_builds_are_shared(monkeypatch):
+    calls = 0
+
+    async def fake_build(refresh=False, owner=""):
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.01)
+        return {"owner": owner, "sections": []}
+
+    monkeypatch.setattr(torrents, "_build_torrent_recommendations", fake_build)
+    torrents._RECOMMENDATIONS_INFLIGHT.clear()
+
+    async def run_requests():
+        return await asyncio.gather(
+            torrents._torrent_recommendations_payload(refresh=True, owner="same-user"),
+            torrents._torrent_recommendations_payload(refresh=True, owner="same-user"),
+            torrents._torrent_recommendations_payload(refresh=True, owner="same-user"),
+        )
+
+    results = asyncio.run(run_requests())
+    assert calls == 1
+    assert all(result["owner"] == "same-user" for result in results)
+    assert torrents._RECOMMENDATIONS_INFLIGHT == {}
