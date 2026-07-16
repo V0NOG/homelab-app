@@ -72,6 +72,16 @@ class BookResult:
     series: str = ""
     source_url: str = ""
     direct_download: bool = True
+    source: str = "oceanofpdf"
+
+
+@dataclass
+class SearchOutcome:
+    items: list[BookResult]
+    state: str
+    message: str = ""
+    query: str = ""
+    status_code: int | None = None
 
 
 _session_local = threading.local()
@@ -280,37 +290,90 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
     return out
 
 
-def _search_sync(q: str, limit: int) -> list[BookResult]:
+def _search_sync_outcome(q: str, limit: int) -> SearchOutcome:
     cache_key = " ".join((q or "").casefold().split())
     now = time()
     with _search_cache_lock:
         cached = _search_cache.get(cache_key)
     if cached and now - cached[0] <= _SEARCH_CACHE_TTL_SECONDS:
-        return cached[1][:limit]
+        return SearchOutcome(cached[1][:limit], "ok", query=q)
 
     sess = _session()
     try:
         r = sess.get(_SEARCH_URL, params={"s": q}, timeout=_SEARCH_TIMEOUT_SECONDS, **_request_kwargs())
         if _is_challenge_response(r):
-            raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
+            message = "OceanofPDF is asking for a browser verification cookie. Update the OceanofPDF session to restore direct results."
+            logger.warning("OceanofPDF search challenged q=%r status=%s", q, getattr(r, "status_code", None))
+            if cached and now - cached[0] <= _SEARCH_STALE_SECONDS:
+                return SearchOutcome(cached[1][:limit], "stale", message, q, getattr(r, "status_code", None))
+            return SearchOutcome([], "challenge", message, q, getattr(r, "status_code", None))
         r.raise_for_status()
     except Exception as e:
         logger.warning("OceanofPDF search failed q=%r: %s", q, e)
         if cached and now - cached[0] <= _SEARCH_STALE_SECONDS:
-            return cached[1][:limit]
-        return []
+            return SearchOutcome(cached[1][:limit], "stale", str(e), q, getattr(locals().get("r"), "status_code", None))
+        return SearchOutcome([], "unavailable", "OceanofPDF search is temporarily unavailable.", q, getattr(locals().get("r"), "status_code", None))
     rows = _parse_search(r.text, max(limit, 50))
     if rows:
         with _search_cache_lock:
             _search_cache[cache_key] = (now, rows)
-    return rows[:limit]
+        return SearchOutcome(rows[:limit], "ok", query=q, status_code=r.status_code)
+    return SearchOutcome([], "empty", "OceanofPDF returned no matching editions.", q, r.status_code)
+
+
+def _search_sync(q: str, limit: int) -> list[BookResult]:
+    return _search_sync_outcome(q, limit).items
+
+
+def _query_variants(query: str) -> list[str]:
+    original = " ".join(str(query or "").split()).strip()
+    variants = [original] if original else []
+    by_match = re.match(r"^(?P<title>.+?)\s+by\s+(?P<author>.+)$", original, flags=re.IGNORECASE)
+    if by_match:
+        title = " ".join(by_match.group("title").split()).strip()
+        author = " ".join(by_match.group("author").split()).strip()
+        variants.extend([f"{title} {author}".strip(), title])
+    without_formats = re.sub(r"\b(?:pdf|epub|mobi|azw3?|ebook|download)\b", " ", original, flags=re.IGNORECASE)
+    variants.append(" ".join(without_formats.split()).strip())
+    out: list[str] = []
+    seen: set[str] = set()
+    for value in variants:
+        key = value.casefold()
+        if len(value) < 2 or key in seen:
+            continue
+        seen.add(key)
+        out.append(value)
+    return out[:3]
 
 
 async def search(q: str, limit: int = 25) -> list[BookResult]:
     q = (q or "").strip()
     if not q:
         return []
-    return await asyncio.to_thread(_search_sync, q, max(1, min(limit, 50)))
+    return (await search_with_status(q, limit))["items"]
+
+
+async def search_with_status(q: str, limit: int = 25) -> dict[str, Any]:
+    q = (q or "").strip()
+    if not q:
+        return {"items": [], "state": "empty", "message": "Query required", "queries": []}
+    wanted = max(1, min(limit, 50))
+    queries: list[str] = []
+    last = SearchOutcome([], "empty", query=q)
+    for candidate in _query_variants(q):
+        queries.append(candidate)
+        outcome = await asyncio.to_thread(_search_sync_outcome, candidate, wanted)
+        last = outcome
+        if outcome.items or outcome.state in {"challenge", "unavailable", "stale"}:
+            break
+    return {
+        "items": last.items,
+        "state": last.state,
+        "message": last.message,
+        "query": last.query,
+        "queries": queries,
+        "status_code": last.status_code,
+    }
 
 
 def _pick_download_form(detail_html: str, preferred_ext: str) -> tuple[str, str]:

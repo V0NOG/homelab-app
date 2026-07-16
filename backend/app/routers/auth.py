@@ -10,6 +10,7 @@
   GET    /kindle/status       -> linked state + admin sender email
   DELETE /kindle/link         -> remove stored Kindle address
 """
+import asyncio
 import logging
 import threading
 import time
@@ -80,6 +81,19 @@ async def login(req: Request):
         raise HTTPException(status_code=401, detail=str(e))
 
     role = "admin" if user_info["is_admin"] else "user"
+    navidrome_linked = is_linked(user_info["jellyfin_id"])
+    if not navidrome_linked:
+        try:
+            navidrome_linked = await asyncio.wait_for(
+                nav_link(user_info["jellyfin_id"], user_info["username"], password),
+                timeout=3.0,
+            )
+            if navidrome_linked:
+                logger.info("Navidrome auto-linked for jellyfin_id=%s nav_user=%s", user_info["jellyfin_id"], user_info["username"])
+        except Exception as e:
+            # Navidrome may use a different password or be temporarily down;
+            # Jellyfin login must still succeed and manual linking stays available.
+            logger.info("Navidrome auto-link skipped for %s: %s", user_info["username"], type(e).__name__)
     token = create_token({
         "sub": user_info["username"],
         "display_name": user_info["display_name"],
@@ -94,6 +108,7 @@ async def login(req: Request):
         "username": user_info["username"],
         "display_name": user_info["display_name"],
         "role": role,
+        "navidrome_linked": bool(navidrome_linked),
     })
 
 

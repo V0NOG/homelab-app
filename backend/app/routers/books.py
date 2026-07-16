@@ -23,6 +23,7 @@ from app.services import kindle as kindle_service
 from app.services import user_lists
 from app.auth import kindle_store
 from app.services.books import oceanofpdf
+from app.services.books import gutenberg
 from app.services.books import recommendations as book_recommendations
 from app.services.files import manager as fm
 
@@ -77,6 +78,17 @@ def _ocean_download_fields(body: dict[str, Any]) -> tuple[str, str, str]:
     if f".{extension}" not in _BOOK_EXTS:
         extension = "epub"
     return url_raw, title, extension
+
+
+def _gutenberg_download_fields(body: dict[str, Any]) -> tuple[str, str, str]:
+    source = str(body.get("source") or "").strip().lower()
+    if source != "gutenberg":
+        raise HTTPException(status_code=400, detail="Unsupported download source")
+    url_raw = str(body.get("download_url") or "").strip()
+    if not gutenberg.valid_download_url(url_raw):
+        raise HTTPException(status_code=400, detail="Unsupported Project Gutenberg download URL")
+    title = str(body.get("title") or "book").strip()
+    return url_raw, title, "epub"
 
 
 def _resolve_library_book(raw_rel: str) -> Path:
@@ -151,20 +163,39 @@ async def books_search(
         raise HTTPException(status_code=400, detail="Query required")
     source = (source or "oceanofpdf").strip().lower()
     if source == "oceanofpdf":
-        results = await oceanofpdf.search(q, limit=limit)
+        ocean = await oceanofpdf.search_with_status(q, limit=limit)
+        results = list(ocean.get("items") or [])
+        fallback = []
+        if not results:
+            fallback = await gutenberg.search(q, limit=min(limit, 12))
+            results = fallback
         session = oceanofpdf.session_status()
     else:
         raise HTTPException(status_code=400, detail=f"Unknown book source: {source}")
+    ocean_state = ocean.get("state") if source == "oceanofpdf" else ""
+    if results and fallback:
+        message = (
+            f"OceanofPDF direct search is {ocean_state}. "
+            f"Showing {len(fallback)} downloadable public-domain edition{'s' if len(fallback) != 1 else ''} from Project Gutenberg."
+        )
+    elif source == "oceanofpdf" and not results:
+        message = ocean.get("message") or "No downloadable editions found."
+    else:
+        message = ""
     return {
         "results": [asdict(r) for r in results],
         "count": len(results),
         "query": q,
         "source": source,
         "session": session if source == "oceanofpdf" else {},
-        "message": (
-            "OceanofPDF returned no results. If this keeps happening, update the OceanofPDF browser session cookie."
-            if source == "oceanofpdf" and not results else ""
-        ),
+        "provider": {
+            "id": "oceanofpdf",
+            "state": ocean_state,
+            "message": ocean.get("message") if source == "oceanofpdf" else "",
+            "queries": ocean.get("queries") if source == "oceanofpdf" else [],
+            "fallback": "gutenberg" if fallback else "",
+        },
+        "message": message,
     }
 
 
@@ -291,7 +322,13 @@ async def books_download(req: Request, _user=Depends(require_auth)):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-    url_raw, title, extension = _ocean_download_fields(body)
+    source = str(body.get("source") or "").strip().lower()
+    if source == "oceanofpdf":
+        url_raw, title, extension = _ocean_download_fields(body)
+    elif source == "gutenberg":
+        url_raw, title, extension = _gutenberg_download_fields(body)
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported download source")
     filename = _safe_book_filename(title, extension)
 
     settings = get_settings()
@@ -300,14 +337,17 @@ async def books_download(req: Request, _user=Depends(require_auth)):
     dest = _allocate_dest(dest_dir, filename)
 
     try:
-        size, _ = await oceanofpdf.download_to(url_raw, extension, dest, _MAX_BOOK_BYTES)
+        if source == "oceanofpdf":
+            size, _ = await oceanofpdf.download_to(url_raw, extension, dest, _MAX_BOOK_BYTES)
+        else:
+            size, _ = await gutenberg.download_to(url_raw, dest, _MAX_BOOK_BYTES)
     except Exception as e:
         try:
             dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
         except Exception:
             pass
-        logger.warning("OceanofPDF download failed url=%s: %s", url_raw, e)
-        raise HTTPException(status_code=502, detail="OceanofPDF download failed")
+        logger.warning("Book download failed source=%s url=%s: %s", source, url_raw, e)
+        raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} download failed")
 
     try:
         dest.chmod(0o644)
@@ -437,18 +477,25 @@ async def books_send_to_kindle(req: Request):
         file_path = _resolve_path_in_roots(raw_path, claims)
     elif library_rel:
         file_path = _resolve_library_book(library_rel)
-    elif str(body.get("source") or "").strip().lower() == "oceanofpdf":
-        url_raw, remote_title, extension = _ocean_download_fields(body)
+    elif str(body.get("source") or "").strip().lower() in {"oceanofpdf", "gutenberg"}:
+        source = str(body.get("source") or "").strip().lower()
+        if source == "oceanofpdf":
+            url_raw, remote_title, extension = _ocean_download_fields(body)
+        else:
+            url_raw, remote_title, extension = _gutenberg_download_fields(body)
         temporary_download = tempfile.TemporaryDirectory(prefix="pimedia-kindle-")
         file_path = Path(temporary_download.name) / _safe_book_filename(remote_title, extension)
         try:
-            await oceanofpdf.download_to(url_raw, extension, file_path, _MAX_BOOK_BYTES)
+            if source == "oceanofpdf":
+                await oceanofpdf.download_to(url_raw, extension, file_path, _MAX_BOOK_BYTES)
+            else:
+                await gutenberg.download_to(url_raw, file_path, _MAX_BOOK_BYTES)
         except Exception as e:
             temporary_download.cleanup()
-            logger.warning("OceanofPDF Kindle fetch failed url=%s: %s", url_raw, e)
-            raise HTTPException(status_code=502, detail="OceanofPDF could not prepare this book for Kindle")
+            logger.warning("Direct Kindle fetch failed source=%s url=%s: %s", source, url_raw, e)
+            raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} could not prepare this book for Kindle")
     else:
-        raise HTTPException(status_code=400, detail="Choose a Books library file or OceanofPDF edition")
+        raise HTTPException(status_code=400, detail="Choose a Books library file or a direct-download edition")
 
     title = str(body.get("title") or file_path.stem).strip()
 

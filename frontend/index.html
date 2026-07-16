@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=324" />
+  <link rel="stylesheet" href="/css/app.css?v=327" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '324';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '327';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -3032,7 +3032,7 @@
               <section class="musicPlaylistStudioV2">
                 <div class="musicPlaylistRailV2">
                   <div class="panelHeader">
-                    <div><h3>Playlists</h3><p>Choose a list or start a new one.</p></div>
+                    <div><h3>Playlists</h3><p x-text="playlistItems.length ? playlistCollectionSummary() : 'Choose a list or start a new one.'"></p></div>
                     <button class="musicPlaylistRefreshBtnV2" type="button" @click="loadPlaylists(true)" :disabled="playlistLoading" :class="{'is-loading': playlistLoading}" aria-label="Refresh playlists" title="Refresh playlists">
                       <span class="spinner sm" x-show="playlistLoading" aria-hidden="true"></span>
                       <svg x-show="!playlistLoading" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5"/><path d="M19 11a7.5 7.5 0 1 0-2.2 5.3"/></svg>
@@ -3042,13 +3042,14 @@
                     <input x-model="newPlaylistName" @keydown.enter.prevent="createPlaylist()" placeholder="New playlist name" aria-label="New playlist name" />
                     <button class="btn primary" type="button" @click="createPlaylist()" :disabled="playlistSaving || !newPlaylistName.trim()">Create</button>
                   </div>
+                  <small class="musicPlaylistCreateHint">New playlists start private. You can publish them after selecting the playlist.</small>
                   <small class="musicRepairStatus" x-show="playlistStatus" x-text="playlistStatus"></small>
                   <div class="musicPlaylistRailList" x-show="playlistItems.length">
                     <template x-for="item in playlistItems" :key="'music-playlist-' + item.id">
                       <button class="musicPlaylistRailCard" type="button" @click="selectPlaylist(item)" :class="{'active': item.id === playlistSelected?.id}" :aria-pressed="item.id === playlistSelected?.id">
                         <span class="musicPlaylistGlyph" aria-hidden="true">♫</span>
-                        <span class="musicPlaylistCardBody"><strong x-text="item.name || 'Playlist'"></strong><small x-text="[(item.songCount || (item.tracks || []).length || 0) + ' tracks', item.owner].filter(Boolean).join(' · ')"></small></span>
-                        <span class="chip" :class="item.id === playlistSelected?.id ? 'red' : 'blue'" x-text="item.id === playlistSelected?.id ? 'Open' : 'View'"></span>
+                        <span class="musicPlaylistCardBody"><strong x-text="item.name || 'Playlist'"></strong><small x-text="[(item.songCount || (item.tracks || []).length || 0) + ' tracks', playlistOwnershipLabel(item)].filter(Boolean).join(' · ')"></small></span>
+                        <span class="chip" :class="item.public ? 'blue' : 'green'" x-text="item.public ? 'Public' : 'Private'"></span>
                       </button>
                     </template>
                   </div>
@@ -3060,11 +3061,25 @@
 
                 <div class="musicPlaylistEditorV2" x-show="playlistSelected" x-cloak>
                   <div class="musicPlaylistEditorHeaderV2">
-                    <div><span class="chip red">Playlist studio</span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ready in Navidrome'"></p></div>
+                    <div><span class="chip" :class="playlistCanEdit() ? 'green' : 'blue'" x-text="playlistOwnershipLabel()"></span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ' + playlistVisibilityLabel()"></p></div>
                     <div class="musicPlaylistEditorActions">
                       <button class="btn primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
-                      <button class="btn musicPlaylistDeleteBtn" type="button" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button>
+                      <button class="btn musicPlaylistDeleteBtn" type="button" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button>
                     </div>
+                  </div>
+                  <div class="musicPlaylistVisibilityPanel" x-show="playlistCanEdit()" x-cloak>
+                    <span class="musicPlaylistVisibilityCopy">
+                      <strong>Playlist visibility</strong>
+                      <small x-text="playlistSelected?.public ? 'Every Navidrome user can find and play this playlist. Only you can edit it.' : 'Only you can find, play, and edit this playlist.'"></small>
+                    </span>
+                    <span class="musicPlaylistVisibilitySeg" role="group" aria-label="Playlist visibility">
+                      <button type="button" :class="{active: !playlistSelected?.public}" :aria-pressed="!playlistSelected?.public" @click="setPlaylistVisibility(false)" :disabled="playlistSaving">Private</button>
+                      <button type="button" :class="{active: playlistSelected?.public}" :aria-pressed="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving">Public</button>
+                    </span>
+                  </div>
+                  <div class="musicPlaylistUndo" x-show="playlistSelected && !playlistCanEdit()" x-cloak role="status">
+                    <span class="musicPlaylistUndoIcon" aria-hidden="true">↗</span>
+                    <span class="musicPlaylistUndoCopy"><strong>Shared by <span x-text="playlistSelected?.owner || 'another Navidrome user'"></span></strong><small>You can view and play this public playlist. Only its owner can rename it or change tracks.</small></span>
                   </div>
                   <div class="musicPlaylistConfirm" x-show="playlistDeleteConfirm" x-cloak role="alertdialog" aria-modal="false" aria-labelledby="musicPlaylistDeleteTitle">
                     <span class="musicPlaylistConfirmIcon" aria-hidden="true">!</span>
@@ -3083,11 +3098,11 @@
                     <button class="btn primary" type="button" @click="undoRemovePlaylistTrack()" :disabled="playlistSaving">Undo</button>
                     <button class="musicPlaylistUndoDismiss" type="button" @click="dismissPlaylistUndo()" aria-label="Dismiss undo">×</button>
                   </div>
-                  <div class="musicPlaylistRenameBar">
+                  <div class="musicPlaylistRenameBar" x-show="playlistCanEdit()">
                     <input x-model="playlistFormName" aria-label="Playlist name" />
                     <button class="btn" type="button" @click="renamePlaylist()" :disabled="playlistSaving || !playlistFormName.trim()">Rename playlist</button>
                   </div>
-                  <div class="musicPlaylistSongPickerV2" @click.outside="closePlaylistSongSearch()">
+                  <div class="musicPlaylistSongPickerV2" x-show="playlistCanEdit()" @click.outside="closePlaylistSongSearch()">
                     <label class="musicPlaylistSongPickerInputV2">
                       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                       <input x-model="playlistAddQuery" @focus="openPlaylistSongSearch()" @input="playlistAddOpen=true" @keydown.escape.prevent="closePlaylistSongSearch()" placeholder="Search your library to add a song..." aria-label="Search library songs to add" autocomplete="off" />
@@ -3123,7 +3138,7 @@
                             <span class="spinner sm" x-show="playlistTrackPreviewState(row.track, row.index) === 'loading'" aria-hidden="true"></span>
                             <span x-show="playlistTrackPreviewState(row.track, row.index) !== 'loading'" x-text="playlistTrackPreviewState(row.track, row.index) === 'playing' ? 'Ⅱ' : '▶'"></span>
                           </button>
-                          <button class="iconBtn musicPlaylistDeleteBtn" type="button" @click="removePlaylistTrack(row.index)" :disabled="playlistSaving" aria-label="Remove track">
+                          <button class="iconBtn musicPlaylistDeleteBtn" type="button" x-show="playlistCanEdit()" @click="removePlaylistTrack(row.index)" :disabled="playlistSaving" aria-label="Remove track">
                             <span class="spinner sm" x-show="playlistMutationIndex === row.index" aria-hidden="true"></span>
                             <span x-show="playlistMutationIndex !== row.index">×</span>
                           </button>
@@ -3134,7 +3149,7 @@
                       <div class="emptyStateTitle">No matching tracks</div><div class="emptyStateText">Clear the filter to show the full playlist.</div>
                     </div>
                     <div class="emptyState compact" x-show="playlistSelected && !playlistDetailLoading && !(playlistSelected?.tracks || []).length">
-                      <div class="emptyStateTitle">Playlist is empty</div><div class="emptyStateText">Select a library song and add it above.</div>
+                      <div class="emptyStateTitle">Playlist is empty</div><div class="emptyStateText" x-text="playlistCanEdit() ? 'Select a library song and add it above.' : 'The owner has not added any tracks yet.'"></div>
                     </div>
                   </div>
                 </div>
@@ -8860,7 +8875,7 @@
               <section class="panel booksFitPanel">
                 <div class="panelHeader"><div><h3>Source candidates</h3><p>Direct source first, fallback torrent if needed.</p></div><span class="chip green">Best</span></div>
                 <div class="previewBox">
-                  <span class="chip green" x-text="selectedBookOrFallback()?._src === 'piratebay' ? 'PirateBay ebook fallback' : 'OceanofPDF direct download'"></span>
+                  <span class="chip green" x-text="selectedBookOrFallback()?._src === 'piratebay' ? 'PirateBay ebook fallback' : sourceLabel(selectedBookOrFallback()) + ' direct download'"></span>
                   <strong x-text="bookTitle(selectedBookOrFallback())"></strong>
                   <small x-text="bookMetaLine(selectedBookOrFallback())"></small>
                   <div class="path" x-text="bookPathLine(selectedBookOrFallback())"></div>
@@ -10804,23 +10819,23 @@
 
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
-<script defer src="/js/shader.js?v=324"></script>
-<script defer src="/js/api.js?v=324"></script>
-<script defer src="/js/offline.js?v=324"></script>
-<script defer src="/js/app.js?v=324"></script>
-<script defer src="/js/views/activity.js?v=324"></script>
-<script defer src="/js/views/torrents.js?v=324"></script>
-<script defer src="/js/views/queue.js?v=324"></script>
-<script defer src="/js/views/music-cinema.js?v=324"></script>
-<script defer src="/js/views/music.js?v=324"></script>
-<script defer src="/js/views/files.js?v=324"></script>
-<script defer src="/js/views/services.js?v=324"></script>
-<script defer src="/js/views/manga.js?v=324"></script>
-<script defer src="/js/views/manga-cinema.js?v=324"></script>
-<script defer src="/js/views/books.js?v=324"></script>
-<script defer src="/js/views/offline-page.js?v=324"></script>
-<script defer src="/js/views/audiobooks.js?v=324"></script>
-<script defer src="/js/palette.js?v=324"></script>
+<script defer src="/js/shader.js?v=326"></script>
+<script defer src="/js/api.js?v=326"></script>
+<script defer src="/js/offline.js?v=326"></script>
+<script defer src="/js/app.js?v=326"></script>
+<script defer src="/js/views/activity.js?v=326"></script>
+<script defer src="/js/views/torrents.js?v=326"></script>
+<script defer src="/js/views/queue.js?v=326"></script>
+<script defer src="/js/views/music-cinema.js?v=327"></script>
+<script defer src="/js/views/music.js?v=326"></script>
+<script defer src="/js/views/files.js?v=326"></script>
+<script defer src="/js/views/services.js?v=326"></script>
+<script defer src="/js/views/manga.js?v=326"></script>
+<script defer src="/js/views/manga-cinema.js?v=326"></script>
+<script defer src="/js/views/books.js?v=326"></script>
+<script defer src="/js/views/offline-page.js?v=326"></script>
+<script defer src="/js/views/audiobooks.js?v=326"></script>
+<script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->

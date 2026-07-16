@@ -112,6 +112,40 @@ def test_admin_user_routes_require_live_jellyfin_admin(monkeypatch, tmp_path):
     assert calls == ["12345678"]
 
 
+def test_login_auto_links_matching_navidrome_account(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    linked = {}
+
+    async def fake_authenticate(username, password):
+        assert (username, password) == ("deannad", "SharedPassword")
+        return {
+            "username": "deannad",
+            "display_name": "Deanna",
+            "jellyfin_id": "85e8c0f56d554fb5a1c1067f6b5f6bf3",
+            "is_admin": False,
+        }
+
+    async def fake_link(jellyfin_id, username, password):
+        linked.update(jellyfin_id=jellyfin_id, username=username, password=password)
+        return True
+
+    monkeypatch.setattr(auth, "authenticate_jellyfin", fake_authenticate)
+    monkeypatch.setattr(auth, "is_linked", lambda jellyfin_id: False)
+    monkeypatch.setattr(auth, "nav_link", fake_link)
+
+    response = TestClient(_app()).post("/api/v1/auth/login", json={
+        "username": "deannad",
+        "password": "SharedPassword",
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["navidrome_linked"] is True
+    assert linked == {
+        "jellyfin_id": "85e8c0f56d554fb5a1c1067f6b5f6bf3",
+        "username": "deannad",
+        "password": "SharedPassword",
+    }
+
+
 def test_admin_can_list_users_and_tokens_are_not_returned(monkeypatch, tmp_path):
     settings = _settings(tmp_path)
     _patch_settings(monkeypatch, settings)
@@ -177,6 +211,135 @@ def test_navidrome_track_preview_streams_ranges_without_buffering(monkeypatch, t
         "upstream_closed": True,
         "client_closed": True,
     }
+
+
+def test_navidrome_playlists_are_owned_or_public_and_annotated(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    async def fake_playlists(user=None, password=None):
+        assert (user, password) == ("Jennc", "secret")
+        return [
+            {"id": "mine", "name": "My Mix", "owner": "Jennc", "public": False},
+            {"id": "shared", "name": "Shared Mix", "owner": "von", "public": True},
+            {"id": "hidden", "name": "Private Mix", "owner": "von", "public": False},
+        ]
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services.nav, "playlists", fake_playlists)
+
+    response = TestClient(_app()).get(
+        "/api/v1/navidrome/playlists",
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["viewer"] == "Jennc"
+    assert [item["id"] for item in body["items"]] == ["mine", "shared"]
+    assert body["items"][0]["can_edit"] is True
+    assert body["items"][0]["visibility"] == "private"
+    assert body["items"][1]["can_edit"] is False
+    assert body["items"][1]["visibility"] == "public"
+
+
+def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    updates = []
+
+    async def fake_detail(playlist_id, user=None, password=None):
+        return {"id": playlist_id, "name": "Shared Mix", "owner": "von", "public": True, "tracks": []}
+
+    async def fake_update(*args, **kwargs):
+        updates.append((args, kwargs))
+        return True
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
+    monkeypatch.setattr(services.nav, "update_playlist", fake_update)
+
+    client = TestClient(_app())
+    detail = client.get("/api/v1/navidrome/playlists/shared", headers={"Authorization": f"Bearer {_token()}"})
+    assert detail.status_code == 200
+    assert detail.json()["item"]["can_edit"] is False
+    update = client.post(
+        "/api/v1/navidrome/playlists/shared",
+        json={"name": "Changed"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert update.status_code == 403
+    assert updates == []
+
+
+def test_navidrome_owner_can_publish_and_update_own_playlist(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    seen = {}
+
+    async def fake_detail(playlist_id, user=None, password=None):
+        return {"id": playlist_id, "name": "My Mix", "owner": "Jennc", "public": seen.get("public", False), "tracks": []}
+
+    async def fake_update(playlist_id, **kwargs):
+        seen.update(playlist_id=playlist_id, **kwargs)
+        return True
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
+    monkeypatch.setattr(services.nav, "update_playlist", fake_update)
+
+    response = TestClient(_app()).post(
+        "/api/v1/navidrome/playlists/mine",
+        json={"public": True},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert response.status_code == 200, response.text
+    assert seen["playlist_id"] == "mine"
+    assert seen["public"] is True
+    assert seen["user"] == "Jennc"
+    assert response.json()["item"]["can_edit"] is True
+
+
+def test_navidrome_playlist_creation_uses_callers_linked_account(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+    seen = {}
+
+    async def fake_create(name, user=None, password=None):
+        seen.update(name=name, user=user, password=password)
+        return "new-playlist"
+
+    async def fake_detail(playlist_id, user=None, password=None):
+        return {"id": playlist_id, "name": "My New Mix", "owner": "Jennc", "public": False, "tracks": []}
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services.nav, "create_playlist", fake_create)
+    monkeypatch.setattr(services.nav, "playlist_detail", fake_detail)
+
+    response = TestClient(_app()).post(
+        "/api/v1/navidrome/playlists",
+        json={"name": "My New Mix"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert response.status_code == 200, response.text
+    assert seen == {"name": "My New Mix", "user": "Jennc", "password": "secret"}
+    assert response.json()["item"]["owner"] == "Jennc"
+    assert response.json()["item"]["can_edit"] is True
+
+
+def test_frontend_public_navidrome_playlists_are_read_only():
+    root = repo_root()
+    js = (root / "frontend/js/views/music-cinema.js").read_text()
+    html = (root / "frontend/index.html").read_text()
+    assert "playlistCanEdit" in js
+    assert "togglePlaylistVisibility" in js
+    assert "setPlaylistVisibility" in js
+    assert "playlistOwnershipLabel" in js
+    assert "Only the playlist owner can rename it" in js
+    assert 'x-show="playlistCanEdit()" @click="requestPlaylistDelete()"' in html
+    assert "Only its owner can rename it or change tracks" in html
+    assert 'aria-label="Playlist visibility"' in html
+    assert '@click="setPlaylistVisibility(false)"' in html
+    assert '@click="setPlaylistVisibility(true)"' in html
+    assert "item.is_owner ? 'Mine'" not in html
+    assert "resetMusicUserState" in js
+    assert "pimedia:auth-changed" in js
+    assert "pimedia_music_cinema_library_v2:${username}" in js
+    assert "pimedia_music_cinema_library_v1" not in js
 
 
 def test_admin_create_reports_partial_failure(monkeypatch, tmp_path):

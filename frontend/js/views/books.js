@@ -834,6 +834,7 @@ function booksView() {
         : (item?._src || item?.source || this.source);
       return {
         oceanofpdf: 'OceanofPDF',
+        gutenberg: 'Project Gutenberg',
         piratebay: 'PirateBay Ebooks',
         openlibrary: 'Open Library',
       }[source] || source || 'Books';
@@ -944,7 +945,7 @@ function booksView() {
     },
 
     bookIsDirectDownload(item) {
-      return !!(item?.direct_download && item?._src === 'oceanofpdf' && item?.download_url);
+      return !!(item?.direct_download && ['oceanofpdf', 'gutenberg'].includes(item?._src || item?.source) && item?.download_url);
     },
 
     bookIsTorrentFallback(item) {
@@ -2101,12 +2102,12 @@ function booksView() {
       this.bookDetailStatus = 'Finding a downloadable edition...';
       try {
         const direct = await API.booksSearch(q, 'oceanofpdf').catch(() => ({ results: [] }));
-        const directRows = (direct.results || []).map(row => ({ ...row, _src: 'oceanofpdf' }));
+        const directRows = (direct.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' }));
         if (directRows.length) {
           const next = this.mergeBookDetail(seed, directRows[0]);
           this.results = directRows;
           if (currentKey === this.bookRecommendationKey(this.selectedBook || seed)) this.selectedBook = next;
-          this.bookDetailStatus = 'Downloadable OceanofPDF edition ready.';
+          this.bookDetailStatus = `Downloadable ${this.sourceLabel(next)} edition ready.`;
           return next;
         }
         const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
@@ -2893,6 +2894,7 @@ function booksView() {
       if (!q) return;
       this.loading = true;
       this.status = opts.dropdownOnly ? 'Checking book sources...' : 'Searching...';
+      let resultMessage = '';
       if (!opts.dropdownOnly) this.results = [];
       try {
         if (this.source === 'piratebay') {
@@ -2900,7 +2902,8 @@ function booksView() {
           this.results = (data.results || []).map(r => ({ ...r, _src: 'piratebay' }));
         } else {
           const data = await API.booksSearch(q, this.source);
-          this.results = (data.results || []).map(r => ({ ...r, _src: this.source }));
+          this.results = (data.results || []).map(r => ({ ...r, _src: r.source || this.source }));
+          if (this.results.length && data.message) resultMessage = data.message;
           if (!this.results.length && this.source === 'oceanofpdf') {
             const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
             const rows = (fallback.results || []).map(r => ({ ...r, _src: 'piratebay' }));
@@ -2914,7 +2917,7 @@ function booksView() {
           }
         }
         this.status = this.results.length
-          ? `${this.results.length} result${this.results.length !== 1 ? 's' : ''}`
+          ? (resultMessage || `${this.results.length} result${this.results.length !== 1 ? 's' : ''}`)
           : 'No results found';
       } catch (e) {
         this.status = 'Error: ' + e.message;
@@ -2934,7 +2937,7 @@ function booksView() {
     },
 
     async downloadBook(item, opts = {}) {
-      if (item.direct_download && item._src === 'oceanofpdf') {
+      if (this.bookIsDirectDownload(item)) {
         const key = item.download_url || item.id || item.title;
         if (this._dl[key]) return { busy: true };
         this._dl = { ...this._dl, [key]: true };
@@ -2954,7 +2957,7 @@ function booksView() {
           return res;
         } catch (e) {
           if (e?.status === 502 || e?.code === 'PROVIDER_UNAVAILABLE') {
-            this.bookDeliveryStatus = 'OceanofPDF could not provide that file. Try another edition or the torrent fallback.';
+            this.bookDeliveryStatus = `${this.sourceLabel(item)} could not provide that file. Try another edition or the torrent fallback.`;
           }
           if (!opts.silentProviderError) Alpine.store('app').toast(e.message, 'bad');
           return {
@@ -3088,7 +3091,7 @@ function booksView() {
       try {
         const sent = await this.sendToKindle(resolved, opts);
         if (!sent && this._lastKindleFailure?.providerUnavailable) {
-          this.bookDeliveryStatus = 'OceanofPDF could not prepare this edition. Finding a Books download for Kindle...';
+          this.bookDeliveryStatus = `${this.sourceLabel(resolved)} could not prepare this edition. Finding another Books download for Kindle...`;
           const fallback = await this.findPirateBayBook(resolved);
           if (fallback) {
             const queued = await this.pirateBaySendToKindle(fallback, opts);
@@ -3283,7 +3286,7 @@ function booksView() {
       if (this._dl[key]) return false;
       if (!await this._kindleStatusReady()) return false;
       const local = await this.findLibraryBook(item);
-      const direct = item?.direct_download && item?._src === 'oceanofpdf' && item?.download_url;
+      const direct = this.bookIsDirectDownload(item);
       if (!local?.rel && !direct) {
         Alpine.store('app').toast('No local or direct ebook file is available', 'warn');
         return false;
@@ -3296,7 +3299,7 @@ function booksView() {
       try {
         const delivery = local?.rel
           ? { library_rel: local.rel }
-          : { source: 'oceanofpdf', download_url: item.download_url, extension: item.extension || 'epub' };
+          : { source: item._src || item.source, download_url: item.download_url, extension: item.extension || 'epub' };
         const res = await API.bookSendToKindle(delivery, this.bookTitle(item), opts);
         const count = Array.isArray(res.kindle_emails) ? res.kindle_emails.length : 1;
         const failed = Array.isArray(res.failed) ? res.failed.length : 0;
@@ -3310,7 +3313,7 @@ function booksView() {
         return failed === 0;
       } catch (e) {
         this._lastKindleFailure = {
-          providerUnavailable: Boolean(e?.status === 502 && /oceanofpdf|prepare this book/i.test(e?.message || '')),
+          providerUnavailable: Boolean(e?.status === 502 && /oceanofpdf|project gutenberg|prepare this book/i.test(e?.message || '')),
           message: e?.message || 'Kindle delivery failed.',
         };
         this.bookDeliveryStatus = e.message || 'Kindle delivery failed.';
@@ -3406,8 +3409,8 @@ function booksView() {
       const key = `kobo:${this.dlKey(item)}`;
       if (this._dl[key]) return;
       if (!await this._koboReady()) return;
-      if (!(item.direct_download && item._src === 'oceanofpdf')) {
-        Alpine.store('app').toast('Only OceanofPDF results can be sent directly', 'warn');
+      if (!this.bookIsDirectDownload(item)) {
+        Alpine.store('app').toast('Choose a direct-download edition first', 'warn');
         return;
       }
       const target = opts.device_id ? (this.koboDevices().find(d => d.id === opts.device_id)?.label || 'Kobo') : 'Kobo';
@@ -3441,7 +3444,7 @@ function booksView() {
         Alpine.store('app').showTab('settings');
         return;
       }
-      if (!(item.direct_download && item._src === 'oceanofpdf')) {
+      if (!this.bookIsDirectDownload(item)) {
         Alpine.store('app').toast('Create a friend link after the book is downloaded', 'warn');
         return;
       }
@@ -3500,7 +3503,7 @@ function booksView() {
         });
       } catch (e) {
         if (e?.status === 502 || e?.code === 'PROVIDER_UNAVAILABLE') {
-          this.bookDeliveryStatus = 'OceanofPDF could not provide that file. Try another edition or the torrent fallback.';
+          this.bookDeliveryStatus = `${this.sourceLabel(item)} could not provide that file. Try another edition or the torrent fallback.`;
         }
         throw e;
       }

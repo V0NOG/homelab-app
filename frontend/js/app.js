@@ -318,6 +318,7 @@ document.addEventListener('alpine:init', () => {
       this._scheduleAuthExpiry();
       this.authNotice = '';
       await this._loadMe();
+      window.dispatchEvent(new CustomEvent('pimedia:auth-changed', { detail: { username: this.user?.username || username } }));
       this._startEventStream();
       // Let the dashboard render independently; a badge should never delay
       // the successful-login transition.
@@ -339,6 +340,7 @@ document.addEventListener('alpine:init', () => {
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
       localStorage.removeItem('hl_active_tab');
+      window.dispatchEvent(new CustomEvent('pimedia:auth-changed', { detail: { username: '' } }));
       this._stopEventStream();
       this.activeTab = 'activity';
     },

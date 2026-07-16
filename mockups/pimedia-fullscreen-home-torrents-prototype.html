@@ -1189,6 +1189,11 @@
       gap: 16px;
     }
 
+    .mobileMusicLibraryNav,
+    .musicMobileBackToSongs {
+      display: none;
+    }
+
     .music[data-active-music-view="library"] .torrentHero {
       display: none;
     }
@@ -3320,9 +3325,26 @@
 
     @media (max-width: 760px) {
       .torrentView { scroll-margin-top: 138px; }
+      .musicLibraryPrototype {
+        gap: 12px;
+        padding-bottom: 86px;
+      }
       .musicLibraryOverview {
         grid-template-columns: 1fr;
-        padding: 17px;
+        gap: 14px;
+        padding: 16px;
+        border-radius: 20px;
+      }
+      .musicLibraryOverviewCopy {
+        gap: 6px;
+      }
+      .musicLibraryOverviewCopy h2 {
+        font-size: 28px;
+        line-height: 1;
+      }
+      .musicLibraryOverviewCopy p {
+        font-size: 13px;
+        line-height: 1.4;
       }
       .bookLibraryOverview {
         grid-template-columns: 1fr;
@@ -3336,14 +3358,93 @@
       }
       .musicLibraryStat {
         min-width: 0;
-        padding: 10px;
+        padding: 9px;
+        border-radius: 13px;
+      }
+      .musicLibraryStat strong {
+        font-size: 17px;
+      }
+      .musicLibraryStat span {
+        font-size: 9px;
+      }
+      .mobileMusicLibraryNav {
+        position: fixed;
+        left: 50%;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        z-index: 110;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 3px;
+        width: min(calc(100vw - 24px), 420px);
+        padding: 4px;
+        border: 1px solid rgba(255, 255, 255, .14);
+        border-radius: 17px;
+        background: rgba(11, 15, 23, .9);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+        backdrop-filter: blur(20px);
+        transform: translateX(-50%);
+      }
+      .mobileMusicLibraryNav button {
+        min-width: 0;
+        min-height: 42px;
+        padding: 5px 4px;
+        border: 0;
+        border-radius: 13px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 11px;
+        font-weight: 760;
+        cursor: pointer;
+        transition: color .18s ease, background .18s ease, transform .18s ease, box-shadow .18s ease;
+      }
+      .mobileMusicLibraryNav button:hover,
+      .mobileMusicLibraryNav button:focus-visible {
+        color: var(--ink);
+        background: rgba(255, 255, 255, .07);
+      }
+      .mobileMusicLibraryNav button.active {
+        color: #fff;
+        background: linear-gradient(135deg, rgba(191, 90, 242, .72), rgba(100, 210, 255, .52));
+        box-shadow: 0 6px 18px rgba(41, 21, 70, .35), inset 0 1px 0 rgba(255, 255, 255, .18);
+      }
+      .mobileMusicLibraryNav button:active {
+        transform: scale(.97);
+      }
+      .musicLibraryPrototype[data-mobile-music-pane="browse"] .musicLibraryInspector,
+      .musicLibraryPrototype[data-mobile-music-pane="browse"] .musicPlaylistStudio,
+      .musicLibraryPrototype[data-mobile-music-pane="browse"] .musicPlaylistImportPrototype,
+      .musicLibraryPrototype[data-mobile-music-pane="selected"] .musicLibraryBrowser,
+      .musicLibraryPrototype[data-mobile-music-pane="selected"] .musicLibraryCommand,
+      .musicLibraryPrototype[data-mobile-music-pane="selected"] .musicPlaylistStudio,
+      .musicLibraryPrototype[data-mobile-music-pane="selected"] .musicPlaylistImportPrototype,
+      .musicLibraryPrototype[data-mobile-music-pane="playlists"] .musicLibraryWorkspace,
+      .musicLibraryPrototype[data-mobile-music-pane="playlists"] .musicLibraryCommand,
+      .musicLibraryPrototype[data-mobile-music-pane="playlists"] .musicPlaylistImportPrototype,
+      .musicLibraryPrototype[data-mobile-music-pane="import"] .musicLibraryWorkspace,
+      .musicLibraryPrototype[data-mobile-music-pane="import"] .musicLibraryCommand,
+      .musicLibraryPrototype[data-mobile-music-pane="import"] .musicPlaylistStudio {
+        display: none;
       }
       .bookLibraryStat {
         min-width: 0;
         padding: 10px;
       }
       .musicLibraryCommand {
+        position: sticky;
+        top: 62px;
+        z-index: 12;
         grid-template-columns: minmax(0, 1fr) auto;
+        padding: 7px;
+        border-radius: 16px;
+        background: rgba(11, 15, 23, .88);
+        backdrop-filter: blur(18px);
+      }
+      .musicLibraryCommand,
+      .musicLibraryInspector,
+      .musicPlaylistStudio,
+      .musicPlaylistImportPrototype {
+        scroll-margin-top: 196px;
       }
       .musicLibraryCommand select {
         grid-column: 1 / -1;
@@ -3356,14 +3457,117 @@
         grid-column: 1 / -1;
       }
       .musicLibraryInspectorHero {
-        grid-template-columns: 106px minmax(0, 1fr);
+        grid-template-columns: 96px minmax(0, 1fr);
+        gap: 13px;
+        align-items: center;
+      }
+      .musicLibraryWorkspace {
+        display: block;
+      }
+      .musicLibraryBrowser,
+      .musicLibraryInspector {
+        height: auto;
+        padding: 13px;
+        border-radius: 20px;
+      }
+      .musicLibraryBrowser {
+        grid-template-rows: auto auto;
+      }
+      .musicLibraryRows {
+        overflow: visible;
+        padding-right: 0;
+      }
+      .musicLibraryTrack {
+        grid-template-columns: 46px minmax(0, 1fr) auto;
+        gap: 9px;
+        padding: 7px;
+        border-radius: 13px;
+        background: rgba(255, 255, 255, .025);
+      }
+      .musicLibraryTrack:hover {
+        transform: none;
+      }
+      .musicLibraryTrack .chip {
+        padding-inline: 8px;
+        font-size: 10px;
+      }
+      .musicLibraryInspector {
+        gap: 12px;
+      }
+      .musicLibraryInspectorCopy h3 {
+        font-size: 27px;
+      }
+      .musicMobileBackToSongs {
+        display: inline-flex;
+        justify-self: start;
+        align-items: center;
+        min-height: 36px;
+        padding: 0 12px;
+        border: 1px solid rgba(100, 210, 255, .25);
+        border-radius: 999px;
+        background: rgba(100, 210, 255, .08);
+        color: var(--ink);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 760;
+      }
+      .musicLibraryInspectorActions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .musicLibraryInspectorActions .btn {
+        width: 100%;
+        min-width: 0;
+      }
+      .musicLibraryFilePath {
+        font-size: 10px;
       }
       .bookLibraryInspectorHero {
         grid-template-columns: 105px minmax(0, 1fr);
         align-items: start;
       }
       .musicPlaylistPrototypeGrid {
-        grid-template-columns: 1fr;
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(238px, 80vw);
+        max-height: none;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 0 2px 7px 0;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+      }
+      .musicPlaylistPrototypeCard {
+        scroll-snap-align: start;
+      }
+      .musicPlaylistStudio {
+        border-radius: 20px;
+      }
+      .musicPlaylistRail,
+      .musicPlaylistEditor,
+      .musicPlaylistImportIntro,
+      .musicPlaylistImportForm {
+        padding: 14px;
+      }
+      .musicPlaylistEditorActions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .musicPlaylistEditorActions .btn {
+        min-width: 0;
+        padding-inline: 8px;
+      }
+      .musicPrototypeTrackList {
+        max-height: none;
+        overflow: visible;
+      }
+      .musicPrototypeTrackRow {
+        grid-template-columns: 20px 38px minmax(0, 1fr);
+        gap: 8px;
+      }
+      .musicPrototypeTrackActions {
+        grid-column: 2 / -1;
+        justify-self: start;
       }
       .musicPlaylistEditorHeader,
       .musicPlaylistAddTarget {
@@ -3987,7 +4191,7 @@
             </section>
 
             <section class="torrentView" data-music-view="library">
-              <div class="musicLibraryPrototype">
+              <div class="musicLibraryPrototype" data-mobile-music-pane="browse">
                 <section class="musicLibraryOverview">
                   <div class="musicLibraryOverviewCopy">
                     <span class="chip green">Navidrome connected</span>
@@ -4000,6 +4204,13 @@
                     <div class="musicLibraryStat"><strong>FLAC</strong><span>Preferred</span></div>
                   </div>
                 </section>
+
+                <nav class="mobileMusicLibraryNav" aria-label="Mobile music library sections">
+                  <button class="active" type="button" data-mobile-music-pane="browse" aria-pressed="true">Songs</button>
+                  <button type="button" data-mobile-music-pane="selected" aria-pressed="false">Selected</button>
+                  <button type="button" data-mobile-music-pane="playlists" aria-pressed="false">Playlists</button>
+                  <button type="button" data-mobile-music-pane="import" aria-pressed="false">Import</button>
+                </nav>
 
                 <div class="musicLibraryCommand">
                   <input id="musicLibrarySearch" type="search" placeholder="Filter title, artist, or album..." aria-label="Filter music library" />
@@ -4961,6 +5172,29 @@
       document.querySelector('[data-music-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
 
+    function setMobileMusicPane(pane = 'browse', scroll = true) {
+      const prototype = document.querySelector('.musicLibraryPrototype');
+      const allowed = ['browse', 'selected', 'playlists', 'import'];
+      const next = allowed.includes(pane) ? pane : 'browse';
+      if (!prototype) return;
+      prototype.dataset.mobileMusicPane = next;
+      prototype.querySelectorAll('[data-mobile-music-pane]').forEach(button => {
+        if (!button.matches('button')) return;
+        const active = button.dataset.mobileMusicPane === next;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+      if (scroll && window.matchMedia('(max-width: 760px)').matches) {
+        const target = prototype.querySelector({
+          browse: '.musicLibraryCommand',
+          selected: '.musicLibraryInspector',
+          playlists: '.musicPlaylistStudio',
+          import: '.musicPlaylistImportPrototype',
+        }[next]);
+        target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+    }
+
     function showBookTab(tab) {
       document.getElementById('booksPage')?.setAttribute('data-active-book-view', tab);
       document.querySelectorAll('[data-book-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.bookTab === tab));
@@ -5622,6 +5856,7 @@
 
       const track = musicLibraryTrack(selectedMusicLibraryId);
       detail.innerHTML = `
+        <button class="musicMobileBackToSongs" type="button" data-music-mobile-back>&larr; Back to songs</button>
         <div class="panelHeader"><div><h3>Now selected</h3><p>File health and actions for one library track.</p></div><span class="chip green">No duplicate</span></div>
         <div class="musicLibraryInspectorHero">
           <div class="musicLibraryInspectorArt"><img src="${posterSvg(track.album, track.a, track.b)}" alt="${track.album} artwork" /></div>
@@ -6302,6 +6537,16 @@
       if (libraryTrack) {
         selectedMusicLibraryId = libraryTrack.dataset.musicLibraryId;
         renderMusicLibraryPrototype();
+        if (window.matchMedia('(max-width: 760px)').matches) setMobileMusicPane('selected');
+        return;
+      }
+      const mobileMusicPane = event.target.closest('button[data-mobile-music-pane]');
+      if (mobileMusicPane) {
+        setMobileMusicPane(mobileMusicPane.dataset.mobileMusicPane);
+        return;
+      }
+      if (event.target.closest('[data-music-mobile-back]')) {
+        setMobileMusicPane('browse');
         return;
       }
       const libraryPreview = event.target.closest('[data-music-library-play]');

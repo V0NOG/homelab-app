@@ -563,6 +563,45 @@ def _navidrome_user_password(claims: dict) -> tuple[str | None, str | None]:
     return user, password
 
 
+def _require_navidrome_identity(claims: dict) -> tuple[str, str]:
+    """Require the caller's own linked Navidrome account for playlist work."""
+    jellyfin_id = str(claims.get("jellyfin_id") or "").strip()
+    if not jellyfin_id:
+        raise HTTPException(status_code=409, detail="Link a Navidrome account before managing playlists")
+    from app.auth.navidrome_store import get_credentials
+    credentials = get_credentials(jellyfin_id)
+    if not credentials:
+        raise HTTPException(status_code=409, detail="Link your Navidrome account before managing playlists")
+    user, password = credentials
+    return str(user).strip(), str(password)
+
+
+def _playlist_for_viewer(item: dict, viewer: str) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    owner = str(item.get("owner") or "").strip()
+    is_owner = bool(owner and owner.casefold() == str(viewer or "").strip().casefold())
+    is_public = bool(item.get("public"))
+    if not is_owner and not is_public:
+        return None
+    return {
+        **item,
+        "is_owner": is_owner,
+        "can_edit": is_owner,
+        "visibility": "public" if is_public else "private",
+    }
+
+
+async def _owned_playlist_or_error(playlist_id: str, user: str, password: str) -> dict:
+    item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    if not item:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    owner = str(item.get("owner") or "").strip()
+    if not owner or owner.casefold() != user.casefold():
+        raise HTTPException(status_code=403, detail="Only the playlist owner can change this playlist")
+    return item
+
+
 @router.get("/api/v1/navidrome/songs")
 async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False):
     claims = require_auth(req)
@@ -573,19 +612,21 @@ async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False
 @router.get("/api/v1/navidrome/playlists")
 async def navidrome_playlists(req: Request):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
-    items = await nav.playlists(user=user, password=password)
-    return JSONResponse({"items": items})
+    user, password = _require_navidrome_identity(claims)
+    items = [row for item in await nav.playlists(user=user, password=password) if (row := _playlist_for_viewer(item, user))]
+    items.sort(key=lambda item: (not item["is_owner"], str(item.get("name") or "").casefold()))
+    return JSONResponse({"items": items, "viewer": user})
 
 
 @router.get("/api/v1/navidrome/playlists/{playlist_id}")
 async def navidrome_playlist_detail(req: Request, playlist_id: str):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = _require_navidrome_identity(claims)
     item = await nav.playlist_detail(playlist_id, user=user, password=password)
+    item = _playlist_for_viewer(item, user) if item else None
     if not item:
         raise HTTPException(status_code=404, detail="Playlist not found")
-    return JSONResponse({"item": item})
+    return JSONResponse({"item": item, "viewer": user})
 
 
 @router.post("/api/v1/navidrome/playlists")
@@ -598,12 +639,13 @@ async def navidrome_playlist_create(req: Request):
     name = str((body or {}).get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="Playlist name is required")
-    user, password = _navidrome_user_password(claims)
+    user, password = _require_navidrome_identity(claims)
     playlist_id = await nav.create_playlist(name, user=user, password=password)
     if not playlist_id:
         raise HTTPException(status_code=502, detail="Could not create playlist")
     item = await nav.playlist_detail(playlist_id, user=user, password=password)
-    return JSONResponse({"ok": True, "item": item or {"id": playlist_id, "name": name}})
+    item = _playlist_for_viewer(item, user) if item else None
+    return JSONResponse({"ok": True, "item": item or {"id": playlist_id, "name": name, "owner": user, "public": False, "is_owner": True, "can_edit": True, "visibility": "private"}})
 
 
 @router.post("/api/v1/navidrome/playlists/{playlist_id}")
@@ -616,16 +658,21 @@ async def navidrome_playlist_update(req: Request, playlist_id: str):
     name = body.get("name") if isinstance(body, dict) else None
     add_track_ids = body.get("add_track_ids") if isinstance(body, dict) else None
     remove_indexes = body.get("remove_indexes") if isinstance(body, dict) else None
+    public = body.get("public") if isinstance(body, dict) else None
     if add_track_ids is not None and not isinstance(add_track_ids, list):
         raise HTTPException(status_code=400, detail="add_track_ids must be a list")
     if remove_indexes is not None and not isinstance(remove_indexes, list):
         raise HTTPException(status_code=400, detail="remove_indexes must be a list")
-    user, password = _navidrome_user_password(claims)
+    if public is not None and not isinstance(public, bool):
+        raise HTTPException(status_code=400, detail="public must be a boolean")
+    user, password = _require_navidrome_identity(claims)
+    await _owned_playlist_or_error(playlist_id, user, password)
     ok = await nav.update_playlist(
         playlist_id,
         name=name,
         add_track_ids=[str(track_id or "").strip() for track_id in (add_track_ids or []) if str(track_id or "").strip()],
         remove_indexes=[int(index) for index in (remove_indexes or [])],
+        public=public,
         user=user,
         password=password,
     )
@@ -634,13 +681,14 @@ async def navidrome_playlist_update(req: Request, playlist_id: str):
     item = await nav.playlist_detail(playlist_id, user=user, password=password)
     if not item:
         raise HTTPException(status_code=404, detail="Playlist not found after update")
-    return JSONResponse({"ok": True, "item": item})
+    return JSONResponse({"ok": True, "item": _playlist_for_viewer(item, user)})
 
 
 @router.delete("/api/v1/navidrome/playlists/{playlist_id}")
 async def navidrome_playlist_delete(req: Request, playlist_id: str):
     claims = require_auth(req)
-    user, password = _navidrome_user_password(claims)
+    user, password = _require_navidrome_identity(claims)
+    await _owned_playlist_or_error(playlist_id, user, password)
     ok = await nav.delete_playlist(playlist_id, user=user, password=password)
     if not ok:
         raise HTTPException(status_code=502, detail="Could not delete playlist")

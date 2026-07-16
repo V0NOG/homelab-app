@@ -365,6 +365,7 @@ async def update_playlist(
     name: Optional[str] = None,
     add_track_ids: Optional[list[str]] = None,
     remove_indexes: Optional[list[int]] = None,
+    public: Optional[bool] = None,
     user: Optional[str] = None,
     password: Optional[str] = None,
 ) -> bool:
@@ -378,6 +379,8 @@ async def update_playlist(
     params.append(("playlistId", playlist_id))
     if name is not None:
         params.append(("name", str(name).strip()))
+    if public is not None:
+        params.append(("public", "true" if public else "false"))
     for sid in add_track_ids or []:
         sid = str(sid or "").strip()
         if sid:
@@ -387,7 +390,10 @@ async def update_playlist(
     try:
         async with httpx.AsyncClient(timeout=12.0, trust_env=False) as client:
             response = await client.get(f"{_base()}/rest/updatePlaylist.view", params=params)
-        return response.status_code < 400
+        if response.status_code >= 400:
+            return False
+        payload = response.json().get("subsonic-response", {})
+        return payload.get("status") == "ok"
     except Exception as e:
         logger.debug("Navidrome update playlist failed: %s", e)
         return False
@@ -403,7 +409,10 @@ async def delete_playlist(playlist_id: str, user: Optional[str] = None, password
     try:
         async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
             response = await client.get(f"{_base()}/rest/deletePlaylist.view", params={**auth, "id": playlist_id})
-        return response.status_code < 400
+        if response.status_code >= 400:
+            return False
+        payload = response.json().get("subsonic-response", {})
+        return payload.get("status") == "ok"
     except Exception as e:
         logger.debug("Navidrome delete playlist failed: %s", e)
         return False
