@@ -21,6 +21,7 @@ function musicCinemaView() {
     queueItems: [],
     libraryItems: [],
     librarySelected: null,
+    libraryMobilePane: 'songs',
     libraryLoading: false,
     libraryCacheStatus: '',
     libraryFilter: '',
@@ -105,6 +106,7 @@ function musicCinemaView() {
       this.section = 'discover';
       this.libraryItems = [];
       this.librarySelected = null;
+      this.libraryMobilePane = 'songs';
       this.libraryCacheStatus = '';
       this.playlistItems = [];
       this.playlistSelected = null;
@@ -129,6 +131,7 @@ function musicCinemaView() {
 
     setSection(section) {
       const next = ['discover', 'detail', 'queue', 'library', 'repair'].includes(section) ? section : 'discover';
+      const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -136,7 +139,10 @@ function musicCinemaView() {
       }
       this.section = next;
       if (next === 'queue') this.loadQueue();
-      if (next === 'library') Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
+      if (next === 'library') {
+        if (previous !== 'library') this.libraryMobilePane = 'songs';
+        Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
+      }
       if (next === 'repair') Promise.allSettled([this.loadRepair(false), this.loadRepairHistory()]);
     },
 
@@ -856,6 +862,22 @@ function musicCinemaView() {
       this.libraryEditing = false;
       this.libraryEditStatus = '';
       this.populateLibraryEditForm(item);
+      if (window.matchMedia?.('(max-width: 680px)').matches) this.setLibraryMobilePane('selected');
+    },
+
+    setLibraryMobilePane(pane = 'songs', scroll = true) {
+      const next = ['songs', 'selected', 'playlists', 'import'].includes(pane) ? pane : 'songs';
+      this.libraryMobilePane = next;
+      if (!scroll || !window.matchMedia?.('(max-width: 680px)').matches) return;
+      Alpine.nextTick(() => {
+        const selector = {
+          songs: '[data-music-mobile-target="songs"]',
+          selected: '[data-music-mobile-target="selected"]',
+          playlists: '[data-music-mobile-target="playlists"]',
+          import: '[data-music-mobile-target="import"]',
+        }[next];
+        document.querySelector(`.musicCinemaPage ${selector}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      });
     },
 
     selectPlaylist(item) {

@@ -340,6 +340,10 @@ def test_frontend_public_navidrome_playlists_are_read_only():
     assert "pimedia:auth-changed" in js
     assert "pimedia_music_cinema_library_v2:${username}" in js
     assert "pimedia_music_cinema_library_v1" not in js
+    assert "libraryMobilePane: 'songs'" in js
+    assert "setLibraryMobilePane" in js
+    assert 'aria-label="Mobile music library sections"' in html
+    assert "setLibraryMobilePane('playlists')" in html
 
 
 def test_admin_create_reports_partial_failure(monkeypatch, tmp_path):

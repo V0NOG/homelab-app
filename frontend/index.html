@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=327" />
+  <link rel="stylesheet" href="/css/app.css?v=328" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '327';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '328';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2933,7 +2933,7 @@
           </section>
 
           <section class="torrentCinemaView torrentView" x-show="section==='library'" x-cloak>
-            <div class="musicLibraryExperience">
+            <div class="musicLibraryExperience" :data-mobile-music-pane="libraryMobilePane">
               <section class="musicLibraryOverviewCard">
                 <div class="musicLibraryOverviewCopy">
                   <span class="chip green">Navidrome connected</span>
@@ -2948,7 +2948,14 @@
                 </div>
               </section>
 
-              <div class="musicLibraryCommandBar">
+              <nav class="musicLibraryMobileNav" aria-label="Mobile music library sections">
+                <button type="button" :class="{active:libraryMobilePane==='songs'}" :aria-pressed="libraryMobilePane==='songs'" @click="setLibraryMobilePane('songs')">Songs</button>
+                <button type="button" :class="{active:libraryMobilePane==='selected'}" :aria-pressed="libraryMobilePane==='selected'" @click="setLibraryMobilePane('selected')">Selected</button>
+                <button type="button" :class="{active:libraryMobilePane==='playlists'}" :aria-pressed="libraryMobilePane==='playlists'" @click="setLibraryMobilePane('playlists')">Playlists</button>
+                <button type="button" :class="{active:libraryMobilePane==='import'}" :aria-pressed="libraryMobilePane==='import'" @click="setLibraryMobilePane('import')">Import</button>
+              </nav>
+
+              <div class="musicLibraryCommandBar" data-music-mobile-target="songs">
                 <input x-model="libraryFilter" type="search" placeholder="Filter title, artist, album, or file..." aria-label="Filter music library" />
                 <select x-model="librarySort" aria-label="Sort music library">
                   <option value="recent">Recently added</option>
@@ -2984,7 +2991,8 @@
                   </div>
                 </section>
 
-                <section class="musicLibraryInspectorV2">
+                <section class="musicLibraryInspectorV2" data-music-mobile-target="selected">
+                  <button class="musicLibraryMobileBack" type="button" @click="setLibraryMobilePane('songs')">← Back to songs</button>
                   <div class="panelHeader"><div><h3>Now selected</h3><p>File health and actions for one library track.</p></div><span class="chip green">No duplicate</span></div>
                   <div class="musicLibraryInspectorHero">
                     <span class="musicLibraryInspectorArt" :style="coverStyle(librarySelected || selected || {})"></span>
@@ -3029,7 +3037,7 @@
                 </section>
               </div>
 
-              <section class="musicPlaylistStudioV2">
+              <section class="musicPlaylistStudioV2" data-music-mobile-target="playlists">
                 <div class="musicPlaylistRailV2">
                   <div class="panelHeader">
                     <div><h3>Playlists</h3><p x-text="playlistItems.length ? playlistCollectionSummary() : 'Choose a list or start a new one.'"></p></div>
@@ -3158,7 +3166,7 @@
                 </div>
               </section>
 
-              <section class="musicPlaylistImportV2">
+              <section class="musicPlaylistImportV2" data-music-mobile-target="import">
                 <div class="musicPlaylistImportIntroV2">
                   <span class="chip orange">Import playlist</span>
                   <h3>Bring an existing list with you.</h3>
@@ -10826,7 +10834,7 @@
 <script defer src="/js/views/activity.js?v=326"></script>
 <script defer src="/js/views/torrents.js?v=326"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=327"></script>
+<script defer src="/js/views/music-cinema.js?v=328"></script>
 <script defer src="/js/views/music.js?v=326"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
