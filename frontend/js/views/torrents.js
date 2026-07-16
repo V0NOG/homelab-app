@@ -1269,7 +1269,8 @@ function torrentsView() {
 
     torrentCinemaOwnsItem(item) {
       const category = String(item?.category || '').toLowerCase();
-      return item?.workflow_owner !== 'books' && !['book', 'books', 'ebook', 'ebooks'].includes(category);
+      return item?.workflow_owner !== 'books'
+        && !['book', 'books', 'ebook', 'ebooks', 'audiobook', 'audiobooks'].includes(category);
     },
 
     torrentCinemaQueueMeta(item) {
@@ -2596,10 +2597,12 @@ function torrentsView() {
       try {
         const data = await API.torrentSources();
         // Backend returns { piratebay: {...}, "1337x": {...}, nyaa: {...} }
-        this.sources = Object.entries(data).map(([name, info]) => ({
-          name,
-          categories: info.categories || [],
-        }));
+        this.sources = Object.entries(data)
+          .filter(([name]) => name !== 'audiobookbay')
+          .map(([name, info]) => ({
+            name,
+            categories: info.categories || [],
+          }));
       } catch { this.sources = []; }
     },
 

@@ -22,6 +22,7 @@ QUEUE_MAX_ITEMS = 200
 HISTORY_MAX_ITEMS = 100
 TIMELINE_MAX_ITEMS = 24
 _POLL_INTERVAL = 5  # seconds between status polls
+_STARTUP_GRACE_SECONDS = 30
 _TRANSFER_RECOVERY_COOLDOWN = 120
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
@@ -640,11 +641,16 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry.setdefault("diagnostic", entry.get("diagnostic") or "")
     category = str(entry.get("category") or "").strip().lower()
     is_book_download = category in {"book", "books", "ebook", "ebooks"}
+    is_audiobook_download = category in {"audiobook", "audiobooks"}
     legacy_book_download = is_book_download and "book_auto_import" not in entry
-    if is_book_download:
-        entry.setdefault("workflow_owner", "books")
+    if is_book_download or is_audiobook_download:
+        if not entry.get("workflow_owner"):
+            entry["workflow_owner"] = "books"
     else:
         entry.setdefault("workflow_owner", "")
+    if is_book_download:
+        if entry.get("status") not in _TERMINAL_STATUSES | {"moving"}:
+            entry["book_auto_import"] = False
     entry.setdefault(
         "book_auto_import",
         legacy_book_download and entry.get("status") not in _TERMINAL_STATUSES | {"moving"},
@@ -1397,6 +1403,10 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "fallback_index": 0,
             "created_at": _now(),
             "updated_at": _now(),
+            # The queue poller runs independently from the background task
+            # that adds the magnet to Transmission. Give that task time to
+            # finish before treating a missing Transmission id as a failure.
+            "startup_grace_until": _now() + _STARTUP_GRACE_SECONDS,
             "completed_at": None,
             "reviewed_at": None,
             "moved_at": None,
@@ -2418,11 +2428,28 @@ async def poll_once() -> None:
                             "error": None,
                         },
                     )
-                    if entry.get("book_auto_import") or (entry.get("kindle_user_id") or ""):
+                    if entry.get("book_auto_import"):
                         try:
                             asyncio.create_task(_auto_book_dispatch(qid))
                         except Exception as e:
                             logger.warning("auto-book dispatch schedule failed qid=%s: %s", qid, e)
+                elif (
+                    entry.get("status") == "queued"
+                    and _now() < int(
+                        entry.get("startup_grace_until")
+                        or (int(entry.get("created_at") or 0) + _STARTUP_GRACE_SECONDS)
+                    )
+                ):
+                    await _update(
+                        qid,
+                        "queued",
+                        progress=0.0,
+                        extra={
+                            "status_message": "Starting in Transmission",
+                            "diagnostic": "PiMedia is handing the magnet to Transmission.",
+                            "error": None,
+                        },
+                    )
                 elif entry.get("status") in {"queued", "downloading", "finalising", "stalled", "stopped", "paused", "staging_missing"}:
                     msg = "Torrent is no longer in Transmission. Retry will add it again, or remove it if you cancelled it."
                     await _update(
@@ -2669,7 +2696,7 @@ async def poll_once() -> None:
             # Books-owned torrents use a safe ebook-only import path instead
             # of appearing in the movie/TV review workspace.
             if new_status == "ready" and entry.get("status") != "ready" and (
-                entry.get("book_auto_import") or (entry.get("kindle_user_id") or "")
+                entry.get("book_auto_import")
             ):
                 try:
                     asyncio.create_task(_auto_book_dispatch(qid))
@@ -2829,4 +2856,74 @@ async def _auto_book_dispatch(qid: str) -> None:
                 cur["kindle_requested"] = False
                 cur["kobo_device_ids"] = ""
                 cur["book_auto_import"] = False
+                _save_sync()
+
+
+async def deliver_approved_book_files(qid: str, moved_files: list[str]) -> dict[str, Any]:
+    """Complete deferred Kindle/Kobo delivery after a user-approved Books move."""
+    entry = _queue.get(qid)
+    if not entry:
+        return {"kindle_sent": 0, "kobo_ready": 0}
+    jellyfin_id = (entry.get("kindle_user_id") or "").strip()
+    kindle_requested = bool(entry.get("kindle_requested"))
+    kobo_ids = [value for value in (entry.get("kobo_device_ids") or "").split(",") if value]
+    paths = [Path(value) for value in moved_files if Path(value).suffix.lower() in _EBOOK_EXTS and Path(value).is_file()]
+    result = {"kindle_sent": 0, "kindle_failed": 0, "kobo_ready": 0, "kobo_waiting": 0, "kobo_failed": 0}
+
+    from app.auth import kindle_store, kobo_store
+    from app.services import kindle as kindle_service
+    from app.services.media import kobo_receiver
+
+    try:
+        if kindle_requested and jellyfin_id and paths:
+            linked_emails = kindle_store.get_emails(jellyfin_id)
+            if linked_emails and kindle_service.is_configured():
+                selected = (entry.get("kindle_email") or "").strip().lower()
+                kindle_emails = linked_emails if selected == "__all__" else [selected if selected in linked_emails else linked_emails[0]]
+                for path in paths:
+                    for kindle_email in kindle_emails:
+                        try:
+                            await kindle_service.send_book(kindle_email, path, path.stem)
+                            result["kindle_sent"] += 1
+                        except Exception as exc:
+                            logger.warning("approved-book Kindle send failed file=%s: %s", path.name, type(exc).__name__)
+                            result["kindle_failed"] += 1
+
+        for dev_id in kobo_ids if jellyfin_id else []:
+            dev = kobo_store.get_device(jellyfin_id, dev_id)
+            if not dev:
+                continue
+            device_ready = device_waiting = device_failed = 0
+            for path in paths:
+                try:
+                    await kobo_receiver.publish_to_device(
+                        jellyfin_id, dev, path, path.stem, kepubify=bool(dev.get("kepubify")),
+                    )
+                    result["kobo_ready"] += 1
+                    device_ready += 1
+                except kobo_receiver.KoboReceiverOffline:
+                    result["kobo_waiting"] += 1
+                    device_waiting += 1
+                except Exception as exc:
+                    logger.warning("approved-book Kobo delivery failed file=%s dev=%s: %s", path.name, dev_id, type(exc).__name__)
+                    result["kobo_failed"] += 1
+                    device_failed += 1
+            status = ("Ready on Kobo receiver" if device_ready and not (device_waiting or device_failed)
+                      else "Waiting for receiver" if device_waiting and not device_failed
+                      else "Partially delivered" if device_ready else "Failed")
+            try:
+                kobo_store.record_transfer(jellyfin_id, dev_id, status)
+            except Exception:
+                pass
+        return result
+    finally:
+        async with _lock:
+            cur = _queue.get(qid)
+            if cur:
+                cur["kindle_user_id"] = ""
+                cur["kindle_email"] = ""
+                cur["kindle_requested"] = False
+                cur["kobo_device_ids"] = ""
+                cur["book_auto_import"] = False
+                cur["book_delivery_result"] = result
                 _save_sync()

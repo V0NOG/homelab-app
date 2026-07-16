@@ -68,6 +68,8 @@ _FAST_ALL_SOURCES_BY_CATEGORY = {
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
 _ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav"}
 _ALLOWED_SUB_EXT   = {".srt", ".ass", ".ssa", ".sub", ".vtt"}
+_ALLOWED_BOOK_EXT  = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".djvu", ".fb2", ".txt", ".html", ".htm", ".doc", ".docx", ".rtf", ".cbz", ".cbr"}
+_ALLOWED_BOOK_SIDECAR_EXT = {".jpg", ".jpeg", ".png", ".webp", ".opf", ".xml", ".nfo"}
 _JUNK_EXT = {".nfo", ".txt", ".sfv", ".md5", ".jpg", ".png", ".url", ".torrent"}
 _JUNK_HINTS = {"sample", "rarbg", "eztv", "yify", "ettv", "mkvcage"}
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -573,7 +575,9 @@ def _collect_files(staging_dir: Path) -> list[dict]:
             size = p.stat().st_size
         except Exception:
             size = 0
-        if ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT:
+        if ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT or ext in _ALLOWED_BOOK_EXT:
+            action = "keep"
+        elif ext in _ALLOWED_BOOK_SIDECAR_EXT and re.search(r"(^|[._\-\s])(cover|folder|front|metadata)([._\-\s]|$)", p.name, re.I):
             action = "keep"
         elif ext in _JUNK_EXT or any(h in p.name.lower() for h in _JUNK_HINTS):
             action = "delete"
@@ -657,6 +661,9 @@ async def _audiobook_metadata(title: str, limit: int = 6) -> tuple[list[dict], f
 def _guess_category(title: str, files: list[dict]) -> str:
     video = [f for f in files if f["ext"] in _ALLOWED_VIDEO_EXT]
     audio = [f for f in files if f["ext"] in _ALLOWED_AUDIO_EXT]
+    books = [f for f in files if f["ext"] in _ALLOWED_BOOK_EXT]
+    if books and not video and not audio:
+        return "books"
     # Audiobook: .m4b/.aax files, or audio-only with title hints
     ab_files = [f for f in audio if f["ext"] in _AUDIOBOOK_FILE_EXT]
     if ab_files and not video:
@@ -1117,8 +1124,12 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     kindle_send = bool(body.get("kindle_send", False))
     kindle_send_all = bool(body.get("kindle_send_all", False))
     is_book_category = category.lower() in {"book", "books", "ebook", "ebooks"}
-    workflow_owner = "books" if is_book_category and body.get("workflow_owner") == "books" else ""
-    book_auto_import = bool(is_book_category and body.get("book_auto_import", False))
+    is_books_workflow_category = is_book_category or category.lower() in {"audiobook", "audiobooks"}
+    workflow_owner = "books" if is_books_workflow_category else ""
+    # Books-owned torrents always stop for file/metadata approval. Keep the
+    # legacy field in the queue schema, but do not let old clients bypass the
+    # Books Queue by requesting automatic import.
+    book_auto_import = False
 
     if not magnet or not magnet.startswith("magnet:"):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")
@@ -1467,7 +1478,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     guessed_cat = _guess_category(raw_title, files)
     if guessed_cat == "tv":
         category = "tv"
-    elif stored_cat in {"movies", "tv", "music", "audiobooks"}:
+    elif stored_cat in {"movies", "tv", "music", "audiobooks", "books"}:
         category = stored_cat
     else:
         category = guessed_cat
@@ -1595,8 +1606,6 @@ async def process(req: Request, _: None = Depends(require_auth)):
     staging_dir = Path(entry["staging_dir"])
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
-    await dl_queue.mark_moving(qid)
-
     settings = get_settings()
     dest_type = _normalise_dest_type(str(body.get("dest_type") or "movies"))
     dest_map = {
@@ -1604,6 +1613,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "tv": settings.final_tv_dir,
         "music": settings.final_music_dir,
         "audiobooks": settings.final_audiobooks_dir,
+        "books": settings.final_books_dir,
         "youtube": settings.youtube_base_dir,
         "other": getattr(settings, "media_root_dir", settings.staging_base_dir.parent),
     }
@@ -1629,6 +1639,11 @@ async def process(req: Request, _: None = Depends(require_auth)):
             show_dir = dest_base / _safe_title(author_name, max_len=100) / _safe_title(book_name)
         else:
             show_dir = dest_base / _safe_title(book_name)
+    elif dest_type == "books":
+        book_name = user_title or entry.get("title") or entry.get("transmission_name") or "Unknown"
+        book_stem = f"{book_name} ({user_year})" if user_year and user_title else book_name
+        author_name = (body.get("book_author") or body.get("audiobook_author") or "").strip()
+        show_dir = dest_base / _safe_title(author_name, max_len=100) if author_name else dest_base
     else:
         subfolder_name = user_custom or user_title or entry.get("title") or "Unknown"
         if user_year and user_title and not user_custom:
@@ -1651,6 +1666,14 @@ async def process(req: Request, _: None = Depends(require_auth)):
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
     keep_rels_set = set(keep_rels)
+    if dest_type == "books":
+        selected = [f for f in files if f["rel"] in keep_rels_set]
+        invalid = [f["rel"] for f in selected if f.get("ext") not in _ALLOWED_BOOK_EXT | _ALLOWED_BOOK_SIDECAR_EXT]
+        if invalid:
+            raise HTTPException(status_code=400, detail=f"Unsupported Books file selected: {invalid[0]}")
+        if not any(f.get("ext") in _ALLOWED_BOOK_EXT for f in selected):
+            raise HTTPException(status_code=400, detail="Select at least one ebook file")
+    await dl_queue.mark_moving(qid)
     kept_video_rels = [
         f["rel"] for f in files
         if f["rel"] in keep_rels_set and (f.get("ext") or Path(f["rel"]).suffix.lower()) in _ALLOWED_VIDEO_EXT
@@ -1687,6 +1710,8 @@ async def process(req: Request, _: None = Depends(require_auth)):
             return _canonical_tv_filename(rel, season, fallback_episode, show_name) or Path(rel).name
         if dest_type == "movies" and len(kept_video_rels) == 1:
             return _canonical_movie_filename(rel, show_dir.name) or Path(rel).name
+        if dest_type == "books" and Path(rel).suffix.lower() in _ALLOWED_BOOK_EXT:
+            return f"{_safe_title(book_stem, max_len=180)}{Path(rel).suffix.lower()}"
         return Path(rel).name
 
     moved: list[str] = []
@@ -1723,12 +1748,15 @@ async def process(req: Request, _: None = Depends(require_auth)):
     activity_router.invalidate_alerts_cache()
 
     audiobookshelf_scan = None
+    book_delivery = None
     scan_warning = ""
     if dest_type == "audiobooks" and moved and not errors:
         audiobookshelf_scan = await audiobookshelf.scan_library()
         await dl_queue.record_audiobookshelf_scan(qid, audiobookshelf_scan)
         if not audiobookshelf_scan.get("ok"):
             scan_warning = "Audiobook moved successfully, but Audiobookshelf scan failed."
+    elif dest_type == "books" and moved and not errors:
+        book_delivery = await dl_queue.deliver_approved_book_files(qid, moved)
 
     moved_item = next((item for item in dl_queue.all_items("moved") if item.get("id") == qid), None)
 
@@ -1739,6 +1767,7 @@ async def process(req: Request, _: None = Depends(require_auth)):
         "dest_dir": str(show_dir),
         "item": moved_item,
         "audiobookshelf_scan": audiobookshelf_scan,
+        "book_delivery": book_delivery,
         "warning": scan_warning,
     })
 

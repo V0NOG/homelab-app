@@ -26,6 +26,18 @@ function syncStandaloneModeClass() {
   document.documentElement.classList.toggle('is-standalone', standalone);
 }
 
+function pimediaTokenExpiresAt(token) {
+  try {
+    const payload = String(token || '').split('.')[1] || '';
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+    const claims = JSON.parse(atob(padded));
+    return Number(claims?.exp || 0) * 1000;
+  } catch {
+    return 0;
+  }
+}
+
 syncStandaloneModeClass();
 
 // All tab panels stay mounted so switching is instant, but Alpine otherwise
@@ -87,6 +99,7 @@ document.addEventListener('alpine:init', () => {
     _eventReconnectTimer: null,
     _eventReconnectDelay: 1500,
     _eventRefreshTimers: {},
+    _authExpiryTimer: null,
     _lastNeedsReviewCount: 0,
     _needsReviewNoticeReady: false,
     _queueNotifyReady: false,
@@ -136,6 +149,7 @@ document.addEventListener('alpine:init', () => {
       window.addEventListener('touchstart', (event) => this._handleEdgeSwipeStart(event), { passive: true });
       window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
       if (this.token) {
+        this._scheduleAuthExpiry();
         this._loadMe();
         Alpine.nextTick(() => Alpine.store('nowPlaying')._poll());
         this._loadActivityAlerts(true);
@@ -285,6 +299,7 @@ document.addEventListener('alpine:init', () => {
       const data = await API.login(username, password);
       this.token = data.access_token || data.token;
       localStorage.setItem('hl_token', this.token);
+      this._scheduleAuthExpiry();
       this.authNotice = '';
       await this._loadMe();
       this._startEventStream();
@@ -298,6 +313,8 @@ document.addEventListener('alpine:init', () => {
     },
 
     logout(reason = '') {
+      clearTimeout(this._authExpiryTimer);
+      this._authExpiryTimer = null;
       this.token = '';
       this.user = null;
       this.role = '';
@@ -308,6 +325,19 @@ document.addEventListener('alpine:init', () => {
       localStorage.removeItem('hl_active_tab');
       this._stopEventStream();
       this.activeTab = 'activity';
+    },
+
+    _scheduleAuthExpiry() {
+      clearTimeout(this._authExpiryTimer);
+      this._authExpiryTimer = null;
+      const expiresAt = pimediaTokenExpiresAt(this.token);
+      if (!expiresAt) return;
+      const delay = expiresAt - Date.now() - 5000;
+      if (delay <= 0) {
+        this.logout('expired');
+        return;
+      }
+      this._authExpiryTimer = setTimeout(() => this.logout('expired'), delay);
     },
 
     showTab(tab) {
@@ -591,7 +621,11 @@ document.addEventListener('alpine:init', () => {
       this._eventReconnectDelay = Math.min(30000, Math.round(delay * 1.8));
       this._eventReconnectTimer = setTimeout(() => {
         this._eventReconnectTimer = null;
-        if (this.token && !this.offlineMode && navigator.onLine !== false) this._startEventStream();
+        if (!this.token || this.offlineMode || navigator.onLine === false) return;
+        this._checkServerReachable().then(reachable => {
+          if (reachable) this._startEventStream();
+          else if (this.token && !this.offlineMode && navigator.onLine !== false) this._scheduleEventStreamReconnect(null);
+        });
       }, delay);
     },
 

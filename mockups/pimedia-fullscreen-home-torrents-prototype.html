@@ -760,6 +760,36 @@
     }
     .seg button.active { text-align: left; }
 
+    .torrent { --seg-accent: 105, 167, 255; }
+    .music { --seg-accent: 255, 128, 184; }
+    .books { --seg-accent: 110, 231, 167; }
+    .manga { --seg-accent: 105, 167, 255; }
+
+    .seg button {
+      position: relative;
+      overflow: hidden;
+      transition: transform .18s ease, border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .seg button:not(.active):hover {
+        transform: translateX(3px);
+        border-color: rgba(var(--seg-accent, 105, 167, 255), .48);
+        background: linear-gradient(90deg, rgba(var(--seg-accent, 105, 167, 255), .14), rgba(255,255,255,.07));
+        color: #f8fafc;
+        box-shadow: inset 3px 0 rgba(var(--seg-accent, 105, 167, 255), .72), 0 10px 24px rgba(0,0,0,.16);
+      }
+    }
+
+    .seg button:active { transform: translateX(1px) scale(.99); }
+    .seg button:focus-visible {
+      outline: 2px solid rgba(var(--seg-accent, 105, 167, 255), .82);
+      outline-offset: 3px;
+    }
+    .seg button.active {
+      box-shadow: 0 14px 34px rgba(0,0,0,.28), 0 0 0 1px rgba(var(--seg-accent, 105, 167, 255), .3);
+    }
+
     .torrentView { display: none; scroll-margin-top: 84px; }
     .torrentView.active { display: grid; gap: 16px; }
 
@@ -878,6 +908,8 @@
     }
 
     .progress {
+      display: block;
+      width: 100%;
       height: 5px;
       margin-top: 9px;
       overflow: hidden;
@@ -2384,6 +2416,126 @@
     .bookReviewInspectorFacts > span { display: grid; gap: 3px; padding: 7px; border-radius: 9px; background: rgba(255, 255, 255, .045); font-size: 9px; }
     .bookReviewInspectorFacts small { color: var(--muted); font-size: 6px; letter-spacing: .08em; }
 
+    .bookQueueWorkspace {
+      min-height: 590px;
+      display: grid;
+      grid-template-columns: minmax(310px, .78fr) minmax(0, 1.22fr);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 25px;
+      background: rgba(7, 11, 18, .5);
+    }
+
+    .bookQueueRail {
+      min-width: 0;
+      border-right: 1px solid var(--line);
+      background: rgba(255, 255, 255, .025);
+    }
+
+    .bookQueueRail > .panelHeader {
+      padding: 15px 15px 0;
+    }
+
+    .bookQueueToolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 0 15px 14px;
+    }
+
+    .bookQueueToolbar .chip {
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease, color .16s ease;
+    }
+
+    .bookQueueToolbar .chip.active {
+      border-color: rgba(110, 231, 167, .42);
+      background: rgba(110, 231, 167, .15);
+      color: #dcffe9;
+    }
+
+    .bookQueueRows { display: grid; }
+
+    .bookQueueRow {
+      width: 100%;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr) auto;
+      gap: 11px;
+      align-items: center;
+      padding: 13px 15px;
+      border: 0;
+      border-top: 1px solid rgba(255, 255, 255, .075);
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      transition: background .16s ease, box-shadow .16s ease;
+    }
+
+    .bookQueueRow:hover { background: rgba(255, 255, 255, .045); }
+    .bookQueueRow.active {
+      background: linear-gradient(90deg, rgba(110, 231, 167, .13), rgba(110, 231, 167, .025));
+      box-shadow: inset 3px 0 rgba(110, 231, 167, .8);
+    }
+
+    .bookQueueRowCopy { min-width: 0; display: grid; gap: 3px; }
+    .bookQueueRowCopy strong,
+    .bookQueueRowCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bookQueueRowCopy small { color: var(--muted); font-size: 11px; }
+
+    .bookQueueInspector {
+      min-width: 0;
+      display: grid;
+      align-content: start;
+      gap: 15px;
+      padding: 18px;
+    }
+
+    .bookQueueInspectorHero {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+
+    .bookQueueCover {
+      min-height: 126px;
+      display: grid;
+      place-content: center;
+      gap: 12px;
+      border-radius: 12px 17px 17px 12px;
+      background: linear-gradient(155deg, var(--cover-a, #294f7a), var(--cover-b, #d58442));
+      box-shadow: 0 16px 34px rgba(0, 0, 0, .3), inset 6px 0 rgba(255, 255, 255, .08);
+      text-align: center;
+      font-weight: 900;
+    }
+
+    .bookQueueCover small { font-size: 7px; letter-spacing: .15em; }
+    .bookQueueInspectorCopy { min-width: 0; display: grid; justify-items: start; gap: 6px; }
+    .bookQueueInspectorCopy h3 { margin: 2px 0 0; font-size: clamp(25px, 3vw, 40px); line-height: .98; letter-spacing: -.035em; }
+    .bookQueueInspectorCopy p { margin: 0; color: var(--muted); line-height: 1.45; }
+
+    .bookQueueNotice {
+      padding: 12px 13px;
+      border: 1px solid rgba(var(--notice, 110, 231, 167), .26);
+      border-radius: 14px;
+      background: rgba(var(--notice, 110, 231, 167), .08);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .bookQueueNotice strong { display: block; margin-bottom: 3px; color: var(--ink); }
+
+    .bookQueueMoveGrid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
+    }
+
+    .bookQueueMoveGrid .field.wide { grid-column: 1 / -1; }
+
+    .bookQueueActions { display: flex; flex-wrap: wrap; gap: 8px; }
+
     @media (max-width: 1280px) {
       .bookActivityConceptGrid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2391,6 +2543,15 @@
 
       .bookActivityConcept:last-child {
         grid-column: 1 / -1;
+      }
+
+      .bookQueueWorkspace {
+        grid-template-columns: 1fr;
+      }
+
+      .bookQueueRail {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
       }
     }
 
@@ -2997,6 +3158,24 @@
         align-items: flex-start;
         flex-direction: column;
       }
+      .bookQueueMoveGrid,
+      .bookQueueInspectorHero {
+        grid-template-columns: 1fr;
+      }
+      .bookQueueCover { width: 92px; }
+      .bookActivityConceptIntro {
+        gap: 12px;
+        padding: 15px;
+      }
+      .bookActivityConceptIntro h2 {
+        margin: 4px 0;
+        font-size: 30px;
+      }
+      .bookActivityConceptIntro p { font-size: 13px; }
+      .bookQueueInspector {
+        gap: 13px;
+        padding: 15px;
+      }
       .topbar {
         grid-template-columns: 1fr auto;
         gap: 10px;
@@ -3038,6 +3217,8 @@
       }
       .torrentSide {
         position: static;
+        min-width: 0;
+        max-width: 100%;
         background: rgba(8, 11, 16, .9);
         backdrop-filter: blur(22px);
         -webkit-backdrop-filter: blur(22px);
@@ -3068,6 +3249,24 @@
       .torrentDetailHero,
       .torrentChoiceGrid {
         grid-template-columns: 1fr;
+      }
+      .torrentSide .seg {
+        display: flex;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .torrentSide .seg::-webkit-scrollbar { display: none; }
+      .torrentSide .seg button {
+        width: auto;
+        min-width: max-content;
+        flex: 0 0 auto;
+        justify-content: center;
+        padding-inline: 13px;
       }
       .poster { min-height: 132px; }
       .queueRow {
@@ -3694,7 +3893,7 @@
               <button data-book-tab="reader">Reader</button>
               <button data-book-tab="lists">Lists</button>
               <button data-book-tab="delivery">Delivery</button>
-              <button data-book-tab="designs">3 review layouts</button>
+              <button data-book-tab="queue">Queue <span class="chip orange" style="margin-left:6px;">3</span></button>
             </div>
           </aside>
 
@@ -3954,102 +4153,30 @@
               </div>
             </section>
 
-            <section class="torrentView" data-book-view="designs">
+            <section class="torrentView" data-book-view="queue">
               <div class="bookLibraryPrototype">
                 <section class="bookActivityConceptIntro">
                   <div>
                     <span class="chip green">Books-owned workflow</span>
-                    <h2>Three ways to review and import a book.</h2>
-                    <p>Search, download, identify, and move ebooks or audiobooks without sending the user into Torrent Review. Each direction uses the same automatic OpenLibrary metadata.</p>
+                    <h2>Book downloads stay with Books.</h2>
+                    <p>AudiobookBay and PirateBay ebook requests download through Transmission behind the scenes, then appear here for metadata review, file selection, approval, and library import.</p>
                   </div>
-                  <span class="chip">Separate from Torrents</span>
+                  <span class="chip green">Hidden from Torrent</span>
                 </section>
 
-                <div class="bookActivityConceptGrid">
-                  <section class="bookActivityConcept recommended">
-                    <header class="bookActivityConceptHead">
-                      <div class="bookActivityConceptKicker"><span class="chip green">Direction 01</span><span class="chip green">Recommended</span></div>
-                      <h3>Books pipeline</h3>
-                      <p>A guided three-stage flow. Best for making the next required action unmistakable while completed work stays visible.</p>
-                    </header>
-                    <div class="bookReviewSurface bookReviewPipeline">
-                      <div class="bookReviewStage complete">
-                        <div class="bookReviewStageHead"><span>01</span><strong>Downloaded</strong><span class="chip green">Complete</span></div>
-                        <div class="bookReviewMiniBook"><span class="bookReviewMiniCover audio">PH</span><div><strong>Project Hail Mary</strong><small>16 audio files · 15h 42m</small></div></div>
-                      </div>
-                      <div class="bookReviewStage active">
-                        <div class="bookReviewStageHead"><span>02</span><strong>Review match</strong><span class="chip blue">Now</span></div>
-                        <div class="bookReviewMatchScore"><strong>96%</strong><span>OpenLibrary match</span></div>
-                        <div class="bookReviewField"><label>Type</label><span>Audiobook</span></div>
-                        <div class="bookReviewField"><label>Author</label><span>Andy Weir</span></div>
-                        <div class="bookReviewField"><label>Title</label><span>Project Hail Mary</span></div>
-                        <div class="bookReviewField"><label>Year</label><span>2021</span></div>
-                        <button class="btn primary bookReviewWideAction" type="button">Confirm and import</button>
-                      </div>
-                      <div class="bookReviewStage">
-                        <div class="bookReviewStageHead"><span>03</span><strong>Books library</strong><span class="chip">Next</span></div>
-                        <div class="bookReviewPath">Audiobooks / Andy Weir / Project Hail Mary (2021)</div>
-                        <small>Audiobookshelf scans automatically after import.</small>
-                      </div>
+                <div class="bookQueueWorkspace">
+                  <section class="bookQueueRail">
+                    <div class="panelHeader"><div><h3>Books queue</h3><p id="bookQueueCount">4 requests · 2 need attention</p></div><button class="bookActivityIconBtn" type="button" data-book-queue-action="refresh" aria-label="Refresh Books queue">↻</button></div>
+                    <div class="bookQueueToolbar" aria-label="Filter Books queue">
+                      <button class="chip active" type="button" data-book-queue-filter="all">All</button>
+                      <button class="chip" type="button" data-book-queue-filter="review">Review</button>
+                      <button class="chip" type="button" data-book-queue-filter="active">Downloading</button>
+                      <button class="chip" type="button" data-book-queue-filter="failed">Failed</button>
+                      <button class="chip" type="button" data-book-queue-filter="moved">Imported</button>
                     </div>
+                    <div class="bookQueueRows" id="bookQueueRows"></div>
                   </section>
-
-                  <section class="bookActivityConcept">
-                    <header class="bookActivityConceptHead">
-                      <div class="bookActivityConceptKicker"><span class="chip blue">Direction 02</span><span class="chip">Metadata first</span></div>
-                      <h3>Edition desk</h3>
-                      <p>A focused cover-and-fields editor. Best when users want to verify richer metadata and file choices before import.</p>
-                    </header>
-                    <div class="bookReviewSurface bookReviewEditionDesk">
-                      <div class="bookReviewEditionHero">
-                        <div class="bookReviewLargeCover">PH<span>AUDIOBOOK</span></div>
-                        <div class="bookReviewEditionCopy">
-                          <span class="chip green">High-confidence match</span>
-                          <h4>Project Hail Mary</h4>
-                          <p>Andy Weir · 2021</p>
-                          <small>Cover and details filled from OpenLibrary. Edit anything before importing.</small>
-                        </div>
-                      </div>
-                      <div class="bookReviewDeskFields">
-                        <label><span>Library type</span><select><option>Audiobook</option><option>Ebook</option></select></label>
-                        <label><span>Author</span><input value="Andy Weir" /></label>
-                        <label class="wide"><span>Title</span><input value="Project Hail Mary" /></label>
-                        <label><span>Published</span><input value="2021" /></label>
-                        <label><span>ISBN</span><input value="9780593135204" /></label>
-                      </div>
-                      <div class="bookReviewFiles">
-                        <strong>Files to import</strong>
-                        <label><input type="checkbox" checked /> 01-16 · MP3 chapters <span>1.2 GB</span></label>
-                        <label><input type="checkbox" checked /> cover.jpg <span>842 KB</span></label>
-                        <label><input type="checkbox" /> sample.mp3 <span>4 MB</span></label>
-                      </div>
-                      <div class="bookReviewDeskActions"><button class="btn" type="button">Find another match</button><button class="btn primary" type="button">Import audiobook</button></div>
-                    </div>
-                  </section>
-
-                  <section class="bookActivityConcept">
-                    <header class="bookActivityConceptHead">
-                      <div class="bookActivityConceptKicker"><span class="chip orange">Direction 03</span><span class="chip">Power user</span></div>
-                      <h3>Request inbox</h3>
-                      <p>A dense queue and inspector. Best when several ebook and audiobook requests need review at the same time.</p>
-                    </header>
-                    <div class="bookReviewSurface bookReviewInbox">
-                      <div class="bookReviewInboxList">
-                        <div class="bookReviewInboxHead"><div><strong>Books inbox</strong><small>3 requests</small></div><button class="bookActivityIconBtn" type="button" aria-label="Refresh requests"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 9a7 7 0 0 1 12-2l2 2M4 15l2 2a7 7 0 0 0 12-2"></path></svg></button></div>
-                        <button class="bookReviewInboxRow active" type="button"><span class="bookReviewInboxGlyph audio">A</span><span><strong>Project Hail Mary</strong><small>Audiobook · ready to review</small></span><span class="chip blue">Review</span></button>
-                        <button class="bookReviewInboxRow" type="button"><span class="bookReviewInboxGlyph ebook">E</span><span><strong>Piranesi</strong><small>EPUB · downloading 72%</small></span><span class="chip">72%</span></button>
-                        <button class="bookReviewInboxRow" type="button"><span class="bookReviewInboxGlyph ebook">E</span><span><strong>Dune</strong><small>Imported to Books</small></span><span class="chip green">Ready</span></button>
-                      </div>
-                      <div class="bookReviewInspector">
-                        <div class="bookReviewInspectorTop"><span class="chip blue">Audiobook match</span><strong>96%</strong></div>
-                        <h4>Project Hail Mary</h4>
-                        <p>Andy Weir · 2021 · 16 chapters</p>
-                        <div class="bookReviewInspectorFacts"><span><small>FORMAT</small>MP3</span><span><small>SIZE</small>1.2 GB</span><span><small>DESTINATION</small>Audiobookshelf</span></div>
-                        <div class="bookReviewPath">/Audiobooks/Andy Weir/Project Hail Mary (2021)/</div>
-                        <div class="bookReviewDeskActions"><button class="btn" type="button">Edit details</button><button class="btn primary" type="button">Import</button></div>
-                      </div>
-                    </div>
-                  </section>
+                  <section class="bookQueueInspector" id="bookQueueInspector" aria-live="polite"></section>
                 </div>
               </div>
             </section>
@@ -4444,6 +4571,34 @@
       { title: 'Children of Time', author: 'Adrian Tchaikovsky', meta: 'EPUB · Children of Time #1', path: '/Books/Adrian Tchaikovsky/Children of Time/Children of Time.epub', tone: 'green', source: 'Library', format: 'EPUB', delivery: 'Ready to send', a: '#426b53', b: '#20253d', year: '2015', pages: '608', isbn: '9781447273301', progress: 0, offline: false, sent: '', added: '2 months ago', size: '3.8 MB', summary: 'Human survivors and a rapidly evolving species compete to inherit a terraformed world.' },
     ];
     const bookLibraryItems = bookResults.filter(item => item.format !== 'M4B');
+    const bookQueueItems = [
+      {
+        id: 'hail-mary-audio', title: 'Project Hail Mary', author: 'Andy Weir', year: '2021', kind: 'audiobook',
+        format: 'MP3', size: '1.2 GB', files: '16 chapters + cover', source: 'AudiobookBay', status: 'review', score: 96,
+        detail: 'Downloaded and matched automatically. Confirm the metadata and included files before import.',
+        path: '/Audiobooks/Andy Weir/Project Hail Mary (2021)/', a: '#294f7a', b: '#d58442'
+      },
+      {
+        id: 'piranesi-ebook', title: 'Piranesi', author: 'Susanna Clarke', year: '2020', kind: 'ebook',
+        format: 'EPUB', size: '1.9 MB', files: '1 ebook file', source: 'PirateBay ebooks', status: 'active', progress: 72,
+        detail: 'Downloading through Transmission, owned and displayed by Books.',
+        path: '/Books/Susanna Clarke/Piranesi (2020).epub', a: '#2f7153', b: '#08130f'
+      },
+      {
+        id: 'white-nights-audio', title: 'White Nights and Other Short Stories', author: 'Fyodor Dostoevsky', year: '1848', kind: 'audiobook',
+        format: 'MP3', size: 'Unknown', files: 'Waiting for metadata', source: 'AudiobookBay', status: 'failed',
+        detail: 'No reachable peers supplied torrent metadata. Try a different release; retrying the same dead swarm will not help.',
+        path: '/Audiobooks/Fyodor Dostoevsky/White Nights and Other Short Stories/', a: '#46386f', b: '#b45f52'
+      },
+      {
+        id: 'dune-ebook', title: 'Dune', author: 'Frank Herbert', year: '1965', kind: 'ebook',
+        format: 'EPUB', size: '3.4 MB', files: '1 ebook file + cover', source: 'PirateBay ebooks', status: 'moved',
+        detail: 'Imported to Books and removed from Transmission staging.',
+        path: '/Books/Frank Herbert/Dune (1965).epub', a: '#7c4d2a', b: '#1a1010'
+      },
+    ];
+    let selectedBookQueueId = 'hail-mary-audio';
+    let bookQueueFilter = 'all';
     let selectedBookListId = 'currently-reading';
     let bookPrototypeLists = [
       { id: 'currently-reading', name: 'Currently reading', books: ['Project Hail Mary', 'The Three-Body Problem', 'Piranesi', 'Dune', 'The Left Hand of Darkness', 'Klara and the Sun', 'Station Eleven'] },
@@ -4585,7 +4740,18 @@
       document.querySelectorAll('[data-book-tab]').forEach(btn => btn.classList.toggle('active', btn.dataset.bookTab === tab));
       document.querySelectorAll('[data-book-view]').forEach(view => view.classList.toggle('active', view.dataset.bookView === tab));
       if (tab === 'library') renderBookLibraryPrototype();
-      document.querySelector('[data-book-view].active')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (tab === 'queue') renderBookQueue();
+      const tabs = document.getElementById('bookTabs');
+      const activeTab = tabs?.querySelector(`[data-book-tab="${tab}"]`);
+      if (tabs && activeTab && tabs.scrollWidth > tabs.clientWidth) {
+        const tabsRect = tabs.getBoundingClientRect();
+        const activeRect = activeTab.getBoundingClientRect();
+        tabs.scrollTo({
+          left: tabs.scrollLeft + activeRect.left - tabsRect.left - ((tabs.clientWidth - activeRect.width) / 2),
+          behavior: 'smooth'
+        });
+      }
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }
 
     function showMangaTab(tab) {
@@ -4603,6 +4769,95 @@
       if (item.sent) return { label: item.sent, tone: 'green' };
       if (Number(item.progress) > 0) return { label: 'Reading', tone: 'orange' };
       return { label: 'Ready', tone: 'green' };
+    }
+
+    function bookQueueState(item) {
+      if (item.status === 'review') return { label: 'Review', tone: 'blue', group: 'review' };
+      if (item.status === 'active') return { label: `${item.progress || 0}%`, tone: 'orange', group: 'active' };
+      if (item.status === 'moving') return { label: 'Moving', tone: 'orange', group: 'active' };
+      if (item.status === 'failed') return { label: 'Needs source', tone: 'red', group: 'failed' };
+      return { label: 'Imported', tone: 'green', group: 'moved' };
+    }
+
+    function renderBookQueue() {
+      const rows = document.getElementById('bookQueueRows');
+      const inspector = document.getElementById('bookQueueInspector');
+      if (!rows || !inspector) return;
+      const visible = bookQueueItems.filter(item => bookQueueFilter === 'all' || bookQueueState(item).group === bookQueueFilter);
+      if (!visible.some(item => item.id === selectedBookQueueId) && visible.length) selectedBookQueueId = visible[0].id;
+      rows.innerHTML = visible.length ? visible.map(item => {
+        const state = bookQueueState(item);
+        const glyph = item.kind === 'audiobook' ? 'A' : 'E';
+        const meta = item.status === 'active'
+          ? `${item.source} · downloading ${item.progress || 0}%`
+          : `${item.kind === 'audiobook' ? 'Audiobook' : 'Ebook'} · ${item.source}`;
+        return `
+          <button class="bookQueueRow ${item.id === selectedBookQueueId ? 'active' : ''}" type="button" data-book-queue-id="${item.id}" aria-pressed="${item.id === selectedBookQueueId}">
+            <span class="bookReviewInboxGlyph ${item.kind === 'audiobook' ? 'audio' : 'ebook'}">${glyph}</span>
+            <span class="bookQueueRowCopy"><strong>${item.title}</strong><small>${meta}</small></span>
+            <span class="chip ${state.tone}">${state.label}</span>
+          </button>
+        `;
+      }).join('') : '<div class="musicEmptyState">No book requests match this filter.</div>';
+
+      document.querySelectorAll('[data-book-queue-filter]').forEach(button => {
+        button.classList.toggle('active', button.dataset.bookQueueFilter === bookQueueFilter);
+      });
+      const reviewCount = bookQueueItems.filter(item => ['review', 'failed'].includes(item.status)).length;
+      const count = document.getElementById('bookQueueCount');
+      if (count) count.textContent = `${bookQueueItems.length} requests · ${reviewCount} need attention`;
+
+      const item = bookQueueItems.find(row => row.id === selectedBookQueueId) || visible[0];
+      if (!item) {
+        inspector.innerHTML = '<div class="musicEmptyState">Choose another filter to inspect a request.</div>';
+        return;
+      }
+      const state = bookQueueState(item);
+      const initials = item.title.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+      const notice = item.status === 'review'
+        ? `<div class="bookQueueNotice"><strong>Ready for your approval</strong>Nothing moves until the metadata, file selection, and destination below are confirmed.</div>`
+        : item.status === 'failed'
+          ? `<div class="bookQueueNotice" style="--notice:255,118,118"><strong>Release unavailable</strong>${item.detail}</div>`
+          : item.status === 'active'
+            ? `<div class="bookQueueNotice" style="--notice:255,184,107"><strong>Downloading in Books</strong>${item.detail}<span class="progress" style="--p:${item.progress || 0}%"><span></span></span></div>`
+            : item.status === 'moving'
+              ? `<div class="bookQueueNotice" style="--notice:255,184,107"><strong>Import in progress</strong>Moving selected files, cleaning staging, and requesting the library scan.</div>`
+              : `<div class="bookQueueNotice"><strong>Import complete</strong>${item.detail}</div>`;
+      const reviewFields = item.status === 'review' ? `
+        <div class="bookQueueMoveGrid">
+          <div class="field"><label>Library type</label><select><option>${item.kind === 'audiobook' ? 'Audiobook' : 'Ebook'}</option></select></div>
+          <div class="field"><label>Published</label><input value="${item.year}" /></div>
+          <div class="field wide"><label>Title</label><input value="${item.title}" /></div>
+          <div class="field"><label>Author</label><input value="${item.author}" /></div>
+          <div class="field"><label>Match confidence</label><input value="${item.score}% · OpenLibrary" /></div>
+        </div>
+        <div class="bookReviewFiles" style="padding:0;">
+          <strong>Files to import</strong>
+          <label><input type="checkbox" checked /> ${item.files} <span>${item.size}</span></label>
+          <label><input type="checkbox" checked /> cover.jpg <span>Metadata art</span></label>
+          <label><input type="checkbox" /> sample.mp3 <span>Skip</span></label>
+        </div>
+      ` : '';
+      const actions = item.status === 'review'
+        ? `<button class="btn primary" type="button" data-book-queue-action="approve">Approve & move</button><button class="btn" type="button" data-book-queue-action="match">Find another match</button><button class="btn danger" type="button" data-book-queue-action="remove">Delete staged files</button>`
+        : item.status === 'failed'
+          ? `<button class="btn primary" type="button" data-book-queue-action="alternate">Find another release</button><button class="btn danger" type="button" data-book-queue-action="remove">Remove request</button>`
+          : item.status === 'active'
+            ? `<button class="btn danger" type="button" data-book-queue-action="cancel">Cancel download</button>`
+            : item.status === 'moving'
+              ? `<button class="btn" type="button" disabled>Moving files…</button>`
+              : `<button class="btn primary" type="button" data-book-queue-action="library">Open in ${item.kind === 'audiobook' ? 'Audiobookshelf' : 'Library'}</button>`;
+      inspector.innerHTML = `
+        <div class="bookQueueInspectorHero">
+          <div class="bookQueueCover" style="--cover-a:${item.a};--cover-b:${item.b}">${initials}<small>${item.kind.toUpperCase()}</small></div>
+          <div class="bookQueueInspectorCopy"><span class="chip ${state.tone}">${state.label}</span><h3>${item.title}</h3><p>${item.author} · ${item.year}<br />${item.format} · ${item.size} · ${item.source}</p></div>
+        </div>
+        ${notice}
+        ${reviewFields}
+        <div><small style="display:block;color:var(--muted);margin-bottom:7px;">APPROVED DESTINATION</small><div class="bookReviewPath">${item.path}</div></div>
+        <div class="detailFacts"><span class="chip">Books-owned queue</span><span class="chip">Not shown in Torrent</span><span class="chip">${item.kind === 'audiobook' ? 'Audiobookshelf scan' : 'Clean staging after move'}</span></div>
+        <div class="bookQueueActions">${actions}</div>
+      `;
     }
 
     function renderBookLibraryPrototype() {
@@ -5464,6 +5719,71 @@
         showTorrentTab(torrentTab.dataset.torrentTab);
         return;
       }
+      const bookQueueRow = event.target.closest('[data-book-queue-id]');
+      if (bookQueueRow) {
+        selectedBookQueueId = bookQueueRow.dataset.bookQueueId;
+        renderBookQueue();
+        return;
+      }
+      const bookQueueFilterButton = event.target.closest('[data-book-queue-filter]');
+      if (bookQueueFilterButton) {
+        bookQueueFilter = bookQueueFilterButton.dataset.bookQueueFilter || 'all';
+        renderBookQueue();
+        return;
+      }
+      const bookQueueAction = event.target.closest('[data-book-queue-action]');
+      if (bookQueueAction) {
+        const item = bookQueueItems.find(row => row.id === selectedBookQueueId);
+        const action = bookQueueAction.dataset.bookQueueAction;
+        if (action === 'refresh') {
+          renderBookQueue();
+          showToast('Books queue refreshed');
+          return;
+        }
+        if (!item) return;
+        if (action === 'approve') {
+          item.status = 'moving';
+          item.detail = 'Moving selected files into the approved Books library destination.';
+          renderBookQueue();
+          showToast(`Moving ${item.title}`);
+          window.setTimeout(() => {
+            if (item.status !== 'moving') return;
+            item.status = 'moved';
+            item.detail = item.kind === 'audiobook'
+              ? 'Imported to Audiobooks and Audiobookshelf scan requested.'
+              : 'Imported to Books and Transmission staging cleaned.';
+            renderBookQueue();
+            showToast(`${item.title} imported`);
+          }, 1100);
+          return;
+        }
+        if (action === 'alternate') {
+          item.status = 'active';
+          item.progress = 0;
+          item.detail = 'Searching alternate releases with reachable metadata and peers.';
+          renderBookQueue();
+          showToast(`Looking for another ${item.title} release`);
+          return;
+        }
+        if (action === 'remove') {
+          const index = bookQueueItems.findIndex(row => row.id === item.id);
+          if (index >= 0) bookQueueItems.splice(index, 1);
+          selectedBookQueueId = bookQueueItems[0]?.id || '';
+          renderBookQueue();
+          showToast(`${item.title} removed from Books queue`);
+          return;
+        }
+        if (action === 'cancel') {
+          item.status = 'failed';
+          item.detail = 'Download cancelled. Choose another release or remove the request.';
+          renderBookQueue();
+          showToast(`${item.title} cancelled`);
+          return;
+        }
+        if (action === 'match') showToast(`Mock metadata search opened for ${item.title}`);
+        if (action === 'library') showToast(`Mock action: opened ${item.title}`);
+        return;
+      }
       const musicTab = event.target.closest('[data-music-tab]');
       if (musicTab) {
         showMusicTab(musicTab.dataset.musicTab);
@@ -5948,6 +6268,7 @@
     renderBookDetail('Project Hail Mary');
     renderBookReader('Project Hail Mary', false);
     renderBookLibraryPrototype();
+    renderBookQueue();
     openBookDetail('Project Hail Mary');
     showBookTab('discover');
   </script>

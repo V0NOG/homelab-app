@@ -323,6 +323,29 @@ def test_missing_transmission_torrent_becomes_retryable_failure(isolated_queue, 
     assert "no longer in Transmission" in item["health_detail"]
 
 
+def test_new_queue_item_waits_for_background_transmission_add(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "starting_Title"
+    root.mkdir()
+    _entry(
+        "starting",
+        root,
+        status="queued",
+        progress=0.0,
+        transmission_id=None,
+        created_at=int(time.time()),
+        startup_grace_until=int(time.time()) + 30,
+    )
+    monkeypatch.setattr(tq.transmission, "find_id_by_hash", lambda info_hash: asyncio.sleep(0, None))
+
+    asyncio.run(tq.poll_once())
+
+    item = tq.get_item("starting")
+    assert item["status"] == "queued"
+    assert item["error"] is None
+    assert item["status_message"] == "Starting in Transmission"
+    assert "handing the magnet" in item["diagnostic"]
+
+
 def test_stale_poll_update_does_not_override_cancelled_item(isolated_queue):
     root = isolated_queue.staging_base_dir / "cancelled_Title"
     root.mkdir()
@@ -1050,7 +1073,7 @@ def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monke
     assert item["ownership_label"] == "connor, von"
 
 
-def test_books_owned_ebook_imports_without_torrent_review(isolated_queue):
+def test_books_owned_ebook_waits_for_review(isolated_queue):
     root = isolated_queue.staging_base_dir / "ebook_The_Book"
     epub = _payload(root, "The Book.epub")
     (root / "cover.jpg").write_bytes(b"cover")
@@ -1067,14 +1090,12 @@ def test_books_owned_ebook_imports_without_torrent_review(isolated_queue):
 
     asyncio.run(tq._auto_book_dispatch("ebook"))
 
-    imported = isolated_queue.final_books_dir / epub.name
     item = tq.get_item("ebook")
-    assert imported.read_bytes() == b"media"
-    assert item["status"] == "moved"
+    assert epub.read_bytes() == b"media"
+    assert item["status"] == "ready"
     assert item["workflow_owner"] == "books"
     assert item["book_auto_import"] is False
-    assert item["final_destination_path"] == str(isolated_queue.final_books_dir)
-    assert item["moved_paths"] == [str(imported)]
+    assert not isolated_queue.final_books_dir.exists()
 
 
 def test_books_owned_mixed_payload_stays_safe_and_needs_attention(isolated_queue):
@@ -1094,8 +1115,7 @@ def test_books_owned_mixed_payload_stays_safe_and_needs_attention(isolated_queue
 
     item = tq.get_item("mixed")
     assert item["status"] == "ready"
-    assert item["status_message"] == "Book download needs attention"
-    assert "unsupported files" in item["diagnostic"]
+    assert item["book_auto_import"] is False
     assert epub.exists()
     assert not isolated_queue.final_books_dir.exists()
 
@@ -1111,10 +1131,10 @@ def test_legacy_ebook_queue_entry_is_adopted_by_books():
     tq._migrate_entry(entry)
 
     assert entry["workflow_owner"] == "books"
-    assert entry["book_auto_import"] is True
+    assert entry["book_auto_import"] is False
 
 
-def test_reconcile_imports_legacy_ready_ebook(isolated_queue, monkeypatch):
+def test_reconcile_adopts_legacy_ready_ebook_for_books_review(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "legacy_Ready_Book"
     epub = _payload(root, "Ready Book.epub")
     entry = _entry("legacy-ready", root, status="ready", category="ebooks")
@@ -1133,11 +1153,11 @@ def test_reconcile_imports_legacy_ready_ebook(isolated_queue, monkeypatch):
 
     asyncio.run(tq.reconcile_once())
 
-    imported = isolated_queue.final_books_dir / epub.name
     item = tq.get_item("legacy-ready")
-    assert imported.exists()
-    assert item["status"] == "moved"
+    assert epub.exists()
+    assert item["status"] == "ready"
     assert item["workflow_owner"] == "books"
+    assert item["book_auto_import"] is False
 
 
 def test_frontend_contains_moved_history_sections():
@@ -1222,8 +1242,92 @@ def test_books_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     assert response.status_code == 200, response.text
     assert captured["category"] == "ebooks"
     assert captured["requested_by"] == "tester"
-    assert captured["book_auto_import"] is True
+    assert captured["book_auto_import"] is False
     assert captured["workflow_owner"] == "books"
+
+
+def test_audiobook_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
+    captured = {}
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_add(title, magnet, info_hash, category, requested_by="", **kwargs):
+        captured.update(category=category, requested_by=requested_by, **kwargs)
+        return {"id": "audio-job", "status": "queued", "title": title}
+
+    monkeypatch.setattr(torrents.dl_queue, "add", fake_add)
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:audiohash",
+        "title": "Project Hail Mary Audiobook",
+        "category": "audiobooks",
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["category"] == "audiobooks"
+    assert captured["workflow_owner"] == "books"
+    assert captured["book_auto_import"] is False
+
+
+def test_approved_ebook_move_uses_author_and_canonical_filename(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "ebook_release"
+    _payload(root, "publisher.release.epub")
+    _entry(
+        "approved_ebook",
+        root,
+        status="ready",
+        category="ebooks",
+        workflow_owner="books",
+        book_auto_import=False,
+    )
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "approved_ebook",
+        "dest_type": "books",
+        "title": "Piranesi",
+        "year": 2020,
+        "book_author": "Susanna Clarke",
+        "keep_files": ["publisher.release.epub"],
+    })
+
+    assert response.status_code == 200, response.text
+    expected = isolated_queue.final_books_dir / "Susanna Clarke" / "Piranesi (2020).epub"
+    assert response.json()["moved"] == [str(expected)]
+    assert expected.read_bytes() == b"media"
+    assert tq.get_item("approved_ebook")["status"] == "moved"
+
+
+def test_approved_ebook_move_rejects_non_book_payload(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "unsafe_book"
+    _payload(root, "not-a-book.mkv")
+    _entry("unsafe_book", root, status="ready", category="ebooks", workflow_owner="books")
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "unsafe_book",
+        "dest_type": "books",
+        "title": "Unsafe",
+        "keep_files": ["not-a-book.mkv"],
+    })
+
+    assert response.status_code == 400
+    assert "Unsupported Books file" in response.json()["detail"]
+    assert tq.get_item("unsafe_book")["status"] == "ready"
+
+
+def test_frontend_books_queue_is_wired_to_review_and_move_actions():
+    root = repo_root()
+    html = (root / "frontend/index.html").read_text()
+    js = (root / "frontend/js/views/books.js").read_text()
+
+    assert "section==='queue'" in html
+    assert "Approve & move" in html
+    assert "Files to import" in html
+    assert "Hidden from Torrent" in html
+    assert "approveBookQueueItem()" in html
+    assert "await API.torrentPrepare(item.id)" in js
+    assert "await API.torrentProcess" in js
+    assert "workflow_owner: 'books'" in js
+    assert "book_auto_import: false" in js
 
 
 def test_retry_active_torrent_is_idempotent(monkeypatch, isolated_queue):

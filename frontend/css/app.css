@@ -12644,34 +12644,39 @@ body:has(.migration-shell) {
   box-shadow: 0 14px 34px rgba(0,0,0,.28);
 }
 
+.torrentCinemaPage { --cinema-seg-accent: 105, 167, 255; }
+.musicCinemaPage { --cinema-seg-accent: 255, 128, 184; }
+.mangaCinemaPage { --cinema-seg-accent: 105, 167, 255; }
+.booksCinemaPage { --cinema-seg-accent: 110, 231, 167; }
+
 @media (min-width: 761px) {
-  .booksCinemaPage .torrentSide .seg button {
+  .torrentCinemaPage .torrentSide .seg button {
     position: relative;
     overflow: hidden;
     cursor: pointer;
     transition: transform .18s ease, border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease;
   }
 
-  .booksCinemaPage .torrentSide .seg button:not(.active):hover {
+  .torrentCinemaPage .torrentSide .seg button:not(.active):hover {
     transform: translateX(3px);
-    border-color: rgba(110,231,167,.48);
-    background: linear-gradient(90deg, rgba(110,231,167,.14), rgba(255,255,255,.07));
-    color: #e6fff0;
-    box-shadow: inset 3px 0 rgba(110,231,167,.72), 0 10px 24px rgba(0,0,0,.16);
+    border-color: rgba(var(--cinema-seg-accent), .48);
+    background: linear-gradient(90deg, rgba(var(--cinema-seg-accent), .14), rgba(255,255,255,.07));
+    color: #f8fafc;
+    box-shadow: inset 3px 0 rgba(var(--cinema-seg-accent), .72), 0 10px 24px rgba(0,0,0,.16);
   }
 
-  .booksCinemaPage .torrentSide .seg button:active {
+  .torrentCinemaPage .torrentSide .seg button:active {
     transform: translateX(1px) scale(.99);
   }
 
-  .booksCinemaPage .torrentSide .seg button:focus-visible {
-    outline: 2px solid rgba(110,231,167,.82);
+  .torrentCinemaPage .torrentSide .seg button:focus-visible {
+    outline: 2px solid rgba(var(--cinema-seg-accent), .82);
     outline-offset: 3px;
   }
 
-  .booksCinemaPage .torrentSide .seg button.active {
+  .torrentCinemaPage .torrentSide .seg button.active {
     cursor: pointer;
-    box-shadow: 0 14px 34px rgba(0,0,0,.28), 0 0 0 1px rgba(110,231,167,.3);
+    box-shadow: 0 14px 34px rgba(0,0,0,.28), 0 0 0 1px rgba(var(--cinema-seg-accent), .3);
   }
 }
 
@@ -18531,5 +18536,431 @@ body:has(.migration-shell) {
   .mangaCinemaPage .mangaReaderFooterStatus {
     font-size: 10px;
     letter-spacing: .04em;
+  }
+}
+
+/* Books-owned download queue */
+.booksCinemaPage .booksQueueNavCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid rgba(255,184,107,.34);
+  border-radius: 999px;
+  background: rgba(255,184,107,.12);
+  color: #ffd39d;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.booksCinemaPage .booksQueueView {
+  display: grid;
+  gap: 16px;
+}
+
+.booksCinemaPage .booksQueueIntro {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 22px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 88% 0, rgba(110,231,167,.15), transparent 34%),
+    linear-gradient(135deg, rgba(255,255,255,.07), rgba(255,255,255,.025));
+}
+
+.booksCinemaPage .booksQueueIntro > div {
+  min-width: 0;
+}
+
+.booksCinemaPage .booksQueueIntro h2 {
+  margin: 8px 0 5px;
+  color: #f7fafc;
+  font-size: clamp(27px,3vw,42px);
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+
+.booksCinemaPage .booksQueueIntro p,
+.booksCinemaPage .booksQueueHeader p,
+.booksCinemaPage .booksQueueInspectorCopy p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.booksCinemaPage .booksQueueWorkspace {
+  min-height: 590px;
+  display: grid;
+  grid-template-columns: minmax(310px,.78fr) minmax(0,1.22fr);
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 24px;
+  background: rgba(7,11,18,.5);
+}
+
+.booksCinemaPage .booksQueueRail {
+  min-width: 0;
+  border-right: 1px solid rgba(255,255,255,.1);
+  background: rgba(255,255,255,.025);
+}
+
+.booksCinemaPage .booksQueueHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 15px 12px;
+}
+
+.booksCinemaPage .booksQueueHeader h3,
+.booksCinemaPage .booksQueueHeader p {
+  margin: 0;
+}
+
+.booksCinemaPage .booksQueueHeader h3 {
+  color: #f7fafc;
+  font-size: 16px;
+}
+
+.booksCinemaPage .booksQueueHeader p {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.booksCinemaPage .booksQueueFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 0 15px 14px;
+}
+
+.booksCinemaPage .booksQueueFilters .chip {
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+
+.booksCinemaPage .booksQueueFilters .chip.active {
+  border-color: rgba(110,231,167,.42);
+  background: rgba(110,231,167,.15);
+  color: #dcffe9;
+}
+
+.booksCinemaPage .booksQueueRows {
+  display: grid;
+}
+
+.booksCinemaPage .booksQueueRow {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 42px minmax(0,1fr) auto;
+  gap: 11px;
+  align-items: center;
+  padding: 13px 15px;
+  border: 0;
+  border-top: 1px solid rgba(255,255,255,.075);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background .16s ease, box-shadow .16s ease;
+}
+
+.booksCinemaPage .booksQueueRow:hover {
+  background: rgba(255,255,255,.045);
+}
+
+.booksCinemaPage .booksQueueRow:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid rgba(110,231,167,.72);
+  outline-offset: -3px;
+}
+
+.booksCinemaPage .booksQueueRow.active {
+  background: linear-gradient(90deg, rgba(110,231,167,.13), rgba(110,231,167,.025));
+  box-shadow: inset 3px 0 rgba(110,231,167,.8);
+}
+
+.booksCinemaPage .booksQueueGlyph {
+  width: 32px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px 12px 12px 9px;
+  background: linear-gradient(150deg,#3d6e50,#8ab66b);
+  box-shadow: inset 4px 0 rgba(255,255,255,.08), 0 7px 15px rgba(0,0,0,.22);
+  color: #f8fbff;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.booksCinemaPage .booksQueueGlyph.audio {
+  background: linear-gradient(150deg,#315977,#d4874a);
+}
+
+.booksCinemaPage .booksQueueRowCopy {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.booksCinemaPage .booksQueueRowCopy strong,
+.booksCinemaPage .booksQueueRowCopy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booksCinemaPage .booksQueueRowCopy small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.booksCinemaPage .booksQueueInspector {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  padding: 18px;
+}
+
+.booksCinemaPage .booksQueueInspectorHero {
+  display: grid;
+  grid-template-columns: 92px minmax(0,1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.booksCinemaPage .booksQueueCover {
+  min-height: 126px;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  border-radius: 12px 17px 17px 12px;
+  background: linear-gradient(155deg,#285e44,#15372b);
+  box-shadow: 0 16px 34px rgba(0,0,0,.3), inset 6px 0 rgba(255,255,255,.08);
+  color: #fff;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.booksCinemaPage .booksQueueCover.audio {
+  background: linear-gradient(155deg,#315b82,#d4874a);
+}
+
+.booksCinemaPage .booksQueueCover small {
+  font-size: 7px;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+
+.booksCinemaPage .booksQueueInspectorCopy {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.booksCinemaPage .booksQueueInspectorCopy h2 {
+  margin: 2px 0 0;
+  color: #f7fafc;
+  font-size: clamp(25px,3vw,40px);
+  line-height: .98;
+  letter-spacing: -.035em;
+}
+
+.booksCinemaPage .booksQueueNotice {
+  padding: 12px 13px;
+  border: 1px solid rgba(110,231,167,.26);
+  border-radius: 14px;
+  background: rgba(110,231,167,.08);
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.booksCinemaPage .booksQueueNotice.is-active {
+  border-color: rgba(255,184,107,.3);
+  background: rgba(255,184,107,.08);
+}
+
+.booksCinemaPage .booksQueueNotice.is-failed {
+  border-color: rgba(255,118,118,.3);
+  background: rgba(255,118,118,.08);
+}
+
+.booksCinemaPage .booksQueueNotice > strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink);
+}
+
+.booksCinemaPage .booksQueueProgress {
+  width: 100%;
+  height: 5px;
+  margin-top: 9px;
+}
+
+.booksCinemaPage .booksQueueLoading,
+.booksCinemaPage .booksQueueError {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  background: rgba(255,255,255,.045);
+  color: var(--muted);
+}
+
+.booksCinemaPage .booksQueueError {
+  border: 1px solid rgba(255,118,118,.28);
+  background: rgba(255,118,118,.08);
+  color: #ffc4c4;
+}
+
+.booksCinemaPage .booksQueueMoveGrid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 9px;
+}
+
+.booksCinemaPage .booksQueueMoveGrid .field.wide {
+  grid-column: 1 / -1;
+}
+
+.booksCinemaPage .booksQueueMoveGrid .field {
+  display: grid;
+  gap: 6px;
+}
+
+.booksCinemaPage .booksQueueMoveGrid .field > span,
+.booksCinemaPage .booksQueueFiles > strong,
+.booksCinemaPage .booksQueueDestination > small {
+  color: rgba(238,244,252,.72);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.booksCinemaPage .booksQueueMoveGrid input,
+.booksCinemaPage .booksQueueMoveGrid select {
+  min-width: 0;
+  height: 42px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 12px;
+  background: rgba(8,13,22,.54);
+  color: var(--ink);
+  padding: 0 13px;
+}
+
+.booksCinemaPage .booksQueueFiles {
+  display: grid;
+  gap: 6px;
+}
+
+.booksCinemaPage .booksQueueFiles > label {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.035);
+}
+
+.booksCinemaPage .booksQueueFiles > label > span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.booksCinemaPage .booksQueueFiles label strong,
+.booksCinemaPage .booksQueueFiles label small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booksCinemaPage .booksQueueFiles label small,
+.booksCinemaPage .booksQueueFiles label em {
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.booksCinemaPage .booksQueueDestination {
+  display: grid;
+  gap: 7px;
+}
+
+.booksCinemaPage .booksQueueDestination .path {
+  overflow-wrap: anywhere;
+}
+
+.booksCinemaPage .booksQueueFacts,
+.booksCinemaPage .booksQueueActions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.booksCinemaPage .booksQueueInspectorEmpty {
+  place-content: center;
+}
+
+@media (max-width: 1280px) {
+  .booksCinemaPage .booksQueueWorkspace {
+    grid-template-columns: 1fr;
+  }
+
+  .booksCinemaPage .booksQueueRail {
+    border-right: 0;
+    border-bottom: 1px solid rgba(255,255,255,.1);
+  }
+}
+
+@media (max-width: 760px) {
+  .booksCinemaPage .booksQueueIntro {
+    display: grid;
+    align-items: start;
+    gap: 12px;
+    padding: 15px;
+  }
+
+  .booksCinemaPage .booksQueueIntro h2 {
+    margin: 5px 0;
+    font-size: 30px;
+  }
+
+  .booksCinemaPage .booksQueueIntro p {
+    font-size: 13px;
+  }
+
+  .booksCinemaPage .booksQueueInspector {
+    gap: 13px;
+    padding: 15px;
+  }
+
+  .booksCinemaPage .booksQueueInspectorHero,
+  .booksCinemaPage .booksQueueMoveGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .booksCinemaPage .booksQueueCover {
+    width: 92px;
+  }
+
+  .booksCinemaPage .booksQueueMoveGrid .field.wide {
+    grid-column: auto;
+  }
+
+  .booksCinemaPage .booksQueueRow {
+    padding-inline: 12px;
   }
 }
