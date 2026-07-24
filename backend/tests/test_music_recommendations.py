@@ -515,3 +515,16 @@ def test_frontend_music_recommendations_navigation_and_preview_reuse():
     assert "visibleRecSections" not in js
     assert "previewPlayer" in (root / "frontend" / "js" / "app.js").read_text()
     assert "recOpenSourceChooser" in js
+
+
+def test_cinematic_playlist_songs_precede_recommendations_in_scrollable_editor():
+    root = repo_root()
+    html = (root / "frontend" / "index.html").read_text()
+    css = (root / "frontend" / "css" / "app.css").read_text()
+
+    track_list = html.index('<div class="musicPlaylistTrackListV2">')
+    recommendations = html.index('<section class="musicPlaylistRecommendations"')
+    assert track_list < recommendations
+    assert ".musicPlaylistEditorV2 {\n  display: flex;\n  flex-direction: column;" in css
+    assert "overflow-y: auto;" in css[css.index(".musicPlaylistEditorV2 {"):css.index(".musicPlaylistRefreshBtnV2 {")]
+    assert "grid-row: 7;" not in css
