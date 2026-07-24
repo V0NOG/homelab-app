@@ -1086,11 +1086,12 @@ async def generate_from_playlist(
         # Find "bridge" artists shared by the seed songs. This matters most for
         # small playlists: recommendations should capture the space between two
         # songs, rather than returning unrelated neighbours of either one.
+        related_limit = 40 if len(seeds) <= 3 else 20
         related_results = await asyncio.gather(
             *(
                 rec_provider.get_similar_artists(
                     text(seed, "artist", "artistName"),
-                    limit=10,
+                    limit=related_limit,
                 )
                 for seed in seeds
             ),
@@ -1101,16 +1102,20 @@ async def generate_from_playlist(
             if isinstance(result, Exception):
                 continue
             seed_vote = normalize_text(text(seed, "title", "name"))
-            for row in result:
+            for rank, row in enumerate(result):
                 label = str(row.get("artist") or "").strip()
                 key = normalize_text(label)
                 if not key or key in artist_counts:
                     continue
-                related = related_artists.setdefault(key, {"artist": label, "votes": set()})
+                related = related_artists.setdefault(
+                    key,
+                    {"artist": label, "votes": set(), "rankScore": 0.0},
+                )
                 related["votes"].add(seed_vote)
+                related["rankScore"] += 1.0 / (rank + 1)
         bridges = sorted(
             related_artists.values(),
-            key=lambda row: (len(row["votes"]), row["artist"].lower()),
+            key=lambda row: (len(row["votes"]), row["rankScore"]),
             reverse=True,
         )[:6]
         bridge_results = await asyncio.gather(
