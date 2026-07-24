@@ -852,16 +852,12 @@ document.addEventListener('alpine:init', () => {
     markUpdateAvailable(worker) {
       this.waitingServiceWorker = worker || this.waitingServiceWorker;
       this.updateAvailable = true;
-      if (worker && !this._autoApplyingUpdate) {
-        this._autoApplyingUpdate = true;
-        setTimeout(() => this.reloadForUpdate(), 350);
-      }
     },
 
     reloadForUpdate() {
       if (this.waitingServiceWorker) {
         this._reloadingForUpdate = true;
-        this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
+        this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING', userInitiated: true });
         return;
       }
       window.location.reload();
@@ -879,6 +875,8 @@ document.addEventListener('alpine:init', () => {
     ytItems: [],
     _lastSignature: '',
     _polling: false,
+    _lastPollAt: 0,
+    _lastSuccessfulPollAt: 0,
 
     isBooksTorrent(item) {
       const category = String(item?.category || '').toLowerCase();
@@ -909,7 +907,7 @@ document.addEventListener('alpine:init', () => {
 
     get offlineCount() {
       const items = Alpine.store('offlineDownloads')?.items || [];
-      return items.filter(i => ['active', 'queued'].includes(String(i.status || '').toLowerCase())).length;
+      return items.filter(i => ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(String(i.status || '').toLowerCase())).length;
     },
 
     _mergeItems(current, next, keyFn) {
@@ -954,8 +952,16 @@ document.addEventListener('alpine:init', () => {
           API.ytQueue(),
         ]);
         if (tq.status === 'fulfilled') {
-          this.torrentItems = tq.value.queue || tq.value || [];
-          this.archivedTorrentItems = tq.value.archived || [];
+          this.torrentItems = this._mergeItems(
+            this.torrentItems,
+            tq.value.queue || tq.value || [],
+            i => i.id || i.info_hash || i.title || ''
+          );
+          this.archivedTorrentItems = this._mergeItems(
+            this.archivedTorrentItems,
+            tq.value.archived || [],
+            i => i.id || i.info_hash || i.title || ''
+          );
           this.torrentHealth = tq.value.health || this.torrentHealth;
           this.torrentArchiveSummary = tq.value.archive_summary || this.torrentArchiveSummary;
         }
@@ -980,6 +986,8 @@ document.addEventListener('alpine:init', () => {
           this._lastSignature = sig;
           window.dispatchEvent(new CustomEvent('pimedia:queue-updated'));
         }
+        this._lastPollAt = Date.now();
+        if ([tq, mq, yq].some(result => result.status === 'fulfilled')) this._lastSuccessfulPollAt = this._lastPollAt;
       } catch { /* ignore poll errors */ }
       finally { this._polling = false; }
     },
@@ -1002,7 +1010,22 @@ document.addEventListener('alpine:init', () => {
   Alpine.store('offlineDownloads', {
     items: [],
     hydrate() {
-      try { this.items = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || []; }
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_offline_downloads') || '[]') || [];
+        this.items = rows.map(item => {
+          if (item?.controlKind === 'manga' && ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(item.status)) {
+            return {
+              ...item,
+              status: 'interrupted',
+              subtitle: 'The page was reloaded before this download finished. Start it again to continue with unsaved chapters.',
+              pausable: false,
+              resumable: false,
+              cancelable: false,
+            };
+          }
+          return item;
+        });
+      }
       catch { this.items = []; }
     },
     persist() {
@@ -1014,17 +1037,20 @@ document.addEventListener('alpine:init', () => {
       const existing = this.items.find(row => row.id === id);
       const next = {
         id,
-        kind: item.kind || 'offline',
-        title: item.title || 'Offline download',
-        subtitle: item.subtitle || '',
-        status: item.status || 'queued',
-        progress: Number(item.progress || 0),
-        done: Number(item.done || 0),
-        total: Number(item.total || 0),
-        error: item.error || '',
+        kind: item.kind || existing?.kind || 'offline',
+        title: item.title || existing?.title || 'Offline download',
+        subtitle: item.subtitle ?? existing?.subtitle ?? '',
+        status: item.status || existing?.status || 'queued',
+        progress: Number(item.progress ?? existing?.progress ?? 0),
+        done: Number(item.done ?? existing?.done ?? 0),
+        total: Number(item.total ?? existing?.total ?? 0),
+        error: item.error ?? existing?.error ?? '',
         root: item.root || existing?.root || '',
         rel: item.rel || item.path || existing?.rel || '',
         cancelable: item.cancelable ?? existing?.cancelable ?? false,
+        pausable: item.pausable ?? existing?.pausable ?? false,
+        resumable: item.resumable ?? existing?.resumable ?? false,
+        controlKind: item.controlKind || existing?.controlKind || '',
         updated_at: now,
         created_at: existing?.created_at || now,
       };
@@ -1053,8 +1079,29 @@ document.addEventListener('alpine:init', () => {
     fail(id, error, patch = {}) {
       return this.upsert({ id, status: 'failed', error: String(error || 'Failed'), ...patch });
     },
+    pause(id) {
+      const item = this.items.find(row => row.id === id);
+      if (!item || !item.pausable || !['active', 'queued', 'pausing'].includes(item.status)) return;
+      window.PiMediaMangaDownloadControls?.get?.(id)?.pause?.();
+      this.upsert({ ...item, status: 'paused', resumable: true });
+      window.dispatchEvent(new CustomEvent('pimedia:offline-download-control', { detail: { id, action: 'pause' } }));
+    },
+    resume(id) {
+      const item = this.items.find(row => row.id === id);
+      if (!item || !item.resumable || item.status !== 'paused') return;
+      window.PiMediaMangaDownloadControls?.get?.(id)?.resume?.();
+      this.upsert({ ...item, status: 'active', resumable: false });
+      window.dispatchEvent(new CustomEvent('pimedia:offline-download-control', { detail: { id, action: 'resume' } }));
+    },
+    cancel(id) {
+      const item = this.items.find(row => row.id === id);
+      if (!item || !item.cancelable || !['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(item.status)) return;
+      window.PiMediaMangaDownloadControls?.get?.(id)?.cancel?.();
+      this.upsert({ ...item, status: 'cancelling', pausable: false, resumable: false });
+      window.dispatchEvent(new CustomEvent('pimedia:offline-download-control', { detail: { id, action: 'cancel' } }));
+    },
     clearDone() {
-      this.items = this.items.filter(item => !['done', 'failed'].includes(item.status));
+      this.items = this.items.filter(item => !['done', 'failed', 'cancelled', 'interrupted'].includes(item.status));
       this.persist();
     },
   });
@@ -1129,6 +1176,9 @@ document.addEventListener('alpine:init', () => {
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
     _prefetched: {},
+    _scrubbing: false,
+    _scrubPointerId: null,
+    _scrubElement: null,
 
     get active() {
       return !!(this.openKey && this.item);
@@ -1267,6 +1317,69 @@ document.addEventListener('alpine:init', () => {
       this.seek((e.clientX - rect.left) / rect.width);
     },
 
+    _seekFromClientX(clientX, element = this._scrubElement) {
+      const rect = element?.getBoundingClientRect?.();
+      if (!rect?.width || !Number.isFinite(clientX)) return;
+      this.seek((clientX - rect.left) / rect.width);
+    },
+
+    beginScrub(e) {
+      if (!this.active || !this.duration || Alpine.store('nowPlaying')?.display?.kind !== 'preview') return;
+      this._scrubbing = true;
+      this._scrubPointerId = e.pointerId;
+      this._scrubElement = e.currentTarget;
+      try { e.currentTarget?.setPointerCapture?.(e.pointerId); } catch {}
+      this._seekFromClientX(e.clientX, e.currentTarget);
+    },
+
+    moveScrub(e) {
+      if (!this._scrubbing || (this._scrubPointerId !== null && e.pointerId !== this._scrubPointerId)) return;
+      this._seekFromClientX(e.clientX);
+    },
+
+    endScrub(e) {
+      if (!this._scrubbing || (this._scrubPointerId !== null && e.pointerId !== this._scrubPointerId)) return;
+      this._seekFromClientX(e.clientX);
+      try { this._scrubElement?.releasePointerCapture?.(e.pointerId); } catch {}
+      this._scrubbing = false;
+      this._scrubPointerId = null;
+      this._scrubElement = null;
+    },
+
+    _syncMediaSession() {
+      if (!('mediaSession' in navigator) || !this.item) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: this.item.title || 'Preview',
+          artist: this.item.artist || this.item.sub || this.item.uploader || '',
+          album: this.item.album || 'PiMedia',
+        });
+        navigator.mediaSession.setActionHandler('play', () => this._audioEl?.play?.().catch(() => {}));
+        navigator.mediaSession.setActionHandler('pause', () => this._audioEl?.pause?.());
+        navigator.mediaSession.setActionHandler('seekto', detail => {
+          if (Number.isFinite(detail.seekTime) && this._audioEl) this._audioEl.currentTime = detail.seekTime;
+        });
+        navigator.mediaSession.setActionHandler('seekbackward', detail => {
+          if (this._audioEl) this._audioEl.currentTime = Math.max(0, this._audioEl.currentTime - (detail.seekOffset || 10));
+        });
+        navigator.mediaSession.setActionHandler('seekforward', detail => {
+          if (this._audioEl) this._audioEl.currentTime = Math.min(this.duration || Infinity, this._audioEl.currentTime + (detail.seekOffset || 10));
+        });
+        navigator.mediaSession.setActionHandler('nexttrack', () => this.next());
+      } catch {}
+    },
+
+    _syncMediaPosition() {
+      if (!navigator.mediaSession?.setPositionState || !this.duration) return;
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: Math.max(0.1, this.duration),
+          playbackRate: this._audioEl?.playbackRate || 1,
+          position: Math.max(0, Math.min(this.time, this.duration)),
+        });
+      } catch {}
+    },
+
     addCurrentToLibrary() {
       if (!this.item) return;
       window.dispatchEvent(new CustomEvent('music-preview-add-current', {
@@ -1297,6 +1410,8 @@ document.addEventListener('alpine:init', () => {
       if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
         this.duration = e.target.duration;
       }
+      this._syncMediaSession();
+      this._syncMediaPosition();
       if (this._shouldAutoplay && e?.target?.paused) {
         e.target.play().catch(() => {});
       }
@@ -1307,16 +1422,20 @@ document.addEventListener('alpine:init', () => {
       this.playing = true;
       this._shouldAutoplay = false;
       this._audioEl = e?.target || this._audioEl;
+      try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+      this._syncMediaSession();
     },
 
     onPause() {
       this.playing = false;
+      try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
 
     onTimeUpdate(e) {
       const a = e?.target;
       this.time = a?.currentTime || 0;
-      if (this.audioUrl && this.duration && this.time / this.duration > 0.7) {
+      this._syncMediaPosition();
+      if (this.audioUrl && this.duration && this.time / this.duration > 0.7 && this.canPrefetch()) {
         this.prefetch(this.audioUrl, 262144, 786431);
       }
       if (this.duration && this.time >= this.duration - 0.2) {
@@ -1336,6 +1455,13 @@ document.addEventListener('alpine:init', () => {
       }).then(r => r.arrayBuffer()).catch(() => {});
       const keys = Object.keys(this._prefetched);
       if (keys.length > 40) delete this._prefetched[keys[0]];
+    },
+
+    canPrefetch() {
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (connection?.saveData || /(^|-)2g$|3g/.test(String(connection?.effectiveType || ''))) return false;
+      if (window.matchMedia?.('(pointer: coarse)')?.matches) return false;
+      return !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
     },
 
     onError() {
@@ -1473,16 +1599,19 @@ document.addEventListener('alpine:init', () => {
     },
 
     touchStart(e) {
+      if (e?.target?.closest?.('.miniPlayerProgress')) return;
       this._touchX = e?.touches?.[0]?.clientX || 0;
       this._swipeDx = 0;
     },
 
     touchMove(e) {
+      if (e?.target?.closest?.('.miniPlayerProgress')) return;
       if (!this._touchX || !this.previewItem?.active || !this.mediaActive) return;
       this._swipeDx = (e?.touches?.[0]?.clientX || 0) - this._touchX;
     },
 
     touchEnd(e) {
+      if (e?.target?.closest?.('.miniPlayerProgress')) return;
       const x = e?.changedTouches?.[0]?.clientX || 0;
       const dx = x - this._touchX;
       if (Math.abs(dx) > 42) this.cycleSurface();

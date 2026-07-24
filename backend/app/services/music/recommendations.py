@@ -23,6 +23,7 @@ logger = logging.getLogger("music.recommendations")
 
 _CACHE: dict[str, tuple[float, dict]] = {}
 _SEED_CACHE: dict[str, tuple[float, dict]] = {}
+_PLAYLIST_CACHE: dict[str, tuple[float, dict]] = {}
 _ITEM_CACHE: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
 _PREVIEW_TASKS: dict[str, asyncio.Task] = {}
 _PREVIEW_SEM: asyncio.Semaphore | None = None
@@ -917,6 +918,245 @@ async def generate_from_seed(
         "errors": errors,
     }
     _SEED_CACHE[cache_key] = (now, payload)
+    remember_payload(user_key, payload)
+    schedule_preview_lookups(payload)
+    return payload
+
+
+async def generate_from_playlist(
+    claims: dict[str, Any],
+    playlist: dict[str, Any],
+    *,
+    refresh: bool = False,
+) -> dict[str, Any]:
+    """Recommend tracks that agree with the playlist's dominant artists/genres.
+
+    Multiple representative tracks vote on each external candidate. A song
+    suggested by more than one seed ranks above a one-off similarity, while
+    same-genre library tracks make the result useful even without Last.fm.
+    """
+    settings = _settings()
+    user_key = user_key_from_claims(claims)
+    playlist_id = str(playlist.get("id") or "")
+    playlist_name = str(playlist.get("name") or "Playlist").strip() or "Playlist"
+    tracks = [row for row in (playlist.get("tracks") or []) if isinstance(row, dict)]
+    if not tracks:
+        return {
+            "enabled": True,
+            "sections": [],
+            "provider": _provider_status(),
+            "playlist": {"id": playlist_id, "name": playlist_name, "trackCount": 0},
+            "errors": [{"scope": "playlist", "message": "Add songs to this playlist before asking for recommendations"}],
+        }
+
+    playlist_fingerprint = hashlib.blake2s(
+        "|".join(
+            str(row.get("id") or f"{row.get('artist', '')}:{row.get('title', '')}")
+            for row in tracks
+        ).encode("utf-8"),
+        digest_size=8,
+    ).hexdigest()
+    cache_key = f"{user_key}:playlist:{playlist_id}:{playlist_fingerprint}"
+    now = time.time()
+    cached = _PLAYLIST_CACHE.get(cache_key)
+    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+        payload = refresh_live_payload(cached[1])
+        remember_payload(user_key, payload)
+        schedule_preview_lookups(payload)
+        return payload
+
+    nav_user = nav_pass = None
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+
+    def text(row: dict[str, Any], *names: str) -> str:
+        return str(next((row.get(name) for name in names if row.get(name)), "") or "").strip()
+
+    artist_counts: dict[str, int] = {}
+    genre_counts: dict[str, int] = {}
+    artist_labels: dict[str, str] = {}
+    genre_labels: dict[str, str] = {}
+    existing_keys: set[str] = set()
+    existing_ids: set[str] = set()
+    for row in tracks:
+        artist = text(row, "artist", "artistName")
+        title = text(row, "title", "name")
+        album = text(row, "album")
+        genre = text(row, "genre")
+        artist_n, genre_n = normalize_text(artist), normalize_text(genre)
+        if artist_n:
+            artist_counts[artist_n] = artist_counts.get(artist_n, 0) + 1
+            artist_labels[artist_n] = artist
+        if genre_n:
+            genre_counts[genre_n] = genre_counts.get(genre_n, 0) + 1
+            genre_labels[genre_n] = genre
+        existing_keys.add(song_key(artist, title, album))
+        if row.get("id"):
+            existing_ids.add(str(row["id"]))
+
+    top_artist_keys = sorted(artist_counts, key=lambda key: artist_counts[key], reverse=True)[:4]
+    top_genre_keys = sorted(genre_counts, key=lambda key: genre_counts[key], reverse=True)[:3]
+    top_artists = [artist_labels[key] for key in top_artist_keys]
+    top_genres = [genre_labels[key] for key in top_genre_keys]
+
+    ranked_seeds = sorted(
+        tracks,
+        key=lambda row: (
+            genre_counts.get(normalize_text(text(row, "genre")), 0) * 4
+            + artist_counts.get(normalize_text(text(row, "artist", "artistName")), 0) * 2
+            + (2 if row.get("starred") else 0)
+        ),
+        reverse=True,
+    )
+    seeds: list[dict[str, Any]] = []
+    seed_artists: set[str] = set()
+    for row in ranked_seeds:
+        artist = text(row, "artist", "artistName")
+        title = text(row, "title", "name")
+        if not artist or not title:
+            continue
+        artist_n = normalize_text(artist)
+        if artist_n in seed_artists and len(seeds) < min(3, len(ranked_seeds)):
+            continue
+        seeds.append(row)
+        seed_artists.add(artist_n)
+        if len(seeds) >= 5:
+            break
+
+    errors: list[dict[str, str]] = []
+    candidates: dict[str, dict[str, Any]] = {}
+
+    def add_external(row: dict[str, Any], seed_label: str, base_score: float = 4.0) -> None:
+        artist = str(row.get("artist") or "").strip()
+        title = str(row.get("track") or "").strip()
+        if not artist or not title:
+            return
+        ident = song_key(artist, title)
+        if ident in existing_keys:
+            return
+        if ident not in candidates:
+            item = _external_item(
+                user_key,
+                "track",
+                artist,
+                title,
+                "",
+                f"Fits {playlist_name} · similar to {seed_label}",
+                rec_provider.id,
+                f"playlist_{_slug(playlist_name)}",
+            )
+            item["score"] = base_score
+            item["_playlist_votes"] = {normalize_text(seed_label)}
+            candidates[ident] = item
+            return
+        item = candidates[ident]
+        votes = item.setdefault("_playlist_votes", set())
+        vote = normalize_text(seed_label)
+        if vote not in votes:
+            votes.add(vote)
+            item["score"] = float(item.get("score") or 0) + 3.0
+            item["reason"] = f"Fits {playlist_name} · matched {len(votes)} playlist seeds"
+
+    rec_provider = provider()
+    if rec_provider.id == "none":
+        errors.append({"scope": "provider", "message": "External discovery provider is not configured; showing matching songs from your library"})
+    else:
+        seed_results = await asyncio.gather(
+            *(
+                rec_provider.get_similar_tracks(
+                    text(seed, "artist", "artistName"),
+                    text(seed, "title", "name"),
+                    limit=8,
+                )
+                for seed in seeds
+            ),
+            return_exceptions=True,
+        )
+        for seed, result in zip(seeds, seed_results):
+            if isinstance(result, Exception):
+                continue
+            seed_label = text(seed, "title", "name")
+            for row in result:
+                add_external(row, seed_label)
+
+        artist_results = await asyncio.gather(
+            *(rec_provider.get_recommended_tracks(artist, limit=5) for artist in top_artists[:3]),
+            return_exceptions=True,
+        )
+        for artist, result in zip(top_artists[:3], artist_results):
+            if isinstance(result, Exception):
+                continue
+            for row in result:
+                add_external(row, artist, 3.0 + artist_counts.get(normalize_text(artist), 1))
+
+    try:
+        library_pool = await nav.random_songs(220, user=nav_user, password=nav_pass)
+    except Exception:
+        library_pool = []
+        errors.append({"scope": "library", "message": "Could not inspect your library for playlist matches"})
+
+    local_items: list[dict[str, Any]] = []
+    for song in library_pool:
+        artist = text(song, "artist", "artistName")
+        title = text(song, "title", "name")
+        album = text(song, "album")
+        genre = text(song, "genre")
+        ident = song_key(artist, title, album)
+        if ident in existing_keys or str(song.get("id") or "") in existing_ids:
+            continue
+        artist_n, genre_n = normalize_text(artist), normalize_text(genre)
+        genre_weight = genre_counts.get(genre_n, 0)
+        artist_weight = artist_counts.get(artist_n, 0)
+        if top_genre_keys and not genre_weight and not artist_weight:
+            continue
+        if not top_genre_keys and not artist_weight:
+            continue
+        reason = (
+            f"Matches {top_genres[0]} in {playlist_name}"
+            if genre_weight and top_genres
+            else f"More {artist} for {playlist_name}"
+        )
+        item = _song_from_nav(song, reason, user_key, f"playlist_{_slug(playlist_name)}")
+        item["score"] = 5.0 + genre_weight * 2.5 + artist_weight * 2.0 + float(item.get("score") or 0)
+        local_items.append(item)
+
+    external_items: list[dict[str, Any]] = []
+    for item in candidates.values():
+        item.pop("_playlist_votes", None)
+        match = await library_match(item, user=nav_user, password=nav_pass)
+        if match.get("status") == "in_library" and match.get("trackId") not in existing_ids:
+            item["libraryStatus"] = "in_library"
+            item["track"]["id"] = match.get("trackId") or ""
+            item["album"]["id"] = match.get("albumId") or ""
+            item["artist"]["id"] = match.get("artistId") or ""
+        elif match.get("status") != "missing":
+            continue
+        external_items.append(item)
+
+    section = _section(
+        f"More for {playlist_name}",
+        f"playlist_{_slug(playlist_name)}",
+        "playlist",
+        local_items + external_items,
+    )
+    payload = {
+        "enabled": True,
+        "generatedAt": now,
+        "ttlSeconds": settings.music_recommendations_ttl_seconds,
+        "provider": _provider_status(),
+        "playlist": {
+            "id": playlist_id,
+            "name": playlist_name,
+            "trackCount": len(tracks),
+            "theme": {"artists": top_artists, "genres": top_genres},
+        },
+        "sections": [section] if section else [],
+        "errors": errors,
+    }
+    _PLAYLIST_CACHE[cache_key] = (now, payload)
     remember_payload(user_key, payload)
     schedule_preview_lookups(payload)
     return payload

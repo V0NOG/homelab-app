@@ -55,8 +55,13 @@ function mangaView() {
     offlineStatus: '',
     offlineProgress: null,
     offlineDownloadScope: 'latest',
+    offlineDownloadOrder: localStorage.getItem('hl_manga_offline_download_order') === 'asc' ? 'asc' : 'desc',
     savingChapterIds: {},
     bulkSaving: false,
+    bulkPaused: false,
+    bulkCancelling: false,
+    _offlineBulkJobId: '',
+    _offlineDownloadControlsBound: false,
     _readerReturnSection: 'library',
     _sectionHistory: [],
     _sectionForward: [],
@@ -65,6 +70,9 @@ function mangaView() {
     _mangaSearchTimer: null,
     _mangaSearchSeq: 0,
     _mangaSeedSeq: 0,
+    _readerLoadSeq: 0,
+    _readerNavigationPending: false,
+    _mangaCoverObjectUrls: [],
     _mangaSearchCache: {},
     _mangaSeedCache: {},
     _libraryLoaded: false,
@@ -100,6 +108,16 @@ function mangaView() {
           await this.loadOfflineItems();
           const record = this.offlineItems.find(item => item.id === id);
           if (record) await this.openOfflineRecord(record);
+        });
+      }
+      if (!this._offlineDownloadControlsBound) {
+        this._offlineDownloadControlsBound = true;
+        window.addEventListener('pimedia:offline-download-control', (event) => {
+          const { id, action } = event.detail || {};
+          if (!id || id !== this._offlineBulkJobId) return;
+          if (action === 'pause') this.pauseOfflineDownload(id);
+          if (action === 'resume') this.resumeOfflineDownload(id);
+          if (action === 'cancel') this.cancelOfflineDownload(id);
         });
       }
       if (!this._mediaSectionBound) {
@@ -226,7 +244,16 @@ function mangaView() {
       if (!window.PiMediaOffline) return;
       this.offlineLoading = true;
       try {
-        this.offlineItems = await window.PiMediaOffline.listMangaChapters();
+        const records = await window.PiMediaOffline.listMangaChapters();
+        this._mangaCoverObjectUrls.forEach(url => URL.revokeObjectURL(url));
+        this._mangaCoverObjectUrls = [];
+        this.offlineItems = await Promise.all(records.map(async record => {
+          const objectUrl = await window.PiMediaOffline.mangaCoverObjectUrl?.(record).catch(() => '');
+          if (objectUrl) this._mangaCoverObjectUrls.push(objectUrl);
+          return objectUrl
+            ? { ...record, series: { ...record.series, cover_object_url: objectUrl } }
+            : record;
+        }));
         const estimate = await window.PiMediaOffline.estimate().catch(() => null);
         const used = estimate?.usage ? fmtBytes(estimate.usage) : '';
         const seriesCount = this.offlineSeriesGroups().length;
@@ -865,6 +892,7 @@ function mangaView() {
 
     cover(item) {
       const candidates = [
+        item?.cover_object_url,
         item?.cover_url,
         item?.coverUrl,
         ...(item?.available_sources || []).map(src => src.cover_url || src.coverUrl || ''),
@@ -936,19 +964,36 @@ function mangaView() {
       })[0] || null;
     },
 
+    setOfflineDownloadOrder(order) {
+      this.offlineDownloadOrder = order === 'asc' ? 'asc' : 'desc';
+      try { localStorage.setItem('hl_manga_offline_download_order', this.offlineDownloadOrder); } catch {}
+    },
+
+    offlineDownloadOrderLabel(order = this.offlineDownloadOrder) {
+      return order === 'asc' ? 'oldest first' : 'newest first';
+    },
+
+    orderedOfflineChapters(order = this.offlineDownloadOrder) {
+      const direction = order === 'asc' ? 1 : -1;
+      return [...this.filteredChapters()].sort((left, right) => {
+        const leftNumber = this.chapterNumber(left?.chapter);
+        const rightNumber = this.chapterNumber(right?.chapter);
+        if (leftNumber === null && rightNumber === null) {
+          return String(left?.chapter || '').localeCompare(String(right?.chapter || ''), undefined, { numeric: true, sensitivity: 'base' });
+        }
+        if (leftNumber === null) return 1;
+        if (rightNumber === null) return -1;
+        return direction * (leftNumber - rightNumber)
+          || direction * String(left?.chapter || '').localeCompare(String(right?.chapter || ''), undefined, { numeric: true, sensitivity: 'base' });
+      });
+    },
+
     offlineDownloadCandidates(scope = this.offlineDownloadScope) {
-      const rows = this.filteredChapters()
-        .sort((left, right) => {
-          const leftNumber = this.chapterNumber(left?.chapter);
-          const rightNumber = this.chapterNumber(right?.chapter);
-          if (leftNumber === null && rightNumber === null) return 0;
-          if (leftNumber === null) return 1;
-          if (rightNumber === null) return -1;
-          return rightNumber - leftNumber;
-        });
-      if (scope === 'all') return rows.slice(0, 120).filter(chapter => !this.isChapterOffline(chapter));
+      const rows = this.orderedOfflineChapters();
+      const available = rows.filter(chapter => !this.isChapterOffline(chapter));
+      if (scope === 'all') return available;
       const count = Math.max(1, Number.parseInt(scope === 'latest' ? '1' : scope, 10) || 1);
-      return rows.slice(0, count).filter(chapter => !this.isChapterOffline(chapter));
+      return available.slice(0, count);
     },
 
     offlineDownloadSelectionLabel() {
@@ -957,13 +1002,111 @@ function mangaView() {
       return `Download ${count} chapter${count === 1 ? '' : 's'}`;
     },
 
+    offlineDownloadControlMap() {
+      if (!window.PiMediaMangaDownloadControls) window.PiMediaMangaDownloadControls = new Map();
+      return window.PiMediaMangaDownloadControls;
+    },
+
+    createOfflineDownloadControl(jobId) {
+      const abortController = new AbortController();
+      let paused = false;
+      let cancelled = false;
+      let waiters = [];
+      const cancelledError = () => {
+        const error = new Error('Manga offline download cancelled');
+        error.code = 'OFFLINE_CANCELLED';
+        return error;
+      };
+      const control = {
+        signal: abortController.signal,
+        get paused() { return paused; },
+        get cancelled() { return cancelled; },
+        pause() {
+          if (!cancelled) paused = true;
+        },
+        resume() {
+          if (cancelled) return;
+          paused = false;
+          const pending = waiters;
+          waiters = [];
+          pending.forEach(resolve => resolve());
+        },
+        cancel() {
+          if (cancelled) return;
+          cancelled = true;
+          paused = false;
+          abortController.abort();
+          const pending = waiters;
+          waiters = [];
+          pending.forEach(resolve => resolve());
+        },
+        async waitIfPaused() {
+          if (cancelled) throw cancelledError();
+          while (paused && !cancelled) await new Promise(resolve => waiters.push(resolve));
+          if (cancelled) throw cancelledError();
+        },
+      };
+      this.offlineDownloadControlMap().set(jobId, control);
+      return control;
+    },
+
+    offlineBulkControl(jobId = this._offlineBulkJobId) {
+      return jobId ? this.offlineDownloadControlMap().get(jobId) || null : null;
+    },
+
+    offlineBulkStorePatch(status, subtitle = this.offlineStatus) {
+      return {
+        id: this._offlineBulkJobId,
+        kind: 'manga',
+        title: this.selected?.title || 'Manga',
+        subtitle,
+        status,
+        done: Number(this.offlineProgress?.saved || 0),
+        total: Number(this.offlineProgress?.total || 0),
+        progress: this.offlineProgress?.total ? Math.round((this.offlineProgress.saved / this.offlineProgress.total) * 100) : 0,
+        controlKind: 'manga',
+        pausable: true,
+        resumable: status === 'paused',
+        cancelable: ['active', 'paused', 'pausing', 'cancelling'].includes(status),
+      };
+    },
+
+    pauseOfflineDownload(jobId = this._offlineBulkJobId) {
+      const control = this.offlineBulkControl(jobId);
+      if (!control || control.cancelled) return;
+      if (!control.paused) control.pause();
+      this.bulkPaused = true;
+      this.offlineStatus = 'Paused. Current page requests may finish; no new pages or chapters will start.';
+      Alpine.store('offlineDownloads')?.upsert(this.offlineBulkStorePatch('paused', this.offlineStatus));
+    },
+
+    resumeOfflineDownload(jobId = this._offlineBulkJobId) {
+      const control = this.offlineBulkControl(jobId);
+      if (!control || control.cancelled) return;
+      if (control.paused) control.resume();
+      this.bulkPaused = false;
+      this.offlineStatus = `Resuming · ${this.offlineProgress?.saved || 0}/${this.offlineProgress?.total || '?'} chapters complete`;
+      Alpine.store('offlineDownloads')?.upsert(this.offlineBulkStorePatch('active', this.offlineStatus));
+    },
+
+    cancelOfflineDownload(jobId = this._offlineBulkJobId) {
+      const control = this.offlineBulkControl(jobId);
+      if (!control) return;
+      this.bulkCancelling = true;
+      this.bulkPaused = false;
+      this.offlineStatus = 'Cancelling after cleaning up the incomplete chapter...';
+      Alpine.store('offlineDownloads')?.upsert(this.offlineBulkStorePatch('cancelling', this.offlineStatus));
+      if (!control.cancelled) control.cancel();
+    },
+
     offlineDownloadHelpText() {
       if (this.bulkSaving) return this.offlineStatus || 'Downloading chapter pages to this device...';
       const total = this.chapters.length;
       const saved = this.offlineSavedChapterCount();
       if (!total) return 'Chapter information is still loading.';
       if (saved === total) return 'Every chapter in this result is available offline.';
-      return `${saved} of ${total} chapters saved on this device. You can close the reader while a download runs.`;
+      const selected = this.offlineDownloadCandidates().length;
+      return `${saved} of ${total} chapters saved on this device. ${selected ? `${selected} will download ${this.offlineDownloadOrderLabel()}. ` : ''}You can close the reader while a download runs.`;
     },
 
     async saveOfflineSelection() {
@@ -977,13 +1120,17 @@ function mangaView() {
     },
 
     async saveAllFilteredChapters() {
-      await this.saveOfflineChapters(this.filteredChapters().slice(0, 120).filter(ch => !this.isChapterOffline(ch)));
+      await this.saveOfflineChapters(this.offlineDownloadCandidates('all'));
     },
 
     async saveOfflineChapters(chapters = []) {
       if (!chapters.length || this.bulkSaving) return;
       this.bulkSaving = true;
+      this.bulkPaused = false;
+      this.bulkCancelling = false;
       const jobId = `manga-bulk:${this.selected?.source || ''}:${this.selected?.source_id || this.selected?.id || Date.now()}`;
+      this._offlineBulkJobId = jobId;
+      const control = this.createOfflineDownloadControl(jobId);
       Alpine.store('offlineDownloads')?.upsert({
         id: jobId,
         kind: 'manga',
@@ -991,28 +1138,60 @@ function mangaView() {
         subtitle: `Saving ${chapters.length} chapters offline`,
         status: 'active',
         total: chapters.length,
+        controlKind: 'manga',
+        pausable: true,
+        resumable: false,
+        cancelable: true,
       });
       let done = 0;
       let failed = 0;
+      let cancelled = false;
+      this.offlineProgress = { saved: 0, total: chapters.length };
+      this.offlineStatus = `Preparing ${chapters.length} chapters · ${this.offlineDownloadOrderLabel()}...`;
       for (const chapter of chapters) {
         try {
-          await this.saveOfflineChapter(chapter, { quiet: true });
+          await control.waitIfPaused();
+          if (control.cancelled) {
+            cancelled = true;
+            break;
+          }
+          this.offlineStatus = `Downloading chapter ${chapter.chapter || '?'} · ${done + failed}/${chapters.length} complete`;
+          await this.saveOfflineChapter(chapter, { quiet: true, bulk: true, control });
           done += 1;
-          Alpine.store('offlineDownloads')?.upsert({
-            id: jobId,
-            kind: 'manga',
-            title: this.selected?.title || 'Manga',
-            subtitle: `Saved ${done}/${chapters.length} chapters`,
-            status: 'active',
-            done,
-            total: chapters.length,
-            progress: Math.round((done / Math.max(1, chapters.length)) * 100),
-          });
-        } catch {
+        } catch (error) {
+          if (control.cancelled || error?.code === 'OFFLINE_CANCELLED') {
+            cancelled = true;
+            break;
+          }
           failed += 1;
         }
+        const processed = done + failed;
+        this.offlineProgress = { saved: processed, total: chapters.length };
+        this.offlineStatus = `Saved ${done}/${chapters.length} chapters${failed ? ` · ${failed} failed` : ''}`;
+        Alpine.store('offlineDownloads')?.upsert({
+          ...this.offlineBulkStorePatch('active', this.offlineStatus),
+          done: processed,
+          total: chapters.length,
+          progress: Math.round((processed / Math.max(1, chapters.length)) * 100),
+        });
       }
       try {
+        if (cancelled) {
+          const processed = done + failed;
+          this.offlineProgress = { saved: processed, total: chapters.length };
+          this.offlineStatus = `Cancelled · ${done} chapter${done === 1 ? '' : 's'} saved${failed ? ` · ${failed} failed` : ''}`;
+          Alpine.store('offlineDownloads')?.upsert({
+            ...this.offlineBulkStorePatch('cancelled', this.offlineStatus),
+            done: processed,
+            total: chapters.length,
+            progress: Math.round((processed / Math.max(1, chapters.length)) * 100),
+            pausable: false,
+            resumable: false,
+            cancelable: false,
+          });
+          Alpine.store('app').toast(this.offlineStatus, 'info', 6000);
+          return;
+        }
         if (!done) throw new Error(this.offlineStatus || 'No chapters could be downloaded');
         Alpine.store('offlineDownloads')?.complete(jobId, {
           title: this.selected?.title || 'Manga',
@@ -1027,7 +1206,12 @@ function mangaView() {
         });
         Alpine.store('app').toast(e.message || 'Bulk manga save failed', 'bad', 7000);
       } finally {
+        this.offlineDownloadControlMap().delete(jobId);
         this.bulkSaving = false;
+        this.bulkPaused = false;
+        this.bulkCancelling = false;
+        this._offlineBulkJobId = '';
+        this.offlineProgress = null;
       }
     },
 
@@ -1314,46 +1498,50 @@ function mangaView() {
 
     async openChapter(chapter, opts = {}) {
       if (!chapter) return;
+      const loadSeq = ++this._readerLoadSeq;
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
       this._readerReturnSection = opts.returnSection || (this.section === 'reader' ? this._readerReturnSection : this.section) || 'library';
-      this.readerOrigin = opts.origin || 'search';
+      this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPages = [];
       this.readerPageIndex = 0;
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
       this.setSection('reader');
+      this.resetReaderScroll('auto');
       const offlineRecord = await window.PiMediaOffline?.getMangaChapter?.(chapter.source, chapter.source_id).catch(() => null);
+      if (loadSeq !== this._readerLoadSeq) return;
       if (offlineRecord && navigator.onLine === false) {
-        await this.openOfflineRecord(offlineRecord);
+        await this.openOfflineRecord(offlineRecord, { loadSeq });
         return;
       }
       try {
         const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
+        if (loadSeq !== this._readerLoadSeq) return;
         this.readerPages = (data.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
         this.readerStatus = this.readerPages.length
           ? `${this.readerPages.length} page${this.readerPages.length === 1 ? '' : 's'} loaded`
           : 'This source did not return readable pages for this chapter';
         await this.recordRead(chapter);
-        setTimeout(() => {
-          document.querySelector('.mangaReaderPage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 0);
+        if (loadSeq === this._readerLoadSeq) this.resetReaderScroll('auto');
       } catch (e) {
+        if (loadSeq !== this._readerLoadSeq) return;
         if (offlineRecord) {
-          await this.openOfflineRecord(offlineRecord);
+          await this.openOfflineRecord(offlineRecord, { loadSeq });
           Alpine.store('app').toast('Loaded saved offline chapter', 'ok');
         } else {
           this.readerStatus = e.message || 'Could not load chapter pages';
           Alpine.store('app').toast(this.readerStatus, 'bad');
         }
       } finally {
-        this.readerLoading = false;
+        if (loadSeq === this._readerLoadSeq) this.readerLoading = false;
       }
     },
 
-    async openOfflineRecord(record) {
+    async openOfflineRecord(record, opts = {}) {
       if (!record) return;
+      const loadSeq = opts.loadSeq || ++this._readerLoadSeq;
       this.readerOpen = true;
       this.readerLoading = false;
       this.readerOrigin = 'offline';
@@ -1374,11 +1562,12 @@ function mangaView() {
           : '';
         return { ...page, offline_url: objectUrl || this.pageSrc(page) };
       }));
+      if (loadSeq !== this._readerLoadSeq) return;
       this.readerPageIndex = 0;
       this.readerStatus = `${this.readerPages.length} saved page${this.readerPages.length === 1 ? '' : 's'} available offline`;
       this.setSection('reader');
       await this.recordRead(this.readerChapter);
-      setTimeout(() => document.querySelector('.mangaReaderPage')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+      this.resetReaderScroll('auto');
     },
 
     async saveOfflineChapter(chapter = this.readerChapter, opts = {}) {
@@ -1400,8 +1589,10 @@ function mangaView() {
         });
       }
       if (savingKey) this.savingChapterIds = { ...this.savingChapterIds, [savingKey]: true };
-      this.offlineProgress = { saved: 0, total: 0 };
-      this.offlineStatus = `Saving chapter ${chapter.chapter || ''}...`;
+      if (!opts.bulk) {
+        this.offlineProgress = { saved: 0, total: 0 };
+        this.offlineStatus = `Saving chapter ${chapter.chapter || ''}...`;
+      }
       if (!opts.quiet) Alpine.store('app').toast(`Saving chapter ${chapter.chapter || ''} offline...`, 'info', 2500);
       try {
         let pages = [];
@@ -1428,11 +1619,13 @@ function mangaView() {
               progress: Math.round(((progress.saved || 0) / Math.max(1, progress.total || 1)) * 100),
             });
           }
-          this.offlineProgress = progress;
-          this.offlineStatus = `Saving ${progress.saved}/${progress.total} pages...`;
-        });
+          if (!opts.bulk) {
+            this.offlineProgress = progress;
+            this.offlineStatus = `Saving ${progress.saved}/${progress.total} pages...`;
+          }
+        }, opts.control || {});
         await this.loadOfflineItems();
-        this.offlineStatus = `Saved ${record.series?.title || 'chapter'} · Chapter ${record.chapter?.chapter || '?'}`;
+        if (!opts.bulk) this.offlineStatus = `Saved ${record.series?.title || 'chapter'} · Chapter ${record.chapter?.chapter || '?'}`;
         if (!opts.quiet) {
           Alpine.store('offlineDownloads')?.complete(jobId, {
             title: record.series?.title || this.selected?.title || 'Manga chapter',
@@ -1441,7 +1634,7 @@ function mangaView() {
           Alpine.store('app').toast('Chapter saved offline', 'ok');
         }
       } catch (e) {
-        this.offlineStatus = e.message || 'Could not save chapter offline';
+        if (!opts.bulk) this.offlineStatus = e.message || 'Could not save chapter offline';
         if (!opts.quiet) {
           Alpine.store('offlineDownloads')?.fail(jobId, this.offlineStatus, {
             title: this.selected?.title || 'Manga chapter',
@@ -1452,7 +1645,7 @@ function mangaView() {
         if (opts.quiet) throw e;
         return null;
       } finally {
-        this.offlineProgress = null;
+        if (!opts.bulk) this.offlineProgress = null;
         if (savingKey) {
           const next = { ...this.savingChapterIds };
           delete next[savingKey];
@@ -1523,9 +1716,19 @@ function mangaView() {
       return ordered[idx + direction] || null;
     },
 
-    readAdjacent(direction) {
+    async readAdjacent(direction) {
+      if (this.readerLoading || this._readerNavigationPending) return;
       const chapter = this.adjacentChapter(direction);
-      if (chapter) this.openChapter(chapter);
+      if (!chapter) return;
+      this._readerNavigationPending = true;
+      try {
+        await this.openChapter(chapter, {
+          returnSection: this._readerReturnSection,
+          origin: this.readerOrigin,
+        });
+      } finally {
+        this._readerNavigationPending = false;
+      }
     },
 
     readerAtSeriesEdge() {
@@ -1581,10 +1784,11 @@ function mangaView() {
       this.setReaderScale(100);
     },
 
-    scrollReaderTop() {
+    resetReaderScroll(behavior = 'auto') {
       this.readerPageIndex = 0;
       const cinemaActive = Alpine.store('app')?.activeTab === 'manga_cinema';
-      const scope = document.querySelector(cinemaActive ? '.mangaCinemaPage' : '[x-data="mangaView()"]');
+      const scopes = Array.from(document.querySelectorAll(cinemaActive ? '.mangaCinemaPage' : '[x-data="mangaView()"]'));
+      const scope = scopes.find(node => node.getClientRects().length && getComputedStyle(node).display !== 'none') || null;
       const reader = scope?.querySelector('.mangaCinemaReaderPages, .mangaReaderPages, .mangaReaderPage');
       const scrollOwners = [];
       let node = reader || scope;
@@ -1597,10 +1801,19 @@ function mangaView() {
       // The reader can sit inside a page-level scrolling shell on mobile.
       // Reset every owner as well as the document so this means page top,
       // not merely the first manga image.
-      scrollOwners.forEach(owner => owner.scrollTo({ top: 0, left: 0, behavior: 'smooth' }));
+      scrollOwners.forEach(owner => owner.scrollTo({ top: 0, left: 0, behavior }));
       const scrollingElement = document.scrollingElement;
-      if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: 0, left: 0, behavior });
+      window.scrollTo({ top: 0, left: 0, behavior });
+      Alpine.nextTick(() => requestAnimationFrame(() => {
+        scrollOwners.forEach(owner => owner.scrollTo({ top: 0, left: 0, behavior }));
+        if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: 0, left: 0, behavior });
+        window.scrollTo({ top: 0, left: 0, behavior });
+      }));
+    },
+
+    scrollReaderTop() {
+      this.resetReaderScroll('smooth');
     },
 
     readerStyle() {

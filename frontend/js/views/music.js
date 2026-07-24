@@ -900,7 +900,7 @@ function musicView() {
     onPlayButton(r, queue = null) {
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (Ctx && !this._audioCtx) this._audioCtx = new Ctx();
+        if (this._visualizerAllowed() && Ctx && !this._audioCtx) this._audioCtx = new Ctx();
         if (this._audioCtx && this._audioCtx.state === 'suspended') this._audioCtx.resume();
       } catch { /* viz optional */ }
       if (!this.isPreviewOpen(r)) { this.togglePreview(r, queue); return; }
@@ -920,8 +920,17 @@ function musicView() {
     },
 
     // ── Web Audio visualizer ──
+    _visualizerAllowed() {
+      if (/iPhone|iPad|iPod/i.test(navigator.userAgent || '')) return false;
+      return !window.matchMedia?.('(pointer: coarse)')?.matches;
+    },
+
     _startViz(audioEl) {
       try {
+        if (!this._visualizerAllowed()) {
+          this._renderIdle();
+          return;
+        }
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx || !audioEl) return;
         if (!this._audioCtx) this._audioCtx = new Ctx();

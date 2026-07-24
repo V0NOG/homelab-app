@@ -521,30 +521,35 @@ function mangaCinemaView() {
 
 	    async openChapter(chapter, opts = {}) {
       if (!chapter) return;
+      const loadSeq = ++this._readerLoadSeq;
       const key = this.chapterCacheKey(chapter);
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
       this._readerReturnSection = opts.returnSection || (this.section === 'reader' ? this._readerReturnSection : this.section) || 'library';
-      this.readerOrigin = opts.origin || 'search';
+	      this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPageIndex = 0;
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
       this.setSection('reader');
+      this.resetReaderScroll('auto');
 
       const cachedPages = this._chapterPageCache[key];
       if (cachedPages?.length) {
+        if (loadSeq !== this._readerLoadSeq) return;
         this.readerPages = cachedPages;
         this.warmReaderPages(cachedPages);
         this.readerStatus = `${cachedPages.length} cached pages loaded`;
         this.readerLoading = false;
         this.recordRead(chapter).catch(() => {});
+        this.resetReaderScroll('auto');
         return;
       }
 
       const offlineRecord = await window.PiMediaOffline?.getMangaChapter?.(chapter.source, chapter.source_id).catch(() => null);
+      if (loadSeq !== this._readerLoadSeq) return;
       if (offlineRecord) {
-        await this.openOfflineRecord(offlineRecord);
+        await this.openOfflineRecord(offlineRecord, { loadSeq });
         this._chapterPageCache = { ...this._chapterPageCache, [key]: this.readerPages };
         return;
       }
@@ -552,6 +557,7 @@ function mangaCinemaView() {
       this.readerPages = [];
       try {
         const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
+        if (loadSeq !== this._readerLoadSeq) return;
         const pages = (data.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
         this.readerPages = pages;
         this.warmReaderPages(pages);
@@ -560,11 +566,13 @@ function mangaCinemaView() {
           ? `${pages.length} page${pages.length === 1 ? '' : 's'} loaded`
           : 'This source did not return readable pages for this chapter';
         this.recordRead(chapter).catch(() => {});
+        this.resetReaderScroll('auto');
       } catch (e) {
+        if (loadSeq !== this._readerLoadSeq) return;
         this.readerStatus = e.message || 'Could not load chapter pages';
         Alpine.store('app').toast(this.readerStatus, 'bad');
       } finally {
-        this.readerLoading = false;
+        if (loadSeq === this._readerLoadSeq) this.readerLoading = false;
       }
 	    },
 

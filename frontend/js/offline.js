@@ -162,6 +162,12 @@ const PiMediaOffline = (() => {
     return `manga:${source}:${chapterId}`;
   }
 
+  function mangaCoverKey(series = {}) {
+    const source = encodeURIComponent(String(series.source || 'manga'));
+    const identity = encodeURIComponent(String(series.source_id || series.id || series.title || 'cover'));
+    return `/__offline_manga_covers/${source}/${identity}`;
+  }
+
   function bookKey(path) {
     return `book:${String(path || '').replace(/\\/g, '/').replace(/^\/+/, '')}`;
   }
@@ -229,6 +235,38 @@ const PiMediaOffline = (() => {
     return (pages || []).map(page => imageUrl(page.offline_url || page.url)).filter(Boolean);
   }
 
+  async function cacheMangaCover(series = {}) {
+    const originalUrl = series.cover_url || series.coverUrl || '';
+    if (!originalUrl) return '';
+    const stableUrl = series.offline_cover_url || mangaCoverKey(series);
+    if (await mediaResponse(stableUrl).catch(() => null)) return stableUrl;
+    if (navigator.onLine === false) return '';
+    const res = await fetch(imageUrl(originalUrl), { cache: 'reload', credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`Manga cover could not be downloaded (${res.status})`);
+    await putMediaBlob(stableUrl, res);
+    return stableUrl;
+  }
+
+  async function mangaCoverObjectUrl(recordOrSeries = {}) {
+    const record = recordOrSeries?.series ? recordOrSeries : null;
+    const series = record?.series || recordOrSeries || {};
+    let stableUrl = series.offline_cover_url || mangaCoverKey(series);
+    let objectUrl = await mediaObjectUrl(stableUrl).catch(() => '');
+    if (!objectUrl && navigator.onLine !== false) {
+      stableUrl = await cacheMangaCover(series).catch(() => '');
+      objectUrl = stableUrl ? await mediaObjectUrl(stableUrl).catch(() => '') : '';
+      if (record?.id && stableUrl && series.offline_cover_url !== stableUrl) {
+        const updated = {
+          ...record,
+          series: { ...series, offline_cover_url: stableUrl },
+          updated_at: Math.floor(Date.now() / 1000),
+        };
+        await storeOp(MANGA_STORE, 'readwrite', store => store.put(plainJson(updated, updated))).catch(() => {});
+      }
+    }
+    return objectUrl;
+  }
+
   async function requestPersistentStorage() {
     if (!navigator.storage?.persist) return false;
     try {
@@ -239,37 +277,67 @@ const PiMediaOffline = (() => {
     }
   }
 
-  async function saveMangaChapter({ series, chapter, pages }, onProgress) {
+  async function saveMangaChapter({ series, chapter, pages }, onProgress, control = {}) {
     if (!chapter?.source || !chapter?.source_id) throw new Error('Chapter is missing source metadata');
     if (!Array.isArray(pages) || !pages.length) throw new Error('This source did not return any pages to download');
     const urls = pageUrls(pages);
     if (!urls.length) throw new Error('This chapter did not include downloadable page images');
     await requestPersistentStorage();
+    const coverPromise = cacheMangaCover({
+      ...series,
+      source: series?.source || chapter.source,
+      source_id: series?.source_id || chapter.series_source_id || '',
+    }).catch(() => '');
     let saved = 0;
     let cursor = 0;
+    let workerError = null;
     const storedUrls = [];
     const worker = async () => {
-      while (cursor < urls.length) {
+      while (cursor < urls.length && !workerError) {
+        if (control.signal?.aborted || control.cancelled) {
+          const error = new Error('Manga offline download cancelled');
+          error.code = 'OFFLINE_CANCELLED';
+          throw error;
+        }
+        if (control.waitIfPaused) await control.waitIfPaused();
+        if (control.signal?.aborted || control.cancelled) {
+          const error = new Error('Manga offline download cancelled');
+          error.code = 'OFFLINE_CANCELLED';
+          throw error;
+        }
         const index = cursor++;
         const url = urls[index];
-        const res = await fetch(url, { cache: 'reload', credentials: 'same-origin' });
-        if (!res.ok) throw new Error(`Page ${index + 1} could not be downloaded (${res.status})`);
-        await putMediaBlob(url, res);
-        storedUrls.push(url);
-        saved += 1;
-        onProgress?.({ saved, total: urls.length });
+        try {
+          const res = await fetch(url, { cache: 'reload', credentials: 'same-origin', signal: control.signal });
+          if (!res.ok) throw new Error(`Page ${index + 1} could not be downloaded (${res.status})`);
+          await putMediaBlob(url, res);
+          storedUrls.push(url);
+          saved += 1;
+          onProgress?.({ saved, total: urls.length });
+        } catch (error) {
+          workerError = workerError || error;
+          throw error;
+        }
       }
     };
     try {
-      await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
+      const results = await Promise.allSettled(Array.from({ length: Math.min(3, urls.length) }, worker));
+      const rejected = results.find(result => result.status === 'rejected');
+      if (rejected) throw rejected.reason;
     } catch (error) {
       await Promise.allSettled(storedUrls.map(url => deleteMediaBlob(url)));
+      if (control.signal?.aborted || control.cancelled || error?.name === 'AbortError' || error?.code === 'OFFLINE_CANCELLED') {
+        const cancelled = new Error('Manga offline download cancelled');
+        cancelled.code = 'OFFLINE_CANCELLED';
+        throw cancelled;
+      }
       if (error?.name === 'QuotaExceededError') {
         throw new Error('This device is out of browser storage. Remove an offline chapter and try again.');
       }
       throw error;
     }
     const now = Math.floor(Date.now() / 1000);
+    const offlineCoverUrl = await coverPromise;
     const record = {
       id: mangaKey(chapter.source, chapter.source_id),
       kind: 'manga',
@@ -280,6 +348,7 @@ const PiMediaOffline = (() => {
         source_id: series?.source_id || chapter.series_source_id || '',
         title: series?.title || 'Manga',
         cover_url: series?.cover_url || series?.coverUrl || '',
+        offline_cover_url: offlineCoverUrl,
         description: series?.description || '',
         tags: plainJson(series?.tags, []),
         aliases: plainJson(series?.aliases, []),
@@ -301,6 +370,7 @@ const PiMediaOffline = (() => {
     };
     const cleanRecord = plainJson(record, record);
     await storeOp(MANGA_STORE, 'readwrite', store => store.put(cleanRecord));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'manga', id: cleanRecord.id } }));
     return cleanRecord;
   }
 
@@ -321,6 +391,19 @@ const PiMediaOffline = (() => {
       await deleteMediaBlob(url).catch(() => false);
     }));
     await storeOp(MANGA_STORE, 'readwrite', store => store.delete(mangaKey(source, chapterId)));
+    const remaining = await listMangaChapters().catch(() => []);
+    const series = existing.series || {};
+    const stillUsed = remaining.some(record => {
+      const other = record.series || {};
+      return other.source === series.source
+        && String(other.source_id || '') === String(series.source_id || '');
+    });
+    if (!stillUsed) {
+      const coverUrl = series.offline_cover_url || mangaCoverKey(series);
+      await cacheDelete(coverUrl).catch(() => false);
+      await deleteMediaBlob(coverUrl).catch(() => false);
+    }
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'manga', id: existing.id, removed: true } }));
     return true;
   }
 
@@ -361,6 +444,7 @@ const PiMediaOffline = (() => {
     const cleanRecord = plainJson(record, record);
     await storeOp(BOOK_STORE, 'readwrite', store => store.put(cleanRecord));
     onProgress?.({ saved: 1, total: 1, bytes: record.size || 0 });
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'book', id: cleanRecord.id } }));
     return cleanRecord;
   }
 
@@ -381,6 +465,7 @@ const PiMediaOffline = (() => {
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
     await storeOp(BOOK_STORE, 'readwrite', store => store.delete(existing.id));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'book', id: existing.id, removed: true } }));
     return true;
   }
 
@@ -524,6 +609,7 @@ const PiMediaOffline = (() => {
     };
     const cleanRecord = plainJson(record, record);
     await storeOp(FILE_STORE, 'readwrite', store => store.put(cleanRecord));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: cleanRecord.id } }));
     return cleanRecord;
   }
 
@@ -544,6 +630,7 @@ const PiMediaOffline = (() => {
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
     await storeOp(FILE_STORE, 'readwrite', store => store.delete(existing.id));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'file', id: existing.id, removed: true } }));
     return true;
   }
 
@@ -558,6 +645,31 @@ const PiMediaOffline = (() => {
       blob = new Blob([blob], { type });
     }
     return { item, url: URL.createObjectURL(blob), type: blob.type || type || item.type || '' };
+  }
+
+  async function shareFile(record) {
+    const item = record?.id ? record : await getFile(record?.root || record, record?.rel || '');
+    if (!item) throw new Error('Offline file is not saved');
+    const cached = await mediaResponse(item.url || offlineFileBlobKey(item.root, item.rel));
+    if (!cached) throw new Error('Offline file data is missing. Save it again while online.');
+    const blob = await cached.blob();
+    const filename = item.filename || item.title || 'offline-video';
+    const type = preferredFileType(item, blob.type || item.type || '') || 'application/octet-stream';
+    const file = new File([blob], filename, { type, lastModified: Date.now() });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      await navigator.share({ files: [file], title: filename });
+      return { item, shared: true };
+    }
+    const objectUrl = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 120000);
+    return { item, shared: false };
   }
 
   async function openBook(record) {
@@ -606,10 +718,12 @@ const PiMediaOffline = (() => {
     init: openDb,
     imageUrl,
     mangaKey,
+    mangaCoverKey,
     bookKey,
     fileKey,
     bookUrl,
     mediaObjectUrl,
+    mangaCoverObjectUrl,
     saveMangaChapter,
     requestPersistentStorage,
     getMangaChapter,
@@ -624,6 +738,7 @@ const PiMediaOffline = (() => {
     listFiles,
     removeFile,
     fileObjectUrl,
+    shareFile,
     openBook,
     bookObjectUrl,
     bookArrayBuffer,

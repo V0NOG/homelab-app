@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v328';
+const CACHE_NAME = 'pimedia-shell-v332';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v3';
 const STATIC_ASSETS = [
@@ -37,9 +37,10 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', event => {
   event.waitUntil(
+    // Keep an existing page on its current shell until the user accepts the
+    // update banner. Forced activation used to reload long-running readers.
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(STATIC_ASSETS))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -202,7 +203,7 @@ self.addEventListener('fetch', event => {
 });
 
 self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (event.data && event.data.type === 'SKIP_WAITING' && event.data.userInitiated === true) {
     self.skipWaiting();
   }
 });

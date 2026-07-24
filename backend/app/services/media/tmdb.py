@@ -1,6 +1,7 @@
 """
 TMDB search client — movie and TV show lookup for the prepare/process flow.
 """
+import asyncio
 import logging
 from typing import Any, Optional
 
@@ -68,6 +69,56 @@ async def search_multi(query: str, limit: int = 8) -> tuple[list[dict], str]:
             item = {**item, "category": "anime"}
         results.append(item)
     return results[: max(1, min(limit, 12))], dbg
+
+
+async def search_person_credits(query: str, limit: int = 8) -> tuple[list[dict], str]:
+    """Resolve an actor/director/writer query to their best movie/TV credits."""
+    q = (query or "").strip()
+    if not q:
+        return [], "empty query"
+    people_data, status = await _get("/search/person", {
+        "query": q,
+        "include_adult": False,
+        "region": _REGION,
+    })
+    people = [person for person in (people_data.get("results") or []) if person.get("id")][:2]
+    if not people:
+        return [], status
+    credits = []
+    statuses = [status]
+    credit_results = await asyncio.gather(
+        *(_get(f"/person/{person['id']}/combined_credits", {}) for person in people)
+    )
+    for person, (data, credit_status) in zip(people, credit_results):
+        statuses.append(credit_status)
+        for item in [*(data.get("cast") or []), *(data.get("crew") or [])]:
+            if item.get("media_type") not in {"movie", "tv"} or not item.get("id"):
+                continue
+            credits.append({
+                **item,
+                "_matched_person": person.get("name") or q,
+                "_matched_job": item.get("character") or item.get("job") or item.get("department") or "",
+            })
+    credits.sort(
+        key=lambda item: (
+            float(item.get("popularity") or 0)
+            + min(float(item.get("vote_count") or 0), 5000) / 500
+            + (2 if item.get("poster_path") else 0)
+        ),
+        reverse=True,
+    )
+    seen: set[tuple[str, int]] = set()
+    out = []
+    for item in credits:
+        ident = (str(item.get("media_type") or ""), int(item.get("id") or 0))
+        if ident in seen:
+            continue
+        seen.add(ident)
+        out.append(item)
+        if len(out) >= max(1, min(limit, 12)):
+            break
+    final_status = "ok" if out else next((value for value in statuses if value != "ok"), status)
+    return out, final_status
 
 
 async def trending(media_type: str = "all", time_window: str = "week", limit: int = 12) -> tuple[list[dict], str]:

@@ -62,7 +62,7 @@ function activityView() {
         this.homePrefs = { ...this.homePrefs, ...JSON.parse(localStorage.getItem('hl_home_prefs') || '{}') };
       } catch {}
       try {
-        this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v1') || '{}') || {};
+        this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v2') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
       try {
         const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v3') || '{}');
@@ -275,7 +275,7 @@ function activityView() {
         const entries = Object.entries(this._homeSearchCache)
           .filter(([, value]) => Date.now() - Number(value?.ts || 0) <= 10 * 60 * 1000)
           .slice(-30);
-        localStorage.setItem('hl_home_search_cache_v1', JSON.stringify(Object.fromEntries(entries)));
+        localStorage.setItem('hl_home_search_cache_v2', JSON.stringify(Object.fromEntries(entries)));
       } catch {}
     },
 
@@ -449,13 +449,27 @@ function activityView() {
 
     async fetchHomeSearchResults(target, q) {
       if (target === 'torrents') {
-        const data = await API.torrentRecommendationSeeds(q, 10);
-        return (data.items || []).map(item => this.normalizeHomeSearchResult(target, {
-          ...item,
-          source: 'tmdb',
-          category: item.type === 'tv' ? 'tv' : 'movies',
-          _tmdbSeed: true,
-        }));
+        const [seedResult, torrentResult] = await Promise.allSettled([
+          API.torrentRecommendationSeeds(q, 12),
+          API.torrentSearch(q, 'all', 'all', 1),
+        ]);
+        const seeds = seedResult.status === 'fulfilled'
+          ? (seedResult.value.items || []).map(item => ({
+              ...item,
+              source: 'tmdb',
+              category: item.type === 'tv' ? 'tv' : 'movies',
+              overview: [item.matchReason, item.overview].filter(Boolean).join(' · '),
+              _tmdbSeed: true,
+            }))
+          : [];
+        const torrents = torrentResult.status === 'fulfilled' ? (torrentResult.value.results || []) : [];
+        const seen = new Set();
+        return [...seeds, ...torrents].filter(item => {
+          const key = item.info_hash || item.magnet || `${item.source}:${String(item.title || item.name || '').toLowerCase()}`;
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).slice(0, 18).map(item => this.normalizeHomeSearchResult(target, item));
       }
       if (target === 'manga') {
         const data = await API.mangaSearch(q, '', 18);

@@ -44,6 +44,10 @@ function musicCinemaView() {
     playlistTrackFilter: '',
     playlistMutationIndex: -1,
     playlistStatus: '',
+    playlistRecommendations: [],
+    playlistRecommendationLoading: false,
+    playlistRecommendationStatus: '',
+    playlistRecommendationTheme: { artists: [], genres: [] },
     playlistViewer: '',
     newPlaylistName: '',
     playlistFormName: '',
@@ -883,12 +887,68 @@ function musicCinemaView() {
     selectPlaylist(item) {
       if (!item?.id) return;
       this.playlistSelected = item;
+      this.playlistRecommendations = [];
+      this.playlistRecommendationStatus = '';
+      this.playlistRecommendationTheme = { artists: [], genres: [] };
       this.playlistDeleteConfirm = false;
       this.playlistAddQuery = '';
       this.playlistAddOpen = false;
       this.playlistTrackFilter = '';
       this.playlistFormName = item.name || '';
       this.loadPlaylistDetail(item.id);
+    },
+
+    async loadPlaylistRecommendations(refresh = false) {
+      const playlist = this.playlistSelected;
+      if (!playlist?.id || this.playlistRecommendationLoading) return;
+      if (!(playlist.tracks || []).length) {
+        this.playlistRecommendationStatus = 'Add songs to this playlist first.';
+        return;
+      }
+      this.playlistRecommendationLoading = true;
+      this.playlistRecommendationStatus = 'Finding songs that match this playlist...';
+      try {
+        const data = await API.musicRecommendationsFromPlaylist(playlist.id, refresh);
+        const seen = new Set();
+        this.playlistRecommendations = (data.sections || []).flatMap(section => section.items || []).filter(item => {
+          const key = this.resultIdentity(item);
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }).slice(0, 12);
+        this.playlistRecommendationTheme = data.playlist?.theme || { artists: [], genres: [] };
+        const theme = [
+          ...(this.playlistRecommendationTheme.genres || []).slice(0, 2),
+          ...(this.playlistRecommendationTheme.artists || []).slice(0, 2),
+        ].join(' · ');
+        const providerMessage = (data.errors || []).map(error => error.message).filter(Boolean).join(' · ');
+        this.playlistRecommendationStatus = this.playlistRecommendations.length
+          ? `${this.playlistRecommendations.length} theme-matched songs${theme ? ` · ${theme}` : ''}`
+          : (providerMessage || 'No new theme-matched songs were found yet.');
+      } catch (e) {
+        this.playlistRecommendations = [];
+        this.playlistRecommendationStatus = e.message || 'Could not build playlist recommendations';
+      } finally {
+        this.playlistRecommendationLoading = false;
+      }
+    },
+
+    openPlaylistRecommendation(item) {
+      if (!item) return;
+      const trackId = String(item?.track?.id || '').trim();
+      if (this.isInNavidrome(item) && trackId) {
+        Alpine.store('previewPlayer')?.play({
+          key: `playlist-recommendation:${this.playlistSelected?.id || 'playlist'}:${trackId}`,
+          id: trackId,
+          title: this.itemTitle(item),
+          sub: this.itemSubtitle(item) || this.itemArtist(item),
+          streamUrl: API.naviTrackStreamUrl(trackId),
+          provider: 'navidrome',
+          sourceResult: { ...item },
+        });
+        return;
+      }
+      this.openRecommendation(item);
     },
 
     playlistCanEdit(item = this.playlistSelected) {

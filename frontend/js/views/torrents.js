@@ -364,6 +364,8 @@ function torrentsView() {
     manualTorrentLoading: false,
     manualTorrentStatus: '',
     _recentArtworkRefreshTimer: null,
+    _cinemaQueuePollTimer: null,
+    _cinemaQueuePollBusy: false,
 
     async lazyInit() {
       try {
@@ -377,6 +379,18 @@ function torrentsView() {
 	        window.addEventListener('pimedia:torrent-cinema-queue-focus', (event) => this.focusTorrentCinemaQueue(event.detail || {}));
 	        window.addEventListener('pimedia:queue-updated', () => this.autoProcessSafeTorrentReviews());
 	        window.addEventListener('pimedia:app-back', (event) => this.handleTorrentCinemaBack(event));
+	        window.addEventListener('app-tab-change', () => this.syncCinemaQueuePolling());
+	        window.addEventListener('online', () => {
+	          this.syncCinemaQueuePolling();
+	          this.pollCinemaQueue();
+	        });
+	        document.addEventListener('visibilitychange', () => {
+	          this.syncCinemaQueuePolling();
+	          if (!document.hidden) {
+	            this.pollCinemaQueue();
+	            if (this.cinemaSection === 'offline') this.loadOfflineItems();
+	          }
+	        });
 	        this.consumePendingHomeOpen();
 	      }
       if (!this._mediaSectionBound) {
@@ -400,6 +414,7 @@ function torrentsView() {
       }
       Alpine.store('queue').loadTorrentExtras?.();
       Alpine.store('queue').poll?.();
+      this.syncCinemaQueuePolling();
       // Recommendations are the largest Discover request. Start them with the
       // lightweight setup work instead of making them wait for Jellyfin/source
       // requests to finish first.
@@ -484,6 +499,34 @@ function torrentsView() {
         if (!this.offlineBrowseItems.length && !this.offlineBrowseLoading) this.loadOfflineBrowse('');
       } else if (name === 'lists') {
         this.setSection('lists');
+      }
+      this.syncCinemaQueuePolling();
+    },
+
+    async pollCinemaQueue() {
+      if (this._cinemaQueuePollBusy || navigator.onLine === false || document.hidden) return;
+      if (Alpine.store('app')?.activeTab !== 'torrent_cinema' || this.cinemaSection !== 'queue') return;
+      this._cinemaQueuePollBusy = true;
+      try {
+        await Alpine.store('queue')?.poll?.();
+      } finally {
+        this._cinemaQueuePollBusy = false;
+      }
+    },
+
+    syncCinemaQueuePolling() {
+      const active = Alpine.store('app')?.activeTab === 'torrent_cinema'
+        && this.cinemaSection === 'queue'
+        && navigator.onLine !== false
+        && !document.hidden;
+      if (!active) {
+        if (this._cinemaQueuePollTimer) clearInterval(this._cinemaQueuePollTimer);
+        this._cinemaQueuePollTimer = null;
+        return;
+      }
+      this.pollCinemaQueue();
+      if (!this._cinemaQueuePollTimer) {
+        this._cinemaQueuePollTimer = setInterval(() => this.pollCinemaQueue(), 3000);
       }
     },
 
@@ -2531,6 +2574,7 @@ function torrentsView() {
         item?.root ? String(item.root).toUpperCase() : '',
         item?.ext ? String(item.ext).toUpperCase() : '',
         item?.size ? this.fmtSize(item.size) : '',
+        item?.rel ? `Device copy · ${item.rel}` : 'Device copy',
       ].filter(Boolean).join(' · ') || 'Saved offline';
     },
 
@@ -2578,16 +2622,13 @@ function torrentsView() {
       };
     },
 
-    openOfflineOutside() {
-      if (!this.offlinePlayer.url) return;
-      const a = document.createElement('a');
-      a.href = this.offlinePlayer.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.download = this.offlinePlayer.item?.filename || this.offlinePlayer.item?.title || 'offline-video';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+    async openOfflineOutside(item = this.offlinePlayer.item) {
+      if (!item || !window.PiMediaOffline?.shareFile) return;
+      try {
+        await window.PiMediaOffline.shareFile(item);
+      } catch (e) {
+        if (e?.name !== 'AbortError') Alpine.store('app').toast(e.message || 'Could not export offline video', 'bad', 7000);
+      }
     },
 
     async removeOfflineItem(item) {

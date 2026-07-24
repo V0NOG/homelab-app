@@ -23,6 +23,7 @@ function offlineView() {
     bookBrowseLoading: false,
     bookBrowseStatus: '',
     mangaItems: [],
+    _mangaCoverObjectUrls: [],
     mangaQuery: '',
     mangaSearchResults: [],
     mangaSearchOpen: false,
@@ -347,7 +348,16 @@ function offlineView() {
     async loadManga() {
       try {
         await window.PiMediaOffline?.init?.();
-        this.mangaItems = await window.PiMediaOffline.listMangaChapters();
+        const records = await window.PiMediaOffline.listMangaChapters();
+        this._mangaCoverObjectUrls.forEach(url => URL.revokeObjectURL(url));
+        this._mangaCoverObjectUrls = [];
+        this.mangaItems = await Promise.all(records.map(async record => {
+          const objectUrl = await window.PiMediaOffline.mangaCoverObjectUrl?.(record).catch(() => '');
+          if (objectUrl) this._mangaCoverObjectUrls.push(objectUrl);
+          return objectUrl
+            ? { ...record, series: { ...record.series, cover_object_url: objectUrl } }
+            : record;
+        }));
       } catch {
         this.mangaItems = [];
       }
@@ -811,28 +821,18 @@ function offlineView() {
       this.player = { ...this.player, kind: 'download', status: 'This device cannot play this codec in-app. The file is still saved locally.' };
     },
 
-    openVideoOutside() {
-      if (!this.player.url && this.player.item && window.PiMediaOffline?.fileObjectUrl) {
-        this.player = { ...this.player, preparing: true, status: 'Preparing local file for external player...' };
-        window.PiMediaOffline.fileObjectUrl(this.player.item)
-          .then(result => {
-            this.player = { ...this.player, url: result.url, preparing: false };
-            this.openVideoOutside();
-          })
-          .catch(e => {
-            this.player = { ...this.player, preparing: false, status: e.message || 'Could not prepare external player file.' };
-          });
-        return;
+    async openVideoOutside(item = this.player.item) {
+      if (!item || !window.PiMediaOffline?.shareFile) return;
+      if (this.player.item?.id === item.id) {
+        this.player = { ...this.player, preparing: true, status: 'Preparing the saved file for VLC, Files, or another app...' };
       }
-      if (!this.player.url) return;
-      const a = document.createElement('a');
-      a.href = this.player.url;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.download = this.player.item?.filename || this.player.item?.title || 'offline-video';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      try {
+        await window.PiMediaOffline.shareFile(item);
+      } catch (e) {
+        if (e?.name !== 'AbortError') Alpine.store('app').toast(e.message || 'Could not export offline video', 'bad', 7000);
+      } finally {
+        if (this.player.item?.id === item.id) this.player = { ...this.player, preparing: false };
+      }
     },
 
     fullscreenVideo() {
@@ -1057,7 +1057,7 @@ function offlineView() {
     },
 
     cover(series) {
-      return series?.cover_url || series?.coverUrl || '';
+      return series?.cover_object_url || series?.cover_url || series?.coverUrl || '';
     },
 
     sourceLabel(source = '') {

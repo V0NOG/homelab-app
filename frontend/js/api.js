@@ -302,7 +302,7 @@ const API = (() => {
         return r.json();
       });
     },
-    musicQueue:   ()                => get('/api/v1/music/queue'),
+    musicQueue:   ()                => get('/api/v1/music/queue', { cache: 'no-store', timeoutMs: 10000 }),
     musicRecent:  ()                => get('/api/v1/music/recent'),
     musicHealth:  ()                => get('/api/v1/music/health'),
     musicCancel:  (id)              => post('/api/v1/music/queue/cancel', { request_id: id }),
@@ -373,6 +373,8 @@ const API = (() => {
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),
     musicRecommendationsFromSeed: (seed, refresh = false) =>
       post('/api/v1/music/recommendations/seed', { seed, refresh }),
+    musicRecommendationsFromPlaylist: (playlistId, refresh = false) =>
+      get(`/api/v1/music/recommendations/playlist/${encodeURIComponent(playlistId)}?refresh=${refresh ? 'true' : 'false'}`, { timeoutMs: 15000 }),
     musicRecommendationFeedback: (id, action) =>
       post(`/api/v1/music/recommendations/${encodeURIComponent(id)}/feedback`, { action }),
     musicRecommendationPreview: (id) =>
@@ -385,7 +387,7 @@ const API = (() => {
     // YouTube
     ytDownload:    (url, title, subfolder, jellyfin_rescan) =>
       post('/api/v1/youtube/download', { url, title, subfolder, jellyfin_rescan }),
-    ytQueue:       () => get('/api/v1/youtube/queue'),
+    ytQueue:       () => get('/api/v1/youtube/queue', { cache: 'no-store', timeoutMs: 10000 }),
     ytCheck:       (url) => get(`/api/v1/youtube/check?${qs({ url })}`),
     ytPlaylistInfo:(url) => post('/api/v1/youtube/playlist-info', { url }),
     ytFolders:     () => get('/api/v1/youtube/folders'),

@@ -48,12 +48,14 @@ def isolated_recommendations(tmp_path, monkeypatch):
     monkeypatch.setattr(recs, "get_settings", lambda: settings)
     recs._CACHE.clear()
     recs._SEED_CACHE.clear()
+    recs._PLAYLIST_CACHE.clear()
     recs._ITEM_CACHE.clear()
     recs._PREVIEW_TASKS.clear()
     recs._PREVIEW_SEM = None
     yield settings
     recs._CACHE.clear()
     recs._SEED_CACHE.clear()
+    recs._PLAYLIST_CACHE.clear()
     recs._ITEM_CACHE.clear()
     recs._PREVIEW_TASKS.clear()
     recs._PREVIEW_SEM = None
@@ -112,6 +114,55 @@ def test_diversity_caps_artist_and_album():
     out = recs._diverse(items, limit=10)
     assert len([i for i in out if i["artist"]["name"] == "Same Artist"]) == 2
     assert any(i["artist"]["name"] == "Other" for i in out)
+
+
+def test_playlist_recommendations_follow_dominant_theme(isolated_recommendations, monkeypatch):
+    isolated_recommendations.music_preview_auto_search_enabled = False
+
+    class FakeProvider(recs.NullRecommendationProvider):
+        id = "fake"
+
+        async def get_similar_tracks(self, artist, track, limit=8):
+            if track == "Seed One":
+                return [{"artist": "Related Artist", "track": "Consensus Song"}]
+            return [
+                {"artist": "Related Artist", "track": "Consensus Song"},
+                {"artist": "Other Artist", "track": "Single Vote"},
+            ]
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": "Artist Deep Cut"}]
+
+    async def fake_random(count, user=None, password=None):
+        return [
+            {"id": "local-fit", "title": "Local Theme Match", "artist": "Local Artist", "album": "Local Album", "genre": "Trip Hop"},
+            {"id": "local-wrong", "title": "Wrong Genre", "artist": "Elsewhere", "album": "Other", "genre": "Country"},
+        ]
+
+    async def fake_search(query, song_count=25, user=None, password=None):
+        return []
+
+    monkeypatch.setattr(recs, "provider", lambda: FakeProvider())
+    monkeypatch.setattr(recs.nav, "random_songs", fake_random)
+    monkeypatch.setattr(recs.nav, "search_tracks", fake_search)
+    playlist = {
+        "id": "playlist-1",
+        "name": "Night Drive",
+        "tracks": [
+            {"id": "one", "title": "Seed One", "artist": "Massive Attack", "album": "A", "genre": "Trip Hop"},
+            {"id": "two", "title": "Seed Two", "artist": "Portishead", "album": "B", "genre": "Trip Hop"},
+        ],
+    }
+
+    payload = asyncio.run(recs.generate_from_playlist({"sub": "listener"}, playlist))
+    items = payload["sections"][0]["items"]
+    titles = [item["track"]["name"] for item in items]
+    assert payload["playlist"]["theme"]["genres"] == ["Trip Hop"]
+    assert "Consensus Song" in titles
+    assert "Local Theme Match" in titles
+    assert "Wrong Genre" not in titles
+    consensus = next(item for item in items if item["track"]["name"] == "Consensus Song")
+    assert "matched 2 playlist seeds" in consensus["reason"]
 
 
 def test_feedback_and_hidden_recommendations_are_per_user():

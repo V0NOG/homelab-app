@@ -209,6 +209,12 @@ def _public_seed(item: dict) -> dict:
         "posterUrl": tmdb.poster_url(item.get("poster_path") or "", "w185"),
         "overview": (item.get("overview") or "").strip()[:220],
         "label": f"{title} ({year})" if year else title,
+        "matchReason": (
+            f"{item.get('_matched_person')}"
+            + (f" · {item.get('_matched_job')}" if item.get("_matched_job") else "")
+            if item.get("_matched_person")
+            else ""
+        ),
     }
 
 
@@ -1182,7 +1188,23 @@ async def recommendation_seeds(
     limit: int = Query(8, ge=1, le=12),
     _: None = Depends(require_auth),
 ):
-    items, status = await tmdb.search_multi(q, limit=limit)
+    direct_result, people_result = await asyncio.gather(
+        tmdb.search_multi(q, limit=limit),
+        tmdb.search_person_credits(q, limit=limit),
+    )
+    direct_items, direct_status = direct_result
+    person_items, person_status = people_result
+    seen: set[tuple[str, int]] = set()
+    items = []
+    for item in [*direct_items, *person_items]:
+        ident = (str(item.get("media_type") or ""), int(item.get("id") or 0))
+        if ident in seen:
+            continue
+        seen.add(ident)
+        items.append(item)
+        if len(items) >= limit:
+            break
+    status = "ok" if items else (direct_status if direct_status != "ok" else person_status)
     return JSONResponse({
         "items": [_public_seed(item) for item in items],
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},

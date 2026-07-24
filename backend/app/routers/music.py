@@ -38,6 +38,7 @@ from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
 from app.services import activity, events, user_lists
+from app.services.media import navidrome as nav
 from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
@@ -530,6 +531,21 @@ async def music_recommendations_seed(req: Request):
         raise HTTPException(status_code=400, detail="seed is required")
     payload = await recs.generate_from_seed(claims, seed, refresh=bool(body.get("refresh")))
     return JSONResponse(payload)
+
+
+@router.get("/recommendations/playlist/{playlist_id}")
+async def music_recommendations_playlist(req: Request, playlist_id: str, refresh: bool = False):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    nav_user = nav_pass = None
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+    playlist = await nav.playlist_detail(playlist_id, user=nav_user, password=nav_pass)
+    if not playlist:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    return JSONResponse(await recs.generate_from_playlist(claims, playlist, refresh=refresh))
 
 
 @router.post("/recommendations/{recommendation_id}/feedback")
