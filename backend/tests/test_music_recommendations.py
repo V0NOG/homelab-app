@@ -130,6 +130,12 @@ def test_playlist_recommendations_follow_dominant_theme(isolated_recommendations
                 {"artist": "Other Artist", "track": "Single Vote"},
             ]
 
+        async def get_similar_artists(self, artist, limit=8):
+            return [
+                {"artist": "Bridge Artist", "reason": f"Similar to {artist}"},
+                {"artist": f"Only {artist}", "reason": f"Similar to {artist}"},
+            ]
+
         async def get_recommended_tracks(self, artist, limit=8):
             return [{"artist": artist, "track": "Artist Deep Cut"}]
 
@@ -163,6 +169,8 @@ def test_playlist_recommendations_follow_dominant_theme(isolated_recommendations
     assert "Wrong Genre" not in titles
     consensus = next(item for item in items if item["track"]["name"] == "Consensus Song")
     assert "matched 2 playlist seeds" in consensus["reason"]
+    bridge = next(item for item in items if item["artist"]["name"] == "Bridge Artist")
+    assert "connects 2 playlist songs" in bridge["reason"]
 
 
 def test_feedback_and_hidden_recommendations_are_per_user():

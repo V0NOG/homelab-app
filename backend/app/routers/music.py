@@ -17,8 +17,6 @@ GET  /resolve       — resolve a YouTube URL to metadata
 GET  /library/cover-issues — local artwork quality issues
 """
 import asyncio
-import csv
-import io
 import json
 import logging
 import os
@@ -44,6 +42,7 @@ from app.services.music import duplicates as music_dupes
 from app.services.music import worker as music_worker
 from app.services.music import recommendations as recs
 from app.services.music import catalog
+from app.services.music import csv_import
 from app.services.music import dedup as music_dedup
 from app.services.music import slskd, ytdlp
 from app.services.music.providers import provider_public_list
@@ -639,75 +638,49 @@ async def upload_csv(
     pl_name = mq.safe_playlist_name(playlist_name)
     dirs = mq._dirs()
 
-    # Confidence and duplicate pre-filter
-    tracks: list[tuple[str, str]] = []
+    # Normalize common Spotify and playlist-converter exports before queueing.
+    # Match selection belongs in the sequential worker so a large playlist
+    # cannot launch hundreds of yt-dlp subprocesses during one HTTP request.
     try:
-        reader = csv.DictReader(io.StringIO(content.decode("utf-8", errors="replace")))
-        for row in reader:
-            a = (row.get("artist") or row.get("Artist") or "").strip()
-            t = (row.get("title") or row.get("Title") or row.get("track") or "").strip()
-            if t:
-                tracks.append((a, t))
+        parsed_tracks = csv_import.parse_tracks(content)
     except Exception:
-        pass
+        parsed_tracks = []
 
-    if not tracks:
-        raise HTTPException(status_code=400, detail="CSV must contain artist and title columns with at least one track")
+    if not parsed_tracks:
+        raise HTTPException(
+            status_code=400,
+            detail="CSV must contain a song/title/track column with at least one track",
+        )
 
     skipped: list[dict] = []
-    if tracks:
-        async def _top(a: str, t: str) -> Optional[str]:
-            q = f"{a} {t} explicit" if a else f"{t} explicit"
-            try:
-                r = await asyncio.wait_for(ytdlp.search(q, 1), timeout=8.0)
-                return r[0].get("title", "") if r else ""
-            except Exception:
-                return None
+    await asyncio.to_thread(music_dedup.rebuild_index_if_needed)
+    pending = music_dedup.pending_identities()
+    accepted: list[dict] = []
+    playlist_tracks: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for track in parsed_tracks:
+        a, t = str(track.get("artist") or ""), str(track.get("title") or "")
+        identity = music_dedup.duplicate_lookup(artist=a, title=t)
+        queued = music_dedup.pending_duplicate_lookup(artist=a, title=t, pending=pending)
+        canonical = identity.get("identity") or queued.get("identity") or {}
+        song_key = (str(canonical.get("canonical_artist") or ""), str(canonical.get("canonical_title") or ""))
+        if song_key in seen:
+            skipped.append({"artist": a, "title": t, "reason": "Duplicate entry in this playlist", "duplicate_status": "exact_duplicate"})
+            continue
+        seen.add(song_key)
+        playlist_track = {**track, "download": "1"}
+        matched_path = str(identity.get("matched_path") or "")
+        if identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+            skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": identity["status"]})
+            playlist_track["download"] = "0"
+        elif queued["status"] in ("exact_duplicate", "possible_duplicate"):
+            skipped.append({"artist": a, "title": t, "reason": "Already queued or downloading", "duplicate_status": queued["status"]})
+            playlist_track["download"] = "0"
+        else:
+            accepted.append(playlist_track)
+        playlist_tracks.append(playlist_track)
 
-        top_titles = await asyncio.gather(*[_top(a, t) for a, t in tracks])
-        confident = []
-        for (a, t), yt_title in zip(tracks, top_titles):
-            if yt_title is None or _match_confidence(a, t, yt_title):
-                confident.append((a, t))
-            else:
-                skipped.append({"artist": a, "title": t, "reason": f"Low confidence: {(yt_title or '')[:60]}"})
-
-        await asyncio.to_thread(music_dedup.rebuild_index_if_needed)
-        pending = music_dedup.pending_identities()
-        accepted: list[tuple[str, str]] = []
-        seen: set[tuple[str, str]] = set()
-        for a, t in confident:
-            identity = music_dedup.duplicate_lookup(artist=a, title=t)
-            matched_path = str(identity.get("matched_path") or "")
-            if identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
-                skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": identity["status"]})
-                continue
-            queued = music_dedup.pending_duplicate_lookup(artist=a, title=t, pending=pending)
-            if queued["status"] in ("exact_duplicate", "possible_duplicate"):
-                skipped.append({"artist": a, "title": t, "reason": "Already queued or downloading", "duplicate_status": queued["status"]})
-                continue
-            canonical = identity.get("identity") or queued.get("identity") or {}
-            song_key = (str(canonical.get("canonical_artist") or ""), str(canonical.get("canonical_title") or ""))
-            if song_key in seen:
-                skipped.append({"artist": a, "title": t, "reason": "Duplicate entry in this playlist", "duplicate_status": "exact_duplicate"})
-                continue
-            seen.add(song_key)
-            accepted.append((a, t))
-
-        if not accepted:
-            return JSONResponse({
-                "ok": True, "request_id": "", "playlist_name": mq.safe_playlist_name(playlist_name),
-                "nav_user": username, "queued_count": 0, "queued": 0, "skipped": skipped,
-            })
-
-        if accepted != tracks:
-            out = io.StringIO()
-            w = csv.writer(out)
-            w.writerow(["artist", "title"])
-            for a, t in accepted:
-                w.writerow([a, t])
-            content = out.getvalue().encode("utf-8")
-        tracks = accepted
+    content = csv_import.serialize_tracks(playlist_tracks)
 
     csv_path = dirs["uploads"] / f"{rid}.csv"
     csv_path.write_bytes(content)
@@ -727,10 +700,16 @@ async def upload_csv(
         rid,
         req_line.strip(),
         nav_user=username,
-        extra={"pendingTracks": [{"artist": artist, "title": title} for artist, title in tracks]},
+        extra={
+            "pendingTracks": [
+                {"artist": track["artist"], "title": track["title"]}
+                for track in accepted
+            ],
+            "playlistTrackCount": len(playlist_tracks),
+        },
     )
     logger.info("CSV uploaded: %s (%d bytes) by %s, skipped=%d", pl_name, len(content), username, len(skipped))
-    queued = len(tracks)
+    queued = len(accepted)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "csv_created"})
     return JSONResponse({
         "ok": True, "request_id": rid, "playlist_name": pl_name,

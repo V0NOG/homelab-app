@@ -1029,14 +1029,14 @@ async def generate_from_playlist(
     errors: list[dict[str, str]] = []
     candidates: dict[str, dict[str, Any]] = {}
 
-    def add_external(row: dict[str, Any], seed_label: str, base_score: float = 4.0) -> None:
+    def add_external(row: dict[str, Any], seed_label: str, base_score: float = 4.0) -> dict[str, Any] | None:
         artist = str(row.get("artist") or "").strip()
         title = str(row.get("track") or "").strip()
         if not artist or not title:
-            return
+            return None
         ident = song_key(artist, title)
         if ident in existing_keys:
-            return
+            return None
         if ident not in candidates:
             item = _external_item(
                 user_key,
@@ -1051,7 +1051,7 @@ async def generate_from_playlist(
             item["score"] = base_score
             item["_playlist_votes"] = {normalize_text(seed_label)}
             candidates[ident] = item
-            return
+            return item
         item = candidates[ident]
         votes = item.setdefault("_playlist_votes", set())
         vote = normalize_text(seed_label)
@@ -1059,6 +1059,7 @@ async def generate_from_playlist(
             votes.add(vote)
             item["score"] = float(item.get("score") or 0) + 3.0
             item["reason"] = f"Fits {playlist_name} · matched {len(votes)} playlist seeds"
+        return item
 
     rec_provider = provider()
     if rec_provider.id == "none":
@@ -1081,6 +1082,56 @@ async def generate_from_playlist(
             seed_label = text(seed, "title", "name")
             for row in result:
                 add_external(row, seed_label)
+
+        # Find "bridge" artists shared by the seed songs. This matters most for
+        # small playlists: recommendations should capture the space between two
+        # songs, rather than returning unrelated neighbours of either one.
+        related_results = await asyncio.gather(
+            *(
+                rec_provider.get_similar_artists(
+                    text(seed, "artist", "artistName"),
+                    limit=10,
+                )
+                for seed in seeds
+            ),
+            return_exceptions=True,
+        )
+        related_artists: dict[str, dict[str, Any]] = {}
+        for seed, result in zip(seeds, related_results):
+            if isinstance(result, Exception):
+                continue
+            seed_vote = normalize_text(text(seed, "title", "name"))
+            for row in result:
+                label = str(row.get("artist") or "").strip()
+                key = normalize_text(label)
+                if not key or key in artist_counts:
+                    continue
+                related = related_artists.setdefault(key, {"artist": label, "votes": set()})
+                related["votes"].add(seed_vote)
+        bridges = sorted(
+            related_artists.values(),
+            key=lambda row: (len(row["votes"]), row["artist"].lower()),
+            reverse=True,
+        )[:6]
+        bridge_results = await asyncio.gather(
+            *(rec_provider.get_recommended_tracks(row["artist"], limit=5) for row in bridges),
+            return_exceptions=True,
+        )
+        for bridge, result in zip(bridges, bridge_results):
+            if isinstance(result, Exception):
+                continue
+            vote_count = len(bridge["votes"])
+            for row in result:
+                item = add_external(
+                    row,
+                    bridge["artist"],
+                    base_score=4.0 + vote_count * 4.0,
+                )
+                if item and vote_count > 1:
+                    item["reason"] = (
+                        f"Fits {playlist_name} · {bridge['artist']} connects "
+                        f"{vote_count} playlist songs"
+                    )
 
         artist_results = await asyncio.gather(
             *(rec_provider.get_recommended_tracks(artist, limit=5) for artist in top_artists[:3]),

@@ -3,8 +3,6 @@ Music request worker — asyncio background loop replacing download.sh.
 Reads from inbox/, processes each request, moves to done/failed/retry.
 """
 import asyncio
-import csv
-import io
 import json
 import logging
 import re
@@ -16,10 +14,10 @@ from pathlib import Path
 from typing import Optional
 
 from app.config import get_settings
-from app.services.music import dedup, queue as mq, slskd, ytdlp
+from app.services.music import csv_import, dedup, queue as mq, recommendations as recs, slskd, ytdlp
 from app.services.music.providers import get_provider_display_name
-from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_title_hint
-from app.services.music.track_identity import clean_youtube_title
+from app.services.music.tagger import ensure_cover_art, tag_audio_file, write_metadata_hints, write_title_hint
+from app.services.music.track_identity import canonicalize, clean_youtube_title
 
 logger = logging.getLogger("music.worker")
 
@@ -793,10 +791,151 @@ async def _process_url_request(request_id: str, inbox_file: Path) -> bool:
     return await _import_staged_audio(request_id, staging_dir, fields)
 
 
+def _csv_track_label(track: dict) -> str:
+    artist = str(track.get("artist") or "").strip()
+    title = str(track.get("title") or "").strip()
+    return f"{artist} - {title}" if artist else title
+
+
+def _csv_download_enabled(track: dict) -> bool:
+    return str(track.get("download", "1")).strip().lower() not in {"0", "false", "no", "off"}
+
+
+async def _csv_source_match(track: dict):
+    """Rank multiple YouTube candidates instead of trusting result number one."""
+    artist = csv_import.primary_artist(track)
+    title = str(track.get("title") or "").strip()
+    album = str(track.get("album") or "").strip()
+    query = " ".join(part for part in (artist, title, album) if part)
+    results = await ytdlp.search(query, limit=8)
+    return recs.rank_preview_candidates(
+        artist,
+        title,
+        album,
+        int(track.get("duration") or 0),
+        results,
+    )
+
+
+def _nav_song_score(track: dict, song: dict) -> int:
+    wanted = canonicalize(
+        artist=csv_import.primary_artist(track),
+        title=str(track.get("title") or ""),
+    )
+    found = canonicalize(
+        artist=str(song.get("artist") or ""),
+        title=str(song.get("title") or ""),
+    )
+    wanted_title = wanted.get("canonical_title") or ""
+    found_title = found.get("canonical_title") or ""
+    if not wanted_title or wanted_title != found_title:
+        return -1
+    score = 20
+    wanted_artist = wanted.get("canonical_artist") or ""
+    found_artist = found.get("canonical_artist") or ""
+    if wanted_artist and found_artist:
+        if wanted_artist == found_artist:
+            score += 12
+        elif wanted_artist in found_artist or found_artist in wanted_artist:
+            score += 7
+        else:
+            return -1
+    expected_duration = int(track.get("duration") or 0)
+    try:
+        actual_duration = int(song.get("duration") or 0)
+    except (TypeError, ValueError):
+        actual_duration = 0
+    if expected_duration and actual_duration and abs(expected_duration - actual_duration) <= 12:
+        score += 4
+    return score
+
+
+async def _resolve_navidrome_playlist_ids(tracks: list[dict], nav_user: str, nav_pass: str) -> tuple[list[str], list[str]]:
+    from app.services.media import navidrome as nav
+
+    sem = asyncio.Semaphore(8)
+
+    async def one(track: dict) -> tuple[str, str]:
+        async with sem:
+            query = f"{csv_import.primary_artist(track)} {track.get('title') or ''}".strip()
+            songs = await nav.search_tracks(query, song_count=12, user=nav_user, password=nav_pass)
+        ranked = sorted(
+            ((_nav_song_score(track, song), song) for song in songs if isinstance(song, dict)),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        if ranked and ranked[0][0] >= 20 and ranked[0][1].get("id"):
+            return str(ranked[0][1]["id"]), ""
+        return "", _csv_track_label(track)
+
+    matches = await asyncio.gather(*(one(track) for track in tracks), return_exceptions=True)
+    ids: list[str] = []
+    missing: list[str] = []
+    for track, result in zip(tracks, matches):
+        if isinstance(result, Exception):
+            ids.append("")
+            missing.append(_csv_track_label(track))
+            continue
+        track_id, label = result
+        ids.append(track_id)
+        if label:
+            missing.append(label)
+    return ids, missing
+
+
+async def _create_csv_playlist(playlist_name: str, tracks: list[dict], nav_user: str, nav_pass: str, *, scan: bool) -> dict:
+    from app.services.media import navidrome as nav
+
+    if scan:
+        await nav.start_scan()
+        # Navidrome scans asynchronously; give fresh imports a moment to index.
+        await asyncio.sleep(4)
+    track_ids, missing = await _resolve_navidrome_playlist_ids(tracks, nav_user, nav_pass)
+    for retry_delay in (6, 8, 10) if scan else ():
+        if not missing:
+            break
+        await asyncio.sleep(retry_delay)
+        retry_indexes = [index for index, track_id in enumerate(track_ids) if not track_id]
+        retry_tracks = [tracks[index] for index in retry_indexes]
+        retry_ids, retry_missing = await _resolve_navidrome_playlist_ids(retry_tracks, nav_user, nav_pass)
+        for index, track_id in zip(retry_indexes, retry_ids):
+            if track_id:
+                track_ids[index] = track_id
+        missing = retry_missing
+
+    playlist_id = await nav.create_playlist(playlist_name, user=nav_user, password=nav_pass)
+    if not playlist_id:
+        return {"created": False, "trackCount": 0, "missing": missing}
+    ordered_track_ids = [track_id for track_id in track_ids if track_id]
+    added_count = 0
+    for offset in range(0, len(ordered_track_ids), 50):
+        batch = ordered_track_ids[offset:offset + 50]
+        updated = await nav.update_playlist(
+            playlist_id,
+            add_track_ids=batch,
+            user=nav_user,
+            password=nav_pass,
+        )
+        if not updated:
+            return {
+                "created": True,
+                "playlistId": playlist_id,
+                "trackCount": added_count,
+                "missing": missing,
+                "error": "Navidrome stopped accepting playlist tracks",
+            }
+        added_count += len(batch)
+    return {
+        "created": True,
+        "playlistId": playlist_id,
+        "trackCount": added_count,
+        "missing": missing,
+    }
+
+
 async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
-    """Process a CSV batch request. Returns True on success."""
+    """Download missing CSV tracks and build the requested Navidrome playlist."""
     content = inbox_file.read_text(encoding="utf-8").strip()
-    # Format: CSV:path:playlist_name
     parts = content.split(":", 2)
     if len(parts) < 2 or parts[0] != "CSV":
         _update_status(request_id, "FAILED", "Malformed CSV request")
@@ -804,104 +943,147 @@ async def _process_csv_request(request_id: str, inbox_file: Path) -> bool:
 
     csv_path = Path(parts[1])
     playlist_name = parts[2].strip() if len(parts) > 2 else "Imported Playlist"
-
     if not csv_path.exists():
         _update_status(request_id, "FAILED", f"CSV file not found: {csv_path}")
         return False
 
     try:
-        text = csv_path.read_text(encoding="utf-8", errors="replace")
-        reader = csv.DictReader(io.StringIO(text))
-        tracks = []
-        for row in reader:
-            artist = (row.get("artist") or row.get("Artist") or "").strip()
-            title = (row.get("title") or row.get("Title") or row.get("track") or "").strip()
-            if title:
-                tracks.append((artist, title))
+        tracks = csv_import.parse_tracks(csv_path.read_bytes())
     except Exception as e:
         _update_status(request_id, "FAILED", f"CSV parse error: {e}")
         return False
-
     if not tracks:
         _update_status(request_id, "FAILED", "No tracks found in CSV")
         return False
 
-    logger.info("Worker: processing CSV %s with %d tracks", request_id, len(tracks))
-    _update_status(request_id, "PROCESSING", f"Processing {len(tracks)} tracks from CSV")
+    download_tracks = [track for track in tracks if _csv_download_enabled(track)]
+    logger.info("Worker: processing CSV %s with %d playlist tracks, %d missing", request_id, len(tracks), len(download_tracks))
+    _update_status(request_id, "PROCESSING", f"Matching {len(download_tracks)} missing tracks from CSV")
 
     succeeded = 0
-    failed_tracks = []
-    duplicate_tracks = []
+    failed_tracks: list[str] = []
+    duplicate_tracks: list[str] = []
     staging_dir = mq._dirs()["staging"] / request_id
     await asyncio.to_thread(dedup.rebuild_index_if_needed)
 
-    for artist, title in tracks:
+    for index, track in enumerate(download_tracks, start=1):
+        artist = str(track.get("artist") or "").strip()
+        title = str(track.get("title") or "").strip()
+        label = _csv_track_label(track)
+        _update_status(
+            request_id,
+            "PROCESSING",
+            f"Matching {index}/{len(download_tracks)}: {label}",
+            extra={"csvTrackIndex": index, "csvTrackTotal": len(download_tracks), "csvTrack": label},
+        )
         duplicate = dedup.duplicate_lookup(artist=artist, title=title)
         matched_path = str(duplicate.get("matched_path") or "")
         if duplicate["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
-            duplicate_tracks.append(f"{artist} - {title}" if artist else title)
-            logger.info("Worker: CSV duplicate blocked id=%s track=%s - %s", request_id, artist, title)
-            continue
-        query = f"{artist} {title} explicit" if artist else f"{title} explicit"
-        results = await ytdlp.search(query, limit=1)
-        if not results:
-            failed_tracks.append(f"{artist} - {title}" if artist else title)
+            duplicate_tracks.append(label)
+            logger.info("Worker: CSV duplicate blocked id=%s track=%s", request_id, label)
             continue
 
-        url = results[0]["url"]
+        match = await _csv_source_match(track)
+        if not match.result or match.confidence == "low":
+            failed_tracks.append(label)
+            logger.warning("Worker: CSV low-confidence source id=%s track=%s score=%.1f", request_id, label, match.score)
+            continue
+
         track_staging = staging_dir / mq._safe_filename(f"{artist}_{title}"[:60])
+        ok, err = await ytdlp.download(str(match.result.get("url") or ""), track_staging)
+        if not ok:
+            logger.warning("Worker: CSV download failed id=%s track=%s: %s", request_id, label, err[:120])
+            failed_tracks.append(label)
+            continue
 
-        ok, err = await ytdlp.download(url, track_staging)
-        if ok:
-            logger.info("Worker: CSV YouTube yt-dlp download complete id=%s staging=%s", request_id, track_staging)
-            logger.info("Worker: CSV YouTube beets import starting id=%s staging=%s", request_id, track_staging)
-            beets_result = await asyncio.to_thread(_beets_import, track_staging, singleton=True)
-            if beets_result.skipped:
-                failed_tracks.append(f"{artist} - {title}")
-                continue
-            if not beets_result.ok:
-                logger.warning("Worker: CSV YouTube beets import failed id=%s track=%s - %s: %s", request_id, artist, title, beets_result.message or "beets import failed")
-                failed_tracks.append(f"{artist} - {title}")
-                continue
-            logger.info("Worker: CSV YouTube beets import done id=%s staging=%s imported=%d", request_id, track_staging, len(beets_result.imported_paths))
-            # Record in dedup index
-            for mp3 in track_staging.rglob("*.mp3"):
-                dedup.add_track(artist, title, str(mp3), "csv_import")
-            succeeded += 1
-        else:
-            failed_tracks.append(f"{artist} - {title}")
+        audio_files = [
+            path for path in track_staging.rglob("*")
+            if path.is_file() and path.suffix.lower() in _TAG_REPAIR_EXTS
+        ]
+        for audio_file in audio_files:
+            await write_metadata_hints(
+                audio_file,
+                artist=artist,
+                title=title,
+                album=str(track.get("album") or ""),
+            )
 
-    msg = f"{succeeded}/{len(tracks)} tracks downloaded"
-    if duplicate_tracks:
-        msg += f". Duplicate blocked: {', '.join(duplicate_tracks[:5])}"
-    if failed_tracks:
-        msg += f". Failed: {', '.join(failed_tracks[:5])}"
+        logger.info(
+            "Worker: CSV source matched id=%s track=%s confidence=%s score=%.1f url=%s",
+            request_id, label, match.confidence, match.score, str(match.result.get("url") or "")[:100],
+        )
+        beets_result = await asyncio.to_thread(_beets_import, track_staging, singleton=True)
+        if beets_result.skipped or not beets_result.ok:
+            logger.warning(
+                "Worker: CSV beets import failed id=%s track=%s: %s",
+                request_id, label, beets_result.message or "beets import failed",
+            )
+            failed_tracks.append(label)
+            continue
+        for imported_path in beets_result.imported_paths:
+            dedup.add_track(artist, title, imported_path, "csv_import")
+        succeeded += 1
 
-    status = "DONE" if succeeded > 0 or (duplicate_tracks and not failed_tracks) else "FAILED"
-    _update_status(request_id, status, msg)
-    logger.info("Worker: CSV %s complete — %s", request_id, msg)
-
-    # Create Navidrome playlist if credentials were saved alongside the CSV
+    playlist_result: dict = {}
     cred_fp = mq._dirs()["uploads"] / f"{request_id}.nav.json"
-    if cred_fp.exists() and succeeded > 0:
+    if cred_fp.exists():
         try:
             creds = json.loads(cred_fp.read_text(encoding="utf-8"))
-            nav_user = creds.get("nav_user", "")
-            nav_pass = creds.get("nav_pass", "")
+            nav_user = str(creds.get("nav_user") or "")
+            nav_pass = str(creds.get("nav_pass") or "")
             if nav_user and nav_pass:
-                from app.services.media import navidrome as nav
-                pl_id = await nav.create_playlist(playlist_name, user=nav_user, password=nav_pass)
-                if pl_id:
-                    logger.info("Worker: created Navidrome playlist %r (id=%s)", playlist_name, pl_id)
+                playlist_result = await _create_csv_playlist(
+                    playlist_name,
+                    tracks,
+                    nav_user,
+                    nav_pass,
+                    scan=succeeded > 0,
+                )
+                logger.info(
+                    "Worker: Navidrome CSV playlist %r created=%s tracks=%s missing=%s",
+                    playlist_name,
+                    playlist_result.get("created"),
+                    playlist_result.get("trackCount"),
+                    len(playlist_result.get("missing") or []),
+                )
         except Exception as e:
             logger.warning("Worker: Navidrome playlist creation failed: %s", e)
+            playlist_result = {"created": False, "error": str(e)[:160]}
         finally:
             try:
                 cred_fp.unlink(missing_ok=True)
             except Exception:
                 pass
 
-    return succeeded > 0
+    msg = f"{succeeded}/{len(download_tracks)} missing tracks downloaded"
+    if duplicate_tracks:
+        msg += f". Already available: {', '.join(duplicate_tracks[:5])}"
+    if failed_tracks:
+        msg += f". Could not confidently match: {', '.join(failed_tracks[:5])}"
+    if playlist_result.get("created") and playlist_result.get("error"):
+        msg += (
+            f". Playlist created with {playlist_result.get('trackCount', 0)}/{len(tracks)} tracks, "
+            "but Navidrome stopped accepting additions"
+        )
+    elif playlist_result.get("created"):
+        msg += f". Playlist created with {playlist_result.get('trackCount', 0)}/{len(tracks)} tracks"
+    elif playlist_result:
+        msg += ". Downloads finished, but the Navidrome playlist could not be created"
+
+    success = bool(succeeded or duplicate_tracks or not download_tracks)
+    status = "DONE" if success else "FAILED"
+    _update_status(
+        request_id,
+        status,
+        msg,
+        extra={
+            "csvSucceeded": succeeded,
+            "csvFailed": len(failed_tracks),
+            "csvPlaylist": playlist_result,
+        },
+    )
+    logger.info("Worker: CSV %s complete — %s", request_id, msg)
+    return success
 
 
 async def _process_request(request_id: str, inbox_file: Path) -> None:

@@ -83,6 +83,7 @@ function musicCinemaView() {
     _previewEventsBound: false,
     _authResetBound: false,
     _playlistUndoTimer: null,
+    _playlistRecommendationSeq: 0,
 
     async lazyInit() {
       this.resetMusicUserState();
@@ -764,6 +765,7 @@ function musicCinemaView() {
       if (setStatus) this.playlistStatus = 'Loading playlist...';
       try {
         const data = await API.naviPlaylist(id);
+        if (String(this.playlistSelected?.id || '') !== id) return;
         this.playlistViewer = data.viewer || this.playlistViewer;
         this.playlistSelected = data.item || null;
         this.playlistFormName = this.playlistSelected?.name || this.playlistFormName;
@@ -773,6 +775,12 @@ function musicCinemaView() {
         this.playlistStatus = e.message || 'Could not load playlist';
       } finally {
         this.playlistDetailLoading = false;
+        if (
+          String(this.playlistSelected?.id || '') === id
+          && (this.playlistSelected?.tracks || []).length
+        ) {
+          this.loadPlaylistRecommendations(false);
+        }
       }
     },
 
@@ -887,6 +895,8 @@ function musicCinemaView() {
     selectPlaylist(item) {
       if (!item?.id) return;
       this.playlistSelected = item;
+      this._playlistRecommendationSeq += 1;
+      this.playlistRecommendationLoading = false;
       this.playlistRecommendations = [];
       this.playlistRecommendationStatus = '';
       this.playlistRecommendationTheme = { artists: [], genres: [] };
@@ -905,10 +915,13 @@ function musicCinemaView() {
         this.playlistRecommendationStatus = 'Add songs to this playlist first.';
         return;
       }
+      const requestSeq = ++this._playlistRecommendationSeq;
+      const playlistId = String(playlist.id);
       this.playlistRecommendationLoading = true;
       this.playlistRecommendationStatus = 'Finding songs that match this playlist...';
       try {
         const data = await API.musicRecommendationsFromPlaylist(playlist.id, refresh);
+        if (requestSeq !== this._playlistRecommendationSeq || String(this.playlistSelected?.id || '') !== playlistId) return;
         const seen = new Set();
         this.playlistRecommendations = (data.sections || []).flatMap(section => section.items || []).filter(item => {
           const key = this.resultIdentity(item);
@@ -926,10 +939,13 @@ function musicCinemaView() {
           ? `${this.playlistRecommendations.length} theme-matched songs${theme ? ` · ${theme}` : ''}`
           : (providerMessage || 'No new theme-matched songs were found yet.');
       } catch (e) {
+        if (requestSeq !== this._playlistRecommendationSeq) return;
         this.playlistRecommendations = [];
         this.playlistRecommendationStatus = e.message || 'Could not build playlist recommendations';
       } finally {
-        this.playlistRecommendationLoading = false;
+        if (requestSeq === this._playlistRecommendationSeq) {
+          this.playlistRecommendationLoading = false;
+        }
       }
     },
 
@@ -1403,7 +1419,7 @@ function musicCinemaView() {
       if (this.csvMakePlaylist) fd.append('make_navidrome_playlist', 'true');
       try {
         const data = await API.musicCsvUpload(fd);
-        this.csvHint = `Queued ${data.queued || 0} tracks${data.skipped?.length ? `, ${data.skipped.length} skipped` : ''}.`;
+        this.csvHint = `Queued ${data.queued || 0} missing tracks${data.skipped?.length ? `, ${data.skipped.length} already handled` : ''}.`;
         this.csvSkipped = data.skipped || [];
         this.csvFile = null;
         this.csvFileName = '';

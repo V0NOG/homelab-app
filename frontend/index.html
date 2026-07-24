@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=332" />
+  <link rel="stylesheet" href="/css/app.css?v=333" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '332';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '333';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -3079,10 +3079,6 @@
                     <div><span class="chip" :class="playlistCanEdit() ? 'green' : 'blue'" x-text="playlistOwnershipLabel()"></span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ' + playlistVisibilityLabel()"></p></div>
                     <div class="musicPlaylistEditorActions">
                       <button class="btn primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
-                      <button class="btn" type="button" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading || !(playlistSelected?.tracks || []).length">
-                        <span class="spinner sm" x-show="playlistRecommendationLoading" aria-hidden="true"></span>
-                        <span x-text="playlistRecommendationLoading ? 'Matching theme...' : 'Recommend songs'"></span>
-                      </button>
                       <button class="btn musicPlaylistDeleteBtn" type="button" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button>
                     </div>
                   </div>
@@ -3096,21 +3092,6 @@
                       <button type="button" :class="{active: playlistSelected?.public}" :aria-pressed="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving">Public</button>
                     </span>
                   </div>
-                  <section class="musicPlaylistRecommendations" x-show="playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length" x-cloak>
-                    <div class="musicPlaylistRecommendationsHead">
-                      <span><strong>Playlist theme matches</strong><small x-text="playlistRecommendationStatus"></small></span>
-                      <button class="btn sm" type="button" x-show="playlistRecommendations.length" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading">Refresh</button>
-                    </div>
-                    <div class="musicPlaylistRecommendationList" x-show="playlistRecommendations.length">
-                      <template x-for="item in playlistRecommendations" :key="'playlist-rec-' + itemKey(item)">
-                        <button class="musicPlaylistRecommendationRow" type="button" @click="openPlaylistRecommendation(item)">
-                          <span class="musicQueueArt" :style="coverStyle(item)"></span>
-                          <span><strong x-text="itemTitle(item)"></strong><small x-text="[itemArtist(item), item.reason].filter(Boolean).join(' · ')"></small></span>
-                          <span class="pill sm" :class="isInNavidrome(item) ? 'ok' : 'info'" x-text="isInNavidrome(item) ? 'In library' : 'Discover'"></span>
-                        </button>
-                      </template>
-                    </div>
-                  </section>
                   <div class="musicPlaylistUndo" x-show="playlistSelected && !playlistCanEdit()" x-cloak role="status">
                     <span class="musicPlaylistUndoIcon" aria-hidden="true">↗</span>
                     <span class="musicPlaylistUndoCopy"><strong>Shared by <span x-text="playlistSelected?.owner || 'another Navidrome user'"></span></strong><small>You can view and play this public playlist. Only its owner can rename it or change tracks.</small></span>
@@ -3186,6 +3167,24 @@
                       <div class="emptyStateTitle">Playlist is empty</div><div class="emptyStateText" x-text="playlistCanEdit() ? 'Select a library song and add it above.' : 'The owner has not added any tracks yet.'"></div>
                     </div>
                   </div>
+                  <section class="musicPlaylistRecommendations" x-show="playlistRecommendationLoading || playlistRecommendationStatus || playlistRecommendations.length" x-cloak>
+                    <div class="musicPlaylistRecommendationsHead">
+                      <span><strong>Recommended songs</strong><small x-text="playlistRecommendationStatus"></small></span>
+                      <button class="btn sm" type="button" @click="loadPlaylistRecommendations(true)" :disabled="playlistRecommendationLoading || !(playlistSelected?.tracks || []).length">
+                        <span class="spinner sm" x-show="playlistRecommendationLoading" aria-hidden="true"></span>
+                        <span x-text="playlistRecommendationLoading ? 'Matching...' : 'Refresh'"></span>
+                      </button>
+                    </div>
+                    <div class="musicPlaylistRecommendationList" x-show="playlistRecommendations.length">
+                      <template x-for="item in playlistRecommendations" :key="'playlist-rec-' + itemKey(item)">
+                        <button class="musicPlaylistRecommendationRow" type="button" @click="openPlaylistRecommendation(item)">
+                          <span class="musicQueueArt" :style="coverStyle(item)"></span>
+                          <span><strong x-text="itemTitle(item)"></strong><small x-text="[itemArtist(item), item.reason].filter(Boolean).join(' · ')"></small></span>
+                          <span class="pill sm" :class="isInNavidrome(item) ? 'ok' : 'info'" x-text="isInNavidrome(item) ? 'In library' : 'Discover'"></span>
+                        </button>
+                      </template>
+                    </div>
+                  </section>
                 </div>
                 <div class="musicPlaylistEditorEmpty" x-show="!playlistSelected">
                   <span class="musicPlaylistGlyph" aria-hidden="true">♫</span><h3>Choose a playlist</h3><p>Select a list on the left to edit, play, and manage its tracks.</p>
@@ -3202,7 +3201,7 @@
                   <label class="musicCsvPickerV2" :class="{'has-file': !!csvFileName}">
                     <input type="file" accept=".csv,text/csv" @change="onCsvFile($event)" />
                     <span class="musicCsvUploadIcon" aria-hidden="true">CSV</span>
-                    <span><strong x-text="csvFileName || 'Choose a playlist CSV'"></strong><small x-text="csvFileName ? 'Ready to review' : 'Artist and title columns required'"></small></span>
+                    <span><strong x-text="csvFileName || 'Choose a playlist CSV'"></strong><small x-text="csvFileName ? 'Ready to review' : 'Spotify Song/Artist and standard title/artist columns supported'"></small></span>
                   </label>
                   <input class="musicCsvNameInputV2" x-model="csvPlaylistName" placeholder="Imported playlist name" aria-label="Imported playlist name" />
                   <button class="btn primary" type="button" @click="uploadCsv()" :disabled="csvLoading || !csvFile">
@@ -10906,20 +10905,20 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=332"></script>
-<script defer src="/js/offline.js?v=332"></script>
-<script defer src="/js/app.js?v=332"></script>
-<script defer src="/js/views/activity.js?v=332"></script>
-<script defer src="/js/views/torrents.js?v=332"></script>
+<script defer src="/js/api.js?v=333"></script>
+<script defer src="/js/offline.js?v=333"></script>
+<script defer src="/js/app.js?v=333"></script>
+<script defer src="/js/views/activity.js?v=333"></script>
+<script defer src="/js/views/torrents.js?v=333"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=332"></script>
-<script defer src="/js/views/music.js?v=332"></script>
+<script defer src="/js/views/music-cinema.js?v=333"></script>
+<script defer src="/js/views/music.js?v=333"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=332"></script>
-<script defer src="/js/views/manga-cinema.js?v=332"></script>
+<script defer src="/js/views/manga.js?v=333"></script>
+<script defer src="/js/views/manga-cinema.js?v=333"></script>
 <script defer src="/js/views/books.js?v=329"></script>
-<script defer src="/js/views/offline-page.js?v=332"></script>
+<script defer src="/js/views/offline-page.js?v=333"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
