@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=333" />
+  <link rel="stylesheet" href="/css/app.css?v=334" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '333';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '334';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2963,8 +2963,8 @@
               </nav>
 
               <div class="musicLibraryCommandBar" data-music-mobile-target="songs">
-                <input x-model="libraryFilter" type="search" placeholder="Filter title, artist, album, or file..." aria-label="Filter music library" />
-                <select x-model="librarySort" aria-label="Sort music library">
+                <input x-model="libraryFilter" @input="resetLibraryWindow()" type="search" placeholder="Filter title, artist, album, or file..." aria-label="Filter music library" />
+                <select x-model="librarySort" @change="resetLibraryWindow()" aria-label="Sort music library">
                   <option value="recent">Recently added</option>
                   <option value="alpha">Title A-Z</option>
                   <option value="artist">Artist A-Z</option>
@@ -2984,7 +2984,7 @@
                     <span class="chip blue">Select a track</span>
                   </div>
                   <div class="musicLibraryBrowseRows">
-                    <template x-for="item in filteredLibraryItems()" :key="'music-library-' + itemKey(item)">
+                    <template x-for="item in visibleLibraryItems()" :key="'music-library-' + itemKey(item)">
                       <button class="musicLibraryBrowseRow" type="button" @click="selectLibrary(item)" :class="{'active': itemKey(item) === itemKey(librarySelected)}" :aria-pressed="itemKey(item) === itemKey(librarySelected)">
                         <span class="musicQueueArt" :style="coverStyle(item)"></span>
                         <span class="musicLibraryBrowseCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></span>
@@ -2995,6 +2995,9 @@
                       <div class="emptyStateTitle" x-text="libraryItems.length ? 'No songs match' : 'Library not loaded yet'"></div>
                       <div class="emptyStateText" x-text="libraryItems.length ? 'Clear the search box or change the sort.' : 'Refresh after Navidrome finishes scanning.'"></div>
                     </div>
+                    <button class="btn musicLibraryLoadMore" type="button" x-show="libraryRemainingCount() > 0" @click="showMoreLibrary()">
+                      <span x-text="'Show 60 more · ' + libraryRemainingCount() + ' remaining'"></span>
+                    </button>
                   </div>
                 </section>
 
@@ -10905,20 +10908,20 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=333"></script>
-<script defer src="/js/offline.js?v=333"></script>
-<script defer src="/js/app.js?v=333"></script>
-<script defer src="/js/views/activity.js?v=333"></script>
-<script defer src="/js/views/torrents.js?v=333"></script>
+<script defer src="/js/api.js?v=334"></script>
+<script defer src="/js/offline.js?v=334"></script>
+<script defer src="/js/app.js?v=334"></script>
+<script defer src="/js/views/activity.js?v=334"></script>
+<script defer src="/js/views/torrents.js?v=334"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=333"></script>
-<script defer src="/js/views/music.js?v=333"></script>
+<script defer src="/js/views/music-cinema.js?v=334"></script>
+<script defer src="/js/views/music.js?v=334"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=333"></script>
-<script defer src="/js/views/manga-cinema.js?v=333"></script>
+<script defer src="/js/views/manga.js?v=334"></script>
+<script defer src="/js/views/manga-cinema.js?v=334"></script>
 <script defer src="/js/views/books.js?v=329"></script>
-<script defer src="/js/views/offline-page.js?v=333"></script>
+<script defer src="/js/views/offline-page.js?v=334"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

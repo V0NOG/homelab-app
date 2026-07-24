@@ -20,6 +20,7 @@ function musicCinemaView() {
     manualQuery: '',
     queueItems: [],
     libraryItems: [],
+    libraryVisibleLimit: 60,
     librarySelected: null,
     libraryMobilePane: 'songs',
     libraryLoading: false,
@@ -110,6 +111,7 @@ function musicCinemaView() {
       this._playlistUndoTimer = null;
       this.section = 'discover';
       this.libraryItems = [];
+      this.libraryVisibleLimit = 60;
       this.librarySelected = null;
       this.libraryMobilePane = 'songs';
       this.libraryCacheStatus = '';
@@ -1263,6 +1265,22 @@ function musicCinemaView() {
         sorted.sort((a, b) => Number(b.mtime || b.modified || b.addedAt || 0) - Number(a.mtime || a.modified || a.addedAt || 0));
       }
       return sorted;
+    },
+
+    visibleLibraryItems() {
+      return this.filteredLibraryItems().slice(0, Math.max(60, Number(this.libraryVisibleLimit) || 60));
+    },
+
+    libraryRemainingCount() {
+      return Math.max(0, this.filteredLibraryItems().length - Math.max(60, Number(this.libraryVisibleLimit) || 60));
+    },
+
+    resetLibraryWindow() {
+      this.libraryVisibleLimit = 60;
+    },
+
+    showMoreLibrary() {
+      this.libraryVisibleLimit = Math.max(60, Number(this.libraryVisibleLimit) || 60) + 60;
     },
 
     openLibrarySelected() {

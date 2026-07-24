@@ -145,6 +145,7 @@ document.addEventListener('alpine:init', () => {
     // Queue poll interval
     _pollTimer: null,
     _queuePollTimer: null,
+    _lastQueueReconcile: 0,
 
     // Per-tab scroll memory — kept so switching tabs never snaps the
     // document scrollTop back to a now-invalid value (which is what
@@ -595,8 +596,12 @@ document.addEventListener('alpine:init', () => {
       clearInterval(this._queuePollTimer);
       this._queuePollTimer = setInterval(() => {
         if (!this.token || document.hidden || this.offlineMode) return;
-        Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
         Alpine.store('nowPlaying')._poll();
+        const now = Date.now();
+        const reconcileInterval = this.realtimeState === 'connected' ? 60000 : 15000;
+        if (now - this._lastQueueReconcile < reconcileInterval) return;
+        this._lastQueueReconcile = now;
+        Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
         this._loadActivityAlerts(false);
       }, 15000);
     },

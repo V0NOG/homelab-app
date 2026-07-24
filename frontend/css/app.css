@@ -14189,6 +14189,12 @@ body:has(.migration-shell) {
   scrollbar-width: thin;
 }
 
+.torrentCinemaPage.musicCinemaPage .musicLibraryLoadMore {
+  width: 100%;
+  justify-content: center;
+  margin: 5px 0 2px;
+}
+
 .torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow {
   position: relative;
   display: grid;
