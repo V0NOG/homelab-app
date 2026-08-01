@@ -74,7 +74,8 @@ def test_immersive_reader_keeps_downloaded_chapter_path_and_controls():
     assert "PiMediaOffline?.mediaObjectUrl" in base_js
     assert "hl_manga_reader_page:" in base_js
     assert "hl_manga_reader_bookmarks:" in cinema_js
-    assert "this.readerSwipeEnabled && this.readerMode === 'paged'" in cinema_js
+    assert "this.readerSwipeEnabled && Math.abs(dx) > 48" in cinema_js
+    assert "readerMode === 'paged' ? 'Previous page' : 'Previous chapter'" in html
     assert "this.toggleReaderHeader()" in cinema_js
     assert "this.toggleReaderMenu()" in cinema_js
     assert "shareCinemaReader" in cinema_js

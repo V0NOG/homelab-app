@@ -1081,7 +1081,7 @@ function mangaCinemaView() {
       if (start.target?.closest?.('button, input, select, textarea, a, [role="dialog"]')) return;
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
-      if (this.readerSwipeEnabled && this.readerMode === 'paged' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (this.readerSwipeEnabled && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         this.turnReaderSide(dx < 0 ? 'right' : 'left');
         return;
       }
@@ -1132,8 +1132,23 @@ function mangaCinemaView() {
 
     async toggleCinemaReaderFullscreen() {
       const shell = document.querySelector('.mangaImmersiveReader');
+      if (shell?.classList.contains('is-browser-fullscreen') && !document.fullscreenElement) {
+        this.readerFullscreen = false;
+        shell.classList.remove('is-browser-fullscreen');
+        return;
+      }
       if (!document.fullscreenElement) {
-        try { await shell?.requestFullscreen?.(); } catch { Alpine.store('app')?.toast?.('Fullscreen is unavailable in this browser', 'bad'); }
+        if (!shell?.requestFullscreen) {
+          this.readerFullscreen = !this.readerFullscreen;
+          shell?.classList.toggle('is-browser-fullscreen', this.readerFullscreen);
+          return;
+        }
+        try { await shell.requestFullscreen(); }
+        catch {
+          this.readerFullscreen = true;
+          shell.classList.add('is-browser-fullscreen');
+          Alpine.store('app')?.toast?.('Using app fullscreen. Install PiMedia to your Home Screen to hide mobile browser bars.', 'info', 6000);
+        }
       } else {
         try { await document.exitFullscreen?.(); } catch {}
       }

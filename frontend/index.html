@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=343" />
+  <link rel="stylesheet" href="/css/app.css?v=344" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <script>window.PIMEDIA_ASSET_VERSION = '343';</script>
   <style>[x-cloak]{display:none!important}</style>
@@ -3370,6 +3370,19 @@
         </main>
       </div>
     </section>
+    <div class="modal musicCancelConfirmModal" :class="{show: musicLibraryConfirmOpen}" @click.self="closeMusicLibraryConfirm()" @keydown.escape.window="musicLibraryConfirmOpen && closeMusicLibraryConfirm()">
+      <div class="box sm" role="alertdialog" aria-modal="true" aria-labelledby="music-library-remove-title">
+        <div class="modalHeader">
+          <div><span class="chip red">Music library</span><div class="title" id="music-library-remove-title" style="margin:8px 0 0;">Move this song to quarantine?</div></div>
+          <button class="iconBtn" type="button" @click="closeMusicLibraryConfirm()" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <p class="hint" x-text="'“' + (itemTitle(musicLibraryConfirmItem) || 'This song') + '” will leave the library and move to quarantine, where an administrator can review it before permanent deletion.'"></p>
+        <div class="musicCancelConfirmActions">
+          <button class="btn" type="button" @click="closeMusicLibraryConfirm()">Keep song</button>
+          <button class="btn musicCancelBtn" type="button" @click="confirmMusicLibraryDelete()" :disabled="libraryDeleteLoading">Move to quarantine</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -4051,6 +4064,7 @@
         </template>
       </div>
     </div>
+
   </div>
 
   <!-- ════════════════════════════════════════════════════════
@@ -4683,6 +4697,13 @@
           </div>
         </div>
 
+        <div class="mqWorkflowGuide" aria-label="How Music imports work">
+          <span><b>1 · Requested</b><small>Waiting its turn</small></span>
+          <span><b>2 · Processing</b><small>Download, tags, and artwork</small></span>
+          <span><b>3 · Library</b><small>Appears automatically when ready</small></span>
+          <p>Open any row for actions. Failed items explain exactly what needs attention.</p>
+        </div>
+
         <!-- Summary chips -->
         <div class="mqSummary" x-show="musicSummary.total > 0">
           <div class="mqSummaryChip mqSummaryChip--active"
@@ -4837,7 +4858,7 @@
                         :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
                         :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
                         :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
-                        @click="cancelMusic(item.request_id || item.id)"
+                        @click="requestMusicCancel(item)"
                         >
                   <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
                   <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
@@ -4955,7 +4976,7 @@
                         :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
                         :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
                         :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
-                        @click="cancelMusic(item.request_id || item.id)"
+                        @click="requestMusicCancel(item)"
                         >
                   <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
                   <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
@@ -5099,7 +5120,7 @@
                         :disabled="isBusy('music-cancel:' + (item.request_id || item.id))"
                         :class="{'is-loading': isBusy('music-cancel:' + (item.request_id || item.id))}"
                         :aria-busy="isBusy('music-cancel:' + (item.request_id || item.id))"
-                        @click="cancelMusic(item.request_id || item.id)"
+                        @click="requestMusicCancel(item)"
                         >
                   <span class="spinner sm" x-show="isBusy('music-cancel:' + (item.request_id || item.id))" aria-hidden="true"></span>
                   <span x-text="isBusy('music-cancel:' + (item.request_id || item.id)) ? (musicDismissLabel(item.status) === 'Cancel' ? 'Cancelling…' : 'Removing…') : musicDismissLabel(item.status)"></span>
@@ -5235,6 +5256,25 @@
             </svg>
             <div class="emptyStateTitle">No video jobs</div>
             <div class="emptyStateText">Video downloads queued from Music appear here until Jellyfin picks them up.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal musicCancelConfirmModal" :class="{show: musicCancelConfirmOpen}" @click.self="closeMusicCancelConfirm()" @keydown.escape.window="musicCancelConfirmOpen && closeMusicCancelConfirm()" x-cloak>
+        <div class="box sm" role="alertdialog" aria-modal="true" aria-labelledby="music-cancel-title">
+          <div class="modalHeader">
+            <div>
+              <span class="chip red">Cancel request</span>
+              <div class="title" id="music-cancel-title" style="margin:8px 0 0;">Stop this music import?</div>
+            </div>
+            <button class="iconBtn" type="button" @click="closeMusicCancelConfirm()" aria-label="Close">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <p class="hint" x-text="'“' + (musicCancelConfirmItem?.title || musicCancelConfirmItem?.url || 'This request') + '” will stop downloading and leave your existing Music library untouched.'"></p>
+          <div class="musicCancelConfirmActions">
+            <button class="btn" type="button" @click="closeMusicCancelConfirm()">Keep request</button>
+            <button class="btn musicCancelBtn" type="button" @click="confirmMusicCancel()" :disabled="isBusy('music-cancel:' + (musicCancelConfirmItem?.request_id || musicCancelConfirmItem?.id || ''))">Cancel request</button>
           </div>
         </div>
       </div>
@@ -7676,12 +7716,14 @@
 
           <section class="mangaReaderCinemaView" x-show="section==='reader'" x-cloak>
             <div class="mangaImmersiveReader is-redesigned"
-                 :class="{'is-strip': readerLayoutMode()==='strip', 'is-single': readerLayoutMode()==='single', 'is-double': readerLayoutMode()==='double', 'direction-ltr': readerDirection==='ltr', 'direction-rtl': readerDirection==='rtl', 'controls-hidden': !readerControlsVisible, 'header-sticky': readerHeaderSticky, 'has-animation': readerAnimation, 'is-grayscale': readerGrayscale}"
+                 :class="{'is-strip': readerLayoutMode()==='strip', 'is-single': readerLayoutMode()==='single', 'is-double': readerLayoutMode()==='double', 'direction-ltr': readerDirection==='ltr', 'direction-rtl': readerDirection==='rtl', 'controls-hidden': !readerControlsVisible, 'header-sticky': readerHeaderSticky, 'has-animation': readerAnimation, 'is-grayscale': readerGrayscale, 'is-browser-fullscreen': readerFullscreen}"
                  :style="readerShellStyle()"
                  @scroll.passive="handleReaderScrollProgress($event)"
                  @touchstart.passive="handleReaderTouchStart($event)"
                  @touchend.passive="handleReaderTouchEnd($event)">
               <div class="mangaReaderDimLayer" aria-hidden="true"></div>
+              <button class="mangaReaderTurnZone is-left" type="button" x-show="readerPages.length && !readerLoading" @click.stop="turnReaderSide('left')" :aria-label="readerMode === 'paged' ? 'Previous page' : 'Previous chapter'"><span aria-hidden="true">‹</span></button>
+              <button class="mangaReaderTurnZone is-right" type="button" x-show="readerPages.length && !readerLoading" @click.stop="turnReaderSide('right')" :aria-label="readerMode === 'paged' ? 'Next page' : 'Next chapter'"><span aria-hidden="true">›</span></button>
 
               <nav class="mangaReaderProgressRail" x-show="readerProgressPosition !== 'off' && readerPages.length" :class="'is-' + readerProgressPosition" aria-label="Chapter page progress">
                 <template x-for="(page, index) in readerPages" :key="'reader-progress-' + index">
@@ -7700,7 +7742,7 @@
                 <div class="mangaReaderTopActions">
                   <span class="mangaReaderOfflineBadge" x-show="isChapterOffline(readerChapter)">Available offline</span>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleReaderBookmark()" :class="{'is-active': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'" title="Bookmark page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
-                  <button class="mangaReaderChromeButton is-icon is-desktop" type="button" @click="toggleCinemaReaderFullscreen()" aria-label="Toggle fullscreen" title="Fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg></button>
+                  <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleCinemaReaderFullscreen()" aria-label="Toggle fullscreen" title="Fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg></button>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="openReaderOverlay('settings')" aria-label="Open reader settings" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>
                 </div>
               </header>
@@ -7748,7 +7790,6 @@
 
               <template x-if="readerPages.length && readerMode === 'paged'">
                 <div class="mangaImmersivePaged" role="region" aria-label="Paged manga reader">
-                  <button class="mangaReaderTurnZone is-left" type="button" @click.stop="turnReaderSide('left')" aria-label="Turn left"><span aria-hidden="true">‹</span></button>
                   <div class="mangaImmersiveSpread" :class="{'is-double': readerPagedLayout === 'double'}">
                     <template x-for="page in readerVisiblePages()" :key="'manga-paged-' + page._readerIndex + '-' + (page.url || page.offline_url || page.src)">
                       <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[page._readerIndex]}">
@@ -7760,7 +7801,6 @@
                       </figure>
                     </template>
                   </div>
-                  <button class="mangaReaderTurnZone is-right" type="button" @click.stop="turnReaderSide('right')" aria-label="Turn right"><span aria-hidden="true">›</span></button>
                   <div class="mangaReaderPagedFooter" x-show="readerControlsVisible">
                     <button type="button" @click="toggleReaderBookmark()" :class="{'is-bookmarked': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
                     <button type="button" @click="stepReaderZoom(-.1)" :disabled="readerZoom <= .5" aria-label="Zoom out">−</button>
@@ -8609,8 +8649,8 @@
         <main class="torrentMain">
           <section class="torrentHero booksCinemaHero">
             <span class="chip green" x-text="section === 'detail' ? 'Book detail' : (section === 'reader' ? 'Offline reader' : (section === 'audio' ? 'Audiobook detail' : (section === 'queue' ? 'Books transfers' : 'Books'))) "></span>
-            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Download once. Choose what happens next.' : 'Books without library clutter.'))) "></h1>
-            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Direct files go to your library. Torrent editions pause once so you can check the files, then continue locally or to one of your linked devices.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
+            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Automatic transfers. Clear exceptions.' : 'Books without library clutter.'))) "></h1>
+            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Verified books and audiobooks import automatically. Only uncertain titles or mixed files stop here for a quick check.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
           </section>
 
           <section class="panel bookDownloadPanel" x-show="section==='search' && bookDownloadItems().length" x-cloak aria-live="polite">
@@ -8684,12 +8724,19 @@
           <section class="torrentView active booksQueueView" x-show="section==='queue'" x-cloak :data-mobile-book-pane="bookMobileTransferPane">
             <div class="booksQueueIntro">
               <div>
-                <span class="chip green">One Books workflow</span>
-                <h2>Download once. Choose what happens next.</h2>
-                <p>Direct files go to Library. Torrent editions pause once for a file check, then you choose Library or one of your linked devices.</p>
+                <span class="chip green">Automatic when verified</span>
+                <h2>Request it. PiMedia handles the transfer.</h2>
+                <p>Books and audiobooks import automatically when the title and files pass a high-confidence check. Only uncertain releases pause for you.</p>
               </div>
               <span class="chip green">Hidden from Torrent</span>
             </div>
+
+            <ol class="booksTransferSteps" aria-label="How Books transfers work">
+              <li><span>1</span><strong>Download</strong><small>PiMedia owns the request</small></li>
+              <li><span>2</span><strong>Verify</strong><small>Metadata and files are checked</small></li>
+              <li><span>3</span><strong>Auto-import</strong><small>Books or Audiobookshelf</small></li>
+              <li><span>?</span><strong>Only if unsure</strong><small>You review before anything moves</small></li>
+            </ol>
 
             <nav class="booksMobileContextNav" aria-label="Mobile Books transfer sections">
               <button type="button" :class="{active:bookMobileTransferPane==='queue'}" :aria-pressed="bookMobileTransferPane==='queue'" @click="setBookMobilePane('transfer','queue')">Queue</button>
@@ -8826,16 +8873,16 @@
                 <div class="booksQueueActions">
                   <template x-if="bookQueueGroup(bookQueueSelected())==='review'">
                     <div class="row gap wrap">
-                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueBusyId || !bookQueuePrepFor(bookQueueSelected()) || !bookTransferTargetReady()"><span class="spinner sm" x-show="bookQueueBusyId"></span><span x-text="bookQueueBusyId ? 'Importing…' : 'Import selected book'"></span></button>
-                      <button class="btn" type="button" @click="useNextBookQueueMatch()" :disabled="bookQueueBusyId">Find another match</button>
-                      <button class="btn musicCancelBtn" type="button" @click="deleteBookQueueItem()" :disabled="bookQueueBusyId">Delete staged files</button>
+                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueActionBusy() || !bookQueuePrepFor(bookQueueSelected()) || !bookTransferTargetReady()"><span class="spinner sm" x-show="bookQueueActionBusy()"></span><span x-text="bookQueueActionBusy() ? 'Importing…' : 'Import selected book'"></span></button>
+                      <button class="btn" type="button" @click="useNextBookQueueMatch()" :disabled="bookQueueActionBusy()">Find another match</button>
+                      <button class="btn musicCancelBtn" type="button" @click="cancelBookQueueItem()" :disabled="bookQueueActionBusy()">Cancel request</button>
                     </div>
                   </template>
                   <template x-if="bookQueueGroup(bookQueueSelected())==='failed'">
                     <div class="row gap wrap"><button class="btn primary" type="button" @click="retryBookQueueItem()" :disabled="bookQueueBusyId">Find another release</button><button class="btn musicCancelBtn" type="button" @click="deleteBookQueueItem()" :disabled="bookQueueBusyId">Remove request</button></div>
                   </template>
                   <template x-if="bookQueueGroup(bookQueueSelected())==='active'">
-                    <button class="btn musicCancelBtn" type="button" @click="cancelBookQueueItem()" :disabled="bookQueueBusyId">Cancel download</button>
+                    <button class="btn musicCancelBtn" type="button" @click="cancelBookQueueItem()" :disabled="bookQueueActionBusy()">Cancel download</button>
                   </template>
                   <template x-if="bookQueueGroup(bookQueueSelected())==='delivery'">
                     <div class="row gap wrap"><button class="btn primary" type="button" @click="setSection('library')">Open library</button><button class="btn" type="button" @click="document.querySelector('.booksTransferManagerView')?.scrollIntoView({behavior:'smooth',block:'start'})">Manage targets</button></div>
@@ -9376,7 +9423,7 @@
               <section class="panel booksFitPanel booksImmersiveReader" x-ref="bookReaderShell"
                        :class="{'is-open': !!bookReaderItem, 'is-paper': bookReaderTheme === 'paper', 'chrome-hidden': !bookReaderChromeVisible}"
                        @click.self="toggleBookReaderChrome()">
-                <header class="booksReaderChrome booksReaderTopChrome" x-show="bookReaderItem && bookReaderChromeVisible" x-transition.opacity>
+                <header class="booksReaderChrome booksReaderTopChrome" x-show="bookReaderItem" :class="{'is-hidden': !bookReaderChromeVisible}" :aria-hidden="!bookReaderChromeVisible">
                   <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close reader" title="Close reader">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
@@ -9409,7 +9456,7 @@
                   <div class="booksReaderBusy" x-show="bookReaderBusy"><span class="spinner"></span><small>Preparing your book…</small></div>
                 </div>
 
-                <footer class="booksReaderChrome booksReaderDock" x-show="bookReaderItem && bookReaderChromeVisible" x-transition.opacity>
+                <footer class="booksReaderChrome booksReaderDock" x-show="bookReaderItem" :class="{'is-hidden': !bookReaderChromeVisible}" :aria-hidden="!bookReaderChromeVisible">
                   <button class="booksReaderDockButton" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy || bookReaderKind !== 'epub' || !canBookReaderPrev()">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Previous</span>
                   </button>
@@ -11091,14 +11138,14 @@
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
 <script defer src="/js/views/torrents.js?v=343"></script>
-<script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=343"></script>
+<script defer src="/js/views/queue.js?v=344"></script>
+<script defer src="/js/views/music-cinema.js?v=344"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
-<script defer src="/js/views/manga-cinema.js?v=343"></script>
-<script defer src="/js/views/books.js?v=343"></script>
+<script defer src="/js/views/manga-cinema.js?v=344"></script>
+<script defer src="/js/views/books.js?v=344"></script>
 <script defer src="/js/views/offline-page.js?v=343"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

@@ -38,6 +38,9 @@ function booksView() {
     bookLibraryItem: null,
     _bookDownloadSignature: '',
     _bookQueueBound: false,
+    _bookAutoImportTimer: null,
+    _bookAutoImportRunning: false,
+    _bookAutoImportAttempts: {},
     bookQueueFilter: 'all',
     bookQueueSelectedId: '',
     bookQueuePrep: {},
@@ -176,8 +179,14 @@ function booksView() {
       }
       if (!this._bookQueueBound) {
         this._bookQueueBound = true;
-        window.addEventListener('pimedia:queue-updated', () => this.syncBookDownloadState());
-        Alpine.store('queue')?.poll?.().then(() => this.syncBookDownloadState());
+        window.addEventListener('pimedia:queue-updated', () => {
+          this.syncBookDownloadState();
+          this.scheduleBookAutoImport();
+        });
+        Alpine.store('queue')?.poll?.().then(() => {
+          this.syncBookDownloadState();
+          this.scheduleBookAutoImport(600);
+        });
       }
       if (!this._backBound) {
         this._backBound = true;
@@ -784,9 +793,6 @@ function booksView() {
       this.bookReaderFontScale = Math.max(80, Math.min(160, Number(value) || 100));
       try { localStorage.setItem('hl_book_reader_font_scale', String(this.bookReaderFontScale)); } catch {}
       this.applyBookReaderTheme();
-      if (this.bookReaderRenderer === 'zip' && this.bookReaderSpine.length) {
-        this.displayZipEpubChapter(this.bookReaderSpineIndex);
-      }
     },
 
     bumpBookReaderFontScale(delta) {
@@ -797,9 +803,6 @@ function booksView() {
       this.bookReaderTheme = theme === 'paper' ? 'paper' : 'dark';
       try { localStorage.setItem('hl_book_reader_theme', this.bookReaderTheme); } catch {}
       this.applyBookReaderTheme();
-      if (this.bookReaderRenderer === 'zip' && this.bookReaderSpine.length) {
-        this.displayZipEpubChapter(this.bookReaderSpineIndex);
-      }
     },
 
     applyBookReaderTheme() {
@@ -817,6 +820,14 @@ function booksView() {
         });
         this._bookReaderRendition?.themes?.override?.('color', theme.text);
         this._bookReaderRendition?.themes?.override?.('background', theme.bg);
+      } catch {}
+      try {
+        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
+        const doc = frame?.contentDocument;
+        doc?.documentElement?.style?.setProperty('background', theme.bg, 'important');
+        doc?.body?.style?.setProperty('background', theme.bg, 'important');
+        doc?.body?.style?.setProperty('color', theme.text, 'important');
+        doc?.body?.style?.setProperty('font-size', `${(18 * this.bookReaderFontScale / 100).toFixed(2)}px`, 'important');
       } catch {}
     },
 
@@ -1158,10 +1169,10 @@ function booksView() {
       const status = String(item?.status || '').toLowerCase();
       if (this.bookDownloadIsComplete(item)) return 'Imported into Books. Open it, read it, or send it to an e-reader.';
       if (this.bookDownloadCanRetry(item)) return 'The request needs action. Retry it here without opening Torrent Review.';
-      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return 'Downloaded, but PiMedia needs help identifying a safe ebook file.';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(status)) return 'Downloaded. PiMedia is verifying the files now; it only asks you if confidence is too low.';
       if (item?.kindle_requested || item?.kindle_user_id) return 'Downloading to Books, then sending automatically to your Kindle.';
       if (item?.kobo_device_ids) return 'Downloading to Books, then delivering automatically to your Kobo receiver.';
-      return 'Downloading in Books. Review the files and approve the library destination when it finishes.';
+      return 'Downloading in Books. A verified release imports automatically when it finishes.';
     },
 
     bookDownloadRowActionLabel(item) {
@@ -1412,6 +1423,84 @@ function booksView() {
       return this.bookQueuePrepFiles().filter(file => file.keep);
     },
 
+    bookQueueActionBusy(item = this.bookQueueSelected()) {
+      return Boolean(item?.id && this.bookQueueBusyId && String(item.id) === String(this.bookQueueBusyId));
+    },
+
+    bookAutoImportConfidence(item, prep) {
+      const kept = (prep?.files || []).filter(file => file.keep);
+      const ext = file => String(file?.ext || file?.rel || file?.name || '').toLowerCase().replace(/^.*\./, '');
+      const ebook = new Set(['epub', 'pdf', 'mobi', 'azw', 'azw3', 'djvu', 'fb2', 'cbz', 'cbr']);
+      const audio = new Set(['mp3', 'flac', 'ogg', 'aac', 'm4a', 'm4b', 'aax', 'opus', 'wma', 'wav']);
+      const supporting = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'nfo', 'cue', 'm3u', 'm3u8', 'txt']);
+      const title = String(prep?.title || '').trim();
+      const author = String(prep?.author || '').trim();
+      const metadataVerified = Boolean(author || prep?.isbn || prep?.matches?.length);
+      if (!title || !kept.length) return { ok: false, reason: 'Title or files need review' };
+      if (prep.destType === 'audiobooks') {
+        const media = kept.filter(file => audio.has(ext(file)));
+        const safe = kept.every(file => audio.has(ext(file)) || supporting.has(ext(file)));
+        return { ok: safe && media.length > 0 && metadataVerified, reason: 'Audiobook metadata or file types need review' };
+      }
+      const media = kept.filter(file => ebook.has(ext(file)));
+      const safe = kept.every(file => ebook.has(ext(file)) || supporting.has(ext(file)));
+      return { ok: safe && media.length === 1 && metadataVerified, reason: 'Ebook metadata or file selection needs review' };
+    },
+
+    scheduleBookAutoImport(delay = 1200) {
+      if (Alpine.store('app')?.offlineMode) return;
+      clearTimeout(this._bookAutoImportTimer);
+      this._bookAutoImportTimer = setTimeout(() => this.runBookAutoImport(), Math.max(200, Number(delay) || 1200));
+    },
+
+    async runBookAutoImport() {
+      if (this._bookAutoImportRunning || Alpine.store('app')?.offlineMode) return;
+      const item = this.bookDownloadItems().find(row => {
+        if (this.bookQueueGroup(row) !== 'review') return false;
+        const rowSignature = [row.status, row.updated_at, row.progress, row.staging_dir].join('|');
+        const rowAttempt = this._bookAutoImportAttempts[row.id];
+        return !(rowAttempt?.signature === rowSignature && Date.now() - rowAttempt.at < 10 * 60 * 1000);
+      });
+      if (!item?.id) return;
+      const signature = [item.status, item.updated_at, item.progress, item.staging_dir].join('|');
+      const attempted = this._bookAutoImportAttempts[item.id];
+      if (attempted?.signature === signature && Date.now() - attempted.at < 10 * 60 * 1000) return;
+      this._bookAutoImportAttempts = { ...this._bookAutoImportAttempts, [item.id]: { signature, at: Date.now() } };
+      this._bookAutoImportRunning = true;
+      try {
+        const data = await API.torrentPrepare(item.id);
+        const prep = this.normalizeBookQueuePrep(item, data || {});
+        this.bookQueuePrep = { ...this.bookQueuePrep, [item.id]: prep };
+        const confidence = this.bookAutoImportConfidence(item, prep);
+        if (!confidence.ok) {
+          this.scheduleBookAutoImport(300);
+          return;
+        }
+        await API.torrentProcess({
+          id: item.id,
+          dest_type: prep.destType,
+          title: String(prep.title || '').trim(),
+          year: prep.year || null,
+          audiobook_author: prep.destType === 'audiobooks' ? String(prep.author || '').trim() : '',
+          book_author: prep.destType === 'books' ? String(prep.author || '').trim() : '',
+          keep_files: prep.files.filter(file => file.keep).map(file => file.rel).filter(Boolean),
+          delete_files: prep.files.filter(file => !file.keep).map(file => file.rel).filter(Boolean),
+          delivery_target: 'library',
+        });
+        Alpine.store('app').toast(`${prep.title || item.title} verified and imported automatically`, 'ok', 6000);
+        await Alpine.store('queue')?.poll?.();
+        this.syncBookDownloadState();
+        this._loadRecentlyAdded();
+        this._loadAudioRecentlyAdded();
+        this.scheduleBookAutoImport(900);
+      } catch (error) {
+        this.bookQueueError = error?.message || 'Automatic import could not finish. The transfer is ready for manual review.';
+        this.scheduleBookAutoImport(120000);
+      } finally {
+        this._bookAutoImportRunning = false;
+      }
+    },
+
     bookQueueSelectedFileSize() {
       return this.bookQueueFileSize(this.bookQueueSelectedFiles().reduce((total, file) => total + Number(file.size || 0), 0));
     },
@@ -1583,7 +1672,7 @@ function booksView() {
 
     bookQueueNotice(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
-      if (group === 'review') return 'Nothing moves until the metadata, selected files, and destination are approved.';
+      if (group === 'review') return 'PiMedia could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
       if (group === 'failed') return item?.diagnostic || item?.error || item?.status_message || 'This release could not start or no peers supplied its metadata.';
       if (group === 'delivery') return this.bookQueueDeliverySummary(item);
       if (group === 'moved') return item?.audiobookshelf_scan_warning || this.bookQueueDeliverySummary(item) || 'The selected files were imported successfully.';
@@ -1592,7 +1681,7 @@ function booksView() {
 
     bookQueueNoticeTitle(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
-      if (group === 'review') return 'Ready for your approval';
+      if (group === 'review') return 'Manual check required';
       if (group === 'failed') return 'Release unavailable';
       if (group === 'delivery') {
         const delivery = item?.book_delivery_result || {};

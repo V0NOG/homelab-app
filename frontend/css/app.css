@@ -26,6 +26,10 @@
   position: fixed;
   inset: 0;
   z-index: 1200;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
   min-width: 0;
   min-height: 100dvh;
   overflow-x: hidden;
@@ -49,6 +53,12 @@
   width: 100vw;
   height: 100dvh;
   background: #05070a;
+}
+
+.mangaImmersiveReader.is-browser-fullscreen {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
 }
 
 .mangaReaderDimLayer {
@@ -375,7 +385,7 @@
   position: fixed;
   top: 72px;
   bottom: 48px;
-  z-index: 45;
+  z-index: 75;
   width: min(16vw, 180px);
   border: 0;
   background: transparent;
@@ -853,6 +863,7 @@
 .mangaReaderReportActions button:disabled { opacity: .4; cursor: default; }
 
 @media (max-width: 760px) {
+  .booksCinemaPage .booksTransferSteps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mangaReaderTopChrome {
     left: max(9px, env(safe-area-inset-left));
     right: max(9px, env(safe-area-inset-right));
@@ -7454,6 +7465,28 @@ body.has-mini-player .toastHost { bottom: 106px; }
   overflow: hidden;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
+
+.mqWorkflowGuide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 0 0 12px;
+  padding: 9px;
+  border: 1px solid rgba(100,168,255,.16);
+  border-radius: 14px;
+  background: rgba(100,168,255,.045);
+}
+.mqWorkflowGuide > span { min-width: 0; display: grid; gap: 2px; padding: 6px 8px; }
+.mqWorkflowGuide b { color: var(--text-1); font-size: 11px; }
+.mqWorkflowGuide small { color: var(--text-3); font-size: 10px; line-height: 1.35; }
+.mqWorkflowGuide p { grid-column: 1 / -1; margin: 0; padding: 6px 8px 2px; border-top: 1px solid rgba(255,255,255,.06); color: var(--text-3); font-size: 10px; }
+
+.musicCancelConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
 .mqGroup + .mqGroup { margin-top: 10px; }
 .mqGroup--processing { background: rgba(0,122,255,0.06); border-color: rgba(0,122,255,0.22); }
 .mqGroup--queued     { background: rgba(255,159,10,0.06); border-color: rgba(255,159,10,0.22); }
@@ -7658,6 +7691,18 @@ body.has-mini-player .toastHost { bottom: 106px; }
 }
 
 @media (max-width: 600px) {
+  .mqCard { padding: 13px; }
+  .mqCard .queueCardHeader { align-items: flex-start; }
+  .mqWorkflowGuide { grid-template-columns: 1fr; gap: 1px; padding: 7px; }
+  .mqWorkflowGuide > span { grid-template-columns: minmax(98px, .7fr) minmax(0, 1fr); align-items: baseline; }
+  .mqWorkflowGuide p { grid-column: auto; margin-top: 4px; }
+  .mqSummary { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; scrollbar-width: none; }
+  .mqSummary::-webkit-scrollbar { display: none; }
+  .mqSummaryChip { flex: 0 0 auto; }
+  .mqGroupHeader { min-height: 46px; padding: 12px; }
+  .mqGroupBody > .mqGroupInner { padding: 3px 11px 12px; }
+  .musicCancelConfirmActions { display: grid; grid-template-columns: 1fr; }
+  .musicCancelConfirmActions .btn { width: 100%; justify-content: center; }
   .musicSearchInlineRow { grid-template-columns: 1fr; }
   .musicSearchOptions { width: 100%; }
   .musicProviderMenu { min-width: 0; }
@@ -16539,6 +16584,7 @@ body:has(.migration-shell) {
 }
 
 @media (max-width: 520px) {
+  .booksCinemaPage .booksTransferSteps { grid-template-columns: 1fr; }
   .torrentCinemaPage.musicCinemaPage .musicLibraryBrowseRow {
     grid-template-columns: 44px minmax(0, 1fr);
   }
@@ -16943,6 +16989,17 @@ body:has(.migration-shell) {
   box-shadow: 0 18px 52px rgba(0,0,0,.34);
   backdrop-filter: blur(24px) saturate(1.25);
   -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .18s ease, visibility 0s linear 0s;
+  will-change: opacity;
+}
+
+.booksReaderChrome.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .16s ease, visibility 0s linear .16s;
 }
 
 .booksImmersiveReader.is-paper .booksReaderChrome {
@@ -20411,6 +20468,43 @@ body:has(.migration-shell) {
     radial-gradient(circle at 88% 0, rgba(110,231,167,.15), transparent 34%),
     linear-gradient(135deg, rgba(255,255,255,.07), rgba(255,255,255,.025));
 }
+
+.booksCinemaPage .booksTransferSteps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booksCinemaPage .booksTransferSteps li {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 2px 9px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid rgba(110,231,167,.14);
+  border-radius: 14px;
+  background: rgba(110,231,167,.045);
+}
+
+.booksCinemaPage .booksTransferSteps li > span {
+  grid-row: 1 / span 2;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(110,231,167,.13);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.booksCinemaPage .booksTransferSteps strong { font-size: 11px; }
+.booksCinemaPage .booksTransferSteps small { color: var(--muted); font-size: 9px; }
 
 .booksCinemaPage .booksQueueIntro > div {
   min-width: 0;

@@ -32,6 +32,8 @@ function musicCinemaView() {
     libraryEditStatus: '',
     libraryEditLoading: false,
     libraryDeleteLoading: false,
+    musicLibraryConfirmOpen: false,
+    musicLibraryConfirmItem: null,
     playlistItems: [],
     playlistSelected: null,
     playlistLoading: false,
@@ -1529,7 +1531,7 @@ function musicCinemaView() {
       return !!(item?.file_id || (item?.source !== 'navidrome' && item?.id));
     },
 
-    async deleteLibrarySelected() {
+    async deleteLibrarySelected(confirmed = false) {
       const item = this.librarySelected || this.selected;
       if (!item || this.libraryDeleteLoading) return;
       const fileId = item.file_id || (item.source !== 'navidrome' ? item.id : '');
@@ -1537,8 +1539,12 @@ function musicCinemaView() {
         Alpine.store('app').toast('This Navidrome song is not matched to a local file yet. Refresh the library scan first.', 'warn', 7000);
         return;
       }
-      const title = this.itemTitle(item) || 'this song';
-      if (!confirm(`Move "${title}" to Music quarantine? You can review quarantined songs before permanent deletion.`)) return;
+      if (!confirmed) {
+        this.musicLibraryConfirmItem = item;
+        this.musicLibraryConfirmOpen = true;
+        return;
+      }
+      this.musicLibraryConfirmOpen = false;
       this.libraryDeleteLoading = true;
       try {
         await API.musicLibraryDelete(fileId);
@@ -1553,6 +1559,18 @@ function musicCinemaView() {
       } finally {
         this.libraryDeleteLoading = false;
       }
+    },
+
+    closeMusicLibraryConfirm() {
+      this.musicLibraryConfirmOpen = false;
+      this.musicLibraryConfirmItem = null;
+    },
+
+    confirmMusicLibraryDelete() {
+      const item = this.musicLibraryConfirmItem;
+      if (!item) return this.closeMusicLibraryConfirm();
+      this.librarySelected = item;
+      return this.deleteLibrarySelected(true);
     },
 
     async loadRepair(refresh = false) {

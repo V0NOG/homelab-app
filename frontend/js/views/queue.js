@@ -71,6 +71,8 @@ function queueView() {
     _livePollTimer: null,
     _livePollBusy: false,
     _queueTabBound: false,
+    musicCancelConfirmOpen: false,
+    musicCancelConfirmItem: null,
 
     async lazyInit() {
       try {
@@ -1761,7 +1763,7 @@ function queueView() {
           label: this.musicDismissLabel(item.status),
           danger: true,
           hidden: item.archived || !(requestId && this.musicCancelable(status)),
-          handler: () => this.cancelMusic(requestId),
+          handler: () => this.requestMusicCancel(item),
         },
       ];
       Alpine.store('mediaDetail').show({
@@ -1916,6 +1918,30 @@ function queueView() {
         delete b[key];
         this._busy = b;
       }
+    },
+
+    requestMusicCancel(item) {
+      const requestId = typeof item === 'string' ? item : (item?.request_id || item?.id);
+      if (!requestId) return;
+      const match = typeof item === 'object'
+        ? item
+        : this.filteredMusic.find(row => String(row.request_id || row.id) === String(requestId));
+      this.musicCancelConfirmItem = match || { request_id: requestId, title: 'this music request' };
+      this.musicCancelConfirmOpen = true;
+    },
+
+    closeMusicCancelConfirm() {
+      this.musicCancelConfirmOpen = false;
+      this.musicCancelConfirmItem = null;
+    },
+
+    async confirmMusicCancel() {
+      const item = this.musicCancelConfirmItem;
+      const requestId = item?.request_id || item?.id;
+      if (!requestId) return this.closeMusicCancelConfirm();
+      this.musicCancelConfirmOpen = false;
+      await this.cancelMusic(requestId);
+      this.musicCancelConfirmItem = null;
     },
 
     async cancelMusic(requestId) {
