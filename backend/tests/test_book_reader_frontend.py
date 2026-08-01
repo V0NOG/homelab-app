@@ -237,7 +237,28 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     assert "bookMobilePrimaryLabel" in books
     assert "bookMobileRemoveOffline" in books
     assert "Remove from this device" in html
+    assert "booksMobileV2AudioGuide" in html
+    assert "Download sources" in html
+    assert "queueAudiobook(item)" in html
+    assert "addAudiobookToList(item)" in html
+    assert "await this.addAudiobookToList(item)" in books
+    assert ".booksMobileV2AudioResult" in css
     assert ".booksMobileV2DetailActions.is-audio" in css
     assert "Interactive Manga mobile mockup" in mock
     assert "Choose a chapter" in mock
     assert "tapZone prev" in mock
+
+
+def test_books_mobile_lists_open_and_render_saved_titles():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert "bookMobileOpenList(list)" in html
+    assert "bookMobileListDetailOpen && selectedList" in html
+    assert "bookMobileOpenListItem(item)" in html
+    assert "removeListItem(selectedList,item)" in html
+    assert "Nothing is saved in this list yet." in html
+    assert "bookMobileOpenList(list)" in books
+    assert "bookMobileOpenListItem(item)" in books
+    assert ".booksMobileV2ListItem" in css

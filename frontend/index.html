@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=354" />
+  <link rel="stylesheet" href="/css/app.css?v=355" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '354';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '355';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -8777,19 +8777,49 @@
           </section>
 
           <section x-show="section === 'lists'" x-cloak>
-            <button class="booksMobileV2Back" type="button" @click="setBookMobileSection('library')">← Back to library</button>
-            <section class="booksMobileV2Hero compact"><span>Lists</span><h2>Keep the next reads together.</h2><p>Reading lists stay private to your account.</p></section>
-            <form class="booksMobileV2ListCreate" @submit.prevent="createList()"><input x-model="newListName" placeholder="New reading list" /><button type="submit" :disabled="!newListName.trim()">Create</button></form>
-            <div class="booksMobileV2Rows">
-              <template x-for="list in lists" :key="'mobile-list:' + list.id">
-                <button class="booksMobileV2SimpleRow" type="button" @click="selectList(list)"><span>▤</span><span><strong x-text="list.name"></strong><small x-text="(list.items || []).length + ' books'"></small></span><span>›</span></button>
-              </template>
-              <div class="booksMobileV2Empty" x-show="!listsLoading && !lists.length">Create your first reading list.</div>
+            <div x-show="!bookMobileListDetailOpen">
+              <button class="booksMobileV2Back" type="button" @click="setBookMobileSection('library')">← Back to library</button>
+              <section class="booksMobileV2Hero compact"><span>Lists</span><h2>Keep the next reads together.</h2><p>Reading lists stay private to your account.</p></section>
+              <form class="booksMobileV2ListCreate" @submit.prevent="createList()"><input x-model="newListName" placeholder="New reading list" /><button type="submit" :disabled="!newListName.trim()">Create</button></form>
+              <div class="booksMobileV2Rows">
+                <template x-for="list in lists" :key="'mobile-list:' + list.id">
+                  <button class="booksMobileV2SimpleRow" type="button" @click="bookMobileOpenList(list)"><span>▤</span><span><strong x-text="list.name"></strong><small x-text="(list.items || []).length + ((list.items || []).length === 1 ? ' title' : ' titles')"></small></span><span>›</span></button>
+                </template>
+                <div class="booksMobileV2Empty" x-show="!listsLoading && !lists.length">Create your first reading list.</div>
+              </div>
+            </div>
+            <div class="booksMobileV2ListDetail" x-show="bookMobileListDetailOpen && selectedList" x-cloak>
+              <button class="booksMobileV2Back" type="button" @click="closeBookMobileList()">← Back to lists</button>
+              <section class="booksMobileV2Hero compact"><span>Reading list</span><h2 x-text="selectedList?.name || 'List'"></h2><p x-text="(selectedList?.items || []).length + ((selectedList?.items || []).length === 1 ? ' saved title' : ' saved titles')"></p></section>
+              <div class="booksMobileV2Rows">
+                <template x-for="item in (selectedList?.items || [])" :key="'mobile-list-item:' + (item.id || bookLibraryItemKey(item))">
+                  <article class="booksMobileV2ListItem">
+                    <button class="booksMobileV2ListItemMain" type="button" @click="bookMobileOpenListItem(item)"><span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item.subtitle].filter(Boolean).join(' · ') || 'Saved title'"></small></span><span>›</span></button>
+                    <div><button class="primary" type="button" @click="bookMobileOpenListItem(item)">Open</button><button type="button" @click="removeListItem(selectedList,item)">Remove</button></div>
+                  </article>
+                </template>
+                <div class="booksMobileV2Empty" x-show="!(selectedList?.items || []).length">Nothing is saved in this list yet.</div>
+              </div>
             </div>
           </section>
 
           <section x-show="section === 'audio' && !bookMobileDetailOpen" x-cloak>
             <section class="booksMobileV2Hero"><span>Listen</span><h2>Find the story, then choose the source.</h2><form class="booksMobileV2Search" @submit.prevent="searchAudio()"><input x-model="audioQuery" type="search" placeholder="Title, author or narrator" @input.debounce.180ms="scheduleAudioPageSuggestions()" /><button type="submit" :disabled="audioLoading || !audioQuery.trim()" aria-label="Search audiobooks"><span class="spinner sm" x-show="audioLoading"></span><svg x-show="!audioLoading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form></section>
+            <div class="booksMobileV2AudioGuide"><span><b>1</b> Search</span><span><b>2</b> Choose a source</span><span><b>3</b> Download</span></div>
+            <div class="booksMobileV2AudioPicker"><label for="books-mobile-audio-source">Search source</label><select id="books-mobile-audio-source" x-model="audioSource"><option value="audiobookbay">AudioBookBay</option><option value="all">All sources</option><option value="piratebay">PirateBay</option><option value="1337x">1337x</option></select></div>
+            <p class="booksMobileV2AudioStatus" x-show="audioLoading || audioStatus" x-text="audioStatus"></p>
+            <div class="booksMobileV2AudioSkeletons" x-show="audioLoading && !audioResults.length" aria-label="Searching audiobook sources"><template x-for="n in 3" :key="'mobile-audio-skeleton:' + n"><div><span></span><span><i></i><i></i><i></i></span></div></template></div>
+            <div x-show="audioResults.length" x-cloak>
+              <div class="booksMobileV2SectionTitle"><div><small>Download sources</small><h3 x-text="audioResults.length + (audioResults.length === 1 ? ' result' : ' results')"></h3></div><span class="chip blue" x-text="audioSourceLabel()"></span></div>
+              <div class="booksMobileV2AudioResults">
+                <template x-for="(item,index) in audioResults" :key="'mobile-audio-source:' + audioResultKey(item,index)">
+                  <article class="booksMobileV2AudioResult">
+                    <button class="booksMobileV2AudioResultMain" type="button" @click="openBookMobileDetail(item,'audiobook')"><span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" @error="recoverAudioCover(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span><span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioMetaLine(item)"></small></span></button>
+                    <div><button type="button" @click="addAudiobookToList(item)">Save for later</button><button class="primary" type="button" @click="queueAudiobook(item)" :disabled="!audioItemDownloadable(item) || audioItemDownloadBusy(item)"><span class="spinner sm" x-show="audioItemDownloadBusy(item)"></span><span x-text="audioItemDownloadBusy(item) ? 'Adding…' : 'Download'"></span></button></div>
+                  </article>
+                </template>
+              </div>
+            </div>
             <template x-if="audioRecentlyAdded[0]">
               <button class="booksMobileV2Continue" type="button" @click="openBookMobileDetail(audioRecentlyAdded[0],'audiobook')"><span class="booksMobileV2MiniCover"><img x-show="bookCoverUrl(audioRecentlyAdded[0])" :src="bookCoverUrl(audioRecentlyAdded[0])" alt="" /><span x-show="!bookCoverUrl(audioRecentlyAdded[0])" x-text="bookInitial(audioRecentlyAdded[0])"></span></span><span><strong>Continue listening</strong><small x-text="audioDisplayTitle(audioRecentlyAdded[0])"></small><i><i style="width:47%"></i></i></span><span class="chip green">Play</span></button>
             </template>
@@ -11426,7 +11456,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=354"></script>
+<script defer src="/js/api.js?v=355"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
@@ -11438,7 +11468,7 @@
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
 <script defer src="/js/views/manga-cinema.js?v=345"></script>
-<script defer src="/js/views/books.js?v=354"></script>
+<script defer src="/js/views/books.js?v=355"></script>
 <script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

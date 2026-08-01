@@ -115,6 +115,7 @@ function booksView() {
     bookMobileDeliveryOpen: false,
     bookMobileDeliveryItem: null,
     bookMobileTransferDetailOpen: false,
+    bookMobileListDetailOpen: false,
     bookRecommendations: [],
     bookRecommendationsLoading: false,
     bookRecommendationsStatus: '',
@@ -1255,6 +1256,7 @@ function booksView() {
       this.bookMobileDetailOpen = false;
       this.bookMobileDeliveryOpen = false;
       this.bookMobileTransferDetailOpen = false;
+      this.bookMobileListDetailOpen = false;
       this.bookMobileAppSwitcherOpen = false;
       this.setSection(name);
     },
@@ -1325,7 +1327,10 @@ function booksView() {
       this.bookMobileListBusy = true;
       this.bookMobileListStatus = 'Saving…';
       try {
-        const saved = await this.addSearchResultToList(item);
+        const isAudio = this.bookMobileDetailKind === 'audiobook' || item?._kind === 'audiobook' || item?.category === 'audiobooks';
+        const saved = isAudio
+          ? await this.addAudiobookToList(item)
+          : await this.addSearchResultToList(item);
         this.bookMobileListStatus = saved ? 'Saved' : 'Try again';
         return saved;
       } finally {
@@ -3600,6 +3605,14 @@ function booksView() {
       return !!(item && this._dl[`audio:${this.audioResultKey(item)}`]);
     },
 
+    audioItemDownloadable(item) {
+      return Boolean(this.normalizeAudioSource(item)?.magnet);
+    },
+
+    audioItemDownloadBusy(item) {
+      return Boolean(item && this._dl[`audio:${this.audioResultKey(item)}`]);
+    },
+
     audioSuggestionItems() {
       const q = this.query.trim().toLowerCase();
       const rows = [
@@ -3811,7 +3824,7 @@ function booksView() {
     },
 
     async addAudiobookToList(item = this.audioSelected) {
-      if (!item) return;
+      if (!item) return false;
       try {
         const title = item.title || item.name || '';
         const author = item.author || item.artist || '';
@@ -3824,8 +3837,10 @@ function booksView() {
           source: item.source || item._src || 'audiobooks',
           searchQuery: item.searchQuery || [title, author].filter(Boolean).join(' ') || title,
         }, { defaultName: 'Listen Later' });
+        return true;
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');
+        return false;
       }
     },
 
@@ -3874,6 +3889,26 @@ function booksView() {
 
     selectList(list) {
       this.selectedList = list || null;
+    },
+
+    bookMobileOpenList(list) {
+      this.selectList(list);
+      this.bookMobileListDetailOpen = Boolean(list);
+    },
+
+    closeBookMobileList() {
+      this.bookMobileListDetailOpen = false;
+    },
+
+    bookMobileOpenListItem(item) {
+      if (!item) return;
+      const source = String(item.source || item.kind || item._kind || '').toLowerCase();
+      const isAudio = source.includes('audio') || source.includes('audiobook');
+      this.openBookMobileDetail({
+        ...item,
+        _kind: isAudio ? 'audiobook' : 'book',
+        searchQuery: item.searchQuery || [this.bookTitle(item), this.bookAuthor(item)].filter(Boolean).join(' '),
+      }, isAudio ? 'audiobook' : 'book');
     },
 
     requestDeleteList(list) {
