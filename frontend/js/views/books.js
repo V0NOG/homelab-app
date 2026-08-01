@@ -108,6 +108,8 @@ function booksView() {
     bookMobileDetailOpen: false,
     bookMobileDetailItem: null,
     bookMobileDetailKind: 'book',
+    bookMobileListBusy: false,
+    bookMobileListStatus: '',
     bookMobileDeliveryOpen: false,
     bookMobileDeliveryItem: null,
     bookMobileTransferDetailOpen: false,
@@ -1265,11 +1267,6 @@ function booksView() {
       Alpine.store('app').showTab(tab);
     },
 
-    bookMobileUserInitial() {
-      const user = Alpine.store('app')?.user || {};
-      return String(user.display_name || user.username || user.name || 'P').trim().charAt(0).toUpperCase() || 'P';
-    },
-
     async openBookMobileDetail(item, kind = '') {
       if (!item) return;
       const isAudio = kind === 'audiobook' || item?._kind === 'audiobook' || item?.category === 'audiobooks';
@@ -1278,6 +1275,8 @@ function booksView() {
       else this.selectedBook = normalized;
       this.bookMobileDetailItem = normalized;
       this.bookMobileDetailKind = isAudio ? 'audiobook' : 'book';
+      this.bookMobileListBusy = false;
+      this.bookMobileListStatus = '';
       this.bookMobileDetailOpen = true;
       this.bookMobileDeliveryOpen = false;
       this.hydrateBookCovers([normalized], 1);
@@ -1294,10 +1293,25 @@ function booksView() {
       this.bookMobileDeliveryOpen = false;
       this.bookMobileDetailOpen = false;
       this.bookMobileDetailItem = null;
+      this.bookMobileListBusy = false;
+      this.bookMobileListStatus = '';
     },
 
     bookMobileDetailSelected() {
       return this.bookMobileDetailItem || (this.bookMobileDetailKind === 'audiobook' ? this.audioSelected : this.selectedBookOrFallback());
+    },
+
+    async bookMobileAddToList(item = this.bookMobileDetailSelected()) {
+      if (!item || this.bookMobileListBusy) return false;
+      this.bookMobileListBusy = true;
+      this.bookMobileListStatus = 'Saving…';
+      try {
+        const saved = await this.addSearchResultToList(item);
+        this.bookMobileListStatus = saved ? 'Saved' : 'Try again';
+        return saved;
+      } finally {
+        this.bookMobileListBusy = false;
+      }
     },
 
     async bookMobilePrimaryAction(item = this.bookMobileDetailSelected()) {
@@ -3772,7 +3786,11 @@ function booksView() {
           source: item._src || 'search',
           searchQuery: [title, author].filter(Boolean).join(' ') || title,
         }, { defaultName: 'Reading List' });
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+        return true;
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+        return false;
+      }
     },
 
     selectedLibraryItemOnList() {

@@ -200,3 +200,22 @@ def test_approved_books_mobile_flow_uses_real_navigation_and_delivery_actions():
     assert ".booksCinemaPage .booksMobileV2 { display: none; }" in css
     assert ".booksCinemaPage.booksMobileReaderActive .booksMobileV2" in css
     assert "grid-template-columns: repeat(4,minmax(0,1fr))" in css
+
+
+def test_books_mobile_shell_is_full_bleed_and_uses_consistent_icons_and_feedback():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert "books-mobile-shell-active" in html
+    assert "body.books-mobile-shell-active .migrationTopbar { display: none !important; }" in css
+    assert "body.books-mobile-shell-active .booksCinemaPage .torrentCinemaFrame" in css
+    assert "border-radius: 0" in css
+    assert 'aria-label="Open settings"' in html
+    assert "bookMobileUserInitial" not in html
+    assert "bookMobileUserInitial" not in books
+    assert '<span>↕</span>Transfers' not in html
+    assert "booksMobileV2HeaderSearch" in html
+    assert "bookMobileAddToList()" in html
+    assert "if (!item || this.bookMobileListBusy) return false" in books
+    assert "this.bookMobileListStatus = saved ? 'Saved' : 'Try again'" in books
