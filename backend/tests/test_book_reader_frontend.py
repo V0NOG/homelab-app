@@ -219,3 +219,25 @@ def test_books_mobile_shell_is_full_bleed_and_uses_consistent_icons_and_feedback
     assert "bookMobileAddToList()" in html
     assert "if (!item || this.bookMobileListBusy) return false" in books
     assert "this.bookMobileListStatus = saved ? 'Saved' : 'Try again'" in books
+
+
+def test_books_mobile_search_audio_and_offline_actions_are_explicit():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    mock = (ROOT / "mockups/pimedia-manga-mobile-flow-redesign.html").read_text()
+
+    assert "booksMobileV2SuggestionSkeletons" in html
+    assert "booksSuggestionSkeletonStack" in html
+    assert "bookSuggestionSourceLabel(item)" in html
+    assert "API.booksSearch(q, 'oceanofpdf')" in books
+    assert "bookEditionIdentity(seed, result)" in books
+    assert "match.identity.titleCoverage" in books
+    assert "_loadAudiobookshelfDestination" in books
+    assert "bookMobilePrimaryLabel" in books
+    assert "bookMobileRemoveOffline" in books
+    assert "Remove from this device" in html
+    assert ".booksMobileV2DetailActions.is-audio" in css
+    assert "Interactive Manga mobile mockup" in mock
+    assert "Choose a chapter" in mock
+    assert "tapZone prev" in mock
