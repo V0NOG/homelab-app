@@ -353,7 +353,10 @@ function torrentsView() {
 	    _carouselSuppressUntil: 0,
 	    _carouselRemoveWindowDrag: null,
 	    _autoReviewMoving: {},
+	    _autoReviewAttemptedAt: {},
 	    _autoReviewLastRun: 0,
+	    _autoReviewTimer: null,
+	    _autoReviewRunning: false,
 	    cinemaQueueSelectedId: '',
 	    cinemaReviewPrep: {},
     cinemaReviewLoadingId: '',
@@ -377,7 +380,7 @@ function torrentsView() {
 	        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
 	        window.addEventListener('pimedia:torrent-review-open', (event) => this.openTorrentCinemaReviewFromHome(event.detail || {}));
 	        window.addEventListener('pimedia:torrent-cinema-queue-focus', (event) => this.focusTorrentCinemaQueue(event.detail || {}));
-	        window.addEventListener('pimedia:queue-updated', () => this.autoProcessSafeTorrentReviews());
+	        window.addEventListener('pimedia:queue-updated', () => this.scheduleAutoProcessSafeTorrentReviews());
 	        window.addEventListener('pimedia:app-back', (event) => this.handleTorrentCinemaBack(event));
 	        window.addEventListener('app-tab-change', () => this.syncCinemaQueuePolling());
 	        window.addEventListener('online', () => {
@@ -426,6 +429,7 @@ function torrentsView() {
         recommendations,
       ]);
       window.setTimeout(() => this.torrentCinemaUpdateAllCarousels(), 180);
+      this.scheduleAutoProcessSafeTorrentReviews(1200);
     },
 
     handleSmartSearch(detail) {
@@ -1296,15 +1300,16 @@ function torrentsView() {
       await this.search();
     },
 
-    torrentCinemaReadyItems() {
+    torrentCinemaReadyItems(limit = 8) {
       const rows = Alpine.store('queue')?.torrentItems || [];
-      return rows.filter(item => {
+      const ready = rows.filter(item => {
         if (!this.torrentCinemaOwnsItem(item)) return false;
         const status = String(item?.status || '').toLowerCase();
         const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
         const group = String(item?.queue_group || '').toLowerCase();
         return group === 'ready' || ['ready', 'ready_for_review', 'staging_missing'].includes(status) || lifecycle === 'ready_for_review';
-      }).slice(0, 8);
+      });
+      return limit > 0 ? ready.slice(0, limit) : ready;
     },
 
     torrentCinemaActiveItems() {
@@ -2341,40 +2346,73 @@ function torrentsView() {
       };
     },
 
+    scheduleAutoProcessSafeTorrentReviews(delay = 0) {
+      clearTimeout(this._autoReviewTimer);
+      this._autoReviewTimer = window.setTimeout(() => {
+        this._autoReviewTimer = null;
+        this.autoProcessSafeTorrentReviews();
+      }, Math.max(0, Number(delay) || 0));
+    },
+
     async autoProcessSafeTorrentReviews() {
       const now = Date.now();
-      if (now - this._autoReviewLastRun < 5000) return;
-      this._autoReviewLastRun = now;
-      const ready = this.torrentCinemaReadyItems().filter(item => item?.id && !this._autoReviewMoving[item.id]);
-      if (!ready.length) return;
-      for (const item of ready.slice(0, 2)) {
-        this._autoReviewMoving = { ...this._autoReviewMoving, [item.id]: true };
-        try {
-          const data = await API.torrentPrepare(item.id);
-          const prep = this.normalizeTorrentCinemaReviewPrep(item, data || {});
-          const confidence = this.torrentCinemaAutoReviewConfidence(item, prep);
-          if (!confidence.ok) continue;
-          const result = await API.torrentProcess(this.torrentCinemaAutoReviewPayload(item, prep));
-          if (result?.item?.id) {
-            const store = Alpine.store('queue');
-            store.torrentItems = [
-              result.item,
-              ...(store.torrentItems || []).filter(row => row.id !== result.item.id),
-            ];
-          }
-          delete this.cinemaReviewPrep[item.id];
-          Alpine.store('app')?.toast?.(`Auto moved ${item.title || item.name || 'torrent'}: ${confidence.reason}`, 'ok', 6500);
-          Alpine.store('app')?._loadActivityAlerts?.(true);
-          window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
-        } catch (e) {
-          console.warn('Auto review move skipped', item.id, e);
-        } finally {
-          const moving = { ...this._autoReviewMoving };
-          delete moving[item.id];
-          this._autoReviewMoving = moving;
-        }
+      if (this._autoReviewRunning) {
+        this.scheduleAutoProcessSafeTorrentReviews(1000);
+        return;
       }
-      await Alpine.store('queue')?.poll?.();
+      const cooldownRemaining = 5000 - (now - this._autoReviewLastRun);
+      if (cooldownRemaining > 0) {
+        this.scheduleAutoProcessSafeTorrentReviews(cooldownRemaining + 50);
+        return;
+      }
+      this._autoReviewLastRun = now;
+      this._autoReviewRunning = true;
+      const attemptedCutoff = now - (10 * 60 * 1000);
+      this._autoReviewAttemptedAt = Object.fromEntries(
+        Object.entries(this._autoReviewAttemptedAt || {}).filter(([, attemptedAt]) => Number(attemptedAt) >= attemptedCutoff)
+      );
+      const ready = this.torrentCinemaReadyItems(0).filter(item => item?.id
+        && !this._autoReviewMoving[item.id]
+        && Number(this._autoReviewAttemptedAt[item.id] || 0) < attemptedCutoff);
+      if (!ready.length) {
+        this._autoReviewRunning = false;
+        return;
+      }
+      const batch = ready.slice(0, 4);
+      try {
+        for (const item of batch) {
+          this._autoReviewMoving = { ...this._autoReviewMoving, [item.id]: true };
+          this._autoReviewAttemptedAt = { ...this._autoReviewAttemptedAt, [item.id]: Date.now() };
+          try {
+            const data = await API.torrentPrepare(item.id);
+            const prep = this.normalizeTorrentCinemaReviewPrep(item, data || {});
+            const confidence = this.torrentCinemaAutoReviewConfidence(item, prep);
+            if (!confidence.ok) continue;
+            const result = await API.torrentProcess(this.torrentCinemaAutoReviewPayload(item, prep));
+            if (result?.item?.id) {
+              const store = Alpine.store('queue');
+              store.torrentItems = [
+                result.item,
+                ...(store.torrentItems || []).filter(row => row.id !== result.item.id),
+              ];
+            }
+            delete this.cinemaReviewPrep[item.id];
+            Alpine.store('app')?.toast?.(`Auto moved ${item.title || item.name || 'torrent'}: ${confidence.reason}`, 'ok', 6500);
+            Alpine.store('app')?._loadActivityAlerts?.(true);
+            window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+          } catch (e) {
+            console.warn('Auto review move skipped', item.id, e);
+          } finally {
+            const moving = { ...this._autoReviewMoving };
+            delete moving[item.id];
+            this._autoReviewMoving = moving;
+          }
+        }
+        await Alpine.store('queue')?.poll?.();
+        if (ready.length > batch.length) this.scheduleAutoProcessSafeTorrentReviews(5100);
+      } finally {
+        this._autoReviewRunning = false;
+      }
     },
 
     normalizeSearchCategory(value) {

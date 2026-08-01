@@ -67,6 +67,7 @@ function mangaCinemaView() {
 	    async lazyInit() {
       this.restoreReaderPrefs();
       this.restoreCinemaReaderPrefs();
+      this.bindReaderDeviceScale();
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleCinemaSmartSearch(event.detail || {}));
@@ -581,6 +582,7 @@ function mangaCinemaView() {
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
+      this.restoreSeriesReaderScale(chapter);
       this.readerLanguage = this.readerChapterLanguage(chapter) || this.readerLanguage;
       this.restoreReaderBookmarks(chapter);
       this._readerReturnSection = opts.returnSection || (this.section === 'reader' ? this._readerReturnSection : this.section) || 'library';
@@ -1271,6 +1273,7 @@ function mangaCinemaView() {
 
     async openOfflineRecord(record, opts = {}) {
       await baseOpenOfflineRecord.call(this, record, opts);
+      this.restoreSeriesReaderScale(this.readerChapter);
       const resume = Math.max(0, Number(opts.pageIndex) || this.readerPageIndex || 0);
       this.readerPageIndex = Math.min(resume, Math.max(0, this.readerPages.length - 1));
       this.readerControlsVisible = true;

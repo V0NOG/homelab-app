@@ -1324,7 +1324,7 @@ def test_frontend_books_queue_is_wired_to_review_and_move_actions():
     assert '<span class="pill sm warn" x-show="bookQueueAttentionCount() > 0"' in html
     assert "booksQueueNavCount" not in html
     assert "booksQueueNavCount" not in (root / "frontend/css/app.css").read_text()
-    assert "Approve, move & continue" in html
+    assert "Import selected book" in html
     assert "booksTransferFilePicker" in html
     assert "Hidden from Torrent" in html
     assert "approveBookQueueItem()" in html
@@ -1925,6 +1925,18 @@ def test_frontend_torrent_recommendations_contract():
     css = (repo / "frontend/css/app.css").read_text()
     assert ".torrentSeedDropdown" in css and "position: absolute" in css
     assert ".torrentSeedButton" in css and "align-self: end" in css
+
+
+def test_frontend_auto_review_drains_bursty_media_completions():
+    js = (repo_root() / "frontend/js/views/torrents.js").read_text()
+
+    assert "scheduleAutoProcessSafeTorrentReviews" in js
+    assert "cooldownRemaining + 50" in js
+    assert "ready.slice(0, 4)" in js
+    assert "_autoReviewAttemptedAt" in js
+    assert "this.torrentCinemaReadyItems(0)" in js
+    assert "ready.length > batch.length" in js
+    assert "this.scheduleAutoProcessSafeTorrentReviews(5100)" in js
 
 
 def test_torrent_recommendation_builds_are_shared(monkeypatch):

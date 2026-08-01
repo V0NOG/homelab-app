@@ -73,6 +73,11 @@ function booksView() {
     bookReaderBusy: false,
     bookReaderBuffer: null,
     bookReaderTheme: localStorage.getItem('hl_book_reader_theme') || 'dark',
+    bookReaderFontScale: Math.max(80, Math.min(160, Number(localStorage.getItem('hl_book_reader_font_scale')) || 100)),
+    bookReaderProgress: 0,
+    bookReaderLocation: '',
+    bookReaderChromeVisible: true,
+    bookReaderFullscreen: false,
     bookReaderRenderer: '',
     bookReaderSpine: [],
     bookReaderSpineIndex: 0,
@@ -84,6 +89,9 @@ function booksView() {
     _sectionForward: [],
     _suppressSectionHistory: false,
     section: 'search',
+    bookMobileDiscoverPane: 'explore',
+    bookMobileLibraryPane: 'books',
+    bookMobileTransferPane: 'queue',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
     bookRecommendationsStatus: '',
@@ -181,10 +189,21 @@ function booksView() {
           if (handled) event.detail?.handle?.();
         });
       }
+      if (!this._bookReaderControlsBound) {
+        this._bookReaderControlsBound = true;
+        window.addEventListener('keydown', (event) => this.handleBookReaderKeydown(event));
+        document.addEventListener('fullscreenchange', () => {
+          this.bookReaderFullscreen = document.fullscreenElement === this.$refs?.bookReaderShell;
+        });
+      }
     },
 
     async refreshEReaderStatus() {
       await Promise.all([this._loadKindleStatus(), this._loadKoboStatus()]);
+      if ((this.bookTransferTarget === 'kindle' && !this.hasKindle())
+        || (['kobo', 'friend'].includes(this.bookTransferTarget) && !this.hasKobo())) {
+        this.bookTransferTarget = 'library';
+      }
     },
 
     async _loadOceanSession() {
@@ -370,7 +389,7 @@ function booksView() {
     },
 
     async saveBookOffline(item) {
-      if (!item?.rel || this.offlineProgress[item.rel]) return;
+      if (!item?.rel || this.offlineProgress[item.rel]) return null;
       const jobId = `book:${item.rel}`;
       Alpine.store('offlineDownloads')?.upsert({
         id: jobId,
@@ -400,9 +419,11 @@ function booksView() {
         await this._loadOfflineBooks();
         Alpine.store('offlineDownloads')?.complete(jobId, { title: item.name || item.filename || 'Book', subtitle: 'Saved offline' });
         Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
+        return this.offlineBooks.find(book => book.rel === item.rel || book.path === item.rel || book.id === this.bookOfflineKey(item)) || null;
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not save book offline', { title: item.name || item.filename || 'Book' });
         Alpine.store('app').toast(e.message || 'Could not save book offline', 'bad', 7000);
+        return null;
       } finally {
         const next = { ...this.offlineProgress };
         delete next[item.rel];
@@ -429,6 +450,9 @@ function booksView() {
           this.bookReaderUrl = result.url || '';
           this.bookReaderBuffer = result.buffer || null;
           this.bookReaderKind = ext === 'epub' ? 'epub' : 'frame';
+          this.bookReaderProgress = 0;
+          this.bookReaderLocation = ext === 'epub' ? 'Opening book' : (ext === 'pdf' ? 'PDF document' : 'Document');
+          this.bookReaderChromeVisible = true;
           this.bookReaderStatus = ext === 'epub'
             ? 'Opening EPUB from offline storage...'
             : (ext === 'pdf' ? 'PDF loaded from offline storage' : 'Book loaded from offline storage');
@@ -510,6 +534,14 @@ function booksView() {
             });
             this._bookReaderBook = book;
             this._bookReaderRendition = rendition;
+            rendition.on?.('relocated', (location) => {
+              const percentage = Number(location?.start?.percentage);
+              if (Number.isFinite(percentage)) this.bookReaderProgress = Math.round(percentage * 100);
+              const page = location?.start?.displayed;
+              this.bookReaderLocation = page?.page && page?.total
+                ? `Page ${page.page} of ${page.total}`
+                : `${this.bookReaderProgress}%`;
+            });
             this.applyBookReaderTheme();
             await Promise.race([
               rendition.display(),
@@ -701,7 +733,7 @@ function booksView() {
         iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
           :root{color-scheme:light dark;}
           html{background:${theme.bg};}
-          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:${theme.bg};color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:18px;line-height:1.62;overflow-wrap:anywhere;}
+          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:${theme.bg};color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:${(18 * this.bookReaderFontScale / 100).toFixed(2)}px;line-height:1.62;overflow-wrap:anywhere;}
           img,svg{max-width:100%;height:auto;}
           a{color:#0a84ff;}
           p{margin:0 0 1em;}
@@ -711,6 +743,8 @@ function booksView() {
         host.innerHTML = '';
         host.appendChild(iframe);
         this.bookReaderSpineIndex = index;
+        this.bookReaderProgress = Math.round(((index + 1) / Math.max(1, this.bookReaderSpine.length)) * 100);
+        this.bookReaderLocation = `Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
         this.bookReaderStatus = `EPUB loaded · Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
       } catch (e) {
         this.bookReaderStatus = e.message || 'Could not display EPUB chapter.';
@@ -736,6 +770,29 @@ function booksView() {
         : { bg: '#111318', text: '#f5f5f7', selection: 'rgba(100,168,255,.24)' };
     },
 
+    bookReaderTitle() {
+      return this.bookTitle(this.bookReaderItem) || this.bookReaderItem?.name || 'Offline book';
+    },
+
+    bookReaderProgressLabel() {
+      if (this.bookReaderLocation) return this.bookReaderLocation;
+      if (this.bookReaderProgress) return `${this.bookReaderProgress}%`;
+      return this.bookReaderStatus || 'Ready offline';
+    },
+
+    setBookReaderFontScale(value) {
+      this.bookReaderFontScale = Math.max(80, Math.min(160, Number(value) || 100));
+      try { localStorage.setItem('hl_book_reader_font_scale', String(this.bookReaderFontScale)); } catch {}
+      this.applyBookReaderTheme();
+      if (this.bookReaderRenderer === 'zip' && this.bookReaderSpine.length) {
+        this.displayZipEpubChapter(this.bookReaderSpineIndex);
+      }
+    },
+
+    bumpBookReaderFontScale(delta) {
+      this.setBookReaderFontScale(this.bookReaderFontScale + Number(delta || 0));
+    },
+
     setBookReaderTheme(theme) {
       this.bookReaderTheme = theme === 'paper' ? 'paper' : 'dark';
       try { localStorage.setItem('hl_book_reader_theme', this.bookReaderTheme); } catch {}
@@ -754,12 +811,38 @@ function booksView() {
             background: theme.bg,
             'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
             'line-height': '1.55',
+            'font-size': `${this.bookReaderFontScale}%`,
           },
           html: { background: theme.bg },
         });
         this._bookReaderRendition?.themes?.override?.('color', theme.text);
         this._bookReaderRendition?.themes?.override?.('background', theme.bg);
       } catch {}
+    },
+
+    toggleBookReaderChrome() {
+      this.bookReaderChromeVisible = !this.bookReaderChromeVisible;
+    },
+
+    async toggleBookReaderFullscreen() {
+      const shell = this.$refs?.bookReaderShell;
+      if (!shell) return;
+      try {
+        if (document.fullscreenElement === shell) await document.exitFullscreen();
+        else if (shell.requestFullscreen) await shell.requestFullscreen();
+        else this.bookReaderChromeVisible = !this.bookReaderChromeVisible;
+      } catch {
+        this.bookReaderChromeVisible = !this.bookReaderChromeVisible;
+      }
+    },
+
+    handleBookReaderKeydown(event) {
+      if (Alpine.store('app')?.activeTab !== 'books' || this.section !== 'reader' || !this.bookReaderItem) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '')) return;
+      if (event.key === 'ArrowLeft') { event.preventDefault(); this.bookReaderPrev(); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); this.bookReaderNext(); }
+      if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.toggleBookReaderFullscreen(); }
+      if (event.key.toLowerCase() === 'h') { event.preventDefault(); this.toggleBookReaderChrome(); }
     },
 
     async openBookFallback() {
@@ -796,6 +879,7 @@ function booksView() {
     },
 
     closeBookReader() {
+      if (document.fullscreenElement === this.$refs?.bookReaderShell) document.exitFullscreen?.().catch?.(() => {});
       this.destroyBookReader(true);
       this.bookReaderUrl = '';
       this.bookReaderBuffer = null;
@@ -805,6 +889,8 @@ function booksView() {
       this.bookReaderSpine = [];
       this.bookReaderSpineIndex = 0;
       this.bookReaderStatus = '';
+      this.bookReaderProgress = 0;
+      this.bookReaderLocation = '';
       this.setSection('search');
     },
 
@@ -851,6 +937,11 @@ function booksView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       this.section = next;
+      if (this.isBookMobileLayout()) {
+        if (next === 'search') this.bookMobileDiscoverPane = 'explore';
+        if (next === 'library') this.bookMobileLibraryPane = 'books';
+        if (next === 'queue') this.bookMobileTransferPane = 'queue';
+      }
       if (this.section === 'lists') this._loadLists();
       if (this.section === 'library') {
         Promise.allSettled([
@@ -867,6 +958,57 @@ function booksView() {
       }
       if (this.section === 'search' && !this.bookRecommendations.length) this._loadRecommendations(false);
       Alpine.nextTick(() => this.scrollBookSectionTab(next));
+    },
+
+    isBookMobileLayout() {
+      return window.matchMedia?.('(max-width: 760px)').matches === true;
+    },
+
+    setBookMobilePane(scope, pane, scroll = true) {
+      const configs = {
+        discover: {
+          property: 'bookMobileDiscoverPane',
+          allowed: ['explore', 'selected'],
+          targets: { explore: '.booksRecommendedEditionsPanel', selected: '.booksEditionDetailPanel' },
+          offset: 4,
+        },
+        library: {
+          property: 'bookMobileLibraryPane',
+          allowed: ['books', 'selected', 'lists', 'import'],
+          targets: { books: '.bookLibraryCommand', selected: '.bookLibraryInspector', lists: '.bookListStudio', import: '.bookGoodreadsPrototype' },
+        },
+        transfer: {
+          property: 'bookMobileTransferPane',
+          allowed: ['queue', 'selected', 'targets'],
+          targets: { queue: '.booksQueueRail', selected: '.booksQueueInspector', targets: '.booksTransferTargets' },
+        },
+      };
+      const config = configs[scope];
+      if (!config) return;
+      const next = config.allowed.includes(pane) ? pane : config.allowed[0];
+      this[config.property] = next;
+      if (!scroll || !this.isBookMobileLayout()) return;
+      Alpine.nextTick(() => requestAnimationFrame(() => {
+        const target = this.$root?.querySelector?.(config.targets[next]);
+        if (!target) return;
+        const headerHeight = document.querySelector('.topbar')?.getBoundingClientRect().height || 0;
+        const top = Math.max(0, window.scrollY + target.getBoundingClientRect().top - headerHeight - (config.offset ?? 20));
+        window.scrollTo({ top, left: 0, behavior: 'auto' });
+      }));
+    },
+
+    selectDiscoverBook(item, opts = {}) {
+      if (!item) return;
+      this.pickBook(this.mergeBookDetail(item, null));
+      this.bookSuggestionsOpen = false;
+      this.bookDetailStatus = '';
+      this.bookLibraryStatus = '';
+      this.bookLibraryItem = item?.rel ? item : null;
+      this.setBookMobilePane('discover', 'selected');
+      this.hydrateBookCovers([item], 1);
+      if (opts.resolve || item._suggestionKind === 'recommendation') {
+        this.resolveBookDetailEdition(item, { toast: false });
+      }
     },
 
     scrollBookSectionTab(name) {
@@ -1151,12 +1293,13 @@ function booksView() {
       return visible.find(item => String(item.id) === String(this.bookQueueSelectedId)) || visible[0] || null;
     },
 
-    bookQueueSelect(item) {
+    bookQueueSelect(item, openMobile = false) {
       if (!item?.id) return;
       this.bookQueueSelectedId = item.id;
       this.bookQueueError = '';
       this.syncBookTransferTarget(item);
       if (this.bookQueueGroup(item) === 'review') this.loadBookQueuePrep(item);
+      if (openMobile && this.isBookMobileLayout()) this.setBookMobilePane('transfer', 'selected');
     },
 
     setBookQueueFilter(filter) {
@@ -1297,12 +1440,12 @@ function booksView() {
         return;
       }
       const koboIds = String(item.kobo_device_ids || '').split(',').filter(Boolean);
-      if (koboIds.length) {
+      if (koboIds.length && this.hasKobo()) {
         this.bookTransferTarget = 'kobo';
         this.bookTransferKoboDeviceId = koboIds[0];
         return;
       }
-      if (item.kindle_requested || item.kindle_user_id) {
+      if ((item.kindle_requested || item.kindle_user_id) && this.hasKindle()) {
         this.bookTransferTarget = 'kindle';
         this.bookTransferKindleEmail = item.kindle_email || '__all__';
         return;
@@ -1317,6 +1460,8 @@ function booksView() {
         Alpine.store('app').toast('Audiobooks move to Audiobookshelf instead of an e-reader', 'info');
         return;
       }
+      if (target === 'kindle' && !this.hasKindle()) return;
+      if (['kobo', 'friend'].includes(target) && !this.hasKobo()) return;
       this.bookTransferTarget = target;
       if (target === 'kindle' && !this.bookTransferKindleEmail) {
         this.bookTransferKindleEmail = this.kindleAccounts().length > 1 ? '__all__' : (this.kindleAddressValue(this.kindleAccounts()[0]) || '');
@@ -1802,6 +1947,10 @@ function booksView() {
         this.openAudiobookDetail(item, { search: true });
         return;
       }
+      if (this.isBookMobileLayout()) {
+        this.selectDiscoverBook(item, { resolve: ['recommendation', 'catalog'].includes(item._suggestionKind) });
+        return;
+      }
       if (['recommendation', 'catalog'].includes(item._suggestionKind)) {
         this.openBookDetail(item, { resolve: true });
         return;
@@ -1856,12 +2005,13 @@ function booksView() {
       this.selectedBook = item;
     },
 
-    pickLibraryItem(item) {
+    pickLibraryItem(item, openMobile = false) {
       if (!item) return;
       if (item._kind === 'audiobook') {
         this.audioSelected = item;
       }
       this.selectedBook = item;
+      if (openMobile && this.isBookMobileLayout()) this.setBookMobilePane('library', 'selected');
     },
 
     bookLibraryItemKey(item = {}) {
@@ -2074,6 +2224,12 @@ function booksView() {
 	      if (Date.now() < (this._bookCarouselSuppressUntil || 0)) {
 	        event.preventDefault();
 	        event.stopPropagation();
+	        return;
+	      }
+	      if (this.isBookMobileLayout()) {
+	        this.source = 'oceanofpdf';
+	        this.query = item.searchQuery || [item.title, item.author].filter(Boolean).join(' ');
+	        this.selectDiscoverBook(item, { resolve: true });
 	        return;
 	      }
 	      this.searchRecommendation(item);

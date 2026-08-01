@@ -85,6 +85,10 @@ def test_immersive_reader_keeps_downloaded_chapter_path_and_controls():
     assert "width: min(var(--manga-page-current-max" in css
     assert "width: min(var(--manga-spread-current-max" in css
     assert "--manga-spread-current-max:${spreadMax}px" in cinema_js
+    assert "hl_manga_reader_scale:${this.readerDeviceBucket()}" in base_js
+    assert "restoreSeriesReaderScale(chapter)" in cinema_js
+    assert "bindReaderDeviceScale()" in cinema_js
+    assert "Saved for this manga on" in html
     assert "@media (max-width: 760px)" in css
 
 

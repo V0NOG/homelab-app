@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=341" />
+  <link rel="stylesheet" href="/css/app.css?v=342" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '341';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '342';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7807,7 +7807,7 @@
                     <div class="mangaReaderSettingRow"><span><strong>Limit max height</strong><small>Cap extra-tall pages</small></span><div class="mangaReaderLimitControl"><input type="number" min="200" max="4000" step="50" :value="readerMaxHeight" @change="setReaderMaxDimension('height', $event.target.value)" :disabled="!readerLimitHeight" aria-label="Maximum page height" /><em>px</em><button class="mangaReaderToggle" type="button" :class="{active: readerLimitHeight}" @click="toggleReaderImagePref('limitHeight')"></button></div></div>
                     <div class="mangaReaderSettingRow"><span><strong>Grayscale</strong><small>Remove page colour</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerGrayscale}" @click="toggleReaderImagePref('grayscale')"></button></div>
                     <div class="mangaReaderSettingGroup"><label>Screen dim <output x-text="readerDim + '%'"></output></label><input type="range" min="0" max="80" step="5" :value="readerDim" @input="setReaderDim($event.target.value)" /></div>
-                    <div class="mangaReaderSettingGroup"><label>Page size <output x-text="mangaReaderScaleLabel()"></output></label><input type="range" min="25" max="150" step="5" :value="readerScale" @input="setReaderScale($event.target.value)" /></div>
+                    <div class="mangaReaderSettingGroup"><label>Page size <output x-text="mangaReaderScaleLabel()"></output></label><input type="range" min="25" max="150" step="5" :value="readerScale" @input="setReaderScale($event.target.value)" /><small class="mangaReaderSettingHint" x-text="'Saved for this manga on ' + (readerDeviceBucket() === 'mobile' ? 'mobile' : 'desktop')"></small></div>
                   </div>
                 </section>
 
@@ -8603,8 +8603,8 @@
         <main class="torrentMain">
           <section class="torrentHero booksCinemaHero">
             <span class="chip green" x-text="section === 'detail' ? 'Book detail' : (section === 'reader' ? 'Offline reader' : (section === 'audio' ? 'Audiobook detail' : (section === 'queue' ? 'Books transfers' : 'Books'))) "></span>
-            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Review it, move it, send it.' : 'Books without library clutter.'))) "></h1>
-            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Downloads, metadata approval, library import, Kindle email, and Kobo delivery now live in one continuous workflow.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
+            <h1 x-text="section === 'detail' && selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : (section === 'audio' && audioSelected ? bookTitle(audioSelected) : (section === 'audio' ? 'Listen without library clutter.' : (section === 'queue' ? 'Download once. Choose what happens next.' : 'Books without library clutter.'))) "></h1>
+            <p class="subtitle" x-text="section === 'detail' && selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : (section === 'audio' ? 'Search audiobook sources, queue to the Audiobooks library, refresh Audiobookshelf, and keep Listen Later lists in one place.' : (section === 'queue' ? 'Direct files go to your library. Torrent editions pause once so you can check the files, then continue locally or to one of your linked devices.' : 'One workspace for discovery, direct downloads, reader state, e-reader delivery, Goodreads imports, and personal lists.'))"></p>
           </section>
 
           <section class="panel bookDownloadPanel" x-show="section==='search' && bookDownloadItems().length" x-cloak aria-live="polite">
@@ -8679,8 +8679,8 @@
             <div class="booksQueueIntro">
               <div>
                 <span class="chip green">One Books workflow</span>
-                <h2>Review it, move it, send it.</h2>
-                <p>A book stays in Transfers from download through metadata approval, library import, and optional Kindle or Kobo delivery.</p>
+                <h2>Download once. Choose what happens next.</h2>
+                <p>Direct files go to Library. Torrent editions pause once for a file check, then you choose Library or one of your linked devices.</p>
               </div>
               <span class="chip green">Hidden from Torrent</span>
             </div>
@@ -8695,19 +8695,19 @@
             <section class="booksTransferTargets" aria-label="Book transfer targets">
               <div class="booksTransferTargetsIntro">
                 <span class="chip blue">Delivery targets</span>
-                <strong>Choose during approval or send again later.</strong>
-                <small>Delivery is optional. Audiobooks move to Audiobookshelf instead.</small>
+                <strong>Only targets linked to your account appear here.</strong>
+                <small>Library is always available. Delivery is optional and private to your account.</small>
               </div>
               <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='library'}" @click="selectBookTransferTarget('library')">
                 <span class="booksTransferTargetIcon">L</span><span><strong>Library only</strong><small>Default after import</small></span><span class="chip green">Ready</span>
               </button>
-              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='kindle'}" @click="selectBookTransferTarget('kindle')" :disabled="bookQueueKind()==='audiobooks'">
+              <button class="booksTransferTarget" type="button" x-show="hasKindle()" :class="{active:bookTransferTarget==='kindle'}" @click="selectBookTransferTarget('kindle')" :disabled="bookQueueKind()==='audiobooks'">
                 <span class="booksTransferTargetIcon">K</span><span><strong x-text="kindleAccounts().length ? kindleAccounts().length + ' Kindle' + (kindleAccounts().length === 1 ? '' : 's') : 'Kindle'"></strong><small>Email delivery</small></span><span class="chip" :class="hasKindle() ? 'green' : 'orange'" x-text="hasKindle() ? 'Ready' : 'Setup'"></span>
               </button>
-              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='kobo'}" @click="selectBookTransferTarget('kobo')" :disabled="bookQueueKind()==='audiobooks'">
+              <button class="booksTransferTarget" type="button" x-show="hasKobo()" :class="{active:bookTransferTarget==='kobo'}" @click="selectBookTransferTarget('kobo')" :disabled="bookQueueKind()==='audiobooks'">
                 <span class="booksTransferTargetIcon">K</span><span><strong x-text="koboDevices().length ? koboLabel(koboDevices()[0]) : 'Kobo'"></strong><small>Paired receiver</small></span><span class="chip" :class="onlineKoboDevices().length ? 'green' : 'orange'" x-text="onlineKoboDevices().length ? 'Online' : (hasKobo() ? 'Offline' : 'Setup')"></span>
               </button>
-              <button class="booksTransferTarget" type="button" :class="{active:bookTransferTarget==='friend'}" @click="selectBookTransferTarget('friend')" :disabled="bookQueueKind()==='audiobooks'">
+              <button class="booksTransferTarget" type="button" x-show="hasKobo() && _koboStatus?.public_enabled" :class="{active:bookTransferTarget==='friend'}" @click="selectBookTransferTarget('friend')" :disabled="bookQueueKind()==='audiobooks'">
                 <span class="booksTransferTargetIcon">↗</span><span><strong>Friend link</strong><small>One-time Kobo URL</small></span><span class="chip" :class="_koboStatus?.public_enabled ? 'green' : 'orange'" x-text="_koboStatus?.public_enabled ? 'Ready' : 'Setup'"></span>
               </button>
             </section>
@@ -8722,7 +8722,7 @@
                 </div>
                 <div class="booksQueueFilters" role="group" aria-label="Filter book transfers">
                   <button class="chip" :class="{active:bookQueueFilter==='all'}" @click="setBookQueueFilter('all')">All</button>
-                  <button class="chip" :class="{active:bookQueueFilter==='review'}" @click="setBookQueueFilter('review')">Review</button>
+                  <button class="chip" :class="{active:bookQueueFilter==='review'}" @click="setBookQueueFilter('review')">Ready to import</button>
                   <button class="chip" :class="{active:bookQueueFilter==='active'}" @click="setBookQueueFilter('active')">Downloading</button>
                   <button class="chip" :class="{active:bookQueueFilter==='delivery'}" @click="setBookQueueFilter('delivery')">Delivery</button>
                   <button class="chip" :class="{active:bookQueueFilter==='failed'}" @click="setBookQueueFilter('failed')">Failed</button>
@@ -8807,7 +8807,7 @@
                   <strong>After approval</strong>
                   <small x-text="bookQueueKind()==='audiobooks' ? 'Move to the Audiobooks library and trigger an Audiobookshelf scan.' : 'Move the clean ebook into Books, then optionally continue to an e-reader.'"></small>
                   <template x-if="bookQueueKind()==='books'">
-                    <label class="field"><span>Transfer target</span><select x-model="bookTransferTarget" @change="selectBookTransferTarget($event.target.value)"><option value="library">Library only</option><option value="kindle">Kindle</option><option value="kobo">Kobo</option><option value="friend">Friend link</option></select></label>
+                    <label class="field"><span>After import</span><select x-model="bookTransferTarget" @change="selectBookTransferTarget($event.target.value)"><option value="library">Keep in Library</option><option value="kindle" x-show="hasKindle()">Send to Kindle</option><option value="kobo" x-show="hasKobo()">Send to Kobo</option><option value="friend" x-show="hasKobo() && _koboStatus?.public_enabled">Create friend link</option></select></label>
                   </template>
                   <label class="field" x-show="bookQueueKind()==='books' && bookTransferTarget==='kindle'"><span>Kindle address</span><select x-model="bookTransferKindleEmail"><option value="__all__" x-show="kindleAccounts().length > 1">All linked Kindles</option><template x-for="account in kindleAccounts()" :key="'transfer-kindle:' + kindleAddressValue(account)"><option :value="kindleAddressValue(account)" x-text="kindleAddressValue(account)"></option></template></select></label>
                   <label class="field" x-show="bookQueueKind()==='books' && bookTransferTarget==='kobo'"><span>Kobo receiver</span><select x-model="bookTransferKoboDeviceId"><template x-for="device in koboDevices()" :key="'transfer-kobo:' + device.id"><option :value="device.id" x-text="koboLabel(device)"></option></template></select></label>
@@ -8820,7 +8820,7 @@
                 <div class="booksQueueActions">
                   <template x-if="bookQueueGroup(bookQueueSelected())==='review'">
                     <div class="row gap wrap">
-                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueBusyId || !bookQueuePrepFor(bookQueueSelected()) || !bookTransferTargetReady()"><span class="spinner sm" x-show="bookQueueBusyId"></span><span x-text="bookQueueBusyId ? 'Moving…' : 'Approve, move & continue'"></span></button>
+                      <button class="btn primary" type="button" @click="approveBookQueueItem()" :disabled="bookQueueBusyId || !bookQueuePrepFor(bookQueueSelected()) || !bookTransferTargetReady()"><span class="spinner sm" x-show="bookQueueBusyId"></span><span x-text="bookQueueBusyId ? 'Importing…' : 'Import selected book'"></span></button>
                       <button class="btn" type="button" @click="useNextBookQueueMatch()" :disabled="bookQueueBusyId">Find another match</button>
                       <button class="btn musicCancelBtn" type="button" @click="deleteBookQueueItem()" :disabled="bookQueueBusyId">Delete staged files</button>
                     </div>
@@ -9063,13 +9063,13 @@
                               @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : saveBookDetailOffline(selectedBookOrFallback())"
                               :disabled="!bookDetailLocalItem(selectedBookOrFallback()) || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]">
                         <span class="spinner sm" x-show="!!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" aria-hidden="true"></span>
-                        <span x-text="offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel] || (isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Read offline' : 'Save on this device')"></span>
+                        <span x-text="offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel] || (isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Read offline' : 'Download to this device')"></span>
                       </button>
                     </article>
-                    <article class="bookAcquisitionStep is-optional">
+                    <article class="bookAcquisitionStep is-optional" :class="{'is-complete': isBookOffline(bookDetailLocalItem(selectedBookOrFallback()))}">
                       <span class="bookAcquisitionNumber">3</span>
-                      <span class="bookAcquisitionCopy"><strong>Read or send</strong><small>Send a direct edition now without downloading it first. PiMedia fetches the server copy automatically.</small></span>
-                      <button class="btn" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : setSection('delivery')" x-text="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open reader' : 'E-reader options'"></button>
+                      <span class="bookAcquisitionCopy"><strong x-text="hasEReader() ? 'Read or send' : 'Read in PiMedia'"></strong><small x-text="hasEReader() ? 'Open the local reader or send to a device linked to your account.' : 'No e-reader is linked, so this stays private and local to your PiMedia account and device.'"></small></span>
+                      <button class="btn" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : (hasEReader() ? setSection('delivery') : saveBookDetailOffline(selectedBookOrFallback()))" :disabled="!isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) && !bookDetailLocalItem(selectedBookOrFallback())" x-text="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open reader' : (hasEReader() ? 'My devices' : 'Download for reading')"></button>
                     </article>
                   </div>
                 </div>
@@ -9090,22 +9090,28 @@
                 </div>
               </section>
               <section class="panel">
-                <div class="panelHeader"><div><h3>E-reader delivery</h3><p>Choose Kindle, Kobo, or a one-time friend link.</p></div><span class="chip blue">Interactive</span></div>
-                <div class="previewBox">
+                <div class="panelHeader"><div><h3 x-text="hasEReader() ? 'Your e-reader delivery' : 'Private local reading'"></h3><p x-text="hasEReader() ? 'Only devices linked to your account are shown.' : 'No e-reader is linked to this account.'"></p></div><span class="chip" :class="hasEReader() ? 'green' : 'blue'" x-text="hasEReader() ? 'Account ready' : 'Local only'"></span></div>
+                <div class="previewBox" x-show="hasEReader()">
                   <span class="chip blue">Delivery</span>
                   <strong x-text="selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : 'Select a book first'"></strong>
                   <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will appear in Transfers. Approve its files before import and delivery.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
                   <div class="bookCinemaActions">
-                    <button class="btn primary" type="button" @click="sendSelectedBookToKindle(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
+                    <button class="btn primary" type="button" x-show="hasKindle()" @click="sendSelectedBookToKindle(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
                       <span class="spinner sm" x-show="bookDeliveryBusy === 'kindle'" aria-hidden="true"></span>
                       <span x-text="bookDeliveryBusy === 'kindle' ? 'Sending...' : 'Send to Kindle'"></span>
                     </button>
-                    <button class="btn" type="button" @click="sendSelectedBookToKobo(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
+                    <button class="btn" type="button" x-show="hasKobo()" @click="sendSelectedBookToKobo(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
                       <span class="spinner sm" x-show="bookDeliveryBusy === 'kobo'" aria-hidden="true"></span>
                       <span x-text="bookDeliveryBusy === 'kobo' ? 'Sending...' : 'Send to Kobo'"></span>
                     </button>
-                    <button class="btn" type="button" @click="createKoboFriendLink(selectedBookOrFallback())">Kobo friend link</button>
+                    <button class="btn" type="button" x-show="hasKobo() && _koboStatus?.public_enabled" @click="createKoboFriendLink(selectedBookOrFallback())">Kobo friend link</button>
                   </div>
+                </div>
+                <div class="previewBox" x-show="!hasEReader()">
+                  <span class="chip green">Nothing to configure</span>
+                  <strong>Download once, then read inside PiMedia.</strong>
+                  <small>The offline copy is stored only in this browser on this device. Kindle and Kobo actions stay hidden until you link one from your own account.</small>
+                  <button class="btn primary" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : (bookDetailLocalItem(selectedBookOrFallback()) ? saveBookDetailOffline(selectedBookOrFallback()) : downloadSelectedBook(selectedBookOrFallback()))" :disabled="bookDetailResolving || bookLibraryBusy || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" x-text="bookDetailLocalItem(selectedBookOrFallback()) ? (isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open offline reader' : 'Download to this device') : 'Download to Library'"></button>
                 </div>
               </section>
             </div>
@@ -9211,11 +9217,12 @@
                   <div class="bookLibraryPath" :title="bookPathLine(librarySelectedItem())" x-text="bookPathLine(librarySelectedItem())"></div>
                   <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind !== 'audiobook'">
                     <button class="btn primary" type="button" @click="openSelectedReader(librarySelectedItem())">Open reader</button>
-                    <button class="btn" type="button" @click="saveSelectedOffline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel || isBookOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Saved on this device' : 'Save to this device'"></button>
-                    <button class="btn" type="button" @click="sendSelectedBookToKindle(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kindle</button>
-                    <button class="btn" type="button" @click="sendSelectedBookToKobo(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kobo</button>
+                    <button class="btn" type="button" @click="saveSelectedOffline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel || isBookOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Downloaded to this device' : 'Download to this device'"></button>
+                    <button class="btn" type="button" x-show="hasKindle()" @click="sendSelectedBookToKindle(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kindle</button>
+                    <button class="btn" type="button" x-show="hasKobo()" @click="sendSelectedBookToKobo(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kobo</button>
                     <button class="btn" type="button" @click="openBookOnline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel">Open outside</button>
                   </div>
+                  <small class="bookLibraryActionStatus" x-show="librarySelectedItem()?._kind !== 'audiobook' && !hasEReader()">Local reading only · link an e-reader in your account settings if you want delivery options.</small>
                   <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind === 'audiobook'">
                     <button class="btn primary" type="button" @click="openAudiobookDetail(librarySelectedItem(), {search:false})">Open audiobook</button>
                     <button class="btn" type="button" @click="refreshAudiobookshelf()" :disabled="audiobookshelfLoading">Scan Audiobookshelf</button>
@@ -9359,32 +9366,69 @@
           </section>
 
           <section class="torrentView active" x-show="section==='reader'">
-            <div class="contentGrid">
-              <section class="panel booksFitPanel">
-                <div class="panelHeader">
-                  <div><h3>Reader</h3><p>Open saved books in-place.</p></div>
-                  <button class="btn sm" type="button" @click="closeBookReader()" x-show="bookReaderItem">Close</button>
+            <div class="contentGrid booksReaderWorkspace">
+              <section class="panel booksFitPanel booksImmersiveReader" x-ref="bookReaderShell"
+                       :class="{'is-open': !!bookReaderItem, 'is-paper': bookReaderTheme === 'paper', 'chrome-hidden': !bookReaderChromeVisible}"
+                       @click.self="toggleBookReaderChrome()">
+                <header class="booksReaderChrome booksReaderTopChrome" x-show="bookReaderItem && bookReaderChromeVisible" x-transition.opacity>
+                  <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close reader" title="Close reader">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <div class="booksReaderIdentity">
+                    <strong x-text="bookReaderTitle()"></strong>
+                    <small x-text="bookReaderProgressLabel()"></small>
+                  </div>
+                  <div class="booksReaderTopActions">
+                    <button class="booksReaderIconButton" type="button" @click="setBookReaderTheme(bookReaderTheme === 'dark' ? 'paper' : 'dark')" aria-label="Change reader theme" title="Change reader theme">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A7 7 0 0 1 12 3z"/></svg>
+                    </button>
+                    <button class="booksReaderIconButton" type="button" @click="openBookFallback()" :disabled="bookReaderBusy" aria-label="Open outside PiMedia" title="Open outside PiMedia">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+                    </button>
+                    <button class="booksReaderIconButton" type="button" @click="toggleBookReaderFullscreen()" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+                    </button>
+                  </div>
+                </header>
+
+                <div class="booksReaderCanvas" x-show="bookReaderItem" @click="toggleBookReaderChrome()">
+                  <button class="booksReaderTap booksReaderTapPrev" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()" aria-label="Previous page"></button>
+                  <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'" @click.stop>
+                    <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
+                  </div>
+                  <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReaderUrl || bookReaderBuffer) && bookReaderKind === 'epub'" @click.stop>
+                    <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
+                  </div>
+                  <button class="booksReaderTap booksReaderTapNext" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderNext()" :disabled="bookReaderBusy || !canBookReaderNext()" aria-label="Next page"></button>
+                  <div class="booksReaderBusy" x-show="bookReaderBusy"><span class="spinner"></span><small>Preparing your book…</small></div>
                 </div>
-                <div class="offlineBookReaderActions" x-show="bookReaderKind === 'epub'">
-                  <button class="btn sm" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()">Previous</button>
-                  <button class="btn sm primary" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy || !canBookReaderNext()">Next chapter</button>
-                  <button class="btn sm" type="button" @click="setBookReaderTheme('dark')" :class="{primary:bookReaderTheme === 'dark'}">Dark</button>
-                  <button class="btn sm" type="button" @click="setBookReaderTheme('paper')" :class="{primary:bookReaderTheme === 'paper'}">Paper</button>
-                  <button class="btn sm" type="button" @click="openBookFallback()" :disabled="bookReaderBusy">Open Outside App</button>
-                </div>
-                <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'">
-                  <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
-                </div>
-                <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReaderUrl || bookReaderBuffer) && bookReaderKind === 'epub'">
-                  <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
-                </div>
-                <div class="emptyState compact flush" x-show="!bookReaderUrl && !bookReaderBuffer">
-                  <div class="emptyStateTitle">No book open</div>
-                  <div class="emptyStateText">Open a saved EPUB, PDF, text, or HTML book from Saved Offline.</div>
+
+                <footer class="booksReaderChrome booksReaderDock" x-show="bookReaderItem && bookReaderChromeVisible" x-transition.opacity>
+                  <button class="booksReaderDockButton" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy || bookReaderKind !== 'epub' || !canBookReaderPrev()">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Previous</span>
+                  </button>
+                  <div class="booksReaderProgress" aria-live="polite">
+                    <span><span :style="'width:' + Math.max(0, Math.min(100, bookReaderProgress)) + '%'" ></span></span>
+                    <small x-text="bookReaderProgressLabel()"></small>
+                  </div>
+                  <div class="booksReaderTypeSize" x-show="bookReaderKind === 'epub'">
+                    <button type="button" @click="bumpBookReaderFontScale(-10)" :disabled="bookReaderFontScale <= 80" aria-label="Decrease text size">A−</button>
+                    <strong x-text="bookReaderFontScale + '%'" ></strong>
+                    <button type="button" @click="bumpBookReaderFontScale(10)" :disabled="bookReaderFontScale >= 160" aria-label="Increase text size">A+</button>
+                  </div>
+                  <button class="booksReaderDockButton is-next" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy || bookReaderKind !== 'epub' || !canBookReaderNext()">
+                    <span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+                  </button>
+                </footer>
+
+                <div class="booksReaderEmpty" x-show="!bookReaderUrl && !bookReaderBuffer">
+                  <span class="booksReaderEmptyMark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h.5a2.5 2.5 0 0 1 2.5 2.5z"/></svg></span>
+                  <h3>No book open</h3>
+                  <p>Choose a downloaded EPUB, PDF, text, or HTML book. Your copy stays on this device and opens without the server.</p>
                 </div>
               </section>
               <section class="panel booksFitPanel">
-                <div class="panelHeader"><div><h3>Saved offline</h3><p>Local copies on this device.</p></div><button class="btn sm" type="button" @click="_loadOfflineBooks()">Refresh</button></div>
+                <div class="panelHeader"><div><h3>Downloaded to this device</h3><p>Private local copies available without PiMedia.</p></div><button class="btn sm" type="button" @click="_loadOfflineBooks()">Refresh</button></div>
                 <div class="queueList booksCompactList" x-show="offlineBooks.length">
                   <template x-for="item in offlineBooks" :key="'book-offline:' + item.id">
                     <button class="queueRow" type="button" @click="openOfflineBook(item)">
@@ -9396,7 +9440,7 @@
                 <div class="previewBox" x-show="!offlineLoading && !offlineBooks.length">
                   <span class="chip orange">Empty state</span>
                   <strong>No offline books yet</strong>
-                  <small>Use Save offline from Library after a download finishes.</small>
+                  <small>Open Library and choose Download to this device after a server download finishes.</small>
                 </div>
               </section>
             </div>
@@ -9476,16 +9520,16 @@
             <div class="contentGrid">
               <section class="panel booksFitPanel">
                 <div class="panelHeader">
-                  <div><h3>Manage transfer targets</h3><p>Add, edit, and test the Kindle or Kobo destinations used above.</p></div>
+                  <div><h3>Your linked devices</h3><p>These destinations belong to this account. Sending controls only appear after a device is linked.</p></div>
                   <button class="btn sm" type="button" @click="refreshEReaderStatus()" :disabled="kindleAddressBusy || bookDeliveryBusy">Refresh</button>
                 </div>
                 <div class="previewBox">
-                  <span class="chip" :class="bookDeliveryBusy ? 'orange' : (hasEReader() ? 'green' : 'blue')" x-text="bookDeliveryBusy ? 'Sending' : (hasEReader() ? 'Ready' : 'Setup needed')"></span>
+                  <span class="chip" :class="bookDeliveryBusy ? 'orange' : (hasEReader() ? 'green' : 'blue')" x-text="bookDeliveryBusy ? 'Sending' : (hasEReader() ? 'Ready' : 'Local only')"></span>
                   <strong x-text="selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : 'Select a book first'"></strong>
                   <small x-text="selectedBookOrFallback() ? bookMetaLine(selectedBookOrFallback()) : 'Use Discover or Library before sending to an e-reader.'"></small>
                   <small x-show="bookDeliveryStatus" x-text="bookDeliveryStatus"></small>
                 </div>
-                <div class="booksDeliveryManager">
+                <div class="booksDeliveryManager" x-show="hasKindle()">
                   <div class="torrentManualSearch">
                     <input x-model="kindleEmailDraft" type="email" placeholder="name@kindle.com" @keydown.enter.prevent="saveKindleDeliveryAddress()" />
                     <button class="btn primary" type="button" @click="saveKindleDeliveryAddress()" :disabled="kindleAddressBusy === 'save' || !kindleEmailDraft.trim()">
@@ -9530,9 +9574,9 @@
                     </button>
                   </template>
                 </div>
-                <div class="previewBox" x-show="!hasEReader()"><strong>No e-reader targets linked</strong><small>Add a Kindle address here, or open Settings to pair a Kobo.</small></div>
+                <div class="previewBox" x-show="!hasEReader()"><span class="chip green">Private local reading</span><strong>No e-reader targets linked</strong><small>Books stay in your Library or on this device. Link Kindle or Kobo from your own account settings if you want delivery later.</small><button class="btn" type="button" @click="$store.app.pendingSettingsSection='ereaders'; $store.app.showTab('settings')">Open my e-reader settings</button></div>
               </section>
-              <section class="panel booksFitPanel">
+              <section class="panel booksFitPanel" x-show="hasKobo() && _koboStatus?.public_enabled">
                 <div class="panelHeader"><div><h3>Kobo friend link</h3><p>One-time delivery for the selected book.</p></div><span class="chip" :class="hasKobo() ? 'green' : 'orange'" x-text="hasKobo() ? 'Available' : 'Setup needed'"></span></div>
                 <div class="previewBox">
                   <span class="chip blue">Friend link</span>
@@ -11036,20 +11080,20 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=341"></script>
-<script defer src="/js/offline.js?v=341"></script>
-<script defer src="/js/app.js?v=341"></script>
-<script defer src="/js/views/activity.js?v=341"></script>
-<script defer src="/js/views/torrents.js?v=341"></script>
+<script defer src="/js/api.js?v=342"></script>
+<script defer src="/js/offline.js?v=342"></script>
+<script defer src="/js/app.js?v=342"></script>
+<script defer src="/js/views/activity.js?v=342"></script>
+<script defer src="/js/views/torrents.js?v=342"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=341"></script>
-<script defer src="/js/views/music.js?v=341"></script>
+<script defer src="/js/views/music-cinema.js?v=342"></script>
+<script defer src="/js/views/music.js?v=342"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=341"></script>
-<script defer src="/js/views/manga-cinema.js?v=341"></script>
-<script defer src="/js/views/books.js?v=329"></script>
-<script defer src="/js/views/offline-page.js?v=341"></script>
+<script defer src="/js/views/manga.js?v=342"></script>
+<script defer src="/js/views/manga-cinema.js?v=342"></script>
+<script defer src="/js/views/books.js?v=342"></script>
+<script defer src="/js/views/offline-page.js?v=342"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

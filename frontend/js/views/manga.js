@@ -82,6 +82,7 @@ function mangaView() {
     async lazyInit() {
       this.restoreSection();
       this.restoreReaderPrefs();
+      this.bindReaderDeviceScale();
       await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
         this.setSection('dashboard');
@@ -1527,6 +1528,7 @@ function mangaView() {
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
+      this.restoreSeriesReaderScale(chapter);
       this._readerReturnSection = opts.returnSection || (this.section === 'reader' ? this._readerReturnSection : this.section) || 'library';
       this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
@@ -1575,6 +1577,7 @@ function mangaView() {
       this.selected = record.series || this.selected;
       this.offlineSelectedSeries = this.offlineSeriesKey(record);
       this.readerChapter = record.chapter || null;
+      this.restoreSeriesReaderScale(this.readerChapter);
       this.selectedReaderChapterId = this.readerChapter ? (this.readerChapter.id || `${this.readerChapter.source}:${this.readerChapter.source_id}`) : '';
       const offlineChapters = this.offlineChapterRecordsForSelected().map(item => item.chapter).filter(Boolean);
       if (offlineChapters.length) this.chapters = this.normalizeChapters(offlineChapters);
@@ -1801,10 +1804,50 @@ function mangaView() {
       } catch {}
     },
 
+    readerDeviceBucket() {
+      try {
+        return window.matchMedia?.('(max-width: 760px)')?.matches || window.innerWidth <= 760
+          ? 'mobile'
+          : 'desktop';
+      } catch {
+        return 'desktop';
+      }
+    },
+
+    bindReaderDeviceScale() {
+      if (this._readerDeviceScaleBound) return;
+      this._readerDeviceScaleBound = true;
+      const query = window.matchMedia?.('(max-width: 760px)');
+      const restore = () => {
+        if (this.readerOpen && this.readerChapter) this.restoreSeriesReaderScale(this.readerChapter);
+      };
+      query?.addEventListener?.('change', restore);
+    },
+
+    readerSeriesScaleKey(chapter = this.readerChapter) {
+      const source = this.selected?.source || chapter?.series_source || chapter?.source || '';
+      const seriesId = this.selected?.source_id || chapter?.series_source_id || chapter?.series_id || '';
+      if (!source || !seriesId) return '';
+      return `hl_manga_reader_scale:${this.readerDeviceBucket()}:${encodeURIComponent(source)}:${encodeURIComponent(seriesId)}`;
+    },
+
+    restoreSeriesReaderScale(chapter = this.readerChapter) {
+      const key = this.readerSeriesScaleKey(chapter);
+      if (!key) return;
+      try {
+        const value = Number.parseInt(localStorage.getItem(key) || '', 10);
+        if (Number.isFinite(value)) this.readerScale = Math.max(25, Math.min(150, value));
+      } catch {}
+    },
+
     setReaderScale(value) {
       const next = Math.max(25, Math.min(150, Number.parseInt(value, 10) || 100));
       this.readerScale = next;
-      try { localStorage.setItem('hl_manga_reader_scale', String(next)); } catch {}
+      try {
+        localStorage.setItem('hl_manga_reader_scale', String(next));
+        const key = this.readerSeriesScaleKey();
+        if (key) localStorage.setItem(key, String(next));
+      } catch {}
     },
 
     bumpReaderScale(delta) {
