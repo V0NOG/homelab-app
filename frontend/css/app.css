@@ -17935,13 +17935,13 @@ body:has(.migration-shell) {
 .booksCinemaPage .bookLibraryBrowser,
 .booksCinemaPage .bookLibraryInspector {
   box-sizing: border-box;
-  height: 720px;
   padding: 16px;
 }
 
 .booksCinemaPage .bookLibraryBrowser {
   display: grid;
   grid-template-rows: auto minmax(0,1fr);
+  height: 720px;
 }
 
 .booksCinemaPage .bookLibraryBrowser > .panelHeader {
@@ -18050,10 +18050,15 @@ body:has(.migration-shell) {
   display: grid;
   align-content: start;
   gap: 14px;
-  overflow-y: auto;
+  min-height: 720px;
+  overflow: visible;
   background:
     radial-gradient(circle at 91% 4%, rgba(110,231,167,.17), transparent 32%),
     linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+}
+
+.booksCinemaPage .bookLibraryInspector > * {
+  min-width: 0;
 }
 
 .booksCinemaPage .bookLibraryInspectorHero {
@@ -18088,6 +18093,7 @@ body:has(.migration-shell) {
   font-size: clamp(27px,3.2vw,46px);
   line-height: .98;
   letter-spacing: -.035em;
+  overflow-wrap: anywhere;
 }
 
 .booksCinemaPage .bookLibraryProgress {
@@ -18122,7 +18128,6 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .bookLibraryPath {
-  overflow: hidden;
   padding: 11px 12px;
   border: 1px solid rgba(255,255,255,.11);
   border-radius: 13px;
@@ -18130,12 +18135,13 @@ body:has(.migration-shell) {
   color: var(--muted);
   font-family: ui-monospace,SFMono-Regular,Menlo,monospace;
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .booksCinemaPage .bookLibraryActivity {
-  order: 20;
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
@@ -18421,6 +18427,10 @@ body:has(.migration-shell) {
   .booksCinemaPage .bookLibraryInspector,
   .booksCinemaPage .bookListStudio {
     height: auto;
+  }
+
+  .booksCinemaPage .bookLibraryInspector {
+    min-height: 0;
   }
 
   .booksCinemaPage .bookLibraryBrowser {

@@ -129,7 +129,9 @@ def test_books_cancel_and_device_manager_use_themed_responsive_ui():
     assert ".booksTransferManagerView > .contentGrid" in css
     assert "z-index: calc(var(--z-toolbar) + 20)" in css
     assert "padding-top: calc(var(--migration-topbar-h)" in css
-    assert "order: 20" in css
+    assert ".booksCinemaPage .bookLibraryInspector > *" in css
+    assert "overflow-wrap: anywhere" in css
+    assert "order: 20" not in css
     assert "grid-template-columns: minmax(0,1fr);" in css
 
 
@@ -156,3 +158,23 @@ def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists()
     assert "align-self: stretch" in css
     assert "Books mobile, rebuilt around intent" in mock
     assert "Reader opens from the selected book" in mock
+    assert "Open PiMedia apps" in mock
+    assert "Go somewhere else" in mock
+    assert "Only devices linked to Connor’s account are shown." in mock
+    assert "Connor’s Kindle" in mock
+    assert "Bedroom Kobo" in mock
+
+
+def test_desktop_book_selection_expands_without_hiding_paths_or_actions():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    inspector_start = html.index('<section class="bookLibraryInspector" aria-live="polite"')
+    inspector_end = html.index('<section class="bookLibraryInspector bookLibraryInspectorEmpty"', inspector_start)
+    inspector = html[inspector_start:inspector_end]
+
+    assert "min-height: 720px" in css
+    assert "overflow: visible" in css
+    assert "word-break: break-word" in css
+    assert inspector.index("bookLibraryPath") < inspector.index("bookLibraryInspectorActions")
+    assert inspector.index("bookLibraryInspectorActions") < inspector.index("bookLibraryActivity")
