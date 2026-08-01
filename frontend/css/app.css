@@ -18109,6 +18109,12 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .bookLibraryActivity {
+  order: 20;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 2px;
   display: grid;
   gap: 10px;
   padding: 12px;
@@ -18118,21 +18124,22 @@ body:has(.migration-shell) {
 }
 
 .booksCinemaPage .bookLibraryActivity > header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
 }
 
 .booksCinemaPage .bookLibraryActivity > header > div { min-width: 0; display: grid; gap: 3px; }
 .booksCinemaPage .bookLibraryActivity > header > div > span { color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .07em; text-transform: uppercase; }
-.booksCinemaPage .bookLibraryActivity > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.booksCinemaPage .bookLibraryActivityGroups { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 7px; }
+.booksCinemaPage .bookLibraryActivity > header strong { overflow-wrap: anywhere; font-size: 13px; line-height: 1.35; }
+.booksCinemaPage .bookLibraryActivity > header > .chip { justify-self: end; }
+.booksCinemaPage .bookLibraryActivityGroups { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; }
 .booksCinemaPage .bookLibraryActivityGroups article {
-  min-width: 0; display: grid; grid-template-columns: 32px minmax(0,1fr); align-items: center; gap: 5px 8px;
+  min-width: 0; display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 8px;
   padding: 9px; border: 1px solid rgba(255,255,255,.09); border-radius: 12px; background: rgba(255,255,255,.035);
 }
-.booksCinemaPage .bookLibraryActivityGroups article > .chip { grid-column: 2; justify-self: start; max-width: 100%; }
+.booksCinemaPage .bookLibraryActivityGroups article > .chip { justify-self: end; max-width: 100%; }
 .booksCinemaPage .bookLibraryActivityGroups article > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
 .booksCinemaPage .bookLibraryActivityGroups article strong,
 .booksCinemaPage .bookLibraryActivityGroups article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -21290,7 +21297,16 @@ body:has(.migration-shell) {
   background: rgba(110,231,167,.05);
 }
 
-.booksCinemaPage .booksCancelConfirmModal .box { max-width: 500px; }
+.booksCinemaPage .booksCancelConfirmModal {
+  z-index: calc(var(--z-toolbar) + 20);
+  padding-top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px) + 18px);
+}
+
+.booksCinemaPage .booksCancelConfirmModal .box {
+  max-width: 500px;
+  margin-top: 0;
+  max-height: calc(100dvh - var(--migration-topbar-h) - env(safe-area-inset-top, 0px) - 52px);
+}
 
 .booksCinemaPage .booksQueueDestination {
   display: grid;
@@ -21356,6 +21372,18 @@ body:has(.migration-shell) {
   .booksCinemaPage .booksLinkedDevicesPanel {
     padding: 14px;
     border-radius: 18px;
+  }
+
+  .booksCinemaPage .booksCancelConfirmModal {
+    padding-top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px) + 10px);
+  }
+
+  .booksCinemaPage .bookLibraryActivity > header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .booksCinemaPage .bookLibraryActivity > header > .chip {
+    justify-self: start;
   }
 
   .booksCinemaPage .booksQueueInspectorHero,

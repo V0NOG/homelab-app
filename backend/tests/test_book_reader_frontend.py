@@ -122,3 +122,7 @@ def test_books_cancel_and_device_manager_use_themed_responsive_ui():
     assert "confirm(`Cancel the book download" not in books
     assert "booksLinkedDevicesPanel" in html
     assert ".booksTransferManagerView > .contentGrid" in css
+    assert "z-index: calc(var(--z-toolbar) + 20)" in css
+    assert "padding-top: calc(var(--migration-topbar-h)" in css
+    assert "order: 20" in css
+    assert "grid-template-columns: minmax(0,1fr);" in css
