@@ -46,6 +46,8 @@ function booksView() {
     bookQueuePrep: {},
     bookQueueLoadingId: '',
     bookQueueBusyId: '',
+    bookQueueBusyStartedAt: 0,
+    bookQueueRefreshBusy: false,
     bookQueueError: '',
     bookCancelConfirmItem: null,
     bookCancelConfirmAction: 'cancel',
@@ -66,7 +68,7 @@ function booksView() {
 	    bookCoverCache: {},
 	    bookCoverMisses: {},
 	    bookCoverPending: {},
-	    _bookCoverQueueActive: false,
+	    bookCoverRetries: {},
 	    bookCarouselEdges: {},
 	    _bookCarouselDrag: null,
 	    _bookCarouselSuppressUntil: 0,
@@ -1332,8 +1334,12 @@ function booksView() {
         .slice(0, 40);
     },
 
+    bookDiscoverDownloadItems() {
+      return this.bookDownloadItems().filter(item => !['cancelled', 'canceled', 'removed'].includes(String(item?.status || '').toLowerCase()));
+    },
+
     bookDownloadPrimaryItem() {
-      const rows = this.bookDownloadItems();
+      const rows = this.bookDiscoverDownloadItems();
       return rows.find(item => !this.bookDownloadIsComplete(item) && !this.bookDownloadCanRetry(item))
         || rows.find(item => this.bookDownloadCanRetry(item))
         || rows[0]
@@ -1347,7 +1353,7 @@ function booksView() {
 
     bookDownloadRecentItems() {
       const primary = this.bookDownloadPrimaryItem();
-      return this.bookDownloadItems().filter(item => {
+      return this.bookDiscoverDownloadItems().filter(item => {
         if (!primary) return true;
         if (item?.id != null && primary?.id != null) return String(item.id) !== String(primary.id);
         return item !== primary;
@@ -1373,7 +1379,7 @@ function booksView() {
     },
 
     bookDownloadSummary() {
-      const rows = this.bookDownloadItems();
+      const rows = this.bookDiscoverDownloadItems();
       const ready = rows.filter(item => this.bookDownloadIsComplete(item)).length;
       const attention = rows.filter(item => this.bookDownloadCanRetry(item)).length;
       const active = Math.max(0, rows.length - ready - attention);
@@ -1497,6 +1503,7 @@ function booksView() {
       if (!item?.id || this.bookQueueBusyId) return;
       const remove = this.bookCancelConfirmAction === 'remove';
       this.bookQueueBusyId = item.id;
+      this.bookQueueBusyStartedAt = Date.now();
       try {
         if (remove) await API.torrentDelete(item.id);
         else await API.torrentCancel(item.id);
@@ -1511,6 +1518,7 @@ function booksView() {
         Alpine.store('app').toast(e.message || (remove ? 'Could not remove the request' : 'Could not cancel book download'), 'bad');
       } finally {
         this.bookQueueBusyId = '';
+        this.bookQueueBusyStartedAt = 0;
       }
     },
 
@@ -1528,7 +1536,8 @@ function booksView() {
     bookQueueGroup(item) {
       const status = String(item?.status || '').toLowerCase();
       if (['ready', 'ready_for_review'].includes(status)) return 'review';
-      if (['failed', 'error', 'cancelled', 'removed', 'staging_missing'].includes(status)) return 'failed';
+      if (['cancelled', 'canceled', 'removed'].includes(status)) return 'cancelled';
+      if (['failed', 'error', 'staging_missing'].includes(status)) return 'failed';
       if (['moved', 'completed', 'done'].includes(status)) {
         const delivery = item?.book_delivery_result || {};
         if (Number(delivery.kobo_waiting || 0) + Number(delivery.kobo_failed || 0) + Number(delivery.kindle_failed || 0) > 0) return 'delivery';
@@ -1560,7 +1569,7 @@ function booksView() {
     },
 
     setBookQueueFilter(filter) {
-      this.bookQueueFilter = ['all', 'review', 'active', 'delivery', 'failed', 'moved'].includes(filter) ? filter : 'all';
+      this.bookQueueFilter = ['all', 'review', 'active', 'delivery', 'failed', 'cancelled', 'moved'].includes(filter) ? filter : 'all';
       const selected = this.bookQueueSelected();
       this.bookQueueSelectedId = selected?.id || '';
       if (selected) this.syncBookTransferTarget(selected);
@@ -1586,6 +1595,7 @@ function booksView() {
     bookQueueStatus(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
       if (group === 'review') return { label: 'Review', tone: 'blue' };
+      if (group === 'cancelled') return { label: 'Cancelled', tone: 'orange' };
       if (group === 'failed') return { label: 'Needs source', tone: 'red' };
       if (group === 'delivery') {
         const delivery = item?.book_delivery_result || {};
@@ -1670,6 +1680,10 @@ function booksView() {
     },
 
     bookQueueActionBusy(item = this.bookQueueSelected()) {
+      if (this.bookQueueBusyId && this.bookQueueBusyStartedAt && Date.now() - this.bookQueueBusyStartedAt > 90000) {
+        this.bookQueueBusyId = '';
+        this.bookQueueBusyStartedAt = 0;
+      }
       return Boolean(item?.id && this.bookQueueBusyId && String(item.id) === String(this.bookQueueBusyId));
     },
 
@@ -1920,6 +1934,7 @@ function booksView() {
     bookQueueNotice(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
       if (group === 'review') return 'PiMedia could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
+      if (group === 'cancelled') return 'This request was cancelled. Remove it from the transfer history, or ask PiMedia to look for another release.';
       if (group === 'failed') return item?.diagnostic || item?.error || item?.status_message || 'This release could not start or no peers supplied its metadata.';
       if (group === 'delivery') return this.bookQueueDeliverySummary(item);
       if (group === 'moved') return item?.audiobookshelf_scan_warning || this.bookQueueDeliverySummary(item) || 'The selected files were imported successfully.';
@@ -1929,6 +1944,7 @@ function booksView() {
     bookQueueNoticeTitle(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
       if (group === 'review') return 'Manual check required';
+      if (group === 'cancelled') return 'Request cancelled';
       if (group === 'failed') return 'Release unavailable';
       if (group === 'delivery') {
         const delivery = item?.book_delivery_result || {};
@@ -1967,6 +1983,7 @@ function booksView() {
       }
       const transferTarget = prep.destType === 'books' ? this.bookTransferTarget : 'library';
       this.bookQueueBusyId = item.id;
+      this.bookQueueBusyStartedAt = Date.now();
       this.bookQueueError = '';
       try {
         const result = await API.torrentProcess({
@@ -2015,21 +2032,31 @@ function booksView() {
         Alpine.store('app').toast(this.bookQueueError, 'bad');
       } finally {
         this.bookQueueBusyId = '';
+        this.bookQueueBusyStartedAt = 0;
       }
     },
 
     async refreshBookQueue() {
-      await Alpine.store('queue')?.poll?.();
-      const selected = this.bookQueueSelected();
-      this.bookQueueSelectedId = selected?.id || '';
-      if (selected) this.syncBookTransferTarget(selected);
-      if (selected && this.bookQueueGroup(selected) === 'review') await this.loadBookQueuePrep(selected);
-      this.syncBookDownloadState();
+      if (this.bookQueueRefreshBusy) return;
+      this.bookQueueRefreshBusy = true;
+      try {
+        await Alpine.store('queue')?.poll?.();
+        const selected = this.bookQueueSelected();
+        this.bookQueueSelectedId = selected?.id || '';
+        if (selected) this.syncBookTransferTarget(selected);
+        if (selected && this.bookQueueGroup(selected) === 'review') await this.loadBookQueuePrep(selected);
+        this.syncBookDownloadState();
+      } catch (error) {
+        Alpine.store('app').toast(error?.message || 'Could not refresh book transfers', 'bad');
+      } finally {
+        this.bookQueueRefreshBusy = false;
+      }
     },
 
     async retryBookQueueItem(item = this.bookQueueSelected()) {
       if (!item?.id || this.bookQueueBusyId) return;
       this.bookQueueBusyId = item.id;
+      this.bookQueueBusyStartedAt = Date.now();
       try {
         await API.torrentRetry(item.id);
         await this.refreshBookQueue();
@@ -2038,6 +2065,7 @@ function booksView() {
         Alpine.store('app').toast(e.message || 'Could not retry the release', 'bad');
       } finally {
         this.bookQueueBusyId = '';
+        this.bookQueueBusyStartedAt = 0;
       }
     },
 
@@ -2054,6 +2082,7 @@ function booksView() {
     async retryBookQueueScan(item = this.bookQueueSelected()) {
       if (!item?.id || this.bookQueueBusyId) return;
       this.bookQueueBusyId = item.id;
+      this.bookQueueBusyStartedAt = Date.now();
       try {
         await API.torrentAudiobookshelfScan(item.id);
         await this.refreshBookQueue();
@@ -2062,6 +2091,7 @@ function booksView() {
         Alpine.store('app').toast(e.message || 'Could not scan Audiobookshelf', 'bad');
       } finally {
         this.bookQueueBusyId = '';
+        this.bookQueueBusyStartedAt = 0;
       }
     },
 
@@ -2091,6 +2121,19 @@ function booksView() {
 	      }
 	    },
 
+    recoverAudioCover(item) {
+      if (!item) return;
+      const key = this.bookCoverKey(item);
+      const attempts = Number(this.bookCoverRetries[key] || 0);
+      this.handleBookCoverError(item);
+      if (!key || attempts >= 1) return;
+      this.bookCoverRetries = { ...this.bookCoverRetries, [key]: attempts + 1 };
+      const misses = { ...this.bookCoverMisses };
+      delete misses[key];
+      this.bookCoverMisses = misses;
+      this.hydrateBookCovers([item], 1, true);
+    },
+
     bookRealCoverUrl(item) {
       if (!item) return '';
       const key = this.bookCoverKey(item);
@@ -2098,8 +2141,9 @@ function booksView() {
     },
 
     bookGeneratedCoverUrl(item) {
-      const title = this.bookTitle(item);
-      const author = this.bookAuthor(item);
+      const isAudio = item?._kind === 'audiobook' || String(item?.category || '').toLowerCase().includes('audio');
+      const title = isAudio ? this.audioDisplayTitle(item) : this.bookTitle(item);
+      const author = isAudio ? this.audioDisplayAuthor(item) : this.bookAuthor(item);
       const key = this.bookCoverKey(item) || title;
       let hash = 0;
       for (let i = 0; i < key.length; i += 1) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
@@ -2115,9 +2159,24 @@ function booksView() {
       const safeTitle = title.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       const safeAuthor = author.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
       const words = safeTitle.split(/\s+/).filter(Boolean);
-      const line1 = words.slice(0, 3).join(' ');
-      const line2 = words.slice(3, 7).join(' ');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540" viewBox="0 0 360 540"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="360" height="540" rx="20" fill="url(#g)"/><rect x="22" y="22" width="316" height="496" rx="14" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="2"/><circle cx="288" cy="82" r="42" fill="rgba(255,255,255,.14)"/><text x="42" y="248" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="800">${line1}</text><text x="42" y="292" fill="#fff" font-family="Inter, Arial, sans-serif" font-size="30" font-weight="700">${line2}</text><text x="42" y="456" fill="rgba(255,255,255,.78)" font-family="Inter, Arial, sans-serif" font-size="20">${safeAuthor}</text></svg>`;
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const next = `${line} ${word}`.trim();
+        if (next.length > 18 && line && lines.length < 2) {
+          lines.push(line);
+          line = word;
+        } else if (lines.length < 3) {
+          line = next;
+        }
+      }
+      if (line && lines.length < 3) lines.push(line);
+      const titleLines = lines.slice(0, 3).map((text, index) => {
+        const clipped = text.length > 20 ? `${text.slice(0, 19)}…` : text;
+        return `<text x="42" y="${222 + index * 46}" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="${index ? 29 : 33}" font-weight="800">${clipped}</text>`;
+      }).join('');
+      const authorLine = safeAuthor.length > 28 ? `${safeAuthor.slice(0, 27)}…` : safeAuthor;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540" viewBox="0 0 360 540"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="360" height="540" rx="20" fill="url(#g)"/><rect x="22" y="22" width="316" height="496" rx="14" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="2"/><circle cx="288" cy="82" r="42" fill="rgba(255,255,255,.14)"/><text x="42" y="92" fill="rgba(255,255,255,.72)" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="800" letter-spacing="3">${isAudio ? 'AUDIOBOOK' : 'PIMEDIA'}</text>${titleLines}<text x="42" y="456" fill="rgba(255,255,255,.82)" font-family="Inter,Arial,sans-serif" font-size="18">${authorLine}</text></svg>`;
       return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
     },
 
@@ -2142,7 +2201,9 @@ function booksView() {
 
     bookCoverKey(item) {
       if (!item) return '';
-      return [this.bookTitle(item), this.bookAuthor(item), item.isbn || '', item.rel || '']
+      const isAudio = item?._kind === 'audiobook' || String(item?.category || '').toLowerCase().includes('audio');
+      const identity = isAudio ? this.audioCatalogIdentity(item) : { title: this.bookTitle(item), author: this.bookAuthor(item) };
+      return [identity.title, identity.author, item.isbn || '', isAudio ? '' : (item.rel || '')]
         .map(value => String(value || '').toLowerCase().trim())
         .filter(Boolean)
         .join('|');
@@ -2274,27 +2335,29 @@ function booksView() {
       this.openBookDetail(item);
     },
 
-	    async hydrateBookCovers(items, limit = 2) {
+	    async hydrateBookCovers(items, limit = 2, force = false) {
       const targets = (items || [])
         .filter(item => item && !this.bookRealCoverUrl(item))
         .filter(item => {
           const key = this.bookCoverKey(item);
-          return key && !this.bookCoverPending[key] && !this.bookCoverMisses[key];
+          return key && !this.bookCoverPending[key] && (force || !this.bookCoverMisses[key]);
         })
         .slice(0, Math.max(0, limit));
       if (!targets.length || !API.bookCoverTest) return;
+      const pending = { ...this.bookCoverPending };
+      for (const item of targets) pending[this.bookCoverKey(item)] = true;
+      this.bookCoverPending = pending;
       const run = async () => {
-        if (this._bookCoverQueueActive) return;
-        this._bookCoverQueueActive = true;
-        try {
-          for (const item of targets) {
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < targets.length) {
+            const item = targets[cursor++];
             const key = this.bookCoverKey(item);
             if (!key || this.bookCoverCache[key]) continue;
-            this.bookCoverPending = { ...this.bookCoverPending, [key]: true };
-            const title = this.bookTitle(item).replace(/\.(epub|pdf|mobi|azw3?)$/i, '');
-            const author = this.bookAuthor(item) || item.parent || '';
+            const isAudio = item?._kind === 'audiobook' || String(item?.category || '').toLowerCase().includes('audio');
+            const identity = isAudio ? this.audioCatalogIdentity(item) : { title: this.bookTitle(item).replace(/\.(epub|pdf|mobi|azw3?)$/i, ''), author: this.bookAuthor(item) || item.parent || '' };
             try {
-              const data = await API.bookCoverTest(title, author, item.isbn || '');
+              const data = await API.bookCoverTest(identity.title, identity.author, item.isbn || '');
               if (data?.coverUrl) {
                 this.bookCoverCache = { ...this.bookCoverCache, [key]: data.coverUrl };
                 this.persistBookCoverCache();
@@ -2308,9 +2371,8 @@ function booksView() {
               this.bookCoverPending = next;
             }
           }
-        } finally {
-          this._bookCoverQueueActive = false;
-        }
+        };
+        await Promise.all(Array.from({ length: Math.min(3, targets.length) }, () => worker()));
       };
       if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 2000 });
       else setTimeout(run, 80);
@@ -2977,10 +3039,10 @@ function booksView() {
       const out = [];
       for (const section of this.audioRecommendations || []) {
         for (const item of section.items || []) {
-          const key = this.bookCoverKey(item) || item.id || [item.title, item.author, item.year].filter(Boolean).join('|');
+          const key = this.bookCoverKey({ ...item, _kind: 'audiobook' }) || item.id || [item.title, item.author, item.year].filter(Boolean).join('|');
           if (!key || seen.has(key)) continue;
           seen.add(key);
-          out.push({ ...item, _suggestionKind: 'audio-recommendation', _bookKey: key });
+          out.push({ ...item, _kind: 'audiobook', _suggestionKind: 'audio-recommendation', _bookKey: key });
         }
       }
       return out;
@@ -2995,10 +3057,45 @@ function booksView() {
       }[source] || source || 'Audiobooks';
     },
 
+    audioCatalogIdentity(item = {}) {
+      const rawTitle = this.bookTitle(item).replace(/\.(?:mp3|m4a|m4b|aac|flac|ogg|opus|aax|zip|rar)$/i, '').trim();
+      let author = String(item.author || item.artist || item.writer || '').replace(/\s+/g, ' ').trim();
+      let title = rawTitle
+        .replace(/\[[^\]]*(?:unabridged|audiobook|mp3|m4b|kbps|retail|web)[^\]]*\]/gi, ' ')
+        .replace(/\([^)]*(?:unabridged|audiobook|mp3|m4b|kbps|retail|web)[^)]*\)/gi, ' ')
+        .replace(/\b(?:unabridged|audiobook|retail|complete|mp3|m4b|flac|aac|\d{2,3}\s*kbps)\b/gi, ' ')
+        .replace(/[_\.]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!author) {
+        const byline = title.match(/\s+(?:-|–|—|by)\s+([^|]{3,90})$/i);
+        if (byline && !/\b(?:book|series|volume|vol\.?|part)\s*\d*$/i.test(byline[1])) {
+          author = byline[1].trim();
+          title = title.slice(0, byline.index).trim();
+        }
+      } else {
+        const escaped = author.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        title = title.replace(new RegExp(`\\s+(?:-|–|—|by)\\s+${escaped}$`, 'i'), '').trim();
+      }
+      const catalogTitle = title
+        .replace(/\s*[\[(][^\])]*(?:series|book|volume|vol\.?|part)\s*\d+[^\])]*[\])]\s*/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return { title: catalogTitle || title || rawTitle || 'Untitled audiobook', author };
+    },
+
+    audioDisplayTitle(item) {
+      return this.audioCatalogIdentity(item).title;
+    },
+
+    audioDisplayAuthor(item) {
+      return this.audioCatalogIdentity(item).author || this.bookAuthor(item);
+    },
+
     audioMetaLine(item) {
       if (!item) return '';
       return [
-        item.author || item.artist || '',
+        this.audioDisplayAuthor(item),
         item.year || '',
         item.size_bytes ? this.fmtSize(item.size_bytes) : (item.size ? this.fmtSize(item.size) : ''),
         item.seeders != null ? `${item.seeders || 0} seeders` : '',
@@ -3069,6 +3166,7 @@ function booksView() {
           title: entry.metadata?.title || entry.query,
           searchQuery: entry.query,
           _audioCachedSearch: true,
+          _kind: 'audiobook',
           _audioCacheSource: entry.source,
           _audioCacheCount: entry.count || entry.results?.length || 0,
           _audioCacheEntry: entry,
@@ -3236,7 +3334,7 @@ function booksView() {
         ...source,
         _kind: 'audiobook',
       };
-      this.hydrateBookCovers([this.audioSelected], 1);
+      this.hydrateBookCovers([this.audioSelected, ...this.audioResults.slice(0, 8)], 8);
     },
 
     openAudiobookDetail(item, opts = {}) {
@@ -3319,6 +3417,7 @@ function booksView() {
         if (!data) throw Object.assign(new Error('Search timed out'), { code: 'TIMEOUT' });
         const metadata = await metadataPromise;
         this.audioResults = (data.results || []).map(row => this.enrichAudioSource(row, metadata));
+        this.hydrateBookCovers(this.audioResults.slice(0, 12), 8);
         const firstDownloadable = this.audioResults.find(row => row?.magnet);
         if (firstDownloadable || this.audioResults[0]) this.selectAudioItem(firstDownloadable || this.audioResults[0]);
         this.cacheAudioSearch(q, this.audioResults, metadata);

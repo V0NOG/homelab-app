@@ -88,6 +88,11 @@ def test_audiobook_discovery_caches_results_and_displays_artwork():
     assert "cached on this device" in html
     assert "booksAudioSourceResult" in html
     assert ".booksAudioSourceChoice:hover" in css
+    assert "audioCatalogIdentity" in books
+    assert "audioDisplayTitle" in books
+    assert "recoverAudioCover" in books
+    assert "hydrateBookCovers(this.audioResults.slice(0, 12), 8)" in books
+    assert "booksAudioDetailTitle" in html
 
 
 def test_book_library_activity_and_desktop_reader_controls_are_visible():
@@ -126,3 +131,28 @@ def test_books_cancel_and_device_manager_use_themed_responsive_ui():
     assert "padding-top: calc(var(--migration-topbar-h)" in css
     assert "order: 20" in css
     assert "grid-template-columns: minmax(0,1fr);" in css
+
+
+def test_cancelled_book_requests_are_history_not_discover_failures():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+
+    assert "bookDiscoverDownloadItems" in books
+    assert "return 'cancelled'" in books
+    assert "Request cancelled" in books
+    assert "Remove cancelled request" in html
+    assert "bookQueueRefreshBusy" in html
+    assert "kindleAddressBusy || bookDeliveryBusy\">Refresh" not in html
+
+
+def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    mock = (ROOT / "mockups/pimedia-books-mobile-flow-redesign.html").read_text()
+
+    assert html.count('class="torrentSideSticky"') == 4
+    assert ".torrentCinemaPage .torrentSideSticky" in css
+    assert "top: calc(var(--migration-topbar-h)" in css
+    assert "align-self: stretch" in css
+    assert "Books mobile, rebuilt around intent" in mock
+    assert "Reader opens from the selected book" in mock

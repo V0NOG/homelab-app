@@ -63,6 +63,17 @@
 .booksAudioSourceCopy strong, .booksAudioSourceCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .booksAudioSourceCopy small, .booksAudioSourceHealth small { color: var(--muted); font-size: 10px; }
 .booksAudioSourceHealth { display: grid; justify-items: end; gap: 6px; }
+.booksCinemaPage .booksAudioDetailTitle,
+.booksCinemaPage .booksCinemaHero h1 {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.booksCinemaPage .booksAudioDetailTitle { font-size: clamp(30px, 4.4vw, 58px); line-height: .98; }
+.booksCinemaPage .booksAudioSourceCopy strong { max-width: 100%; }
 
 @media (max-width: 760px) {
   .booksAudioSourcePicker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -74,6 +85,7 @@
   .booksAudioSourceResult > img { width: 46px; height: 62px; }
   .booksAudioSourceHealth { grid-column: 2; grid-row: 2; justify-items: start; }
   .booksAudioSourceResult { align-items: start; }
+  .booksCinemaPage .booksAudioDetailTitle { font-size: clamp(27px, 9vw, 38px); -webkit-line-clamp: 4; }
 }
 
 /* Immersive manga reader -------------------------------------------------- */
@@ -13922,14 +13934,22 @@ body:has(.migration-shell) {
   }
 
   .torrentCinemaPage .torrentShell {
-    align-items: start;
+    align-items: stretch;
   }
 
   .torrentCinemaPage .torrentSide {
+    position: relative;
+    top: auto;
+    align-self: stretch;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .torrentCinemaPage .torrentSideSticky {
     position: sticky;
-    top: 18px;
+    top: calc(var(--migration-topbar-h) + env(safe-area-inset-top, 0px) + 24px);
     align-self: start;
-    max-height: calc(100dvh - 36px);
+    max-height: calc(100dvh - var(--migration-topbar-h) - env(safe-area-inset-top, 0px) - 48px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -17666,6 +17686,12 @@ body:has(.migration-shell) {
   transform: translateY(-1px);
 }
 
+.booksCinemaPage .bookDownloadToolBtn:disabled,
+.booksCinemaPage .bookDownloadRowAction:disabled {
+  opacity: .62;
+  cursor: wait;
+}
+
 .booksCinemaPage .bookDownloadToolBtn:focus-visible,
 .booksCinemaPage .bookDownloadRowAction:focus-visible {
   outline: 2px solid rgba(110,231,167,.72);
@@ -20344,9 +20370,15 @@ body:has(.migration-shell) {
     background: rgba(8,11,16,.9);
   }
 
-  .torrentCinemaPage .torrentSide > .chip,
-  .torrentCinemaPage .torrentSide > h2,
-  .torrentCinemaPage .torrentSide > p {
+  .torrentCinemaPage .torrentSideSticky {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .torrentCinemaPage .torrentSideSticky > .chip,
+  .torrentCinemaPage .torrentSideSticky > h2,
+  .torrentCinemaPage .torrentSideSticky > p {
     display: none;
   }
 
