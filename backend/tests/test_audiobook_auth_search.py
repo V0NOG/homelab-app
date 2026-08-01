@@ -154,6 +154,14 @@ def test_audiobookbay_search_url_normalises_uppercase_query():
     assert "Fourth+wing" not in urls[0]
 
 
+def test_audiobookbay_filters_two_word_queries_by_both_words():
+    posts = [
+        ("https://audiobookbay.lu/abss/the-fourth-daughter/", "The Fourth Daughter"),
+        ("https://audiobookbay.lu/abss/fourth-wing/", "Fourth Wing - Rebecca Yarros"),
+    ]
+    assert audiobookbay._filter_posts_for_query(posts, "fourth wing") == [posts[1]]
+
+
 def test_audiobookbay_uses_fast_direct_path_before_proxy_and_bounds_timeout():
     source = (repo_root() / "backend/app/services/torrent/sources/audiobookbay.py").read_text()
     assert "proxies = [None]" in source

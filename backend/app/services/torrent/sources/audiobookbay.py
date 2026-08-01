@@ -164,7 +164,7 @@ def _filter_posts_for_query(posts: list[tuple[str, str]], query: str) -> list[tu
     for href, title in posts:
         haystack = f"{title} {_title_from_url(href)}".lower()
         hits = sum(1 for token in tokens if token in haystack)
-        required = 1 if len(tokens) <= 2 else 2
+        required = 1 if len(tokens) == 1 else (2 if len(tokens) <= 4 else 3)
         if hits >= required:
             filtered.append((href, title))
     return filtered
