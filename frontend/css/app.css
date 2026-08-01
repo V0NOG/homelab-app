@@ -9699,6 +9699,31 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   font-size: 17px;
   font-weight: 740;
 }
+.homeSearchActions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.homeWorkoutShortcut {
+  border-color: color-mix(in srgb, var(--green) 34%, var(--gb));
+  background: color-mix(in srgb, var(--green-dim) 72%, var(--glass-item));
+  color: color-mix(in srgb, var(--green) 82%, white);
+  text-decoration: none;
+}
+.homeWorkoutShortcut:hover {
+  border-color: color-mix(in srgb, var(--green) 52%, var(--gb));
+  background: color-mix(in srgb, var(--green-dim) 88%, var(--glass-item));
+  color: #effff5;
+}
+.homeWorkoutShortcut svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .homeCinemaTypeChips {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -11295,9 +11320,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-
   .homeCinemaSearchField {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .homeCinemaSearchField .btn {
+  .homeSearchActions {
     grid-column: 1 / -1;
     width: 100%;
+  }
+  .homeSearchActions .btn {
+    flex: 1 1 0;
     justify-content: center;
   }
   .homeCinemaTypeChips {
@@ -13312,6 +13340,18 @@ body:has(.migration-shell) {
   border-radius: 999px;
 }
 
+.migration-shell .homeSearchActions {
+  align-self: stretch;
+}
+
+.migration-shell .homeWorkoutShortcut {
+  min-height: 46px;
+  padding-inline: 14px;
+  border: 1px solid rgba(110,231,167,.3);
+  background: rgba(110,231,167,.12);
+  color: #bff7d4;
+}
+
 .migration-shell .homeCinemaTypeChips {
   display: flex;
   gap: 7px;
@@ -13614,7 +13654,7 @@ body:has(.migration-shell) {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .migration-shell .homeCinemaSearchField .btn {
+  .migration-shell .homeSearchActions {
     grid-column: 1 / -1;
     width: 100%;
   }

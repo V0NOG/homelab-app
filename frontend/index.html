@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=342" />
+  <link rel="stylesheet" href="/css/app.css?v=343" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '342';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '343';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -1082,7 +1082,13 @@
                        @input="handleHomeSearchInput()"
                        @keydown.enter.prevent="runHomeSearch()"
                        data-main-search />
-                <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+                <div class="homeSearchActions">
+                  <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
+                  <a class="btn homeWorkoutShortcut" href="https://pimedia.local:8444/" target="_blank" rel="noopener noreferrer" aria-label="Open Workout application" title="Open Workout application">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9v6M18 9v6M3 10v4M21 10v4M6 12h12"/></svg>
+                    <span>Workout</span>
+                  </a>
+                </div>
               </div>
               <div class="homeSearchDropdown" x-show="homeSearchFocused && (homeSearchDropdownItems().length || (homeSearchLoading && homeSearchQuery.trim().length >= 2))" x-cloak>
                 <div class="homeSearchDropdownLoading" x-show="homeSearchLoading && homeSearchQuery.trim().length >= 2">
@@ -11080,20 +11086,20 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=342"></script>
-<script defer src="/js/offline.js?v=342"></script>
-<script defer src="/js/app.js?v=342"></script>
-<script defer src="/js/views/activity.js?v=342"></script>
-<script defer src="/js/views/torrents.js?v=342"></script>
+<script defer src="/js/api.js?v=343"></script>
+<script defer src="/js/offline.js?v=343"></script>
+<script defer src="/js/app.js?v=343"></script>
+<script defer src="/js/views/activity.js?v=343"></script>
+<script defer src="/js/views/torrents.js?v=343"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=342"></script>
-<script defer src="/js/views/music.js?v=342"></script>
+<script defer src="/js/views/music-cinema.js?v=343"></script>
+<script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=342"></script>
-<script defer src="/js/views/manga-cinema.js?v=342"></script>
-<script defer src="/js/views/books.js?v=342"></script>
-<script defer src="/js/views/offline-page.js?v=342"></script>
+<script defer src="/js/views/manga.js?v=343"></script>
+<script defer src="/js/views/manga-cinema.js?v=343"></script>
+<script defer src="/js/views/books.js?v=343"></script>
+<script defer src="/js/views/offline-page.js?v=343"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
