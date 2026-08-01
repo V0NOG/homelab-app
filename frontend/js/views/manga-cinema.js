@@ -4,11 +4,52 @@ function mangaCinemaView() {
   const baseSetReaderMode = view.setReaderMode;
   const baseSetReaderScale = view.setReaderScale;
   const baseBackToChapterList = view.backToChapterList;
+  const baseOpenOfflineRecord = view.openOfflineRecord;
+  const baseCloseReader = view.closeReader;
   return {
     ...view,
     section: 'dashboard',
 	    readerMode: ['scroll', 'paged'].includes(localStorage.getItem('hl_manga_reader_mode')) ? localStorage.getItem('hl_manga_reader_mode') : 'scroll',
 	    readerWide: localStorage.getItem('hl_manga_cinema_reader_wide') === '1',
+	    readerPagedLayout: localStorage.getItem('hl_manga_reader_paged_layout') === 'double' ? 'double' : 'single',
+	    readerDirection: localStorage.getItem('hl_manga_reader_direction') === 'rtl' ? 'rtl' : 'ltr',
+	    readerSpreadOffset: localStorage.getItem('hl_manga_reader_spread_offset') === '1',
+	    readerAnimation: localStorage.getItem('hl_manga_reader_animation') !== '0',
+	    readerMargin: Math.max(0, Math.min(40, Number.parseInt(localStorage.getItem('hl_manga_reader_margin') || '0', 10) || 0)),
+	    readerScrollAmount: Math.max(25, Math.min(100, Number.parseInt(localStorage.getItem('hl_manga_reader_scroll_amount') || '50', 10) || 50)),
+	    readerSmoothScroll: localStorage.getItem('hl_manga_reader_smooth_scroll') === '1',
+	    readerProgressPosition: ['left', 'top', 'right', 'bottom', 'off'].includes(localStorage.getItem('hl_manga_reader_progress_position')) ? localStorage.getItem('hl_manga_reader_progress_position') : 'left',
+	    readerControlsTap: localStorage.getItem('hl_manga_reader_controls_tap') === 'double' ? 'double' : 'single',
+	    readerHeaderVisible: localStorage.getItem('hl_manga_reader_header_visible') !== '0',
+	    readerMenuVisible: localStorage.getItem('hl_manga_reader_menu_visible') !== '0',
+	    readerHeaderSticky: localStorage.getItem('hl_manga_reader_header_sticky') !== '0',
+	    readerSwipeEnabled: localStorage.getItem('hl_manga_reader_swipe_enabled') !== '0',
+	    readerShowTips: localStorage.getItem('hl_manga_reader_show_tips') !== '0',
+	    readerImageFit: ['width', 'height', 'both', 'none'].includes(localStorage.getItem('hl_manga_reader_image_fit')) ? localStorage.getItem('hl_manga_reader_image_fit') : (localStorage.getItem('hl_manga_reader_image_fit') === 'natural' ? 'none' : 'width'),
+	    readerStretchSmall: localStorage.getItem('hl_manga_reader_stretch_small') === '1',
+	    readerLimitWidth: localStorage.getItem('hl_manga_reader_limit_width') === '1',
+	    readerLimitHeight: localStorage.getItem('hl_manga_reader_limit_height') === '1',
+	    readerMaxWidth: Math.max(200, Math.min(4000, Number.parseInt(localStorage.getItem('hl_manga_reader_max_width') || '1200', 10) || 1200)),
+	    readerMaxHeight: Math.max(200, Math.min(4000, Number.parseInt(localStorage.getItem('hl_manga_reader_max_height') || '1200', 10) || 1200)),
+	    readerGrayscale: localStorage.getItem('hl_manga_reader_grayscale') === '1',
+	    readerDim: Math.max(0, Math.min(80, Number.parseInt(localStorage.getItem('hl_manga_reader_dim') || '0', 10) || 0)),
+	    readerZoom: Math.max(0.5, Math.min(3, Number.parseFloat(localStorage.getItem('hl_manga_reader_zoom') || '1') || 1)),
+	    readerControlsVisible: true,
+	    readerOverlay: '',
+	    readerSettingsTab: 'layout',
+	    readerChapterSearch: '',
+	    readerLanguage: '',
+	    readerPageDrawerMode: 'all',
+	    readerBookmarks: [],
+	    readerReportType: 'loading',
+	    readerReportDetail: '',
+	    readerReportSubmitting: false,
+	    readerImageErrors: {},
+	    readerRetryTokens: {},
+	    readerFullscreen: false,
+	    _readerTouchStart: null,
+	    _readerLastTapAt: 0,
+	    _readerScrollProgressAt: 0,
 	    _seriesCache: {},
 	    _chapterPageCache: {},
 	    _readerWarmToken: 0,
@@ -25,6 +66,7 @@ function mangaCinemaView() {
 
 	    async lazyInit() {
       this.restoreReaderPrefs();
+      this.restoreCinemaReaderPrefs();
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
         window.addEventListener('pimedia:smart-search', (event) => this.handleCinemaSmartSearch(event.detail || {}));
@@ -35,6 +77,12 @@ function mangaCinemaView() {
       if (!this._readerKeysBound) {
         this._readerKeysBound = true;
         window.addEventListener('keydown', (event) => this.handleCinemaReaderKey(event));
+      }
+      if (!this._readerFullscreenBound) {
+        this._readerFullscreenBound = true;
+        document.addEventListener('fullscreenchange', () => {
+          this.readerFullscreen = !!document.fullscreenElement;
+        });
       }
       await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
@@ -489,8 +537,12 @@ function mangaCinemaView() {
       }));
     },
 
-    readerPageSrc(page) {
-      return page?.offline_url || this.pageSrc(page);
+    readerPageSrc(page, fallbackIndex = null) {
+      const src = page?.offline_url || this.pageSrc(page);
+      const index = Number(page?._readerIndex ?? fallbackIndex ?? page?.index);
+      const retryToken = Number.isFinite(index) ? this.readerRetryTokens[index] : 0;
+      if (!src || !retryToken || /^(blob:|data:)/i.test(String(src))) return src;
+      return `${src}${String(src).includes('?') ? '&' : '?'}pimedia_retry=${retryToken}`;
     },
 
     warmReaderPages(pages = this.readerPages) {
@@ -523,33 +575,42 @@ function mangaCinemaView() {
       if (!chapter) return;
       const loadSeq = ++this._readerLoadSeq;
       const key = this.chapterCacheKey(chapter);
+      const resumePageIndex = opts.pageIndex === undefined
+        ? this.savedReaderPage(chapter)
+        : Math.max(0, Number(opts.pageIndex) || 0);
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
+      this.readerLanguage = this.readerChapterLanguage(chapter) || this.readerLanguage;
+      this.restoreReaderBookmarks(chapter);
       this._readerReturnSection = opts.returnSection || (this.section === 'reader' ? this._readerReturnSection : this.section) || 'library';
 	      this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
-      this.readerPageIndex = 0;
+      this.readerPageIndex = resumePageIndex;
+      this.readerControlsVisible = true;
+      this.readerOverlay = '';
+      this.readerImageErrors = {};
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
       this.setSection('reader');
-      this.resetReaderScroll('auto');
+      this.resetReaderScroll('auto', resumePageIndex);
 
       const cachedPages = this._chapterPageCache[key];
       if (cachedPages?.length) {
         if (loadSeq !== this._readerLoadSeq) return;
         this.readerPages = cachedPages;
+        this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, cachedPages.length - 1));
         this.warmReaderPages(cachedPages);
         this.readerStatus = `${cachedPages.length} cached pages loaded`;
         this.readerLoading = false;
-        this.recordRead(chapter).catch(() => {});
-        this.resetReaderScroll('auto');
+        this.recordRead(chapter, this.readerPageIndex).catch(() => {});
+        this.restoreReaderViewport();
         return;
       }
 
       const offlineRecord = await window.PiMediaOffline?.getMangaChapter?.(chapter.source, chapter.source_id).catch(() => null);
       if (loadSeq !== this._readerLoadSeq) return;
       if (offlineRecord) {
-        await this.openOfflineRecord(offlineRecord, { loadSeq });
+        await this.openOfflineRecord(offlineRecord, { loadSeq, pageIndex: resumePageIndex });
         this._chapterPageCache = { ...this._chapterPageCache, [key]: this.readerPages };
         return;
       }
@@ -560,13 +621,14 @@ function mangaCinemaView() {
         if (loadSeq !== this._readerLoadSeq) return;
         const pages = (data.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
         this.readerPages = pages;
+        this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, pages.length - 1));
         this.warmReaderPages(pages);
         this._chapterPageCache = { ...this._chapterPageCache, [key]: pages };
         this.readerStatus = pages.length
           ? `${pages.length} page${pages.length === 1 ? '' : 's'} loaded`
           : 'This source did not return readable pages for this chapter';
-        this.recordRead(chapter).catch(() => {});
-        this.resetReaderScroll('auto');
+        this.recordRead(chapter, this.readerPageIndex).catch(() => {});
+        this.restoreReaderViewport();
       } catch (e) {
         if (loadSeq !== this._readerLoadSeq) return;
         this.readerStatus = e.message || 'Could not load chapter pages';
@@ -617,30 +679,497 @@ function mangaCinemaView() {
 	      return this.readAdjacent(1);
 	    },
 
-    toggleReaderWide() {
-      this.readerWide = !this.readerWide;
-      try { localStorage.setItem('hl_manga_cinema_reader_wide', this.readerWide ? '1' : '0'); } catch {}
+    persistReaderPref(key, value) {
+      try { localStorage.setItem(key, String(value)); } catch {}
+    },
+
+    restoreCinemaReaderPrefs() {
+      this.readerPageIndex = Math.max(0, Number(this.readerPageIndex) || 0);
+      if (!['scroll', 'paged'].includes(this.readerMode)) this.readerMode = 'scroll';
+      if (!['single', 'double'].includes(this.readerPagedLayout)) this.readerPagedLayout = 'single';
+      if (!['ltr', 'rtl'].includes(this.readerDirection)) this.readerDirection = 'ltr';
+      if (!['left', 'top', 'right', 'bottom', 'off'].includes(this.readerProgressPosition)) this.readerProgressPosition = 'left';
+      if (!['width', 'height', 'both', 'none'].includes(this.readerImageFit)) this.readerImageFit = 'width';
     },
 
     persistChapterOrder() {
       try { localStorage.setItem('hl_manga_chapter_order', this.chapterOrder); } catch {}
     },
 
+    readerLayoutMode() {
+      return this.readerMode === 'scroll' ? 'strip' : this.readerPagedLayout;
+    },
+
+    setCinemaReaderLayout(layout) {
+      const next = ['single', 'double', 'strip'].includes(layout) ? layout : 'strip';
+      if (next === 'strip') {
+        baseSetReaderMode.call(this, 'scroll');
+        this.warmReaderPages();
+      } else {
+        baseSetReaderMode.call(this, 'paged');
+        this.readerPagedLayout = next;
+        this.persistReaderPref('hl_manga_reader_paged_layout', next);
+        if (next === 'double') this.readerPageIndex = this.readerSpreadStart(this.readerPageIndex);
+      }
+      this.readerControlsVisible = true;
+      this.scheduleReaderProgress(250);
+      this.restoreReaderViewport();
+    },
+
     setReaderMode(mode) {
-      baseSetReaderMode.call(this, mode);
-      if (this.readerMode === 'scroll') this.warmReaderPages();
+      this.setCinemaReaderLayout(mode === 'paged' ? this.readerPagedLayout : 'strip');
     },
 
     setReaderScale(value) {
       baseSetReaderScale.call(this, value);
     },
 
+    setReaderDirection(direction) {
+      this.readerDirection = direction === 'rtl' ? 'rtl' : 'ltr';
+      this.persistReaderPref('hl_manga_reader_direction', this.readerDirection);
+    },
+
+    toggleReaderSpreadOffset() {
+      this.readerSpreadOffset = !this.readerSpreadOffset;
+      this.persistReaderPref('hl_manga_reader_spread_offset', this.readerSpreadOffset ? '1' : '0');
+      this.readerPageIndex = this.readerSpreadStart(this.readerPageIndex);
+      this.scheduleReaderProgress(250);
+    },
+
+    toggleReaderAnimation() {
+      this.readerAnimation = !this.readerAnimation;
+      this.persistReaderPref('hl_manga_reader_animation', this.readerAnimation ? '1' : '0');
+    },
+
+    stepReaderMargin(delta) {
+      this.readerMargin = Math.max(0, Math.min(40, this.readerMargin + delta));
+      this.persistReaderPref('hl_manga_reader_margin', this.readerMargin);
+    },
+
+    resetReaderMargin() {
+      this.readerMargin = 0;
+      this.persistReaderPref('hl_manga_reader_margin', 0);
+    },
+
+    setReaderScrollMode(smooth) {
+      this.readerSmoothScroll = !!smooth;
+      this.persistReaderPref('hl_manga_reader_smooth_scroll', this.readerSmoothScroll ? '1' : '0');
+    },
+
+    stepReaderScrollAmount(delta) {
+      this.readerScrollAmount = Math.max(25, Math.min(100, this.readerScrollAmount + delta));
+      this.persistReaderPref('hl_manga_reader_scroll_amount', this.readerScrollAmount);
+    },
+
+    resetReaderScrollAmount() {
+      this.readerScrollAmount = 50;
+      this.persistReaderPref('hl_manga_reader_scroll_amount', 50);
+    },
+
+    setReaderProgressPosition(position) {
+      this.readerProgressPosition = ['left', 'top', 'right', 'bottom', 'off'].includes(position) ? position : 'left';
+      this.persistReaderPref('hl_manga_reader_progress_position', this.readerProgressPosition);
+    },
+
+    setReaderControlsTap(value) {
+      this.readerControlsTap = value === 'double' ? 'double' : 'single';
+      this.persistReaderPref('hl_manga_reader_controls_tap', this.readerControlsTap);
+    },
+
+    toggleReaderHeader(force) {
+      this.readerHeaderVisible = typeof force === 'boolean' ? force : !this.readerHeaderVisible;
+      this.persistReaderPref('hl_manga_reader_header_visible', this.readerHeaderVisible ? '1' : '0');
+    },
+
+    toggleReaderMenu(force) {
+      this.readerMenuVisible = typeof force === 'boolean' ? force : !this.readerMenuVisible;
+      this.persistReaderPref('hl_manga_reader_menu_visible', this.readerMenuVisible ? '1' : '0');
+    },
+
+    toggleReaderHeaderSticky() {
+      this.readerHeaderSticky = !this.readerHeaderSticky;
+      this.persistReaderPref('hl_manga_reader_header_sticky', this.readerHeaderSticky ? '1' : '0');
+    },
+
+    toggleReaderSwipe() {
+      this.readerSwipeEnabled = !this.readerSwipeEnabled;
+      this.persistReaderPref('hl_manga_reader_swipe_enabled', this.readerSwipeEnabled ? '1' : '0');
+    },
+
+    toggleReaderTips() {
+      this.readerShowTips = !this.readerShowTips;
+      this.persistReaderPref('hl_manga_reader_show_tips', this.readerShowTips ? '1' : '0');
+    },
+
+    setReaderImageFit(value) {
+      this.readerImageFit = ['width', 'height', 'both', 'none'].includes(value) ? value : 'width';
+      this.persistReaderPref('hl_manga_reader_image_fit', this.readerImageFit);
+    },
+
+    setReaderMaxDimension(kind, value) {
+      const next = Math.max(200, Math.min(4000, Number.parseInt(value, 10) || 1200));
+      if (kind === 'height') {
+        this.readerMaxHeight = next;
+        this.persistReaderPref('hl_manga_reader_max_height', next);
+      } else {
+        this.readerMaxWidth = next;
+        this.persistReaderPref('hl_manga_reader_max_width', next);
+      }
+    },
+
+    toggleReaderImagePref(name) {
+      const keys = {
+        stretch: ['readerStretchSmall', 'hl_manga_reader_stretch_small'],
+        limitWidth: ['readerLimitWidth', 'hl_manga_reader_limit_width'],
+        limitHeight: ['readerLimitHeight', 'hl_manga_reader_limit_height'],
+        grayscale: ['readerGrayscale', 'hl_manga_reader_grayscale'],
+      };
+      const target = keys[name];
+      if (!target) return;
+      this[target[0]] = !this[target[0]];
+      this.persistReaderPref(target[1], this[target[0]] ? '1' : '0');
+    },
+
+    setReaderDim(value) {
+      this.readerDim = Math.max(0, Math.min(80, Number(value) || 0));
+      this.persistReaderPref('hl_manga_reader_dim', this.readerDim);
+    },
+
+    stepReaderZoom(delta) {
+      this.readerZoom = Math.max(0.5, Math.min(3, Math.round((this.readerZoom + delta) * 10) / 10));
+      this.persistReaderPref('hl_manga_reader_zoom', this.readerZoom);
+    },
+
+    resetReaderZoom() {
+      this.readerZoom = 1;
+      this.persistReaderPref('hl_manga_reader_zoom', 1);
+    },
+
+    openReaderOverlay(name) {
+      this.readerOverlay = ['settings', 'chapters', 'pages', 'shortcuts', 'report'].includes(name) ? name : '';
+      this.readerControlsVisible = true;
+    },
+
+    closeReaderOverlay() {
+      this.readerOverlay = '';
+    },
+
+    toggleReaderControls(force) {
+      this.readerControlsVisible = typeof force === 'boolean' ? force : !this.readerControlsVisible;
+      if (!this.readerControlsVisible) this.closeReaderOverlay();
+    },
+
+    showReaderChrome() {
+      this.readerControlsVisible = true;
+      if (!this.readerHeaderVisible && !this.readerMenuVisible) {
+        this.toggleReaderHeader(true);
+        this.toggleReaderMenu(true);
+      }
+    },
+
+    readerBookmarkKey(chapter = this.readerChapter) {
+      if (!chapter?.source || !chapter?.source_id) return '';
+      return `hl_manga_reader_bookmarks:${chapter.source}:${chapter.source_id}`;
+    },
+
+    restoreReaderBookmarks(chapter = this.readerChapter) {
+      const key = this.readerBookmarkKey(chapter);
+      if (!key) { this.readerBookmarks = []; return; }
+      try {
+        const values = JSON.parse(localStorage.getItem(key) || '[]');
+        this.readerBookmarks = [...new Set((Array.isArray(values) ? values : []).map(Number).filter(value => Number.isInteger(value) && value >= 0))].sort((a, b) => a - b);
+      } catch { this.readerBookmarks = []; }
+    },
+
+    persistReaderBookmarks() {
+      const key = this.readerBookmarkKey();
+      if (!key) return;
+      try { localStorage.setItem(key, JSON.stringify(this.readerBookmarks)); } catch {}
+    },
+
+    isReaderPageBookmarked(index = this.readerPageIndex) {
+      return this.readerBookmarks.includes(Number(index));
+    },
+
+    toggleReaderBookmark(index = this.readerPageIndex) {
+      const page = Math.max(0, Math.min(Number(index) || 0, Math.max(0, this.readerPages.length - 1)));
+      this.readerBookmarks = this.isReaderPageBookmarked(page)
+        ? this.readerBookmarks.filter(value => value !== page)
+        : [...this.readerBookmarks, page].sort((a, b) => a - b);
+      this.persistReaderBookmarks();
+      Alpine.store('app')?.toast?.(this.isReaderPageBookmarked(page) ? `Bookmarked page ${page + 1}` : `Removed bookmark from page ${page + 1}`, 'ok');
+    },
+
+    readerDrawerPages() {
+      const indexes = this.readerPageDrawerMode === 'bookmarks'
+        ? this.readerBookmarks
+        : this.readerPages.map((_, index) => index);
+      return indexes.filter(index => index >= 0 && index < this.readerPages.length);
+    },
+
+    readerSpreadStart(index = this.readerPageIndex) {
+      const safe = Math.max(0, Math.min(Number(index) || 0, Math.max(0, this.readerPages.length - 1)));
+      if (this.readerPagedLayout !== 'double') return safe;
+      if (this.readerSpreadOffset) return safe === 0 ? 0 : 1 + (Math.floor((safe - 1) / 2) * 2);
+      return Math.floor(safe / 2) * 2;
+    },
+
+    readerVisiblePages() {
+      if (!this.readerPages.length) return [];
+      if (this.readerMode !== 'paged' || this.readerPagedLayout === 'single') {
+        const index = Math.max(0, Math.min(this.readerPageIndex, this.readerPages.length - 1));
+        return [{ ...this.readerPages[index], _readerIndex: index }];
+      }
+      const start = this.readerSpreadStart();
+      const indexes = [start];
+      if (!(this.readerSpreadOffset && start === 0) && start + 1 < this.readerPages.length) indexes.push(start + 1);
+      const ordered = this.readerDirection === 'rtl' ? [...indexes].reverse() : indexes;
+      return ordered.map(index => ({ ...this.readerPages[index], _readerIndex: index }));
+    },
+
+    readerSpreadLabel() {
+      const visible = this.readerVisiblePages().map(page => page._readerIndex + 1);
+      return visible.length > 1 ? `${Math.min(...visible)}–${Math.max(...visible)} / ${this.readerPages.length}` : `${visible[0] || 0} / ${this.readerPages.length}`;
+    },
+
+    setCinemaReaderPage(index, opts = {}) {
+      if (!this.readerPages.length) return;
+      let next = Math.max(0, Math.min(Number(index) || 0, this.readerPages.length - 1));
+      if (this.readerMode === 'paged' && this.readerPagedLayout === 'double') next = this.readerSpreadStart(next);
+      if (next === this.readerPageIndex && !opts.force) return;
+      this.readerPageIndex = next;
+      this.scheduleReaderProgress(opts.immediate ? 0 : 650);
+      if (opts.scroll && this.readerMode === 'scroll') this.restoreReaderViewport(opts.behavior || 'smooth');
+    },
+
+    nextCinemaReaderPage() {
+      if (this.readerMode !== 'paged') return this.readAdjacent(1);
+      const start = this.readerPagedLayout === 'double' ? this.readerSpreadStart() : this.readerPageIndex;
+      const step = this.readerPagedLayout === 'double' ? ((this.readerSpreadOffset && start === 0) ? 1 : 2) : 1;
+      const next = start + step;
+      if (next < this.readerPages.length) this.setCinemaReaderPage(next);
+      else this.readAdjacent(1);
+    },
+
+    prevCinemaReaderPage() {
+      if (this.readerMode !== 'paged') return this.readAdjacent(-1);
+      const start = this.readerPagedLayout === 'double' ? this.readerSpreadStart() : this.readerPageIndex;
+      let previous = start - 1;
+      if (this.readerPagedLayout === 'double') previous = this.readerSpreadOffset && start === 1 ? 0 : start - 2;
+      if (previous >= 0) this.setCinemaReaderPage(previous);
+      else this.readAdjacent(-1);
+    },
+
     prevMangaPage() {
-      return this.prevReaderStep();
+      return this.prevCinemaReaderPage();
     },
 
     nextMangaPage() {
-      return this.nextReaderStep();
+      return this.nextCinemaReaderPage();
+    },
+
+    turnReaderSide(side) {
+      const forward = this.readerDirection === 'rtl' ? side === 'left' : side === 'right';
+      return forward ? this.nextCinemaReaderPage() : this.prevCinemaReaderPage();
+    },
+
+    jumpToReaderPage(index) {
+      this.setCinemaReaderPage(index, { scroll: true, immediate: true });
+      this.readerControlsVisible = true;
+      this.closeReaderOverlay();
+    },
+
+    readerProgressPercent() {
+      if (this.readerPages.length <= 1) return this.readerPages.length ? 100 : 0;
+      return Math.round((this.readerPageIndex / (this.readerPages.length - 1)) * 100);
+    },
+
+    filteredCinemaReaderChapters() {
+      const q = String(this.readerChapterSearch || '').trim().toLowerCase();
+      const language = this.readerLanguages().length > 1 ? String(this.readerLanguage || '').toLowerCase() : '';
+      let rows = this.navigationChapters().filter(chapter => !language || this.readerChapterLanguage(chapter).toLowerCase() === language);
+      if (this.chapterOrder === 'desc') rows = [...rows].reverse();
+      if (!q) return rows;
+      return rows.filter(chapter => `${chapter.chapter || ''} ${chapter.title || ''}`.toLowerCase().includes(q));
+    },
+
+    readerChapterLanguage(chapter) {
+      return String(chapter?.language || chapter?.lang || chapter?.translated_language || '').trim();
+    },
+
+    readerLanguages() {
+      return [...new Set(this.chapters.map(chapter => this.readerChapterLanguage(chapter)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    },
+
+    adjacentChapter(direction) {
+      if (!this.readerChapter) return null;
+      const language = this.readerLanguages().length > 1
+        ? String(this.readerLanguage || this.readerChapterLanguage(this.readerChapter) || '').toLowerCase()
+        : '';
+      const ordered = this.navigationChapters().filter(chapter => !language || this.readerChapterLanguage(chapter).toLowerCase() === language);
+      const index = ordered.findIndex(chapter => chapter.source === this.readerChapter.source && chapter.source_id === this.readerChapter.source_id);
+      return index < 0 ? null : (ordered[index + direction] || null);
+    },
+
+    async shareCinemaReader() {
+      const title = `${this.selected?.title || 'Manga'} · Chapter ${this.readerChapter?.chapter || '?'}`;
+      const text = `${title} · Page ${this.readerPageIndex + 1} of ${this.readerPages.length}`;
+      const payload = { title, text, url: location.href };
+      if (navigator.share) {
+        try { await navigator.share(payload); return; } catch (error) { if (error?.name === 'AbortError') return; }
+      }
+      try {
+        await navigator.clipboard?.writeText?.(`${text}\n${location.href}`);
+        Alpine.store('app')?.toast?.('Reader link copied', 'ok');
+      } catch { Alpine.store('app')?.toast?.('Sharing is unavailable in this browser', 'bad'); }
+    },
+
+    async openReaderDrawerChapter(chapter) {
+      this.closeReaderOverlay();
+      await this.openChapter(chapter, { returnSection: this._readerReturnSection, origin: this.readerOrigin });
+    },
+
+    handleReaderScrollProgress(event) {
+      if (this.readerMode !== 'scroll' || !this.readerPages.length) return;
+      const now = Date.now();
+      if (now - this._readerScrollProgressAt < 80) return;
+      this._readerScrollProgressAt = now;
+      const shell = event?.currentTarget || document.querySelector('.mangaImmersiveReader');
+      const anchor = Math.max(90, Math.min(window.innerHeight * .32, 320));
+      const pages = [...(shell?.querySelectorAll?.('[data-reader-page]') || [])];
+      let bestIndex = this.readerPageIndex;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      pages.forEach(node => {
+        const rect = node.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) return;
+        const distance = Math.abs(Math.max(rect.top, Math.min(anchor, rect.bottom)) - anchor);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = Number(node.dataset.readerPage) || 0;
+        }
+      });
+      if (bestIndex !== this.readerPageIndex) this.setCinemaReaderPage(bestIndex);
+    },
+
+    scrollCinemaReader(direction) {
+      const shell = document.querySelector('.mangaImmersiveReader');
+      if (!shell) return;
+      shell.scrollBy({ top: window.innerHeight * (this.readerScrollAmount / 100) * direction, behavior: this.readerSmoothScroll ? 'smooth' : 'auto' });
+    },
+
+    handleCinemaReaderImageClick(event) {
+      if (!this.readerOpen || this.readerLoading) return;
+      if (event.pointerType === 'touch') return;
+      if ((this.readerControlsTap === 'double' && event.detail >= 2) || (this.readerControlsTap === 'single' && event.detail === 1)) {
+        this.toggleReaderControls();
+      }
+    },
+
+    handleReaderTouchStart(event) {
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      this._readerTouchStart = { x: touch.clientX, y: touch.clientY, at: Date.now(), target: event.target };
+    },
+
+    handleReaderTouchEnd(event) {
+      const start = this._readerTouchStart;
+      const touch = event.changedTouches?.[0];
+      this._readerTouchStart = null;
+      if (!start || !touch) return;
+      if (start.target?.closest?.('button, input, select, textarea, a, [role="dialog"]')) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (this.readerSwipeEnabled && this.readerMode === 'paged' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        this.turnReaderSide(dx < 0 ? 'right' : 'left');
+        return;
+      }
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12 || Date.now() - start.at > 500) return;
+      const now = Date.now();
+      if (this.readerControlsTap === 'double') {
+        if (now - this._readerLastTapAt < 350) {
+          this.toggleReaderControls();
+          this._readerLastTapAt = 0;
+        } else {
+          this._readerLastTapAt = now;
+        }
+      } else {
+        this.toggleReaderControls();
+      }
+    },
+
+    handleCinemaReaderKey(event) {
+      if (Alpine.store('app')?.activeTab !== 'manga_cinema' || this.section !== 'reader' || !this.readerOpen || this.readerLoading) return;
+      const tag = (event.target?.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'select', 'button'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key;
+      const lower = key.toLowerCase();
+      if (key === 'Escape') {
+        event.preventDefault();
+        if (this.readerOverlay) this.closeReaderOverlay();
+        else if (document.fullscreenElement) document.exitFullscreen?.();
+        else this.backToChapterList();
+        return;
+      }
+      if (lower === 'h') { event.preventDefault(); this.toggleReaderHeader(); return; }
+      if (lower === 'm') { event.preventDefault(); this.toggleReaderMenu(); return; }
+      if (key === '?') { event.preventDefault(); this.openReaderOverlay('shortcuts'); return; }
+      if (lower === 'k') { event.preventDefault(); this.toggleReaderBookmark(); return; }
+      if (lower === 'x') { event.preventDefault(); this.toggleReaderControls(); return; }
+      if (lower === 'f') { event.preventDefault(); this.toggleCinemaReaderFullscreen(); return; }
+      if (lower === 'd' && this.readerPagedLayout === 'double' && this.readerMode === 'paged') { event.preventDefault(); this.toggleReaderSpreadOffset(); return; }
+      if (key === '[' || lower === 'b' || lower === 'a') { event.preventDefault(); this.prevMangaChapter(); return; }
+      if (key === ']' || lower === 'n') { event.preventDefault(); this.nextMangaChapter(); return; }
+      if (this.readerMode === 'scroll') {
+        if (key === 'ArrowDown' || lower === 's' || key === ' ') { event.preventDefault(); this.scrollCinemaReader(1); }
+        else if (key === 'ArrowUp' || lower === 'w') { event.preventDefault(); this.scrollCinemaReader(-1); }
+        return;
+      }
+      if (key === 'ArrowLeft') { event.preventDefault(); this.turnReaderSide('left'); }
+      else if (key === 'ArrowRight') { event.preventDefault(); this.turnReaderSide('right'); }
+    },
+
+    async toggleCinemaReaderFullscreen() {
+      const shell = document.querySelector('.mangaImmersiveReader');
+      if (!document.fullscreenElement) {
+        try { await shell?.requestFullscreen?.(); } catch { Alpine.store('app')?.toast?.('Fullscreen is unavailable in this browser', 'bad'); }
+      } else {
+        try { await document.exitFullscreen?.(); } catch {}
+      }
+    },
+
+    restoreReaderViewport(behavior = 'auto') {
+      Alpine.nextTick(() => requestAnimationFrame(() => {
+        if (this.readerMode !== 'scroll') return;
+        const shell = document.querySelector('.mangaImmersiveReader');
+        const target = shell?.querySelector(`[data-reader-page="${this.readerPageIndex}"]`);
+        if (target) target.scrollIntoView({ block: 'start', behavior });
+        else shell?.scrollTo?.({ top: 0, behavior });
+      }));
+    },
+
+    readerShellStyle() {
+      const base = this.readerWide ? 1160 : 980;
+      const pageMax = Math.max(180, Math.round(base * (this.readerScale / 100)));
+      const spreadMax = (pageMax * 2) + this.readerMargin;
+      return `--manga-page-current-max:${pageMax}px;--manga-spread-current-max:${spreadMax}px;--reader-page-gap:${this.readerMargin}px;--reader-dim:${this.readerDim / 100};--reader-zoom:${this.readerZoom};`;
+    },
+
+    readerImageStyle() {
+      const styles = [];
+      if (this.readerImageFit === 'height') styles.push('max-height:calc(100dvh - 40px)', 'width:auto');
+      if (this.readerImageFit === 'both') styles.push('max-width:100%', 'max-height:calc(100dvh - 40px)', 'width:auto');
+      if (this.readerImageFit === 'none') styles.push('width:auto', 'max-width:none', 'max-height:none');
+      if (this.readerLimitWidth) styles.push(`max-width:min(100%,${this.readerMaxWidth}px)`);
+      if (this.readerLimitHeight) styles.push(['height', 'both'].includes(this.readerImageFit)
+        ? `max-height:min(calc(100dvh - 40px),${this.readerMaxHeight}px)`
+        : `max-height:${this.readerMaxHeight}px`);
+      if (this.readerStretchSmall) styles.push('min-width:min(100%,720px)');
+      styles.push(`filter:${this.readerGrayscale ? 'grayscale(1)' : 'none'}`);
+      return styles.join(';');
+    },
+
+    readerStyle() {
+      return this.readerShellStyle();
     },
 
     readerWideLabel() {
@@ -667,33 +1196,97 @@ function mangaCinemaView() {
       return exact?.label || 'Custom';
     },
 
-    handleCinemaReaderImageClick(event) {
-      if (!this.readerOpen || this.readerLoading) return;
-      const rect = event.currentTarget?.getBoundingClientRect?.();
-      if (!rect?.width) return;
-      const ratio = (event.clientX - rect.left) / rect.width;
-      if (ratio < 0.5) this.prevMangaChapter();
-      else this.nextMangaChapter();
+    onCinemaReaderImageError(index) {
+      this.readerImageErrors = { ...this.readerImageErrors, [index]: true };
     },
 
-    handleCinemaReaderKey(event) {
-      if (Alpine.store('app')?.activeTab !== 'manga_cinema' || this.section !== 'reader' || !this.readerOpen || this.readerLoading) return;
-      const tag = (event.target?.tagName || '').toLowerCase();
-      if (['input', 'textarea', 'select', 'button'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        this.prevMangaChapter();
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        this.nextMangaChapter();
+    onCinemaReaderImageLoad(index) {
+      if (!this.readerImageErrors[index]) return;
+      const errors = { ...this.readerImageErrors };
+      delete errors[index];
+      this.readerImageErrors = errors;
+    },
+
+    retryCinemaReaderPage(index) {
+      const errors = { ...this.readerImageErrors };
+      delete errors[index];
+      this.readerImageErrors = errors;
+      this.readerRetryTokens = { ...this.readerRetryTokens, [index]: Date.now() };
+    },
+
+    cinemaReaderDiagnostic() {
+      return {
+        series: this.selected?.title || '',
+        source: this.readerChapter?.source || '',
+        chapter: this.readerChapter?.chapter || '',
+        chapter_id: this.readerChapter?.source_id || '',
+        page: this.readerPageIndex + 1,
+        failed_pages: Object.keys(this.readerImageErrors).map(value => Number(value) + 1),
+        layout: this.readerLayoutMode(),
+        direction: this.readerDirection,
+        offline: this.readerOrigin === 'offline' || this.isChapterOffline(this.readerChapter),
+      };
+    },
+
+    reportCinemaReaderIssue() {
+      this.readerReportType = Object.keys(this.readerImageErrors).length ? 'loading' : 'other';
+      this.readerReportDetail = '';
+      this.openReaderOverlay('report');
+    },
+
+    async copyCinemaReaderDiagnostic() {
+      try { await navigator.clipboard?.writeText?.(JSON.stringify(this.cinemaReaderDiagnostic(), null, 2)); } catch {}
+      Alpine.store('app')?.toast?.('Reader diagnostics copied', 'ok');
+    },
+
+    async submitCinemaReaderReport() {
+      if (this.readerReportSubmitting) return;
+      if (Alpine.store('app')?.offlineMode || navigator.onLine === false) {
+        await this.copyCinemaReaderDiagnostic();
+        Alpine.store('app')?.toast?.('Offline: diagnostics copied so the report is not lost', 'warn');
+        return;
+      }
+      this.readerReportSubmitting = true;
+      try {
+        const diagnostic = this.cinemaReaderDiagnostic();
+        await API.mangaReaderReport({
+          source: this.readerChapter?.source || '',
+          series_source_id: this.selected?.source_id || this.readerChapter?.series_source_id || '',
+          chapter_source_id: this.readerChapter?.source_id || '',
+          series_title: this.selected?.title || '',
+          chapter: this.readerChapter?.chapter || '',
+          page_index: this.readerPageIndex,
+          issue_type: this.readerReportType,
+          detail: this.readerReportDetail,
+          diagnostics: diagnostic,
+        });
+        this.closeReaderOverlay();
+        Alpine.store('app')?.toast?.('Reader report submitted', 'ok');
+      } catch (error) {
+        Alpine.store('app')?.toast?.(error.message || 'Could not submit reader report', 'bad');
+      } finally {
+        this.readerReportSubmitting = false;
       }
     },
 
-    readerStyle() {
-      const base = this.readerWide ? 1160 : 980;
-      const pageMax = Math.max(180, Math.round(base * (this.readerScale / 100)));
-      const shellHeight = 'calc(100dvh - var(--migration-topbar-h, var(--topbar-h, 64px)) - env(safe-area-inset-top, 0px))';
-      return `--manga-page-current-max:${pageMax}px;--manga-reader-shell-h:${shellHeight};`;
+    async openOfflineRecord(record, opts = {}) {
+      await baseOpenOfflineRecord.call(this, record, opts);
+      const resume = Math.max(0, Number(opts.pageIndex) || this.readerPageIndex || 0);
+      this.readerPageIndex = Math.min(resume, Math.max(0, this.readerPages.length - 1));
+      this.readerControlsVisible = true;
+      this.readerImageErrors = {};
+      this.readerLanguage = this.readerChapterLanguage(this.readerChapter) || this.readerLanguage;
+      this.restoreReaderBookmarks(this.readerChapter);
+      this.restoreReaderViewport();
+    },
+
+    closeReader() {
+      this.closeReaderOverlay();
+      this.readerControlsVisible = true;
+      this.readerImageErrors = {};
+      this.readerBookmarks = [];
+      if (document.fullscreenElement?.closest?.('.mangaImmersiveReader')) document.exitFullscreen?.().catch?.(() => {});
+      return baseCloseReader.call(this);
     },
 
     mangaCoverStyle(item) {

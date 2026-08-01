@@ -196,6 +196,24 @@ async def manga_record_history(body: dict, claims=Depends(require_auth)):
     return {"item": store.record_read(_owner(claims), series, chapter, int(body.get("page_index") or 0))}
 
 
+@router.post("/reader-reports")
+async def manga_reader_report(body: dict, claims=Depends(require_auth)):
+    issue_type = str(body.get("issue_type") or "other").strip().lower()
+    allowed = {"missing_page", "wrong_order", "image_quality", "translation", "loading", "other"}
+    if issue_type not in allowed:
+        raise HTTPException(status_code=400, detail="Unsupported reader issue type")
+    detail = str(body.get("detail") or "").strip()
+    if len(detail) > 1000:
+        raise HTTPException(status_code=400, detail="Report detail is too long")
+    payload = {**body, "issue_type": issue_type, "detail": detail}
+    return {"item": store.create_reader_report(_owner(claims), payload)}
+
+
+@router.get("/reader-reports")
+async def manga_reader_reports(limit: int = Query(50, ge=1, le=200), claims=Depends(require_auth)):
+    return {"items": store.list_reader_reports(_owner(claims), limit=limit)}
+
+
 @router.get("/recommendations")
 async def manga_recommendations(
     limit: int = Query(16, ge=1, le=40),

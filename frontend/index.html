@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=335" />
+  <link rel="stylesheet" href="/css/app.css?v=341" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '335';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '341';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7668,91 +7668,219 @@
             </div>
           </section>
 
-          <section class="torrentCinemaView torrentView active mangaReaderCinemaView" x-show="section==='reader'" x-cloak>
-            <div class="contentGrid mangaReaderCinemaGrid" :class="{'is-wide': readerWide}">
-	              <section class="panel mangaReaderCinemaPanel">
-	                <div class="panelHeader">
-	                  <div><h3>Reader</h3><p x-text="readerStatus || 'Open a chapter from detail or library.'"></p></div>
-		                  <div class="mangaReaderHeaderActions">
-		                    <button class="btn sm" type="button" @click="toggleReaderWide()" x-text="readerWideLabel()"></button>
-	                    <button class="btn sm" type="button" @click="setSection('detail')" :disabled="!selected">Details</button>
-	                  </div>
-	                </div>
-	                <div class="mangaReaderControls mangaCinemaReaderControls">
-		                  <div class="mangaReaderViewSwitch" role="tablist" aria-label="Reader view">
-		                    <button type="button" role="tab" :aria-selected="readerMode==='paged'" :class="{active:readerMode==='paged'}" @click="setReaderMode('paged')">
-		                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v17h4.5A2.5 2.5 0 0 1 20 22V5.5Z"/></svg>
-		                      <span><strong>Book</strong><small>One page</small></span>
-		                    </button>
-		                    <button type="button" role="tab" :aria-selected="readerMode==='scroll'" :class="{active:readerMode==='scroll'}" @click="setReaderMode('scroll')">
-		                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="6" rx="2"/><rect x="5" y="15" width="14" height="6" rx="2"/><path d="m9 11 3 3 3-3"/></svg>
-		                      <span><strong>Scroll</strong><small>Full chapter</small></span>
-		                    </button>
-		                  </div>
-	                  <div class="mangaReaderSizeControl" aria-label="Reader page size">
-	                    <div class="mangaReaderSizeTitle">
-	                      <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><path d="M8 15 12 7l4 8M9.5 12h5"/></svg>
-	                      <span><strong>Page size</strong><small x-text="readerScalePresetLabel() + ' · ' + mangaReaderScaleLabel()"></small></span>
-	                    </div>
-	                    <div class="mangaReaderSizePresets" role="group" aria-label="Page size presets">
-	                      <template x-for="preset in readerScalePresets()" :key="'reader-size-' + preset.value">
-	                        <button type="button" :class="{active:readerScale===preset.value}" @click="setReaderScale(preset.value)" :aria-label="preset.label + ' pages, ' + preset.value + '%'">
-	                          <span :style="'height:' + Math.round(6 + preset.value / 12) + 'px'"></span><small x-text="preset.label"></small>
-	                        </button>
-	                      </template>
-	                    </div>
-	                    <div class="mangaReaderSizeFine" aria-label="Fine tune page size">
-	                      <button type="button" @click="bumpReaderScale(-5)" :disabled="readerScale <= 25" aria-label="Make pages smaller">−</button>
-	                      <output x-text="mangaReaderScaleLabel()"></output>
-	                      <button type="button" @click="bumpReaderScale(5)" :disabled="readerScale >= 150" aria-label="Make pages larger">+</button>
-	                    </div>
-	                  </div>
-	                </div>
-	                <div class="mangaReaderLoading" x-show="readerLoading">
-	                  <span class="spinner"></span>
-	                  <span x-text="readerStatus || 'Loading chapter...'"></span>
-	                </div>
-	                <template x-if="readerPages.length && readerMode !== 'paged'">
-		                <div class="mangaCinemaReaderPages" :style="readerStyle()">
-	                  <template x-for="(page, index) in readerPages" :key="'manga-cinema-page-' + index + '-' + (page.url || page.offline_url || page.src)">
-	                    <img :src="readerPageSrc(page)" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" :loading="index < 6 ? 'eager' : 'lazy'" :fetchpriority="index < 3 ? 'high' : 'low'" decoding="async" @click="handleCinemaReaderImageClick($event)" />
-	                  </template>
-	                </div>
-	                </template>
-	                <template x-if="readerPages.length && readerMode === 'paged'">
-		                <div class="mangaCinemaBookReader" :style="readerStyle()">
-	                  <button class="mangaPageHit left" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)" aria-label="Previous chapter"></button>
-	                  <img :src="readerPageSrc(readerPages[readerPageIndex] || {})" alt="" :width="Number((readerPages[readerPageIndex] || {}).width) || 1000" :height="Number((readerPages[readerPageIndex] || {}).height) || 1500" loading="eager" fetchpriority="high" decoding="async" @click="handleCinemaReaderImageClick($event)" />
-	                  <button class="mangaPageHit right" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)" aria-label="Next chapter"></button>
-		                  <div class="mangaPageCount" x-text="(readerPageIndex + 1) + ' / ' + readerPages.length"></div>
-		                </div>
-	                </template>
-	                <div class="mangaReaderFooterNav" :class="{'is-scroll': readerMode === 'scroll'}" x-show="readerPages.length">
-<button class="mangaReaderNavBtn is-chapter is-previous" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)"><span aria-hidden="true">‹</span><strong>Previous chapter</strong></button>
-<button class="mangaReaderNavBtn is-page is-previous" type="button" x-show="readerMode === 'paged'" @click="prevMangaPage()" :disabled="readerPageIndex <= 0" aria-label="Previous page"><span aria-hidden="true">←</span></button>
-	                  <span class="mangaReaderFooterStatus" x-text="readerMode === 'paged' ? ((readerPageIndex + 1) + ' / ' + readerPages.length) : (readerPages.length + ' pages')"></span>
-<button class="mangaReaderNavBtn is-page is-next" type="button" x-show="readerMode === 'paged'" @click="nextMangaPage()" :disabled="readerPageIndex >= readerPages.length - 1" aria-label="Next page"><span aria-hidden="true">→</span></button>
-<button class="mangaReaderNavBtn is-chapter is-next" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)"><strong>Next chapter</strong><span aria-hidden="true">›</span></button>
-	                </div>
-	                <button type="button" class="mangaReaderTopButton mangaCinemaScrollTop" x-show="readerMode === 'scroll' && readerPages.length" x-cloak @click="scrollReaderTop()" aria-label="Scroll to top">
-	                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 11 6-6 6 6"/><path d="M12 5v14"/></svg>
-	                </button>
-                <div class="emptyState compact flush" x-show="!readerLoading && !readerPages.length">
-                  <div class="emptyStateTitle">No chapter open</div>
-                  <div class="emptyStateText">Open a chapter from Detail or continue reading from Library.</div>
+          <section class="mangaReaderCinemaView" x-show="section==='reader'" x-cloak>
+            <div class="mangaImmersiveReader is-redesigned"
+                 :class="{'is-strip': readerLayoutMode()==='strip', 'is-single': readerLayoutMode()==='single', 'is-double': readerLayoutMode()==='double', 'direction-ltr': readerDirection==='ltr', 'direction-rtl': readerDirection==='rtl', 'controls-hidden': !readerControlsVisible, 'header-sticky': readerHeaderSticky, 'has-animation': readerAnimation, 'is-grayscale': readerGrayscale}"
+                 :style="readerShellStyle()"
+                 @scroll.passive="handleReaderScrollProgress($event)"
+                 @touchstart.passive="handleReaderTouchStart($event)"
+                 @touchend.passive="handleReaderTouchEnd($event)">
+              <div class="mangaReaderDimLayer" aria-hidden="true"></div>
+
+              <nav class="mangaReaderProgressRail" x-show="readerProgressPosition !== 'off' && readerPages.length" :class="'is-' + readerProgressPosition" aria-label="Chapter page progress">
+                <template x-for="(page, index) in readerPages" :key="'reader-progress-' + index">
+                  <button type="button" @click.stop="jumpToReaderPage(index)" :class="{'is-current': index === readerPageIndex, 'is-read': index < readerPageIndex, 'is-bookmarked': isReaderPageBookmarked(index)}" :aria-label="'Go to page ' + (index + 1) + (isReaderPageBookmarked(index) ? ', bookmarked' : '')"></button>
+                </template>
+              </nav>
+
+              <header class="mangaReaderTopChrome" x-show="readerControlsVisible && readerHeaderVisible" x-transition.opacity>
+                <button class="mangaReaderChromeButton is-back" type="button" @click="backToChapterList()" aria-label="Leave reader">
+                  <svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path><path d="M9 12h10"></path></svg><span>Library</span>
+                </button>
+                <button class="mangaReaderChapterPill" type="button" @click="openReaderOverlay('chapters')">
+                  <span><strong x-text="selected?.title || readerChapter?.title || 'Manga'"></strong><small x-text="'Chapter ' + (readerChapter?.chapter || '?') + ' · ' + readerSpreadLabel()"></small></span>
+                  <svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"></path></svg>
+                </button>
+                <div class="mangaReaderTopActions">
+                  <span class="mangaReaderOfflineBadge" x-show="isChapterOffline(readerChapter)">Available offline</span>
+                  <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleReaderBookmark()" :class="{'is-active': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'" title="Bookmark page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
+                  <button class="mangaReaderChromeButton is-icon is-desktop" type="button" @click="toggleCinemaReaderFullscreen()" aria-label="Toggle fullscreen" title="Fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg></button>
+                  <button class="mangaReaderChromeButton is-icon" type="button" @click="openReaderOverlay('settings')" aria-label="Open reader settings" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>
                 </div>
-              </section>
-              <section class="panel mangaReaderQueuePanel" x-show="!readerWide">
-                <div class="panelHeader"><div><h3>Reader queue</h3><p>Chapters beside the reader when full-width is off.</p></div></div>
-                <div class="queueList">
-                  <template x-for="(chapter, index) in readerQueueRows()" :key="'manga-cinema-reader-q-' + index + '-' + (chapter.source_id || chapter.id || chapter.title || chapter.chapter)">
-                    <button class="queueRow" type="button" @click="chapter.source_id ? openChapter(chapter) : openLibrarySeries(chapter)">
-                      <span><strong x-text="chapter.title || ('Chapter ' + (chapter.chapter || '?'))"></strong><small x-text="chapter.chapter ? ('Chapter ' + chapter.chapter) : libraryMeta(chapter)"></small></span>
-                      <span class="chip blue">Open</span>
-                    </button>
+              </header>
+
+              <aside class="mangaReaderToolRail" x-show="readerControlsVisible && readerMenuVisible" x-transition.opacity aria-label="Reader tools">
+                <button type="button" @click="setSection('detail')" :disabled="!selected" title="Series details"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7h.01"></path></svg><small>Details</small></button>
+                <button type="button" @click="openReaderOverlay('chapters')" title="Chapter list"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg><small>Chapters</small></button>
+                <button type="button" @click="openReaderOverlay('pages')" title="Pages and bookmarks"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="7" rx="1"></rect><rect x="14" y="4" width="6" height="7" rx="1"></rect><rect x="4" y="15" width="6" height="5" rx="1"></rect><rect x="14" y="15" width="6" height="5" rx="1"></rect></svg><small>Pages</small></button>
+                <button type="button" @click="openReaderOverlay('settings')" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg><small>Settings</small></button>
+                <button type="button" @click="saveOfflineChapter(readerChapter)" :disabled="$store.app.offlineMode || isChapterOffline(readerChapter)" :title="isChapterOffline(readerChapter) ? 'Chapter is saved offline' : 'Save chapter offline'"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"></path></svg><small x-text="isChapterOffline(readerChapter) ? 'Offline' : 'Save'"></small></button>
+                <button type="button" @click="toggleCinemaReaderFullscreen()" title="Toggle fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg><small>Full</small></button>
+                <button type="button" @click="shareCinemaReader()" title="Share current page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4"></path><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"></path></svg><small>Share</small></button>
+                <button type="button" @click="openReaderOverlay('shortcuts')" title="Keyboard shortcuts"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 9a3 3 0 1 1 4.7 2.5c-1.1.7-2.1 1.3-2.1 3M12 18h.01"></path><circle cx="12" cy="12" r="9"></circle></svg><small>Keys</small></button>
+                <button type="button" @click="reportCinemaReaderIssue()" title="Report reader issue"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"></path><path d="M10.3 3.8 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"></path></svg><small>Report</small></button>
+                <button type="button" @click="toggleReaderControls(false)" title="Hide reader controls"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10 10 0 0 1 12 4c5.5 0 9 6 9 6a14 14 0 0 1-2.1 2.8M6.2 6.2C4.2 7.6 3 10 3 10s3.5 6 9 6a9 9 0 0 0 3-.5"></path></svg><small>Hide</small></button>
+              </aside>
+
+              <div class="mangaReaderLoading mangaImmersiveLoading" x-show="readerLoading">
+                <span class="spinner"></span>
+                <span x-text="readerStatus || 'Loading chapter…'"></span>
+              </div>
+
+              <template x-if="readerPages.length && readerMode === 'scroll'">
+                <div class="mangaImmersiveStrip" role="region" aria-label="Long strip manga reader">
+                  <template x-for="(page, index) in readerPages" :key="'manga-strip-' + index + '-' + (page.url || page.offline_url || page.src)">
+                    <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[index]}">
+                      <img :data-reader-page="index" :src="readerPageSrc(page, index)" :style="readerImageStyle()" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" :loading="index < 5 ? 'eager' : 'lazy'" :fetchpriority="index < 2 ? 'high' : 'low'" decoding="async" @load="onCinemaReaderImageLoad(index)" @error="onCinemaReaderImageError(index)" @click.stop="handleCinemaReaderImageClick($event)" />
+                      <div class="mangaReaderImageError" x-show="readerImageErrors[index]">
+                        <strong x-text="'Page ' + (index + 1) + ' did not load'"></strong>
+                        <button type="button" @click="retryCinemaReaderPage(index)">Retry page</button>
+                      </div>
+                    </figure>
                   </template>
+                  <section class="mangaReaderChapterEnd">
+                    <span>Chapter complete</span>
+                    <strong x-text="selected?.title || 'Manga'"></strong>
+                    <small x-text="'Chapter ' + (readerChapter?.chapter || '?') + ' · ' + readerPages.length + ' pages'"></small>
+                    <div>
+                      <button type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)">← Previous chapter</button>
+                      <button class="is-primary" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)">Next chapter →</button>
+                    </div>
+                  </section>
                 </div>
-              </section>
+              </template>
+
+              <template x-if="readerPages.length && readerMode === 'paged'">
+                <div class="mangaImmersivePaged" role="region" aria-label="Paged manga reader">
+                  <button class="mangaReaderTurnZone is-left" type="button" @click.stop="turnReaderSide('left')" aria-label="Turn left"><span aria-hidden="true">‹</span></button>
+                  <div class="mangaImmersiveSpread" :class="{'is-double': readerPagedLayout === 'double'}">
+                    <template x-for="page in readerVisiblePages()" :key="'manga-paged-' + page._readerIndex + '-' + (page.url || page.offline_url || page.src)">
+                      <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[page._readerIndex]}">
+                        <img :data-reader-page="page._readerIndex" :src="readerPageSrc(page, page._readerIndex)" :style="readerImageStyle()" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" loading="eager" fetchpriority="high" decoding="async" @load="onCinemaReaderImageLoad(page._readerIndex)" @error="onCinemaReaderImageError(page._readerIndex)" @click.stop="handleCinemaReaderImageClick($event)" />
+                        <div class="mangaReaderImageError" x-show="readerImageErrors[page._readerIndex]">
+                          <strong x-text="'Page ' + (page._readerIndex + 1) + ' did not load'"></strong>
+                          <button type="button" @click="retryCinemaReaderPage(page._readerIndex)">Retry page</button>
+                        </div>
+                      </figure>
+                    </template>
+                  </div>
+                  <button class="mangaReaderTurnZone is-right" type="button" @click.stop="turnReaderSide('right')" aria-label="Turn right"><span aria-hidden="true">›</span></button>
+                  <div class="mangaReaderPagedFooter" x-show="readerControlsVisible">
+                    <button type="button" @click="toggleReaderBookmark()" :class="{'is-bookmarked': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
+                    <button type="button" @click="stepReaderZoom(-.1)" :disabled="readerZoom <= .5" aria-label="Zoom out">−</button>
+                    <button type="button" @click="resetReaderZoom()" x-text="Math.round(readerZoom * 100) + '%'" aria-label="Reset zoom"></button>
+                    <button type="button" @click="stepReaderZoom(.1)" :disabled="readerZoom >= 3" aria-label="Zoom in">+</button>
+                    <span x-text="readerSpreadLabel()"></span>
+                  </div>
+                </div>
+              </template>
+
+              <div class="mangaImmersiveEmpty" x-show="!readerLoading && !readerPages.length">
+                <strong>No readable pages found</strong>
+                <span x-text="readerStatus || 'Open another chapter from the chapter drawer.'"></span>
+                <button type="button" @click="openReaderOverlay('chapters')">Choose a chapter</button>
+              </div>
+
+              <button class="mangaReaderRevealControls" type="button" x-show="!readerControlsVisible || (!readerHeaderVisible && !readerMenuVisible)" @click.stop="showReaderChrome()" aria-label="Show reader controls">•••</button>
+
+              <div class="mangaReaderOverlay" x-show="readerOverlay" x-transition.opacity @click.self="closeReaderOverlay()" x-cloak>
+                <section class="mangaReaderSettingsPanel" x-show="readerOverlay === 'settings'" role="dialog" aria-modal="true" aria-label="Reader settings">
+                  <header><div><small>Reader preferences</small><h3>Settings</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close settings">×</button></header>
+                  <div class="mangaReaderSettingsTabs" role="tablist">
+                    <button type="button" role="tab" :class="{active: readerSettingsTab === 'layout'}" @click="readerSettingsTab='layout'">Layout</button>
+                    <button type="button" role="tab" :class="{active: readerSettingsTab === 'image'}" @click="readerSettingsTab='image'">Image</button>
+                  </div>
+                  <div class="mangaReaderSettingsBody" x-show="readerSettingsTab === 'layout'">
+                    <div class="mangaReaderSettingGroup"><label>Reading mode</label><div class="mangaReaderChoiceGrid is-three">
+                      <button type="button" :class="{active: readerLayoutMode()==='single'}" @click="setCinemaReaderLayout('single')"><svg class="mangaReaderLayoutIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="1.5"></rect></svg><strong>Single</strong></button>
+                      <button type="button" :class="{active: readerLayoutMode()==='double'}" @click="setCinemaReaderLayout('double')"><svg class="mangaReaderLayoutIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.5"></rect><rect x="13" y="4" width="8" height="16" rx="1.5"></rect></svg><strong>Double</strong></button>
+                      <button type="button" :class="{active: readerLayoutMode()==='strip'}" @click="setCinemaReaderLayout('strip')"><svg class="mangaReaderLayoutIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="5" rx="1"></rect><rect x="6" y="10" width="12" height="5" rx="1"></rect><rect x="6" y="17" width="12" height="4" rx="1"></rect></svg><strong>Long strip</strong></button>
+                    </div></div>
+                    <div class="mangaReaderSettingGroup"><label>Reading direction</label><div class="mangaReaderChoiceGrid">
+                      <button type="button" :class="{active: readerDirection==='ltr'}" @click="setReaderDirection('ltr')"><strong>Left to right</strong><small>Western</small></button>
+                      <button type="button" :class="{active: readerDirection==='rtl'}" @click="setReaderDirection('rtl')"><strong>Right to left</strong><small>Manga</small></button>
+                    </div></div>
+                    <div class="mangaReaderSettingRow" x-show="readerMode === 'paged' && readerPagedLayout === 'double'"><span><strong>Spread offset</strong><small>Show the cover by itself</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerSpreadOffset}" @click="toggleReaderSpreadOffset()" :aria-pressed="readerSpreadOffset"></button></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Page animation</strong><small>Smooth page changes</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerAnimation}" @click="toggleReaderAnimation()" :aria-pressed="readerAnimation"></button></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Sticky header</strong><small>Keep the chapter bar on screen</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerHeaderSticky}" @click="toggleReaderHeaderSticky()" :aria-pressed="readerHeaderSticky"></button></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Left/right swiping</strong><small>Turn paged layouts with a swipe</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerSwipeEnabled}" @click="toggleReaderSwipe()" :aria-pressed="readerSwipeEnabled"></button></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Hidden-control tips</strong><small>Show H and M reminders</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerShowTips}" @click="toggleReaderTips()" :aria-pressed="readerShowTips"></button></div>
+                    <div class="mangaReaderSettingGroup"><label>Page margin <output x-text="readerMargin + 'px'"></output></label><input type="range" min="0" max="40" step="2" x-model.number="readerMargin" @change="persistReaderPref('hl_manga_reader_margin', readerMargin)" /></div>
+                    <div class="mangaReaderSettingGroup" x-show="readerMode === 'scroll'"><label>Keyboard scroll <output x-text="readerScrollAmount + '%'"></output></label><input type="range" min="25" max="100" step="5" x-model.number="readerScrollAmount" @change="persistReaderPref('hl_manga_reader_scroll_amount', readerScrollAmount)" /><div class="mangaReaderChoiceGrid"><button type="button" :class="{active: !readerSmoothScroll}" @click="setReaderScrollMode(false)">Instant</button><button type="button" :class="{active: readerSmoothScroll}" @click="setReaderScrollMode(true)">Smooth</button></div></div>
+                    <div class="mangaReaderSettingGroup"><label>Progress bar</label><div class="mangaReaderPositionChoices"><template x-for="position in ['left','top','right','bottom','off']" :key="position"><button type="button" :class="{active: readerProgressPosition===position}" @click="setReaderProgressPosition(position)" x-text="position"></button></template></div></div>
+                    <div class="mangaReaderSettingGroup"><label>Show controls</label><div class="mangaReaderChoiceGrid"><button type="button" :class="{active: readerControlsTap==='single'}" @click="setReaderControlsTap('single')">Single tap</button><button type="button" :class="{active: readerControlsTap==='double'}" @click="setReaderControlsTap('double')">Double tap</button></div></div>
+                  </div>
+                  <div class="mangaReaderSettingsBody" x-show="readerSettingsTab === 'image'">
+                    <div class="mangaReaderSettingGroup"><label>Image sizing</label><div class="mangaReaderChoiceGrid is-four"><button type="button" :class="{active: readerImageFit==='width'}" @click="setReaderImageFit('width')">Fit width</button><button type="button" :class="{active: readerImageFit==='height'}" @click="setReaderImageFit('height')">Fit height</button><button type="button" :class="{active: readerImageFit==='both'}" @click="setReaderImageFit('both')">Fit both</button><button type="button" :class="{active: readerImageFit==='none'}" @click="setReaderImageFit('none')">No limit</button></div></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Stretch small pages</strong><small>Fill the reading canvas</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerStretchSmall}" @click="toggleReaderImagePref('stretch')"></button></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Limit max width</strong><small>Cap extra-wide pages</small></span><div class="mangaReaderLimitControl"><input type="number" min="200" max="4000" step="50" :value="readerMaxWidth" @change="setReaderMaxDimension('width', $event.target.value)" :disabled="!readerLimitWidth" aria-label="Maximum page width" /><em>px</em><button class="mangaReaderToggle" type="button" :class="{active: readerLimitWidth}" @click="toggleReaderImagePref('limitWidth')"></button></div></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Limit max height</strong><small>Cap extra-tall pages</small></span><div class="mangaReaderLimitControl"><input type="number" min="200" max="4000" step="50" :value="readerMaxHeight" @change="setReaderMaxDimension('height', $event.target.value)" :disabled="!readerLimitHeight" aria-label="Maximum page height" /><em>px</em><button class="mangaReaderToggle" type="button" :class="{active: readerLimitHeight}" @click="toggleReaderImagePref('limitHeight')"></button></div></div>
+                    <div class="mangaReaderSettingRow"><span><strong>Grayscale</strong><small>Remove page colour</small></span><button class="mangaReaderToggle" type="button" :class="{active: readerGrayscale}" @click="toggleReaderImagePref('grayscale')"></button></div>
+                    <div class="mangaReaderSettingGroup"><label>Screen dim <output x-text="readerDim + '%'"></output></label><input type="range" min="0" max="80" step="5" :value="readerDim" @input="setReaderDim($event.target.value)" /></div>
+                    <div class="mangaReaderSettingGroup"><label>Page size <output x-text="mangaReaderScaleLabel()"></output></label><input type="range" min="25" max="150" step="5" :value="readerScale" @input="setReaderScale($event.target.value)" /></div>
+                  </div>
+                </section>
+
+                <section class="mangaReaderDrawerPanel" x-show="readerOverlay === 'chapters'" role="dialog" aria-modal="true" aria-label="Chapter list">
+                  <header><div><small x-text="selected?.title || 'Manga'"></small><h3>Chapters</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close chapter list">×</button></header>
+                  <div class="mangaReaderChapterTools">
+                    <select x-show="readerLanguages().length > 1" x-model="readerLanguage" aria-label="Chapter language"><option value="">All languages</option><template x-for="language in readerLanguages()" :key="language"><option :value="language" x-text="language"></option></template></select>
+                    <button type="button" @click="toggleCinemaChapterOrder()" x-text="chapterOrder === 'desc' ? 'Newest first ↓' : 'Oldest first ↑'"></button>
+                  </div>
+                  <div class="mangaReaderChapterSearch"><span aria-hidden="true">⌕</span><input type="search" x-model="readerChapterSearch" placeholder="Find a chapter" /></div>
+                  <div class="mangaReaderChapterDrawerList">
+                    <template x-for="chapter in filteredCinemaReaderChapters()" :key="'reader-drawer-' + (chapter.id || chapter.source + ':' + chapter.source_id)">
+                      <button type="button" @click="openReaderDrawerChapter(chapter)" :class="{'is-current': chapter.source_id === readerChapter?.source_id}">
+                        <span><strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong><small x-text="chapter.title || sourceLabel(chapter.source)"></small></span>
+                        <span class="mangaReaderChapterFlags"><em x-show="isChapterOffline(chapter)">Offline</em><b x-show="chapter.source_id === readerChapter?.source_id">Reading</b></span>
+                      </button>
+                    </template>
+                    <div class="mangaReaderDrawerEmpty" x-show="!filteredCinemaReaderChapters().length">No chapters match this search.</div>
+                  </div>
+                </section>
+
+                <section class="mangaReaderPagesPanel" x-show="readerOverlay === 'pages'" role="dialog" aria-modal="true" aria-label="Pages and bookmarks">
+                  <header><div><small x-text="'Chapter ' + (readerChapter?.chapter || '?')"></small><h3>Pages</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close pages">×</button></header>
+                  <div class="mangaReaderSettingsTabs" role="tablist">
+                    <button type="button" role="tab" :class="{active: readerPageDrawerMode === 'all'}" @click="readerPageDrawerMode='all'" x-text="'All pages · ' + readerPages.length"></button>
+                    <button type="button" role="tab" :class="{active: readerPageDrawerMode === 'bookmarks'}" @click="readerPageDrawerMode='bookmarks'" x-text="'Bookmarks · ' + readerBookmarks.length"></button>
+                  </div>
+                  <div class="mangaReaderPageDrawerGrid">
+                    <template x-for="index in readerDrawerPages()" :key="'reader-page-drawer-' + index">
+                      <div :class="{'is-current': index === readerPageIndex, 'is-bookmarked': isReaderPageBookmarked(index)}">
+                        <button type="button" @click="jumpToReaderPage(index)"><strong x-text="index + 1"></strong><small x-text="index === readerPageIndex ? 'Reading' : 'Page'"></small></button>
+                        <button type="button" @click="toggleReaderBookmark(index)" :aria-label="isReaderPageBookmarked(index) ? 'Remove bookmark from page ' + (index + 1) : 'Bookmark page ' + (index + 1)" x-text="isReaderPageBookmarked(index) ? '★' : '☆'"></button>
+                      </div>
+                    </template>
+                    <div class="mangaReaderDrawerEmpty" x-show="!readerDrawerPages().length">No bookmarked pages in this chapter yet.</div>
+                  </div>
+                </section>
+
+                <section class="mangaReaderShortcutsPanel" x-show="readerOverlay === 'shortcuts'" role="dialog" aria-modal="true" aria-label="Reader keyboard shortcuts">
+                  <header><div><small>Keyboard</small><h3>Reader shortcuts</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close shortcuts">×</button></header>
+                  <div class="mangaReaderShortcutList">
+                    <span><kbd>←</kbd><kbd>→</kbd><em>Previous / next page</em></span>
+                    <span><kbd>↑</kbd><kbd>↓</kbd><em>Scroll pages</em></span>
+                    <span><kbd>A</kbd><kbd>N</kbd><em>Previous / next chapter</em></span>
+                    <span><kbd>D</kbd><em>Toggle spread offset</em></span>
+                    <span><kbd>H</kbd><em>Toggle header</em></span>
+                    <span><kbd>M</kbd><em>Toggle menu</em></span>
+                    <span><kbd>K</kbd><em>Bookmark page</em></span>
+                    <span><kbd>?</kbd><em>Show shortcuts</em></span>
+                    <span><kbd>F</kbd><em>Fullscreen</em></span>
+                    <span><kbd>X</kbd><em>Hide controls</em></span>
+                    <span><kbd>Esc</kbd><em>Close / leave reader</em></span>
+                  </div>
+                  <p>On touch screens, swipe to turn pages. Tap the canvas to show or hide controls.</p>
+                </section>
+
+                <section class="mangaReaderReportPanel" x-show="readerOverlay === 'report'" role="dialog" aria-modal="true" aria-label="Report reader issue">
+                  <header><div><small x-text="'Page ' + (readerPageIndex + 1) + ' · Chapter ' + (readerChapter?.chapter || '?')"></small><h3>Report an issue</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close report">×</button></header>
+                  <div class="mangaReaderReportBody">
+                    <div class="mangaReaderSettingGroup"><label>What went wrong?</label><div class="mangaReaderChoiceGrid is-three">
+                      <button type="button" :class="{active: readerReportType==='loading'}" @click="readerReportType='loading'">Won't load</button>
+                      <button type="button" :class="{active: readerReportType==='missing_page'}" @click="readerReportType='missing_page'">Missing page</button>
+                      <button type="button" :class="{active: readerReportType==='wrong_order'}" @click="readerReportType='wrong_order'">Wrong order</button>
+                      <button type="button" :class="{active: readerReportType==='image_quality'}" @click="readerReportType='image_quality'">Image quality</button>
+                      <button type="button" :class="{active: readerReportType==='translation'}" @click="readerReportType='translation'">Translation</button>
+                      <button type="button" :class="{active: readerReportType==='other'}" @click="readerReportType='other'">Other</button>
+                    </div></div>
+                    <label class="mangaReaderReportDetail"><span>Extra detail <small>Optional</small></span><textarea x-model="readerReportDetail" maxlength="1000" rows="5" placeholder="Describe what you see on this page"></textarea><em x-text="readerReportDetail.length + ' / 1000'"></em></label>
+                    <div class="mangaReaderReportSummary"><span>Included automatically</span><small x-text="(selected?.title || 'Manga') + ' · Chapter ' + (readerChapter?.chapter || '?') + ' · Page ' + (readerPageIndex + 1) + ' · ' + readerLayoutMode()"></small></div>
+                  </div>
+                  <footer class="mangaReaderReportActions"><button type="button" @click="copyCinemaReaderDiagnostic()">Copy diagnostics</button><button class="is-primary" type="button" @click="submitCinemaReaderReport()" :disabled="readerReportSubmitting" x-text="readerReportSubmitting ? 'Submitting…' : ($store.app.offlineMode ? 'Copy while offline' : 'Submit report')"></button></footer>
+                </section>
+              </div>
             </div>
           </section>
         </main>
@@ -10908,20 +11036,20 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=335"></script>
-<script defer src="/js/offline.js?v=335"></script>
-<script defer src="/js/app.js?v=335"></script>
-<script defer src="/js/views/activity.js?v=335"></script>
-<script defer src="/js/views/torrents.js?v=335"></script>
+<script defer src="/js/api.js?v=341"></script>
+<script defer src="/js/offline.js?v=341"></script>
+<script defer src="/js/app.js?v=341"></script>
+<script defer src="/js/views/activity.js?v=341"></script>
+<script defer src="/js/views/torrents.js?v=341"></script>
 <script defer src="/js/views/queue.js?v=326"></script>
-<script defer src="/js/views/music-cinema.js?v=335"></script>
-<script defer src="/js/views/music.js?v=335"></script>
+<script defer src="/js/views/music-cinema.js?v=341"></script>
+<script defer src="/js/views/music.js?v=341"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=335"></script>
-<script defer src="/js/views/manga-cinema.js?v=335"></script>
+<script defer src="/js/views/manga.js?v=341"></script>
+<script defer src="/js/views/manga-cinema.js?v=341"></script>
 <script defer src="/js/views/books.js?v=329"></script>
-<script defer src="/js/views/offline-page.js?v=335"></script>
+<script defer src="/js/views/offline-page.js?v=341"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

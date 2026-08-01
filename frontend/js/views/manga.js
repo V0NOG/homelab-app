@@ -72,6 +72,7 @@ function mangaView() {
     _mangaSeedSeq: 0,
     _readerLoadSeq: 0,
     _readerNavigationPending: false,
+    _readerProgressTimer: 0,
     _mangaCoverObjectUrls: [],
     _mangaSearchCache: {},
     _mangaSeedCache: {},
@@ -742,10 +743,30 @@ function mangaView() {
       }
     },
 
-    async recordRead(chapter) {
-      if (!this.selected || !chapter) return;
+    readerProgressKey(chapter) {
+      if (!chapter?.source || !chapter?.source_id) return '';
+      return `hl_manga_reader_page:${chapter.source}:${chapter.source_id}`;
+    },
+
+    savedReaderPage(chapter) {
+      const key = this.readerProgressKey(chapter);
+      if (!key) return 0;
+      try { return Math.max(0, Number.parseInt(localStorage.getItem(key) || '0', 10) || 0); }
+      catch { return 0; }
+    },
+
+    persistReaderPage(chapter, pageIndex = this.readerPageIndex) {
+      const key = this.readerProgressKey(chapter);
+      if (!key) return;
+      try { localStorage.setItem(key, String(Math.max(0, Number(pageIndex) || 0))); } catch {}
+    },
+
+    async recordRead(chapter, pageIndex = this.readerPageIndex) {
+      if (!chapter) return;
+      this.persistReaderPage(chapter, pageIndex);
+      if (!this.selected) return;
       try {
-        const data = await API.mangaRecordHistory(this.selected, chapter, this.readerPageIndex || 0);
+        const data = await API.mangaRecordHistory(this.selected, chapter, Math.max(0, Number(pageIndex) || 0));
         const historyItem = data.item;
         if (historyItem?.id) {
           this.history = [historyItem, ...this.history.filter(row => !(row.source === historyItem.source && row.series_source_id === historyItem.series_source_id))].slice(0, 30);
@@ -1464,9 +1485,10 @@ function mangaView() {
     async openLibraryContinue(item) {
       if (!item) return;
       await this.openSeries(this.readableSeriesForLibraryItem(item));
-      const chapter = this.chapterForProgress(this.libraryItemForSeries(item) || item);
+      const progressItem = this.libraryItemForSeries(item) || item;
+      const chapter = this.chapterForProgress(progressItem);
       if (chapter) {
-        await this.openChapter(chapter, { returnSection: 'library' });
+        await this.openChapter(chapter, { returnSection: 'library', pageIndex: progressItem.last_read_page_index || 0 });
       } else {
         Alpine.store('app').toast('No readable chapters found for this series yet', 'bad');
       }
@@ -1480,7 +1502,7 @@ function mangaView() {
       if (!this.selected) return;
       const item = this.libraryItemForSeries(this.selected) || this.selected;
       const chapter = this.chapterForProgress(item);
-      if (chapter) await this.openChapter(chapter);
+      if (chapter) await this.openChapter(chapter, { pageIndex: item.last_read_page_index || 0 });
     },
 
     async openHistory(item) {
@@ -1493,12 +1515,15 @@ function mangaView() {
         cover_url: item.cover_url,
       });
       const chapter = this.chapters.find(row => row.source_id === item.chapter_source_id) || this.chapterForProgress({ ...item, current_chapter: item.chapter });
-      if (chapter) await this.openChapter(chapter, { returnSection });
+      if (chapter) await this.openChapter(chapter, { returnSection, pageIndex: item.page_index || 0 });
     },
 
     async openChapter(chapter, opts = {}) {
       if (!chapter) return;
       const loadSeq = ++this._readerLoadSeq;
+      const resumePageIndex = opts.pageIndex === undefined
+        ? this.savedReaderPage(chapter)
+        : Math.max(0, Number(opts.pageIndex) || 0);
       this.readerOpen = true;
       this.readerLoading = true;
       this.readerChapter = chapter;
@@ -1506,29 +1531,30 @@ function mangaView() {
       this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPages = [];
-      this.readerPageIndex = 0;
+      this.readerPageIndex = resumePageIndex;
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
       this.setSection('reader');
-      this.resetReaderScroll('auto');
+      this.resetReaderScroll('auto', resumePageIndex);
       const offlineRecord = await window.PiMediaOffline?.getMangaChapter?.(chapter.source, chapter.source_id).catch(() => null);
       if (loadSeq !== this._readerLoadSeq) return;
       if (offlineRecord && navigator.onLine === false) {
-        await this.openOfflineRecord(offlineRecord, { loadSeq });
+        await this.openOfflineRecord(offlineRecord, { loadSeq, pageIndex: resumePageIndex });
         return;
       }
       try {
         const data = await API.mangaChapterPages(chapter.source, chapter.source_id, true);
         if (loadSeq !== this._readerLoadSeq) return;
         this.readerPages = (data.pages || []).map(page => ({ ...page, offline_url: this.pageSrc(page) }));
+        this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, this.readerPages.length - 1));
         this.readerStatus = this.readerPages.length
           ? `${this.readerPages.length} page${this.readerPages.length === 1 ? '' : 's'} loaded`
           : 'This source did not return readable pages for this chapter';
-        await this.recordRead(chapter);
-        if (loadSeq === this._readerLoadSeq) this.resetReaderScroll('auto');
+        await this.recordRead(chapter, this.readerPageIndex);
+        if (loadSeq === this._readerLoadSeq) this.resetReaderScroll('auto', this.readerPageIndex);
       } catch (e) {
         if (loadSeq !== this._readerLoadSeq) return;
         if (offlineRecord) {
-          await this.openOfflineRecord(offlineRecord, { loadSeq });
+          await this.openOfflineRecord(offlineRecord, { loadSeq, pageIndex: resumePageIndex });
           Alpine.store('app').toast('Loaded saved offline chapter', 'ok');
         } else {
           this.readerStatus = e.message || 'Could not load chapter pages';
@@ -1563,11 +1589,14 @@ function mangaView() {
         return { ...page, offline_url: objectUrl || this.pageSrc(page) };
       }));
       if (loadSeq !== this._readerLoadSeq) return;
-      this.readerPageIndex = 0;
+      const resumePageIndex = opts.pageIndex === undefined
+        ? this.savedReaderPage(this.readerChapter)
+        : Math.max(0, Number(opts.pageIndex) || 0);
+      this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, this.readerPages.length - 1));
       this.readerStatus = `${this.readerPages.length} saved page${this.readerPages.length === 1 ? '' : 's'} available offline`;
       this.setSection('reader');
-      await this.recordRead(this.readerChapter);
-      this.resetReaderScroll('auto');
+      await this.recordRead(this.readerChapter, this.readerPageIndex);
+      this.resetReaderScroll('auto', this.readerPageIndex);
     },
 
     async saveOfflineChapter(chapter = this.readerChapter, opts = {}) {
@@ -1667,6 +1696,7 @@ function mangaView() {
     },
 
     closeReader() {
+      clearTimeout(this._readerProgressTimer);
       this.readerOpen = false;
       this.readerLoading = false;
       this.readerChapter = null;
@@ -1725,6 +1755,7 @@ function mangaView() {
         await this.openChapter(chapter, {
           returnSection: this._readerReturnSection,
           origin: this.readerOrigin,
+          pageIndex: 0,
         });
       } finally {
         this._readerNavigationPending = false;
@@ -1784,8 +1815,8 @@ function mangaView() {
       this.setReaderScale(100);
     },
 
-    resetReaderScroll(behavior = 'auto') {
-      this.readerPageIndex = 0;
+    resetReaderScroll(behavior = 'auto', pageIndex = 0) {
+      this.readerPageIndex = Math.max(0, Number(pageIndex) || 0);
       const cinemaActive = Alpine.store('app')?.activeTab === 'manga_cinema';
       const scopes = Array.from(document.querySelectorAll(cinemaActive ? '.mangaCinemaPage' : '[x-data="mangaView()"]'));
       const scope = scopes.find(node => node.getClientRects().length && getComputedStyle(node).display !== 'none') || null;
@@ -1809,6 +1840,10 @@ function mangaView() {
         scrollOwners.forEach(owner => owner.scrollTo({ top: 0, left: 0, behavior }));
         if (scrollingElement?.scrollTo) scrollingElement.scrollTo({ top: 0, left: 0, behavior });
         window.scrollTo({ top: 0, left: 0, behavior });
+        if (this.readerPageIndex > 0) {
+          const target = scope?.querySelector(`[data-reader-page="${this.readerPageIndex}"]`);
+          target?.scrollIntoView?.({ block: 'start', behavior });
+        }
       }));
     },
 
@@ -1835,6 +1870,7 @@ function mangaView() {
     nextReaderStep() {
       if (this.readerMode === 'paged' && this.readerPageIndex < this.readerPages.length - 1) {
         this.readerPageIndex += 1;
+        this.scheduleReaderProgress();
         return;
       }
       this.readAdjacent(1);
@@ -1843,9 +1879,22 @@ function mangaView() {
     prevReaderStep() {
       if (this.readerMode === 'paged' && this.readerPageIndex > 0) {
         this.readerPageIndex -= 1;
+        this.scheduleReaderProgress();
         return;
       }
       this.readAdjacent(-1);
+    },
+
+    scheduleReaderProgress(delay = 700) {
+      clearTimeout(this._readerProgressTimer);
+      if (!this.readerChapter) return;
+      const chapter = this.readerChapter;
+      const pageIndex = this.readerPageIndex;
+      this.persistReaderPage(chapter, pageIndex);
+      this._readerProgressTimer = window.setTimeout(() => {
+        if (chapter !== this.readerChapter) return;
+        this.recordRead(chapter, pageIndex);
+      }, delay);
     },
 
     handleReaderKey(event) {

@@ -432,6 +432,7 @@ const API = (() => {
     mangaHistoryDuplicates: () => get('/api/v1/manga/history/duplicates'),
     mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
+    mangaReaderReport: (body) => post('/api/v1/manga/reader-reports', body),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 6000 }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>

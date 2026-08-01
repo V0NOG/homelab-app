@@ -147,6 +147,25 @@ def _migrate(conn: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_manga_read_history_series
             ON manga_read_history(owner, source, series_source_id, read_at DESC);
+
+        CREATE TABLE IF NOT EXISTS manga_reader_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT '',
+            series_source_id TEXT NOT NULL DEFAULT '',
+            chapter_source_id TEXT NOT NULL DEFAULT '',
+            series_title TEXT NOT NULL DEFAULT '',
+            chapter TEXT NOT NULL DEFAULT '',
+            page_index INTEGER NOT NULL DEFAULT 0,
+            issue_type TEXT NOT NULL DEFAULT 'other',
+            detail TEXT NOT NULL DEFAULT '',
+            diagnostics_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'open',
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_manga_reader_reports_owner
+            ON manga_reader_reports(owner, status, created_at DESC);
         """
     )
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(manga_library)").fetchall()}
@@ -447,7 +466,7 @@ def list_library(owner: str) -> list[dict[str, Any]]:
             LEFT JOIN manga_read_history hist ON hist.id = (
                 SELECT id FROM manga_read_history
                 WHERE owner=lib.owner AND source=lib.source AND series_source_id=lib.source_id
-                ORDER BY read_at DESC
+                ORDER BY read_at DESC, id DESC
                 LIMIT 1
             )
             WHERE lib.owner=?
@@ -560,26 +579,42 @@ def record_read(
     chapter_source_id = str(chapter.get("source_id") or "").strip()
     chapter_number = str(chapter.get("chapter") or "")
     with _conn() as conn:
-        conn.execute(
+        existing = conn.execute(
             """
-            INSERT INTO manga_read_history(
-                owner, source, series_source_id, chapter_source_id, series_title,
-                cover_url, chapter, chapter_title, page_index, read_at
-            ) VALUES(?,?,?,?,?,?,?,?,?,?)
+            SELECT id FROM manga_read_history
+            WHERE owner=? AND source=? AND series_source_id=? AND chapter_source_id=?
+            ORDER BY read_at DESC, id DESC
+            LIMIT 1
             """,
-            (
-                owner,
-                source,
-                series_source_id,
-                chapter_source_id,
-                str(series.get("title") or ""),
-                str(series.get("cover_url") or series.get("coverUrl") or ""),
-                chapter_number,
-                str(chapter.get("title") or ""),
-                max(0, int(page_index or 0)),
-                now,
-            ),
+            (owner, source, series_source_id, chapter_source_id),
+        ).fetchone()
+        history_values = (
+            str(series.get("title") or ""),
+            str(series.get("cover_url") or series.get("coverUrl") or ""),
+            chapter_number,
+            str(chapter.get("title") or ""),
+            max(0, int(page_index or 0)),
+            now,
         )
+        if existing:
+            conn.execute(
+                """
+                UPDATE manga_read_history
+                SET series_title=?, cover_url=?, chapter=?, chapter_title=?, page_index=?, read_at=?
+                WHERE id=?
+                """,
+                (*history_values, int(existing["id"])),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT INTO manga_read_history(
+                    owner, source, series_source_id, chapter_source_id, series_title,
+                    cover_url, chapter, chapter_title, page_index, read_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (owner, source, series_source_id, chapter_source_id, *history_values),
+            )
         conn.execute(
             """
             UPDATE manga_library
@@ -592,7 +627,7 @@ def record_read(
             """
             SELECT * FROM manga_read_history
             WHERE owner=? AND source=? AND series_source_id=? AND chapter_source_id=?
-            ORDER BY read_at DESC
+            ORDER BY read_at DESC, id DESC
             LIMIT 1
             """,
             (owner, source, series_source_id, chapter_source_id),
@@ -604,22 +639,20 @@ def read_history(owner: str, limit: int = 30) -> list[dict[str, Any]]:
     with _conn() as conn:
         rows = conn.execute(
             """
-            SELECT h.*
-            FROM manga_read_history h
-            INNER JOIN (
-                SELECT source, series_source_id, MAX(read_at) AS read_at
-                FROM manga_read_history
-                WHERE owner=?
-                GROUP BY source, series_source_id
-            ) latest
-              ON latest.source=h.source
-             AND latest.series_source_id=h.series_source_id
-             AND latest.read_at=h.read_at
+            SELECT h.* FROM manga_read_history h
             WHERE h.owner=?
+              AND h.id=(
+                  SELECT latest.id FROM manga_read_history latest
+                  WHERE latest.owner=h.owner
+                    AND latest.source=h.source
+                    AND latest.series_source_id=h.series_source_id
+                  ORDER BY latest.read_at DESC, latest.id DESC
+                  LIMIT 1
+              )
             ORDER BY h.read_at DESC
             LIMIT ?
             """,
-            (owner, owner, limit),
+            (owner, limit),
         ).fetchall()
     library = list_library(owner)
     by_exact = {(item.get("source"), item.get("source_id")): item for item in library}
@@ -641,6 +674,45 @@ def read_history(owner: str, limit: int = 30) -> list[dict[str, Any]]:
         if len(out) >= limit:
             break
     return out
+
+
+def create_reader_report(owner: str, payload: dict[str, Any]) -> dict[str, Any]:
+    now = int(time.time())
+    diagnostics = payload.get("diagnostics") if isinstance(payload.get("diagnostics"), dict) else {}
+    values = (
+        owner,
+        str(payload.get("source") or "").strip().lower(),
+        str(payload.get("series_source_id") or "").strip(),
+        str(payload.get("chapter_source_id") or "").strip(),
+        str(payload.get("series_title") or "").strip()[:300],
+        str(payload.get("chapter") or "").strip()[:80],
+        max(0, int(payload.get("page_index") or 0)),
+        str(payload.get("issue_type") or "other").strip().lower()[:40],
+        str(payload.get("detail") or "").strip()[:1000],
+        json.dumps(diagnostics, ensure_ascii=True, separators=(",", ":"))[:8000],
+        now,
+    )
+    with _conn() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO manga_reader_reports(
+                owner, source, series_source_id, chapter_source_id, series_title,
+                chapter, page_index, issue_type, detail, diagnostics_json, created_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            values,
+        )
+        row = conn.execute("SELECT * FROM manga_reader_reports WHERE id=?", (int(cursor.lastrowid),)).fetchone()
+    return dict(row) if row else {}
+
+
+def list_reader_reports(owner: str, limit: int = 50) -> list[dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM manga_reader_reports WHERE owner=? ORDER BY created_at DESC, id DESC LIMIT ?",
+            (owner, max(1, min(200, int(limit)))),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def read_history_duplicate_groups(owner: str, limit: int = 20) -> list[dict[str, Any]]:
