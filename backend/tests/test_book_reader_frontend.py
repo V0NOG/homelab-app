@@ -178,3 +178,25 @@ def test_desktop_book_selection_expands_without_hiding_paths_or_actions():
     assert "word-break: break-word" in css
     assert inspector.index("bookLibraryPath") < inspector.index("bookLibraryInspectorActions")
     assert inspector.index("bookLibraryInspectorActions") < inspector.index("bookLibraryActivity")
+
+
+def test_approved_books_mobile_flow_uses_real_navigation_and_delivery_actions():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert 'class="booksMobileV2"' in html
+    assert 'aria-label="Books navigation"' in html
+    assert html.count("setBookMobileSection('") >= 8
+    assert "Go somewhere else" in html
+    assert "Only devices linked to your account are shown." in html
+    assert "bookMobileSendKindle(bookMobileDeliveryItem" in html
+    assert "bookMobileSendKobo(bookMobileDeliveryItem" in html
+    assert "bookMobileDownloadToDevice(bookMobileDeliveryItem)" in html
+    assert "bookMobileOpenAppSwitcher" in books
+    assert "sendSelectedBookToKindle(item" in books
+    assert "sendSelectedBookToKobo(item" in books
+    assert "openSelectedReader(item)" in books
+    assert ".booksCinemaPage .booksMobileV2 { display: none; }" in css
+    assert ".booksCinemaPage.booksMobileReaderActive .booksMobileV2" in css
+    assert "grid-template-columns: repeat(4,minmax(0,1fr))" in css

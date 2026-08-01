@@ -16,6 +16,471 @@
   --z-toast:   9000;
 }
 
+/* Books mobile v2 — approved intent-first flow. Desktop remains unchanged. */
+.booksCinemaPage .booksMobileV2 { display: none; }
+
+@media (max-width: 760px) {
+  .booksCinemaPage {
+    padding-inline: 10px;
+  }
+
+  .booksCinemaPage .torrentCinemaFrame > .torrentShell {
+    display: none !important;
+  }
+
+  .booksCinemaPage .booksMobileV2 {
+    --bm-panel: rgba(255,255,255,.045);
+    --bm-line: rgba(255,255,255,.11);
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: calc(100dvh - var(--migration-topbar-h));
+    color: var(--ink);
+  }
+
+  .booksCinemaPage.booksMobileReaderActive .booksMobileV2 { display: none; }
+  .booksCinemaPage.booksMobileReaderActive .torrentCinemaFrame > .torrentShell { display: block !important; }
+  .booksCinemaPage.booksMobileReaderActive .torrentSide,
+  .booksCinemaPage.booksMobileReaderActive .booksCinemaHero { display: none !important; }
+  .booksCinemaPage.booksMobileReaderActive .torrentMain { width: 100%; min-width: 0; padding: 0; }
+
+  .booksCinemaPage .booksMobileV2Top {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 -2px;
+    padding: 14px 2px 12px;
+    border-bottom: 1px solid rgba(255,255,255,.07);
+    background: rgba(7,10,16,.97);
+    backdrop-filter: blur(16px);
+  }
+
+  .booksCinemaPage .booksMobileV2Brand {
+    display: grid;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .booksCinemaPage .booksMobileV2Brand small {
+    overflow: hidden;
+    color: #6ee7a7;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .09em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .booksCinemaPage .booksMobileV2Brand strong {
+    font-size: 27px;
+    line-height: 1;
+    letter-spacing: -.05em;
+  }
+
+  .booksCinemaPage .booksMobileV2TopActions { display: flex; gap: 6px; }
+  .booksCinemaPage .booksMobileV2TopActions button {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--bm-line);
+    border-radius: 13px;
+    background: rgba(255,255,255,.055);
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .booksCinemaPage .booksMobileV2Body {
+    min-width: 0;
+    padding: 4px 2px calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .booksCinemaPage .booksMobileV2Hero {
+    position: relative;
+    margin: 4px 0 15px;
+    padding: 18px;
+    border: 1px solid rgba(110,231,167,.18);
+    border-radius: 25px;
+    background:
+      radial-gradient(circle at 95% 0,rgba(110,231,167,.18),transparent 42%),
+      linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));
+    box-shadow: 0 20px 45px rgba(0,0,0,.14);
+  }
+
+  .booksCinemaPage .booksMobileV2Hero.compact { padding-bottom: 20px; }
+  .booksCinemaPage .booksMobileV2Hero > span,
+  .booksCinemaPage .booksMobileV2SectionTitle small,
+  .booksCinemaPage .booksMobileV2Sheet header small {
+    color: #6ee7a7;
+    font-size: 10px;
+    font-weight: 850;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+
+  .booksCinemaPage .booksMobileV2Hero h2 {
+    max-width: 310px;
+    margin: 8px 0 6px;
+    font-size: clamp(29px,9vw,36px);
+    line-height: .98;
+    letter-spacing: -.055em;
+  }
+
+  .booksCinemaPage .booksMobileV2Hero p { margin: 0; color: var(--muted); }
+  .booksCinemaPage .booksMobileV2Search {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 46px;
+    gap: 7px;
+    margin-top: 15px;
+  }
+
+  .booksCinemaPage .booksMobileV2Search input,
+  .booksCinemaPage .booksMobileV2LibraryTools input,
+  .booksCinemaPage .booksMobileV2ListCreate input {
+    min-width: 0;
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--bm-line);
+    border-radius: 15px;
+    outline: 0;
+    background: rgba(3,7,11,.62);
+    color: var(--ink);
+  }
+
+  .booksCinemaPage .booksMobileV2Search input:focus,
+  .booksCinemaPage .booksMobileV2LibraryTools input:focus,
+  .booksCinemaPage .booksMobileV2ListCreate input:focus {
+    border-color: rgba(110,231,167,.68);
+    box-shadow: 0 0 0 3px rgba(110,231,167,.09);
+  }
+
+  .booksCinemaPage .booksMobileV2Search > button,
+  .booksCinemaPage .booksMobileV2ListCreate > button,
+  .booksCinemaPage .booksMobileV2DetailActions .primary,
+  .booksCinemaPage .booksMobileV2TransferDetail .primary {
+    border: 0;
+    border-radius: 15px;
+    background: linear-gradient(135deg,#6ee7a7,#68b8ef);
+    color: #06100d;
+    font-weight: 850;
+  }
+
+  .booksCinemaPage .booksMobileV2Suggestions {
+    position: absolute;
+    z-index: 52;
+    top: calc(100% - 12px);
+    left: 14px;
+    right: 14px;
+    display: grid;
+    max-height: min(430px,55vh);
+    overflow: auto;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 18px;
+    background: rgba(13,19,27,.98);
+    box-shadow: 0 24px 55px rgba(0,0,0,.5);
+  }
+
+  .booksCinemaPage .booksMobileV2Suggestions > button {
+    display: grid;
+    grid-template-columns: 40px minmax(0,1fr) auto;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    padding: 8px;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+  }
+
+  .booksCinemaPage .booksMobileV2Suggestions > button:active { background: rgba(255,255,255,.07); }
+  .booksCinemaPage .booksMobileV2Suggestions > button > span:nth-child(2),
+  .booksCinemaPage .booksMobileV2Row > span:nth-child(2),
+  .booksCinemaPage .booksMobileV2SimpleRow > span:nth-child(2) { min-width: 0; }
+  .booksCinemaPage .booksMobileV2Suggestions strong,
+  .booksCinemaPage .booksMobileV2Suggestions small,
+  .booksCinemaPage .booksMobileV2Row strong,
+  .booksCinemaPage .booksMobileV2Row small,
+  .booksCinemaPage .booksMobileV2SimpleRow strong,
+  .booksCinemaPage .booksMobileV2SimpleRow small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .booksCinemaPage .booksMobileV2Suggestions small,
+  .booksCinemaPage .booksMobileV2Row small,
+  .booksCinemaPage .booksMobileV2SimpleRow small { color: var(--muted); font-size: 10px; }
+
+  .booksCinemaPage .booksMobileV2Continue {
+    display: grid;
+    grid-template-columns: 48px minmax(0,1fr) auto;
+    gap: 11px;
+    align-items: center;
+    width: 100%;
+    margin: 13px 0 19px;
+    padding: 10px;
+    border: 1px solid var(--bm-line);
+    border-radius: 18px;
+    background: var(--bm-panel);
+    color: inherit;
+    text-align: left;
+  }
+
+  .booksCinemaPage .booksMobileV2Continue > span:nth-child(2) { min-width: 0; }
+  .booksCinemaPage .booksMobileV2Continue strong,
+  .booksCinemaPage .booksMobileV2Continue small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2Continue small { color: var(--muted); font-size: 10px; }
+  .booksCinemaPage .booksMobileV2Continue i,
+  .booksCinemaPage .booksMobileV2Transfer > i {
+    display: block;
+    height: 4px;
+    margin-top: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255,255,255,.1);
+  }
+  .booksCinemaPage .booksMobileV2Continue i > i,
+  .booksCinemaPage .booksMobileV2Transfer > i > i { height: 100%; margin: 0; background: #6ee7a7; }
+  .booksCinemaPage .booksMobileV2MiniCover,
+  .booksCinemaPage .booksMobileV2RowCover {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+    background: linear-gradient(145deg,#315f53,#a87352);
+    color: #fff;
+    font-weight: 900;
+  }
+  .booksCinemaPage .booksMobileV2MiniCover { width: 48px; height: 64px; }
+  .booksCinemaPage .booksMobileV2RowCover { width: 50px; height: 70px; }
+  .booksCinemaPage .booksMobileV2Suggestions .booksMobileV2RowCover { width: 40px; height: 54px; }
+  .booksCinemaPage .booksMobileV2MiniCover img,
+  .booksCinemaPage .booksMobileV2RowCover img { width: 100%; height: 100%; object-fit: cover; }
+
+  .booksCinemaPage .booksMobileV2SectionTitle {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 17px 2px 10px;
+  }
+  .booksCinemaPage .booksMobileV2SectionTitle h3 { margin: 2px 0 0; font-size: 19px; letter-spacing: -.03em; }
+  .booksCinemaPage .booksMobileV2SectionTitle button { padding: 7px; border: 0; background: transparent; color: #6ee7a7; font-weight: 750; }
+
+  .booksCinemaPage .booksMobileV2Rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 42%;
+    gap: 10px;
+    overflow-x: auto;
+    margin-inline: -12px;
+    padding: 0 12px 8px;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .booksCinemaPage .booksMobileV2Rail::-webkit-scrollbar { display: none; }
+  .booksCinemaPage .booksMobileV2Card {
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 0 11px;
+    border: 1px solid var(--bm-line);
+    border-radius: 18px;
+    background: var(--bm-panel);
+    color: inherit;
+    text-align: left;
+    scroll-snap-align: start;
+  }
+  .booksCinemaPage .booksMobileV2Card > span { display: grid; place-items: center; width: 100%; aspect-ratio: 2/3; overflow: hidden; background: #17212b; }
+  .booksCinemaPage .booksMobileV2Card img { width: 100%; height: 100%; object-fit: cover; }
+  .booksCinemaPage .booksMobileV2Card i { font-size: 30px; font-style: normal; font-weight: 900; }
+  .booksCinemaPage .booksMobileV2Card strong,
+  .booksCinemaPage .booksMobileV2Card small { display: block; overflow: hidden; margin: 8px 9px 0; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2Card small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+
+  .booksCinemaPage .booksMobileV2Rows { display: grid; gap: 8px; }
+  .booksCinemaPage .booksMobileV2Row {
+    display: grid;
+    grid-template-columns: 50px minmax(0,1fr) auto;
+    gap: 11px;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--bm-line);
+    border-radius: 17px;
+    background: var(--bm-panel);
+    color: inherit;
+    text-align: left;
+  }
+  .booksCinemaPage .booksMobileV2Row > .chip { max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2SimpleRow {
+    display: grid;
+    grid-template-columns: 40px minmax(0,1fr) auto;
+    gap: 11px;
+    align-items: center;
+    width: 100%;
+    padding: 11px;
+    border: 1px solid var(--bm-line);
+    border-radius: 16px;
+    background: var(--bm-panel);
+    color: inherit;
+    text-align: left;
+  }
+  .booksCinemaPage .booksMobileV2SimpleRow > span:first-child { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: rgba(110,231,167,.11); font-weight: 900; }
+
+  .booksCinemaPage .booksMobileV2Filters {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin: 2px -12px 12px;
+    padding: 0 12px;
+    scrollbar-width: none;
+  }
+  .booksCinemaPage .booksMobileV2Filters button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--bm-line);
+    border-radius: 999px;
+    background: rgba(255,255,255,.04);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .booksCinemaPage .booksMobileV2Filters button.active { border-color: rgba(110,231,167,.35); background: rgba(110,231,167,.12); color: #e1fced; }
+  .booksCinemaPage .booksMobileV2LibraryTools,
+  .booksCinemaPage .booksMobileV2ListCreate { display: grid; grid-template-columns: minmax(0,1fr) 46px; gap: 7px; margin-bottom: 12px; }
+  .booksCinemaPage .booksMobileV2LibraryTools button { border: 1px solid var(--bm-line); border-radius: 15px; background: var(--bm-panel); color: inherit; }
+  .booksCinemaPage .booksMobileV2ListCreate { grid-template-columns: minmax(0,1fr) auto; }
+  .booksCinemaPage .booksMobileV2ListCreate button { padding-inline: 16px; }
+  .booksCinemaPage .booksMobileV2Back { min-height: 38px; margin: 2px 0 12px; padding: 0 12px; border: 1px solid var(--bm-line); border-radius: 13px; background: var(--bm-panel); color: inherit; }
+  .booksCinemaPage .booksMobileV2Empty { padding: 28px 16px; border: 1px dashed var(--bm-line); border-radius: 20px; color: var(--muted); text-align: center; }
+
+  .booksCinemaPage .booksMobileV2Stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; margin: 4px 0 13px; }
+  .booksCinemaPage .booksMobileV2Stats > div { padding: 12px; border: 1px solid var(--bm-line); border-radius: 16px; background: var(--bm-panel); }
+  .booksCinemaPage .booksMobileV2Stats strong { display: block; font-size: 22px; }
+  .booksCinemaPage .booksMobileV2Stats small { color: var(--muted); font-size: 9px; text-transform: uppercase; }
+  .booksCinemaPage .booksMobileV2Transfer { width: 100%; padding: 13px; border: 1px solid var(--bm-line); border-radius: 18px; background: var(--bm-panel); color: inherit; text-align: left; }
+  .booksCinemaPage .booksMobileV2Transfer > span { display: flex; justify-content: space-between; gap: 10px; }
+  .booksCinemaPage .booksMobileV2Transfer p { margin: 5px 0 10px; color: var(--muted); font-size: 11px; }
+  .booksCinemaPage .booksMobileV2History { margin-top: 13px; color: var(--muted); }
+  .booksCinemaPage .booksMobileV2History summary { padding: 10px 2px; cursor: pointer; }
+
+  .booksCinemaPage .booksMobileV2Nav {
+    position: fixed;
+    z-index: 116;
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 3px;
+    max-width: 430px;
+    margin: auto;
+    padding: 4px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 19px;
+    background: rgba(12,17,24,.94);
+    box-shadow: 0 15px 36px rgba(0,0,0,.45);
+    backdrop-filter: blur(22px) saturate(150%);
+  }
+  .booksCinemaPage .booksMobileV2Nav button {
+    position: relative;
+    min-width: 0;
+    min-height: 50px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 760;
+  }
+  .booksCinemaPage .booksMobileV2Nav button > span { display: block; margin-bottom: 1px; font-size: 17px; }
+  .booksCinemaPage .booksMobileV2Nav button > i { position: absolute; top: 4px; right: 10px; min-width: 16px; padding: 1px 4px; border-radius: 999px; background: #ff9f0a; color: #111; font-size: 8px; font-style: normal; }
+  .booksCinemaPage .booksMobileV2Nav button.active { background: linear-gradient(145deg,rgba(110,231,167,.24),rgba(105,167,255,.2)); color: #fff; }
+
+  .booksCinemaPage .booksMobileV2Detail {
+    position: fixed;
+    z-index: 118;
+    inset: calc(128px + env(safe-area-inset-top, 0px)) 0 0;
+    overflow-y: auto;
+    padding: 17px 17px calc(86px + env(safe-area-inset-bottom,0px));
+    background: radial-gradient(circle at 50% -10%,#24483a,transparent 36%),#090d13;
+  }
+  .booksCinemaPage .booksMobileV2Detail > header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; padding: 4px 0 15px; background: linear-gradient(#0b1118 65%,transparent); }
+  .booksCinemaPage .booksMobileV2Detail > header button { height: 38px; padding: 0 12px; border: 1px solid var(--bm-line); border-radius: 12px; background: rgba(15,21,29,.86); color: inherit; }
+  .booksCinemaPage .booksMobileV2DetailHero { display: grid; grid-template-columns: 112px minmax(0,1fr); gap: 16px; align-items: end; margin-top: 12px; }
+  .booksCinemaPage .booksMobileV2DetailHero > span { display: grid; place-items: center; width: 112px; height: 166px; overflow: hidden; border-radius: 15px; background: linear-gradient(145deg,#315f53,#d6a25e); box-shadow: 0 20px 36px rgba(0,0,0,.35); }
+  .booksCinemaPage .booksMobileV2DetailHero img { width: 100%; height: 100%; object-fit: cover; }
+  .booksCinemaPage .booksMobileV2DetailHero i { font-size: 34px; font-style: normal; font-weight: 900; }
+  .booksCinemaPage .booksMobileV2DetailHero h2 { margin: 8px 0 4px; overflow-wrap: anywhere; font-size: 28px; line-height: 1; letter-spacing: -.045em; }
+  .booksCinemaPage .booksMobileV2DetailHero small,
+  .booksCinemaPage .booksMobileV2Detail > p { color: var(--muted); }
+  .booksCinemaPage .booksMobileV2Availability { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 13px; border: 1px solid var(--bm-line); border-radius: 18px; background: var(--bm-panel); }
+  .booksCinemaPage .booksMobileV2Availability > span:first-child { min-width: 0; }
+  .booksCinemaPage .booksMobileV2Availability strong,
+  .booksCinemaPage .booksMobileV2Availability small { display: block; }
+  .booksCinemaPage .booksMobileV2Availability small { margin-top: 5px; color: var(--muted); font-size: 11px; }
+  .booksCinemaPage .booksMobileV2DetailActions { position: sticky; bottom: 8px; display: grid; grid-template-columns: minmax(0,1fr) minmax(86px,.58fr) 48px; gap: 8px; margin-top: 22px; padding: 8px; border: 1px solid var(--bm-line); border-radius: 18px; background: rgba(13,19,27,.94); backdrop-filter: blur(18px); }
+  .booksCinemaPage .booksMobileV2DetailActions button { min-width: 0; min-height: 48px; border: 1px solid var(--bm-line); border-radius: 13px; background: rgba(255,255,255,.06); color: inherit; }
+
+  .booksCinemaPage .booksMobileV2Sheet {
+    position: fixed;
+    z-index: 121;
+    inset: calc(128px + env(safe-area-inset-top, 0px)) 0 0;
+    display: none;
+    align-items: flex-end;
+    padding: 10px;
+    background: rgba(2,5,8,.68);
+    backdrop-filter: blur(9px);
+  }
+  .booksCinemaPage .booksMobileV2Sheet.show { display: flex; }
+  .booksCinemaPage .booksMobileV2Sheet > div { width: min(100%,430px); max-height: 88%; overflow-y: auto; margin: 0 auto; padding: 17px; border: 1px solid rgba(255,255,255,.16); border-radius: 25px; background: linear-gradient(155deg,#17212c,#0c1118); box-shadow: 0 30px 70px rgba(0,0,0,.55); animation: booksMobileSheetIn .22s ease; }
+  .booksCinemaPage .booksMobileV2Sheet header { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+  .booksCinemaPage .booksMobileV2Sheet header > span { min-width: 0; }
+  .booksCinemaPage .booksMobileV2Sheet header strong { display: block; margin: 3px 0; overflow-wrap: anywhere; font-size: 23px; line-height: 1.05; letter-spacing: -.04em; }
+  .booksCinemaPage .booksMobileV2Sheet header p { margin: 0; color: var(--muted); font-size: 11px; }
+  .booksCinemaPage .booksMobileV2Sheet header > button { width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--bm-line); border-radius: 12px; background: rgba(255,255,255,.06); color: inherit; }
+  .booksCinemaPage .booksMobileV2Apps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .booksCinemaPage .booksMobileV2Apps button { min-width: 0; min-height: 80px; padding: 9px 4px; border: 1px solid var(--bm-line); border-radius: 16px; background: var(--bm-panel); color: inherit; }
+  .booksCinemaPage .booksMobileV2Apps button > span { display: block; margin-bottom: 4px; font-size: 21px; }
+  .booksCinemaPage .booksMobileV2Apps button small { display: block; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2Apps button.active { border-color: rgba(110,231,167,.38); background: rgba(110,231,167,.12); }
+  .booksCinemaPage .booksMobileV2Destinations { display: grid; gap: 8px; }
+  .booksCinemaPage .booksMobileV2Destinations article { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 11px; align-items: center; padding: 11px; border: 1px solid var(--bm-line); border-radius: 17px; background: var(--bm-panel); }
+  .booksCinemaPage .booksMobileV2Destinations article > span:first-child { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: rgba(110,231,167,.12); color: #baf5d2; font-weight: 900; }
+  .booksCinemaPage .booksMobileV2Destinations article > span:first-child.kindle { background: rgba(255,184,107,.13); color: #ffd4a4; }
+  .booksCinemaPage .booksMobileV2Destinations article > span:first-child.kobo { background: rgba(105,167,255,.14); color: #b9d5ff; }
+  .booksCinemaPage .booksMobileV2Destinations article > span:nth-child(2) { min-width: 0; }
+  .booksCinemaPage .booksMobileV2Destinations strong,
+  .booksCinemaPage .booksMobileV2Destinations small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2Destinations small { color: var(--muted); font-size: 10px; }
+  .booksCinemaPage .booksMobileV2Destinations article > button { min-height: 36px; padding: 0 11px; border: 1px solid var(--bm-line); border-radius: 11px; background: rgba(255,255,255,.07); color: inherit; font-weight: 750; }
+  .booksCinemaPage .booksMobileV2SheetFoot { margin: 13px 2px 0; color: var(--muted); font-size: 11px; }
+  .booksCinemaPage .booksMobileV2SheetFoot button { padding: 0; border: 0; background: transparent; color: #6ee7a7; }
+  .booksCinemaPage .booksMobileV2TransferDetail { display: grid; gap: 12px; }
+  .booksCinemaPage .booksMobileV2TransferDetail > p { margin: 0; color: var(--muted); }
+  .booksCinemaPage .booksMobileV2TransferDetail > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .booksCinemaPage .booksMobileV2TransferDetail button { min-height: 43px; padding: 8px; border: 1px solid var(--bm-line); border-radius: 13px; background: rgba(255,255,255,.06); color: inherit; }
+
+  @keyframes booksMobileSheetIn { from { opacity: 0; transform: translateY(24px); } }
+}
+
 /* Audiobook discovery: cached suggestions, tactile sources, and reliable art */
 .booksCinemaPage .booksAudioSearchCard { display: grid; gap: 12px; }
 .booksCinemaPage .booksAudioSearchForm { grid-template-columns: minmax(0, 1fr) auto; }
