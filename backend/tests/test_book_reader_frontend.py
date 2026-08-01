@@ -238,11 +238,18 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     assert "bookMobileRemoveOffline" in books
     assert "Remove from this device" in html
     assert "booksMobileV2AudioGuide" in html
+    assert "booksMobileV2AudioSuggestions" in html
+    assert "Finding matches as you type" in html
+    assert "chooseBookMobileAudioSuggestion(item)" in html
+    assert "booksMobileV2AudioPickerMenu" in html
+    assert "chooseBookMobileAudioSource(source.id)" in html
     assert "Download sources" in html
     assert "queueAudiobook(item)" in html
     assert "addAudiobookToList(item)" in html
     assert "await this.addAudiobookToList(item)" in books
     assert ".booksMobileV2AudioResult" in css
+    assert ".booksMobileV2AudioSuggestions" in css
+    assert ".booksMobileV2AudioPickerTrigger" in css
     assert ".booksMobileV2DetailActions.is-audio" in css
     assert "Interactive Manga mobile mockup" in mock
     assert "Choose a chapter" in mock

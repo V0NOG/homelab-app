@@ -219,6 +219,52 @@
   }
   .booksCinemaPage .booksMobileV2Search > button svg { width: 24px; height: 24px; stroke-width: 2.15; }
 
+  .booksCinemaPage .booksMobileV2AudioSearchWrap { position: relative; z-index: 54; }
+  .booksCinemaPage .booksMobileV2AudioSuggestions {
+    position: absolute;
+    z-index: 56;
+    top: calc(100% + 7px);
+    left: 0;
+    right: 0;
+    display: grid;
+    max-height: min(410px,52vh);
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 18px;
+    background: rgba(12,17,24,.99);
+    box-shadow: 0 24px 55px rgba(0,0,0,.55);
+    backdrop-filter: blur(22px) saturate(145%);
+  }
+  .booksCinemaPage .booksMobileV2AudioSuggestions > button {
+    display: grid;
+    grid-template-columns: 40px minmax(0,1fr) auto;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    padding: 8px;
+    border: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+  }
+  .booksCinemaPage .booksMobileV2AudioSuggestions > button:active { background: rgba(255,255,255,.07); }
+  .booksCinemaPage .booksMobileV2AudioSuggestions .booksMobileV2RowCover { width: 40px; height: 54px; }
+  .booksCinemaPage .booksMobileV2AudioSuggestions > button > span:nth-child(2) { min-width: 0; }
+  .booksCinemaPage .booksMobileV2AudioSuggestions strong,
+  .booksCinemaPage .booksMobileV2AudioSuggestions small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .booksCinemaPage .booksMobileV2AudioSuggestions small { margin-top: 3px; color: var(--muted); font-size: 10px; }
+  .booksCinemaPage .booksMobileV2AudioSuggestionLoading { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 10px; color: var(--muted); font-size: 11px; }
+  .booksCinemaPage .booksMobileV2AudioSuggestions > .booksMobileV2AudioExactSearch {
+    grid-template-columns: minmax(0,1fr) auto;
+    margin-top: 3px;
+    border-top: 1px solid rgba(255,255,255,.08);
+    border-radius: 0 0 12px 12px;
+    color: #9df1c2;
+  }
+
   .booksCinemaPage .booksMobileV2Suggestions {
     position: absolute;
     z-index: 52;
@@ -523,17 +569,50 @@
     text-align: center;
   }
   .booksCinemaPage .booksMobileV2AudioGuide b { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%; background: rgba(110,231,167,.14); color: #9df1c2; font-size: 10px; }
-  .booksCinemaPage .booksMobileV2AudioPicker { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px; margin-bottom: 8px; }
-  .booksCinemaPage .booksMobileV2AudioPicker label { color: var(--muted); font-size: 10px; font-weight: 760; }
-  .booksCinemaPage .booksMobileV2AudioPicker select {
-    min-width: 0;
-    height: 40px;
-    padding: 0 34px 0 12px;
+  .booksCinemaPage .booksMobileV2AudioPicker { position: relative; z-index: 42; margin-bottom: 10px; }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 54px;
+    padding: 8px 12px 8px 14px;
     border: 1px solid var(--bm-line);
-    border-radius: 13px;
-    background: rgba(255,255,255,.05);
+    border-radius: 16px;
+    background: linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.025));
     color: inherit;
+    text-align: left;
   }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger small,
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger strong { display: block; }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger small { margin-bottom: 2px; color: #6ee7a7; font-size: 9px; font-weight: 850; letter-spacing: .09em; text-transform: uppercase; }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger strong { font-size: 14px; }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger svg,
+  .booksCinemaPage .booksMobileV2AudioPickerMenu svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .booksCinemaPage .booksMobileV2AudioPickerTrigger[aria-expanded="true"] { border-color: rgba(110,231,167,.45); background: rgba(110,231,167,.08); }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu {
+    position: absolute;
+    z-index: 58;
+    top: calc(100% + 7px);
+    left: 0;
+    right: 0;
+    display: grid;
+    gap: 3px;
+    padding: 6px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 18px;
+    background: rgba(12,17,24,.99);
+    box-shadow: 0 24px 55px rgba(0,0,0,.55);
+    backdrop-filter: blur(22px) saturate(145%);
+  }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu button { display: grid; grid-template-columns: minmax(0,1fr) 24px; align-items: center; gap: 10px; min-height: 53px; padding: 8px 10px; border: 0; border-radius: 13px; background: transparent; color: inherit; text-align: left; }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu button.active { background: rgba(110,231,167,.11); color: #e7fff2; }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu strong,
+  .booksCinemaPage .booksMobileV2AudioPickerMenu small { display: block; }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu small { margin-top: 3px; color: var(--muted); font-size: 10px; }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu svg { visibility: hidden; justify-self: end; color: #6ee7a7; }
+  .booksCinemaPage .booksMobileV2AudioPickerMenu button.active svg { visibility: visible; }
   .booksCinemaPage .booksMobileV2AudioStatus { margin: 8px 2px 12px; color: var(--muted); font-size: 11px; line-height: 1.45; }
   .booksCinemaPage .booksMobileV2AudioResults { display: grid; gap: 9px; }
   .booksCinemaPage .booksMobileV2AudioSkeletons { display: grid; gap: 8px; margin: 10px 0 16px; }

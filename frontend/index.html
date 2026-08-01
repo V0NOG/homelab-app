@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=355" />
+  <link rel="stylesheet" href="/css/app.css?v=356" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '355';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '356';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -8804,9 +8804,9 @@
           </section>
 
           <section x-show="section === 'audio' && !bookMobileDetailOpen" x-cloak>
-            <section class="booksMobileV2Hero"><span>Listen</span><h2>Find the story, then choose the source.</h2><form class="booksMobileV2Search" @submit.prevent="searchAudio()"><input x-model="audioQuery" type="search" placeholder="Title, author or narrator" @input.debounce.180ms="scheduleAudioPageSuggestions()" /><button type="submit" :disabled="audioLoading || !audioQuery.trim()" aria-label="Search audiobooks"><span class="spinner sm" x-show="audioLoading"></span><svg x-show="!audioLoading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form></section>
+            <section class="booksMobileV2Hero"><span>Listen</span><h2>Find the story, then choose the source.</h2><div class="booksMobileV2AudioSearchWrap" @click.outside="audioSearchOpen=false"><form class="booksMobileV2Search" @submit.prevent="audioSearchOpen=false; searchAudio()"><input x-model="audioQuery" type="search" placeholder="Title, author or narrator" autocomplete="off" @focus="bookMobileAudioSourceOpen=false; audioSearchOpen=true; scheduleAudioPageSuggestions()" @input="scheduleAudioPageSuggestions()" @keydown.escape="audioSearchOpen=false" /><button type="submit" :disabled="audioLoading || !audioQuery.trim()" aria-label="Search audiobooks"><span class="spinner sm" x-show="audioLoading"></span><svg x-show="!audioLoading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form><div class="booksMobileV2AudioSuggestions" x-show="audioSearchOpen && audioQuery.trim().length >= 2" x-cloak><div class="booksMobileV2AudioSuggestionLoading" x-show="audioSuggestionLoading"><span class="spinner sm"></span><span>Finding matches as you type…</span></div><template x-for="(item,index) in audioPageSuggestionItems()" :key="'mobile-audio-suggestion:' + audioResultKey(item,index)"><button type="button" @click="chooseBookMobileAudioSuggestion(item)"><span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" @error="recoverAudioCover(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span><span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioDisplayAuthor(item) || 'Audiobook'"></small></span><span class="chip" :class="item._audioCachedSearch ? 'green' : 'blue'" x-text="item._audioCachedSearch ? 'Cached' : 'Catalog'"></span></button></template><button class="booksMobileV2AudioExactSearch" type="button" @click="audioSearchOpen=false; searchAudio()"><span><strong x-text="'Search for “' + audioQuery.trim() + '”'"></strong><small x-text="'Check ' + audioSourceLabel() + ' for downloadable sources'"></small></span><span>→</span></button></div></div></section>
             <div class="booksMobileV2AudioGuide"><span><b>1</b> Search</span><span><b>2</b> Choose a source</span><span><b>3</b> Download</span></div>
-            <div class="booksMobileV2AudioPicker"><label for="books-mobile-audio-source">Search source</label><select id="books-mobile-audio-source" x-model="audioSource"><option value="audiobookbay">AudioBookBay</option><option value="all">All sources</option><option value="piratebay">PirateBay</option><option value="1337x">1337x</option></select></div>
+            <div class="booksMobileV2AudioPicker" @click.outside="bookMobileAudioSourceOpen=false"><button class="booksMobileV2AudioPickerTrigger" type="button" :aria-expanded="bookMobileAudioSourceOpen" @click="audioSearchOpen=false; bookMobileAudioSourceOpen=!bookMobileAudioSourceOpen"><span><small>Download provider</small><strong x-text="audioSourceLabel()"></strong></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></button><div class="booksMobileV2AudioPickerMenu" x-show="bookMobileAudioSourceOpen" x-cloak><template x-for="source in [{id:'audiobookbay',label:'AudioBookBay',help:'Fastest audiobook-only matches'},{id:'all',label:'All sources',help:'Broader fallback search'},{id:'piratebay',label:'PirateBay',help:'Audio listings from PirateBay'},{id:'1337x',label:'1337x',help:'Audio listings from 1337x'}]" :key="'mobile-audio-provider:' + source.id"><button type="button" :class="{active:audioSource===source.id}" @click="chooseBookMobileAudioSource(source.id)"><span><strong x-text="source.label"></strong><small x-text="source.help"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button></template></div></div>
             <p class="booksMobileV2AudioStatus" x-show="audioLoading || audioStatus" x-text="audioStatus"></p>
             <div class="booksMobileV2AudioSkeletons" x-show="audioLoading && !audioResults.length" aria-label="Searching audiobook sources"><template x-for="n in 3" :key="'mobile-audio-skeleton:' + n"><div><span></span><span><i></i><i></i><i></i></span></div></template></div>
             <div x-show="audioResults.length" x-cloak>
@@ -11456,7 +11456,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=355"></script>
+<script defer src="/js/api.js?v=356"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
@@ -11468,7 +11468,7 @@
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
 <script defer src="/js/views/manga-cinema.js?v=345"></script>
-<script defer src="/js/views/books.js?v=355"></script>
+<script defer src="/js/views/books.js?v=356"></script>
 <script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

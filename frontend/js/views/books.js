@@ -127,7 +127,9 @@ function booksView() {
     audioSuggestionLoading: false,
     audioSuggestionStatus: '',
     _audioSuggestionTimer: null,
+    _audioSuggestionSeq: 0,
     audioSearchOpen: false,
+    bookMobileAudioSourceOpen: false,
     audioSearchCache: {},
     audioSearchMetadata: null,
     _audioPageSuggestionTimer: null,
@@ -1258,6 +1260,8 @@ function booksView() {
       this.bookMobileTransferDetailOpen = false;
       this.bookMobileListDetailOpen = false;
       this.bookMobileAppSwitcherOpen = false;
+      this.bookMobileAudioSourceOpen = false;
+      this.audioSearchOpen = false;
       this.setSection(name);
     },
 
@@ -3520,8 +3524,29 @@ function booksView() {
       this.audioSearchOpen = true;
       clearTimeout(this._audioPageSuggestionTimer);
       const q = this.audioQuery.trim();
-      if (q.length < 2) return;
+      if (q.length < 2) {
+        this._audioSuggestionSeq += 1;
+        this.audioSuggestionResults = [];
+        this.audioSuggestionLoading = false;
+        return;
+      }
       this._audioPageSuggestionTimer = setTimeout(() => this.searchAudioSuggestions(q), 180);
+    },
+
+    chooseBookMobileAudioSource(source) {
+      if (!['audiobookbay', 'all', 'piratebay', '1337x'].includes(source)) return;
+      this.audioSource = source;
+      this.bookMobileAudioSourceOpen = false;
+    },
+
+    chooseBookMobileAudioSuggestion(item) {
+      if (!item) return;
+      this.audioSearchOpen = false;
+      if (item.rel || item.path) {
+        this.openBookMobileDetail(item, 'audiobook');
+        return;
+      }
+      this.chooseAudioPageSuggestion(item);
     },
 
     chooseAudioPageSuggestion(item) {
@@ -3643,17 +3668,20 @@ function booksView() {
 
     async searchAudioSuggestions(q = this.query.trim()) {
       if (!q || q.length < 2) return;
+      const seq = ++this._audioSuggestionSeq;
       this.audioSuggestionLoading = true;
       this.audioSuggestionStatus = 'Searching audiobook catalog...';
       try {
         const data = await API.bookRecommendationSeeds('audiobooks', q, 8);
+        if (seq !== this._audioSuggestionSeq) return;
         this.audioSuggestionResults = data.items || data.seeds || [];
         this.audioSuggestionStatus = this.audioSuggestionResults.length ? `${this.audioSuggestionResults.length} audiobook matches` : 'No audiobook catalog matches';
       } catch (e) {
+        if (seq !== this._audioSuggestionSeq) return;
         this.audioSuggestionResults = [];
         this.audioSuggestionStatus = e.message || 'Audiobook catalog unavailable';
       } finally {
-        this.audioSuggestionLoading = false;
+        if (seq === this._audioSuggestionSeq) this.audioSuggestionLoading = false;
       }
     },
 
