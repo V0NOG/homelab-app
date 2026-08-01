@@ -410,6 +410,8 @@ const API = (() => {
     booksLibraryMatch: (title, author = '') =>
       get(`/api/v1/books/library-match?${qs({ title, author })}`, { timeoutMs: 4000 }),
     booksDownload: (item) => post('/api/v1/books/download', item),
+    bookActivityRecord: (library_rel, title, action = 'device_download', target = 'This device') =>
+      post('/api/v1/books/activity', { library_rel, title, action, target }),
     bookSendToKindle: (book, title, opts = {}) => post('/api/v1/books/send-to-kindle', {
       ...(typeof book === 'string' ? { path: book } : (book || {})), title, ...opts,
     }),

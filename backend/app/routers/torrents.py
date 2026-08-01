@@ -36,6 +36,7 @@ from app.config import get_settings
 from app.services import activity as activity_service
 from app.services import user_lists
 from app.services.books import recommendations as book_recommendations
+from app.services.books import activity as book_activity
 from app.services.media import audiobookshelf, jellyfin, navidrome, tmdb
 from app.services.torrent import queue as dl_queue
 from app.services.torrent.sources import all_sources, get_source
@@ -1990,6 +1991,27 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
             moved,
             delivery_override=delivery_override,
         )
+        initial_user = entry.get("requested_by") or claims.get("sub") or "unknown"
+        initial_display = claims.get("display_name") if initial_user == claims.get("sub") else initial_user
+        for moved_path in moved:
+            path = Path(moved_path)
+            if path.suffix.lower() not in _ALLOWED_BOOK_EXT:
+                continue
+            try:
+                rel = str(path.relative_to(settings.final_books_dir))
+            except Exception:
+                rel = path.name
+            book_activity.record(rel, path.stem, "library_download", initial_user, initial_display or initial_user)
+            if int((book_delivery or {}).get("kindle_sent") or 0) > 0:
+                book_activity.record(
+                    rel, path.stem, "kindle", claims.get("sub") or "unknown", claims.get("display_name") or "",
+                    target="Kindle delivery",
+                )
+            if int((book_delivery or {}).get("kobo_ready") or 0) + int((book_delivery or {}).get("kobo_waiting") or 0) > 0:
+                book_activity.record(
+                    rel, path.stem, "kobo", claims.get("sub") or "unknown", claims.get("display_name") or "",
+                    target="Kobo delivery",
+                )
 
     moved_item = next((item for item in dl_queue.all_items("moved") if item.get("id") == qid), None)
 

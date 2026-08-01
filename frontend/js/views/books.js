@@ -87,6 +87,8 @@ function booksView() {
     bookReaderSpine: [],
     bookReaderSpineIndex: 0,
     bookReaderChapterOpen: false,
+    bookReaderScrollTop: 0,
+    bookReaderScrollMax: 0,
     _bookReaderBook: null,
     _bookReaderRendition: null,
     _bookReaderZip: null,
@@ -444,6 +446,17 @@ function booksView() {
           };
         });
         await this._loadOfflineBooks();
+        try {
+          const deviceKind = matchMedia('(max-width: 700px)').matches ? 'Mobile browser' : 'Desktop browser';
+          const tracked = await API.bookActivityRecord(item.rel, this.bookTitle(item), 'device_download', deviceKind);
+          if (tracked?.activity) {
+            item.book_activity = tracked.activity;
+            if (this.selectedBook && this.bookLibraryItemKey(this.selectedBook) === this.bookLibraryItemKey(item)) {
+              this.selectedBook = { ...this.selectedBook, book_activity: tracked.activity };
+            }
+            this.recentlyAdded = (this.recentlyAdded || []).map(row => row.rel === item.rel ? { ...row, book_activity: tracked.activity } : row);
+          }
+        } catch { /* the local copy still succeeds if activity tracking is offline */ }
         Alpine.store('offlineDownloads')?.complete(jobId, { title: item.name || item.filename || 'Book', subtitle: 'Saved offline' });
         Alpine.store('app').toast(`Saved offline: ${item.name || item.filename || 'Book'}`, 'ok', 5000);
         return this.offlineBooks.find(book => book.rel === item.rel || book.path === item.rel || book.id === this.bookOfflineKey(item)) || null;
@@ -773,7 +786,7 @@ function booksView() {
       }
     },
 
-    async displayZipEpubChapter(index) {
+    async displayZipEpubChapter(index, opts = {}) {
       const zip = this._bookReaderZip;
       const chapter = this.bookReaderSpine[index];
       const host = this.$refs?.bookReaderHost;
@@ -818,19 +831,32 @@ function booksView() {
         iframe.className = 'offlineBookZipFrame';
         iframe.setAttribute('sandbox', 'allow-same-origin');
         iframe.title = title;
-        iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
+        const fontPx = (18 * this.bookReaderFontScale / 100).toFixed(2);
+        iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><style id="pimedia-reader-overrides">
           :root{color-scheme:light dark;}
-          html{background:${theme.bg};}
-          body{margin:0 auto;padding:26px 22px 54px;max-width:760px;background:${theme.bg};color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif;font-size:${(18 * this.bookReaderFontScale / 100).toFixed(2)}px;line-height:1.62;overflow-wrap:anywhere;}
+          html{background:${theme.bg}!important;font-size:${fontPx}px!important;}
+          body{box-sizing:border-box;margin:0 auto!important;padding:32px clamp(24px,5vw,72px) 80px!important;max-width:1120px!important;background:${theme.bg}!important;color:${theme.text}!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif!important;font-size:1rem!important;line-height:1.65!important;overflow-wrap:anywhere;}
+          body p,body li,body blockquote,body dd,body dt,body td,body th{font-size:inherit!important;line-height:inherit!important;}
           img,svg{max-width:100%;height:auto;}
           a{color:#0a84ff;}
           p{margin:0 0 1em;}
           h1,h2,h3{line-height:1.2;}
           ::selection{background:${theme.selection};}
-        </style><style>${styles}</style></head><body>${body}</body></html>`;
+        </style></head><body>${body}</body></html>`;
+        iframe.addEventListener('load', () => {
+          try {
+            const scroller = iframe.contentDocument?.scrollingElement || iframe.contentDocument?.documentElement;
+            if (opts.atEnd && scroller) scroller.scrollTop = scroller.scrollHeight;
+            scroller?.addEventListener('scroll', () => this.updateZipBookReaderProgress(), { passive: true });
+            this.applyBookReaderTheme();
+            this.updateZipBookReaderProgress();
+          } catch {}
+        }, { once: true });
         host.innerHTML = '';
         host.appendChild(iframe);
         this.bookReaderSpineIndex = index;
+        this.bookReaderScrollTop = 0;
+        this.bookReaderScrollMax = 0;
         this.bookReaderProgress = Math.round(((index + 1) / Math.max(1, this.bookReaderSpine.length)) * 100);
         this.bookReaderLocation = `Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
         this.bookReaderStatus = `EPUB loaded · Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
@@ -843,13 +869,32 @@ function booksView() {
     },
 
     canBookReaderPrev() {
-      return this.bookReaderRenderer === 'zip' ? this.bookReaderSpineIndex > 0 : !!this._bookReaderRendition;
+      return this.bookReaderRenderer === 'zip'
+        ? this.bookReaderScrollTop > 4 || this.bookReaderSpineIndex > 0
+        : !!this._bookReaderRendition;
     },
 
     canBookReaderNext() {
       return this.bookReaderRenderer === 'zip'
-        ? this.bookReaderSpineIndex < this.bookReaderSpine.length - 1
+        ? this.bookReaderScrollTop < this.bookReaderScrollMax - 4 || this.bookReaderSpineIndex < this.bookReaderSpine.length - 1
         : !!this._bookReaderRendition;
+    },
+
+    updateZipBookReaderProgress() {
+      if (this.bookReaderRenderer !== 'zip') return;
+      const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
+      const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
+      if (!scroller) return;
+      const top = Math.max(0, Number(scroller.scrollTop || 0));
+      const view = Math.max(1, Number(scroller.clientHeight || frame.clientHeight || 1));
+      const max = Math.max(0, Number(scroller.scrollHeight || 0) - view);
+      this.bookReaderScrollTop = top;
+      this.bookReaderScrollMax = max;
+      const pages = Math.max(1, Math.ceil((max + view) / view));
+      const page = Math.min(pages, Math.floor(top / view) + 1);
+      const chapterPart = max > 0 ? Math.min(1, top / max) : 1;
+      this.bookReaderProgress = Math.round(((this.bookReaderSpineIndex + chapterPart) / Math.max(1, this.bookReaderSpine.length)) * 100);
+      this.bookReaderLocation = `Chapter ${this.bookReaderSpineIndex + 1} of ${this.bookReaderSpine.length} · Page ${page} of ${pages}`;
     },
 
     bookReaderThemeValues() {
@@ -920,26 +965,39 @@ function booksView() {
     applyBookReaderTheme() {
       const theme = this.bookReaderThemeValues();
       try {
+        const rootScale = `${(112.5 * this.bookReaderFontScale / 100).toFixed(2)}%`;
         this._bookReaderRendition?.themes?.default?.({
           body: {
             color: theme.text,
             background: theme.bg,
             'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-            'line-height': '1.55',
-            'font-size': `${this.bookReaderFontScale}%`,
+            'line-height': '1.62',
+            'font-size': `${rootScale} !important`,
+            'max-width': '1120px',
+            margin: '0 auto !important',
+            padding: '32px clamp(24px, 5vw, 72px) 72px !important',
           },
           html: { background: theme.bg },
+          'body p, body li, body blockquote, body dd, body dt, body td, body th': {
+            'font-size': 'inherit !important',
+            'line-height': 'inherit !important',
+          },
         });
+        this._bookReaderRendition?.themes?.fontSize?.(rootScale);
         this._bookReaderRendition?.themes?.override?.('color', theme.text);
         this._bookReaderRendition?.themes?.override?.('background', theme.bg);
+        this._bookReaderRendition?.resize?.('100%', '100%');
       } catch {}
       try {
         const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
         const doc = frame?.contentDocument;
         doc?.documentElement?.style?.setProperty('background', theme.bg, 'important');
+        doc?.documentElement?.style?.setProperty('font-size', `${(18 * this.bookReaderFontScale / 100).toFixed(2)}px`, 'important');
         doc?.body?.style?.setProperty('background', theme.bg, 'important');
         doc?.body?.style?.setProperty('color', theme.text, 'important');
-        doc?.body?.style?.setProperty('font-size', `${(18 * this.bookReaderFontScale / 100).toFixed(2)}px`, 'important');
+        doc?.body?.style?.setProperty('font-size', '1rem', 'important');
+        doc?.querySelectorAll?.('p,li,blockquote,dd,dt,td,th')?.forEach?.(node => node.style.setProperty('font-size', 'inherit', 'important'));
+        this.updateZipBookReaderProgress();
       } catch {}
     },
 
@@ -979,8 +1037,16 @@ function booksView() {
 
     async bookReaderPrev() {
       if (this.bookReaderRenderer === 'zip') {
-        if (this.bookReaderBusy || this.bookReaderSpineIndex <= 0) return;
-        await this.displayZipEpubChapter(this.bookReaderSpineIndex - 1);
+        if (this.bookReaderBusy) return;
+        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
+        const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
+        if (scroller && scroller.scrollTop > 4) {
+          scroller.scrollBy({ top: -Math.max(240, scroller.clientHeight * .88), behavior: 'smooth' });
+          window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+          return;
+        }
+        if (this.bookReaderSpineIndex <= 0) return;
+        await this.displayZipEpubChapter(this.bookReaderSpineIndex - 1, { atEnd: true });
         return;
       }
       if (!this._bookReaderRendition || this.bookReaderBusy) return;
@@ -991,7 +1057,16 @@ function booksView() {
 
     async bookReaderNext() {
       if (this.bookReaderRenderer === 'zip') {
-        if (this.bookReaderBusy || this.bookReaderSpineIndex >= this.bookReaderSpine.length - 1) return;
+        if (this.bookReaderBusy) return;
+        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
+        const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
+        const max = scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0;
+        if (scroller && scroller.scrollTop < max - 4) {
+          scroller.scrollBy({ top: Math.max(240, scroller.clientHeight * .88), behavior: 'smooth' });
+          window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+          return;
+        }
+        if (this.bookReaderSpineIndex >= this.bookReaderSpine.length - 1) return;
         await this.displayZipEpubChapter(this.bookReaderSpineIndex + 1);
         return;
       }
@@ -1012,6 +1087,8 @@ function booksView() {
       this.bookReaderSpine = [];
       this.bookReaderSpineIndex = 0;
       this.bookReaderChapterOpen = false;
+      this.bookReaderScrollTop = 0;
+      this.bookReaderScrollMax = 0;
       this.bookReaderStatus = '';
       this.bookReaderProgress = 0;
       this.bookReaderLocation = '';
@@ -2283,6 +2360,39 @@ function booksView() {
       if (item._kind === 'audiobook') return { label: 'Audiobook', tone: 'blue' };
       if (this.isBookOffline(item)) return { label: 'On device', tone: 'green' };
       return { label: 'In library', tone: '' };
+    },
+
+    bookActivity(item = {}) {
+      return item?.book_activity || {
+        tracked: false, initial_download: null, device_users: [], kindle_users: [], kobo_users: [], events: [],
+      };
+    },
+
+    bookActivityUser(user = {}) {
+      return user.display_name || user.username || 'Unknown user';
+    },
+
+    bookActivityInitial(item = {}) {
+      const initial = this.bookActivity(item).initial_download;
+      return initial ? this.bookActivityUser(initial) : 'Not recorded';
+    },
+
+    bookActivityGroups(item = {}) {
+      const activity = this.bookActivity(item);
+      return [
+        { id: 'device', label: 'Downloaded locally', users: activity.device_users || [], tone: 'green' },
+        { id: 'kindle', label: 'Sent to Kindle', users: activity.kindle_users || [], tone: 'orange' },
+        { id: 'kobo', label: 'Sent to Kobo', users: activity.kobo_users || [], tone: 'blue' },
+      ];
+    },
+
+    bookActivityActionLabel(event = {}) {
+      return {
+        library_download: 'Added to the PiMedia library',
+        device_download: 'Downloaded to a local device',
+        kindle: 'Sent to Kindle',
+        kobo: 'Sent to Kobo',
+      }[event.action] || 'Book activity';
     },
 
     libraryTargetCount() {
@@ -3840,6 +3950,7 @@ function booksView() {
           this.bookDeliveryStatus = count > 1 ? `Sent to ${count} Kindle addresses.` : `Sent to ${target}.`;
           Alpine.store('app').toast(count > 1 ? `Sent to ${count} Kindle accounts: ${item.title}` : `Sent to Kindle: ${item.title}`, 'ok', 5000);
         }
+        await this._loadRecentlyAdded().catch(() => {});
         return failed === 0;
       } catch (e) {
         this._lastKindleFailure = {
@@ -3952,6 +4063,7 @@ function booksView() {
         const res = await API.bookSendToKobo(savedPath, item.title, opts);
         this.bookDeliveryStatus = 'Kobo delivery requested.';
         this._koboToast(res);
+        await this._loadRecentlyAdded().catch(() => {});
       } catch (e) {
         this.bookDeliveryStatus = e.message || 'Kobo delivery failed.';
         Alpine.store('app').toast(e.message, 'bad');

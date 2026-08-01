@@ -2792,6 +2792,11 @@ async def _auto_book_dispatch(qid: str) -> None:
 
         await mark_moved(qid, str(dest_dir), [str(path) for path in moved_paths])
 
+        from app.services.books import activity as book_activity
+        initial_user = entry.get("requested_by") or "unknown"
+        for path in moved_paths:
+            book_activity.record(path.name, path.stem, "library_download", initial_user, initial_user)
+
         # ── Kindle delivery ──────────────────────────────────────────────
         if kindle_requested and jellyfin_id:
             linked_emails = kindle_store.get_emails(jellyfin_id)
@@ -2817,6 +2822,9 @@ async def _auto_book_dispatch(qid: str) -> None:
                             logger.warning("auto-kindle: send failed file=%s: %s", path.name, e)
                             sent_fail += 1
                 logger.info("auto-kindle qid=%s moved=%d sent_ok=%d sent_fail=%d", qid, len(moved_paths), sent_ok, sent_fail)
+                if sent_ok:
+                    for path in moved_paths:
+                        book_activity.record(path.name, path.stem, "kindle", initial_user, initial_user, target="Kindle delivery")
 
         # ── Kobo delivery (Send2Ereader browser receiver) ────────────────
         # Publish each moved ebook to the selected paired receivers. If the
@@ -2846,6 +2854,9 @@ async def _auto_book_dispatch(qid: str) -> None:
             except Exception:
                 pass
             logger.info("auto-kobo qid=%s dev=%s ready=%d offline=%d fail=%d", qid, dev_id, pub_ok, pub_off, pub_fail)
+            if pub_ok or pub_off:
+                for path in moved_paths:
+                    book_activity.record(path.name, path.stem, "kobo", initial_user, initial_user, target="Kobo delivery")
     finally:
         # Always clear so we never re-fire even if part of the flow failed.
         async with _lock:

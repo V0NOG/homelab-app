@@ -88,3 +88,22 @@ def test_audiobook_discovery_caches_results_and_displays_artwork():
     assert "cached on this device" in html
     assert "booksAudioSourceResult" in html
     assert ".booksAudioSourceChoice:hover" in css
+
+
+def test_book_library_activity_and_desktop_reader_controls_are_visible():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    api = (ROOT / "frontend/js/api.js").read_text()
+
+    assert "Shared library activity" in html
+    assert "Original downloader not recorded" in html
+    assert "bookActivityGroups" in books
+    assert "bookActivityRecord" in api
+    assert "bookReaderScrollMax" in books
+    assert "scrollBy({ top:" in books
+    assert "themes?.fontSize" in books
+    assert "pimedia-reader-overrides" in books
+    assert "width: min(1440px, calc(100% - 148px))" in css
+    assert ".booksReaderTap::after" in css
+    assert "object-fit: contain" in css

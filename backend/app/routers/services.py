@@ -780,9 +780,10 @@ async def books_recently_added(req: Request):
     require_auth(req)
     import asyncio
     from app.services.media import library_scan
+    from app.services.books import activity as book_activity
     settings = get_settings()
     items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 24)
-    return JSONResponse({"items": items})
+    return JSONResponse({"items": book_activity.attach(items)})
 
 
 @router.get("/api/v1/audiobooks/recently-added")

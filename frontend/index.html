@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=346" />
+  <link rel="stylesheet" href="/css/app.css?v=347" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '346';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '347';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -9281,6 +9281,7 @@
                         <span class="bookLibraryBookCopy">
                           <strong x-text="bookTitle(item)"></strong>
                           <small x-text="[bookAuthor(item), item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item), item.size ? fmtSize(item.size) : '', fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small>
+                          <small class="bookLibraryOwner" x-show="item._kind !== 'audiobook'" x-text="bookActivityInitial(item) === 'Not recorded' ? 'Original downloader not recorded' : ('Added by ' + bookActivityInitial(item))"></small>
                         </span>
                         <span class="chip" :class="bookLibraryState(item).tone" x-text="bookLibraryState(item).label"></span>
                       </button>
@@ -9321,6 +9322,26 @@
                     <span class="chip" x-text="libraryTargetCount() ? libraryTargetCount() + ' delivery targets' : 'No delivery target'"></span>
                   </div>
                   <div class="bookLibraryPath" :title="bookPathLine(librarySelectedItem())" x-text="bookPathLine(librarySelectedItem())"></div>
+                  <section class="bookLibraryActivity" x-show="librarySelectedItem()?._kind !== 'audiobook'">
+                    <header>
+                      <div><span>Shared library activity</span><strong x-text="bookActivityInitial(librarySelectedItem()) === 'Not recorded' ? 'Original downloader not recorded' : (bookActivityInitial(librarySelectedItem()) + ' added this book')"></strong></div>
+                      <span class="chip" :class="bookActivity(librarySelectedItem()).tracked ? 'green' : ''" x-text="bookActivity(librarySelectedItem()).tracked ? 'Tracked' : 'Starts with next action'"></span>
+                    </header>
+                    <div class="bookLibraryActivityGroups">
+                      <template x-for="group in bookActivityGroups(librarySelectedItem())" :key="'book-activity-group:' + group.id">
+                        <article>
+                          <span class="bookLibraryActivityIcon" :class="group.id" x-text="group.id === 'device' ? '↓' : (group.id === 'kindle' ? 'K' : 'K')"></span>
+                          <span><strong x-text="group.label"></strong><small x-text="group.users.length ? group.users.map(user => bookActivityUser(user)).join(', ') : 'No users yet'"></small></span>
+                          <span class="chip" :class="group.tone" x-text="group.users.length"></span>
+                        </article>
+                      </template>
+                    </div>
+                    <div class="bookLibraryActivityTimeline" x-show="bookActivity(librarySelectedItem()).events.length">
+                      <template x-for="(event, index) in bookActivity(librarySelectedItem()).events.slice(0, 5)" :key="'book-activity-event:' + event.action + ':' + event.at + ':' + index">
+                        <div><span><strong x-text="bookActivityUser(event.user)"></strong><small x-text="bookActivityActionLabel(event) + (event.target ? ' · ' + event.target : '')"></small></span><time x-text="fmtRecentWhen(event.at)"></time></div>
+                      </template>
+                    </div>
+                  </section>
                   <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind !== 'audiobook'">
                     <button class="btn primary" type="button" @click="openSelectedReader(librarySelectedItem())" :disabled="bookReaderLaunchBusy"><span class="spinner sm" x-show="bookReaderLaunchBusy"></span><span x-text="bookReaderLaunchBusy ? 'Preparing reader…' : 'Open reader'"></span></button>
                     <button class="btn" type="button" @click="saveSelectedOffline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel || isBookOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Downloaded to this device' : 'Download to this device'"></button>
@@ -11219,7 +11240,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=343"></script>
+<script defer src="/js/api.js?v=347"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
@@ -11231,7 +11252,7 @@
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
 <script defer src="/js/views/manga-cinema.js?v=345"></script>
-<script defer src="/js/views/books.js?v=346"></script>
+<script defer src="/js/views/books.js?v=347"></script>
 <script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

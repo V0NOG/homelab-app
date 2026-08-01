@@ -25,6 +25,7 @@ from app.auth import kindle_store
 from app.services.books import oceanofpdf
 from app.services.books import gutenberg
 from app.services.books import recommendations as book_recommendations
+from app.services.books import activity as book_activity
 from app.services.files import manager as fm
 
 logger = logging.getLogger("routers.books")
@@ -316,7 +317,7 @@ async def books_library_match(
 
 
 @router.post("/download")
-async def books_download(req: Request, _user=Depends(require_auth)):
+async def books_download(req: Request, claims=Depends(require_auth)):
     try:
         body = await req.json()
     except Exception:
@@ -354,6 +355,10 @@ async def books_download(req: Request, _user=Depends(require_auth)):
     except Exception:
         pass
 
+    book_activity.record(
+        dest.name, title, "library_download",
+        claims.get("sub") or "unknown", claims.get("display_name") or "",
+    )
     return JSONResponse({
         "success": True,
         "path": str(dest),
@@ -445,6 +450,27 @@ async def books_file(
     )
 
 
+@router.post("/activity")
+async def books_record_activity(req: Request, claims: dict = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    action = str(body.get("action") or "").strip().lower()
+    if action != "device_download":
+        raise HTTPException(status_code=400, detail="Unsupported book activity")
+    rel = str(body.get("library_rel") or body.get("rel") or "").strip()
+    target = _resolve_library_book(rel)
+    root = get_settings().final_books_dir
+    library_rel = str(target.relative_to(root))
+    summary = book_activity.record(
+        library_rel, str(body.get("title") or target.stem), action,
+        claims.get("sub") or "unknown", claims.get("display_name") or "",
+        target=str(body.get("target") or "This device"),
+    )
+    return JSONResponse({"success": True, "activity": summary})
+
+
 @router.post("/send-to-kindle")
 async def books_send_to_kindle(req: Request):
     claims = require_auth(req)
@@ -527,6 +553,16 @@ async def books_send_to_kindle(req: Request):
         f"{title} · {len(sent)} destination{'s' if len(sent) != 1 else ''}",
         "ok" if not failed else "warn",
     )
+    if sent:
+        try:
+            rel = library_rel or str(file_path.relative_to(get_settings().final_books_dir))
+        except Exception:
+            rel = ""
+        if rel:
+            book_activity.record(
+                rel, title, "kindle", claims.get("sub") or "unknown", claims.get("display_name") or "",
+                target=f"Kindle · {len(sent)} destination{'s' if len(sent) != 1 else ''}",
+            )
 
     return JSONResponse({
         "success": not failed,
@@ -608,6 +644,16 @@ async def books_send_to_kobo(req: Request):
         f"{title} · {len(delivered)} device{'s' if len(delivered) != 1 else ''}",
         "ok" if not failed else "warn",
     )
+    if delivered:
+        try:
+            rel = str(file_path.relative_to(get_settings().final_books_dir))
+        except Exception:
+            rel = ""
+        if rel:
+            book_activity.record(
+                rel, title, "kobo", claims.get("sub") or "unknown", claims.get("display_name") or "",
+                target=f"Kobo · {len(delivered)} device{'s' if len(delivered) != 1 else ''}",
+            )
     return JSONResponse({
         "success": not failed,
         "filename": file_path.name,
