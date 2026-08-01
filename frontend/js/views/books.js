@@ -141,6 +141,25 @@ function booksView() {
     goodreadsLoading: false,
     goodreadsStatus: '',
 
+    bindBookQueueAutomation() {
+      if (this._bookQueueBound) return;
+      this._bookQueueBound = true;
+      const sync = () => {
+        this.syncBookDownloadState();
+        this.scheduleBookAutoImport();
+      };
+      const start = () => {
+        if (!Alpine.store('app')?.token || Alpine.store('app')?.offlineMode) return;
+        Promise.resolve(Alpine.store('queue')?.poll?.()).then(() => {
+          this.syncBookDownloadState();
+          this.scheduleBookAutoImport(600);
+        }).catch(() => {});
+      };
+      window.addEventListener('pimedia:queue-updated', sync);
+      window.addEventListener('pimedia:auth-ready', start);
+      start();
+    },
+
     async lazyInit() {
       this.restoreBookCoverCache();
       if (Alpine.store('app')?.offlineMode) {
@@ -177,17 +196,7 @@ function booksView() {
           if (detail.tab === 'books') this.setSection(detail.section || 'search');
         });
       }
-      if (!this._bookQueueBound) {
-        this._bookQueueBound = true;
-        window.addEventListener('pimedia:queue-updated', () => {
-          this.syncBookDownloadState();
-          this.scheduleBookAutoImport();
-        });
-        Alpine.store('queue')?.poll?.().then(() => {
-          this.syncBookDownloadState();
-          this.scheduleBookAutoImport(600);
-        });
-      }
+      this.bindBookQueueAutomation();
       if (!this._backBound) {
         this._backBound = true;
         window.addEventListener('pimedia:app-back', (event) => {

@@ -45,6 +45,8 @@ def test_book_and_audiobook_transfers_auto_import_only_when_confident():
 
     assert "bookAutoImportConfidence" in js
     assert "scheduleBookAutoImport" in js
+    assert "bindBookQueueAutomation" in js
+    assert "pimedia:auth-ready" in js
     assert "delivery_target: 'library'" in js
     assert "media.length === 1" in js
     assert "metadataVerified" in js

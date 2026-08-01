@@ -15,7 +15,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=344" />
+  <link rel="stylesheet" href="/css/app.css?v=345" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <script>window.PIMEDIA_ASSET_VERSION = '343';</script>
   <style>[x-cloak]{display:none!important}</style>
@@ -8626,7 +8626,7 @@
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected'}">
+  <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected'}">
     <div class="torrentCinemaFrame">
       <div class="torrentShell">
         <aside class="torrentSide">
@@ -11138,14 +11138,14 @@
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
 <script defer src="/js/views/torrents.js?v=343"></script>
-<script defer src="/js/views/queue.js?v=344"></script>
-<script defer src="/js/views/music-cinema.js?v=344"></script>
+<script defer src="/js/views/queue.js?v=345"></script>
+<script defer src="/js/views/music-cinema.js?v=345"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
-<script defer src="/js/views/manga-cinema.js?v=344"></script>
-<script defer src="/js/views/books.js?v=344"></script>
+<script defer src="/js/views/manga-cinema.js?v=345"></script>
+<script defer src="/js/views/books.js?v=345"></script>
 <script defer src="/js/views/offline-page.js?v=343"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
