@@ -52,3 +52,39 @@ def test_book_and_audiobook_transfers_auto_import_only_when_confident():
     assert "metadataVerified" in js
     assert "Manual check required" in js
     assert "Cancel request" in html
+
+
+def test_offline_library_book_chapters_and_reader_launch_are_integrated():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    offline_page = (ROOT / "frontend/js/views/offline-page.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert "Device Library" in html
+    assert "Search downloaded items" in html
+    assert "Delete from device" in html
+    assert "managerRows()" in offline_page
+    assert "managerDeleteRow" in offline_page
+    assert "booksReaderChapterDrawer" in html
+    assert "bookReaderChapterItems()" in books
+    assert "selectBookReaderChapter(index)" in books
+    assert "epubTocLabels" in books
+    assert "await this.saveBookOffline(local)" in books
+    assert "hl_pending_book_reader" in books
+    assert ".booksReaderChapterDrawer" in css
+
+
+def test_audiobook_discovery_caches_results_and_displays_artwork():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert "pimedia_audiobook_search_cache_v1" in books
+    assert "audioPageSuggestionItems()" in books
+    assert "cacheAudioSearch(q, this.audioResults, metadata)" in books
+    assert "item.cover_url" in books
+    assert "booksAudioSuggestions" in html
+    assert "Best audiobook-only matches" in html
+    assert "cached on this device" in html
+    assert "booksAudioSourceResult" in html
+    assert ".booksAudioSourceChoice:hover" in css

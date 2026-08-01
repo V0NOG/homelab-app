@@ -16,6 +16,66 @@
   --z-toast:   9000;
 }
 
+/* Audiobook discovery: cached suggestions, tactile sources, and reliable art */
+.booksCinemaPage .booksAudioSearchCard { display: grid; gap: 12px; }
+.booksCinemaPage .booksAudioSearchForm { grid-template-columns: minmax(0, 1fr) auto; }
+.booksAudioSearchField { position: relative; min-width: 0; }
+.booksAudioSearchField > input { width: 100%; }
+.booksAudioSuggestions {
+  position: absolute; z-index: 70; top: calc(100% + 8px); left: 0; right: 0; max-height: min(470px, 66vh);
+  overflow-y: auto; padding: 7px; border: 1px solid rgba(255,255,255,.14); border-radius: 16px;
+  background: rgba(18,21,28,.97); box-shadow: 0 24px 60px rgba(0,0,0,.38); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+}
+.booksAudioSuggestionStatus { display: flex; align-items: center; gap: 9px; padding: 11px; color: var(--muted); font-size: 12px; }
+.booksAudioSuggestion {
+  width: 100%; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 11px;
+  padding: 8px; border: 0; border-radius: 11px; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.booksAudioSuggestion:hover, .booksAudioSuggestion:focus-visible { outline: none; background: rgba(10,132,255,.12); }
+.booksAudioSuggestion img { width: 42px; height: 58px; object-fit: cover; border-radius: 7px; background: rgba(255,255,255,.06); }
+.booksAudioSuggestion > span:nth-child(2) { min-width: 0; display: grid; gap: 4px; }
+.booksAudioSuggestion strong, .booksAudioSuggestion small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksAudioSuggestion small { color: var(--muted); font-size: 11px; }
+.booksAudioSourcePicker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.booksAudioSourceChoice {
+  min-width: 0; display: grid; gap: 4px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 13px;
+  background: rgba(255,255,255,.03); color: var(--text); text-align: left; font: inherit; cursor: pointer;
+  transition: transform .17s ease, border-color .17s ease, background .17s ease, box-shadow .17s ease;
+}
+.booksAudioSourceChoice strong { font-size: 12px; }
+.booksAudioSourceChoice small { color: var(--muted); font-size: 10px; line-height: 1.35; }
+.booksAudioSourceChoice:hover, .booksAudioSourceChoice:focus-visible {
+  outline: none; transform: translateY(-2px); border-color: rgba(10,132,255,.42); background: rgba(10,132,255,.09); box-shadow: 0 10px 25px rgba(0,0,0,.14);
+}
+.booksAudioSourceChoice.active { border-color: rgba(110,231,167,.4); background: rgba(110,231,167,.1); }
+.booksAudioSourceChoice.active small { color: rgba(180,244,207,.76); }
+.booksAudioSourceResults { display: grid; gap: 8px; }
+.booksAudioSourceResult {
+  width: 100%; display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 9px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.025);
+  color: var(--text); text-align: left; font: inherit; cursor: pointer;
+  transition: transform .16s ease, border-color .16s ease, background .16s ease;
+}
+.booksAudioSourceResult:hover { transform: translateY(-1px); border-color: rgba(10,132,255,.36); background: rgba(10,132,255,.06); }
+.booksAudioSourceResult.active { border-color: rgba(110,231,167,.4); background: rgba(110,231,167,.075); }
+.booksAudioSourceResult > img { width: 50px; height: 68px; object-fit: cover; border-radius: 8px; background: rgba(255,255,255,.06); }
+.booksAudioSourceCopy { min-width: 0; display: grid; gap: 5px; }
+.booksAudioSourceCopy strong, .booksAudioSourceCopy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksAudioSourceCopy small, .booksAudioSourceHealth small { color: var(--muted); font-size: 10px; }
+.booksAudioSourceHealth { display: grid; justify-items: end; gap: 6px; }
+
+@media (max-width: 760px) {
+  .booksAudioSourcePicker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .booksCinemaPage .booksAudioSearchForm { grid-template-columns: minmax(0, 1fr); }
+  .booksCinemaPage .booksAudioSearchForm > .btn { width: 100%; justify-content: center; }
+  .booksAudioSourceResult { grid-template-columns: 46px minmax(0, 1fr); }
+  .booksAudioSourceResult > img { width: 46px; height: 62px; }
+  .booksAudioSourceHealth { grid-column: 2; grid-row: 2; justify-items: start; }
+  .booksAudioSourceResult { align-items: start; }
+}
+
 /* Immersive manga reader -------------------------------------------------- */
 .mangaReaderCinemaView {
   position: relative;
@@ -6384,9 +6444,77 @@ body.has-mini-player .toastHost { bottom: 106px; }
 
 .offlineHeroGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin: 14px 0;
+}
+
+/* Unified local-device library */
+.offlineManagerPanel { overflow: hidden; }
+.offlineManagerHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+  padding: 8px 4px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.offlineManagerHero h2 { margin: 10px 0 5px; font-size: clamp(24px, 3vw, 36px); }
+.offlineManagerHero p { max-width: 680px; margin: 0; color: var(--muted); line-height: 1.55; }
+.offlineManagerStorage { min-width: 150px; display: grid; gap: 3px; text-align: right; }
+.offlineManagerStorage strong { font-size: 26px; letter-spacing: -.03em; }
+.offlineManagerStorage small { color: var(--muted); }
+.offlineManagerToolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 330px);
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+}
+.offlineManagerToolbar > input {
+  width: 100%; min-height: 42px; padding: 0 13px; border: 1px solid var(--line);
+  border-radius: 12px; background: rgba(255,255,255,.045); color: var(--text); font: inherit;
+}
+.offlineManagerFilters { display: flex; gap: 7px; flex-wrap: wrap; }
+.offlineManagerFilters button {
+  min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: rgba(255,255,255,.035); color: var(--muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, color .16s ease, transform .16s ease;
+}
+.offlineManagerFilters button:hover { transform: translateY(-1px); border-color: rgba(10,132,255,.36); color: var(--text); }
+.offlineManagerFilters button.active { background: rgba(10,132,255,.14); border-color: rgba(10,132,255,.42); color: #a9d5ff; }
+.offlineManagerList { display: grid; gap: 8px; }
+.offlineManagerRow {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 9px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.025);
+}
+.offlineManagerOpen {
+  min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer;
+}
+.offlineManagerOpen > span:nth-child(2) { min-width: 0; display: grid; gap: 4px; }
+.offlineManagerOpen strong, .offlineManagerOpen small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offlineManagerOpen small { color: var(--muted); font-size: 11px; }
+.offlineManagerGlyph {
+  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px;
+  background: rgba(10,132,255,.13); color: #98ceff; font-size: 13px; font-weight: 900;
+}
+.offlineManagerGlyph.book { background: rgba(110,231,167,.12); color: #9bf0bd; }
+.offlineManagerGlyph.manga { background: rgba(182,133,255,.13); color: #d4b7ff; }
+.offlineManagerActions { display: flex; gap: 7px; }
+.offlineManagerDeleteModal .box { max-width: 470px; }
+
+@media (max-width: 900px) {
+  .offlineHeroGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .offlineManagerHero, .offlineManagerToolbar, .offlineManagerRow { grid-template-columns: minmax(0, 1fr); }
+  .offlineManagerStorage { min-width: 0; text-align: left; }
+  .offlineManagerOpen { grid-template-columns: 42px minmax(0, 1fr); }
+  .offlineManagerOpen > .chip { grid-column: 2; justify-self: start; }
+  .offlineManagerActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .offlineManagerActions .btn { width: 100%; justify-content: center; }
 }
 
 .offlineStatTile {
@@ -17027,6 +17155,43 @@ body:has(.migration-shell) {
   gap: 2px;
 }
 
+.booksReaderChapterTrigger {
+  width: 100%; padding: 5px 8px; border: 0; border-radius: 12px; background: transparent;
+  color: inherit; text-align: left; font: inherit; cursor: pointer;
+}
+.booksReaderChapterTrigger:hover { background: rgba(255,255,255,.08); }
+.booksReaderChapterTrigger:disabled { cursor: default; }
+.booksReaderChapterTrigger:disabled:hover { background: transparent; }
+.booksImmersiveReader.is-paper .booksReaderChapterTrigger:hover { background: rgba(38,30,21,.07); }
+
+.booksReaderChapterScrim {
+  position: absolute; z-index: 30; inset: 0; display: flex; justify-content: flex-end;
+  background: rgba(4,6,10,.5); backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
+  animation: booksChapterScrimIn .18s ease both;
+}
+.booksReaderChapterDrawer {
+  width: min(410px, 92vw); height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  padding: max(18px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+  border-left: 1px solid rgba(255,255,255,.13); background: rgba(17,20,27,.96); color: #f8fafc;
+  box-shadow: -28px 0 70px rgba(0,0,0,.35); animation: booksChapterDrawerIn .2s cubic-bezier(.2,.8,.2,1) both;
+}
+.booksReaderChapterDrawer > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 5px 14px; }
+.booksReaderChapterDrawer > header > div { min-width: 0; display: grid; gap: 4px; }
+.booksReaderChapterDrawer > header span { color: #8bbcff; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .09em; }
+.booksReaderChapterDrawer > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksReaderChapterDrawer > header button { width: 38px; height: 38px; border: 0; border-radius: 12px; background: rgba(255,255,255,.07); color: #fff; font-size: 22px; cursor: pointer; }
+.booksReaderChapterList { min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 6px; padding: 3px; overscroll-behavior: contain; }
+.booksReaderChapterList > button {
+  display: grid; gap: 4px; padding: 12px 13px; border: 1px solid transparent; border-radius: 13px;
+  background: rgba(255,255,255,.035); color: #f8fafc; text-align: left; font: inherit; cursor: pointer;
+}
+.booksReaderChapterList > button:hover { background: rgba(255,255,255,.075); }
+.booksReaderChapterList > button.active { border-color: rgba(110,231,167,.34); background: rgba(110,231,167,.11); }
+.booksReaderChapterList > button span { font-size: 13px; font-weight: 800; }
+.booksReaderChapterList > button small { color: rgba(248,250,252,.52); font-size: 10px; }
+@keyframes booksChapterScrimIn { from { opacity: 0; } }
+@keyframes booksChapterDrawerIn { from { transform: translateX(24px); opacity: 0; } }
+
 .booksReaderIdentity strong,
 .booksReaderIdentity small {
   overflow: hidden;
@@ -17199,7 +17364,15 @@ body:has(.migration-shell) {
   .booksReaderTypeSize strong { display: none; }
   .booksReaderTypeSize button { width: 34px; }
   .booksReaderIdentity strong { font-size: 12px; }
+  .booksReaderChapterScrim { align-items: flex-end; }
+  .booksReaderChapterDrawer {
+    width: 100%; height: min(72dvh, 660px); padding-top: 16px; border-left: 0; border-top: 1px solid rgba(255,255,255,.13);
+    border-radius: 22px 22px 0 0; animation-name: booksChapterDrawerMobileIn;
+  }
+  .offlineBookChapterSelect { width: 100%; min-height: 42px; }
 }
+
+@keyframes booksChapterDrawerMobileIn { from { transform: translateY(28px); opacity: 0; } }
 
 .booksCinemaPage .booksFilePicker {
   display: flex;

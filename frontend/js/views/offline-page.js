@@ -1,6 +1,10 @@
 function offlineView() {
   return {
-    tab: localStorage.getItem('hl_offline_tab') || 'movies',
+    tab: localStorage.getItem('hl_offline_tab') || 'manage',
+    managerKind: 'all',
+    managerQuery: '',
+    managerDeleteOpen: false,
+    managerDeleteRow: null,
     mediaView: localStorage.getItem('hl_offline_media_view') || 'watch',
     mediaSavedRoot: localStorage.getItem('hl_offline_media_saved_root') || 'movies',
     bookView: localStorage.getItem('hl_offline_book_view') || 'library',
@@ -73,7 +77,7 @@ function offlineView() {
     },
 
     setTab(tab) {
-      if (!['movies', 'books', 'manga', 'downloads'].includes(tab)) return;
+      if (!['manage', 'movies', 'books', 'manga', 'downloads'].includes(tab)) return;
       this.tab = tab;
       localStorage.setItem('hl_offline_tab', tab);
       this.refreshForTab();
@@ -108,7 +112,9 @@ function offlineView() {
     },
 
     async refreshForTab() {
-      if (this.tab === 'movies') {
+      if (this.tab === 'manage') {
+        await Promise.all([this.loadSaved(), this.loadBooks(), this.loadManga()]);
+      } else if (this.tab === 'movies') {
         await this.loadSaved();
         await this.loadBrowse();
       } else if (this.tab === 'books') {
@@ -116,6 +122,74 @@ function offlineView() {
       } else if (this.tab === 'manga') {
         await this.loadManga();
       }
+    },
+
+    managerRows() {
+      const videos = (this.videoItems || []).map(item => ({
+        key: `video:${item.id}`, kind: 'video', label: this.videoRoot(item) === 'tv' ? 'TV' : 'Movie',
+        title: item.title || item.filename || 'Offline video', meta: this.mediaMeta(item), size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
+      }));
+      const books = (this.bookItems || []).map(item => ({
+        key: `book:${item.id}`, kind: 'book', label: 'Book', title: item.title || item.filename || 'Offline book',
+        meta: this.bookMeta(item), size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
+      }));
+      const manga = (this.mangaItems || []).map(item => ({
+        key: `manga:${item.id}`, kind: 'manga', label: 'Manga', title: item.series?.title || 'Offline manga',
+        meta: [`Chapter ${item.chapter?.chapter || '?'}`, `${item.page_count || item.pages?.length || 0} pages`, this.mangaRecordProgress(item)].filter(Boolean).join(' · '),
+        size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
+      }));
+      const q = this.managerQuery.trim().toLowerCase();
+      return [...videos, ...books, ...manga]
+        .filter(row => this.managerKind === 'all' || row.kind === this.managerKind)
+        .filter(row => !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q))
+        .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+    },
+
+    managerTotalSize() {
+      return [...(this.videoItems || []), ...(this.bookItems || []), ...(this.mangaItems || [])]
+        .reduce((total, item) => total + Number(item.size || 0), 0);
+    },
+
+    managerKindCount(kind) {
+      if (kind === 'video') return this.videoItems.length;
+      if (kind === 'book') return this.bookItems.length;
+      if (kind === 'manga') return this.mangaItems.length;
+      return this.videoItems.length + this.bookItems.length + this.mangaItems.length;
+    },
+
+    async openManagerRow(row) {
+      if (!row?.item) return;
+      if (row.kind === 'book') {
+        this.setTab('books');
+        await this.openBook(row.item);
+      } else if (row.kind === 'manga') {
+        this.setTab('manga');
+        this.openManga(row.item);
+      } else {
+        this.setTab('movies');
+        this.setMediaView('watch');
+        await this.openVideo(row.item);
+      }
+    },
+
+    requestManagerDelete(row) {
+      this.managerDeleteRow = row || null;
+      this.managerDeleteOpen = !!row;
+    },
+
+    closeManagerDelete() {
+      this.managerDeleteOpen = false;
+      this.managerDeleteRow = null;
+    },
+
+    async confirmManagerDelete() {
+      const row = this.managerDeleteRow;
+      if (!row) return this.closeManagerDelete();
+      this.managerDeleteOpen = false;
+      if (row.kind === 'book') await this.removeBook(row.item);
+      else if (row.kind === 'manga') await this.removeManga(row.item);
+      else await this.removeVideo(row.item);
+      this.managerDeleteRow = null;
     },
 
     async loadAll() {

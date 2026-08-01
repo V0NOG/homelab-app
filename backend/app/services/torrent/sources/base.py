@@ -33,6 +33,7 @@ class TorrentResult:
     uploaded_at: Optional[datetime]
     is_trusted: bool
     torrent_url: Optional[str] = None
+    cover_url: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -48,6 +49,7 @@ class TorrentResult:
             "uploaded_at": self.uploaded_at.isoformat() if self.uploaded_at else None,
             "is_trusted": self.is_trusted,
             "torrent_url": self.torrent_url,
+            "cover_url": self.cover_url,
         }
 
 

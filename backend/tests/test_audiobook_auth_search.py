@@ -154,6 +154,20 @@ def test_audiobookbay_search_url_normalises_uppercase_query():
     assert "Fourth+wing" not in urls[0]
 
 
+def test_audiobookbay_extracts_absolute_post_cover_art():
+    html = '<html><head><meta property="og:image" content="/covers/dune.jpg"></head></html>'
+    assert audiobookbay._extract_cover_url(html, "https://audiobookbay.lu/abss/dune/") == "https://audiobookbay.lu/covers/dune.jpg"
+
+
+def test_torrent_result_serialises_cover_art():
+    item = TorrentResult(
+        title="Dune", magnet="magnet:?xt=urn:btih:abc", info_hash="abc", seeders=1, leechers=0,
+        size_bytes=42, source="audiobookbay", category="audiobooks", uploader="",
+        uploaded_at=None, is_trusted=False, cover_url="https://example.test/dune.jpg",
+    )
+    assert item.to_dict()["cover_url"] == "https://example.test/dune.jpg"
+
+
 def test_frontend_audiobook_search_distinguishes_auth_provider_network_and_invalid_response():
     repo = repo_root()
     js = (repo / "frontend/js/views/audiobooks.js").read_text()

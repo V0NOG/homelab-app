@@ -12,7 +12,7 @@ import html as html_lib
 import logging
 import os
 import re
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote_plus, urlparse, urljoin
 from urllib.parse import unquote
 
 import httpx
@@ -97,6 +97,7 @@ _NAV_PATH_RE = re.compile(
 _SIZE_RE = re.compile(r'(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)\b', re.IGNORECASE)
 _SEEDS_RE = re.compile(r'[Ss]eeds?[:\s]+(\d+)')
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_OG_IMAGE_RE = re.compile(r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]+content=["\']([^"\']+)', re.IGNORECASE)
 _BLOCK_PAGE_MARKERS = (
     "window.cheqrequestid",
     "__resolvecheq",
@@ -114,6 +115,23 @@ def _strip_html(s: str) -> str:
     s = re.sub(r'<[^>]+>', ' ', s)
     s = html_lib.unescape(s)
     return re.sub(r'\s+', ' ', s).strip()
+
+
+def _extract_cover_url(html: str, page_url: str) -> str:
+    if BeautifulSoup is not None:
+        try:
+            soup = BeautifulSoup(html, "html.parser")
+            meta = soup.select_one('meta[property="og:image"], meta[name="twitter:image"], meta[property="twitter:image"]')
+            candidate = (meta.get("content") if meta else "") or ""
+            if not candidate:
+                image = soup.select_one('article img[src], .post img[src], .entry-content img[src], img.wp-post-image[src]')
+                candidate = (image.get("src") if image else "") or ""
+            if candidate and not candidate.startswith("data:"):
+                return urljoin(page_url, candidate)
+        except Exception:
+            pass
+    match = _OG_IMAGE_RE.search(html)
+    return urljoin(page_url, html_lib.unescape(match.group(1))) if match else ""
 
 
 def _title_from_url(url: str) -> str:
@@ -303,6 +321,8 @@ async def _fetch_post(client: httpx.AsyncClient, url: str, title: str) -> Torren
             uploader="",
             uploaded_at=None,
             is_trusted=False,
+            torrent_url=url,
+            cover_url=_extract_cover_url(html, url) or None,
         )
     except Exception as e:
         logger.debug("ABB post %s: %s", url, e)

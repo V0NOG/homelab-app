@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=345" />
+  <link rel="stylesheet" href="/css/app.css?v=346" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '343';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '346';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -387,6 +387,10 @@
     </div>
 
     <div class="offlineHeroGrid">
+      <button class="offlineStatTile" type="button" @click="setTab('manage')" :class="{active:tab==='manage'}">
+        <span>Device Library</span>
+        <strong x-text="managerKindCount('all')"></strong>
+      </button>
       <button class="offlineStatTile" type="button" @click="setTab('movies')" :class="{active:tab==='movies'}">
         <span>Movies/TV</span>
         <strong x-text="videoItems.length"></strong>
@@ -407,12 +411,58 @@
 
     <div class="musicPillNav offlinePillNav">
       <div class="segControl"
-           :style="'--seg-n:4;--seg-idx:' + ['movies','books','manga','downloads'].indexOf(tab)">
+           :style="'--seg-n:5;--seg-idx:' + ['manage','movies','books','manga','downloads'].indexOf(tab)">
         <div class="segPill"></div>
+        <button class="segBtn" :class="{active:tab==='manage'}" @click="setTab('manage')">Library</button>
         <button class="segBtn" :class="{active:tab==='movies'}" @click="setTab('movies')">Movies/TV</button>
         <button class="segBtn" :class="{active:tab==='books'}" @click="setTab('books')">Books</button>
         <button class="segBtn" :class="{active:tab==='manga'}" @click="setTab('manga')">Manga</button>
         <button class="segBtn" :class="{active:tab==='downloads'}" @click="setTab('downloads')">Downloads</button>
+      </div>
+    </div>
+
+    <div class="offlinePageGrid" x-show="tab==='manage'">
+      <section class="card offlinePanel offlineManagerPanel">
+        <div class="offlineManagerHero">
+          <div><span class="chip blue">Stored on this device</span><h2>Offline library</h2><p>Everything below is available without PiMedia. Open it here or remove the local copy to reclaim space.</p></div>
+          <div class="offlineManagerStorage"><strong x-text="fmtSize(managerTotalSize())"></strong><small>known local storage</small></div>
+        </div>
+        <div class="offlineManagerToolbar">
+          <div class="offlineManagerFilters" role="group" aria-label="Filter offline library">
+            <button type="button" :class="{active:managerKind==='all'}" @click="managerKind='all'" x-text="'All ' + managerKindCount('all')"></button>
+            <button type="button" :class="{active:managerKind==='video'}" @click="managerKind='video'" x-text="'Video ' + managerKindCount('video')"></button>
+            <button type="button" :class="{active:managerKind==='book'}" @click="managerKind='book'" x-text="'Books ' + managerKindCount('book')"></button>
+            <button type="button" :class="{active:managerKind==='manga'}" @click="managerKind='manga'" x-text="'Manga ' + managerKindCount('manga')"></button>
+          </div>
+          <input type="search" x-model="managerQuery" placeholder="Search downloaded items" aria-label="Search downloaded items" />
+        </div>
+        <div class="offlineManagerList" x-show="managerRows().length">
+          <template x-for="row in managerRows()" :key="row.key">
+            <article class="offlineManagerRow">
+              <button class="offlineManagerOpen" type="button" @click="openManagerRow(row)">
+                <span class="offlineManagerGlyph" :class="row.kind" x-text="row.kind === 'manga' ? 'M' : (row.kind === 'book' ? 'B' : '▶')"></span>
+                <span><strong x-text="row.title"></strong><small x-text="row.meta"></small></span>
+                <span class="chip" x-text="row.label"></span>
+              </button>
+              <div class="offlineManagerActions">
+                <button class="btn sm primary" type="button" @click="openManagerRow(row)" x-text="row.kind === 'video' ? 'Watch' : 'Read'"></button>
+                <button class="btn sm musicCancelBtn" type="button" @click="requestManagerDelete(row)">Delete</button>
+              </div>
+            </article>
+          </template>
+        </div>
+        <div class="emptyState compact flush" x-show="!managerRows().length">
+          <div class="emptyStateTitle">No matching offline downloads</div>
+          <div class="emptyStateText">Save a book, manga chapter, movie, or TV episode and it will appear here automatically.</div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal offlineManagerDeleteModal" :class="{show:managerDeleteOpen}" @click.self="closeManagerDelete()" @keydown.escape.window="managerDeleteOpen && closeManagerDelete()" x-cloak>
+      <div class="box sm" role="alertdialog" aria-modal="true">
+        <div class="modalHeader"><div><span class="chip red">Delete local copy</span><div class="title" style="margin:8px 0 0;" x-text="managerDeleteRow?.title || 'Offline download'"></div></div><button class="iconBtn" type="button" @click="closeManagerDelete()" aria-label="Close">×</button></div>
+        <p class="hint">This removes only the copy stored on this device. The PiMedia library or online source is not deleted.</p>
+        <div class="musicCancelConfirmActions"><button class="btn" type="button" @click="closeManagerDelete()">Keep download</button><button class="btn musicCancelBtn" type="button" @click="confirmManagerDelete()">Delete from device</button></div>
       </div>
     </div>
 
@@ -750,6 +800,9 @@
           <button class="btn sm" type="button" @click="closeBook()">Close</button>
         </div>
         <div class="offlineBookReaderActions" x-show="bookReader.bookReaderKind === 'epub'">
+          <select class="input sm offlineBookChapterSelect" :value="bookReader.bookReaderSpineIndex" @change="bookReader.selectBookReaderChapter($event.target.value)" :disabled="bookReader.bookReaderBusy || !bookReader.bookReaderSpine.length" aria-label="Choose book chapter">
+            <template x-for="chapter in bookReader.bookReaderChapterItems()" :key="'offline-book-chapter:' + chapter.index"><option :value="chapter.index" x-text="chapter.label"></option></template>
+          </select>
           <button class="btn sm" type="button" @click="bookReader.bookReaderPrev()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderPrev()">Previous</button>
           <button class="btn sm primary" type="button" @click="bookReader.bookReaderNext()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderNext()">Next</button>
           <button class="btn sm" type="button" @click="setBookTheme('dark')" :class="{primary:bookReader.bookReaderTheme === 'dark'}">Dark</button>
@@ -9113,16 +9166,16 @@
                         <small x-text="bookDeviceStatus(selectedBookOrFallback())"></small>
                       </span>
                       <button class="btn" :class="{'primary': !!bookDetailLocalItem(selectedBookOrFallback())}" type="button"
-                              @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : saveBookDetailOffline(selectedBookOrFallback())"
-                              :disabled="!bookDetailLocalItem(selectedBookOrFallback()) || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]">
-                        <span class="spinner sm" x-show="!!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" aria-hidden="true"></span>
-                        <span x-text="offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel] || (isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Read offline' : 'Download to this device')"></span>
+                              @click="openSelectedReader(bookDetailLocalItem(selectedBookOrFallback()) || selectedBookOrFallback())"
+                              :disabled="bookReaderLaunchBusy || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]">
+                        <span class="spinner sm" x-show="bookReaderLaunchBusy || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" aria-hidden="true"></span>
+                        <span x-text="bookReaderLaunchBusy ? 'Preparing reader…' : 'Open reader'"></span>
                       </button>
                     </article>
                     <article class="bookAcquisitionStep is-optional" :class="{'is-complete': isBookOffline(bookDetailLocalItem(selectedBookOrFallback()))}">
                       <span class="bookAcquisitionNumber">3</span>
                       <span class="bookAcquisitionCopy"><strong x-text="hasEReader() ? 'Read or send' : 'Read in PiMedia'"></strong><small x-text="hasEReader() ? 'Open the local reader or send to a device linked to your account.' : 'No e-reader is linked, so this stays private and local to your PiMedia account and device.'"></small></span>
-                      <button class="btn" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : (hasEReader() ? setSection('delivery') : saveBookDetailOffline(selectedBookOrFallback()))" :disabled="!isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) && !bookDetailLocalItem(selectedBookOrFallback())" x-text="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open reader' : (hasEReader() ? 'My devices' : 'Download for reading')"></button>
+                      <button class="btn" type="button" @click="openSelectedReader(bookDetailLocalItem(selectedBookOrFallback()) || selectedBookOrFallback())" :disabled="bookReaderLaunchBusy" x-text="bookReaderLaunchBusy ? 'Preparing reader…' : 'Open reader'"></button>
                     </article>
                   </div>
                 </div>
@@ -9164,7 +9217,7 @@
                   <span class="chip green">Nothing to configure</span>
                   <strong>Download once, then read inside PiMedia.</strong>
                   <small>The offline copy is stored only in this browser on this device. Kindle and Kobo actions stay hidden until you link one from your own account.</small>
-                  <button class="btn primary" type="button" @click="isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? openSelectedReader(bookDetailLocalItem(selectedBookOrFallback())) : (bookDetailLocalItem(selectedBookOrFallback()) ? saveBookDetailOffline(selectedBookOrFallback()) : downloadSelectedBook(selectedBookOrFallback()))" :disabled="bookDetailResolving || bookLibraryBusy || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" x-text="bookDetailLocalItem(selectedBookOrFallback()) ? (isBookOffline(bookDetailLocalItem(selectedBookOrFallback())) ? 'Open offline reader' : 'Download to this device') : 'Download to Library'"></button>
+                  <button class="btn primary" type="button" @click="openSelectedReader(bookDetailLocalItem(selectedBookOrFallback()) || selectedBookOrFallback())" :disabled="bookDetailResolving || bookLibraryBusy || bookReaderLaunchBusy || !!offlineProgress[bookDetailLocalItem(selectedBookOrFallback())?.rel]" x-text="bookReaderLaunchBusy ? 'Preparing reader…' : 'Open reader'"></button>
                 </div>
               </section>
             </div>
@@ -9269,7 +9322,7 @@
                   </div>
                   <div class="bookLibraryPath" :title="bookPathLine(librarySelectedItem())" x-text="bookPathLine(librarySelectedItem())"></div>
                   <div class="bookLibraryInspectorActions" x-show="librarySelectedItem()?._kind !== 'audiobook'">
-                    <button class="btn primary" type="button" @click="openSelectedReader(librarySelectedItem())">Open reader</button>
+                    <button class="btn primary" type="button" @click="openSelectedReader(librarySelectedItem())" :disabled="bookReaderLaunchBusy"><span class="spinner sm" x-show="bookReaderLaunchBusy"></span><span x-text="bookReaderLaunchBusy ? 'Preparing reader…' : 'Open reader'"></span></button>
                     <button class="btn" type="button" @click="saveSelectedOffline(librarySelectedItem())" :disabled="!librarySelectedItem()?.rel || isBookOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Downloaded to this device' : 'Download to this device'"></button>
                     <button class="btn" type="button" x-show="hasKindle()" @click="sendSelectedBookToKindle(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kindle</button>
                     <button class="btn" type="button" x-show="hasKobo()" @click="sendSelectedBookToKobo(librarySelectedItem())" :disabled="!!bookDeliveryBusy">Send to Kobo</button>
@@ -9352,20 +9405,39 @@
           </section>
 
           <section class="torrentView active" x-show="section==='audio'">
-            <div class="torrentSearchWrap" id="bookAudioSearchCard">
-              <form class="torrentSearch" @submit.prevent="searchAudio()">
-                <input x-model="audioQuery" data-books-audio-search placeholder="Search audiobook title, author, narrator, or series..." autocomplete="off" />
-                <select x-model="audioSource">
-                  <option value="audiobookbay">AudioBookBay</option>
-                  <option value="all">All sources</option>
-                  <option value="piratebay">PirateBay</option>
-                  <option value="1337x">1337x</option>
-                </select>
+            <div class="torrentSearchWrap booksAudioSearchCard" id="bookAudioSearchCard">
+              <form class="torrentSearch booksAudioSearchForm" @submit.prevent="searchAudio()">
+                <div class="booksAudioSearchField" @click.outside="audioSearchOpen = false">
+                  <input x-model="audioQuery" data-books-audio-search placeholder="Search audiobook title, author, narrator, or series..." autocomplete="off"
+                         @input="scheduleAudioPageSuggestions()" @focus="audioSearchOpen = true" @keydown.escape="audioSearchOpen = false" />
+                  <div class="booksAudioSuggestions" x-show="audioSearchOpen && (audioPageSuggestionItems().length || audioSuggestionLoading)" x-cloak>
+                    <div class="booksAudioSuggestionStatus" x-show="audioSuggestionLoading"><span class="spinner sm"></span><span>Checking the audiobook catalog…</span></div>
+                    <template x-for="(item, index) in audioPageSuggestionItems()" :key="'audio-page-suggestion:' + audioResultKey(item, index)">
+                      <button class="booksAudioSuggestion" type="button" @click="chooseAudioPageSuggestion(item)">
+                        <img :src="bookCoverUrl(item)" alt="" @error="handleBookCoverError(item)" />
+                        <span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || 'Audiobook' "></small></span>
+                        <span class="chip" :class="item._audioCachedSearch ? 'green' : 'blue'" x-text="item._audioCachedSearch ? (item._audioCacheCount + ' cached') : 'Catalog'"></span>
+                      </button>
+                    </template>
+                  </div>
+                </div>
                 <button class="btn primary" type="submit" :disabled="audioLoading || !audioQuery.trim()" :class="{'is-loading': audioLoading}">
                   <span class="spinner sm" x-show="audioLoading" aria-hidden="true"></span>
                   <span x-text="audioLoading ? 'Searching...' : 'Search audio'"></span>
                 </button>
               </form>
+              <div class="booksAudioSourcePicker" role="group" aria-label="Audiobook search source">
+                <template x-for="source in [
+                  {id:'audiobookbay', label:'AudioBookBay', help:'Best audiobook-only matches'},
+                  {id:'all', label:'All sources', help:'Broader fallback search'},
+                  {id:'piratebay', label:'PirateBay', help:'Search its audio listings'},
+                  {id:'1337x', label:'1337x', help:'Search its audio listings'}
+                ]" :key="source.id">
+                  <button type="button" class="booksAudioSourceChoice" :class="{active: audioSource === source.id}" @click="audioSource = source.id">
+                    <strong x-text="source.label"></strong><small x-text="source.help"></small>
+                  </button>
+                </template>
+              </div>
               <div class="mini" x-show="audioLoading || audioStatus" x-text="audioStatus"></div>
             </div>
 
@@ -9395,17 +9467,18 @@
               </section>
               <section class="panel">
                 <div class="panelHeader">
-                  <div><h3>Audiobook sources</h3><p>AudioBookBay uses background search jobs so the PWA stays responsive.</p></div>
+                  <div><h3>Audiobook sources</h3><p>Results are cached on this device for instant repeat searches, then refreshed quietly in the background.</p></div>
                   <span class="chip blue" x-text="audioSourceLabel()"></span>
                 </div>
-                <div class="queueList" x-show="audioResults.length">
+                <div class="booksAudioSourceResults" x-show="audioResults.length">
                   <template x-for="(item, index) in audioResults" :key="'audio-result:' + audioResultKey(item, index) + ':' + index">
-                    <button class="queueRow" type="button" :class="{active: audioSelected && audioResultKey(audioSelected) === audioResultKey(item, index)}" @click="selectAudioItem(item)">
-                      <span>
+                    <button class="booksAudioSourceResult" type="button" :class="{active: audioSelected && audioResultKey(audioSelected) === audioResultKey(item, index)}" @click="selectAudioItem(item)">
+                      <img :src="bookCoverUrl(item)" alt="" @error="handleBookCoverError(item)" />
+                      <span class="booksAudioSourceCopy">
                         <strong x-text="bookTitle(item)"></strong>
                         <small x-text="audioMetaLine(item)"></small>
                       </span>
-                      <span class="chip" :class="(item.seeders || 0) > 0 ? 'green' : 'orange'" x-text="(item.seeders || 0) + ' S'"></span>
+                      <span class="booksAudioSourceHealth"><span class="chip" :class="(item.seeders || 0) > 0 ? 'green' : 'orange'" x-text="(item.seeders || 0) + ' seeders'"></span><small x-text="audioSelected && audioResultKey(audioSelected) === audioResultKey(item, index) ? 'Selected' : 'Choose source'"></small></span>
                     </button>
                   </template>
                 </div>
@@ -9427,10 +9500,10 @@
                   <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close reader" title="Close reader">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
                   </button>
-                  <div class="booksReaderIdentity">
+                  <button class="booksReaderIdentity booksReaderChapterTrigger" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Choose chapter">
                     <strong x-text="bookReaderTitle()"></strong>
                     <small x-text="bookReaderProgressLabel()"></small>
-                  </div>
+                  </button>
                   <div class="booksReaderTopActions">
                     <button class="booksReaderIconButton" type="button" @click="setBookReaderTheme(bookReaderTheme === 'dark' ? 'paper' : 'dark')" aria-label="Change reader theme" title="Change reader theme">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A7 7 0 0 1 12 3z"/></svg>
@@ -9443,6 +9516,19 @@
                     </button>
                   </div>
                 </header>
+
+                <div class="booksReaderChapterScrim" x-show="bookReaderItem && bookReaderChapterOpen" @click.self="toggleBookReaderChapters(false)" x-cloak>
+                  <aside class="booksReaderChapterDrawer" role="dialog" aria-modal="true" aria-label="Book chapters">
+                    <header><div><span>Contents</span><strong x-text="bookReaderTitle()"></strong></div><button type="button" @click="toggleBookReaderChapters(false)" aria-label="Close chapters">×</button></header>
+                    <div class="booksReaderChapterList">
+                      <template x-for="chapter in bookReaderChapterItems()" :key="'book-reader-chapter:' + chapter.index + ':' + (chapter.href || chapter.path || '')">
+                        <button type="button" :class="{active:chapter.index === bookReaderSpineIndex}" @click="selectBookReaderChapter(chapter.index)">
+                          <span x-text="chapter.label"></span><small x-text="chapter.index === bookReaderSpineIndex ? 'Reading now' : ('Chapter ' + (chapter.index + 1))"></small>
+                        </button>
+                      </template>
+                    </div>
+                  </aside>
+                </div>
 
                 <div class="booksReaderCanvas" x-show="bookReaderItem" @click="toggleBookReaderChrome()">
                   <button class="booksReaderTap booksReaderTapPrev" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()" aria-label="Previous page"></button>
@@ -11145,8 +11231,8 @@
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
 <script defer src="/js/views/manga-cinema.js?v=345"></script>
-<script defer src="/js/views/books.js?v=345"></script>
-<script defer src="/js/views/offline-page.js?v=343"></script>
+<script defer src="/js/views/books.js?v=346"></script>
+<script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
