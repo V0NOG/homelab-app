@@ -154,6 +154,14 @@ def test_audiobookbay_search_url_normalises_uppercase_query():
     assert "Fourth+wing" not in urls[0]
 
 
+def test_audiobookbay_uses_fast_direct_path_before_proxy_and_bounds_timeout():
+    source = (repo_root() / "backend/app/services/torrent/sources/audiobookbay.py").read_text()
+    assert "proxies = [None]" in source
+    assert "proxies.append(_TOR_PROXY)" in source
+    assert "_SEARCH_CACHE_TTL = 6 * 60 * 60" in source
+    assert audiobookbay._DOMAIN_RACE_TIMEOUT <= 20
+
+
 def test_audiobookbay_extracts_absolute_post_cover_art():
     html = '<html><head><meta property="og:image" content="/covers/dune.jpg"></head></html>'
     assert audiobookbay._extract_cover_url(html, "https://audiobookbay.lu/abss/dune/") == "https://audiobookbay.lu/covers/dune.jpg"

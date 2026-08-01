@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=347" />
+  <link rel="stylesheet" href="/css/app.css?v=348" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '347';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '348';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -9678,7 +9678,7 @@
 
           <section class="torrentView active booksTransferManagerView" x-show="section==='queue'" x-cloak :data-mobile-book-pane="bookMobileTransferPane" aria-label="E-reader target management">
             <div class="contentGrid">
-              <section class="panel booksFitPanel">
+              <section class="panel booksFitPanel booksLinkedDevicesPanel">
                 <div class="panelHeader">
                   <div><h3>Your linked devices</h3><p>These destinations belong to this account. Sending controls only appear after a device is linked.</p></div>
                   <button class="btn sm" type="button" @click="refreshEReaderStatus()" :disabled="kindleAddressBusy || bookDeliveryBusy">Refresh</button>
@@ -9756,6 +9756,25 @@
             </div>
           </section>
         </main>
+      </div>
+    </div>
+    <div class="modal musicCancelConfirmModal booksCancelConfirmModal" :class="{show: !!bookCancelConfirmItem}" @click.self="closeBookCancelConfirm()" @keydown.escape.window="bookCancelConfirmItem && closeBookCancelConfirm()" x-cloak>
+      <div class="box" role="alertdialog" aria-modal="true" aria-labelledby="booksCancelConfirmTitle">
+        <div class="musicCancelConfirmHeader">
+          <div>
+            <span class="chip red" x-text="bookCancelConfirmAction === 'remove' ? 'Remove request' : 'Cancel request'"></span>
+            <h3 id="booksCancelConfirmTitle" x-text="bookCancelConfirmAction === 'remove' ? 'Remove this transfer?' : 'Cancel this download?'"></h3>
+          </div>
+          <button class="iconBtn" type="button" @click="closeBookCancelConfirm()" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <p class="hint" x-text="'“' + (bookCancelConfirmItem?.display_title || bookCancelConfirmItem?.title || 'This book request') + '” ' + (bookCancelConfirmAction === 'remove' ? 'will be removed from Transfers. Imported library files are left untouched.' : 'will stop downloading and any incomplete staged data will be removed. Your library stays untouched.')"></p>
+        <div class="musicCancelConfirmActions">
+          <button class="btn" type="button" @click="closeBookCancelConfirm()" :disabled="!!bookQueueBusyId">Keep request</button>
+          <button class="btn musicCancelBtn" type="button" @click="confirmBookCancel()" :disabled="!!bookQueueBusyId">
+            <span class="spinner sm" x-show="!!bookQueueBusyId" aria-hidden="true"></span>
+            <span x-text="bookQueueBusyId ? (bookCancelConfirmAction === 'remove' ? 'Removing…' : 'Cancelling…') : (bookCancelConfirmAction === 'remove' ? 'Remove request' : 'Cancel request')"></span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -11240,7 +11259,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=347"></script>
+<script defer src="/js/api.js?v=348"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
@@ -11252,7 +11271,7 @@
 <script defer src="/js/views/services.js?v=326"></script>
 <script defer src="/js/views/manga.js?v=343"></script>
 <script defer src="/js/views/manga-cinema.js?v=345"></script>
-<script defer src="/js/views/books.js?v=347"></script>
+<script defer src="/js/views/books.js?v=348"></script>
 <script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

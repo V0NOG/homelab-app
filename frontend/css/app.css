@@ -17142,7 +17142,7 @@ body:has(.migration-shell) {
 
 .booksReaderTopChrome {
   top: max(14px, env(safe-area-inset-top));
-  width: min(920px, calc(100% - 28px));
+  width: min(1440px, calc(100% - 148px));
   min-height: 58px;
   display: grid;
   grid-template-columns: 42px minmax(0, 1fr) auto;
@@ -17322,7 +17322,7 @@ body:has(.migration-shell) {
 
 .booksReaderDock {
   bottom: max(14px, env(safe-area-inset-bottom));
-  width: min(760px, calc(100% - 28px));
+  width: min(1440px, calc(100% - 148px));
   min-height: 62px;
   display: grid;
   grid-template-columns: auto minmax(110px, 1fr) auto auto;
@@ -18127,11 +18127,12 @@ body:has(.migration-shell) {
 .booksCinemaPage .bookLibraryActivity > header > div { min-width: 0; display: grid; gap: 3px; }
 .booksCinemaPage .bookLibraryActivity > header > div > span { color: var(--muted); font-size: 10px; font-weight: 850; letter-spacing: .07em; text-transform: uppercase; }
 .booksCinemaPage .bookLibraryActivity > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.booksCinemaPage .bookLibraryActivityGroups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.booksCinemaPage .bookLibraryActivityGroups { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 7px; }
 .booksCinemaPage .bookLibraryActivityGroups article {
-  min-width: 0; display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 8px;
+  min-width: 0; display: grid; grid-template-columns: 32px minmax(0,1fr); align-items: center; gap: 5px 8px;
   padding: 9px; border: 1px solid rgba(255,255,255,.09); border-radius: 12px; background: rgba(255,255,255,.035);
 }
+.booksCinemaPage .bookLibraryActivityGroups article > .chip { grid-column: 2; justify-self: start; max-width: 100%; }
 .booksCinemaPage .bookLibraryActivityGroups article > span:nth-child(2) { min-width: 0; display: grid; gap: 3px; }
 .booksCinemaPage .bookLibraryActivityGroups article strong,
 .booksCinemaPage .bookLibraryActivityGroups article small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -21270,6 +21271,27 @@ body:has(.migration-shell) {
 
 .booksCinemaPage .booksTransferManagerView { margin-top: 0; }
 
+.booksCinemaPage .booksTransferManagerView > .contentGrid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.booksCinemaPage .booksLinkedDevicesPanel {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  padding: 18px;
+  border-color: rgba(110,231,167,.18);
+  background:
+    radial-gradient(circle at 92% 0, rgba(110,231,167,.13), transparent 34%),
+    linear-gradient(145deg, rgba(255,255,255,.072), rgba(255,255,255,.028));
+}
+
+.booksCinemaPage .booksLinkedDevicesPanel > .previewBox {
+  border-color: rgba(110,231,167,.16);
+  background: rgba(110,231,167,.05);
+}
+
+.booksCinemaPage .booksCancelConfirmModal .box { max-width: 500px; }
+
 .booksCinemaPage .booksQueueDestination {
   display: grid;
   gap: 7px;
@@ -21329,6 +21351,11 @@ body:has(.migration-shell) {
   .booksCinemaPage .booksQueueInspector {
     gap: 13px;
     padding: 15px;
+  }
+
+  .booksCinemaPage .booksLinkedDevicesPanel {
+    padding: 14px;
+    border-radius: 18px;
   }
 
   .booksCinemaPage .booksQueueInspectorHero,

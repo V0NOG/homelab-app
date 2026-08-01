@@ -12,6 +12,7 @@ import html as html_lib
 import logging
 import os
 import re
+import time
 from urllib.parse import quote_plus, urlparse, urljoin
 from urllib.parse import unquote
 
@@ -29,8 +30,10 @@ _BASES = [
     "https://audiobookbay.lu",
 ]
 _TOR_PROXY = os.getenv("AUDIOBOOKBAY_PROXY", "").strip()
-_DOMAIN_RACE_TIMEOUT = float(os.getenv("AUDIOBOOKBAY_DOMAIN_TIMEOUT", "90"))
-_POST_FETCH_TIMEOUT = float(os.getenv("AUDIOBOOKBAY_POST_TIMEOUT", "20"))
+_DOMAIN_RACE_TIMEOUT = min(float(os.getenv("AUDIOBOOKBAY_DOMAIN_TIMEOUT", "20")), 20.0)
+_POST_FETCH_TIMEOUT = min(float(os.getenv("AUDIOBOOKBAY_POST_TIMEOUT", "12")), 12.0)
+_SEARCH_CACHE_TTL = 6 * 60 * 60
+_SEARCH_CACHE: dict[str, tuple[float, list[TorrentResult]]] = {}
 
 
 def _configured_bases() -> list[str]:
@@ -406,7 +409,18 @@ class AudioBookBaySource(TorrentSource):
     categories = {"all": "all", "audiobooks": "audiobooks"}
 
     async def search(self, query: str, category: str = "all", page: int = 1) -> list[TorrentResult]:
-        proxies = [_TOR_PROXY] if _TOR_PROXY else [None]
+        cache_key = f"{page}:{' '.join((query or '').casefold().split())}"
+        cached = _SEARCH_CACHE.get(cache_key)
+        if cached and time.time() - cached[0] < _SEARCH_CACHE_TTL:
+            logger.info("AudioBookBay: returning %d cached results for %r", len(cached[1]), query)
+            return list(cached[1])
+
+        # The configured privacy proxy is a fallback. A stalled proxy used to
+        # hold every search for two minutes even while the site was directly
+        # reachable from PiMedia.
+        proxies = [None]
+        if _TOR_PROXY:
+            proxies.append(_TOR_PROXY)
 
         for proxy in proxies:
             try:
@@ -437,6 +451,7 @@ class AudioBookBaySource(TorrentSource):
                     )
                     found = [r for r in results if r is not None]
                     if found:
+                        _SEARCH_CACHE[cache_key] = (time.time(), found)
                         logger.info("AudioBookBay: %d results from %s for %r", len(found), base, query)
                         return found
                     logger.warning("AudioBookBay: found %d posts from %s but no hashes parsed", len(posts), base)

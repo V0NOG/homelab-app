@@ -88,6 +88,30 @@ def test_books_search_uses_gutenberg_when_ocean_is_challenged(monkeypatch):
     assert "Project Gutenberg" in body["message"]
 
 
+def test_books_search_rejects_unrelated_gutenberg_fuzzy_result(monkeypatch):
+    app = FastAPI()
+    app.include_router(books.router, prefix="/api/v1/books")
+    app.dependency_overrides[require_auth] = lambda: {"sub": "reader", "role": "user"}
+
+    async def fake_ocean(query, limit=25):
+        return {"items": [], "state": "challenge", "message": "Primary unavailable", "queries": [query]}
+
+    async def fake_gutenberg(query, limit=10):
+        return [gutenberg.BookResult(
+            id="gutenberg:69202", title="The cost of wings, and other stories",
+            author="Richard Dehan", year="2023", language="English", size_bytes=0,
+            extension="epub", download_url="https://www.gutenberg.org/ebooks/69202.epub3.images",
+        )]
+
+    monkeypatch.setattr(books.oceanofpdf, "search_with_status", fake_ocean)
+    monkeypatch.setattr(books.oceanofpdf, "session_status", lambda: {"configured": False})
+    monkeypatch.setattr(books.gutenberg, "search", fake_gutenberg)
+    response = TestClient(app).get("/api/v1/books/search", params={"q": "Fourth Wing Rebecca Yarros"})
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+    assert response.json()["provider"]["fallback"] == ""
+
+
 def test_gutenberg_result_downloads_into_books_library(monkeypatch, tmp_path):
     library = tmp_path / "Books"
     app = FastAPI()

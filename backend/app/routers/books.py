@@ -124,6 +124,34 @@ def _book_identity(value: str, author: str = "") -> str:
     return re.sub(r"[^a-z0-9]+", " ", name).strip()
 
 
+def _matching_public_domain_results(query: str, rows: list[Any]) -> list[Any]:
+    """Keep Gutenberg from replacing a selected modern book with a fuzzy namesake."""
+    wanted = _book_identity(query)
+    wanted_tokens = set(wanted.split())
+    if not wanted_tokens:
+        return []
+    matches: list[tuple[float, Any]] = []
+    for row in rows:
+        title = _book_identity(getattr(row, "title", ""))
+        author = _book_identity(getattr(row, "author", ""))
+        title_tokens = set(title.split())
+        if not title_tokens:
+            continue
+        title_coverage = len(wanted_tokens & title_tokens) / len(title_tokens)
+        query_coverage = len(wanted_tokens & title_tokens) / len(wanted_tokens)
+        author_tokens = set(author.split())
+        author_coverage = len(wanted_tokens & author_tokens) / len(author_tokens) if author_tokens else 0.0
+        similarity = SequenceMatcher(None, wanted, title).ratio()
+        # A result must substantially match its own title. A single shared
+        # word such as "wing" is never enough to replace the chosen book.
+        if title_coverage < 0.67 and similarity < 0.78:
+            continue
+        score = title_coverage * 3 + query_coverage + author_coverage + similarity
+        matches.append((score, row))
+    matches.sort(key=lambda item: item[0], reverse=True)
+    return [row for _, row in matches]
+
+
 def _find_library_book(title: str, author: str = "") -> Path | None:
     wanted = _book_identity(title, author)
     if not wanted:
@@ -168,7 +196,10 @@ async def books_search(
         results = list(ocean.get("items") or [])
         fallback = []
         if not results:
-            fallback = await gutenberg.search(q, limit=min(limit, 12))
+            fallback = _matching_public_domain_results(
+                q,
+                await gutenberg.search(q, limit=min(limit, 12)),
+            )
             results = fallback
         session = oceanofpdf.session_status()
     else:

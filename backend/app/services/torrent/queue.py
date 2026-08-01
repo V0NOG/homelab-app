@@ -1313,6 +1313,8 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
               kindle_user_id: str = "", kindle_email: str = "",
               kindle_requested: bool = False, kobo_device_ids: str = "",
               book_auto_import: bool = False, workflow_owner: str = "",
+              media_title: str = "", media_author: str = "", media_year: str = "",
+              media_cover_url: str = "",
               fallback_candidates: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
@@ -1346,6 +1348,15 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
                         existing["kindle_user_id"] = kindle_user_id or existing.get("kindle_user_id") or ""
                         existing["kobo_device_ids"] = kobo_device_ids
                         changed = True
+                    for key, value in {
+                        "media_title": media_title,
+                        "media_author": media_author,
+                        "media_year": media_year,
+                        "media_cover_url": media_cover_url,
+                    }.items():
+                        if value and not existing.get(key):
+                            existing[key] = value
+                            changed = True
                     if changed:
                         existing["updated_at"] = _now()
                         _save_sync()
@@ -1399,6 +1410,10 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             # movie/TV review workflow and import directly into Books.
             "book_auto_import": bool(book_auto_import),
             "workflow_owner": workflow_owner or "",
+            "media_title": (media_title or "")[:300],
+            "media_author": (media_author or "")[:240],
+            "media_year": (media_year or "")[:16],
+            "media_cover_url": (media_cover_url or "")[:2000],
             "fallback_candidates": (fallback_candidates or [])[:4],
             "fallback_index": 0,
             "created_at": _now(),

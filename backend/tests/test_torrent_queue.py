@@ -1259,12 +1259,20 @@ def test_audiobook_download_marks_queue_as_books_owned(monkeypatch, isolated_que
         "magnet": "magnet:?xt=urn:btih:audiohash",
         "title": "Project Hail Mary Audiobook",
         "category": "audiobooks",
+        "media_title": "Project Hail Mary",
+        "media_author": "Andy Weir",
+        "media_year": "2021",
+        "media_cover_url": "https://books.google.com/books/content?id=phm&img=1",
     })
 
     assert response.status_code == 200, response.text
     assert captured["category"] == "audiobooks"
     assert captured["workflow_owner"] == "books"
     assert captured["book_auto_import"] is False
+    assert captured["media_title"] == "Project Hail Mary"
+    assert captured["media_author"] == "Andy Weir"
+    assert captured["media_year"] == "2021"
+    assert captured["media_cover_url"].startswith("https://books.google.com/")
 
 
 def test_approved_ebook_move_uses_author_and_canonical_filename(isolated_queue, monkeypatch):
@@ -1614,6 +1622,62 @@ def test_prepare_audiobook_prefills_openlibrary_metadata(isolated_queue, monkeyp
     assert body["suggested_author"] == "Andy Weir"
     assert body["suggested_year"] == 2021
     assert body["candidates"][0]["source"] == "openlibrary"
+
+
+def test_prepare_audiobook_preserves_selected_catalog_identity_and_cover(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "selected_audiobook"
+    _payload(root, "Part 01.m4b")
+    _entry(
+        "selected_audiobook", root, status="ready", category="audiobooks",
+        title="Fourth.Wing.Unabridged.64kbps",
+        media_title="Fourth Wing", media_author="Rebecca Yarros", media_year="2023",
+        media_cover_url="https://books.google.com/books/content?id=fourth-wing&img=1",
+    )
+
+    async def no_catalog_match(kind, query, limit=6):
+        assert query == "Fourth Wing Rebecca Yarros"
+        return {"items": []}
+
+    monkeypatch.setattr(torrents.book_recommendations, "seed_search", no_catalog_match)
+    response = TestClient(app).get("/api/v1/torrents/prepare/selected_audiobook")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["suggested_title"] == "Fourth Wing"
+    assert body["suggested_author"] == "Rebecca Yarros"
+    assert body["suggested_year"] == "2023"
+    assert body["suggested_cover_url"].startswith("https://books.google.com/")
+    assert body["metadata_query"] == "Fourth Wing Rebecca Yarros"
+
+
+def test_audiobook_catalog_cover_is_saved_for_audiobookshelf(tmp_path, monkeypatch):
+    class FakeResponse:
+        headers = {"content-type": "image/jpeg"}
+        content = b"\xff\xd8" + (b"cover" * 100)
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(torrents.httpx, "AsyncClient", FakeClient)
+    saved = asyncio.run(torrents._save_audiobook_cover(
+        "https://books.google.com/books/content?id=fourth-wing&img=1",
+        tmp_path / "Rebecca Yarros" / "Fourth Wing",
+    ))
+    assert Path(saved).name == "cover.jpg"
+    assert Path(saved).read_bytes().startswith(b"\xff\xd8")
 
 
 def test_prepare_ebook_prefills_catalog_metadata_and_excludes_release_notes(isolated_queue, monkeypatch):

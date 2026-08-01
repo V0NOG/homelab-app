@@ -47,6 +47,8 @@ function booksView() {
     bookQueueLoadingId: '',
     bookQueueBusyId: '',
     bookQueueError: '',
+    bookCancelConfirmItem: null,
+    bookCancelConfirmAction: 'cancel',
     bookTransferTarget: 'library',
     bookTransferKindleEmail: '',
     bookTransferKoboDeviceId: '',
@@ -585,11 +587,15 @@ function booksView() {
               const chapterIndex = this.bookReaderSpine.findIndex(chapter => String(chapter.href || chapter.path || '').split('#')[0] === href);
               if (chapterIndex >= 0) this.bookReaderSpineIndex = chapterIndex;
             });
+            rendition.on?.('rendered', () => {
+              rendition.getContents?.().forEach?.(content => this.installBookReaderContentControls(content?.document));
+            });
             this.applyBookReaderTheme();
             await Promise.race([
               rendition.display(),
               new Promise((_, reject) => setTimeout(() => reject(new Error('EPUB reader timed out. Try Open Outside App.')), 10000)),
             ]);
+            rendition.getContents?.().forEach?.(content => this.installBookReaderContentControls(content?.document));
             try {
               const navigation = await Promise.race([
                 book.loaded.navigation,
@@ -848,6 +854,7 @@ function booksView() {
             const scroller = iframe.contentDocument?.scrollingElement || iframe.contentDocument?.documentElement;
             if (opts.atEnd && scroller) scroller.scrollTop = scroller.scrollHeight;
             scroller?.addEventListener('scroll', () => this.updateZipBookReaderProgress(), { passive: true });
+            this.installBookReaderContentControls(iframe.contentDocument);
             this.applyBookReaderTheme();
             this.updateZipBookReaderProgress();
           } catch {}
@@ -1024,6 +1031,28 @@ function booksView() {
       if (event.key === 'ArrowRight') { event.preventDefault(); this.bookReaderNext(); }
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.toggleBookReaderFullscreen(); }
       if (event.key.toLowerCase() === 'h') { event.preventDefault(); this.toggleBookReaderChrome(); }
+    },
+
+    installBookReaderContentControls(doc) {
+      if (!doc || doc.__pimediaReaderControls) return;
+      doc.__pimediaReaderControls = true;
+      doc.addEventListener('keydown', event => this.handleBookReaderKeydown(event));
+      doc.addEventListener('click', event => {
+        if (this.bookReaderBusy || this.bookReaderKind !== 'epub') return;
+        if (event.defaultPrevented || event.button !== 0) return;
+        if (event.target?.closest?.('a,button,input,select,textarea,label,[role="button"],[contenteditable="true"]')) return;
+        const selection = doc.getSelection?.();
+        if (selection && !selection.isCollapsed && String(selection).trim()) return;
+        const width = Math.max(1, doc.documentElement?.clientWidth || doc.defaultView?.innerWidth || 1);
+        const ratio = Number(event.clientX || 0) / width;
+        if (ratio <= .32) {
+          event.preventDefault();
+          this.bookReaderPrev();
+        } else if (ratio >= .68) {
+          event.preventDefault();
+          this.bookReaderNext();
+        }
+      });
     },
 
     async openBookFallback() {
@@ -1448,13 +1477,40 @@ function booksView() {
 
     async cancelBookDownload(item) {
       if (!item?.id || !this.bookDownloadCanCancel(item)) return;
-      if (!confirm(`Cancel the book download for "${item.title || 'this book'}"?`)) return;
+      this.openBookCancelConfirm(item, 'cancel');
+    },
+
+    openBookCancelConfirm(item, action = 'cancel') {
+      if (!item?.id) return;
+      this.bookCancelConfirmItem = item;
+      this.bookCancelConfirmAction = action === 'remove' ? 'remove' : 'cancel';
+    },
+
+    closeBookCancelConfirm() {
+      if (this.bookQueueBusyId) return;
+      this.bookCancelConfirmItem = null;
+      this.bookCancelConfirmAction = 'cancel';
+    },
+
+    async confirmBookCancel() {
+      const item = this.bookCancelConfirmItem;
+      if (!item?.id || this.bookQueueBusyId) return;
+      const remove = this.bookCancelConfirmAction === 'remove';
+      this.bookQueueBusyId = item.id;
       try {
-        await API.torrentCancel(item.id);
+        if (remove) await API.torrentDelete(item.id);
+        else await API.torrentCancel(item.id);
+        if (remove) {
+          delete this.bookQueuePrep[item.id];
+          if (String(this.bookQueueSelectedId) === String(item.id)) this.bookQueueSelectedId = '';
+        }
         await this.refreshBookDownloads();
-        Alpine.store('app').toast('Book download cancelled', 'ok');
+        this.bookCancelConfirmItem = null;
+        Alpine.store('app').toast(remove ? 'Request removed from Books' : 'Book download cancelled', 'ok');
       } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not cancel book download', 'bad');
+        Alpine.store('app').toast(e.message || (remove ? 'Could not remove the request' : 'Could not cancel book download'), 'bad');
+      } finally {
+        this.bookQueueBusyId = '';
       }
     },
 
@@ -1673,6 +1729,7 @@ function booksView() {
           year: prep.year || null,
           audiobook_author: prep.destType === 'audiobooks' ? String(prep.author || '').trim() : '',
           book_author: prep.destType === 'books' ? String(prep.author || '').trim() : '',
+          cover_url: prep.coverUrl || prep.posterUrl || '',
           keep_files: prep.files.filter(file => file.keep).map(file => file.rel).filter(Boolean),
           delete_files: prep.files.filter(file => !file.keep).map(file => file.rel).filter(Boolean),
           delivery_target: 'library',
@@ -1919,6 +1976,7 @@ function booksView() {
           year: prep.year || null,
           audiobook_author: prep.destType === 'audiobooks' ? String(prep.author || '').trim() : '',
           book_author: prep.destType === 'books' ? String(prep.author || '').trim() : '',
+          cover_url: prep.coverUrl || prep.posterUrl || '',
           keep_files: keepFiles,
           delete_files: prep.files.filter(file => !file.keep).map(file => file.rel).filter(Boolean),
           ...this.bookTransferProcessOptions(),
@@ -1985,33 +2043,12 @@ function booksView() {
 
     async cancelBookQueueItem(item = this.bookQueueSelected()) {
       if (!item?.id || this.bookQueueBusyId) return;
-      this.bookQueueBusyId = item.id;
-      try {
-        await API.torrentCancel(item.id);
-        await this.refreshBookQueue();
-        Alpine.store('app').toast('Book download cancelled', 'ok');
-      } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not cancel the download', 'bad');
-      } finally {
-        this.bookQueueBusyId = '';
-      }
+      this.openBookCancelConfirm(item, 'cancel');
     },
 
     async deleteBookQueueItem(item = this.bookQueueSelected()) {
       if (!item?.id || this.bookQueueBusyId) return;
-      if (!confirm(`Remove "${item.title || 'this request'}" from Transfers?`)) return;
-      this.bookQueueBusyId = item.id;
-      try {
-        await API.torrentDelete(item.id);
-        delete this.bookQueuePrep[item.id];
-        this.bookQueueSelectedId = '';
-        await this.refreshBookQueue();
-        Alpine.store('app').toast('Request removed from Books', 'ok');
-      } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not remove the request', 'bad');
-      } finally {
-        this.bookQueueBusyId = '';
-      }
+      this.openBookCancelConfirm(item, 'remove');
     },
 
     async retryBookQueueScan(item = this.bookQueueSelected()) {
@@ -2561,6 +2598,30 @@ function booksView() {
       };
     },
 
+    bookEditionIdentityScore(seed, result) {
+      const words = value => String(value || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(word => word && !['the','a','an','and','of','by'].includes(word));
+      const seedTitle = words(this.bookTitle(seed));
+      const resultTitle = words(this.bookTitle(result));
+      if (!seedTitle.length || !resultTitle.length) return 0;
+      const seedSet = new Set(seedTitle);
+      const resultSet = new Set(resultTitle);
+      const seedCoverage = seedTitle.filter(word => resultSet.has(word)).length / seedTitle.length;
+      const resultCoverage = resultTitle.filter(word => seedSet.has(word)).length / resultTitle.length;
+      const exact = seedTitle.join(' ') === resultTitle.join(' ');
+      const seedAuthor = words(this.bookAuthor(seed));
+      const resultAuthor = new Set(words(this.bookAuthor(result)));
+      const authorCoverage = seedAuthor.length ? seedAuthor.filter(word => resultAuthor.has(word)).length / seedAuthor.length : 0;
+      return (exact ? 4 : 0) + seedCoverage * 3 + resultCoverage * 2 + authorCoverage;
+    },
+
+    matchingBookEditions(seed, rows = []) {
+      return (rows || []).map(row => ({ row, score: this.bookEditionIdentityScore(seed, row) }))
+        .filter(match => match.score >= 3.0)
+        .sort((a, b) => b.score - a.score)
+        .map(match => match.row);
+    },
+
     async resolveBookDetailEdition(seed = this.selectedBookOrFallback(), opts = {}) {
       if (!seed || this.bookIsDirectDownload(seed) || this.bookDetailResolving) return seed;
       const q = this.bookSearchQuery(seed);
@@ -2570,7 +2631,7 @@ function booksView() {
       this.bookDetailStatus = 'Finding a downloadable edition...';
       try {
         const direct = await API.booksSearch(q, 'oceanofpdf').catch(() => ({ results: [] }));
-        const directRows = (direct.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' }));
+        const directRows = this.matchingBookEditions(seed, (direct.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' })));
         if (directRows.length) {
           const next = this.mergeBookDetail(seed, directRows[0]);
           this.results = directRows;
@@ -2579,7 +2640,7 @@ function booksView() {
           return next;
         }
         const fallback = await API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }));
-        const torrentRows = (fallback.results || []).map(row => ({ ...row, _src: 'piratebay' }));
+        const torrentRows = this.matchingBookEditions(seed, (fallback.results || []).map(row => ({ ...row, _src: 'piratebay' })));
         if (torrentRows.length) {
           const next = this.mergeBookDetail(seed, torrentRows[0]);
           this.results = torrentRows;
@@ -3224,15 +3285,17 @@ function booksView() {
       const startedAt = Date.now();
       this._audioSearchTimer = setInterval(() => {
         this.audioSearchElapsed = Math.round((Date.now() - startedAt) / 1000);
-        this.audioStatus = this.audioSearchElapsed >= 8
-          ? `Still searching ${sourceName}... ${this.audioSearchElapsed}s`
-          : `Searching ${sourceName}... ${this.audioSearchElapsed}s`;
+        this.audioStatus = cached?.results?.length
+          ? `Showing ${this.audioResults.length} cached result${this.audioResults.length === 1 ? '' : 's'} · refreshing ${sourceName} in the background (${this.audioSearchElapsed}s)`
+          : (this.audioSearchElapsed >= 8
+            ? `Still searching ${sourceName}... ${this.audioSearchElapsed}s`
+            : `Searching ${sourceName}... ${this.audioSearchElapsed}s`);
       }, 1000);
       try {
         const correlationId = this._newAudioCorrelationId();
         const job = await API.torrentSearchJobCreate(q, this.audioSource, 'audiobooks', 1, correlationId);
         if (!job?.job_id) throw Object.assign(new Error('Invalid response from PiMedia.'), { code: 'INVALID_RESPONSE' });
-        const deadline = Date.now() + 120000;
+        const deadline = Date.now() + 60000;
         let data = null;
         while (Date.now() < deadline) {
           if (seq !== this._audioSearchSeq) return;
@@ -3264,8 +3327,13 @@ function booksView() {
           : 'No audiobook torrent was found on AudioBookBay or the selected sources yet. The catalog result can stay in your list, or try fewer words later.';
       } catch (e) {
         if (seq !== this._audioSearchSeq) return;
-        this.audioStatus = this.audioSearchErrorMessage(e);
-        Alpine.store('app').toast(this.audioStatus, e?.status === 401 ? 'warn' : 'bad');
+        if (this.audioResults.length) {
+          this.audioStatus = `Showing ${this.audioResults.length} saved result${this.audioResults.length === 1 ? '' : 's'}. ${sourceName} could not refresh just now.`;
+          Alpine.store('app').toast('Saved audiobook results are still available', 'info');
+        } else {
+          this.audioStatus = this.audioSearchErrorMessage(e);
+          Alpine.store('app').toast(this.audioStatus, e?.status === 401 ? 'warn' : 'bad');
+        }
       } finally {
         if (seq === this._audioSearchSeq) this.audioLoading = false;
         clearInterval(this._audioSearchTimer);
@@ -3299,7 +3367,13 @@ function booksView() {
       if (this._dl[key]) return;
       this._dl = { ...this._dl, [key]: true };
       try {
-        await API.torrentDownload(item.magnet, item.title, 'audiobooks', { workflow_owner: 'books' });
+        await API.torrentDownload(item.magnet, item.title, 'audiobooks', {
+          workflow_owner: 'books',
+          media_title: this.bookTitle(this.audioSearchMetadata) || this.bookTitle(item),
+          media_author: this.bookAuthor(this.audioSearchMetadata) || this.bookAuthor(item),
+          media_year: this.audioSearchMetadata?.year || item.year || '',
+          media_cover_url: this.bookRealCoverUrl(this.audioSearchMetadata) || this.bookRealCoverUrl(item),
+        });
         this.audioStatus = `Queued audiobook: ${item.title}`;
         Alpine.store('app').toast(`Queued audiobook: ${item.title}`, 'ok', 5000);
         Alpine.store('queue').poll();

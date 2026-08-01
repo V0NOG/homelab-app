@@ -107,3 +107,18 @@ def test_book_library_activity_and_desktop_reader_controls_are_visible():
     assert "width: min(1440px, calc(100% - 148px))" in css
     assert ".booksReaderTap::after" in css
     assert "object-fit: contain" in css
+    assert "installBookReaderContentControls" in books
+    assert "ratio <= .32" in books and "ratio >= .68" in books
+    assert "width: min(1440px, calc(100% - 148px))" in css
+
+
+def test_books_cancel_and_device_manager_use_themed_responsive_ui():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert "booksCancelConfirmModal" in html
+    assert "confirmBookCancel()" in html
+    assert "confirm(`Cancel the book download" not in books
+    assert "booksLinkedDevicesPanel" in html
+    assert ".booksTransferManagerView > .contentGrid" in css

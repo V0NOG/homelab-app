@@ -25,6 +25,7 @@ import shutil
 import time
 import unicodedata
 import os
+import httpx
 from pathlib import Path
 from typing import Optional
 
@@ -49,7 +50,7 @@ _RECOMMENDATIONS_INFLIGHT: dict[str, asyncio.Task] = {}
 _RECOMMENDATIONS_TTL_SECONDS = 30 * 60
 
 _SOURCE_TIMEOUTS = {
-    "audiobookbay": 120.0,
+    "audiobookbay": 45.0,
     "1337x": 30.0,
 }
 _ALL_SOURCE_TIMEOUTS = {
@@ -790,6 +791,20 @@ async def _audiobook_metadata(title: str, limit: int = 6) -> tuple[list[dict], f
         }
         rows.append((_audiobook_match_score(query, candidate), candidate))
     rows.sort(key=lambda row: row[0], reverse=True)
+    if rows:
+        best = rows[0][1]
+        try:
+            cover = await book_recommendations.find_cover(
+                str(best.get('title') or query),
+                str(best.get('author') or ''),
+                str(best.get('isbn') or ''),
+            )
+        except Exception as exc:
+            logger.debug('Audiobook cover lookup failed title=%r: %s', best.get('title'), exc)
+            cover = ''
+        if cover:
+            best['coverUrl'] = cover
+            best['posterUrl'] = cover
     return [row[1] for row in rows], (rows[0][0] if rows else 0.0)
 
 
@@ -857,6 +872,46 @@ def _allocate_unique_path(dest: Path) -> Path:
         if not candidate.exists():
             return candidate
     raise HTTPException(status_code=409, detail=f"Destination already exists: {dest.name}")
+
+
+async def _save_audiobook_cover(url: str, dest_dir: Path) -> str:
+    """Save verified catalog artwork as the Audiobookshelf sidecar cover."""
+    from urllib.parse import urlparse
+    parsed = urlparse(str(url or "").strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return ""
+    allowed = (
+        "google.com", "googleusercontent.com", "openlibrary.org",
+        "archive.org", "audiobookbay.lu",
+    )
+    host = parsed.hostname.casefold()
+    if not any(host == domain or host.endswith(f".{domain}") for domain in allowed):
+        return ""
+    target = dest_dir / "cover.jpg"
+    if target.exists():
+        return str(target)
+    tmp = dest_dir / ".cover.jpg.part"
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        async with httpx.AsyncClient(
+            trust_env=False,
+            follow_redirects=True,
+            timeout=httpx.Timeout(connect=6.0, read=12.0, write=8.0, pool=5.0),
+        ) as client:
+            response = await client.get(str(url), headers={"Accept": "image/*"})
+        response.raise_for_status()
+        content_type = str(response.headers.get("content-type") or "").casefold()
+        data = response.content
+        if not content_type.startswith("image/") or len(data) < 256 or len(data) > 12 * 1024 * 1024:
+            return ""
+        tmp.write_bytes(data)
+        tmp.replace(target)
+        return str(target)
+    except Exception as exc:
+        logger.info("Audiobook cover sidecar unavailable host=%s error=%s", host, type(exc).__name__)
+        return ""
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 @router.get("/sources")
@@ -1392,6 +1447,10 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         kobo_device_ids=kobo_device_ids,
         book_auto_import=book_auto_import,
         workflow_owner=workflow_owner,
+        media_title=str(body.get("media_title") or "")[:300],
+        media_author=str(body.get("media_author") or "")[:240],
+        media_year=str(body.get("media_year") or "")[:16],
+        media_cover_url=str(body.get("media_cover_url") or "")[:2000],
         fallback_candidates=fallback_candidates,
     )
     request_kind = "books" if category in {"book", "books", "ebook", "ebooks"} else ("audiobooks" if category == "audiobooks" else "torrents")
@@ -1647,14 +1706,41 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         audio_only and guessed_cat == "music" and stored_cat not in {"movies", "tv", "music"}
     )
     if should_probe_audiobook:
-        audiobook_candidates, audiobook_score = await _audiobook_metadata(raw_title)
+        queued_title = str(entry.get("media_title") or "").strip()
+        queued_author = str(entry.get("media_author") or "").strip()
+        queued_year = str(entry.get("media_year") or "").strip()
+        queued_cover = str(entry.get("media_cover_url") or "").strip()
+        audiobook_query = " ".join(value for value in (queued_title, queued_author) if value).strip() or raw_title
+        metadata_query = audiobook_query
+        metadata_provider = "Open Library metadata + Google Books cover"
+        audiobook_candidates, audiobook_score = await _audiobook_metadata(audiobook_query)
         if category == "audiobooks" or audiobook_score >= 3.5:
             category = "audiobooks"
             suggested["kind"] = "audiobooks"
-            suggested["title"] = _clean_audiobook_query(raw_title) or clean_title
-            if audiobook_candidates:
+            suggested["title"] = queued_title or _clean_audiobook_query(raw_title) or clean_title
+            if queued_author:
+                suggested["author"] = queued_author
+            if queued_year:
+                suggested["year"] = queued_year
+            if queued_cover:
+                suggested["coverUrl"] = queued_cover
+                suggested["posterUrl"] = queued_cover
+            # Catalog data wins for fields the selected dropdown did not
+            # provide, while the user's chosen identity stays authoritative.
+            if audiobook_candidates and audiobook_score >= 1.8:
                 candidates = audiobook_candidates
-                suggested.update(audiobook_candidates[0])
+                best = audiobook_candidates[0]
+                if not queued_title and best.get("title"):
+                    suggested["title"] = best["title"]
+                if not queued_author and best.get("author"):
+                    suggested["author"] = best["author"]
+                if not queued_year and best.get("year"):
+                    suggested["year"] = best["year"]
+                if best.get("isbn"):
+                    suggested["isbn"] = best["isbn"]
+                if not queued_cover and (best.get("coverUrl") or best.get("posterUrl")):
+                    suggested["coverUrl"] = best.get("coverUrl") or best.get("posterUrl")
+                    suggested["posterUrl"] = best.get("posterUrl") or best.get("coverUrl")
 
     if category == "books":
         ebook_candidates, ebook_score, ebook_hints = await _ebook_metadata(raw_title)
@@ -1958,6 +2044,14 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
             moved.append(str(dst))
         except Exception as e:
             errors.append(f"{rel}: {e}")
+
+    if dest_type == "audiobooks" and moved and not any(Path(path).suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} for path in moved):
+        cover_path = await _save_audiobook_cover(
+            str(body.get("cover_url") or entry.get("media_cover_url") or ""),
+            show_dir,
+        )
+        if cover_path:
+            moved.append(cover_path)
 
     # Remove staging directory (kept files already moved, rest is junk)
     try:
