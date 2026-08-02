@@ -28,7 +28,7 @@
   body.utility-mobile-shell-active .migration-shell > .app-main > .wrap.offlinePage,
   body.utility-mobile-shell-active .migration-shell > .app-main > .wrap.filesPage,
   body.utility-mobile-shell-active .migration-shell > .app-main > .wrap.settingsPageOverlay {
-    width: 100%; max-width: none; min-height: 100dvh; margin: 0; padding: 0 !important;
+    width: 100%; max-width: none; height: 100dvh; min-height: 100dvh; margin: 0; padding: 0 !important; overflow-x: hidden; overflow-y: auto;
   }
   .offlinePage:not(.pmDetailActive) > .pageHdr,
   .offlinePage:not(.pmDetailActive) > .offlineHeroGrid,
@@ -46,6 +46,8 @@
   }
   .pmOfflineMobile { --pm-accent: #70e3a6; background: radial-gradient(circle at 50% -12%,rgba(39,103,73,.3),transparent 32%),#070a10; }
   .pmSettingsMobile { --pm-accent: #ba9cff; background: radial-gradient(circle at 50% -12%,rgba(87,61,130,.3),transparent 32%),#070a10; }
+  .pmSettingsMobile { width: 100%; min-height: 100dvh; }
+  .pmSettingsMobile .pmMobileBody { padding-bottom: calc(32px + env(safe-area-inset-bottom,0px)); }
   .pmMobileTop { position: sticky; z-index: 45; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(13px + env(safe-area-inset-top,0px)) max(15px,env(safe-area-inset-right,0px)) 12px max(15px,env(safe-area-inset-left,0px)); border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(7,10,16,.97); backdrop-filter: blur(20px); }
   .pmMobileBrand { display: grid; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
   .pmMobileBrand small { overflow: hidden; color: var(--pm-accent); font-size: 9px; font-weight: 850; letter-spacing: .11em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
@@ -132,11 +134,11 @@
   .pmMobileSettingsDetailTop strong { margin-top: 1px; font-size: 19px; letter-spacing: -.035em; }
   .settingsPageOverlay.pmSettingsDetail .pmMobileSettingsDetailTop { display: grid; }
   .settingsPageOverlay.pmSettingsDetail > .pageHdr { display: none; }
-  .settingsPageOverlay.pmSettingsDetail > .card { margin: 0; padding: 12px 15px calc(32px + env(safe-area-inset-bottom,0px)); border: 0; border-radius: 0; background: radial-gradient(circle at 50% -8%,rgba(87,61,130,.22),transparent 28%),#070a10; box-shadow: none; }
-  .settingsPageOverlay.pmSettingsDetail .settingsLayout { display: block; }
+  .settingsPageOverlay.pmSettingsDetail > .card { width: 100%; max-width: none; min-height: calc(100dvh - 60px); max-height: none; margin: 0; padding: 12px 15px calc(32px + env(safe-area-inset-bottom,0px)); overflow: visible; border: 0; border-radius: 0; background: radial-gradient(circle at 50% -8%,rgba(87,61,130,.22),transparent 28%),#070a10; box-shadow: none; }
+  .settingsPageOverlay.pmSettingsDetail .settingsLayout { display: block; width: 100%; min-height: 100%; max-height: none; overflow: visible; }
   .settingsPageOverlay.pmSettingsDetail .settingsSidebar { display: none; }
-  .settingsPageOverlay.pmSettingsDetail .settingsContent { padding: 0; }
-  .settingsPageOverlay.pmSettingsDetail .settingsContent > div { padding: 16px; border: 1px solid rgba(255,255,255,.11); border-radius: 22px; background: rgba(255,255,255,.045); box-shadow: 0 20px 44px rgba(0,0,0,.14); }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent { width: 100%; padding: 0; overflow: visible; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent > div { width: 100%; min-width: 0; padding: 16px; border: 1px solid rgba(255,255,255,.11); border-radius: 22px; background: rgba(255,255,255,.045); box-shadow: 0 20px 44px rgba(0,0,0,.14); }
   .settingsPageOverlay.pmSettingsDetail .settingsContent h2.title { font-size: 25px; letter-spacing: -.045em; }
   .settingsPageOverlay.pmSettingsDetail .settingsContent .svcGrid { grid-template-columns: 1fr; gap: 8px; }
   .settingsPageOverlay.pmSettingsDetail .settingsContent .svcTile,
