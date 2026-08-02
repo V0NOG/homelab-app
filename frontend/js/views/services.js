@@ -173,10 +173,23 @@ function servicesView() {
       const pending = Alpine.store('app').pendingSettingsSection;
       if (pending) {
         Alpine.store('app').pendingSettingsSection = '';
+        this.mobileSettingsDetail = window.matchMedia?.('(max-width: 760px)').matches || false;
         await this.switchSection(pending);
       } else {
         await this.loadHealth();
         await this._checkNavLink();
+      }
+      if (!this._mobileSettingsRouteBound) {
+        this._mobileSettingsRouteBound = true;
+        window.addEventListener('pimedia:settings-open', event => {
+          const section = event.detail?.section || '';
+          if (!section) {
+            this.mobileSettingsDetail = false;
+            Alpine.nextTick(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+            return;
+          }
+          this.openMobileSettingsSection(section);
+        });
       }
       if (!this._adminRefreshBound) {
         this._adminRefreshBound = true;
@@ -1619,6 +1632,22 @@ function servicesView() {
       this.mobileSettingsDetail = true;
       await this.switchSection(section);
       Alpine.nextTick(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    },
+
+    mobileSettingsTitle() {
+      return {
+        account: 'Profile & session',
+        ereaders: 'Linked e-readers',
+        health: 'Service health',
+        storage: 'Storage',
+        library: 'Library',
+        manga: 'Manga sources',
+        navidrome: 'Music services',
+        help: 'Help & addresses',
+        users: 'Users',
+        admin: 'Administration',
+        updates: 'Updates',
+      }[this.section] || 'Settings';
     },
 
     mobileVisitApp(tab) {

@@ -1279,7 +1279,7 @@ function booksView() {
     bookMobileVisitApp(tab) {
       this.bookMobileAppSwitcherOpen = false;
       if (tab === 'settings') {
-        Alpine.store('app')?.openSettingsOverlay?.();
+        Alpine.store('app')?.openSettingsSection?.();
         return;
       }
       if (tab === 'workout') {

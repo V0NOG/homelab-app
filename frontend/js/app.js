@@ -394,6 +394,10 @@ document.addEventListener('alpine:init', () => {
 
     openSettingsOverlay() {
       if (!this.authed) return;
+      if (window.matchMedia?.('(max-width: 760px)').matches) {
+        this.openSettingsSection();
+        return;
+      }
       this.settingsOverlayOpen = true;
       this.classicNavOpen = false;
     },
@@ -421,6 +425,7 @@ document.addEventListener('alpine:init', () => {
       this.pendingSettingsSection = section || '';
       this.settingsOverlayOpen = false;
       this.showTab('settings');
+      window.dispatchEvent(new CustomEvent('pimedia:settings-open', { detail: { section: section || '' } }));
     },
 
     closeSettingsPage() {

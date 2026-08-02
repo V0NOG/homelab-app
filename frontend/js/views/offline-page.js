@@ -4,6 +4,7 @@ function offlineView() {
     managerKind: 'all',
     mobileRecentOnly: false,
     mobileAppSwitcherOpen: false,
+    mobileMangaGroupKey: '',
     managerQuery: '',
     managerDeleteOpen: false,
     managerDeleteRow: null,
@@ -148,18 +149,59 @@ function offlineView() {
     },
 
     mobileManagerRows() {
-      const rows = this.managerRows();
+      const q = this.managerQuery.trim().toLowerCase();
+      const regularRows = this.managerRows().filter(row => row.kind !== 'manga');
+      const mangaRows = this.mangaGroups().map(group => ({
+        key: `manga-series:${group.key}`,
+        kind: 'manga',
+        label: 'Manga series',
+        title: group.series?.title || 'Offline manga',
+        meta: this.mangaMeta(group),
+        size: group.records.reduce((total, record) => total + Number(record.size || 0), 0),
+        savedAt: Math.max(0, ...group.records.map(record => Number(record.saved_at || 0))),
+        item: group.records[0] || null,
+        group,
+      })).filter(row => !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q));
+      let rows = this.managerKind === 'manga'
+        ? mangaRows
+        : (this.managerKind === 'all' ? [...regularRows, ...mangaRows] : regularRows);
+      rows.sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
       return this.mobileRecentOnly ? rows.slice(0, 8) : rows;
+    },
+
+    mobileMangaGroup() {
+      if (!this.mobileMangaGroupKey) return null;
+      return this.mangaGroups().find(group => group.key === this.mobileMangaGroupKey) || null;
+    },
+
+    openMobileMangaGroup(group) {
+      if (!group?.key) return;
+      this.managerKind = 'manga';
+      this.mobileRecentOnly = false;
+      this.mobileMangaGroupKey = group.key;
+      Alpine.nextTick(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    },
+
+    closeMobileMangaGroup() {
+      this.mobileMangaGroupKey = '';
+      Alpine.nextTick(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    },
+
+    async openMobileMangaChapter(record) {
+      if (!record) return;
+      this.mobileMangaGroupKey = '';
+      await this.openManga(record);
     },
 
     setMobileManagerFilter(kind = 'all', recent = false) {
       this.managerKind = ['all', 'video', 'book', 'manga'].includes(kind) ? kind : 'all';
       this.mobileRecentOnly = !!recent;
+      this.mobileMangaGroupKey = '';
     },
 
     mobileVisitApp(tab) {
       this.mobileAppSwitcherOpen = false;
-      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.();
       if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
       if (tab !== 'offline') Alpine.store('app')?.showTab?.(tab);
     },
@@ -182,6 +224,7 @@ function offlineView() {
         this.setTab('books');
         await this.openBook(row.item);
       } else if (row.kind === 'manga') {
+        if (row.group) return this.openMobileMangaGroup(row.group);
         this.setTab('manga');
         this.openManga(row.item);
       } else {
@@ -206,6 +249,7 @@ function offlineView() {
       if (!row) return this.closeManagerDelete();
       this.managerDeleteOpen = false;
       if (row.kind === 'book') await this.removeBook(row.item);
+      else if (row.kind === 'manga' && row.group) await this.removeMangaGroup(row.group);
       else if (row.kind === 'manga') await this.removeManga(row.item);
       else await this.removeVideo(row.item);
       this.managerDeleteRow = null;
@@ -1459,6 +1503,26 @@ function offlineView() {
         Alpine.store('app').toast('Removed offline chapter', 'ok');
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not remove offline chapter', 'bad');
+      }
+    },
+
+    async removeMangaGroup(group) {
+      const records = [...(group?.records || [])];
+      if (!records.length) return;
+      let removed = 0;
+      try {
+        for (const record of records) {
+          const chapter = record?.chapter || {};
+          await window.PiMediaOffline.removeMangaChapter(chapter.source || record.source, chapter.source_id || record.chapter_id);
+          removed += 1;
+        }
+        this.mobileMangaGroupKey = '';
+        await this.loadManga();
+        Alpine.store('app')?._refreshOfflineCounts?.();
+        Alpine.store('app').toast(`${group.series?.title || 'Manga'} removed from this device`, 'ok');
+      } catch (e) {
+        await this.loadManga();
+        Alpine.store('app').toast(e.message || `Removed ${removed} of ${records.length} chapters`, 'bad');
       }
     },
 

@@ -155,7 +155,7 @@ function mangaCinemaView() {
 	    mangaMobileVisitApp(tab) {
 	      this.mangaMobileAppSwitcherOpen = false;
 	      if (tab === 'settings') {
-	        Alpine.store('app')?.openSettingsOverlay?.();
+	        Alpine.store('app')?.openSettingsSection?.();
 	        return;
 	      }
 	      if (tab === 'workout') {

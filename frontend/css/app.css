@@ -18,7 +18,8 @@
 
 /* Approved shared phone shell for Offline, Files and Settings. */
 .pmMobileUtility,
-.pmMobileSettingsBack { display: none; }
+.pmMobileSettingsBack,
+.pmMobileSettingsDetailTop { display: none; }
 
 @media (max-width: 760px) {
   body.utility-mobile-shell-active { background: #070a10; }
@@ -116,12 +117,36 @@
   .pmMobileSettingsGroup strong,.pmMobileSettingsGroup small { display: block; }
   .pmMobileSettingsGroup small { color: var(--muted); font-size: 10px; }
   .pmMobileSettingsGroup > button > i { color: var(--muted); font-size: 24px; font-style: normal; }
-  .pmMobileSettingsBack { position: sticky; z-index: 46; top: 0; width: 100%; min-height: 48px; padding: calc(6px + env(safe-area-inset-top,0px)) 16px 6px; border: 0; border-bottom: 1px solid rgba(255,255,255,.08); background: rgba(7,10,16,.97); color: #ba9cff; text-align: left; backdrop-filter: blur(18px); }
-  .settingsPageOverlay.pmSettingsDetail .pmMobileSettingsBack { display: block; }
+  .pmMobileInlineBack { margin: 2px 0 12px; padding: 8px 0; border: 0; background: transparent; color: var(--pm-accent); font-weight: 800; }
+  .pmMobileHero.compact h2 { font-size: clamp(28px,8vw,34px); }
+  .pmMobileHeroActions { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 16px; }
+  .pmMobileHeroActions button { min-height: 42px; padding: 0 13px; border: 1px solid color-mix(in srgb,var(--pm-accent) 42%,transparent); border-radius: 13px; background: color-mix(in srgb,var(--pm-accent) 18%,transparent); color: #fff; font-weight: 800; }
+  .pmMobileHeroActions button.danger { border-color: rgba(255,142,136,.28); background: rgba(255,142,136,.09); color: #ff9a95; }
+  .pmMobileSectionTitle > span { color: var(--muted); font-size: 10px; }
+  .pmMobileChapterRow .pmMobileRowIcon { font-size: 14px; font-weight: 850; }
+  .pmMobileSettingsDetailTop { position: sticky; z-index: 46; top: 0; grid-template-columns: 42px minmax(0,1fr) 42px; align-items: center; gap: 9px; width: 100%; padding: calc(8px + env(safe-area-inset-top,0px)) 15px 8px; border-bottom: 1px solid rgba(255,255,255,.08); background: rgba(7,10,16,.97); backdrop-filter: blur(18px); }
+  .pmMobileSettingsDetailTop > button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.11); border-radius: 13px; background: rgba(255,255,255,.055); color: #ba9cff; font-size: 24px; }
+  .pmMobileSettingsDetailTop > span { min-width: 0; }
+  .pmMobileSettingsDetailTop small,.pmMobileSettingsDetailTop strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pmMobileSettingsDetailTop small { color: #ba9cff; font-size: 9px; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }
+  .pmMobileSettingsDetailTop strong { margin-top: 1px; font-size: 19px; letter-spacing: -.035em; }
+  .settingsPageOverlay.pmSettingsDetail .pmMobileSettingsDetailTop { display: grid; }
   .settingsPageOverlay.pmSettingsDetail > .pageHdr { display: none; }
-  .settingsPageOverlay.pmSettingsDetail > .card { margin: 10px; }
+  .settingsPageOverlay.pmSettingsDetail > .card { margin: 0; padding: 12px 15px calc(32px + env(safe-area-inset-bottom,0px)); border: 0; border-radius: 0; background: radial-gradient(circle at 50% -8%,rgba(87,61,130,.22),transparent 28%),#070a10; box-shadow: none; }
+  .settingsPageOverlay.pmSettingsDetail .settingsLayout { display: block; }
   .settingsPageOverlay.pmSettingsDetail .settingsSidebar { display: none; }
-  .settingsPageOverlay.pmSettingsDetail .settingsContent { padding: 14px; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent { padding: 0; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent > div { padding: 16px; border: 1px solid rgba(255,255,255,.11); border-radius: 22px; background: rgba(255,255,255,.045); box-shadow: 0 20px 44px rgba(0,0,0,.14); }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent h2.title { font-size: 25px; letter-spacing: -.045em; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .svcGrid { grid-template-columns: 1fr; gap: 8px; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .svcTile,
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .settingGroup,
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .settingsSection,
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .previewBox { border-color: rgba(255,255,255,.1); border-radius: 17px; background: rgba(255,255,255,.035); }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent input,
+  .settingsPageOverlay.pmSettingsDetail .settingsContent select,
+  .settingsPageOverlay.pmSettingsDetail .settingsContent textarea { max-width: 100%; border-radius: 13px; }
+  .settingsPageOverlay.pmSettingsDetail .settingsContent .btn { min-height: 38px; border-radius: 12px; }
 }
 
 /* Manga mobile v2 — approved chapter-first mock implemented with the live Manga APIs. */
