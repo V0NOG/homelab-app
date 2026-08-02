@@ -1395,6 +1395,15 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         requested_episode = int(body.get("episode") or 0)
     except Exception:
         requested_episode = 0
+    requested_seasons: list[int] = []
+    raw_seasons = body.get("seasons") or []
+    for value in (raw_seasons[:20] if isinstance(raw_seasons, list) else []):
+        try:
+            season_number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if 0 < season_number < 100 and season_number not in requested_seasons:
+            requested_seasons.append(season_number)
     duplicate_category = category.lower()
     if duplicate_category in {"movies", "movie", "tv", "anime"}:
         check_title = media_title or _clean_title(title) or title
@@ -1408,19 +1417,30 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         duplicate_found = any(matches.get(candidate) for candidate in candidates)
         is_tv_request = duplicate_category in {"tv", "anime"} or media_type in {"tv", "anime", "series"}
         if duplicate_found and is_tv_request:
-            if requested_season <= 0:
+            if requested_seasons:
+                season_states = await asyncio.gather(*(
+                    jellyfin.series_has_season(check_title, season_number)
+                    for season_number in requested_seasons
+                ))
+                # A multi-season pack remains useful when even one included
+                # season is absent. The review step still protects unrelated
+                # movie/extras files before anything is moved into Jellyfin.
+                duplicate_found = all(season_states)
+            elif requested_season <= 0:
                 guessed_title, requested_season = _guess_tv_show_season(title)
                 if not media_title and guessed_title:
                     check_title = guessed_title
             if requested_episode <= 0:
                 _, guessed_episode = _episode_from_rel(title)
                 requested_episode = int(guessed_episode or 0)
-            if requested_season > 0 and requested_episode > 0:
+            if not requested_seasons and requested_season > 0 and requested_episode > 0:
                 duplicate_found = await jellyfin.series_has_episode(check_title, requested_season, requested_episode)
-            elif requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
+            elif not requested_seasons and requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
                 duplicate_found = False
         if duplicate_found:
-            if is_tv_request and requested_season > 0 and requested_episode > 0:
+            if requested_seasons:
+                season_label = " seasons " + ", ".join(str(number) for number in requested_seasons)
+            elif is_tv_request and requested_season > 0 and requested_episode > 0:
                 season_label = f" S{requested_season:02d}E{requested_episode:02d}"
             else:
                 season_label = f" season {requested_season}" if is_tv_request and requested_season > 0 else ""

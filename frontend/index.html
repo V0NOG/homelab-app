@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=374" />
+  <link rel="stylesheet" href="/css/app.css?v=375" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '374';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '375';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -1704,20 +1704,20 @@
         <section class="torrentMobileV2Detail" x-show="section==='detail' && selectedTorrent" x-cloak>
           <header><button type="button" @click="torrentMobileCloseDetail()"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mobileTorrentSourcesOpen=true">Sources</button></header>
           <div class="torrentMobileV2DetailHero"><span class="torrentMobileV2Poster"><img :src="torrentCinemaPoster(selectedTorrent) || torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="chip blue" x-text="torrentMediaKind(selectedTorrent)"></span><h2 x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent details'"></h2><small x-text="[selectedTorrent?.year,torrentMobileReleaseStatus()].filter(Boolean).join(' · ')"></small></div></div>
-          <p class="torrentMobileV2Intro" x-text="selectedTorrent?.overview || selectedTorrent?.description || 'Choose exactly what to add. PiMedia checks quality, seeds, release coverage, and Jellyfin duplicates first.'"></p>
+          <p class="torrentMobileV2Intro" x-text="selectedTorrent?.overview || selectedTorrent?.description || 'Choose what you want and tap Download. PiMedia handles torrent naming, quality and Jellyfin checks for you.'"></p>
           <section class="torrentMobileV2Panel" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent))">
-            <header><span><strong>Season and release status</strong><small x-text="torrentMobileReleaseStatus()"></small></span><i class="chip" :class="torrentDetailIsCurrentlyAiring()?'orange':'green'" x-text="torrentDetailIsCurrentlyAiring()?'Airing':'Mapped'"></i></header>
-            <label class="torrentMobileV2Release"><span>Release</span><select :value="torrentSelectedReleaseKey()" @change="selectTorrentDetailRelease($event.target.value)"><template x-for="choice in torrentReleaseChoices()" :key="'torrent-mobile-release:'+choice.key"><option :value="choice.key" x-text="choice.label"></option></template></select></label>
-            <p class="torrentMobileV2Mapping" x-show="torrentMobileReleaseMappingText()" x-text="torrentMobileReleaseMappingText()"></p>
-            <div class="torrentMobileV2Episodes"><template x-for="episode in torrentMobileEpisodeRows()" :key="'torrent-mobile-episode:'+episode.episode"><button type="button" :class="{future:episode.future,selected:episode.selected,have:episode.inLibrary,ready:episode.ready,missing:episode.missing,queued:episode.queued}" @click="torrentMobileSelectEpisode(episode.episode)" x-text="episode.label"></button></template></div>
-          </section>
-          <section class="torrentMobileV2Panel" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent))">
-            <header><span><strong>Download scope</strong><small>Future episodes never block currently released ones.</small></span></header>
-            <div class="torrentMobileV2Scopes">
-              <button type="button" :class="{active:mobileTorrentScope==='released'}" @click="setTorrentMobileScope('released')"><i></i><span><strong>Released episodes</strong><small x-text="torrentDetailIsCurrentlyAiring()?torrentDetailPlanEpisodeCount()+' episodes available now':'Complete current season'"></small></span><em x-show="mobileTorrentScope==='released'">Selected</em></button>
-              <button type="button" :class="{active:mobileTorrentScope==='missing'}" @click="setTorrentMobileScope('missing')"><i></i><span><strong>Missing episodes</strong><small>Check every released episode and queue only usable missing matches.</small></span><em x-show="mobileTorrentScope==='missing'">Selected</em></button>
-              <button type="button" :class="{active:mobileTorrentScope==='episode'}" @click="setTorrentMobileScope('episode')"><i></i><span><strong>One episode</strong><small x-text="'Episode '+Number(torrentDetailEpisode||1)+' selected'"></small></span><em x-show="mobileTorrentScope==='episode'">Selected</em></button>
+            <header><span><strong>What do you want?</strong><small x-text="torrentMobileReleaseStatus()"></small></span><i class="chip" :class="torrentDetailIsCurrentlyAiring()?'orange':'green'" x-text="torrentDetailIsCurrentlyAiring()?'Airing now':'Available'"></i></header>
+            <div class="torrentMobileV2SeasonPills">
+              <button type="button" x-show="torrentMobileBundleSeasons().length>1" :class="{active:mobileTorrentScope==='bundle'}" @click="setTorrentMobileScope('bundle')" x-text="'All '+torrentMobileBundleSeasons().length+' seasons'"></button>
+              <template x-for="season in torrentMobileSeasonChoices()" :key="'torrent-mobile-season:'+season"><button type="button" :class="{active:mobileTorrentScope!=='bundle'&&Number(torrentDetailSeason)===season}" @click="torrentMobileSelectSeason(season)" x-text="'Season '+season"></button></template>
             </div>
+            <div class="torrentMobileV2ModePills" x-show="mobileTorrentScope!=='bundle'">
+              <button type="button" :class="{active:['season','released'].includes(mobileTorrentScope)}" @click="setTorrentMobileScope(torrentDetailIsCurrentlyAiring()?'released':'season')" x-text="torrentDetailIsCurrentlyAiring()?'Released now':'Whole season'"></button>
+              <button type="button" :class="{active:mobileTorrentScope==='missing'}" @click="setTorrentMobileScope('missing')">Missing only</button>
+              <button type="button" :class="{active:mobileTorrentScope==='episode'}" @click="setTorrentMobileScope('episode')">One episode</button>
+            </div>
+            <p class="torrentMobileV2Mapping" x-show="torrentMobileChoiceHint()" x-text="torrentMobileChoiceHint()"></p>
+            <div class="torrentMobileV2Episodes" x-show="mobileTorrentScope==='episode'"><template x-for="episode in torrentMobileEpisodeRows()" :key="'torrent-mobile-episode:'+episode.episode"><button type="button" :class="{future:episode.future,selected:episode.selected,have:episode.inLibrary,ready:episode.ready,missing:episode.missing,queued:episode.queued}" @click="torrentMobileSelectEpisode(episode.episode)" x-text="episode.label"></button></template></div>
             <p class="torrentMobileV2PlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
           </section>
           <section class="torrentMobileV2Panel">
@@ -1725,7 +1725,7 @@
             <div class="torrentMobileV2Candidate" x-show="selectedTorrent"><span><strong x-text="[torrentQualityLabel(selectedTorrent), selectedTorrent?.size || (selectedTorrent?.size_bytes ? fmtSize(selectedTorrent.size_bytes) : '')].filter(Boolean).join(' · ') || 'Torrent candidate'"></strong><small x-text="(selectedTorrent?.seeders ?? 0)+' seeders · '+(selectedTorrent?.source || 'torrent source')"></small></span><button type="button" @click="mobileTorrentSourcesOpen=true">Change</button></div>
             <p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p>
           </section>
-          <div class="torrentMobileV2DetailActions"><button type="button" @click="$store.app.toast('Saved for later','ok')">♡</button><button type="button" class="primary" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing" x-text="torrentMobilePrimaryLabel()"></button><button type="button" @click="mobileTorrentSourcesOpen=true">•••</button></div>
+          <div class="torrentMobileV2DetailActions"><button type="button" @click="$store.app.toast('Saved for later','ok')">♡</button><button type="button" class="primary" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button><button type="button" @click="mobileTorrentSourcesOpen=true">•••</button></div>
         </section>
 
         <section class="torrentMobileV2Subpage" x-show="mobileTorrentReviewOpen" x-cloak>
@@ -11892,7 +11892,7 @@
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=374"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
-<script defer src="/js/views/torrents.js?v=374"></script>
+<script defer src="/js/views/torrents.js?v=375"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=372"></script>
 <script defer src="/js/views/music.js?v=343"></script>

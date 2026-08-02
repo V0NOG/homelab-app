@@ -1305,6 +1305,65 @@ def test_existing_exact_episode_is_still_blocked(monkeypatch, isolated_queue):
     assert "The Pitt S02E04 is already in Jellyfin" in response.json()["detail"]
 
 
+def test_multi_season_bundle_is_allowed_when_any_included_season_is_missing(monkeypatch, isolated_queue):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    captured = {}
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_season(title, season):
+        assert title == "Example Anime"
+        return season in {1, 2}
+
+    async def fake_add(title, magnet, info_hash, category, requested_by="", **kwargs):
+        captured.update(title=title, category=category, **kwargs)
+        return {"id": "anime-bundle", "status": "queued", "title": title}
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_season", fake_has_season)
+    monkeypatch.setattr(torrents.dl_queue, "add", fake_add)
+
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:three-season-anime",
+        "title": "Example Anime Seasons 1-3 plus Movie",
+        "category": "anime",
+        "media_title": "Example Anime",
+        "media_type": "anime",
+        "season": 1,
+        "seasons": [1, 2, 3],
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["title"] == "Example Anime Seasons 1-3 plus Movie"
+
+
+def test_multi_season_bundle_is_blocked_when_every_included_season_exists(monkeypatch, isolated_queue):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_season(title, season):
+        return True
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_season", fake_has_season)
+
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:existing-three-season-anime",
+        "title": "Example Anime Seasons 1-3 plus Movie",
+        "category": "anime",
+        "media_title": "Example Anime",
+        "media_type": "anime",
+        "season": 1,
+        "seasons": [1, 2, 3],
+    })
+
+    assert response.status_code == 409
+    assert "seasons 1, 2, 3 is already in Jellyfin" in response.json()["detail"]
+
+
 def test_audiobook_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     captured = {}
     app = _torrent_app(monkeypatch, isolated_queue, [])

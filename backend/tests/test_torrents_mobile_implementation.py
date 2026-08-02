@@ -29,6 +29,9 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
         "torrentMobileOpenMedia",
         "torrentMobileEpisodeRows",
         "torrentMobileMissingEpisodeNumbers",
+        "torrentMobileBundleSeasons",
+        "torrentMobileSeasonChoices",
+        "torrentMobileShowQueue",
         "torrentMobilePrimaryAction",
         "torrentMobileOpenReview",
         "torrentMobileOpenQueue",
@@ -37,6 +40,10 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
         assert marker in js
     assert "release calls this Part" in js
     assert "already in Jellyfin" in js
+    assert "What do you want?" in html
+    assert "Missing only" in html
+    assert "All '+torrentMobileBundleSeasons().length+' seasons" in html
+    assert '>Release</span><select' not in html[html.index('class="torrentMobileV2"'):html.index('class="torrentCinemaShell torrentShell"')]
 
 
 def test_media_details_reports_exact_jellyfin_episode_coverage(monkeypatch):

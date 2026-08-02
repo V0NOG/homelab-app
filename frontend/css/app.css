@@ -154,6 +154,11 @@
   .torrentMobileV2Panel > header small { margin-top: 4px; color: var(--tom-muted); font-size: 10px; line-height: 1.4; }
   .torrentMobileV2Release { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 10px; align-items: center; margin-top: 12px; color: var(--tom-muted); font-size: 9px; font-weight: 800; text-transform: uppercase; }
   .torrentMobileV2Release select { min-width: 0; height: 38px; padding: 0 30px 0 10px; border: 1px solid var(--tom-line); border-radius: 12px; background: #111925; color: #fff; font-size: 10px; text-transform: none; }
+  .torrentMobileV2SeasonPills,.torrentMobileV2ModePills { display: flex; gap: 6px; overflow-x: auto; margin: 12px -3px 0; padding: 0 3px 3px; scrollbar-width: none; }
+  .torrentMobileV2SeasonPills button,.torrentMobileV2ModePills button { flex: 0 0 auto; min-height: 34px; padding: 0 11px; border: 1px solid var(--tom-line); border-radius: 11px; background: rgba(255,255,255,.035); color: var(--tom-muted); font-size: 9px; font-weight: 800; }
+  .torrentMobileV2SeasonPills button.active { border-color: rgba(255,184,107,.38); background: rgba(255,184,107,.13); color: #ffe0bd; }
+  .torrentMobileV2ModePills { margin-top: 7px; }
+  .torrentMobileV2ModePills button.active { border-color: rgba(105,167,255,.38); background: rgba(105,167,255,.13); color: #dceaff; }
   .torrentMobileV2Mapping,.torrentMobileV2PlanStatus,.torrentMobileV2Duplicate { margin: 10px 0 0; padding: 9px 10px; border: 1px solid rgba(105,167,255,.22); border-radius: 12px; background: rgba(105,167,255,.08); color: #bcd8ff; font-size: 9px; line-height: 1.45; }
   .torrentMobileV2Duplicate { border-color: rgba(255,184,107,.24); background: rgba(255,184,107,.08); color: #ffd5a7; }
   .torrentMobileV2Episodes { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin-top: 12px; }
