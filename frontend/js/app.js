@@ -1213,6 +1213,8 @@ document.addEventListener('alpine:init', () => {
     _prefetched: {},
     _warmPromises: {},
     _warmed: {},
+    _loadTimer: null,
+    _fallbackTried: false,
     _scrubbing: false,
     _scrubPointerId: null,
     _scrubElement: null,
@@ -1286,6 +1288,7 @@ document.addEventListener('alpine:init', () => {
         uploader: item.uploader || item.channel || '',
         url,
         streamUrl: item.streamUrl || '',
+        fallbackStreamUrl: item.fallbackStreamUrl || '',
         provider: item.provider || 'youtube',
         webpage_url: item.webpage_url || item.url || '',
         recommendationId: item.recommendationId || '',
@@ -1309,14 +1312,20 @@ document.addEventListener('alpine:init', () => {
       this.playing = false;
       this.error = '';
       this._shouldAutoplay = true;
+      this._fallbackTried = false;
       this._ignoreErrorsUntil = Date.now() + 900;
       this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
+      this._armLoadTimeout();
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
     },
 
     warm(item) {
       const sourceUrl = item?.streamUrl || item?.url || item?.webpage_url || '';
       if (!sourceUrl) return Promise.resolve(true);
+      // Direct library streams are already preloaded by the audio element.
+      // A second Range request competes with the song the user actually chose,
+      // especially on mobile browsers with a small connection pool.
+      if (item?.streamUrl) return Promise.resolve(true);
       const key = String(sourceUrl);
       if (this._warmed[key]) return Promise.resolve(true);
       if (this._warmPromises[key]) return this._warmPromises[key];
@@ -1391,6 +1400,8 @@ document.addEventListener('alpine:init', () => {
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
       this._audioEl = null;
+      clearTimeout(this._loadTimer);
+      this._loadTimer = null;
       this._ignoreErrorsUntil = Date.now() + 900;
       this.openKey = '';
       this.audioUrl = '';
@@ -1401,6 +1412,7 @@ document.addEventListener('alpine:init', () => {
       this.duration = 0;
       this.error = '';
       this._shouldAutoplay = false;
+      this._fallbackTried = false;
       if (resetSurface) {
         try { Alpine.store('nowPlaying').surface = 'auto'; } catch {}
       }
@@ -1514,8 +1526,7 @@ document.addEventListener('alpine:init', () => {
       }));
     },
 
-    onReady(e) {
-      this.loading = false;
+    onMetadata(e) {
       this._audioEl = e?.target || this._audioEl;
       if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
         this.duration = e.target.duration;
@@ -1527,7 +1538,16 @@ document.addEventListener('alpine:init', () => {
       }
     },
 
+    onReady(e) {
+      clearTimeout(this._loadTimer);
+      this._loadTimer = null;
+      this.loading = false;
+      this.onMetadata(e);
+    },
+
     onPlaying(e) {
+      clearTimeout(this._loadTimer);
+      this._loadTimer = null;
       this.loading = false;
       this.playing = true;
       this._shouldAutoplay = false;
@@ -1574,9 +1594,38 @@ document.addEventListener('alpine:init', () => {
       return !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
     },
 
-    onError() {
-      if (Date.now() < this._ignoreErrorsUntil) return;
+    _armLoadTimeout() {
+      clearTimeout(this._loadTimer);
+      const expectedUrl = this.audioUrl;
+      this._loadTimer = window.setTimeout(() => {
+        if (!this.loading || !expectedUrl || this.audioUrl !== expectedUrl) return;
+        if (this._tryFallback()) return;
+        this.error = 'Song took too long to load';
+        this.loading = false;
+        this.playing = false;
+        try { Alpine.store('app').toast('Song took too long to load. Try again.', 'bad'); } catch {}
+      }, 8000);
+    },
+
+    _tryFallback() {
+      const fallback = String(this.item?.fallbackStreamUrl || '').trim();
+      if (!fallback || this._fallbackTried || fallback === this.audioUrl) return false;
+      this._fallbackTried = true;
+      this.loading = true;
+      this.error = '';
+      this.audioUrl = fallback;
+      this._armLoadTimeout();
+      return true;
+    },
+
+    onError(e) {
+      const eventUrl = String(e?.target?.currentSrc || '').trim();
+      const activeUrl = this.audioUrl ? new URL(this.audioUrl, location.href).href : '';
+      if (eventUrl && activeUrl && eventUrl !== activeUrl) return;
       if ((!this.active || !this.audioUrl) && !this.loading) return;
+      clearTimeout(this._loadTimer);
+      this._loadTimer = null;
+      if (this._tryFallback()) return;
       if (this.hasNext) {
         const failedKey = this.openKey;
         this.queue = this.queue.filter(x => x && x.key !== failedKey);

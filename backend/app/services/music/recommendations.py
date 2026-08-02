@@ -679,20 +679,33 @@ async def _discover_missing(
     artist_genres = artist_genres or {}
     groups: list[dict[str, Any]] = []
     seen: set[str] = set()
+    match_sem = asyncio.Semaphore(6)
 
-    async def add_if_missing(item: dict[str, Any], bucket: list[dict[str, Any]]) -> None:
+    async def missing_item(item: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
         ident = song_key(
             (item.get("artist") or {}).get("name") or "",
             (item.get("track") or {}).get("name") or "",
             (item.get("album") or {}).get("name") or "",
         )
         if ident in seen:
-            return
-        match = await library_match(item, user=nav_user, password=nav_pass)
+            return None
+        async with match_sem:
+            match = await library_match(item, user=nav_user, password=nav_pass)
         if match["status"] == "missing" or (item.get("type") == "album" and match["status"] != "in_library"):
             item["libraryStatus"] = match["status"]
             if "tracksFound" in match:
                 item["partialAlbum"] = {"tracksFound": match["tracksFound"]}
+            return ident, item
+        return None
+
+    async def add_missing(items: list[dict[str, Any]], bucket: list[dict[str, Any]]) -> None:
+        checked = await asyncio.gather(*(missing_item(item) for item in items), return_exceptions=True)
+        for result in checked:
+            if not isinstance(result, tuple):
+                continue
+            ident, item = result
+            if ident in seen:
+                continue
             seen.add(ident)
             bucket.append(item)
 
@@ -705,12 +718,14 @@ async def _discover_missing(
         except Exception:
             continue
         bucket: list[dict[str, Any]] = []
-        for row in tracks:
-            item = _external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "", row.get("reason") or f"Because you listen to {artist}", rec_provider.id, f"discover_{_slug(artist)}")
-            await add_if_missing(item, bucket)
-        for row in albums:
-            item = _external_item(user_key, "album", row.get("artist") or artist, "", row.get("album") or "", row.get("reason") or "You may have missed this album", rec_provider.id, f"discover_{_slug(artist)}")
-            await add_if_missing(item, bucket)
+        candidates = [
+            _external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "", row.get("reason") or f"Because you listen to {artist}", rec_provider.id, f"discover_{_slug(artist)}")
+            for row in tracks
+        ] + [
+            _external_item(user_key, "album", row.get("artist") or artist, "", row.get("album") or "", row.get("reason") or "You may have missed this album", rec_provider.id, f"discover_{_slug(artist)}")
+            for row in albums
+        ]
+        await add_missing(candidates, bucket)
         if bucket:
             genre = artist_genres.get(normalize_text(artist)) or ""
             title = f"{genre} Picks" if genre else f"More Like {artist}"
@@ -730,8 +745,9 @@ async def _discover_missing(
                 tracks = await rec_provider.get_recommended_tracks(similar_artist, limit=4)
             except Exception:
                 continue
+            candidates: list[dict[str, Any]] = []
             for track_row in tracks:
-                item = _external_item(
+                candidates.append(_external_item(
                     user_key,
                     "track",
                     track_row.get("artist") or similar_artist,
@@ -740,8 +756,8 @@ async def _discover_missing(
                     row.get("reason") or f"Similar to {artist}",
                     rec_provider.id,
                     "discover_similar_artists",
-                )
-                await add_if_missing(item, similar_bucket)
+                ))
+            await add_missing(candidates, similar_bucket)
     if similar_bucket:
         groups.append({"title": "Similar Artists", "key": "discover_similar_artists", "items": similar_bucket})
     return groups

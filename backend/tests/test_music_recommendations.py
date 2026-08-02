@@ -207,6 +207,39 @@ def test_feedback_and_hidden_recommendations_are_per_user():
     assert "rec1" not in recs.hidden_ids("user-b")
 
 
+def test_missing_recommendation_library_checks_are_concurrent(monkeypatch):
+    class FakeProvider(recs.NullRecommendationProvider):
+        id = "fake"
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": f"Track {index}"} for index in range(5)]
+
+        async def get_recommended_albums(self, artist, limit=6):
+            return []
+
+        async def get_similar_artists(self, artist, limit=8):
+            return []
+
+    active = 0
+    peak = 0
+
+    async def fake_match(item, user=None, password=None):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.01)
+        active -= 1
+        return {"status": "missing"}
+
+    monkeypatch.setattr(recs, "provider", lambda: FakeProvider())
+    monkeypatch.setattr(recs, "library_match", fake_match)
+
+    groups = asyncio.run(recs._discover_missing("listener", ["Artist"], None, None))
+
+    assert peak > 1
+    assert len(groups[0]["items"]) == 5
+
+
 def test_preview_ranking_prefers_official_audio_and_rejects_full_album():
     candidates = [
         {"title": "Linkin Park - Numb Full Album Compilation", "uploader": "random", "duration": 3600, "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa"},

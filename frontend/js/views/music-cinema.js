@@ -106,6 +106,8 @@ function musicCinemaView() {
 
     async lazyInit() {
       this.resetMusicUserState();
+      this.loadCachedLibrary();
+      this.loadCachedRecommendations();
       this.bindPreviewPlayerEvents();
       if (!this._authResetBound) {
         this._authResetBound = true;
@@ -461,7 +463,7 @@ function musicCinemaView() {
       try {
         const data = refresh ? await API.musicRecommendationsRefresh() : await API.musicRecommendations();
         this.recSections = data.sections || [];
-        this.hydrateArtwork(this.recommendationItems().slice(0, 42));
+        this.cacheRecommendations(data);
         this.recommendationStatus = this.recommendationItems().length
           ? ''
           : (data.provider?.message || 'No music recommendations available yet.');
@@ -675,7 +677,7 @@ function musicCinemaView() {
       const needle = (q || '').trim().toLowerCase();
       if (!needle) return this.defaultSuggestions();
       const seen = new Set();
-      return this.recommendationItems().filter(item => {
+      return [...(this.libraryItems || []), ...this.recommendationItems()].filter(item => {
         const key = this.resultIdentity(item);
         if (!key || seen.has(key)) return false;
         const hay = [this.itemTitle(item), this.itemArtist(item), this.itemAlbum(item), item.type, item.kind].filter(Boolean).join(' ').toLowerCase();
@@ -742,28 +744,39 @@ function musicCinemaView() {
     async loadSuggestions(q) {
       const seq = ++this._suggestSeq;
       const cacheKey = q.toLowerCase();
+      const localRows = this.localSuggestions(q);
+      if (localRows.length) this.suggestions = localRows;
       try {
-        const [catalogResult, seedResult] = await Promise.allSettled([
-          API.musicCatalogSearch(q, 18),
-          API.musicRecommendationSeeds(q, 10),
-        ]);
-        if (seq !== this._suggestSeq || this.query.trim().toLowerCase() !== cacheKey) return;
-        const seeds = seedResult.status === 'fulfilled'
-          ? (seedResult.value.seeds || seedResult.value.items || [])
-          : [];
-        const catalogRows = catalogResult.status === 'fulfilled'
-          ? this.rankMusicResults(q, (catalogResult.value.results || []).map(row => ({
+        let catalogRows = [];
+        let seeds = [];
+        const publish = () => {
+          if (seq !== this._suggestSeq || this.query.trim().toLowerCase() !== cacheKey) return;
+          const rows = this.rankMusicResults(q, [...localRows, ...catalogRows, ...seeds]).slice(0, 18);
+          if (rows.length) {
+            this.suggestions = rows;
+            this.suggestionsLoading = false;
+          }
+        };
+        const catalogTask = API.musicCatalogSearch(q, 18).then(data => {
+          catalogRows = this.rankMusicResults(q, (data.results || []).map(row => ({
               ...row,
               label: row.label || row.title || row.name,
               type: row.type || row.kind || 'track',
-            })))
-          : [];
-        const rows = this.rankMusicResults(q, [...catalogRows, ...seeds, ...this.localSuggestions(q)]).slice(0, 18);
+            })));
+          publish();
+        }).catch(() => {});
+        const seedTask = API.musicRecommendationSeeds(q, 10).then(data => {
+          seeds = data.seeds || data.items || [];
+          publish();
+        }).catch(() => {});
+        publish();
+        await Promise.allSettled([catalogTask, seedTask]);
+        if (seq !== this._suggestSeq || this.query.trim().toLowerCase() !== cacheKey) return;
+        const rows = this.rankMusicResults(q, [...localRows, ...catalogRows, ...seeds]).slice(0, 18);
         this.suggestionCache = { ...this.suggestionCache, [cacheKey]: rows };
         this.suggestions = rows;
-        this.hydrateArtwork(this.suggestions.slice(0, 14));
       } catch {
-        if (seq === this._suggestSeq) this.suggestions = this.localSuggestions(q);
+        if (seq === this._suggestSeq) this.suggestions = localRows;
       } finally {
         if (seq === this._suggestSeq) this.suggestionsLoading = false;
       }
@@ -998,10 +1011,6 @@ function musicCinemaView() {
         if (!this.libraryItems.some(item => this.itemKey(item) === this.itemKey(this.librarySelected))) {
           this.librarySelected = this.libraryItems[0] || null;
         }
-        this.hydrateArtwork(this.libraryItems.slice(0, 60));
-        if (window.matchMedia?.('(max-width: 760px)').matches) {
-          this.libraryItems.slice(0, 6).forEach(item => this.warmLibraryTrack(item));
-        }
       } catch {
         this.loadCachedLibrary();
       } finally {
@@ -1090,6 +1099,28 @@ function musicCinemaView() {
     musicLibraryCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
       return username ? `pimedia_music_cinema_library_v2:${username}` : '';
+    },
+
+    musicRecommendationsCacheKey() {
+      const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
+      return username ? `pimedia_music_recommendations_v1:${username}` : '';
+    },
+
+    loadCachedRecommendations() {
+      try {
+        const key = this.musicRecommendationsCacheKey();
+        if (!key) return;
+        const cached = JSON.parse(localStorage.getItem(key) || '{}');
+        if (Array.isArray(cached.sections) && cached.sections.length) this.recSections = cached.sections;
+      } catch { /* optional cache */ }
+    },
+
+    cacheRecommendations(data = {}) {
+      try {
+        const key = this.musicRecommendationsCacheKey();
+        if (!key || !(data.sections || []).length) return;
+        localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), sections: data.sections }));
+      } catch { /* optional cache */ }
     },
 
     musicArtworkFallbackCacheKey() {
@@ -1588,18 +1619,20 @@ function musicCinemaView() {
 
     previewLibraryTarget(item) {
       if (!item) return null;
-      const localId = String(item.file_id || '').trim();
-      const navId = String(item.id || '').trim();
-      const key = localId ? `library-local:${localId}` : (navId ? `library-nav:${navId}` : '');
-      const streamUrl = localId ? API.musicLibraryPreviewUrl(localId) : (navId ? API.naviTrackStreamUrl(navId) : '');
+      const isNavidrome = String(item.source || '').toLowerCase() === 'navidrome';
+      const navId = isNavidrome ? String(item.id || '').trim() : '';
+      const localId = String(item.file_id || (!isNavidrome ? item.id : '') || '').trim();
+      const key = navId ? `library-nav:${navId}` : (localId ? `library-local:${localId}` : '');
+      const streamUrl = navId ? API.naviTrackStreamUrl(navId) : (localId ? API.musicLibraryPreviewUrl(localId) : '');
       if (!key || !streamUrl) return null;
       return {
         key,
-        id: localId || navId,
+        id: navId || localId,
         title: this.itemTitle(item),
         sub: this.itemSubtitle(item) || this.itemArtist(item),
         streamUrl,
-        provider: localId ? 'local' : 'navidrome',
+        provider: navId ? 'navidrome' : 'local',
+        fallbackStreamUrl: navId && localId ? API.musicLibraryPreviewUrl(localId) : '',
         artist: this.itemArtist(item),
         album: this.itemAlbum(item),
         coverArt: item.coverArt || '',
@@ -1612,6 +1645,7 @@ function musicCinemaView() {
     },
 
     warmLibraryTrack(item) {
+      this.queueArtworkResolution(item);
       const target = this.previewLibraryTarget(item);
       if (target) Alpine.store('previewPlayer')?.warm?.(target);
     },
@@ -1629,6 +1663,7 @@ function musicCinemaView() {
         return;
       }
       const player = Alpine.store('previewPlayer');
+      this.queueArtworkResolution(item);
       if (player?.openKey === target.key) {
         player.close();
         return;
@@ -2486,7 +2521,6 @@ function musicCinemaView() {
       const title = this.itemTitle(item) || item?.label || 'Music';
       const hue = this.hashHue(title);
       const fallback = `linear-gradient(135deg, hsl(${hue} 74% 46%), hsl(${(hue + 70) % 360} 70% 16%))`;
-      this.queueArtworkResolution(item);
       return url ? `background-image:url("${String(url).replace(/"/g, '%22')}"),${fallback}` : `background:${fallback}`;
     },
 

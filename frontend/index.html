@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=371" />
+  <link rel="stylesheet" href="/css/app.css?v=372" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '371';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '372';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -11708,13 +11708,13 @@
 
   <audio class="musicPreviewAudioHidden"
          :src="$store.previewPlayer.audioUrl"
-         @loadedmetadata="$store.previewPlayer.onReady($event)"
+         @loadedmetadata="$store.previewPlayer.onMetadata($event)"
          @canplay="$store.previewPlayer.onReady($event)"
          @playing="$store.previewPlayer.onPlaying($event)"
          @pause="$store.previewPlayer.onPause()"
          @timeupdate="$store.previewPlayer.onTimeUpdate($event)"
          @ended="$store.previewPlayer.onEnded()"
-         @error="$store.previewPlayer.onError()"
+         @error="$store.previewPlayer.onError($event)"
          autoplay preload="auto" playsinline></audio>
 
 </div>
@@ -11744,11 +11744,11 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=360"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=371"></script>
+<script defer src="/js/app.js?v=372"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
 <script defer src="/js/views/torrents.js?v=363"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=371"></script>
+<script defer src="/js/views/music-cinema.js?v=372"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=365"></script>
