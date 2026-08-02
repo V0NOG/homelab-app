@@ -28,6 +28,10 @@ services:
     logging: *default-logging
     env_file:
       - .env
+    environment:
+      PIMEDIA_AUTH_URL: http://host.docker.internal:8009/api/v1/auth/login
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:5050:5050"
     depends_on:

@@ -50,7 +50,12 @@ async def list_users() -> list[dict[str, Any]]:
 
 
 async def create_user(username: str, password: str) -> dict[str, Any]:
-    return await _request("POST", "/internal/admin/users", {"username": username, "password": password})
+    return await _request("POST", "/internal/admin/users", {"username": username, "password": password, "authSource": "pimedia"})
+
+
+async def sync_users(usernames: list[str]) -> dict[str, Any]:
+    clean = sorted({str(username or "").strip().lower() for username in usernames if str(username or "").strip()})
+    return await _request("POST", "/internal/admin/users/sync", {"usernames": clean})
 
 
 async def change_password(username: str, password: str) -> dict[str, Any]:

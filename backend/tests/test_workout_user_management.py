@@ -64,6 +64,31 @@ def test_create_user_provisions_workout_with_shared_credentials(monkeypatch):
     assert result["results"]["workout"]["ok"] is True
 
 
+def test_sync_workout_users_provisions_central_shells_without_passwords(monkeypatch):
+    settings = _settings()
+    monkeypatch.setattr(user_management, "get_settings", lambda: settings)
+    monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
+    calls = []
+
+    async def fake_jellyfin_users():
+        return [
+            {"Name": "Von", "Id": "jf-1", "Policy": {}},
+            {"Name": "AOP", "Id": "jf-2", "Policy": {}},
+        ]
+
+    async def fake_sync(usernames):
+        calls.append(usernames)
+        return {"created": ["aop"], "existing": ["von"], "total": 2}
+
+    monkeypatch.setattr(user_management.jf, "get_jellyfin_users", fake_jellyfin_users)
+    monkeypatch.setattr(workout_admin, "sync_users", fake_sync)
+
+    result = asyncio.run(user_management.sync_workout_users())
+
+    assert calls == [["von", "aop"]]
+    assert result == {"success": True, "total": 2, "created": 1, "existing": 1}
+
+
 def test_workout_password_enabled_and_delete_follow_admin_actions(monkeypatch):
     settings = _settings()
     monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
@@ -121,16 +146,23 @@ def test_workout_bridge_is_loopback_only_and_public_proxy_blocks_admin_routes():
     assert '"127.0.0.1:5050:5050"' in compose
     assert "location ^~ /api/internal/" in nginx
     assert "app.post('/internal/admin/users'" in backend
+    assert "app.post('/internal/admin/users/sync'" in backend
     assert "app.post('/internal/admin/users/:username/password'" in backend
     assert "app.post('/internal/admin/users/:username/enabled'" in backend
     assert "app.delete('/internal/admin/users/:username'" in backend
     assert "enabled: { $ne: false }" in backend
+    assert "authenticatePiMedia" in backend
+    assert "authSource" in backend
+    assert "PIMEDIA_AUTH_URL" in compose
+    assert '"host.docker.internal:host-gateway"' in compose
 
 
 def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
     html = (ROOT / "frontend/index.html").read_text()
     app_js = (ROOT / "frontend/js/app.js").read_text()
     services_js = (ROOT / "frontend/js/views/services.js").read_text()
+    torrents_js = (ROOT / "frontend/js/views/torrents.js").read_text()
+    api_js = (ROOT / "frontend/js/api.js").read_text()
     workout_app = (ROOT / "ops/workout/workout-frontend/src/App.jsx").read_text()
     views = "\n".join(
         (ROOT / path).read_text()
@@ -140,15 +172,20 @@ def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
             "frontend/js/views/services.js",
             "frontend/js/views/books.js",
             "frontend/js/views/manga-cinema.js",
+            "frontend/js/views/torrents.js",
         )
     )
 
     shared_gear = "M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7"
     assert "openWorkoutApp()" in app_js
     assert "window.location.assign(this.workoutAppUrl())" in app_js
+    assert "return `https://${target}:8444/`;" in app_js
+    assert "if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();" in torrents_js
     assert "window.open('https://pimedia.local:8444/" not in views
     assert '@click.prevent="$store.app.openWorkoutApp()"' in html
     assert "adminUserForm.services.workout" in html
+    assert "syncWorkoutUsers()" in html
+    assert "adminWorkoutSync" in api_js
     assert "svcBadge(row,'workout','Workout')" in html
     assert "workout: !!caps.workout?.supported" in services_js
     assert html.count(shared_gear) >= 8

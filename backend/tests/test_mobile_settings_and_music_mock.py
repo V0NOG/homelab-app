@@ -12,9 +12,34 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=373' in html
-    assert "PIMEDIA_ASSET_VERSION = '373'" in html
-    assert "pimedia-shell-v373" in sw
+    assert 'app.css?v=374' in html
+    assert "PIMEDIA_ASSET_VERSION = '374'" in html
+    assert "pimedia-shell-v374" in sw
+
+
+def test_settings_mobile_mock_covers_every_real_destination_and_workout_sync():
+    mock = (ROOT / "mockups/pimedia-settings-mobile-flow-redesign.html").read_text()
+
+    for destination in (
+        "health",
+        "storage",
+        "library",
+        "manga",
+        "navidrome",
+        "ereaders",
+        "users",
+        "admin",
+        "updates",
+        "help",
+        "account",
+    ):
+        assert f"{destination}:" in mock
+    assert "height:62px" in mock
+    assert "function openDetail(id)" in mock
+    assert "function openApps()" in mock
+    assert "function openAddUser()" in mock
+    assert "function syncWorkout(btn)" in mock
+    assert "Workout uses central PiMedia authentication" in mock
 
 
 def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():

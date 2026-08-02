@@ -546,6 +546,7 @@ function torrentsView() {
     torrentMobileVisitApp(tab) {
       this.mobileTorrentAppSwitcherOpen = false;
       if (tab === 'torrent_cinema') return;
+      if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
       if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
       Alpine.store('app')?.showTab?.(tab);
     },

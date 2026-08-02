@@ -59,6 +59,16 @@ async def admin_user_capabilities(req: Request):
     return JSONResponse({"capabilities": user_management.capabilities()})
 
 
+@router.post("/users/workout/sync")
+async def admin_sync_workout_users(req: Request):
+    await _require_verified_admin(req)
+    _rate_limit(req)
+    try:
+        return JSONResponse(_scrub(await user_management.sync_workout_users()))
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
 @router.post("/users")
 async def admin_create_user(req: Request):
     await _require_verified_admin(req)

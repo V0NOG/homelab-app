@@ -478,6 +478,7 @@ const API = (() => {
     // Admin
     adminUsers: () => get('/api/v1/admin/users'),
     adminUserCreate: (body) => post('/api/v1/admin/users', body),
+    adminWorkoutSync: () => post('/api/v1/admin/users/workout/sync', {}),
     adminUserPassword: (username, password) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/password`, { password }),
     adminUserEnabled: (username, enabled) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/enabled`, { enabled }),
     adminUserPreferences: (username, prefs) => post(`/api/v1/admin/users/${encodeURIComponent(username)}/preferences`, prefs),

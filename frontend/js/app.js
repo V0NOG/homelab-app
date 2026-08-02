@@ -422,7 +422,9 @@ document.addEventListener('alpine:init', () => {
     },
 
     workoutAppUrl() {
-      return 'https://pimedia.local:8444/';
+      const host = String(window.location.hostname || '').trim();
+      const target = host && host !== 'localhost' && host !== '127.0.0.1' ? host : '192.168.1.202';
+      return `https://${target}:8444/`;
     },
 
     openWorkoutApp() {

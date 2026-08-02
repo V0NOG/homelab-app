@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=373" />
+  <link rel="stylesheet" href="/css/app.css?v=374" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '373';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '374';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -1141,7 +1141,7 @@
                        data-main-search />
                 <div class="homeSearchActions">
                   <button type="button" class="btn primary" @click="runHomeSearch()" :disabled="!homeSearchQuery.trim()">Search</button>
-                  <a class="btn homeWorkoutShortcut" href="https://pimedia.local:8444/" @click.prevent="$store.app.openWorkoutApp()" rel="noopener noreferrer" aria-label="Open Workout application" title="Open Workout application">
+                  <a class="btn homeWorkoutShortcut" :href="$store.app.workoutAppUrl()" @click.prevent="$store.app.openWorkoutApp()" rel="noopener noreferrer" aria-label="Open Workout application" title="Open Workout application">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9v6M18 9v6M3 10v4M21 10v4M6 12h12"/></svg>
                     <span>Workout</span>
                   </a>
@@ -7562,6 +7562,9 @@
             <div class="settingsHeaderRow">
               <h2 class="title" style="margin:0;">User Management</h2>
               <div class="settingsHeaderActions">
+                <button type="button" class="btn sm" @click="syncWorkoutUsers()" :disabled="adminUsersLoading || adminWorkoutSyncing || !adminUsers?.capabilities?.workout?.supported">
+                  <span x-text="adminWorkoutSyncing ? 'Syncing Workout…' : 'Sync Workout'"></span>
+                </button>
                 <button type="button" class="btn sm" @click="loadAdminUsers()" :disabled="adminUsersLoading">
                   <span x-text="adminUsersLoading ? 'Loading…' : 'Refresh'"></span>
                 </button>
@@ -7570,7 +7573,7 @@
                 </button>
               </div>
             </div>
-            <div class="mini" style="color:var(--muted);margin-bottom:12px;">Create and manage accounts across Jellyfin, Audiobookshelf, Navidrome, and Workout. Removing a user never deletes any media.</div>
+            <div class="mini" style="color:var(--muted);margin-bottom:12px;">Create and manage accounts across Jellyfin, Audiobookshelf, Navidrome, and Workout. Synced Workout users sign in with their normal PiMedia password; passwords are never copied from hashes. Removing a user never deletes any media.</div>
 
             <!-- Summary cards -->
             <div class="userSummary">
@@ -11885,16 +11888,16 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=360"></script>
+<script defer src="/js/api.js?v=374"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=372"></script>
+<script defer src="/js/app.js?v=374"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
-<script defer src="/js/views/torrents.js?v=373"></script>
+<script defer src="/js/views/torrents.js?v=374"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=372"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
-<script defer src="/js/views/services.js?v=365"></script>
+<script defer src="/js/views/services.js?v=374"></script>
 <script defer src="/js/views/manga.js?v=360"></script>
 <script defer src="/js/views/manga-cinema.js?v=370"></script>
 <script defer src="/js/views/books.js?v=365"></script>

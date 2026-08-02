@@ -52,6 +52,7 @@ if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
 const UserSchema = new mongoose.Schema({
   email: { type: String, unique: true },
   passwordHash: String,
+  authSource: { type: String, enum: ['local', 'pimedia'], default: 'local' },
   enabled: { type: Boolean, default: true },
   firstName: { type: String, default: '' },
   lastName:  { type: String, default: '' },
@@ -209,8 +210,33 @@ function publicWorkoutUser(user) {
     id: user._id,
     username: user.email,
     enabled: user.enabled !== false,
+    authSource: user.authSource || 'local',
     createdAt: user.createdAt,
   };
+}
+
+function piMediaAuthUrl() {
+  return String(process.env.PIMEDIA_AUTH_URL || '').trim();
+}
+
+async function authenticatePiMedia(username, password) {
+  const url = piMediaAuthUrl();
+  if (!url || !username || !password) return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // --- Helpers ---
@@ -564,10 +590,36 @@ app.post('/internal/admin/users', internalAdmin, async (req, res) => {
   const user = await User.create({
     email: username,
     passwordHash: await bcrypt.hash(password, 12),
+    authSource: req.body?.authSource === 'pimedia' ? 'pimedia' : 'local',
     enabled: true,
     tz: 'Australia/Sydney',
   });
   res.status(201).json(publicWorkoutUser(user));
+});
+
+app.post('/internal/admin/users/sync', internalAdmin, async (req, res) => {
+  const usernames = [...new Set((Array.isArray(req.body?.usernames) ? req.body.usernames : [])
+    .map(workoutUsername)
+    .filter(Boolean))].slice(0, 250);
+  const created = [];
+  const existing = [];
+  for (const username of usernames) {
+    const found = await User.findOne({ email: username });
+    if (found) {
+      existing.push(username);
+      continue;
+    }
+    const placeholder = crypto.randomBytes(48).toString('base64url');
+    const user = await User.create({
+      email: username,
+      passwordHash: await bcrypt.hash(placeholder, 12),
+      authSource: 'pimedia',
+      enabled: true,
+      tz: 'Australia/Sydney',
+    });
+    created.push(publicWorkoutUser(user));
+  }
+  res.json({ ok: true, created, existing, total: usernames.length });
 });
 
 app.post('/internal/admin/users/:username/password', internalAdmin, async (req, res) => {
@@ -617,6 +669,7 @@ app.post('/auth/register', async (req, res) => {
   const user = await User.create({
     email,
     passwordHash,
+    authSource: 'local',
     firstName: String(firstName || '').trim(),
     lastName: String(lastName || '').trim(),
     tz: tz || 'Australia/Sydney'
@@ -631,11 +684,26 @@ app.post('/auth/register', async (req, res) => {
 });
 
 app.post('/auth/login', async (req, res) => {
-  const { email, password } = req.body;
-  const user = await User.findOne({ email });
-  if (!user || user.enabled === false) return res.status(400).json({ error: 'Invalid credentials' });
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return res.status(400).json({ error: 'Invalid credentials' });
+  const email = workoutUsername(req.body?.email);
+  const password = String(req.body?.password || '');
+  let user = await User.findOne({ email });
+  if (user?.enabled === false) return res.status(400).json({ error: 'Invalid credentials' });
+
+  if (!user || user.authSource === 'pimedia') {
+    const centralOk = await authenticatePiMedia(email, password);
+    if (!centralOk) return res.status(400).json({ error: 'Invalid credentials' });
+    const passwordHash = await bcrypt.hash(password, 12);
+    if (!user) {
+      user = await User.create({ email, passwordHash, authSource: 'pimedia', enabled: true, tz: 'Australia/Sydney' });
+    } else {
+      user.passwordHash = passwordHash;
+      user.refreshHashes = [];
+      await user.save();
+    }
+  } else {
+    const ok = await bcrypt.compare(password, user.passwordHash);
+    if (!ok) return res.status(400).json({ error: 'Invalid credentials' });
+  }
 
   const access = signAccess(user._id.toString());
   const refresh = makeRefresh();

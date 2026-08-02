@@ -319,6 +319,27 @@ async def create_user(username: str, password: str, admin: bool = False, service
     return {"success": all(r.get("ok") for r in results.values() if not r.get("skipped")), "results": results}
 
 
+async def sync_workout_users() -> dict[str, Any]:
+    """Provision Workout shells for every Jellyfin user without copying passwords.
+
+    Synced accounts authenticate against PiMedia/Jellyfin when they sign in to
+    Workout, so existing credentials remain central and never need to be read
+    back from password hashes.
+    """
+    if not workout_admin.configured():
+        raise RuntimeError("Workout user management is not configured")
+    jellyfin_users = [_safe_jf_user(user) for user in await jf.get_jellyfin_users()]
+    usernames = [user["username"] for user in jellyfin_users if user.get("username")]
+    result = await workout_admin.sync_users(usernames)
+    logger.info("Workout user sync requested total=%s created=%s", len(usernames), len(result.get("created") or []))
+    return {
+        "success": True,
+        "total": len(usernames),
+        "created": len(result.get("created") or []),
+        "existing": len(result.get("existing") or []),
+    }
+
+
 async def change_password(username: str, password: str) -> dict[str, Any]:
     username = validate_username(username)
     validate_password(password)

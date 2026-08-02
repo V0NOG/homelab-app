@@ -118,6 +118,7 @@ function servicesView() {
     adminUsersLoading: false,
     adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true } },
     adminUserHint: '',
+    adminWorkoutSyncing: false,
     addUserOpen: false,
     activityAdminLoading: false,
     activityMaintenanceLoading: false,
@@ -2014,6 +2015,23 @@ function servicesView() {
       } catch (e) {
         this.adminUserHint = 'Error: ' + e.message;
         Alpine.store('app').toast(e.message, 'bad');
+      }
+    },
+    async syncWorkoutUsers() {
+      if (!this.isAdmin || this.adminWorkoutSyncing) return;
+      this.closeMenus();
+      this.adminWorkoutSyncing = true;
+      this.adminUserHint = 'Syncing Workout access…';
+      try {
+        const result = await API.adminWorkoutSync();
+        this.adminUserHint = `${result.created || 0} Workout account${result.created === 1 ? '' : 's'} added; ${result.existing || 0} already ready.`;
+        Alpine.store('app').toast(this.adminUserHint, 'ok', 5500);
+        await this.loadAdminUsers();
+      } catch (e) {
+        this.adminUserHint = e.message || 'Could not sync Workout access';
+        Alpine.store('app').toast(this.adminUserHint, 'bad');
+      } finally {
+        this.adminWorkoutSyncing = false;
       }
     },
     async changeAdminPassword(row) {
