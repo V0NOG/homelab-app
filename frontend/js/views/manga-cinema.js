@@ -154,18 +154,16 @@ function mangaCinemaView() {
 
 	    mangaMobileVisitApp(tab) {
 	      this.mangaMobileAppSwitcherOpen = false;
+	      if (tab === 'settings') {
+	        Alpine.store('app')?.openSettingsOverlay?.();
+	        return;
+	      }
 	      if (tab === 'workout') {
 	        window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
 	        return;
 	      }
 	      if (tab === 'manga_cinema') return;
 	      Alpine.store('app')?.showTab?.(tab);
-	    },
-
-	    mangaMobileOpenSettings() {
-	      this.searchSuggestionOpen = false;
-	      this.mangaMobileAppSwitcherOpen = false;
-	      Alpine.store('app')?.openSettingsOverlay?.();
 	    },
 
 	    mangaMobileFocusSearch() {

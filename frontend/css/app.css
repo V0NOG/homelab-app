@@ -186,6 +186,31 @@
   .mangaMobileV2Sheet > div > div > button > span { display: block; margin-bottom: 4px; font-size: 20px; }
   .mangaMobileV2Sheet > div > div > button small { display: block; color: var(--muted); font-size: 9px; }
   .mangaMobileV2Sheet > div > div > button.active { border-color: rgba(184,156,255,.4); background: rgba(184,156,255,.13); }
+
+  .pimediaMobileAppGrid button { min-width: 0; font-weight: 760; }
+  .pimediaMobileAppGrid button > .pimediaMobileAppIcon {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 6px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 11px;
+    background: rgba(255,255,255,.055);
+    color: #dce4ef;
+  }
+  .pimediaMobileAppGrid .pimediaMobileAppIcon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .pimediaMobileAppGrid button.active > .pimediaMobileAppIcon { border-color: currentColor; background: rgba(255,255,255,.09); }
+  .mangaMobileV2Sheet .pimediaMobileAppGrid button.active > .pimediaMobileAppIcon { color: #d9ccff; }
+  .booksCinemaPage .pimediaMobileAppGrid button.active > .pimediaMobileAppIcon { color: #a9efc7; }
 }
 
 /* Books owns the complete phone viewport; the desktop migration chrome stays intact elsewhere. */
@@ -917,7 +942,7 @@
   .booksCinemaPage .booksMobileV2Sheet header > button { width: 36px; height: 36px; flex: 0 0 auto; border: 1px solid var(--bm-line); border-radius: 12px; background: rgba(255,255,255,.06); color: inherit; }
   .booksCinemaPage .booksMobileV2Apps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
   .booksCinemaPage .booksMobileV2Apps button { min-width: 0; min-height: 80px; padding: 9px 4px; border: 1px solid var(--bm-line); border-radius: 16px; background: var(--bm-panel); color: inherit; }
-  .booksCinemaPage .booksMobileV2Apps button > span { display: block; margin-bottom: 4px; font-size: 21px; }
+  .booksCinemaPage .booksMobileV2Apps button > span:not(.pimediaMobileAppIcon) { display: block; margin-bottom: 4px; font-size: 21px; }
   .booksCinemaPage .booksMobileV2Apps button small { display: block; overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
   .booksCinemaPage .booksMobileV2Apps button.active { border-color: rgba(110,231,167,.38); background: rgba(110,231,167,.12); }
   .booksCinemaPage .booksMobileV2Destinations { display: grid; gap: 8px; }

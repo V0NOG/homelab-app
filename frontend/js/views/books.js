@@ -1278,6 +1278,10 @@ function booksView() {
 
     bookMobileVisitApp(tab) {
       this.bookMobileAppSwitcherOpen = false;
+      if (tab === 'settings') {
+        Alpine.store('app')?.openSettingsOverlay?.();
+        return;
+      }
       if (tab === 'workout') {
         window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
         return;
