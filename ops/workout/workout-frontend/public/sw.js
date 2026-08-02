@@ -1,4 +1,4 @@
-const CACHE = "octarep-shell-v4";
+const CACHE = "octarep-shell-v5";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/octarep-v2-192.png", "/icons/octarep-v2-512.png", "/icons/octarep-v2-apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

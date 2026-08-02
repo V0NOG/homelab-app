@@ -218,6 +218,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [tab, setTab] = useState("today");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [appSwitcherOpen, setAppSwitcherOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -251,7 +252,7 @@ export default function App() {
         {user && (
           <header
             className="
-              app-header sticky top-0 z-10 flex items-center gap-3 pb-3
+              app-header sticky top-0 z-10 hidden sm:flex items-center gap-3 pb-3
               backdrop-blur supports-[backdrop-filter]:bg-background/60
             "
           >
@@ -291,10 +292,31 @@ export default function App() {
           </header>
         )}
 
+        {user && (
+          <header className="octa-mobile-top sm:hidden">
+            <button className="octa-mobile-brand" onClick={() => setAppSwitcherOpen(true)}>
+              <small>{dayjs().format("dddd · MMMM D")}</small>
+              <strong>Workout</strong>
+            </button>
+            <span>
+              <button onClick={() => setAppSwitcherOpen(true)} aria-label="Go somewhere else"><MobileIcon name="apps" /></button>
+              <button onClick={() => { window.location.href = "http://pimedia.local:8009/?tab=settings"; }} aria-label="Open settings"><MobileIcon name="settings" /></button>
+            </span>
+          </header>
+        )}
+
         {!user ? (
           <AuthCard onAuth={handleAuth} />
         ) : (
-          <main className="stack mt-3 md:mt-4 mb-[calc(env(safe-area-inset-bottom)+64px)] sm:mb-4">
+          <main className="stack mt-3 md:mt-4 mb-[calc(env(safe-area-inset-bottom)+78px)] sm:mb-4">
+            {tab === "today" && (
+              <section className="octa-mobile-hero sm:hidden">
+                <small>Today’s training</small>
+                <h1>Train now. Review the numbers later.</h1>
+                <p>Your session, progress and rest timing stay together in one focused view.</p>
+                <button onClick={() => document.querySelector("main .card")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Open today’s plan</button>
+              </section>
+            )}
             {tab === "today" && <Today />}
             {tab === "player" && <Player />}
             {tab === "templates" && <Templates />}
@@ -319,33 +341,64 @@ export default function App() {
               pb-safe-b
             "
           >
-            <div className="grid grid-cols-4 gap-1 p-2">
-              <MobileTabButton label="Today" active={tab==="today"} onClick={()=>setTab("today")} />
-              <MobileTabButton label="Player" active={tab==="player"} onClick={()=>setTab("player")} />
-              <MobileTabButton label="Templates" active={tab==="templates"} onClick={()=>setTab("templates")} />
-              <MobileTabButton label="Stats" active={tab==="stats"} onClick={()=>setTab("stats")} />
+            <div className="octa-mobile-nav-grid">
+              <MobileTabButton icon="today" label="Today" active={tab==="today"} onClick={()=>setTab("today")} />
+              <MobileTabButton icon="player" label="Player" active={tab==="player"} onClick={()=>setTab("player")} />
+              <MobileTabButton icon="templates" label="Plans" active={tab==="templates"} onClick={()=>setTab("templates")} />
+              <MobileTabButton icon="stats" label="Stats" active={tab==="stats"} onClick={()=>setTab("stats")} />
             </div>
           </nav>
+        )}
+
+        {user && appSwitcherOpen && (
+          <div className="octa-app-sheet sm:hidden" onClick={(event) => event.target === event.currentTarget && setAppSwitcherOpen(false)}>
+            <section>
+              <header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button onClick={() => setAppSwitcherOpen(false)} aria-label="Close">×</button></header>
+              <div>
+                {[
+                  ["Home", "activity"], ["Torrents", "torrent_cinema"], ["Music", "music_cinema"],
+                  ["Books", "books"], ["Manga", "manga_cinema"], ["Offline", "offline"],
+                  ["Files", "files"], ["Workout", "workout"], ["Settings", "settings"],
+                ].map(([label, destination]) => (
+                  <button key={destination} className={destination === "workout" ? "active" : ""} onClick={() => {
+                    if (destination === "workout") return setAppSwitcherOpen(false);
+                    window.location.href = `http://pimedia.local:8009/?tab=${destination}`;
+                  }}><span><MobileIcon name={destination} /></span><strong>{label}</strong><small>{destination === "workout" ? "You are here" : "Open workspace"}</small></button>
+                ))}
+              </div>
+            </section>
+          </div>
         )}
       </div>
     </ToastProvider>
   );
 }
 
-function MobileTabButton({ label, active, onClick }) {
+function MobileIcon({ name }) {
+  if (name === "apps") return <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg>;
+  if (name === "settings") return <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>;
+  if (name === "activity") return <svg viewBox="0 0 24 24"><path d="m3.5 11 8.5-7.5 8.5 7.5M5.5 9.5V21h13V9.5M9.5 21v-6h5v6"/></svg>;
+  if (name === "torrent_cinema") return <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 8 6 4-6 4Z"/></svg>;
+  if (name === "music_cinema") return <svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg>;
+  if (name === "books") return <svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg>;
+  if (name === "manga_cinema") return <svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/><path d="M7 7h.01M17 7h.01M7 17h.01M17 17h.01"/></svg>;
+  if (name === "offline") return <svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>;
+  if (name === "files") return <svg viewBox="0 0 24 24"><path d="M3 7.5h7l2-3h9v15H3Z"/><path d="M3 8h18"/></svg>;
+  if (name === "workout") return <svg viewBox="0 0 24 24"><path d="M20.8 5.8a5.4 5.4 0 0 0-7.7 0L12 7l-1.1-1.2a5.4 5.4 0 0 0-7.7 7.6L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z"/><path d="M6.5 12h3l1.2-2.5 2.1 5 1.2-2.5h3.5"/></svg>;
+  if (name === "today") return <svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM8 3v6M16 3v6M4 10h16"/></svg>;
+  if (name === "player") return <svg viewBox="0 0 24 24"><path d="M4 10v4M20 10v4M7 8v8M17 8v8M7 12h10M2 9v6M22 9v6"/></svg>;
+  if (name === "templates") return <svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/></svg>;
+  return <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V4M16 19v-7M22 19V7"/></svg>;
+}
+
+function MobileTabButton({ icon, label, active, onClick }) {
   return (
     <button
       onClick={onClick}
-      className={[
-        "h-12 rounded-xl text-sm font-medium",
-        "border transition active:scale-[.99]",
-        active
-          ? "bg-background border-input shadow-sm"
-          : "bg-card border-border text-muted-foreground"
-      ].join(" ")}
+      className={active ? "active" : ""}
       aria-pressed={active}
     >
-      {label}
+      <MobileIcon name={icon} /><span>{label}</span>
     </button>
   );
 }

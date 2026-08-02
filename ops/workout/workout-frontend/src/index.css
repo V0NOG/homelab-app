@@ -149,3 +149,39 @@ body { @apply bg-[radial-gradient(900px_500px_at_20%_-10%,rgba(59,130,246,.12),t
 }
 
 button:focus { outline: none !important; box-shadow: none !important; }
+
+/* Approved PiMedia-style mobile workspace. Desktop remains unchanged. */
+@media (max-width: 639px) {
+  body { background: radial-gradient(circle at 50% -10%,rgba(148,48,93,.28),transparent 34%),var(--background); }
+  #root > .container { max-width: none; padding-inline: 15px; }
+  .octa-mobile-top { position: sticky; z-index: 40; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-inline: -15px; padding: max(13px,env(safe-area-inset-top)) 15px 12px; border-bottom: 1px solid color-mix(in oklab,var(--border) 72%,transparent); background: color-mix(in oklab,var(--background) 96%,transparent); backdrop-filter: blur(20px); }
+  .octa-mobile-brand { display: grid; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+  .octa-mobile-brand small { overflow: hidden; color: #ff9fbd; font-size: 9px; font-weight: 850; letter-spacing: .11em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+  .octa-mobile-brand strong { font-size: 27px; line-height: 1; letter-spacing: -.05em; }
+  .octa-mobile-top > span { display: flex; gap: 6px; }
+  .octa-mobile-top > span > button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 13px; background: color-mix(in oklab,var(--card) 92%,white 8%); color: inherit; }
+  .octa-mobile-top svg,.octa-mobile-nav-grid svg,.octa-app-sheet svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
+  .octa-mobile-hero { margin: -7px 0 4px; padding: 18px; border: 1px solid color-mix(in oklab,#ff9fbd 30%,transparent); border-radius: 25px; background: radial-gradient(circle at 94% 0,color-mix(in oklab,#ff9fbd 22%,transparent),transparent 44%),linear-gradient(145deg,color-mix(in oklab,var(--card) 90%,white 10%),var(--card)); box-shadow: 0 20px 45px rgba(0,0,0,.16); }
+  .octa-mobile-hero > small { color: #ff9fbd; font-size: 9px; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }
+  .octa-mobile-hero h1 { max-width: 330px; margin: 8px 0 6px; font-size: clamp(30px,9vw,36px); font-weight: 850; line-height: .98; letter-spacing: -.055em; }
+  .octa-mobile-hero p { margin: 0; color: var(--muted-foreground); }
+  .octa-mobile-hero button { width: 100%; min-height: 46px; margin-top: 15px; border: 0; border-radius: 14px; background: linear-gradient(135deg,#ff9fbd,#ffd0dc); color: #211016; font-weight: 850; }
+  .octa-mobile-nav-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; margin: 0 10px max(10px,env(safe-area-inset-bottom)); padding: 4px; border: 1px solid var(--border); border-radius: 19px; background: color-mix(in oklab,var(--card) 96%,transparent); box-shadow: 0 15px 36px rgba(0,0,0,.35); }
+  .octa-mobile-nav-grid button { min-width: 0; min-height: 52px; display: grid; place-items: center; align-content: center; gap: 2px; padding: 3px; border: 0; border-radius: 15px; background: transparent; color: var(--muted-foreground); font-size: 9px; font-weight: 760; }
+  .octa-mobile-nav-grid button.active { background: color-mix(in oklab,#ff9fbd 22%,transparent); color: var(--foreground); }
+  .octa-mobile-nav-grid button svg { width: 20px; height: 20px; }
+  .octa-app-sheet { position: fixed; z-index: 80; inset: 0; display: flex; align-items: flex-end; padding: 10px; background: rgba(2,4,8,.72); backdrop-filter: blur(9px); }
+  .octa-app-sheet > section { width: 100%; max-height: 88%; overflow-y: auto; padding: 17px; border: 1px solid color-mix(in oklab,var(--border) 78%,white 22%); border-radius: 25px; background: linear-gradient(155deg,color-mix(in oklab,var(--card) 90%,white 10%),var(--background)); box-shadow: 0 30px 70px rgba(0,0,0,.56); }
+  .octa-app-sheet header { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+  .octa-app-sheet header small { color: #ff9fbd; font-size: 9px; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }
+  .octa-app-sheet header strong,.octa-app-sheet header p { display: block; }
+  .octa-app-sheet header strong { margin-top: 4px; font-size: 24px; letter-spacing: -.04em; }
+  .octa-app-sheet header p { margin: 2px 0 0; color: var(--muted-foreground); font-size: 11px; }
+  .octa-app-sheet header > button { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: inherit; font-size: 22px; }
+  .octa-app-sheet > section > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .octa-app-sheet > section > div > button { min-width: 0; min-height: 92px; padding: 9px 4px; border: 1px solid var(--border); border-radius: 16px; background: color-mix(in oklab,var(--card) 94%,white 6%); color: inherit; }
+  .octa-app-sheet > section > div > button > span { width: 36px; height: 36px; display: grid; place-items: center; margin: 0 auto 6px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in oklab,var(--card) 88%,white 12%); color: #ffbdd0; }
+  .octa-app-sheet strong,.octa-app-sheet small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .octa-app-sheet small { color: var(--muted-foreground); font-size: 9px; }
+  .octa-app-sheet button.active { border-color: color-mix(in oklab,#ff9fbd 50%,transparent); background: color-mix(in oklab,#ff9fbd 14%,var(--card)); }
+}

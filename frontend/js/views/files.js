@@ -25,6 +25,7 @@ function filesView() {
     searchQ: '',
     searchResults: [],
     searching: false,
+    mobileAppSwitcherOpen: false,
     offlineItems: [],
     offlineLoading: false,
     offlineStatus: '',
@@ -358,6 +359,17 @@ function filesView() {
         if (va > vb) return this.sortAsc ? 1 : -1;
         return 0;
       });
+    },
+
+    mobileFileRows() {
+      return (this.searchResults.length ? this.searchResults : this.displayItems).slice(0, 40);
+    },
+
+    mobileVisitApp(tab) {
+      this.mobileAppSwitcherOpen = false;
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+      if (tab !== 'files') Alpine.store('app')?.showTab?.(tab);
     },
 
     async doSearch() {
@@ -720,8 +732,13 @@ function filesView() {
     },
 
     triggerUpload() {
-      this.$refs.uploadInput.value = '';
-      this.$refs.uploadInput.click();
+      const useMobileInput = window.matchMedia?.('(max-width: 760px)').matches;
+      const input = useMobileInput
+        ? (this.$refs.mobileUploadInput || this.$refs.uploadInput)
+        : this.$refs.uploadInput;
+      if (!input) return;
+      input.value = '';
+      input.click();
     },
 
     async handleUpload(event) {

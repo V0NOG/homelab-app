@@ -2,6 +2,8 @@ function offlineView() {
   return {
     tab: localStorage.getItem('hl_offline_tab') || 'manage',
     managerKind: 'all',
+    mobileRecentOnly: false,
+    mobileAppSwitcherOpen: false,
     managerQuery: '',
     managerDeleteOpen: false,
     managerDeleteRow: null,
@@ -143,6 +145,23 @@ function offlineView() {
         .filter(row => this.managerKind === 'all' || row.kind === this.managerKind)
         .filter(row => !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q))
         .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
+    },
+
+    mobileManagerRows() {
+      const rows = this.managerRows();
+      return this.mobileRecentOnly ? rows.slice(0, 8) : rows;
+    },
+
+    setMobileManagerFilter(kind = 'all', recent = false) {
+      this.managerKind = ['all', 'video', 'book', 'manga'].includes(kind) ? kind : 'all';
+      this.mobileRecentOnly = !!recent;
+    },
+
+    mobileVisitApp(tab) {
+      this.mobileAppSwitcherOpen = false;
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+      if (tab !== 'offline') Alpine.store('app')?.showTab?.(tab);
     },
 
     managerTotalSize() {

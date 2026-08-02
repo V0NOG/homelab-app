@@ -1,6 +1,8 @@
 function servicesView() {
   return {
     section: 'health',
+    mobileSettingsDetail: false,
+    mobileAppSwitcherOpen: false,
 
     // Health
     health: null,
@@ -1611,6 +1613,19 @@ function servicesView() {
       if (s === 'users') await this.loadAdminUsers();
       if (s === 'admin') await this.loadAdminActivity();
       if (s === 'help') await this.loadHelp();
+    },
+
+    async openMobileSettingsSection(section) {
+      this.mobileSettingsDetail = true;
+      await this.switchSection(section);
+      Alpine.nextTick(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+    },
+
+    mobileVisitApp(tab) {
+      this.mobileAppSwitcherOpen = false;
+      if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+      if (tab === 'settings') return;
+      Alpine.store('app')?.showTab?.(tab);
     },
 
     get username() { return Alpine.store('app').user?.username || Alpine.store('app').user?.sub || ''; },
