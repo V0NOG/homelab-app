@@ -16,6 +16,544 @@
   --z-toast:   9000;
 }
 
+/* Mobile Home flow — deliberately separate from the desktop cinema dashboard. */
+.homePageWrap .homeMobileV2 { display: none; }
+
+@media (max-width: 760px) {
+  body.home-mobile-shell-active {
+    overflow-x: hidden;
+    background: #070a10;
+  }
+
+  body.home-mobile-shell-active .migrationTopbar { display: none !important; }
+  body.home-mobile-shell-active .migration-shell .app-main { padding-top: 0 !important; }
+  body.home-mobile-shell-active .migration-shell .wrap.homePageWrap {
+    width: 100%;
+    max-width: none;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0 !important;
+  }
+  body.home-mobile-shell-active .homePageWrap::before,
+  body.home-mobile-shell-active .homeCinemaShell { display: none !important; }
+  body.home-mobile-shell-active .homeStack { display: block; }
+
+  .homePageWrap .homeMobileV2 {
+    --hm-bg: #070a10;
+    --hm-panel: #101722;
+    --hm-panel-2: #151e2b;
+    --hm-line: rgba(255,255,255,.11);
+    --hm-text: #f7f8fb;
+    --hm-muted: #929cad;
+    --hm-blue: #69a7ff;
+    --hm-violet: #b99aff;
+    --hm-orange: #ffb86b;
+    --hm-green: #6ee7a7;
+    display: block;
+    min-height: 100dvh;
+    color: var(--hm-text);
+    background:
+      radial-gradient(circle at 78% 0, rgba(105,167,255,.13), transparent 27%),
+      linear-gradient(#0a0e16, #070a10 48%);
+  }
+
+  .homeMobileV2 button,
+  .homeMobileV2 input { font: inherit; color: inherit; }
+  .homeMobileV2 button { touch-action: manipulation; }
+  .homeMobileV2 svg {
+    display: block;
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .homeMobileV2Top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+    padding: calc(17px + env(safe-area-inset-top, 0px)) 15px 14px;
+  }
+  .homeMobileV2Brand {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+  }
+  .homeMobileV2Brand small,
+  .homeMobileV2Brand strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .homeMobileV2Brand small {
+    color: #9fc4ff;
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .homeMobileV2Brand strong {
+    margin-top: 3px;
+    font-size: 26px;
+    line-height: 1;
+    letter-spacing: -.05em;
+  }
+  .homeMobileV2TopActions { display: flex; gap: 7px; }
+  .homeMobileV2TopActions > button {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--hm-line);
+    border-radius: 13px;
+    background: rgba(255,255,255,.055);
+  }
+
+  .homeMobileV2Body {
+    padding: 0 15px calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+  body.has-mini-player .homeMobileV2Body {
+    padding-bottom: calc(162px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .homeMobileV2Search { position: relative; z-index: 30; }
+  .homeMobileV2Search > form {
+    display: grid;
+    grid-template-columns: 20px minmax(0,1fr) 39px;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 5px 5px 12px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 16px;
+    background: #0b1018;
+    box-shadow: 0 13px 35px rgba(0,0,0,.24);
+  }
+  .homeMobileV2Search > form > svg { width: 17px; color: var(--hm-muted); }
+  .homeMobileV2Search input {
+    width: 100%;
+    height: 39px;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 12px;
+  }
+  .homeMobileV2Search form > button {
+    width: 39px;
+    height: 39px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--hm-blue), var(--hm-violet));
+    color: #07101d;
+  }
+  .homeMobileV2Search form > button:disabled { opacity: .42; }
+  .homeMobileV2Targets {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 7px -15px 0;
+    padding: 0 15px 2px;
+    scrollbar-width: none;
+  }
+  .homeMobileV2Targets::-webkit-scrollbar { display: none; }
+  .homeMobileV2Targets button {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--hm-line);
+    border-radius: 999px;
+    background: rgba(255,255,255,.04);
+    color: var(--hm-muted);
+    font-size: 9px;
+    font-weight: 800;
+  }
+  .homeMobileV2Targets button.active {
+    border-color: rgba(105,167,255,.38);
+    background: rgba(105,167,255,.13);
+    color: #d4e6ff;
+  }
+  .homeMobileV2Typeahead {
+    position: absolute;
+    top: calc(100% + 7px);
+    right: 0;
+    left: 0;
+    max-height: min(390px, 54dvh);
+    overflow: auto;
+    padding: 5px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 17px;
+    background: #121a25;
+    box-shadow: 0 25px 60px rgba(0,0,0,.6);
+  }
+  .homeMobileV2Typeahead > button {
+    display: grid;
+    grid-template-columns: 39px minmax(0,1fr) auto;
+    gap: 9px;
+    align-items: center;
+    width: 100%;
+    padding: 7px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    text-align: left;
+  }
+  .homeMobileV2Typeahead > button:active { background: rgba(255,255,255,.07); }
+  .homeMobileV2Typeahead strong,
+  .homeMobileV2Typeahead small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .homeMobileV2Typeahead strong { font-size: 11px; }
+  .homeMobileV2Typeahead small { margin-top: 3px; color: var(--hm-muted); font-size: 8px; }
+  .homeMobileV2Typeahead > button > i {
+    width: max-content;
+    padding: 5px 8px;
+    border: 1px solid rgba(105,167,255,.25);
+    border-radius: 999px;
+    background: rgba(105,167,255,.1);
+    color: #c4dcff;
+    font-size: 8px;
+    font-style: normal;
+    font-weight: 850;
+    text-transform: uppercase;
+  }
+  .homeMobileV2TinyCover {
+    width: 39px;
+    aspect-ratio: 2/3;
+    border-radius: 8px;
+    background: var(--home-cover-image), linear-gradient(145deg,var(--home-cover-a,#385c92),var(--home-cover-b,#c17b51));
+    background-size: cover;
+    background-position: center;
+  }
+  .homeMobileV2Loading { padding: 12px; color: var(--hm-muted); font-size: 10px; }
+  .homeMobileV2SearchAll { grid-template-columns: minmax(0,1fr) auto !important; }
+
+  .homeMobileV2Hero {
+    position: relative;
+    min-height: 215px;
+    overflow: hidden;
+    margin-top: 13px;
+    padding: 20px;
+    border: 1px solid rgba(105,167,255,.22);
+    border-radius: 24px;
+    background:
+      linear-gradient(90deg, rgba(7,10,16,.94), rgba(7,10,16,.48) 72%, rgba(7,10,16,.7)),
+      var(--home-mobile-hero-image),
+      radial-gradient(circle at 83% 27%,rgba(255,184,107,.35),transparent 22%),
+      radial-gradient(circle at 78% 73%,rgba(185,154,255,.32),transparent 25%),
+      linear-gradient(145deg,#192a42,#111724 58%,#191529);
+    background-size: cover;
+    background-position: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,.25);
+  }
+  .homeMobileV2Hero::after {
+    content: "";
+    position: absolute;
+    right: -22px;
+    bottom: -30px;
+    width: 155px;
+    height: 210px;
+    transform: rotate(8deg);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 22px;
+    background: linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,184,107,.12));
+    pointer-events: none;
+  }
+  .homeMobileV2Eyebrow {
+    position: relative;
+    z-index: 2;
+    color: #bed8ff;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .15em;
+    text-transform: uppercase;
+  }
+  .homeMobileV2Hero h2 {
+    position: relative;
+    z-index: 2;
+    max-width: 245px;
+    margin: 8px 0 7px;
+    font-size: 27px;
+    line-height: 1.02;
+    letter-spacing: -.05em;
+  }
+  .homeMobileV2Hero p {
+    position: relative;
+    z-index: 2;
+    max-width: 250px;
+    margin: 0;
+    color: #c0c7d1;
+    font-size: 11px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .homeMobileV2Hero > div { position: relative; z-index: 2; display: flex; gap: 7px; margin-top: 15px; }
+  .homeMobileV2Hero button {
+    min-height: 37px;
+    padding: 0 12px;
+    border: 1px solid var(--hm-line);
+    border-radius: 12px;
+    background: rgba(255,255,255,.07);
+    font-size: 10px;
+    font-weight: 850;
+  }
+  .homeMobileV2Hero button.homeMobileV2Primary { border: 0; background: #f3f6fb; color: #111722; }
+
+  .homeMobileV2Attention {
+    display: grid;
+    grid-template-columns: 42px minmax(0,1fr) auto;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid rgba(255,184,107,.2);
+    border-radius: 17px;
+    background: rgba(255,184,107,.07);
+    text-align: left;
+  }
+  .homeMobileV2Attention.clear { border-color: rgba(110,231,167,.18); background: rgba(110,231,167,.055); }
+  .homeMobileV2Attention > span:first-child {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: rgba(255,184,107,.14);
+    color: #ffd4a7;
+    font-weight: 900;
+  }
+  .homeMobileV2Attention.clear > span:first-child { background: rgba(110,231,167,.12); color: #baf5d2; }
+  .homeMobileV2Attention strong,
+  .homeMobileV2Attention small { display: block; }
+  .homeMobileV2Attention strong { font-size: 11px; }
+  .homeMobileV2Attention small {
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--hm-muted);
+    font-size: 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .homeMobileV2Attention > i { color: #ffd4a7; font-size: 10px; font-style: normal; font-weight: 850; }
+
+  .homeMobileV2SectionHead {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 19px 2px 10px;
+  }
+  .homeMobileV2SectionHead small,
+  .homeMobileV2SectionHead h3 { display: block; margin: 0; }
+  .homeMobileV2SectionHead small { color: var(--hm-muted); font-size: 9px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+  .homeMobileV2SectionHead h3 { margin-top: 3px; font-size: 19px; letter-spacing: -.035em; }
+  .homeMobileV2SectionHead button { padding: 4px; border: 0; background: transparent; color: #a9ccff; font-size: 10px; font-weight: 800; }
+
+  .homeMobileV2Rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 43%;
+    gap: 10px;
+    overflow-x: auto;
+    margin: 0 -15px;
+    padding: 0 15px 7px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .homeMobileV2Rail::-webkit-scrollbar { display: none; }
+  .homeMobileV2MediaCard {
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 0 10px;
+    border: 1px solid var(--hm-line);
+    border-radius: 18px;
+    background: rgba(255,255,255,.04);
+    text-align: left;
+    scroll-snap-align: start;
+  }
+  .homeMobileV2Cover {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 2/3;
+    overflow: hidden;
+    background:
+      var(--home-cover-image),
+      radial-gradient(circle at 74% 18%,rgba(255,255,255,.2),transparent 27%),
+      linear-gradient(145deg,var(--home-cover-a,#385c92),var(--home-cover-b,#c17b51));
+    background-size: cover;
+    background-position: center;
+  }
+  .homeMobileV2Cover::after { content:""; position:absolute; inset:38% 0 0; background:linear-gradient(transparent,rgba(0,0,0,.82)); }
+  .homeMobileV2Cover b { position: absolute; z-index: 2; right: 10px; bottom: 10px; left: 10px; color: #fff; font-size: 14px; line-height: 1.05; text-shadow: 0 2px 9px #000; }
+  .homeMobileV2MediaCard > strong,
+  .homeMobileV2MediaCard > small { display: block; overflow: hidden; margin: 9px 10px 0; text-overflow: ellipsis; white-space: nowrap; }
+  .homeMobileV2MediaCard > strong { font-size: 11px; }
+  .homeMobileV2MediaCard > small { margin-top: 3px; color: var(--hm-muted); font-size: 8px; }
+
+  .homeMobileV2Pulse { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+  .homeMobileV2Pulse button {
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid var(--hm-line);
+    border-radius: 16px;
+    background: rgba(255,255,255,.04);
+    text-align: left;
+  }
+  .homeMobileV2Pulse strong,
+  .homeMobileV2Pulse small { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .homeMobileV2Pulse strong { font-size: 17px; white-space: nowrap; }
+  .homeMobileV2Pulse small { margin-top: 3px; color: var(--hm-muted); font-size: 8px; line-height: 1.25; }
+
+  .homeMobileV2Rows { display: grid; gap: 7px; }
+  .homeMobileV2Rows > button {
+    display: grid;
+    grid-template-columns: 39px minmax(0,1fr) auto;
+    gap: 9px;
+    align-items: center;
+    width: 100%;
+    padding: 9px;
+    border: 1px solid var(--hm-line);
+    border-radius: 15px;
+    background: rgba(255,255,255,.04);
+    text-align: left;
+  }
+  .homeMobileV2Rows strong,
+  .homeMobileV2Rows small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .homeMobileV2Rows strong { font-size: 10px; }
+  .homeMobileV2Rows small { margin-top: 3px; color: var(--hm-muted); font-size: 8px; }
+  .homeMobileV2Rows > button > i { color: var(--hm-muted); font-size: 12px; font-style: normal; }
+  .homeMobileV2RowIcon {
+    width: 39px;
+    height: 39px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: rgba(105,167,255,.12);
+    color: #c4dcff;
+    font-size: 9px;
+    font-weight: 900;
+  }
+  .homeMobileV2RowIcon.warn { background: rgba(255,184,107,.11); color: #ffd4a7; }
+  .homeMobileV2RowIcon.ok { background: rgba(110,231,167,.11); color: #baf5d2; }
+  .homeMobileV2Empty,
+  .homeMobileV2EmptyRow { cursor: default; }
+  .homeMobileV2Empty {
+    width: 100%;
+    min-height: 88px;
+    display: grid;
+    place-items: center;
+    gap: 4px;
+    padding: 14px;
+    border: 1px dashed var(--hm-line);
+    border-radius: 17px;
+    background: rgba(255,255,255,.025);
+  }
+  .homeMobileV2Empty strong { font-size: 11px; }
+  .homeMobileV2Empty small { color: var(--hm-muted); font-size: 9px; }
+
+  .homeMobileV2Nav {
+    position: fixed;
+    z-index: 870;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom,0px));
+    left: 12px;
+    display: grid;
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: 19px;
+    background: rgba(12,17,24,.94);
+    box-shadow: 0 15px 36px rgba(0,0,0,.45);
+    backdrop-filter: blur(22px);
+  }
+  body.has-mini-player .homeMobileV2Nav { bottom: calc(76px + env(safe-area-inset-bottom,0px)); }
+  .homeMobileV2Nav button {
+    position: relative;
+    min-width: 0;
+    min-height: 52px;
+    display: grid;
+    grid-template-rows: 21px auto;
+    place-items: center;
+    align-content: center;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--hm-muted);
+    font-size: 8px;
+    font-weight: 760;
+  }
+  .homeMobileV2Nav button.active { background: linear-gradient(145deg,rgba(105,167,255,.22),rgba(185,154,255,.14)); color: #fff; }
+  .homeMobileV2Nav svg { width: 18px; height: 18px; }
+  .homeMobileV2Nav i { position: absolute; top: 3px; right: calc(50% - 20px); min-width: 14px; padding: 2px 4px; border-radius: 99px; background: #ff7185; color: #fff; font-size: 7px; font-style: normal; }
+
+  .homeMobileV2Sheet {
+    position: fixed;
+    z-index: 1100;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom,0px));
+    background: rgba(2,5,8,.7);
+    backdrop-filter: blur(8px);
+  }
+  .homeMobileV2Sheet > section {
+    width: 100%;
+    max-height: 88dvh;
+    overflow: auto;
+    padding: 17px;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 25px;
+    background: linear-gradient(155deg,#17212c,#0c1118);
+    box-shadow: 0 30px 70px rgba(0,0,0,.58);
+  }
+  .homeMobileV2Sheet header { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
+  .homeMobileV2Sheet header small { color: #bed8ff; font-size: 9px; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; }
+  .homeMobileV2Sheet header strong { display: block; margin-top: 5px; font-size: 23px; letter-spacing: -.04em; }
+  .homeMobileV2Sheet header p { margin: 5px 0 0; color: var(--hm-muted); font-size: 10px; line-height: 1.4; }
+  .homeMobileV2Sheet header button { width: 36px; height: 36px; display: grid; place-items: center; flex: 0 0 auto; padding: 0; border: 1px solid var(--hm-line); border-radius: 12px; background: rgba(255,255,255,.06); font-size: 20px; }
+  .homeMobileV2AppGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+  .homeMobileV2AppGrid button {
+    min-width: 0;
+    min-height: 88px;
+    display: grid;
+    grid-template-rows: 34px auto auto;
+    place-items: center;
+    padding: 8px 3px;
+    border: 1px solid var(--hm-line);
+    border-radius: 16px;
+    background: rgba(255,255,255,.04);
+  }
+  .homeMobileV2AppGrid button.active { border-color: rgba(105,167,255,.38); background: rgba(105,167,255,.12); }
+  .homeMobileV2AppGrid button > span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: rgba(255,255,255,.06); }
+  .homeMobileV2AppGrid button > span svg { width: 18px; height: 18px; }
+  .homeMobileV2AppGrid strong,
+  .homeMobileV2AppGrid small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .homeMobileV2AppGrid strong { font-size: 9px; }
+  .homeMobileV2AppGrid small { color: var(--hm-muted); font-size: 7px; }
+}
+
 /* Torrents mobile v2 — title-first flow from the approved mobile mock. */
 .torrentCinemaMobilePage .torrentMobileV2 { display: none; }
 

@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=375' in html
-    assert "PIMEDIA_ASSET_VERSION = '375'" in html
-    assert "pimedia-shell-v375" in sw
+    assert 'app.css?v=376' in html
+    assert "PIMEDIA_ASSET_VERSION = '376'" in html
+    assert "pimedia-shell-v376" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -35,6 +35,31 @@ def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
     assert "Pick up where you left off" in mock
     assert "Server pulse" in mock
     assert "grid-template-columns:repeat(5,minmax(0,1fr))" in mock
+
+
+def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    js = (ROOT / "frontend/js/views/activity.js").read_text()
+
+    assert "'home-mobile-shell-active':" in html
+    assert 'class="homeMobileV2"' in html
+    assert 'class="homeCinemaShell"' in html
+    assert 'data-home-mobile-search' in html
+    for label in ("Pick up where you left off", "Ready when you are", "Server pulse", "Go somewhere else"):
+        assert label in html
+    for method in (
+        "homeMobileSetMode(mode)",
+        "homeMobileHeroItem()",
+        "homeMobileRecommendations(limit = 8)",
+        "homeMobileVisitApp(tab)",
+    ):
+        assert method in js
+    assert ".homePageWrap .homeMobileV2 { display: none; }" in css
+    assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
+    assert "@media (max-width: 760px)" in css
+    assert 'app.css?v=376' in html
+    assert 'activity.js?v=376' in html
 
 
 def test_settings_mobile_mock_covers_every_real_destination_and_workout_sync():

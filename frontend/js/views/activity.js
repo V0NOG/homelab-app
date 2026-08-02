@@ -14,6 +14,7 @@ function activityView() {
     homeSearchQuery: '',
     homeSearchTarget: 'torrents',
     homeMode: 'home',
+    mobileHomeAppSwitcherOpen: false,
     homeSearchFocused: false,
     homeSearchLoading: false,
     homeSearchStatus: '',
@@ -202,6 +203,140 @@ function activityView() {
       ];
     },
 
+    homeMobileSetMode(mode) {
+      const option = this.homeModeOptions().find(row => row.id === mode) || this.homeModeOptions()[0];
+      this.homeMode = option.id;
+      this.homeSearchFocused = false;
+      this.homeSearchTarget = option.target;
+      if (!this.homeSearchQuery.trim()) this.homeSearchStatus = option.message;
+      if (option.id === 'queue') this.loadQuietPanels();
+      Alpine.nextTick(() => {
+        const body = document.querySelector('.homeMobileV2Body');
+        if (body) body.scrollTop = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    },
+
+    homeMobileVisitApp(tab) {
+      this.mobileHomeAppSwitcherOpen = false;
+      const app = Alpine.store('app');
+      if (tab === 'activity') return;
+      if (tab === 'workout') return app.openWorkoutApp();
+      if (tab === 'settings') return app.openSettingsOverlay();
+      app.showTab(tab);
+    },
+
+    homeMobileTitle() {
+      return this.homeModeOptions().find(row => row.id === this.homeMode)?.label || 'Home';
+    },
+
+    homeMobileSubtitle() {
+      return {
+        home: `${this.homeTimeGreeting()} · ${Alpine.store('app')?.user?.username || 'PiMedia'}`,
+        watch: 'Movies, shows and anime',
+        read: 'Books, manga and audiobooks',
+        listen: 'Music and audiobooks',
+        queue: 'Downloads and things needing you',
+      }[this.homeMode] || 'Your media server';
+    },
+
+    homeTimeGreeting() {
+      const hour = new Date().getHours();
+      if (hour < 12) return 'Good morning';
+      if (hour < 18) return 'Good afternoon';
+      return 'Good evening';
+    },
+
+    homeMobileHeroItem() {
+      if (this.homeMode === 'queue') return null;
+      const targets = new Set(this.homeModeRecommendationTargets());
+      const rows = (this.homeRecommendations || [])
+        .filter(item => item?.title && !item.provisional && targets.has(item.target))
+        .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)));
+      if (!rows.length) return null;
+      return rows[this.homeHeroIndex % rows.length];
+    },
+
+    homeMobileNextHero() {
+      const rows = this.homeMobileRecommendations(99);
+      if (!rows.length) return this.focusHomeSearch(this.homeSearchTarget, false);
+      this.homeHeroIndex = (this.homeHeroIndex + 1) % rows.length;
+      this.startHomeHeroTimer();
+    },
+
+    homeMobileHeroStyle() {
+      const image = this.normalizeArtworkUrl(this.homeMobileHeroItem()?.image || '');
+      return image ? `--home-mobile-hero-image:url("${String(image).replace(/"/g, '%22')}")` : '';
+    },
+
+    homeMobileHeroKicker() {
+      return this.homeMode === 'queue' ? 'Needs action' : (this.homeMode === 'home' ? 'For you now' : `${this.homeMobileTitle()} at home`);
+    },
+
+    homeMobileHeroTitle() {
+      const item = this.homeMobileHeroItem();
+      if (item) return item.title;
+      return {
+        home: 'Everything starts with something worth opening.',
+        watch: 'What do you want to watch?',
+        read: 'Find your next chapter.',
+        listen: 'Keep the sound going.',
+        queue: 'See the answer, not the machinery.',
+      }[this.homeMode] || 'Your PiMedia';
+    },
+
+    homeMobileHeroText() {
+      const item = this.homeMobileHeroItem();
+      if (item) return item.overview || item.meta || `Open this ${this.recommendationTargetLabel(item.target).toLowerCase()} recommendation.`;
+      if (this.homeMode === 'queue') return 'Review-ready and stalled items come first. Healthy downloads stay compact.';
+      if (this.homeRecommendationsLoading) return 'Personal recommendations are loading quietly.';
+      return 'Search across PiMedia or open a workspace to get started.';
+    },
+
+    homeMobileOpenHero() {
+      const item = this.homeMobileHeroItem();
+      if (item) return this.openHomeRecommendation(item);
+      if (this.homeMode === 'queue') {
+        const review = this.reviewTorrentItems()[0];
+        if (review) return this.openReviewTorrent(review);
+        return Alpine.store('app').showTab('queue');
+      }
+      this.focusHomeSearch();
+    },
+
+    homeMobileRecommendations(limit = 8) {
+      const targets = new Set(this.homeModeRecommendationTargets());
+      const continued = new Set(this.continueItems().map(item => `${item.target}:${String(item.title || '').trim().toLowerCase()}`));
+      return (this.homeRecommendations || [])
+        .filter(item => item?.title
+          && !item.provisional
+          && !String(item.id || '').startsWith('continue:')
+          && !continued.has(`${item.target}:${String(item.title || '').trim().toLowerCase()}`)
+          && targets.has(item.target))
+        .sort((a, b) => Number(Boolean(b.image)) - Number(Boolean(a.image)))
+        .slice(0, limit);
+    },
+
+    homeMobileServiceHealth() {
+      const rows = (this.serviceCards || []).filter(Boolean);
+      if (!rows.length) return this.loading ? 'Checking' : '—';
+      const healthy = rows.filter(row => row.ok !== false).length;
+      return `${healthy}/${rows.length}`;
+    },
+
+    homeMobileAttentionText() {
+      const rows = this.attentionItems();
+      if (!rows.length) return 'Nothing is stalled or waiting for review.';
+      if (rows.length === 1) return rows[0].message || rows[0].title;
+      return rows.slice(0, 2).map(row => row.title).filter(Boolean).join(' · ');
+    },
+
+    homeMobileOpenAttention() {
+      const item = this.attentionItems()[0];
+      if (item) return this.openAttentionItem(item);
+      this.homeMobileSetMode('queue');
+    },
+
     chooseHomeMode(mode) {
       const option = this.homeModeOptions().find(row => row.id === mode) || this.homeModeOptions()[0];
       this.homeMode = 'home';
@@ -370,9 +505,12 @@ function activityView() {
 
     focusHomeSearch(target = this.homeSearchTarget, updateMode = true) {
       this.homeSearchTarget = target || this.homeSearchTarget;
-      this.homeMode = 'home';
+      const mobile = window.matchMedia?.('(max-width: 760px)').matches;
+      if (updateMode && !mobile) this.homeMode = 'home';
       requestAnimationFrame(() => {
-        const input = document.querySelector('.homeCinemaSearchField input');
+        const input = mobile
+          ? document.querySelector('[data-home-mobile-search]')
+          : document.querySelector('.homeCinemaSearchField input');
         input?.focus?.();
         input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       });
@@ -1393,6 +1531,8 @@ function activityView() {
         sub: song.artist || song.username || 'Music',
         icon: 'M',
         target: 'music',
+        image: this.normalizeArtworkUrl(song.artworkUrl || song.artwork_url || song.coverUrl || song.cover_url || song.cover || song.image || song.thumbnail || ''),
+        raw: song,
       }));
       const audio = (this.dashboard?.continue_audiobooks || []).slice(0, 2).map(book => ({
         id: book.id || book.title,
@@ -1400,6 +1540,8 @@ function activityView() {
         sub: book.author || book.subtitle || 'Audiobook',
         icon: 'A',
         target: 'audiobooks',
+        image: this.normalizeArtworkUrl(book.artworkUrl || book.artwork_url || book.coverUrl || book.cover_url || book.cover || book.image || book.thumbnail || ''),
+        raw: book,
       }));
       return music.concat(audio).slice(0, 5);
     },

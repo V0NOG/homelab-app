@@ -15,13 +15,13 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=375" />
+  <link rel="stylesheet" href="/css/app.css?v=376" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '375';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '376';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
-      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
+      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'home-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'activity', 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
 
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
@@ -1082,6 +1082,164 @@
     </div>
 
     <div class="stack homeStack">
+      <section class="homeMobileV2" :data-mode="homeMode">
+        <header class="homeMobileV2Top">
+          <button type="button" class="homeMobileV2Brand" @click="mobileHomeAppSwitcherOpen=true">
+            <small x-text="homeMobileSubtitle()"></small>
+            <strong x-text="homeMobileTitle()"></strong>
+          </button>
+          <span class="homeMobileV2TopActions">
+            <button type="button" @click="mobileHomeAppSwitcherOpen=true" aria-label="Go somewhere else">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg>
+            </button>
+            <button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </span>
+        </header>
+
+        <main class="homeMobileV2Body">
+          <section class="homeMobileV2Search" x-show="homeMode !== 'queue'" @click.outside="closeHomeSearchDropdown()">
+            <form @submit.prevent="runHomeSearch()">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg>
+              <input x-model="homeSearchQuery" :placeholder="homeMode === 'home' ? 'Search all of PiMedia' : homeSubpageSearchPlaceholder()" @focus="openHomeSearchDropdown()" @input="handleHomeSearchInput()" data-home-mobile-search />
+              <button type="submit" :disabled="!homeSearchQuery.trim()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button>
+            </form>
+            <div class="homeMobileV2Targets" x-show="homeSearchFocused" x-cloak>
+              <template x-for="target in searchTargetOptions()" :key="target.id">
+                <button type="button" :class="{active:homeSearchTarget===target.id}" @click="homeSearchTarget=target.id; handleHomeSearchInput()" x-text="target.label"></button>
+              </template>
+            </div>
+            <div class="homeMobileV2Typeahead" x-show="homeSearchFocused && (homeSearchLoading || homeSearchDropdownItems().length || homeSearchQuery.trim())" x-cloak>
+              <div class="homeMobileV2Loading" x-show="homeSearchLoading"><span class="spinner sm"></span> Finding matches…</div>
+              <template x-for="item in homeSearchDropdownItems()" :key="item.target + ':' + item.id">
+                <button type="button" @click="openHomeSearchResult(item)">
+                  <span class="homeMobileV2TinyCover" :style="coverStyle(item)"></span>
+                  <span><strong x-text="item.title"></strong><small x-text="item.subtitle || item.meta || recommendationTargetLabel(item.target)"></small></span>
+                  <i x-text="recommendationTargetLabel(item.target)"></i>
+                </button>
+              </template>
+              <button type="button" class="homeMobileV2SearchAll" x-show="homeSearchQuery.trim() && !homeSearchLoading" @click="runHomeSearch()"><span><strong x-text="'Search for “' + homeSearchQuery.trim() + '”'"></strong><small x-text="'Open ' + activeSearchTarget().label"></small></span><i>›</i></button>
+            </div>
+          </section>
+
+          <section class="homeMobileV2Hero" :style="homeMobileHeroStyle()" @touchstart.passive="startHomeHeroSwipe($event)" @touchend="finishHomeHeroSwipe($event)">
+            <span class="homeMobileV2Eyebrow" x-text="homeMobileHeroKicker()"></span>
+            <h2 x-text="homeMobileHeroTitle()"></h2>
+            <p x-text="homeMobileHeroText()"></p>
+            <div>
+              <button type="button" class="homeMobileV2Primary" @click="homeMobileOpenHero()" x-text="homeMode === 'queue' ? (reviewTorrentItems().length ? 'Review first item' : 'Open full queue') : (homeMobileHeroItem() ? 'Open now' : 'Search PiMedia')"></button>
+              <button type="button" @click="homeMode === 'queue' ? loadQuietPanels() : homeMobileNextHero()" x-text="homeMode === 'queue' ? 'Refresh' : 'Next pick'"></button>
+            </div>
+          </section>
+
+          <template x-if="homeMode === 'home'">
+            <div class="homeMobileV2HomeFlow">
+              <button type="button" class="homeMobileV2Attention" :class="{clear:!attentionItems().length}" @click="homeMobileOpenAttention()">
+                <span x-text="attentionItems().length"></span>
+                <span><strong x-text="attentionItems().length ? (attentionItems().length === 1 ? 'One thing needs you' : attentionItems().length + ' things need you') : 'Everything looks calm'"></strong><small x-text="homeMobileAttentionText()"></small></span>
+                <i x-text="attentionItems().length ? 'Review ›' : 'Queue ›'"></i>
+              </button>
+
+              <template x-if="continueItems().length">
+                <section>
+                  <header class="homeMobileV2SectionHead"><span><small>Across PiMedia</small><h3>Pick up where you left off</h3></span><button type="button" @click="refreshAll()">Refresh</button></header>
+                  <div class="homeMobileV2Rail">
+                    <template x-for="item in continueItems()" :key="'mobile-continue:' + item.id">
+                      <button type="button" class="homeMobileV2MediaCard" @click="openContinueItem(item)">
+                        <span class="homeMobileV2Cover" :style="coverStyle(item)"><b x-text="item.title"></b></span>
+                        <strong x-text="item.title"></strong><small x-text="item.sub"></small>
+                      </button>
+                    </template>
+                  </div>
+                </section>
+              </template>
+
+              <section>
+                <header class="homeMobileV2SectionHead"><span><small>For you</small><h3>Ready when you are</h3></span><button type="button" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading">Refresh</button></header>
+                <div class="homeMobileV2Rail" x-show="homeMobileRecommendations().length" x-cloak>
+                  <template x-for="item in homeMobileRecommendations()" :key="'mobile-rec:' + item.target + ':' + item.id">
+                    <button type="button" class="homeMobileV2MediaCard" @click="openHomeRecommendation(item)">
+                      <span class="homeMobileV2Cover" :style="coverStyle(item)"><b x-text="item.title"></b></span>
+                      <strong x-text="item.title"></strong><small x-text="item.meta || recommendationTargetLabel(item.target)"></small>
+                    </button>
+                  </template>
+                </div>
+                <button type="button" class="homeMobileV2Empty" x-show="!homeMobileRecommendations().length" @click="homeRecommendationsLoading ? null : loadHomeRecommendations(true)">
+                  <span class="spinner sm" x-show="homeRecommendationsLoading"></span><strong x-text="homeRecommendationsLoading ? 'Finding recommendations…' : 'No recommendations loaded yet'"></strong><small x-text="homeRecommendationsLoading ? 'The first results will appear as each source answers.' : 'Tap to try every connected catalogue again.'"></small>
+                </button>
+              </section>
+
+              <section>
+                <header class="homeMobileV2SectionHead"><span><small>Quiet status</small><h3>Server pulse</h3></span></header>
+                <div class="homeMobileV2Pulse">
+                  <button type="button" @click="homeMobileSetMode('queue')"><strong x-text="homeActiveDownloadCount()"></strong><small>active downloads</small></button>
+                  <button type="button" @click="$store.app.openSettingsSection('storage')"><strong x-text="homeDiskValue()"></strong><small>media storage</small></button>
+                  <button type="button" @click="$store.app.openSettingsSection('health')"><strong x-text="homeMobileServiceHealth()"></strong><small>services healthy</small></button>
+                </div>
+              </section>
+
+              <section x-show="recentActivityItems().length" x-cloak>
+                <header class="homeMobileV2SectionHead"><span><small>Just happened</small><h3>Recent activity</h3></span></header>
+                <div class="homeMobileV2Rows">
+                  <template x-for="event in recentActivityItems()" :key="event.id || event.title + ':' + event.ts">
+                    <button type="button" @click="openRecentEvent(event)"><span class="homeMobileV2RowIcon" x-text="eventIcon(event.kind)"></span><span><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="[event.message || event.status_label || event.status, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span><i>›</i></button>
+                  </template>
+                </div>
+              </section>
+            </div>
+          </template>
+
+          <template x-if="homeMode !== 'home' && homeMode !== 'queue'">
+            <div class="homeMobileV2ModeFlow">
+              <section x-show="homeMobileRecommendations().length">
+                <header class="homeMobileV2SectionHead"><span><small>Recommended</small><h3 x-text="'Picked for ' + ($store.app.user?.username || 'you')"></h3></span><button type="button" @click="loadHomeRecommendations(true)">Refresh</button></header>
+                <div class="homeMobileV2Rail"><template x-for="item in homeMobileRecommendations()" :key="'mobile-mode-rec:' + item.target + ':' + item.id"><button type="button" class="homeMobileV2MediaCard" @click="openHomeRecommendation(item)"><span class="homeMobileV2Cover" :style="coverStyle(item)"><b x-text="item.title"></b></span><strong x-text="item.title"></strong><small x-text="item.meta || recommendationTargetLabel(item.target)"></small></button></template></div>
+              </section>
+              <section>
+                <header class="homeMobileV2SectionHead"><span><small>Useful now</small><h3>Shortcuts and recent items</h3></span></header>
+                <div class="homeMobileV2Rows"><template x-for="row in homeModeRows()" :key="row.id"><button type="button" @click="runHomeModeCard(row)"><span class="homeMobileV2RowIcon" x-text="row.icon"></span><span><strong x-text="row.title"></strong><small x-text="row.text"></small></span><i>›</i></button></template>
+                  <button type="button" @click="quickAction(homeMode === 'watch' ? 'torrent' : (homeMode === 'read' ? 'manga' : 'music'))"><span class="homeMobileV2RowIcon" x-text="homeMobileTitle().slice(0,2).toUpperCase()"></span><span><strong x-text="'Open full ' + homeMobileTitle() + ' workspace'"></strong><small>Library, search, downloads and settings</small></span><i>›</i></button>
+                </div>
+              </section>
+            </div>
+          </template>
+
+          <template x-if="homeMode === 'queue'">
+            <div class="homeMobileV2QueueFlow">
+              <section>
+                <header class="homeMobileV2SectionHead"><span><small>Needs you</small><h3>Take action</h3></span></header>
+                <div class="homeMobileV2Rows">
+                  <template x-for="item in reviewTorrentItems()" :key="'mobile-review:' + item.id"><button type="button" @click="openReviewTorrent(item)"><span class="homeMobileV2RowIcon warn">!</span><span><strong x-text="item._reviewTitle || item.title || item.name || 'Ready to review'"></strong><small x-text="reviewTorrentMeta(item) || 'Choose files before importing'"></small></span><i>Review</i></button></template>
+                  <button type="button" class="homeMobileV2EmptyRow" x-show="!reviewTorrentItems().length"><span class="homeMobileV2RowIcon ok">✓</span><span><strong>Nothing waiting for review</strong><small>Completed downloads are clear.</small></span></button>
+                </div>
+              </section>
+              <section>
+                <header class="homeMobileV2SectionHead"><span><small>Working normally</small><h3>Active downloads</h3></span><button type="button" @click="$store.app.showTab('queue')">Full queue</button></header>
+                <div class="homeMobileV2Rows">
+                  <template x-for="item in activeQueueItems" :key="'mobile-active:' + item.id"><button type="button" @click="openQueueItem(item)"><span class="homeMobileV2RowIcon" x-text="item.progress != null ? Math.round(item.progress) + '%' : 'Q'"></span><span><strong x-text="item.title || item.name || 'Download'"></strong><small x-text="queueItemSub(item) || queueStatusLabel(item.status)"></small></span><i>›</i></button></template>
+                  <button type="button" class="homeMobileV2EmptyRow" x-show="!activeQueueItems.length"><span class="homeMobileV2RowIcon ok">✓</span><span><strong>No active downloads</strong><small>The queue is clear.</small></span></button>
+                </div>
+              </section>
+            </div>
+          </template>
+        </main>
+
+        <nav class="homeMobileV2Nav" aria-label="Home sections">
+          <button type="button" :class="{active:homeMode==='home'}" @click="homeMobileSetMode('home')"><svg viewBox="0 0 24 24"><path d="m3.5 11 8.5-7.5 8.5 7.5M5.5 9.5V21h13V9.5M9.5 21v-6h5v6"/></svg><span>Home</span></button>
+          <button type="button" :class="{active:homeMode==='watch'}" @click="homeMobileSetMode('watch')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 8 6 4-6 4Z"/></svg><span>Watch</span></button>
+          <button type="button" :class="{active:homeMode==='read'}" @click="homeMobileSetMode('read')"><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg><span>Read</span></button>
+          <button type="button" :class="{active:homeMode==='listen'}" @click="homeMobileSetMode('listen')"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg><span>Listen</span></button>
+          <button type="button" :class="{active:homeMode==='queue'}" @click="homeMobileSetMode('queue')"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h14"/></svg><span>Queue</span><i x-show="attentionItems().length" x-text="attentionItems().length"></i></button>
+        </nav>
+
+        <div class="homeMobileV2Sheet" x-show="mobileHomeAppSwitcherOpen" x-cloak @click.self="mobileHomeAppSwitcherOpen=false">
+          <section><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Open another workspace without losing your place on Home.</p></span><button type="button" @click="mobileHomeAppSwitcherOpen=false" aria-label="Close">×</button></header>
+            <div class="homeMobileV2AppGrid"><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Torrents'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="app.tab"><button type="button" :class="{active:app.tab==='activity'}" @click="homeMobileVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><strong x-text="app.label"></strong><small x-text="app.tab==='activity'?'You are here':'Open workspace'"></small></button></template></div>
+          </section>
+        </div>
+      </section>
+
       <section class="homeCinemaShell">
         <header class="homeCinemaTopbar glassPanel" aria-hidden="true">
           <div class="homeCinemaBrand">
@@ -11891,7 +12049,7 @@
 <script defer src="/js/api.js?v=374"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=374"></script>
-<script defer src="/js/views/activity.js?v=343"></script>
+<script defer src="/js/views/activity.js?v=376"></script>
 <script defer src="/js/views/torrents.js?v=375"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=372"></script>
