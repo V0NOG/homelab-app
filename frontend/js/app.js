@@ -1315,16 +1315,16 @@ document.addEventListener('alpine:init', () => {
     },
 
     warm(item) {
-      const sourceUrl = item?.url || item?.webpage_url || '';
-      if (!sourceUrl || item?.streamUrl) return Promise.resolve(true);
+      const sourceUrl = item?.streamUrl || item?.url || item?.webpage_url || '';
+      if (!sourceUrl) return Promise.resolve(true);
       const key = String(sourceUrl);
       if (this._warmed[key]) return Promise.resolve(true);
       if (this._warmPromises[key]) return this._warmPromises[key];
-      const streamUrl = API.musicPreviewStreamUrl(sourceUrl);
+      const streamUrl = item?.streamUrl || API.musicPreviewStreamUrl(sourceUrl);
       const request = fetch(streamUrl, {
         method: 'GET',
         headers: { Range: 'bytes=0-65535' },
-        cache: 'no-store',
+        cache: item?.streamUrl ? 'force-cache' : 'no-store',
       }).then(async response => {
         if (!response.ok) return false;
         await response.arrayBuffer();
@@ -1601,6 +1601,7 @@ document.addEventListener('alpine:init', () => {
     _pollInFlight: false,
     _touchX: 0,
     _swipeDx: 0,
+    _swipeSuppressUntil: 0,
 
     get previewItem() {
       return Alpine.store('previewPlayer') || null;
@@ -1716,7 +1717,7 @@ document.addEventListener('alpine:init', () => {
 
     touchMove(e) {
       if (e?.target?.closest?.('.miniPlayerProgress')) return;
-      if (!this._touchX || !this.previewItem?.active || !this.mediaActive) return;
+      if (!this._touchX || !this.previewItem?.active) return;
       this._swipeDx = (e?.touches?.[0]?.clientX || 0) - this._touchX;
     },
 
@@ -1724,9 +1725,28 @@ document.addEventListener('alpine:init', () => {
       if (e?.target?.closest?.('.miniPlayerProgress')) return;
       const x = e?.changedTouches?.[0]?.clientX || 0;
       const dx = x - this._touchX;
-      if (Math.abs(dx) > 42) this.cycleSurface();
+      if (this.previewItem?.active && Math.abs(dx) > 42) {
+        if (dx < 0) this.previewItem.next();
+        else this.previewItem.previous();
+        this.surface = 'preview';
+        this._swipeSuppressUntil = Date.now() + 450;
+      }
       this._touchX = 0;
       this._swipeDx = 0;
+    },
+
+    ignoreNextClick() {
+      return Date.now() < this._swipeSuppressUntil;
+    },
+
+    openMobilePreviewPlayer() {
+      if (this.ignoreNextClick()) return true;
+      if (!this.previewItem?.active || !window.matchMedia?.('(max-width: 760px)').matches) return false;
+      const app = Alpine.store('app');
+      const needsSwitch = app?.activeTab !== 'music_cinema';
+      if (needsSwitch) app?.showTab?.('music_cinema');
+      window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:music-player-open')), needsSwitch ? 60 : 0);
+      return true;
     },
 
     async _poll() {

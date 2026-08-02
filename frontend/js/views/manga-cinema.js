@@ -1455,6 +1455,11 @@ function mangaCinemaView() {
       return `${this.readerScale}%`;
     },
 
+    readerPageWidthLabel() {
+      const base = this.readerWide ? 1160 : 980;
+      return `${Math.round(base * (this.readerScale / 100))}px · ${this.readerScale}%`;
+    },
+
     readerScalePresets() {
       return [
         { value: 25, label: 'Tiny' },

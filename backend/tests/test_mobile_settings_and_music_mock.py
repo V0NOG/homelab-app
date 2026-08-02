@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=369' in html
-    assert "PIMEDIA_ASSET_VERSION = '369'" in html
-    assert "pimedia-shell-v369" in sw
+    assert 'app.css?v=370' in html
+    assert "PIMEDIA_ASSET_VERSION = '370'" in html
+    assert "pimedia-shell-v370" in sw
 
 
 def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
@@ -58,6 +58,8 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
     assert 'class="musicMobileV2LibrarySearch"' in html
     assert 'class="musicMobileV2LibrarySentinel"' in html
     assert 'class="musicMobileV2PlayerQueue"' in html
+    assert 'class="musicMobileV2PlaylistPrivacy"' in html
+    assert '$store.app.openSettingsOverlay()' in html
     assert "$store.previewPlayer.artStyle()" in html
     assert 'class="torrentCinemaShell torrentShell"' in html
     assert ".musicCinemaPage .musicMobileV2 { display: none; }" in css
@@ -81,3 +83,21 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
         "observeMobileLibrarySentinel",
     ):
         assert marker in js
+
+
+def test_mobile_files_actions_and_desktop_manga_width_controls_are_discoverable():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    files_js = (ROOT / "frontend/js/views/files.js").read_text()
+    manga_js = (ROOT / "frontend/js/views/manga-cinema.js").read_text()
+
+    assert 'class="pmMobileFolderBack"' in html
+    assert "mobileHoldStart(item,$event)" in html
+    assert "Hold a file or folder for more actions." in html
+    assert "pmFilesMobileNav" in html
+    assert "this.openFileSheet(item)" in files_js
+    assert "mobileGoBack()" in files_js
+    assert 'aria-label="Manga page image width"' in html
+    assert "Drag left for a narrower centred page" in html
+    assert "readerPageWidthLabel()" in manga_js
+    assert "padding: 86px max(84px, env(safe-area-inset-right)) 70px max(84px, env(safe-area-inset-left))" in css

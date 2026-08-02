@@ -26,6 +26,8 @@ function filesView() {
     searchResults: [],
     searching: false,
     mobileAppSwitcherOpen: false,
+    _mobileHoldTimer: null,
+    _mobileHoldTriggered: false,
     offlineItems: [],
     offlineLoading: false,
     offlineStatus: '',
@@ -82,6 +84,11 @@ function filesView() {
         window.addEventListener('pimedia:smart-search', (event) => this.handleSmartSearch(event.detail || {}));
         window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
         window.addEventListener('pimedia:files-changed', (event) => this.handleFilesChanged(event.detail || {}));
+        window.addEventListener('pimedia:app-back', (event) => {
+          if (Alpine.store('app')?.activeTab !== 'files' || (!this.path && !this.searchResults.length)) return;
+          event.detail?.handle?.();
+          this.mobileGoBack();
+        });
       }
       if (!this._offlineModeBound) {
         this._offlineModeBound = true;
@@ -363,6 +370,51 @@ function filesView() {
 
     mobileFileRows() {
       return (this.searchResults.length ? this.searchResults : this.displayItems).slice(0, 40);
+    },
+
+    mobileParentPath() {
+      const parts = String(this.path || '').split('/').filter(Boolean);
+      parts.pop();
+      return parts.join('/');
+    },
+
+    mobileGoBack() {
+      if (this.searchResults.length) {
+        this.clearSearch();
+        return;
+      }
+      if (this.path) this.loadDir(this.mobileParentPath());
+    },
+
+    mobileHoldStart(item, event) {
+      if (!item || event?.button > 0) return;
+      clearTimeout(this._mobileHoldTimer);
+      this._mobileHoldTriggered = false;
+      this._mobileHoldTimer = window.setTimeout(() => {
+        this._mobileHoldTriggered = true;
+        navigator.vibrate?.(18);
+        this.openFileSheet(item);
+      }, 520);
+    },
+
+    mobileHoldCancel() {
+      clearTimeout(this._mobileHoldTimer);
+      this._mobileHoldTimer = null;
+    },
+
+    mobileFileTap(item) {
+      this.mobileHoldCancel();
+      if (this._mobileHoldTriggered) {
+        this._mobileHoldTriggered = false;
+        return;
+      }
+      this.clickEntry(item);
+    },
+
+    mobileOpenItemActions(item) {
+      this.mobileHoldCancel();
+      this._mobileHoldTriggered = true;
+      this.openFileSheet(item);
     },
 
     mobileVisitApp(tab) {

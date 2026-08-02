@@ -109,6 +109,15 @@
   .musicMobileV2Empty { margin-top: 8px; padding: 27px 16px; border: 1px dashed var(--mum-line); border-radius: 19px; color: #929daf; font-size: 11px; line-height: 1.5; text-align: center; }
   .musicMobileV2More,.musicMobileV2CollectionBack { width: 100%; margin-top: 10px; padding: 11px; border: 1px solid var(--mum-line); border-radius: 13px; background: rgba(255,255,255,.04); color: var(--mum-pink) !important; font-weight: 800; }
   .musicMobileV2CollectionBack { margin: 10px 0 14px; }
+  .musicMobileV2PlaylistPrivacy { display: grid; grid-template-columns: minmax(0,1fr) 48px; gap: 12px; align-items: center; margin: -5px 0 14px; padding: 12px 13px; border: 1px solid var(--mum-line); border-radius: 16px; background: rgba(255,255,255,.04); }
+  .musicMobileV2PlaylistPrivacy small,.musicMobileV2PlaylistPrivacy strong,.musicMobileV2PlaylistPrivacy em { display: block; }
+  .musicMobileV2PlaylistPrivacy small { color: var(--mum-pink); font-size: 8px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+  .musicMobileV2PlaylistPrivacy strong { margin-top: 3px; font-size: 12px; }
+  .musicMobileV2PlaylistPrivacy em { margin-top: 2px; color: #929daf; font-size: 9px; font-style: normal; }
+  .musicMobileV2PrivacyToggle { position: relative; width: 46px; height: 27px; padding: 0; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); }
+  .musicMobileV2PrivacyToggle i { position: absolute; top: 3px; left: 3px; width: 21px; height: 21px; border-radius: 50%; background: #d6dce6; transition: transform .16s ease; }
+  .musicMobileV2PrivacyToggle.active { background: var(--mum-pink); }
+  .musicMobileV2PrivacyToggle.active i { transform: translateX(19px); background: #fff; }
   .musicMobileV2LibrarySearch { display: grid; grid-template-columns: 20px minmax(0,1fr) 31px; gap: 8px; align-items: center; min-height: 48px; margin: 0 0 13px; padding: 0 8px 0 13px; border: 1px solid var(--mum-line); border-radius: 15px; background: rgba(255,255,255,.045); }
   .musicMobileV2LibrarySearch svg { width: 19px; height: 19px; fill: none; stroke: #929daf; stroke-width: 1.9; stroke-linecap: round; }
   .musicMobileV2LibrarySearch input { min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; font-size: 12px; }
@@ -213,7 +222,7 @@
   .musicMobileV2AppGrid > button { min-width: 0; min-height: 88px; display: grid; grid-template-rows: 36px auto auto; place-items: center; align-content: center; padding: 9px 4px; border: 1px solid var(--mum-line); border-radius: 16px; background: rgba(255,255,255,.04); }
   .musicMobileV2AppGrid > button.active { border-color: rgba(255,128,184,.37); background: rgba(255,128,184,.12); }
   .musicMobileV2AppIcon { width: 32px; height: 32px; display: grid; place-items: center; margin-bottom: 5px; border-radius: 10px; background: rgba(255,255,255,.06); }
-  .musicMobileV2AppIcon svg { width: 19px; height: 19px; }
+  .musicMobileV2AppIcon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .musicMobileV2AppGrid strong,.musicMobileV2AppGrid small { display: block; overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
   .musicMobileV2AppGrid strong { font-size: 10px; }
   .musicMobileV2AppGrid small { margin-top: 3px; color: #929daf; font-size: 8px; }
@@ -225,6 +234,12 @@
   body.music-mobile-shell-active .miniPlayerBadge { display: none; }
   body.music-mobile-shell-active .miniPlayerPreviewControls { gap: 2px; }
   body.music-mobile-shell-active .miniPlayerControl { width: 31px; height: 31px; background: transparent; }
+  body.books-mobile-shell-active.has-mini-player .miniPlayer,
+  body.manga-mobile-shell-active.has-mini-player .miniPlayer { z-index: 126; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom,0px)); width: auto; max-width: 406px; min-height: 58px; margin: auto; padding: 7px; border-radius: 17px; background: rgba(17,24,35,.94); }
+  body.books-mobile-shell-active.has-mini-player .miniPlayerArt,
+  body.manga-mobile-shell-active.has-mini-player .miniPlayerArt { width: 42px; height: 42px; border-radius: 11px; }
+  body.books-mobile-shell-active.has-mini-player .booksMobileV2Body,
+  body.manga-mobile-shell-active.has-mini-player .mangaMobileV2Body { padding-bottom: calc(174px + env(safe-area-inset-bottom,0px)); }
 }
 
 @media (max-width: 350px) {
@@ -275,6 +290,9 @@
   .pmMobileBrand strong { font-size: 27px; line-height: 1; letter-spacing: -.05em; }
   .pmMobileTop > span { display: flex; gap: 6px; }
   .pmMobileTop > span > button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--pm-line); border-radius: 13px; background: rgba(255,255,255,.055); color: inherit; font-size: 23px; }
+  .pmFilesMobileTop .pmMobileBrand { flex: 1; }
+  .pmMobileFolderBack { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 1px solid var(--pm-line); border-radius: 13px; background: rgba(255,255,255,.055); color: var(--pm-accent); }
+  .pmMobileFolderBack svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .pmMobileTop svg,.pmMobileHero svg,.pmMobileQuickGrid svg,.pmMobileRowIcon svg,.pmMobileSearch svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
   .pmMobileBody { min-width: 0; padding: 5px max(15px,env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) max(15px,env(safe-area-inset-left,0px)); }
   .pmMobileHero { margin: 3px 0 14px; padding: 18px; border: 1px solid color-mix(in srgb,var(--pm-accent) 26%,transparent); border-radius: 25px; background: radial-gradient(circle at 94% 0,color-mix(in srgb,var(--pm-accent) 21%,transparent),transparent 44%),linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025)); box-shadow: 0 20px 45px rgba(0,0,0,.16); }
@@ -306,6 +324,7 @@
   .pmMobileRow > span:last-child { display: flex; gap: 5px; }
   .pmMobileRow > span:last-child button { min-height: 34px; padding: 0 8px; border: 1px solid var(--pm-line); border-radius: 10px; background: rgba(255,255,255,.05); color: inherit; font-size: 10px; }
   .pmMobileRow > span:last-child .danger { color: #ff8e88; }
+  .pmMobileHoldHint { margin: -2px 2px 10px; color: var(--muted); font-size: 9px; }
   .pmMobileEmpty { padding: 28px 15px; border: 1px dashed var(--pm-line); border-radius: 19px; color: var(--muted); text-align: center; }
   .pmMobileSearch { display: grid; grid-template-columns: minmax(0,1fr) 45px; gap: 7px; margin-top: 15px; }
   .pmMobileSearch input { min-width: 0; height: 45px; padding: 0 13px; border: 1px solid var(--pm-line); border-radius: 14px; outline: 0; background: rgba(3,6,11,.7); color: inherit; }
@@ -320,6 +339,11 @@
   .pmMobileNav { position: fixed; z-index: 116; left: 12px; right: 12px; bottom: max(12px,env(safe-area-inset-bottom,0px)); display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; max-width: 430px; margin: auto; padding: 4px; border: 1px solid rgba(255,255,255,.14); border-radius: 19px; background: rgba(12,16,24,.95); box-shadow: 0 15px 36px rgba(0,0,0,.46); backdrop-filter: blur(22px); }
   .pmMobileNav button { min-width: 0; min-height: 50px; padding: 4px 2px; border: 0; border-radius: 15px; background: transparent; color: var(--muted); font-size: 10px; font-weight: 760; }
   .pmMobileNav button.active { background: color-mix(in srgb,var(--pm-accent) 20%,transparent); color: #fff; }
+  .pmFilesMobileNav button { display: grid; grid-template-rows: 21px auto; place-items: center; align-content: center; gap: 2px; }
+  .pmFilesMobileNav svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body.utility-mobile-shell-active.has-mini-player .pmMobileBody { padding-bottom: calc(164px + env(safe-area-inset-bottom,0px)); }
+  body.utility-mobile-shell-active.has-mini-player .miniPlayer { z-index: 126; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom,0px)); width: auto; max-width: 406px; min-height: 58px; margin: auto; padding: 7px; border-radius: 17px; background: rgba(17,24,35,.94); }
+  body.utility-mobile-shell-active.has-mini-player .miniPlayerArt { width: 42px; height: 42px; border-radius: 11px; }
   .pmMobileAppSheet { position: fixed; z-index: 130; inset: 0; display: none; align-items: flex-end; padding: 10px; background: rgba(2,4,8,.72); backdrop-filter: blur(9px); }
   .pmMobileAppSheet.show { display: flex; }
   .pmMobileAppSheet > div { width: 100%; max-height: 88%; overflow-y: auto; padding: 17px; border: 1px solid rgba(255,255,255,.16); border-radius: 25px; background: linear-gradient(155deg,#181e2b,#0c1017); box-shadow: 0 30px 70px rgba(0,0,0,.56); }
@@ -1637,7 +1661,7 @@
   justify-items: center;
   align-content: start;
   gap: var(--reader-page-gap, 0px);
-  padding: 86px max(74px, env(safe-area-inset-right)) 70px max(32px, env(safe-area-inset-left));
+  padding: 86px max(84px, env(safe-area-inset-right)) 70px max(84px, env(safe-area-inset-left));
 }
 
 .mangaImmersivePageFrame {
@@ -1725,14 +1749,14 @@
   height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 72px 84px 62px 42px;
+  padding: 72px max(84px, env(safe-area-inset-right)) 62px max(84px, env(safe-area-inset-left));
   overflow: auto;
 }
 
 .mangaImmersiveSpread {
-  width: min(var(--manga-page-current-max, 980px), calc(100vw - 150px));
+  width: min(var(--manga-page-current-max, 980px), calc(100vw - 168px));
   min-width: 0;
-  max-width: calc(100vw - 150px);
+  max-width: calc(100vw - 168px);
   max-height: calc(100dvh - 134px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1743,7 +1767,7 @@
 }
 
 .mangaImmersiveSpread.is-double {
-  width: min(var(--manga-spread-current-max, 1972px), calc(100vw - 150px));
+  width: min(var(--manga-spread-current-max, 1972px), calc(100vw - 168px));
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
 }

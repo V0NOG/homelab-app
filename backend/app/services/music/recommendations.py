@@ -84,6 +84,27 @@ def song_key(artist: str, title: str, album: str = "", mbid: str = "") -> str:
     return hashlib.blake2s(base.encode("utf-8"), digest_size=12).hexdigest()
 
 
+def identity_match_text(value: Any, *, title: bool = False) -> str:
+    """Aggressive identity text used only to keep owned songs out of discovery.
+
+    Recommendation providers often append edition, remaster, featured-artist,
+    or video labels that Navidrome does not retain in the track title.
+    """
+    text = normalize_text(value)
+    if not title:
+        return text
+    text = re.sub(r"\b(?:featuring|feat|ft)\b.*$", " ", text)
+    text = re.sub(
+        r"\b(?:official|music|audio|video|lyrics?|visualizer|remaster(?:ed)?|"
+        r"deluxe|explicit|clean|bonus|single|album|version|radio|edit|mix|"
+        r"live|acoustic|mono|stereo|hd|hq|4k)\b",
+        " ",
+        text,
+    )
+    text = re.sub(r"\b(?:19|20)\d{2}\b", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def recommendation_id(user_key: str, item_type: str, artist: str, title: str = "", album: str = "") -> str:
     base = f"{user_key}|{item_type}|{normalize_text(artist)}|{normalize_text(album)}|{normalize_text(title)}"
     return hashlib.blake2s(base.encode("utf-8"), digest_size=12).hexdigest()
@@ -352,15 +373,18 @@ async def library_match(item: dict[str, Any], user: str | None = None, password:
         return {"status": "missing"}
     query = f"{artist} {track or album}".strip()
     songs = await nav.search_tracks(query, song_count=25, user=user, password=password)
-    target_artist, target_track, target_album = normalize_text(artist), normalize_text(track), normalize_text(album)
+    target_artist = identity_match_text(artist)
+    target_track = identity_match_text(track, title=True)
+    target_album = identity_match_text(album, title=True)
     album_hits = 0
     for song in songs:
-        song_artist = normalize_text(song.get("artist") or "")
-        song_title = normalize_text(song.get("title") or "")
-        song_album = normalize_text(song.get("album") or "")
-        if target_track and song_title == target_track and (not target_artist or song_artist == target_artist):
+        song_artist = identity_match_text(song.get("artist") or "")
+        song_title = identity_match_text(song.get("title") or "", title=True)
+        song_album = identity_match_text(song.get("album") or "", title=True)
+        artist_matches = not target_artist or not song_artist or song_artist == target_artist or song_artist in target_artist or target_artist in song_artist
+        if target_track and song_title == target_track and artist_matches:
             return {"status": "in_library", "trackId": song.get("id"), "albumId": song.get("albumId"), "artistId": song.get("artistId")}
-        if target_album and song_album == target_album and (not target_artist or song_artist == target_artist):
+        if target_album and song_album == target_album and artist_matches:
             album_hits += 1
     if item.get("type") == "album" and album_hits:
         return {"status": "partially_in_library", "tracksFound": album_hits}

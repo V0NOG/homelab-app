@@ -77,6 +77,33 @@ def test_normalized_library_matching_is_case_insensitive(monkeypatch):
     assert result["trackId"] == "s1"
 
 
+def test_library_matching_rejects_provider_title_noise(monkeypatch):
+    async def fake_search(query, song_count=25, user=None, password=None):
+        return [{
+            "id": "s2",
+            "title": "Dreams",
+            "artist": "Fleetwood Mac",
+            "album": "Rumours",
+        }]
+
+    monkeypatch.setattr(recs.nav, "search_tracks", fake_search)
+    item = {
+        "type": "track",
+        "artist": {"name": "Fleetwood Mac"},
+        "album": {"name": "Rumours (Deluxe)"},
+        "track": {"name": "Dreams (2004 Remaster) [Official Audio]"},
+    }
+
+    result = asyncio.run(recs.library_match(item))
+
+    assert result["status"] == "in_library"
+    assert result["trackId"] == "s2"
+
+
+def test_identity_match_text_removes_feature_and_edition_labels():
+    assert recs.identity_match_text("Borderline (Album Version) ft. Guest", title=True) == "borderline"
+
+
 def test_music_request_ids_accept_generated_soulseek_names():
     rid = "d82b9d363628_slskdmarx2kElvis_Presley_-_If_I_Can_Dream_-_01_-_Burning_Lovemp3"
     assert music_router._validate_rid(rid) == rid

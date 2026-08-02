@@ -112,6 +112,7 @@ function musicCinemaView() {
       await Promise.allSettled([
         this.loadProviders(),
         this.loadRecommendations(false),
+        this.loadLibrary(false),
         this.loadQueue(),
       ]);
     },
@@ -218,6 +219,7 @@ function musicCinemaView() {
         if (!label) continue;
         const key = `${mode}:${label.toLowerCase()}`;
         const current = rows.get(key) || { key, kind: mode === 'artists' ? 'artist' : 'album', label, count: 0, item };
+        if (!this.coverUrl(current.item) && this.coverUrl(item)) current.item = item;
         current.count += 1;
         rows.set(key, current);
       }
@@ -532,7 +534,7 @@ function musicCinemaView() {
       const items = [];
       (this.recSections || []).forEach(section => {
         (section.items || []).forEach(item => {
-          if (this.isInNavidrome(item)) return;
+          if (this.isInNavidrome(item) || this.libraryHasRecommendation(item)) return;
           const key = this.itemKey(item);
           if (seen.has(key)) return;
           seen.add(key);
@@ -540,6 +542,41 @@ function musicCinemaView() {
         });
       });
       return items.slice(0, 108);
+    },
+
+    canonicalMusicText(value = '', title = false) {
+      let text = String(value || '').normalize?.('NFD') || String(value || '');
+      text = text.replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (title) {
+        text = text
+          .replace(/[\[(].*?(official|audio|video|lyrics?|visuali[sz]er|remaster(?:ed)?|live|acoustic|radio edit|version|mix|feat(?:uring)?|ft\.).*?[\])]/gi, ' ')
+          .replace(/\s[-–—|]\s*(official|audio|video|lyrics?|visuali[sz]er|remaster(?:ed)?|\d{4}\s+remaster(?:ed)?|live|acoustic|radio edit|version).*$/gi, ' ')
+          .replace(/\s+(?:feat(?:uring)?|ft)\.?\s+.*$/gi, ' ');
+      }
+      return text.replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\bthe\b/g, ' ').replace(/\s+/g, ' ').trim();
+    },
+
+    libraryHasRecommendation(item) {
+      if (!item || !(this.libraryItems || []).length) return false;
+      const type = String(item.type || item.kind || '').toLowerCase();
+      const artist = this.canonicalMusicText(this.itemArtist(item));
+      if (type === 'album') {
+        const album = this.canonicalMusicText(this.itemAlbum(item) || this.itemTitle(item), true);
+        if (!album) return false;
+        return this.libraryItems.some(row => {
+          const rowAlbum = this.canonicalMusicText(this.itemAlbum(row), true);
+          const rowArtist = this.canonicalMusicText(this.itemArtist(row));
+          return rowAlbum === album && (!artist || !rowArtist || rowArtist === artist);
+        });
+      }
+      const title = this.canonicalMusicText(this.itemTitle(item), true);
+      if (!title) return false;
+      return this.libraryItems.some(row => {
+        const rowTitle = this.canonicalMusicText(this.itemTitle(row), true);
+        const rowArtist = this.canonicalMusicText(this.itemArtist(row));
+        if (rowTitle !== title) return false;
+        return !artist || !rowArtist || rowArtist === artist || rowArtist.includes(artist) || artist.includes(rowArtist);
+      });
     },
 
     focusSearch() {
@@ -893,6 +930,9 @@ function musicCinemaView() {
           this.librarySelected = this.libraryItems[0] || null;
         }
         this.hydrateArtwork(this.libraryItems.filter(item => !item.coverUrl).slice(0, 16));
+        if (window.matchMedia?.('(max-width: 760px)').matches) {
+          this.libraryItems.slice(0, 6).forEach(item => this.warmLibraryTrack(item));
+        }
       } catch {
         this.loadCachedLibrary();
       } finally {
@@ -1468,8 +1508,20 @@ function musicCinemaView() {
         sub: this.itemSubtitle(item) || this.itemArtist(item),
         streamUrl,
         provider: localId ? 'local' : 'navidrome',
+        artist: this.itemArtist(item),
+        album: this.itemAlbum(item),
+        coverArt: item.coverArt || '',
+        coverUrl: this.coverUrl(item),
+        artworkUrl: item.artworkUrl || item.artwork_url || '',
+        imageUrl: item.imageUrl || item.image || '',
+        selectedSnapshot: { ...item },
         sourceResult: { ...item },
       };
+    },
+
+    warmLibraryTrack(item) {
+      const target = this.previewLibraryTarget(item);
+      if (target) Alpine.store('previewPlayer')?.warm?.(target);
     },
 
     previewLibraryQueue() {
@@ -2097,9 +2149,38 @@ function musicCinemaView() {
     },
 
     sourcePreviewQueue() {
-      return (this.sourceResults || [])
-        .map(result => this.sourcePreviewResult(result))
-        .filter(Boolean);
+      const current = this.sourcePreviewResult(this.previewSource());
+      const related = this.mobilePlayerRecommendations().map(item => this.recommendationPreviewTarget(item)).filter(Boolean);
+      const seen = new Set();
+      return [current, ...related].filter(item => {
+        const key = item?.key || item?.url;
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    },
+
+    recommendationPreviewTarget(item) {
+      const preview = item?.preview || {};
+      const url = preview.url || preview.webpage_url || '';
+      if (preview.status !== 'available' || !url) return null;
+      return {
+        key: `music-recommendation-preview:${this.itemKey(item) || url}`,
+        id: item.id || preview.videoId || url,
+        url,
+        webpage_url: url,
+        title: this.itemTitle(item),
+        sub: [this.itemArtist(item), this.itemAlbum(item)].filter(Boolean).join(' · '),
+        artist: this.itemArtist(item),
+        album: this.itemAlbum(item),
+        artworkUrl: item.artworkUrl || preview.thumbnailUrl || '',
+        imageUrl: preview.thumbnailUrl || '',
+        provider: preview.provider || 'youtube',
+        duration: Number(preview.duration || 0) || 0,
+        musicCinemaRequest: true,
+        selectedSnapshot: { ...item },
+        sourceResult: { ...preview, title: this.itemTitle(item), artist: this.itemArtist(item) },
+      };
     },
 
     isSourcePreviewOpen(result = this.recommendedSource()) {
