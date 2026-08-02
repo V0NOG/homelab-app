@@ -26,6 +26,7 @@ def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
     assert ".search button{display:grid;place-items:center" in mock
     assert ".topActions{display:flex;align-items:center;justify-content:center" in mock
     assert ".appIcon{width:32px;height:32px;display:grid;place-items:center" in mock
+    assert ".rail{margin:0;padding-left:0;padding-right:0}" in mock
     for marker in (
         "function searchPage()",
         "function openCollection(kind,i)",
