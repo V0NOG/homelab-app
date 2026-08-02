@@ -28,6 +28,8 @@ services:
     logging: *default-logging
     env_file:
       - .env
+    ports:
+      - "127.0.0.1:5050:5050"
     depends_on:
       mongo:
         condition: service_healthy

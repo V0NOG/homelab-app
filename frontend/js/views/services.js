@@ -116,7 +116,7 @@ function servicesView() {
     // Admin users
     adminUsers: null,
     adminUsersLoading: false,
-    adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false } },
+    adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true } },
     adminUserHint: '',
     addUserOpen: false,
     activityAdminLoading: false,
@@ -1652,7 +1652,7 @@ function servicesView() {
 
     mobileVisitApp(tab) {
       this.mobileAppSwitcherOpen = false;
-      if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+      if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
       if (tab === 'settings') return;
       Alpine.store('app')?.showTab?.(tab);
     },
@@ -1945,7 +1945,7 @@ function servicesView() {
     get userSummary() {
       const rows = this.userRows;
       const caps = this.adminUsers?.capabilities || {};
-      const configured = ['jellyfin', 'audiobookshelf', 'navidrome'].filter(k => caps[k]?.supported).length;
+      const configured = ['jellyfin', 'audiobookshelf', 'navidrome', 'workout'].filter(k => caps[k]?.supported).length;
       return {
         total: rows.length,
         admins: rows.filter(r => r.is_admin).length,
@@ -1998,6 +1998,7 @@ function servicesView() {
         jellyfin: !!caps.jellyfin?.supported,
         audiobookshelf: !!caps.audiobookshelf?.supported,
         navidrome: !!caps.navidrome?.supported,
+        workout: !!caps.workout?.supported,
       };
     },
     async createAdminUser() {

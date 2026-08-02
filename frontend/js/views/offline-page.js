@@ -202,7 +202,7 @@ function offlineView() {
     mobileVisitApp(tab) {
       this.mobileAppSwitcherOpen = false;
       if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.();
-      if (tab === 'workout') return window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+      if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
       if (tab !== 'offline') Alpine.store('app')?.showTab?.(tab);
     },
 

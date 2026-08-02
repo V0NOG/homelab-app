@@ -416,9 +416,17 @@ document.addEventListener('alpine:init', () => {
         offline: '<path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/>',
         files: '<path d="M3 7.5h7l2-3h9v15H3Z"/><path d="M3 8h18"/>',
         workout: '<path d="M20.8 5.8a5.4 5.4 0 0 0-7.7 0L12 7l-1.1-1.2a5.4 5.4 0 0 0-7.7 7.6L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z"/><path d="M6.5 12h3l1.2-2.5 2.1 5 1.2-2.5h3.5"/>',
-        settings: '<path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/>',
+        settings: '<path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/>',
       };
       return icons[tab] || icons.activity;
+    },
+
+    workoutAppUrl() {
+      return 'https://pimedia.local:8444/';
+    },
+
+    openWorkoutApp() {
+      window.location.assign(this.workoutAppUrl());
     },
 
     openSettingsSection(section = '') {

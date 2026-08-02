@@ -52,6 +52,7 @@ if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
 const UserSchema = new mongoose.Schema({
   email: { type: String, unique: true },
   passwordHash: String,
+  enabled: { type: Boolean, default: true },
   firstName: { type: String, default: '' },
   lastName:  { type: String, default: '' },
   tz: { type: String, default: 'Australia/Sydney' },
@@ -179,17 +180,37 @@ NotifyStateSchema.index({ userId:1, kind:1, date:1 }, { unique: true });
 const NotifyState = mongoose.model('NotifyState', NotifyStateSchema);
 
 // --- Auth middleware ---
-function auth(req, res, next) {
+async function auth(req, res, next) {
   const hdr = req.headers.authorization;
   if (!hdr?.startsWith('Bearer ')) return res.status(401).json({ error: 'No token' });
   try {
     const token = hdr.slice(7);
     const payload = jwt.verify(token, process.env.JWT_SECRET);
+    const activeUser = await User.exists({ _id: payload.uid, enabled: { $ne: false } });
+    if (!activeUser) return res.status(401).json({ error: 'Account disabled' });
     req.userId = payload.uid;
     next();
   } catch {
     return res.status(401).json({ error: 'Invalid token' });
   }
+}
+
+function internalAdmin(req, res, next) {
+  if (req.get('X-PiMedia-Internal') !== 'user-management-v1') return res.status(404).json({ error: 'Not found' });
+  next();
+}
+
+function workoutUsername(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function publicWorkoutUser(user) {
+  return {
+    id: user._id,
+    username: user.email,
+    enabled: user.enabled !== false,
+    createdAt: user.createdAt,
+  };
 }
 
 // --- Helpers ---
@@ -528,6 +549,63 @@ async function moveOneDailyInstance(di, destDate, userId) {
 }
 
 // --- Routes: Auth ---
+// PiMedia account lifecycle bridge. The API port is published on host
+// loopback only, and nginx explicitly blocks /api/internal from public access.
+app.get('/internal/admin/users', internalAdmin, async (_req, res) => {
+  const users = await User.find({}).sort({ email: 1 }).lean();
+  res.json({ users: users.map(publicWorkoutUser) });
+});
+
+app.post('/internal/admin/users', internalAdmin, async (req, res) => {
+  const username = workoutUsername(req.body?.username);
+  const password = String(req.body?.password || '');
+  if (!username || password.length < 10) return res.status(400).json({ error: 'Username and password of at least 10 characters are required' });
+  if (await User.exists({ email: username })) return res.status(409).json({ error: 'Workout user already exists' });
+  const user = await User.create({
+    email: username,
+    passwordHash: await bcrypt.hash(password, 12),
+    enabled: true,
+    tz: 'Australia/Sydney',
+  });
+  res.status(201).json(publicWorkoutUser(user));
+});
+
+app.post('/internal/admin/users/:username/password', internalAdmin, async (req, res) => {
+  const username = workoutUsername(req.params.username);
+  const password = String(req.body?.password || '');
+  if (password.length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters' });
+  const passwordHash = await bcrypt.hash(password, 12);
+  const user = await User.findOneAndUpdate(
+    { email: username },
+    { $set: { passwordHash, refreshHashes: [] }, $unset: { reset: 1 } },
+    { new: true },
+  );
+  if (!user) return res.status(404).json({ error: 'Workout user not found' });
+  res.json(publicWorkoutUser(user));
+});
+
+app.post('/internal/admin/users/:username/enabled', internalAdmin, async (req, res) => {
+  const username = workoutUsername(req.params.username);
+  const enabled = req.body?.enabled !== false;
+  const patch = enabled ? { $set: { enabled: true } } : { $set: { enabled: false, refreshHashes: [] } };
+  const user = await User.findOneAndUpdate({ email: username }, patch, { new: true });
+  if (!user) return res.status(404).json({ error: 'Workout user not found' });
+  res.json(publicWorkoutUser(user));
+});
+
+app.delete('/internal/admin/users/:username', internalAdmin, async (req, res) => {
+  const user = await User.findOne({ email: workoutUsername(req.params.username) });
+  if (!user) return res.status(404).json({ error: 'Workout user not found' });
+  await Promise.all([
+    TaskTemplate.deleteMany({ userId: user._id }),
+    DailyInstance.deleteMany({ userId: user._id }),
+    DailyMetric.deleteMany({ userId: user._id }),
+    NotifyState.deleteMany({ userId: user._id }),
+    User.deleteOne({ _id: user._id }),
+  ]);
+  res.json({ ok: true, username: user.email });
+});
+
 app.post('/auth/register', async (req, res) => {
   const { email, password, tz, firstName = '', lastName = '' } = req.body;
   if (!email || !password) return res.status(400).json({ error: 'Email & password required' });
@@ -555,7 +633,7 @@ app.post('/auth/register', async (req, res) => {
 app.post('/auth/login', async (req, res) => {
   const { email, password } = req.body;
   const user = await User.findOne({ email });
-  if (!user) return res.status(400).json({ error: 'Invalid credentials' });
+  if (!user || user.enabled === false) return res.status(400).json({ error: 'Invalid credentials' });
   const ok = await bcrypt.compare(password, user.passwordHash);
   if (!ok) return res.status(400).json({ error: 'Invalid credentials' });
 
@@ -594,7 +672,7 @@ app.post('/auth/refresh', async (req, res) => {
   if (!rt) return res.status(401).json({ error: 'No refresh' });
 
   const oldHash = sha256(rt);
-  const user = await User.findOne({ refreshHashes: oldHash });
+  const user = await User.findOne({ refreshHashes: oldHash, enabled: { $ne: false } });
   if (!user) return res.status(401).json({ error: 'Invalid refresh' });
 
   const access = signAccess(user._id.toString());

@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     audiobookshelf_library_id: str = ""
     audiobookshelf_scan_timeout_seconds: float = 20.0
 
+    # OctaRep / Workout internal admin API. This endpoint is bound to the
+    # PiMedia host loopback interface and is not exposed by the public proxy.
+    workout_admin_url: str = "http://127.0.0.1:5050"
+    workout_admin_timeout_seconds: float = 10.0
+
     # Optional Immich health tile
     immich_url: str = ""
 

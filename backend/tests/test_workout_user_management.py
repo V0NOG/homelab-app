@@ -1,0 +1,156 @@
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+
+from app.services.media import navidrome_admin, user_management, workout_admin
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _settings():
+    return SimpleNamespace(
+        jellyfin_url="",
+        jellyfin_api_key="",
+        audiobookshelf_url="",
+        audiobookshelf_api_token="",
+        navidrome_url="",
+        navidrome_admin_username="",
+        navidrome_admin_password="",
+        workout_admin_url="http://127.0.0.1:5050",
+        workout_admin_timeout_seconds=10.0,
+    )
+
+
+def test_workout_is_a_full_user_management_capability(monkeypatch):
+    settings = _settings()
+    monkeypatch.setattr(user_management, "get_settings", lambda: settings)
+    monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
+    monkeypatch.setattr(navidrome_admin, "get_settings", lambda: settings)
+
+    capability = user_management.capabilities()["workout"]
+
+    assert capability == {
+        "supported": True,
+        "configured": True,
+        "list": True,
+        "create": True,
+        "password": True,
+        "disable": True,
+        "delete": True,
+    }
+
+
+def test_create_user_provisions_workout_with_shared_credentials(monkeypatch):
+    settings = _settings()
+    monkeypatch.setattr(user_management, "get_settings", lambda: settings)
+    monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
+    monkeypatch.setattr(navidrome_admin, "get_settings", lambda: settings)
+    calls = []
+
+    async def fake_create(username, password):
+        calls.append((username, password))
+        return {"id": "workout-1", "username": username, "enabled": True}
+
+    monkeypatch.setattr(workout_admin, "create_user", fake_create)
+    result = asyncio.run(user_management.create_user(
+        "New.User",
+        "MixedCase123",
+        services={"jellyfin": False, "audiobookshelf": False, "navidrome": False, "workout": True},
+    ))
+
+    assert calls == [("new.user", "MixedCase123")]
+    assert result["success"] is True
+    assert result["results"]["workout"]["ok"] is True
+
+
+def test_workout_password_enabled_and_delete_follow_admin_actions(monkeypatch):
+    settings = _settings()
+    monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
+    monkeypatch.setattr(navidrome_admin, "configured", lambda: False)
+
+    async def fake_list_users():
+        return {
+            "users": [{
+                "username": "member",
+                "services": {
+                    "jellyfin": {},
+                    "audiobookshelf": {},
+                    "navidrome": {},
+                    "workout": {"id": "workout-1", "ok": True},
+                },
+            }],
+            "capabilities": {},
+        }
+
+    calls = []
+
+    async def fake_password(username, password):
+        calls.append(("password", username, password))
+
+    async def fake_enabled(username, enabled):
+        calls.append(("enabled", username, enabled))
+
+    async def fake_delete(username):
+        calls.append(("delete", username))
+
+    monkeypatch.setattr(user_management, "list_users", fake_list_users)
+    monkeypatch.setattr(workout_admin, "change_password", fake_password)
+    monkeypatch.setattr(workout_admin, "set_enabled", fake_enabled)
+    monkeypatch.setattr(workout_admin, "delete_user", fake_delete)
+
+    password_result = asyncio.run(user_management.change_password("member", "ChangedPass123"))
+    enabled_result = asyncio.run(user_management.set_enabled("member", False))
+    delete_result = asyncio.run(user_management.delete_user("member", "current-admin", "member"))
+
+    assert calls == [
+        ("password", "member", "ChangedPass123"),
+        ("enabled", "member", False),
+        ("delete", "member"),
+    ]
+    assert password_result["results"]["workout"]["ok"] is True
+    assert enabled_result["results"]["workout"]["ok"] is True
+    assert delete_result["results"]["workout"]["ok"] is True
+
+
+def test_workout_bridge_is_loopback_only_and_public_proxy_blocks_admin_routes():
+    compose = (ROOT / "ops/workout/docker-compose.yml").read_text()
+    nginx = (ROOT / "ops/workout/nginx.conf").read_text()
+    backend = (ROOT / "ops/workout/workout-backend/index.js").read_text()
+
+    assert '"127.0.0.1:5050:5050"' in compose
+    assert "location ^~ /api/internal/" in nginx
+    assert "app.post('/internal/admin/users'" in backend
+    assert "app.post('/internal/admin/users/:username/password'" in backend
+    assert "app.post('/internal/admin/users/:username/enabled'" in backend
+    assert "app.delete('/internal/admin/users/:username'" in backend
+    assert "enabled: { $ne: false }" in backend
+
+
+def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
+    html = (ROOT / "frontend/index.html").read_text()
+    app_js = (ROOT / "frontend/js/app.js").read_text()
+    services_js = (ROOT / "frontend/js/views/services.js").read_text()
+    workout_app = (ROOT / "ops/workout/workout-frontend/src/App.jsx").read_text()
+    views = "\n".join(
+        (ROOT / path).read_text()
+        for path in (
+            "frontend/js/views/offline-page.js",
+            "frontend/js/views/files.js",
+            "frontend/js/views/services.js",
+            "frontend/js/views/books.js",
+            "frontend/js/views/manga-cinema.js",
+        )
+    )
+
+    shared_gear = "M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7"
+    assert "openWorkoutApp()" in app_js
+    assert "window.location.assign(this.workoutAppUrl())" in app_js
+    assert "window.open('https://pimedia.local:8444/" not in views
+    assert '@click.prevent="$store.app.openWorkoutApp()"' in html
+    assert "adminUserForm.services.workout" in html
+    assert "svcBadge(row,'workout','Workout')" in html
+    assert "workout: !!caps.workout?.supported" in services_js
+    assert html.count(shared_gear) >= 8
+    assert shared_gear in app_js
+    assert shared_gear in workout_app

@@ -1283,7 +1283,7 @@ function booksView() {
         return;
       }
       if (tab === 'workout') {
-        window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+        Alpine.store('app')?.openWorkoutApp?.();
         return;
       }
       if (tab === 'books') return;
