@@ -82,7 +82,15 @@ function musicCinemaView() {
     mobileLibraryMode: 'songs',
     mobileLibraryHeading: '',
     _mobileLibraryObserver: null,
+    _mobilePlayerTouchY: 0,
+    _mobilePlayerSwipeDy: 0,
+    _mobilePlayerSwipeStartedAt: 0,
+    _mobilePlayerSwipeEligible: false,
     artworkCache: {},
+    _artworkResolved: {},
+    _artworkPending: {},
+    _artworkQueue: [],
+    _artworkActive: 0,
     suggestionCache: {},
     musicCarouselEdges: {},
     _musicCarouselDrag: null,
@@ -145,6 +153,16 @@ function musicCinemaView() {
       this.mobileRepairOpen = false;
       this.mobileLibraryMode = 'songs';
       this.mobileLibraryHeading = '';
+      this._mobilePlayerTouchY = 0;
+      this._mobilePlayerSwipeDy = 0;
+      this._mobilePlayerSwipeStartedAt = 0;
+      this._mobilePlayerSwipeEligible = false;
+      this.artworkCache = {};
+      this._artworkResolved = {};
+      this._artworkPending = {};
+      this._artworkQueue = [];
+      this._artworkActive = 0;
+      this.loadArtworkFallbackCache();
     },
 
     bindPreviewPlayerEvents() {
@@ -304,6 +322,57 @@ function musicCinemaView() {
           return Number(bArtist === currentArtist) - Number(aArtist === currentArtist);
         })
         .slice(0, 10);
+    },
+
+    mobilePlayerTouchStart(event) {
+      const y = Number(event?.touches?.[0]?.clientY || 0);
+      const shell = event?.currentTarget;
+      this._mobilePlayerTouchY = y;
+      this._mobilePlayerSwipeDy = 0;
+      this._mobilePlayerSwipeStartedAt = Date.now();
+      this._mobilePlayerSwipeEligible = !!y && y <= 220 && Number(shell?.scrollTop || 0) <= 2;
+    },
+
+    mobilePlayerTouchMove(event) {
+      if (!this._mobilePlayerSwipeEligible || !this._mobilePlayerTouchY) return;
+      const y = Number(event?.touches?.[0]?.clientY || 0);
+      const dy = Math.max(0, y - this._mobilePlayerTouchY);
+      if (dy <= 0) return;
+      this._mobilePlayerSwipeDy = Math.min(window.innerHeight, dy);
+      if (dy > 8) event?.preventDefault?.();
+    },
+
+    mobilePlayerTouchEnd(event) {
+      if (!this._mobilePlayerSwipeEligible) return this.mobilePlayerTouchCancel();
+      const y = Number(event?.changedTouches?.[0]?.clientY || 0);
+      const dy = Math.max(this._mobilePlayerSwipeDy, y - this._mobilePlayerTouchY);
+      const elapsed = Math.max(1, Date.now() - this._mobilePlayerSwipeStartedAt);
+      const dismiss = dy >= 105 || (dy >= 55 && dy / elapsed > .55);
+      this._mobilePlayerTouchY = 0;
+      this._mobilePlayerSwipeEligible = false;
+      if (dismiss) {
+        this._mobilePlayerSwipeDy = window.innerHeight;
+        window.setTimeout(() => {
+          this.mobilePlayerOpen = false;
+          this._mobilePlayerSwipeDy = 0;
+        }, 180);
+        return;
+      }
+      this._mobilePlayerSwipeDy = 0;
+    },
+
+    mobilePlayerTouchCancel() {
+      this._mobilePlayerTouchY = 0;
+      this._mobilePlayerSwipeDy = 0;
+      this._mobilePlayerSwipeStartedAt = 0;
+      this._mobilePlayerSwipeEligible = false;
+    },
+
+    mobilePlayerSwipeStyle() {
+      const dy = Math.max(0, Number(this._mobilePlayerSwipeDy || 0));
+      if (!dy) return '';
+      const opacity = Math.max(.18, 1 - (dy / Math.max(260, window.innerHeight * .72)));
+      return `transform:translate3d(0,${Math.round(dy)}px,0);opacity:${opacity};transition:${this._mobilePlayerTouchY ? 'none' : 'transform .18s ease,opacity .18s ease'}`;
     },
 
     async mobileOpenPlayerRecommendation(item, preview = false) {
@@ -929,7 +998,7 @@ function musicCinemaView() {
         if (!this.libraryItems.some(item => this.itemKey(item) === this.itemKey(this.librarySelected))) {
           this.librarySelected = this.libraryItems[0] || null;
         }
-        this.hydrateArtwork(this.libraryItems.filter(item => !item.coverUrl).slice(0, 16));
+        this.hydrateArtwork(this.libraryItems.slice(0, 60));
         if (window.matchMedia?.('(max-width: 760px)').matches) {
           this.libraryItems.slice(0, 6).forEach(item => this.warmLibraryTrack(item));
         }
@@ -1021,6 +1090,29 @@ function musicCinemaView() {
     musicLibraryCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
       return username ? `pimedia_music_cinema_library_v2:${username}` : '';
+    },
+
+    musicArtworkFallbackCacheKey() {
+      const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
+      return username ? `pimedia_music_artwork_fallback_v1:${username}` : '';
+    },
+
+    loadArtworkFallbackCache() {
+      try {
+        const key = this.musicArtworkFallbackCacheKey();
+        if (!key) return;
+        const cached = JSON.parse(localStorage.getItem(key) || '{}');
+        if (cached && typeof cached === 'object' && !Array.isArray(cached)) this.artworkCache = { ...cached };
+      } catch { /* optional cache */ }
+    },
+
+    persistArtworkFallbackCache() {
+      try {
+        const key = this.musicArtworkFallbackCacheKey();
+        if (!key) return;
+        const rows = Object.entries(this.artworkCache || {}).slice(-600);
+        localStorage.setItem(key, JSON.stringify(Object.fromEntries(rows)));
+      } catch { /* optional cache */ }
     },
 
     mergeLibraryItems(navItems, localItems) {
@@ -2394,6 +2486,7 @@ function musicCinemaView() {
       const title = this.itemTitle(item) || item?.label || 'Music';
       const hue = this.hashHue(title);
       const fallback = `linear-gradient(135deg, hsl(${hue} 74% 46%), hsl(${(hue + 70) % 360} 70% 16%))`;
+      this.queueArtworkResolution(item);
       return url ? `background-image:url("${String(url).replace(/"/g, '%22')}"),${fallback}` : `background:${fallback}`;
     },
 
@@ -2405,34 +2498,170 @@ function musicCinemaView() {
       return `background-image:url("${String(item.artworkThumbUrl).replace(/"/g, '%22')}"),${fallback}`;
     },
 
-    coverUrl(item) {
+    artworkIdentityKey(item) {
       if (!item) return '';
-      const key = this.itemKey(item);
-      if (this.artworkCache[key]) return this.artworkCache[key];
-      if (item.coverArt) return API.naviCoverUrl(item.coverArt);
-      const direct = item.coverUrl || item.cover_url || item.artworkUrl || item.artwork_url || item.image || item.imageUrl || item.thumbnail || item.thumb || item.item?.artworkUrl || item.item?.imageUrl;
+      const artist = this.canonicalMusicText(this.itemArtist(item));
+      const album = this.canonicalMusicText(this.itemAlbum(item), true);
+      const title = this.canonicalMusicText(this.itemTitle(item), true);
+      if (album) return `album:${artist}|${album}`;
+      if (title) return `track:${artist}|${title}`;
+      return this.itemKey(item);
+    },
+
+    directCoverUrl(item) {
+      if (!item) return '';
+      const direct = item.artworkUrl || item.artwork_url || item.image || item.imageUrl || item.thumbnail || item.thumb || item.item?.artworkUrl || item.item?.imageUrl;
       if (direct) {
         return direct;
       }
+      if (item.coverArt) return API.naviCoverUrl(item.coverArt);
+      if (item.coverUrl || item.cover_url) return item.coverUrl || item.cover_url;
       const coverHash = item.cover_hash || item.coverHash || item.item?.coverHash;
       if (coverHash) return API.musicLibraryCoverCacheUrl(coverHash, item.id || item.file_id || item.item?.id || '');
       if ((item.id || item.file_id) && (item.path || item.filename || item.file || item.repairSupported)) return API.musicLibraryCoverUrl(item.id || item.file_id);
       return '';
     },
 
+    coverUrl(item) {
+      if (!item) return '';
+      const identity = this.artworkIdentityKey(item);
+      const key = this.itemKey(item);
+      return this.artworkCache[identity] || this.artworkCache[key] || this.directCoverUrl(item);
+    },
+
+    playlistCoverUrls(item) {
+      const ids = Array.isArray(item?.coverArts) ? item.coverArts : [];
+      const supplied = Array.isArray(item?.coverUrls) ? item.coverUrls : [];
+      const urls = [
+        ...ids.map(id => API.naviCoverUrl(id)),
+        ...supplied,
+        this.directCoverUrl(item),
+      ].map(value => String(value || '').trim()).filter(Boolean);
+      return [...new Set(urls)].slice(0, 4);
+    },
+
+    playlistCoverStyle(item) {
+      const urls = this.playlistCoverUrls(item);
+      if (urls.length < 2) return this.coverStyle(item);
+      const tiles = [...urls];
+      while (tiles.length < 4) tiles.push(urls[tiles.length % urls.length]);
+      const escaped = tiles.slice(0, 4).map(url => `url("${String(url).replace(/"/g, '%22')}")`);
+      return `background-image:${escaped.join(',')};background-size:50% 50%;background-position:left top,right top,left bottom,right bottom;background-repeat:no-repeat`;
+    },
+
+    artworkSearchQuery(item) {
+      return [this.itemArtist(item), this.itemAlbum(item), this.itemTitle(item)].filter(Boolean).join(' ').trim();
+    },
+
+    probeArtwork(url, timeout = 5000) {
+      if (!url) return Promise.resolve(false);
+      return new Promise(resolve => {
+        const image = new Image();
+        let done = false;
+        const finish = value => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          image.onload = null;
+          image.onerror = null;
+          resolve(value);
+        };
+        const timer = window.setTimeout(() => finish(false), timeout);
+        image.onload = () => finish(image.naturalWidth > 1 && image.naturalHeight > 1);
+        image.onerror = () => finish(false);
+        image.decoding = 'async';
+        image.src = url;
+      });
+    },
+
+    queueArtworkResolution(item) {
+      if (!item) return Promise.resolve('');
+      const key = this.artworkIdentityKey(item);
+      if (!key) return Promise.resolve('');
+      if (this.artworkCache[key]) return Promise.resolve(this.artworkCache[key]);
+      if (this._artworkResolved[key]) return Promise.resolve(this.directCoverUrl(item));
+      if (this._artworkPending[key]) return this._artworkPending[key];
+      let finish;
+      const promise = new Promise(resolve => { finish = resolve; });
+      this._artworkPending[key] = promise;
+      this._artworkQueue.push({ item, key, finish });
+      this.pumpArtworkQueue();
+      return promise;
+    },
+
+    pumpArtworkQueue() {
+      while (this._artworkActive < 4 && this._artworkQueue.length) {
+        const job = this._artworkQueue.shift();
+        this._artworkActive += 1;
+        this.resolveArtworkNow(job.item, job.key)
+          .then(job.finish)
+          .catch(() => job.finish(''))
+          .finally(() => {
+            delete this._artworkPending[job.key];
+            this._artworkActive = Math.max(0, this._artworkActive - 1);
+            this.pumpArtworkQueue();
+          });
+      }
+    },
+
+    async resolveArtworkNow(item, key) {
+      const primary = this.directCoverUrl(item);
+      if (primary && await this.probeArtwork(primary)) {
+        this.artworkCache = { ...this.artworkCache, [key]: primary };
+        this._artworkResolved = { ...this._artworkResolved, [key]: true };
+        this.persistArtworkFallbackCache();
+        this.syncPreviewArtwork(item, primary);
+        return primary;
+      }
+      const query = this.artworkSearchQuery(item);
+      if (!query) {
+        this._artworkResolved = { ...this._artworkResolved, [key]: true };
+        return '';
+      }
+      try {
+        const data = await API.musicArtworkSearch(query, 4);
+        const artist = this.canonicalMusicText(this.itemArtist(item));
+        const album = this.canonicalMusicText(this.itemAlbum(item), true);
+        const candidates = data.items || [];
+        const ranked = [...candidates].sort((a, b) => {
+          const score = row => Number(!!album && this.canonicalMusicText(row.album || row.title, true) === album) * 4
+            + Number(!!artist && this.canonicalMusicText(row.artist) === artist) * 3;
+          return score(b) - score(a);
+        });
+        const image = ranked.map(row => row.imageUrl || row.thumbUrl || '').find(Boolean) || '';
+        if (image && await this.probeArtwork(image)) {
+          this.artworkCache = { ...this.artworkCache, [key]: image };
+          this._artworkResolved = { ...this._artworkResolved, [key]: true };
+          this.persistArtworkFallbackCache();
+          this.syncPreviewArtwork(item, image);
+          return image;
+        }
+      } catch { /* artwork is optional */ }
+      this._artworkResolved = { ...this._artworkResolved, [key]: true };
+      return '';
+    },
+
+    syncPreviewArtwork(item, image) {
+      const player = Alpine.store('previewPlayer');
+      if (!player?.item || !image) return;
+      const current = player.item.selectedSnapshot || player.item.sourceResult || player.item;
+      if (this.artworkIdentityKey(current) !== this.artworkIdentityKey(item)) return;
+      player.item = {
+        ...player.item,
+        artworkUrl: image,
+        coverUrl: image,
+        selectedSnapshot: player.item.selectedSnapshot ? { ...player.item.selectedSnapshot, artworkUrl: image, coverUrl: image } : player.item.selectedSnapshot,
+      };
+      player.queue = (player.queue || []).map(row => {
+        const snapshot = row.selectedSnapshot || row.sourceResult || row;
+        return this.artworkIdentityKey(snapshot) === this.artworkIdentityKey(item)
+          ? { ...row, artworkUrl: image, coverUrl: image }
+          : row;
+      });
+    },
+
     async hydrateArtwork(items) {
-      const targets = (items || []).filter(item => item && !this.coverUrl(item)).slice(0, 4);
-      await Promise.allSettled(targets.map(async item => {
-        const key = this.itemKey(item);
-        if (!key || this.artworkCache[key]) return;
-        const q = this.sourceQuery(item) || this.itemSubtitle(item) || this.itemTitle(item);
-        if (!q) return;
-        try {
-          const data = await API.musicArtworkSearch(q, 1);
-          const image = (data.items || [])[0]?.imageUrl || '';
-          if (image) this.artworkCache = { ...this.artworkCache, [key]: image };
-        } catch { /* artwork is optional */ }
-      }));
+      await Promise.allSettled((items || []).filter(Boolean).map(item => this.queueArtworkResolution(item)));
     },
 
     hashHue(value) {

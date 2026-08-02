@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=370" />
+  <link rel="stylesheet" href="/css/app.css?v=371" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '370';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '371';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2865,7 +2865,7 @@
                 </template>
               </div>
               <div class="musicMobileV2Rows" x-show="mobileLibraryMode!=='songs' && !mobileLibraryHeading">
-                <template x-for="row in mobileLibraryCollections()" :key="row.key"><button type="button" class="musicMobileV2Track" @click="mobileOpenLibraryCollection(row)"><span class="musicMobileV2Art musicMobileV2RowArt musicMobileV2CollectionArt" :style="coverStyle(row.item || {})"></span><span class="musicMobileV2RowCopy"><strong x-text="row.label"></strong><small x-text="row.sub"></small></span><span class="musicMobileV2RowAction">›</span></button></template>
+                <template x-for="row in mobileLibraryCollections()" :key="row.key"><button type="button" class="musicMobileV2Track" @click="mobileOpenLibraryCollection(row)"><span class="musicMobileV2Art musicMobileV2RowArt musicMobileV2CollectionArt" :style="row.kind==='playlist' ? playlistCoverStyle(row.item || {}) : coverStyle(row.item || {})"></span><span class="musicMobileV2RowCopy"><strong x-text="row.label"></strong><small x-text="row.sub"></small></span><span class="musicMobileV2RowAction">›</span></button></template>
               </div>
               <div class="musicMobileV2Rows" x-show="mobileLibraryHeading && playlistSelected?.id">
                 <template x-for="(track,index) in (playlistSelected?.tracks || [])" :key="'mobile-playlist-track-'+index+'-'+itemTitle(track)"><button type="button" class="musicMobileV2Track" @pointerdown="warmLibraryTrack(track)" @click="playPlaylistTrack(track,index)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction" x-text="playlistTrackPreviewState(track,index)==='playing' ? 'Ⅱ' : '▶'"></span></button></template>
@@ -2917,7 +2917,13 @@
           <div class="musicMobileV2DetailActions"><button type="button" :disabled="!canDeleteLibrarySelected()" @click="deleteLibrarySelected()">Delete</button><button type="button" class="primary" @click="previewLibraryFile(librarySelected)" x-text="libraryPreviewState(librarySelected)==='playing' ? 'Pause' : 'Play'"></button><button type="button" @click="repairLibrarySelected()">•••</button></div>
         </section>
 
-        <section class="musicMobileV2Player" x-show="mobilePlayerOpen && $store.previewPlayer.active" x-cloak>
+        <section class="musicMobileV2Player" x-show="mobilePlayerOpen && $store.previewPlayer.active" x-cloak
+                 :style="mobilePlayerSwipeStyle()"
+                 @touchstart.passive="mobilePlayerTouchStart($event)"
+                 @touchmove="mobilePlayerTouchMove($event)"
+                 @touchend="mobilePlayerTouchEnd($event)"
+                 @touchcancel="mobilePlayerTouchCancel()">
+          <span class="musicMobileV2PlayerHandle" aria-hidden="true"></span>
           <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="$store.previewPlayer.addCurrentToLibrary()">＋ Library</button></header>
           <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.artStyle()"></span>
           <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
@@ -3322,7 +3328,7 @@
                   <div class="musicPlaylistRailList" x-show="playlistItems.length">
                     <template x-for="item in playlistItems" :key="'music-playlist-' + item.id">
                       <button class="musicPlaylistRailCard" type="button" @click="selectPlaylist(item)" :class="{'active': item.id === playlistSelected?.id}" :aria-pressed="item.id === playlistSelected?.id">
-                        <span class="musicPlaylistGlyph" aria-hidden="true">♫</span>
+                        <span class="musicPlaylistGlyph musicPlaylistCoverMosaic" :style="playlistCoverStyle(item)" aria-hidden="true"></span>
                         <span class="musicPlaylistCardBody"><strong x-text="item.name || 'Playlist'"></strong><small x-text="[(item.songCount || (item.tracks || []).length || 0) + ' tracks', playlistOwnershipLabel(item)].filter(Boolean).join(' · ')"></small></span>
                         <span class="chip" :class="item.public ? 'blue' : 'green'" x-text="item.public ? 'Public' : 'Private'"></span>
                       </button>
@@ -3336,7 +3342,7 @@
 
                 <div class="musicPlaylistEditorV2" x-show="playlistSelected" x-cloak>
                   <div class="musicPlaylistEditorHeaderV2">
-                    <div><span class="chip" :class="playlistCanEdit() ? 'green' : 'blue'" x-text="playlistOwnershipLabel()"></span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ' + playlistVisibilityLabel()"></p></div>
+                    <div class="musicPlaylistEditorIdentity"><span class="musicPlaylistEditorCover musicPlaylistCoverMosaic" :style="playlistCoverStyle(playlistSelected || {})" aria-hidden="true"></span><span><span class="chip" :class="playlistCanEdit() ? 'green' : 'blue'" x-text="playlistOwnershipLabel()"></span><h3 x-text="playlistSelected?.name || 'Playlist'"></h3><p x-text="(playlistSelected?.tracks || []).length + ' tracks · ' + playlistVisibilityLabel()"></p></span></div>
                     <div class="musicPlaylistEditorActions">
                       <button class="btn primary" type="button" @click="playPlaylist()" :disabled="!(playlistSelected?.tracks || []).length">Play all</button>
                       <button class="btn musicPlaylistDeleteBtn" type="button" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button>
@@ -11738,11 +11744,11 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=360"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=370"></script>
+<script defer src="/js/app.js?v=371"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
 <script defer src="/js/views/torrents.js?v=363"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=370"></script>
+<script defer src="/js/views/music-cinema.js?v=371"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=365"></script>

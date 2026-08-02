@@ -200,19 +200,12 @@ async def check_titles(titles: list[str]) -> dict[str, bool]:
     return {t: _normalise_title(t) in cache for t in titles}
 
 
-async def series_has_season(title: str, season: int) -> bool:
-    """Return whether Jellyfin already has a season for a matching series.
-
-    Title-level duplicate checks are too broad for TV: a user can own one
-    season and still legitimately request another. This queries Jellyfin
-    directly so season requests are blocked only when that season exists.
-    """
+async def _matching_series_id(title: str) -> str:
     settings = get_settings()
     if not settings.jellyfin_url or not settings.jellyfin_api_key:
-        return False
-    season_num = int(season or 0)
-    if not title.strip() or season_num <= 0:
-        return False
+        return ""
+    if not title.strip():
+        return ""
     data = await _get(
         "/Items",
         IncludeItemTypes="Series",
@@ -231,7 +224,20 @@ async def series_has_season(title: str, season: int) -> bool:
             break
     if not series and items:
         series = items[0]
-    series_id = (series or {}).get("Id")
+    return str((series or {}).get("Id") or "")
+
+
+async def series_has_season(title: str, season: int) -> bool:
+    """Return whether Jellyfin already has a season for a matching series.
+
+    Title-level duplicate checks are too broad for TV: a user can own one
+    season and still legitimately request another. This queries Jellyfin
+    directly so season requests are blocked only when that season exists.
+    """
+    season_num = int(season or 0)
+    if not title.strip() or season_num <= 0:
+        return False
+    series_id = await _matching_series_id(title)
     if not series_id:
         return False
     seasons_data = await _get(f"/Shows/{series_id}/Seasons")
@@ -242,5 +248,37 @@ async def series_has_season(title: str, season: int) -> bool:
         except Exception:
             number = 0
         if number == season_num:
+            return True
+    return False
+
+
+async def series_has_episode(title: str, season: int, episode: int) -> bool:
+    """Return whether an exact TV episode is already present in Jellyfin.
+
+    A season container can exist while one or more released episodes are
+    missing. Episode downloads must therefore compare SxxExx, not merely the
+    series or season title.
+    """
+    season_num = int(season or 0)
+    episode_num = int(episode or 0)
+    if not title.strip() or season_num <= 0 or episode_num <= 0:
+        return False
+    series_id = await _matching_series_id(title)
+    if not series_id:
+        return False
+    data = await _get(
+        f"/Shows/{series_id}/Episodes",
+        Season=season_num,
+        Fields="IndexNumber,ParentIndexNumber",
+        Limit=500,
+    )
+    rows = data.get("Items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    for row in rows or []:
+        try:
+            row_episode = int(row.get("IndexNumber") or 0)
+            row_season = int(row.get("ParentIndexNumber") or season_num)
+        except Exception:
+            continue
+        if row_season == season_num and row_episode == episode_num:
             return True
     return False

@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=370' in html
-    assert "PIMEDIA_ASSET_VERSION = '370'" in html
-    assert "pimedia-shell-v370" in sw
+    assert 'app.css?v=371' in html
+    assert "PIMEDIA_ASSET_VERSION = '371'" in html
+    assert "pimedia-shell-v371" in sw
 
 
 def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():

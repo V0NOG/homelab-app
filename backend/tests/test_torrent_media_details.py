@@ -1,12 +1,36 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 from app.routers import torrents
-from app.services.media import tmdb
+from app.services.media import jellyfin, tmdb
 
 
 def _response_json(response):
     return json.loads(response.body.decode("utf-8"))
+
+
+def test_jellyfin_episode_check_uses_exact_season_and_episode(monkeypatch):
+    monkeypatch.setattr(jellyfin, "get_settings", lambda: SimpleNamespace(
+        jellyfin_url="http://jellyfin",
+        jellyfin_api_key="secret",
+    ))
+
+    async def fake_get(path, **params):
+        if path == "/Items":
+            return {"Items": [{"Id": "show-1", "Name": "The Pitt"}]}
+        if path == "/Shows/show-1/Episodes":
+            assert params["Season"] == 2
+            return {"Items": [
+                {"IndexNumber": 4, "ParentIndexNumber": 2},
+                {"IndexNumber": 6, "ParentIndexNumber": 2},
+            ]}
+        return {}
+
+    monkeypatch.setattr(jellyfin, "_get", fake_get)
+
+    assert asyncio.run(jellyfin.series_has_episode("The Pitt", 2, 4)) is True
+    assert asyncio.run(jellyfin.series_has_episode("The Pitt", 2, 5)) is False
 
 
 def test_airing_anime_reports_only_released_episodes(monkeypatch):

@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,7 +9,7 @@ from app.auth import jwt, kindle_store, kobo_store, user_preferences
 from app import main as app_main
 from app.routers import admin, auth, books, files, kobo, services
 from app.services.files import manager as fm
-from app.services.media import kepubify, kobo_receiver
+from app.services.media import kepubify, kobo_receiver, navidrome
 
 
 def repo_root() -> Path:
@@ -240,6 +241,34 @@ def test_navidrome_playlists_are_owned_or_public_and_annotated(monkeypatch, tmp_
     assert body["items"][1]["visibility"] == "public"
 
 
+def test_navidrome_playlist_list_includes_four_album_cover_tiles(monkeypatch):
+    async def fake_get(path, params=None, user=None, password=None, timeout=10.0):
+        if path.endswith("getPlaylists.view"):
+            return {"playlists": {"playlist": [{"id": "mix", "name": "Four Covers", "owner": "Jennc"}]}}
+        if path.endswith("getPlaylist.view"):
+            return {"playlist": {
+                "id": "mix",
+                "name": "Four Covers",
+                "owner": "Jennc",
+                "entry": [
+                    {"id": "s1", "title": "One", "albumId": "a1", "coverArt": "c1"},
+                    {"id": "s2", "title": "Two", "albumId": "a1", "coverArt": "c1"},
+                    {"id": "s3", "title": "Three", "albumId": "a2", "coverArt": "c2"},
+                    {"id": "s4", "title": "Four", "albumId": "a3", "coverArt": "c3"},
+                    {"id": "s5", "title": "Five", "albumId": "a4", "coverArt": "c4"},
+                    {"id": "s6", "title": "Six", "albumId": "a5", "coverArt": "c5"},
+                ],
+            }}
+        return {}
+
+    monkeypatch.setattr(navidrome, "_get", fake_get)
+    rows = asyncio.run(navidrome.playlists(user="Jennc", password="secret"))
+
+    assert rows[0]["coverArts"] == ["c1", "c2", "c3", "c4"]
+    assert len(rows[0]["coverUrls"]) == 4
+    assert rows[0]["tracks"] == []
+
+
 def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp_path):
     _patch_settings(monkeypatch, _settings(tmp_path))
     updates = []
@@ -343,6 +372,9 @@ def test_frontend_public_navidrome_playlists_are_read_only():
     assert "libraryMobilePane: 'songs'" in js
     assert "setLibraryMobilePane" in js
     assert 'aria-label="Mobile music library sections"' in html
+    assert "playlistCoverStyle" in js
+    assert "mobilePlayerTouchEnd" in js
+    assert "musicMobileV2PlayerHandle" in html
     assert "setLibraryMobilePane('playlists')" in html
 
 

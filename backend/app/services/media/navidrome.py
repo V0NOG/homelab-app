@@ -1,6 +1,7 @@
 """
 Navidrome/Subsonic client using token auth (MD5+salt, never plaintext passwords).
 """
+import asyncio
 import hashlib
 import logging
 import secrets
@@ -89,7 +90,10 @@ def _cache_key(user: Optional[str]) -> str:
 
 
 def _song_public(song: dict[str, Any]) -> dict[str, Any]:
-    cover_id = str(song.get("coverArt") or song.get("albumId") or song.get("id") or "")
+    # A song ID is not necessarily a valid Subsonic cover-art ID. Treating it
+    # as one made the UI believe artwork existed and prevented its metadata
+    # fallback from running for albums without embedded covers.
+    cover_id = str(song.get("coverArt") or song.get("albumId") or "")
     return {
         "id": str(song.get("id") or ""),
         "type": "track",
@@ -126,10 +130,14 @@ def _as_list(value: Any) -> list[Any]:
 
 def _playlist_public(playlist: dict[str, Any], include_tracks: bool = False) -> dict[str, Any]:
     entries = [_song_public(song) for song in _as_list(playlist.get("entry")) if isinstance(song, dict)]
+    cover_ids = list(dict.fromkeys(
+        str(entry.get("coverArt") or entry.get("albumId") or "").strip()
+        for entry in entries
+        if str(entry.get("coverArt") or entry.get("albumId") or "").strip()
+    ))[:4]
     cover_id = str(
         playlist.get("coverArt")
-        or (entries[0].get("coverArt") if entries else "")
-        or (entries[0].get("albumId") if entries else "")
+        or (cover_ids[0] if cover_ids else "")
         or ""
     )
     row = {
@@ -144,6 +152,8 @@ def _playlist_public(playlist: dict[str, Any], include_tracks: bool = False) -> 
         "changed": playlist.get("changed") or "",
         "coverArt": cover_id,
         "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "coverArts": cover_ids,
+        "coverUrls": [f"/api/v1/navidrome/cover/{urllib.parse.quote(value)}" for value in cover_ids],
         "tracks": entries if include_tracks else [],
     }
     return row
@@ -328,6 +338,30 @@ async def playlists(user: Optional[str] = None, password: Optional[str] = None) 
     resp = await _get("/rest/getPlaylists.view", {}, user=user, password=password)
     rows = _as_list((resp.get("playlists") or {}).get("playlist"))
     payload = [_playlist_public(row, include_tracks=False) for row in rows if isinstance(row, dict)]
+
+    # Subsonic's playlist list usually omits entries, while Navidrome's UI
+    # builds its familiar four-cover tile from the first distinct albums.
+    # Fetch details concurrently so clients can render the same mosaic without
+    # shipping every playlist track in the list response.
+    semaphore = asyncio.Semaphore(6)
+
+    async def with_covers(item: dict[str, Any]) -> dict[str, Any]:
+        if item.get("coverArts") or not item.get("id"):
+            return item
+        async with semaphore:
+            detail = await playlist_detail(str(item["id"]), user=user, password=password)
+        if not detail:
+            return item
+        return {
+            **item,
+            "coverArt": detail.get("coverArt") or item.get("coverArt") or "",
+            "coverUrl": detail.get("coverUrl") or item.get("coverUrl") or "",
+            "coverArts": detail.get("coverArts") or [],
+            "coverUrls": detail.get("coverUrls") or [],
+        }
+
+    if payload:
+        payload = list(await asyncio.gather(*(with_covers(item) for item in payload)))
     payload.sort(key=lambda item: str(item.get("name") or "").lower())
     return payload
 

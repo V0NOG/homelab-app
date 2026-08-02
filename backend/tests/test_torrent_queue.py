@@ -1246,6 +1246,65 @@ def test_books_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     assert captured["workflow_owner"] == "books"
 
 
+def test_missing_episode_can_download_when_season_exists_in_jellyfin(monkeypatch, isolated_queue):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    captured = {}
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_episode(title, season, episode):
+        assert (title, season, episode) == ("The Pitt", 2, 5)
+        return False
+
+    async def fake_add(title, magnet, info_hash, category, requested_by="", **kwargs):
+        captured.update(title=title, category=category, **kwargs)
+        return {"id": "the-pitt-s02e05", "status": "queued", "title": title}
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_episode", fake_has_episode)
+    monkeypatch.setattr(torrents.dl_queue, "add", fake_add)
+
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:pittmissingepisode",
+        "title": "The Pitt S02E05 1080p WEB-DL",
+        "category": "tv",
+        "media_title": "The Pitt",
+        "media_type": "tv",
+        "season": 2,
+        "episode": 5,
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["title"] == "The Pitt S02E05 1080p WEB-DL"
+
+
+def test_existing_exact_episode_is_still_blocked(monkeypatch, isolated_queue):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_episode(title, season, episode):
+        return True
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_episode", fake_has_episode)
+
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:pittexistingepisode",
+        "title": "The Pitt S02E04 1080p WEB-DL",
+        "category": "tv",
+        "media_title": "The Pitt",
+        "media_type": "tv",
+        "season": 2,
+        "episode": 4,
+    })
+
+    assert response.status_code == 409
+    assert "The Pitt S02E04 is already in Jellyfin" in response.json()["detail"]
+
+
 def test_audiobook_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     captured = {}
     app = _torrent_app(monkeypatch, isolated_queue, [])

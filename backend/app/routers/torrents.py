@@ -1378,10 +1378,15 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     media_year = str(body.get("media_year") or body.get("year") or "").strip()
     media_type = str(body.get("media_type") or body.get("type") or "").strip().lower()
     requested_season = 0
+    requested_episode = 0
     try:
         requested_season = int(body.get("season") or 0)
     except Exception:
         requested_season = 0
+    try:
+        requested_episode = int(body.get("episode") or 0)
+    except Exception:
+        requested_episode = 0
     duplicate_category = category.lower()
     if duplicate_category in {"movies", "movie", "tv", "anime"}:
         check_title = media_title or _clean_title(title) or title
@@ -1396,11 +1401,21 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         is_tv_request = duplicate_category in {"tv", "anime"} or media_type in {"tv", "anime", "series"}
         if duplicate_found and is_tv_request:
             if requested_season <= 0:
-                _, requested_season = _guess_tv_show_season(title)
-            if requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
+                guessed_title, requested_season = _guess_tv_show_season(title)
+                if not media_title and guessed_title:
+                    check_title = guessed_title
+            if requested_episode <= 0:
+                _, guessed_episode = _episode_from_rel(title)
+                requested_episode = int(guessed_episode or 0)
+            if requested_season > 0 and requested_episode > 0:
+                duplicate_found = await jellyfin.series_has_episode(check_title, requested_season, requested_episode)
+            elif requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
                 duplicate_found = False
         if duplicate_found:
-            season_label = f" season {requested_season}" if is_tv_request and requested_season > 0 else ""
+            if is_tv_request and requested_season > 0 and requested_episode > 0:
+                season_label = f" S{requested_season:02d}E{requested_episode:02d}"
+            else:
+                season_label = f" season {requested_season}" if is_tv_request and requested_season > 0 else ""
             raise HTTPException(
                 status_code=409,
                 detail=f"{check_title}{season_label} is already in Jellyfin. Pick something that is not already in your library.",
