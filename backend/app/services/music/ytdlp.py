@@ -197,6 +197,7 @@ def _audio_url_sync(url: str) -> dict[str, Any]:
 # browser's range/seek requests don't trigger a fresh yt-dlp call each time.
 _PREVIEW_CACHE: dict[str, tuple[float, str]] = {}
 _PREVIEW_CACHE_TTL = 3600.0
+_PREVIEW_INFLIGHT: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
 
 async def resolve_audio_url(url: str) -> dict[str, Any]:
@@ -204,9 +205,21 @@ async def resolve_audio_url(url: str) -> dict[str, Any]:
     cached = _PREVIEW_CACHE.get(url)
     if cached and (now - cached[0]) < _PREVIEW_CACHE_TTL:
         return {"audio_url": cached[1]}
-    info = await asyncio.to_thread(_audio_url_sync, url)
+
+    # The mobile client warms the preview as soon as source results arrive.
+    # Coalesce that warm-up with a near-simultaneous <audio> request so yt-dlp
+    # only resolves the signed stream once.
+    task = _PREVIEW_INFLIGHT.get(url)
+    if task is None:
+        task = asyncio.create_task(asyncio.to_thread(_audio_url_sync, url))
+        _PREVIEW_INFLIGHT[url] = task
+    try:
+        info = await asyncio.shield(task)
+    finally:
+        if task.done() and _PREVIEW_INFLIGHT.get(url) is task:
+            _PREVIEW_INFLIGHT.pop(url, None)
     if info.get("audio_url"):
-        _PREVIEW_CACHE[url] = (now, info["audio_url"])
+        _PREVIEW_CACHE[url] = (time.time(), info["audio_url"])
         # Bound cache size
         if len(_PREVIEW_CACHE) > 64:
             oldest = min(_PREVIEW_CACHE.items(), key=lambda kv: kv[1][0])[0]

@@ -1205,10 +1205,14 @@ document.addEventListener('alpine:init', () => {
     time: 0,
     duration: 0,
     error: '',
+    shuffle: false,
+    repeat: false,
     _audioEl: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
     _prefetched: {},
+    _warmPromises: {},
+    _warmed: {},
     _scrubbing: false,
     _scrubPointerId: null,
     _scrubElement: null,
@@ -1248,6 +1252,13 @@ document.addEventListener('alpine:init', () => {
         url: item?.url || '',
         streamUrl: '',
         duration: Number(item?.duration || 0) || 0,
+        artist: item?.artist || '',
+        album: item?.album || '',
+        artworkUrl: item?.artworkUrl || item?.artworkThumbUrl || '',
+        coverUrl: item?.coverUrl || '',
+        imageUrl: item?.imageUrl || item?.thumbnail || '',
+        selectedSnapshot: item?.selectedSnapshot || null,
+        sourceResult: item?.sourceResult || null,
       };
       this.queue = Array.isArray(queue) ? queue : [];
       this.loading = true;
@@ -1303,12 +1314,77 @@ document.addEventListener('alpine:init', () => {
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
     },
 
+    warm(item) {
+      const sourceUrl = item?.url || item?.webpage_url || '';
+      if (!sourceUrl || item?.streamUrl) return Promise.resolve(true);
+      const key = String(sourceUrl);
+      if (this._warmed[key]) return Promise.resolve(true);
+      if (this._warmPromises[key]) return this._warmPromises[key];
+      const streamUrl = API.musicPreviewStreamUrl(sourceUrl);
+      const request = fetch(streamUrl, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-65535' },
+        cache: 'no-store',
+      }).then(async response => {
+        if (!response.ok) return false;
+        await response.arrayBuffer();
+        this._warmed[key] = true;
+        return true;
+      }).catch(() => false).finally(() => {
+        delete this._warmPromises[key];
+      });
+      this._warmPromises[key] = request;
+      return request;
+    },
+
+    artStyle(item = this.item) {
+      const url = item?.artworkUrl || item?.artworkThumbUrl || item?.coverUrl || item?.imageUrl || item?.thumbnail || item?.selectedSnapshot?.artworkUrl || item?.selectedSnapshot?.coverUrl || '';
+      const seed = String(item?.title || item?.id || 'PiMedia music');
+      let hash = 0;
+      for (let index = 0; index < seed.length; index += 1) hash = ((hash << 5) - hash + seed.charCodeAt(index)) | 0;
+      const hue = Math.abs(hash) % 360;
+      const fallback = `linear-gradient(145deg,hsl(${hue} 72% 48%),hsl(${(hue + 70) % 360} 68% 18%))`;
+      return url
+        ? `background-image:url("${String(url).replace(/"/g, '%22')}"),${fallback};background-size:cover;background-position:center`
+        : `background:${fallback}`;
+    },
+
     next() {
       if (!this.hasNext) return;
       const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
-      const ordered = this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
+      const ordered = this.shuffle
+        ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
+        : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
       const next = ordered.find(x => x && x.key !== this.openKey && x.url);
       if (next) this.play(next, this.queue);
+    },
+
+    previous() {
+      if (this.time > 4 || this.queue.length < 2) {
+        this.seek(0);
+        return;
+      }
+      const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
+      const previous = this.queue[(idx - 1 + this.queue.length) % this.queue.length];
+      if (previous && previous.key !== this.openKey) this.play(previous, this.queue);
+    },
+
+    toggleShuffle() {
+      this.shuffle = !this.shuffle;
+    },
+
+    toggleRepeat() {
+      this.repeat = !this.repeat;
+    },
+
+    onEnded() {
+      if (this.repeat) {
+        this.seek(0);
+        this._audioEl?.play?.().catch(() => {});
+        return;
+      }
+      if (this.hasNext) this.next();
+      else this.playing = false;
     },
 
     close(resetSurface = true) {
@@ -1399,6 +1475,7 @@ document.addEventListener('alpine:init', () => {
           if (this._audioEl) this._audioEl.currentTime = Math.min(this.duration || Infinity, this._audioEl.currentTime + (detail.seekOffset || 10));
         });
         navigator.mediaSession.setActionHandler('nexttrack', () => this.next());
+        navigator.mediaSession.setActionHandler('previoustrack', () => this.previous());
       } catch {}
     },
 

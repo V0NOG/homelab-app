@@ -55,13 +55,22 @@
   .musicMobileV2Body { padding: 5px 15px calc(92px + env(safe-area-inset-bottom,0px)); }
   body.has-mini-player .musicMobileV2Body { padding-bottom: calc(164px + env(safe-area-inset-bottom,0px)); }
 
-  .musicMobileV2Hero { overflow: hidden; margin: 3px 0 15px; padding: 19px; border: 1px solid rgba(255,128,184,.18); border-radius: 23px; background: linear-gradient(145deg,rgba(255,128,184,.16),rgba(105,167,255,.08) 58%,rgba(255,255,255,.025)); box-shadow: 0 18px 45px rgba(0,0,0,.2); }
+  .musicMobileV2Hero { position: relative; overflow: visible; margin: 3px 0 15px; padding: 19px; border: 1px solid rgba(255,128,184,.18); border-radius: 23px; background: linear-gradient(145deg,rgba(255,128,184,.16),rgba(105,167,255,.08) 58%,rgba(255,255,255,.025)); box-shadow: 0 18px 45px rgba(0,0,0,.2); }
   .musicMobileV2Eyebrow { color: #ffb2d3; font-size: 9px; font-weight: 900; letter-spacing: .15em; text-transform: uppercase; }
   .musicMobileV2Hero h2 { max-width: 310px; margin: 7px 0 6px; font-size: 28px; line-height: 1.02; letter-spacing: -.05em; }
   .musicMobileV2Hero p { margin: 0; color: #929daf; font-size: 12px; line-height: 1.45; }
   .musicMobileV2Search { display: grid; grid-template-columns: minmax(0,1fr) 43px; gap: 7px; margin-top: 15px; padding: 5px; border: 1px solid rgba(255,255,255,.13); border-radius: 16px; background: rgba(5,8,13,.68); }
   .musicMobileV2Search input { min-width: 0; height: 39px; padding: 0 9px; border: 0; outline: 0; background: transparent; font-size: 13px; }
   .musicMobileV2Search button { display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: linear-gradient(135deg,var(--mum-pink),#bd82f5); color: #150913; }
+  .musicMobileV2SearchWrap { position: relative; z-index: 48; }
+  .musicMobileV2Typeahead { position: absolute; z-index: 55; top: calc(100% + 7px); right: 0; left: 0; max-height: min(420px,55dvh); overflow-y: auto; padding: 6px; border: 1px solid rgba(255,255,255,.15); border-radius: 17px; background: rgba(12,17,25,.98); box-shadow: 0 24px 54px rgba(0,0,0,.56); backdrop-filter: blur(22px); }
+  .musicMobileV2Typeahead > button { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 7px; border: 0; border-radius: 12px; background: transparent; text-align: left; }
+  .musicMobileV2Typeahead > button:active { background: rgba(255,255,255,.075); }
+  .musicMobileV2Typeahead .musicMobileV2Art { width: 42px; height: 42px; border-radius: 10px; }
+  .musicMobileV2Typeahead strong,.musicMobileV2Typeahead small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .musicMobileV2Typeahead strong { font-size: 12px; }
+  .musicMobileV2Typeahead small { margin-top: 3px; color: #929daf; font-size: 9px; }
+  .musicMobileV2TypeaheadLoading,.musicMobileV2TypeaheadEmpty { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px; color: #929daf; font-size: 10px; text-align: center; }
   .musicMobileV2SourceStrip,.musicMobileV2Filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .musicMobileV2SourceStrip { margin: 10px -3px 0; padding: 0 3px; }
   .musicMobileV2SourceStrip span { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; padding: 6px 9px; border: 1px solid var(--mum-line); border-radius: 999px; background: rgba(255,255,255,.045); color: #929daf; font-size: 9px; font-weight: 750; }
@@ -99,6 +108,13 @@
   .musicMobileV2Chip.is-red { border-color: rgba(255,113,133,.25); background: rgba(255,113,133,.1); color: #ffb4bf; }
   .musicMobileV2Empty { margin-top: 8px; padding: 27px 16px; border: 1px dashed var(--mum-line); border-radius: 19px; color: #929daf; font-size: 11px; line-height: 1.5; text-align: center; }
   .musicMobileV2More,.musicMobileV2CollectionBack { width: 100%; margin-top: 10px; padding: 11px; border: 1px solid var(--mum-line); border-radius: 13px; background: rgba(255,255,255,.04); color: var(--mum-pink) !important; font-weight: 800; }
+  .musicMobileV2CollectionBack { margin: 10px 0 14px; }
+  .musicMobileV2LibrarySearch { display: grid; grid-template-columns: 20px minmax(0,1fr) 31px; gap: 8px; align-items: center; min-height: 48px; margin: 0 0 13px; padding: 0 8px 0 13px; border: 1px solid var(--mum-line); border-radius: 15px; background: rgba(255,255,255,.045); }
+  .musicMobileV2LibrarySearch svg { width: 19px; height: 19px; fill: none; stroke: #929daf; stroke-width: 1.9; stroke-linecap: round; }
+  .musicMobileV2LibrarySearch input { min-width: 0; height: 46px; border: 0; outline: 0; background: transparent; font-size: 12px; }
+  .musicMobileV2LibrarySearch button { width: 31px; height: 31px; padding: 0; border: 0; border-radius: 10px; background: rgba(255,255,255,.065); color: #aeb6c4; }
+  .musicMobileV2LibrarySentinel { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin: 9px 0 2px; color: #929daf; font-size: 10px; }
+  .musicMobileV2CollectionArt { width: 49px; height: 49px; border-radius: 13px; }
 
   .musicMobileV2LibraryHero { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px; align-items: end; margin-bottom: 15px; padding: 16px; border: 1px solid var(--mum-line); border-radius: 20px; background: rgba(255,255,255,.035); }
   .musicMobileV2LibraryHero h2 { margin: 4px 0 5px; font-size: 22px; letter-spacing: -.04em; }
@@ -135,7 +151,7 @@
   .musicMobileV2DetailTop button:active { background: rgba(255,255,255,.07); }
   .musicMobileV2DetailTop button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .musicMobileV2DetailArt,.musicMobileV2PlayerArt { width: min(74vw,280px); aspect-ratio: 1; margin: 16px auto 22px; border-radius: 24px; box-shadow: 0 30px 70px rgba(0,0,0,.48); }
-  .musicMobileV2PlayerArt { margin-top: 34px; }
+  .musicMobileV2PlayerArt { margin-top: 22px; }
   .musicMobileV2DetailCopy { text-align: center; }
   .musicMobileV2DetailCopy h2 { margin: 7px 0 4px; font-size: 29px; line-height: 1; letter-spacing: -.045em; }
   .musicMobileV2DetailCopy p { margin: 0; color: #929daf; font-size: 12px; }
@@ -160,8 +176,26 @@
   .musicMobileV2Seek i { display: block; height: 100%; border-radius: inherit; background: #fff; }
   .musicMobileV2Times { display: flex; justify-content: space-between; margin: 0 8px; color: #929daf; font-size: 9px; }
   .musicMobileV2PlayerControls { display: flex; align-items: center; justify-content: center; gap: clamp(10px,4vw,24px); margin: 23px 0; }
-  .musicMobileV2PlayerControls button { width: 42px; height: 42px; padding: 0; border: 0; background: transparent; font-size: 18px; }
-  .musicMobileV2PlayerControls .main { width: 66px; height: 66px; border-radius: 50%; background: #fff; color: #111; font-size: 23px; }
+  .musicMobileV2PlayerControls button { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #a0a9b8; }
+  .musicMobileV2PlayerControls button.active { color: var(--mum-pink); background: rgba(255,128,184,.09); }
+  .musicMobileV2PlayerControls button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .musicMobileV2PlayerControls .main { width: 66px; height: 66px; border-radius: 50%; background: #fff; color: #111; box-shadow: 0 13px 31px rgba(0,0,0,.3); }
+  .musicMobileV2PlayerControls .main svg { width: 27px; height: 27px; stroke-width: 2.1; }
+  .musicMobileV2PlayerQueue { margin-top: 17px; padding: 14px; border: 1px solid var(--mum-line); border-radius: 20px; background: rgba(255,255,255,.04); }
+  .musicMobileV2PlayerQueue > header { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .musicMobileV2PlayerQueue > header small,.musicMobileV2PlayerQueue > header h3 { display: block; margin: 0; }
+  .musicMobileV2PlayerQueue > header small { color: var(--mum-pink); font-size: 8px; font-weight: 850; letter-spacing: .12em; text-transform: uppercase; }
+  .musicMobileV2PlayerQueue > header h3 { margin-top: 3px; font-size: 17px; }
+  .musicMobileV2PlayerQueue > header > span { color: #929daf; font-size: 9px; }
+  .musicMobileV2PlayerQueue > div { display: grid; gap: 5px; }
+  .musicMobileV2PlayerQueue article { display: grid; grid-template-columns: minmax(0,1fr) 37px; gap: 7px; align-items: center; padding: 6px; border-radius: 14px; background: rgba(255,255,255,.025); }
+  .musicMobileV2PlayerQueue article > button:first-child { display: grid; grid-template-columns: 46px minmax(0,1fr); gap: 9px; align-items: center; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; }
+  .musicMobileV2PlayerQueue article .musicMobileV2Art { width: 46px; height: 46px; border-radius: 10px; }
+  .musicMobileV2PlayerQueue article strong,.musicMobileV2PlayerQueue article small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .musicMobileV2PlayerQueue article strong { font-size: 11px; }
+  .musicMobileV2PlayerQueue article small { margin-top: 3px; color: #929daf; font-size: 9px; }
+  .musicMobileV2PlayerQueue article > button:last-child { width: 37px; height: 37px; display: grid; place-items: center; padding: 0; border: 1px solid var(--mum-line); border-radius: 50%; background: rgba(255,255,255,.055); color: #fff; }
+  .musicMobileV2PlayerQueue article > button:last-child svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 
   .musicMobileV2Sheet { position: fixed; z-index: 132; inset: 0; display: flex; align-items: flex-end; padding: 12px; background: rgba(2,5,8,.68); backdrop-filter: blur(8px); }
   .musicMobileV2SheetPanel { width: 100%; max-width: 430px; max-height: 88%; overflow-y: auto; margin: 0 auto; padding: 17px; border: 1px solid rgba(255,255,255,.16); border-radius: 25px; background: linear-gradient(155deg,#17212c,#0c1118); box-shadow: 0 30px 70px rgba(0,0,0,.58); }
@@ -184,7 +218,7 @@
   .musicMobileV2AppGrid strong { font-size: 10px; }
   .musicMobileV2AppGrid small { margin-top: 3px; color: #929daf; font-size: 8px; }
 
-  body.music-mobile-shell-active .miniPlayer { z-index: 120; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom,0px)); width: auto; max-width: 406px; min-height: 58px; margin: auto; padding: 7px; border-radius: 17px; background: rgba(17,24,35,.94); }
+  body.music-mobile-shell-active .miniPlayer { z-index: 126; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom,0px)); width: auto; max-width: 406px; min-height: 58px; margin: auto; padding: 7px; border-radius: 17px; background: rgba(17,24,35,.94); }
   body.music-mobile-shell-active .miniPlayer.is-preview { width: auto; }
   body.music-mobile-shell-active .miniPlayerArt { width: 42px; height: 42px; border-radius: 11px; background: linear-gradient(145deg,rgba(255,128,184,.28),rgba(105,167,255,.22)); color: #ffd4e7; }
   body.music-mobile-shell-active .miniPlayerSub { display: block; }

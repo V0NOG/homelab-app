@@ -81,6 +81,7 @@ function musicCinemaView() {
     mobileRepairOpen: false,
     mobileLibraryMode: 'songs',
     mobileLibraryHeading: '',
+    _mobileLibraryObserver: null,
     artworkCache: {},
     suggestionCache: {},
     musicCarouselEdges: {},
@@ -246,6 +247,20 @@ function musicCinemaView() {
       this.resetLibraryWindow();
     },
 
+    observeMobileLibrarySentinel(el) {
+      if (!el || typeof IntersectionObserver === 'undefined') return;
+      this._mobileLibraryObserver?.disconnect?.();
+      this._mobileLibraryObserver = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting) || !this.libraryRemainingCount()) return;
+        this._mobileLibraryObserver?.unobserve?.(el);
+        this.showMoreLibrary();
+        window.setTimeout(() => {
+          if (this.libraryRemainingCount() && el.isConnected) this._mobileLibraryObserver?.observe?.(el);
+        }, 80);
+      }, { rootMargin: '280px 0px', threshold: 0.01 });
+      this._mobileLibraryObserver.observe(el);
+    },
+
     mobileOpenQueueItem(item) {
       this.mobileQueueSelected = item || null;
     },
@@ -264,6 +279,43 @@ function musicCinemaView() {
       if (result) this.selectSource(result);
       await this.downloadRecommended();
       this.mobileSourceOpen = false;
+    },
+
+    mobilePlayerRecommendations() {
+      const player = Alpine.store('previewPlayer');
+      const current = player?.item || {};
+      const snapshot = current.selectedSnapshot || current.sourceResult || {};
+      const currentKey = this.resultIdentity(snapshot) || this.resultIdentity(current);
+      const currentArtist = String(this.itemArtist(snapshot) || current.artist || '').toLowerCase();
+      const rows = [...this.recommendationItems(), ...this.defaultSuggestions()];
+      const seen = new Set();
+      return rows
+        .filter(item => {
+          const key = this.resultIdentity(item);
+          if (!key || key === currentKey || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .sort((a, b) => {
+          const aArtist = String(this.itemArtist(a) || '').toLowerCase();
+          const bArtist = String(this.itemArtist(b) || '').toLowerCase();
+          return Number(bArtist === currentArtist) - Number(aArtist === currentArtist);
+        })
+        .slice(0, 10);
+    },
+
+    async mobileOpenPlayerRecommendation(item, preview = false) {
+      if (!item) return;
+      this.mobilePlayerOpen = false;
+      await this.openRecommendation(item);
+      if (!preview) return;
+      const source = this.previewSource();
+      if (!source) {
+        Alpine.store('app')?.toast?.('No preview source was found for this song', 'warn');
+        return;
+      }
+      this.toggleSourcePreview(source);
+      this.mobilePlayerOpen = true;
     },
 
     goBackSection() {
@@ -737,10 +789,12 @@ function musicCinemaView() {
           rows.push(...next);
           this.sourceResults = this.rankMusicResults(q, this.dedupeSources(rows)).slice(0, 12);
           this.selectedSource = this.selectedSource || this.sourceResults[0] || null;
+          this.warmSourcePreview();
           if (this.sourceResults.length) this.sourceStatus = `${this.sourceResults.length} source${this.sourceResults.length === 1 ? '' : 's'} found. Still checking other providers...`;
         }));
         this.sourceResults = this.rankMusicResults(q, this.dedupeSources(rows)).slice(0, 12);
         this.selectedSource = this.sourceResults[0] || null;
+        this.warmSourcePreview();
         this.sourceStatus = this.sourceResults.length
           ? `${this.sourceResults.length} source${this.sourceResults.length === 1 ? '' : 's'} found`
           : 'No download source found. Try a manual artist and track search.';
@@ -1988,12 +2042,28 @@ function musicCinemaView() {
     },
 
     previewSourceUrl(result = null) {
-      return result?.url || result?.webpage_url || result?.webpageUrl || result?.sourceUrl || '';
+      const direct = result?.url || result?.webpage_url || result?.webpageUrl || result?.sourceUrl || '';
+      if (direct) return direct;
+      const provider = String(result?.provider || result?.source || '').toLowerCase();
+      const id = String(result?.videoId || result?.video_id || result?.id || '').trim();
+      return provider.includes('youtube') && /^[a-zA-Z0-9_-]{11}$/.test(id)
+        ? `https://www.youtube.com/watch?v=${id}`
+        : '';
     },
 
     canPreviewSource(result = this.recommendedSource()) {
       if (!result || result.provider === 'soulseek_slskd') return false;
-      return !!this.previewVideoId(this.previewSourceUrl(result));
+      return !!result.streamUrl || !!this.previewVideoId(this.previewSourceUrl(result));
+    },
+
+    previewSource() {
+      if (this.canPreviewSource(this.selectedSource)) return this.selectedSource;
+      return (this.sourceResults || []).find(result => this.canPreviewSource(result)) || null;
+    },
+
+    warmSourcePreview(result = this.previewSource()) {
+      const preview = this.sourcePreviewResult(result);
+      if (preview) Alpine.store('previewPlayer')?.warm?.(preview);
     },
 
     sourcePreviewKey(result = this.recommendedSource()) {
@@ -2001,9 +2071,10 @@ function musicCinemaView() {
       return `music-cinema-preview-${this.requestKey(result) || this.previewSourceUrl(result)}`;
     },
 
-    sourcePreviewResult(result = this.recommendedSource()) {
+    sourcePreviewResult(result = this.previewSource()) {
       if (!this.canPreviewSource(result)) return null;
       const url = this.previewSourceUrl(result);
+      const selected = this.selected || {};
       return {
         ...result,
         key: this.sourcePreviewKey(result),
@@ -2012,6 +2083,11 @@ function musicCinemaView() {
         webpage_url: result.webpage_url || url,
         title: result.title || this.selectedTitle(),
         sub: [result.artist || this.selectedArtist(), result.uploader || result.channel || this.sourceLabel(result)].filter(Boolean).join(' · '),
+        artist: result.artist || this.selectedArtist(),
+        album: result.album || this.itemAlbum(selected),
+        artworkUrl: result.artworkUrl || result.artworkThumbUrl || selected.artworkUrl || selected.artworkThumbUrl || '',
+        coverUrl: result.coverUrl || selected.coverUrl || '',
+        imageUrl: result.imageUrl || result.thumbnail || selected.imageUrl || selected.thumbnail || '',
         provider: result.provider || 'youtube',
         duration: Number(result.duration || result.durationSeconds || result.previewDuration || 0) || 0,
         musicCinemaRequest: true,
@@ -2047,7 +2123,7 @@ function musicCinemaView() {
       return 'Preview';
     },
 
-    toggleSourcePreview(result = this.recommendedSource()) {
+    toggleSourcePreview(result = this.previewSource()) {
       const preview = this.sourcePreviewResult(result);
       if (!preview) {
         Alpine.store('app').toast('Preview unavailable for this source', 'warn');
