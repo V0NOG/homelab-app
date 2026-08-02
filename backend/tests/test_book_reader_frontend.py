@@ -269,3 +269,27 @@ def test_books_mobile_lists_open_and_render_saved_titles():
     assert "bookMobileOpenList(list)" in books
     assert "bookMobileOpenListItem(item)" in books
     assert ".booksMobileV2ListItem" in css
+
+
+def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
+    html = (ROOT / "frontend/index.html").read_text()
+    manga = (ROOT / "frontend/js/views/manga-cinema.js").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+
+    assert 'class="mangaMobileV2"' in html
+    assert 'aria-label="Manga navigation"' in html
+    assert "mangaMobileOpenContinue" in html
+    assert "openCinemaRecommendation(item)" in html
+    assert "mangaMobileOpenLibraryItem(item)" in html
+    assert "mangaMobileReadOfflineGroup(group)" in html
+    assert "mangaMobileRemoveOfflineGroup(group)" in html
+    assert "mangaMobileChooseSource(row)" in html
+    assert "saveOfflineChapter(chapter)" in html
+    assert "openChapter(chapter,{returnSection:'detail'})" in html
+    assert "mangaMobileVisitApp('workout')" in html
+    assert "mangaMobileSourceRows()" in manga
+    assert "mangaMobileOfflineGroups()" in manga
+    assert "restoreSeriesReaderScale(chapter)" in manga
+    assert "getMangaChapter" in manga
+    assert "body.manga-mobile-shell-active .migrationTopbar" in css
+    assert ".mangaCinemaPage.mangaMobileReaderActive .torrentCinemaFrame > .torrentCinemaShell" in css

@@ -63,6 +63,9 @@ function mangaCinemaView() {
 	    _sectionHistory: [],
 	    _sectionForward: [],
 	    _suppressSectionHistory: false,
+	    mangaMobileAppSwitcherOpen: false,
+	    mangaMobileLibraryFilter: 'following',
+	    mangaMobileOfflineFilter: 'all',
 
 	    async lazyInit() {
       this.restoreReaderPrefs();
@@ -103,7 +106,169 @@ function mangaCinemaView() {
       }
       baseSetSection.call(this, next);
       if (next === 'offline') this.loadOfflineItems();
+	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
+	      if (next === 'reader') this.mangaMobileAppSwitcherOpen = false;
     },
+
+	    mangaMobileSectionActive(name) {
+	      if (name === 'dashboard') return ['dashboard', 'results', 'detail'].includes(this.section);
+	      return this.section === name;
+	    },
+
+	    async setMangaMobileSection(name) {
+	      this.mangaMobileAppSwitcherOpen = false;
+	      if (name === 'reader') {
+	        if (this.readerOpen && (this.readerPages.length || this.readerLoading)) {
+	          this.setSection('reader');
+	          return;
+	        }
+	        const recent = this.mangaMobileContinueItem();
+	        if (recent) {
+	          await this.mangaMobileOpenContinue(recent);
+	          return;
+	        }
+	        Alpine.store('app')?.toast?.('Open a chapter first, then Reader will return to it here', 'info');
+	        return;
+	      }
+	      if (name === 'offline') this.offlineSelectedSeries = '';
+	      this.setSection(name);
+	      if (window.matchMedia?.('(max-width: 760px)').matches) {
+	        Alpine.nextTick(() => requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' })));
+	      }
+	    },
+
+	    mangaMobileOpenAppSwitcher() {
+	      this.searchSuggestionOpen = false;
+	      this.mangaMobileAppSwitcherOpen = true;
+	    },
+
+	    mangaMobileVisitApp(tab) {
+	      this.mangaMobileAppSwitcherOpen = false;
+	      if (tab === 'workout') {
+	        window.open('https://pimedia.local:8444/', '_blank', 'noopener,noreferrer');
+	        return;
+	      }
+	      if (tab === 'manga_cinema') return;
+	      Alpine.store('app')?.showTab?.(tab);
+	    },
+
+	    mangaMobileFocusSearch() {
+	      this.setSection('dashboard');
+	      this.searchSuggestionOpen = true;
+	      Alpine.nextTick(() => Alpine.store('app')?.focusHelperTarget?.('[data-manga-mobile-search]'));
+	    },
+
+	    mangaMobileContinueItem() {
+	      return this.continueRows()[0] || this.libraryPreviewRows()[0] || null;
+	    },
+
+	    async mangaMobileOpenContinue(item = this.mangaMobileContinueItem()) {
+	      if (!item) return;
+	      if (item.series_source_id) await this.openHistory(item);
+	      else await this.openLibraryContinue(item);
+	    },
+
+	    mangaMobileContinueMeta(item = this.mangaMobileContinueItem()) {
+	      if (!item) return 'Choose a series to begin';
+	      if (item.series_source_id) return [item.series_title, item.chapter ? `Chapter ${item.chapter}` : '', Number.isFinite(Number(item.page_index)) ? `page ${Number(item.page_index) + 1}` : ''].filter(Boolean).join(' · ');
+	      return [item.title, item.current_chapter ? `Chapter ${item.current_chapter}` : 'Not started'].filter(Boolean).join(' · ');
+	    },
+
+	    mangaMobileLibraryItems() {
+	      if (this.mangaMobileLibraryFilter === 'history') {
+	        return (this.history || []).map(item => ({ ...item, _mangaMobileHistory: true }));
+	      }
+	      return this.sortLibraryRows((this.library || []).filter(item => {
+	        if (this.mangaMobileLibraryFilter === 'unread') return this.hasUpdate(item);
+	        if (this.mangaMobileLibraryFilter === 'completed') return String(item.status || '').toLowerCase() === 'completed';
+	        return true;
+	      }));
+	    },
+
+	    mangaMobileLibraryTitle(item) {
+	      return item?._mangaMobileHistory ? (item.series_title || item.title || 'Manga') : (item?.title || 'Manga');
+	    },
+
+	    mangaMobileLibraryMeta(item) {
+	      return item?._mangaMobileHistory ? this.historyMeta(item) : `${this.libraryMeta(item)} · ${this.libraryLatestLine(item)}`;
+	    },
+
+	    mangaMobileOpenLibraryItem(item) {
+	      if (!item) return;
+	      return item._mangaMobileHistory ? this.openHistory(item) : this.openLibrarySeries(item);
+	    },
+
+	    mangaMobileOfflineGroups() {
+	      const groups = this.offlineSeriesGroups().map(group => ({
+	        ...group,
+	        savedAt: Math.max(0, ...(group.records || []).map(item => Number(item.saved_at || 0))),
+	        pageCount: (group.records || []).reduce((sum, item) => sum + Number(item.page_count || 0), 0),
+	      }));
+	      if (this.mangaMobileOfflineFilter === 'recent') return groups.sort((a, b) => b.savedAt - a.savedAt);
+	      if (this.mangaMobileOfflineFilter === 'largest') return groups.sort((a, b) => b.pageCount - a.pageCount);
+	      return groups;
+	    },
+
+	    mangaMobileOfflineMeta(group) {
+	      const pages = Number(group?.pageCount || (group?.records || []).reduce((sum, item) => sum + Number(item.page_count || 0), 0));
+	      return [this.offlineGroupMeta(group), pages ? `${pages} pages` : ''].filter(Boolean).join(' · ');
+	    },
+
+	    async mangaMobileReadOfflineGroup(group) {
+	      const record = group?.records?.[0];
+	      if (record) await this.openOfflineRecord(record);
+	    },
+
+	    async mangaMobileRemoveOfflineGroup(group) {
+	      for (const record of [...(group?.records || [])]) await this.removeOfflineChapter(record);
+	      this.offlineSelectedSeries = '';
+	      await this.loadOfflineItems();
+	    },
+
+	    mangaMobileSourceRows() {
+	      const rows = [
+	        { source: this.selected?.source || '', source_id: this.selected?.source_id || '', title: this.selected?.title || '', chapter_count: this.chapters.length },
+	        ...((this.chapterStatus?.merged_sources || []).filter(row => row?.source && row?.source_id)),
+	      ];
+	      const seen = new Set();
+	      return rows.filter(row => {
+	        const key = `${row.source}:${row.source_id}`;
+	        if (!row.source || !row.source_id || seen.has(key)) return false;
+	        seen.add(key);
+	        return true;
+	      });
+	    },
+
+	    async mangaMobileChooseSource(row) {
+	      if (!row?.source || !row?.source_id) return;
+	      try { localStorage.setItem(`hl_manga_mobile_source:${String(this.selected?.title || '').toLowerCase()}`, JSON.stringify({ source: row.source, source_id: row.source_id })); } catch {}
+	      await this.openSeries({ ...this.selected, source: row.source, source_id: row.source_id, title: row.title || this.selected?.title });
+	    },
+
+	    mangaMobileLatestChapter() {
+	      return this.selectedChapterRows(1)[0] || null;
+	    },
+
+	    async mangaMobileToggleFollow() {
+	      if (!this.selected) return;
+	      const followed = this.libraryItemForSeries(this.selected) || this.selectedLibraryItem();
+	      if (this.isFollowed(this.selected) && followed?.id) {
+	        await this.unfollow(followed);
+	        return;
+	      }
+	      await this.follow(this.selected);
+	    },
+
+	    mangaMobileOpenLatest() {
+	      const chapter = this.mangaMobileLatestChapter();
+	      if (chapter) return this.openChapter(chapter, { returnSection: 'detail' });
+	      Alpine.store('app')?.toast?.('No readable chapter is available yet', 'warn');
+	    },
+
+	    mangaMobileDownloadLatest() {
+	      const chapter = this.mangaMobileLatestChapter();
+	      if (chapter) return this.saveOfflineChapter(chapter);
+	    },
 
     goBackSection() {
       const prev = this._sectionHistory.pop();
