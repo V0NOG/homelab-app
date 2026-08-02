@@ -1,0 +1,69 @@
+import asyncio
+import json
+
+from app.routers import torrents
+from app.services.media import tmdb
+
+
+def _response_json(response):
+    return json.loads(response.body.decode("utf-8"))
+
+
+def test_airing_anime_reports_only_released_episodes(monkeypatch):
+    async def fake_details(kind, tmdb_id):
+        assert kind == "tv"
+        assert tmdb_id == 101
+        return {
+            "number_of_seasons": 1,
+            "number_of_episodes": 12,
+            "status": "Returning Series",
+            "in_production": True,
+            "last_episode_to_air": {
+                "season_number": 1,
+                "episode_number": 5,
+                "air_date": "2026-08-01",
+            },
+            "next_episode_to_air": {
+                "season_number": 1,
+                "episode_number": 6,
+                "air_date": "2026-08-08",
+            },
+            "seasons": [
+                {"season_number": 0, "name": "Specials", "episode_count": 2},
+                {"season_number": 1, "name": "Season 1", "episode_count": 12},
+            ],
+        }, "ok"
+
+    monkeypatch.setattr(tmdb, "details", fake_details)
+    payload = _response_json(asyncio.run(torrents.media_details("anime", 101, None)))
+
+    assert payload["seasonCount"] == 1
+    assert payload["lastEpisodeToAir"] == {"season": 1, "episode": 5, "airDate": "2026-08-01"}
+    assert payload["nextEpisodeToAir"]["episode"] == 6
+    assert payload["seasons"] == [
+        {
+            "number": 1,
+            "name": "Season 1",
+            "episodeCount": 12,
+            "airedEpisodeCount": 5,
+            "airDate": "",
+        }
+    ]
+
+
+def test_completed_prior_seasons_keep_their_full_episode_count(monkeypatch):
+    async def fake_details(kind, tmdb_id):
+        return {
+            "number_of_seasons": 2,
+            "status": "Returning Series",
+            "last_episode_to_air": {"season_number": 2, "episode_number": 3},
+            "seasons": [
+                {"season_number": 1, "name": "Season 1", "episode_count": 12},
+                {"season_number": 2, "name": "Season 2", "episode_count": 10},
+            ],
+        }, "ok"
+
+    monkeypatch.setattr(tmdb, "details", fake_details)
+    payload = _response_json(asyncio.run(torrents.media_details("anime", 202, None)))
+
+    assert [season["airedEpisodeCount"] for season in payload["seasons"]] == [12, 3]

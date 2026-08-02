@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=362" />
+  <link rel="stylesheet" href="/css/app.css?v=363" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '362';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '363';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -1720,25 +1720,30 @@
                         <button type="button" class="btn sm" :class="{active:torrentDetailDownloadScope==='season'}" @click="setTorrentDetailScope('season')" :disabled="alternativesLoading">Season</button>
                         <button type="button" class="btn sm" :class="{active:torrentDetailDownloadScope==='episode'}" @click="setTorrentDetailScope('episode')" :disabled="alternativesLoading">Episode</button>
                       </span>
-                      <span class="chip orange">Season <span x-text="torrentDetailSeason"></span></span>
-                      <button type="button" class="btn sm" @click="setTorrentDetailSeason(-1)" :disabled="alternativesLoading || torrentDetailSeason === '01'">−</button>
-                      <button type="button" class="btn sm" @click="setTorrentDetailSeason(1)" :disabled="alternativesLoading || (torrentDetailSeasonCount && Number(torrentDetailSeason) >= torrentDetailSeasonCount)">+</button>
+                      <label class="torrentReleasePicker">
+                        <span>Release</span>
+                        <select :value="torrentSelectedReleaseKey()" @change="selectTorrentDetailRelease($event.target.value)" :disabled="alternativesLoading">
+                          <template x-for="choice in torrentReleaseChoices()" :key="'torrent-release-' + choice.key">
+                            <option :value="choice.key" x-text="choice.label"></option>
+                          </template>
+                        </select>
+                      </label>
                       <span class="chip blue" x-show="torrentDetailDownloadScope==='episode'">Episode <span x-text="torrentDetailEpisode"></span></span>
                       <button type="button" class="btn sm" x-show="torrentDetailDownloadScope==='episode'" @click="setTorrentDetailEpisode(-1)" :disabled="alternativesLoading || torrentDetailEpisode === '01'">−</button>
-                      <button type="button" class="btn sm" x-show="torrentDetailDownloadScope==='episode'" @click="setTorrentDetailEpisode(1)" :disabled="alternativesLoading || (torrentDetailMaxEpisode() && Number(torrentDetailEpisode) >= torrentDetailMaxEpisode())">+</button>
+                      <button type="button" class="btn sm" x-show="torrentDetailDownloadScope==='episode'" @click="setTorrentDetailEpisode(1)" :disabled="alternativesLoading || (torrentDetailPlanEpisodeCount() && Number(torrentDetailEpisode) >= torrentDetailPlanEpisodeCount())">+</button>
                       <button type="button" class="btn sm" @click="resolveSelectedTorrentCandidates(selectedTorrent || {}, { replaceSelected: true })" :disabled="alternativesLoading">
                         <span x-text="alternativesLoading ? 'Searching...' : (torrentDetailDownloadScope==='episode' ? 'Search episode' : 'Search season')"></span>
                       </button>
-                      <small x-show="torrentDetailSeasonCount" x-text="'Season ' + Number(torrentDetailSeason) + ' of ' + torrentDetailSeasonCount + (torrentDetailMaxEpisode() ? ' · ' + torrentDetailMaxEpisode() + ' episodes' : '')"></small>
+                      <small x-show="torrentDetailMaxEpisode()" x-text="torrentDetailIsCurrentlyAiring() ? (torrentDetailReleasedEpisodeCount() + ' released of ' + torrentDetailMaxEpisode() + ' planned · future episodes will not block downloading') : (torrentDetailMaxEpisode() + ' episodes')"></small>
                     </div>
-                    <section class="torrentSeasonPlan" x-show="torrentDetailDownloadScope==='season' && torrentDetailMaxEpisode()">
+                    <section class="torrentSeasonPlan" x-show="torrentDetailDownloadScope==='season' && !torrentDetailPart && torrentDetailPlanEpisodeCount()">
                       <div class="torrentSeasonPlanHeader">
                         <div>
-                          <strong>Can’t find a complete season?</strong>
-                          <small>Build one verified episode at a time without manually opening every search.</small>
+                          <strong x-text="torrentDetailIsCurrentlyAiring() ? 'Can’t find one current release pack?' : 'Can’t find a complete season?'"></strong>
+                          <small x-text="torrentDetailIsCurrentlyAiring() ? 'Build the season from every episode released so far; unaired episodes are ignored.' : 'Build one verified episode at a time without manually opening every search.'"></small>
                         </div>
                         <button type="button" class="btn sm" @click="buildTorrentSeasonPlan()" :disabled="torrentSeasonPlanLoading || torrentSeasonPlanQueuing">
-                          <span x-text="torrentSeasonPlanLoading ? 'Checking episodes...' : (torrentSeasonPlan.length ? 'Check again' : 'Find full season')"></span>
+                          <span x-text="torrentSeasonPlanLoading ? 'Checking episodes...' : (torrentSeasonPlan.length ? 'Check again' : (torrentDetailIsCurrentlyAiring() ? 'Find released episodes' : 'Find full season'))"></span>
                         </button>
                       </div>
                       <p class="torrentSeasonPlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
@@ -1751,7 +1756,7 @@
                         </template>
                       </div>
                       <button type="button" class="btn primary torrentSeasonPlanQueue" x-show="torrentSeasonPlan.length" @click="queueTorrentSeasonPlan()" :disabled="!torrentSeasonPlanReady() || torrentSeasonPlanQueuing">
-                        <span x-text="torrentSeasonPlanQueuing ? 'Queuing season...' : (torrentSeasonPlan.every(row => row.queued) ? 'Season queued' : (torrentSeasonPlanReady() ? (torrentSeasonPlan.some(row => row.queued) ? 'Retry remaining episodes' : 'Queue verified season') : 'Complete coverage required'))"></span>
+                        <span x-text="torrentSeasonPlanQueuing ? 'Queuing season...' : (torrentSeasonPlan.every(row => row.queued) ? 'Season queued' : (torrentSeasonPlanReady() ? (torrentSeasonPlan.some(row => row.queued) ? 'Retry remaining episodes' : (torrentDetailIsCurrentlyAiring() ? ('Queue ' + torrentDetailPlanEpisodeCount() + ' released episodes') : 'Queue verified season')) : (torrentDetailIsCurrentlyAiring() ? 'Released episode coverage required' : 'Complete coverage required')))"></span>
                       </button>
                     </section>
                     <p class="torrentDetailNotice bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p>
@@ -11543,7 +11548,7 @@
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=362"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
-<script defer src="/js/views/torrents.js?v=343"></script>
+<script defer src="/js/views/torrents.js?v=363"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=345"></script>
 <script defer src="/js/views/music.js?v=343"></script>

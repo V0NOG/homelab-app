@@ -15275,6 +15275,36 @@ body:has(.migration-shell) {
   font-size: 12px;
 }
 
+.torrentCinemaPage .torrentReleasePicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 5px 4px 11px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 12px;
+  background: rgba(0,0,0,.22);
+  color: rgba(248,250,252,.68);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.torrentCinemaPage .torrentReleasePicker select {
+  min-height: 28px;
+  max-width: min(240px, 56vw);
+  padding: 3px 28px 3px 9px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 9px;
+  background-color: rgba(255,255,255,.08);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .torrentCinemaPage .torrentScopeToggle {
   display: inline-flex;
   gap: 4px;

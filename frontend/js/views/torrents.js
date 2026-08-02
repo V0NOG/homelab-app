@@ -298,6 +298,9 @@ function torrentsView() {
     torrentDetailDownloadScope: 'season',
     torrentDetailEpisode: '01',
     torrentDetailSeasonEpisodes: {},
+    torrentDetailSeasonReleasedEpisodes: {},
+    torrentDetailPart: 0,
+    torrentDetectedReleaseOptions: [],
     torrentSeasonPlan: [],
     torrentSeasonPlanLoading: false,
     torrentSeasonPlanQueuing: false,
@@ -696,6 +699,9 @@ function torrentsView() {
       this.torrentDetailDownloadScope = 'season';
       this.torrentDetailEpisode = '01';
       this.torrentDetailSeasonEpisodes = {};
+      this.torrentDetailSeasonReleasedEpisodes = {};
+      this.torrentDetailPart = 0;
+      this.torrentDetectedReleaseOptions = [];
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
       this.torrentMediaDetailsStatus = '';
@@ -805,18 +811,22 @@ function torrentsView() {
     torrentSearchQueriesForMedia(item = this.selectedTorrent || {}) {
       const kind = this.torrentMediaKind(item);
       const year = item.year || String(item.release_date || item.first_air_date || '').slice(0, 4);
-      let suffix = '';
+      let suffixes = [''];
       if (kind === 'tv' || kind === 'anime') {
-        const season = String(this.torrentDetailSeason || item.season || 1).replace(/^s/i, '').padStart(2, '0');
+        const seasonNumber = Math.max(1, Number(String(this.torrentDetailSeason || item.season || 1).replace(/^s/i, '')) || 1);
+        const season = String(seasonNumber).padStart(2, '0');
         if (this.torrentDetailDownloadScope === 'episode') {
           const episode = String(this.torrentDetailEpisode || item.episode || 1).replace(/^e/i, '').padStart(2, '0');
-          suffix = `S${season}E${episode}`;
+          suffixes = [`S${season}E${episode}`];
+        } else if (Number(this.torrentDetailPart || 0) > 0) {
+          const part = Number(this.torrentDetailPart);
+          suffixes = [`S${season} Part ${part}`, `Season ${seasonNumber} Part ${part}`, `Part ${part}`];
         } else {
-          suffix = `S${season}`;
+          suffixes = [`S${season}`, `Season ${seasonNumber}`];
         }
       }
       const titles = this.torrentMediaTitleAliases(item).flatMap(title => this.torrentTitleQueryVariants(title));
-      const exact = titles.map(title => [title, suffix || year].filter(Boolean).join(' '));
+      const exact = titles.flatMap(title => suffixes.map(suffix => [title, suffix || year].filter(Boolean).join(' ')));
       const broad = (kind === 'tv' || kind === 'anime') ? titles : [];
       return [...exact, ...broad]
         .filter(Boolean)
@@ -839,6 +849,7 @@ function torrentsView() {
       const maxSeason = Math.max(0, parseInt(this.torrentDetailSeasonCount || '0', 10) || 0);
       const next = Math.max(1, current + Number(delta || 0));
       this.torrentDetailSeason = String(maxSeason ? Math.min(next, maxSeason) : next).padStart(2, '0');
+      this.torrentDetailPart = 0;
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
       this.clampTorrentDetailEpisode();
@@ -848,7 +859,7 @@ function torrentsView() {
 
     async setTorrentDetailEpisode(delta) {
       const current = Math.max(1, parseInt(this.torrentDetailEpisode || '1', 10) || 1);
-      const maxEpisode = this.torrentDetailMaxEpisode();
+      const maxEpisode = this.torrentDetailPlanEpisodeCount();
       const next = Math.max(1, Math.min(maxEpisode || 999, current + Number(delta || 0)));
       this.torrentDetailEpisode = String(next).padStart(2, '0');
       if (this.torrentDetailDownloadScope !== 'episode') return;
@@ -861,8 +872,25 @@ function torrentsView() {
       return Math.max(0, Number(this.torrentDetailSeasonEpisodes?.[season] || 0));
     },
 
+    torrentDetailReleasedEpisodeCount() {
+      const season = String(Math.max(1, parseInt(this.torrentDetailSeason || '1', 10) || 1));
+      return Math.max(0, Number(this.torrentDetailSeasonReleasedEpisodes?.[season] || 0));
+    },
+
+    torrentDetailPlanEpisodeCount() {
+      const total = this.torrentDetailMaxEpisode();
+      const released = this.torrentDetailReleasedEpisodeCount();
+      return released > 0 && (!total || released < total) ? released : total;
+    },
+
+    torrentDetailIsCurrentlyAiring() {
+      const released = this.torrentDetailReleasedEpisodeCount();
+      const total = this.torrentDetailMaxEpisode();
+      return released > 0 && total > released;
+    },
+
     clampTorrentDetailEpisode() {
-      const maxEpisode = this.torrentDetailMaxEpisode();
+      const maxEpisode = this.torrentDetailPlanEpisodeCount();
       if (!maxEpisode) return;
       const current = Math.max(1, parseInt(this.torrentDetailEpisode || '1', 10) || 1);
       if (current > maxEpisode) this.torrentDetailEpisode = String(maxEpisode).padStart(2, '0');
@@ -887,6 +915,9 @@ function torrentsView() {
         if (kind === 'tv' || kind === 'anime') {
           this.torrentDetailSeasonEpisodes = Object.fromEntries((data.seasons || [])
             .map(season => [String(Number(season.number || 0)), Number(season.episodeCount || 0)])
+            .filter(([number, count]) => Number(number) > 0 && count > 0));
+          this.torrentDetailSeasonReleasedEpisodes = Object.fromEntries((data.seasons || [])
+            .map(season => [String(Number(season.number || 0)), Number(season.airedEpisodeCount || 0)])
             .filter(([number, count]) => Number(number) > 0 && count > 0));
           this.torrentDetailSeasonCount = Math.max(0, Number(data.seasonCount || 0));
           const current = Math.max(1, parseInt(this.torrentDetailSeason || '1', 10) || 1);
@@ -920,6 +951,11 @@ function torrentsView() {
       const hasEpisode = new RegExp(`\\bS${season}E\\d{1,3}\\b`, 'i').test(haystack) || /\s-\s\d{1,3}\b/.test(haystack);
       const looksSeasonPack = hasSeason && !hasEpisode;
       const looksBatch = /\b(batch|complete|season|multi|dual audio|bd|bdrip|bluray|web-dl)\b/i.test(haystack) && !hasEpisode;
+      const coverage = this.torrentCandidateEpisodeCoverage(item, Number(season));
+      const releasedCount = this.torrentDetailReleasedEpisodeCount();
+      const requestedPart = Number(this.torrentDetailPart || 0);
+      const candidatePart = this.torrentCandidatePart(item);
+      const candidateSeasons = this.torrentCandidateSeasons(item);
       if (kind === 'tv' || kind === 'anime') {
         if (this.torrentDetailDownloadScope === 'episode') {
           if (hasRequestedEpisode) score += 520;
@@ -929,7 +965,12 @@ function torrentsView() {
           if (hasSeason) score += 180;
           if (looksSeasonPack) score += 320;
           if (looksBatch) score += 180;
-          if (hasEpisode) score -= 220;
+          if (coverage && coverage.start <= 1) {
+            score += releasedCount > 0 && coverage.end >= releasedCount ? 560 : 240;
+          } else if (hasEpisode) score -= 220;
+          if (candidateSeasons.length && !candidateSeasons.includes(Number(season))) score -= 520;
+          if (requestedPart) score += candidatePart === requestedPart ? 650 : -500;
+          else if (candidatePart) score -= 220;
         }
       }
       if (kind === 'anime') {
@@ -939,6 +980,101 @@ function torrentsView() {
         } else if (looksSeasonPack || looksBatch) score += 240;
       }
       return score;
+    },
+
+    torrentCandidatePart(item) {
+      const text = String(item?.torrentTitle || item?.title || '');
+      const match = text.match(/\b(?:part|cour)[\s._-]*(\d{1,2})\b/i);
+      return match ? Math.max(0, Number(match[1] || 0)) : 0;
+    },
+
+    torrentCandidateSeasons(item) {
+      const text = String(item?.torrentTitle || item?.title || '');
+      const seasons = new Set();
+      const addSeasonRange = (startValue, endValue) => {
+        const start = Math.max(1, Number(startValue || 0));
+        const end = Math.min(99, Number(endValue || 0));
+        if (!start || end < start || end - start > 20) return;
+        for (let season = start; season <= end; season += 1) seasons.add(season);
+      };
+      for (const match of text.matchAll(/\bS(\d{1,2})(?=E\d|\b)/gi)) seasons.add(Number(match[1]));
+      for (const match of text.matchAll(/\bSeason[\s._-]*(\d{1,2})\b/gi)) seasons.add(Number(match[1]));
+      for (const match of text.matchAll(/\b(\d{1,2})(?:st|nd|rd|th)[\s._-]+Season\b/gi)) seasons.add(Number(match[1]));
+      for (const match of text.matchAll(/\bSeasons?[\s._-]*(\d{1,2})\s*(?:-|–|&|and|to)\s*(\d{1,2})\b/gi)) addSeasonRange(match[1], match[2]);
+      for (const match of text.matchAll(/\bS(\d{1,2})\s*(?:-|–|&|and|to)\s*S?(\d{1,2})\b/gi)) addSeasonRange(match[1], match[2]);
+      return [...seasons].filter(Boolean).sort((a, b) => a - b);
+    },
+
+    torrentCandidateEpisodeCoverage(item, season = Number(this.torrentDetailSeason || 1)) {
+      const text = String(item?.torrentTitle || item?.title || '').replace(/[._]+/g, ' ');
+      const padded = String(Math.max(1, Number(season || 1))).padStart(2, '0');
+      const seasonRange = text.match(new RegExp(`\\bS${padded}E(\\d{1,3})\\s*(?:-|–|~|to)\\s*(?:S${padded})?E?(\\d{1,3})\\b`, 'i'));
+      const episodeRange = text.match(/\b(?:episodes?|eps?)[\s._-]*(\d{1,3})\s*(?:-|–|~|to)\s*(\d{1,3})\b/i);
+      const animeBatch = /\b(batch|complete|season|cour|part)\b/i.test(text)
+        ? text.match(/(?:^|[\s\[])0*(\d{1,3})\s*(?:-|–|~)\s*0*(\d{1,3})(?=[\s\]])/i)
+        : null;
+      const match = seasonRange || episodeRange || animeBatch;
+      if (!match) return null;
+      const start = Number(match[1] || 0);
+      const end = Number(match[2] || 0);
+      if (!start || end < start || end > 999) return null;
+      return { start, end };
+    },
+
+    torrentReleaseChoices() {
+      const current = Math.max(1, Number(this.torrentDetailSeason || 1));
+      const detectedMax = Math.max(0, ...(this.torrentDetectedReleaseOptions || []).map(option => Number(option.season || 0)));
+      const maxSeason = Math.max(current, Number(this.torrentDetailSeasonCount || 0), detectedMax);
+      const choices = Array.from({ length: maxSeason }, (_, index) => ({
+        key: `s:${index + 1}`,
+        season: index + 1,
+        part: 0,
+        label: `Season ${index + 1}`,
+      }));
+      for (const option of this.torrentDetectedReleaseOptions || []) {
+        if (!option.part || choices.some(choice => choice.key === option.key)) continue;
+        choices.push(option);
+      }
+      return choices.sort((a, b) => a.season - b.season || a.part - b.part);
+    },
+
+    torrentSelectedReleaseKey() {
+      const season = Math.max(1, Number(this.torrentDetailSeason || 1));
+      const part = Math.max(0, Number(this.torrentDetailPart || 0));
+      return part ? `s:${season}:p:${part}` : `s:${season}`;
+    },
+
+    async selectTorrentDetailRelease(key) {
+      const match = String(key || '').match(/^s:(\d+)(?::p:(\d+))?$/);
+      if (!match || this.alternativesLoading) return;
+      this.torrentDetailSeason = String(Math.max(1, Number(match[1] || 1))).padStart(2, '0');
+      this.torrentDetailPart = Math.max(0, Number(match[2] || 0));
+      this.torrentDetailEpisode = '01';
+      this.torrentSeasonPlan = [];
+      this.torrentSeasonPlanStatus = '';
+      this.query = this.torrentSearchQueryForMedia(this.selectedTorrent || {});
+      await this.resolveSelectedTorrentCandidates(this.selectedTorrent || {}, { replaceSelected: true });
+    },
+
+    updateTorrentDetectedReleaseOptions(rows = []) {
+      const options = new Map((this.torrentDetectedReleaseOptions || []).map(option => [option.key, option]));
+      for (const item of rows || []) {
+        const seasons = new Set(this.torrentCandidateSeasons(item));
+        const part = this.torrentCandidatePart(item);
+        if (!seasons.size && part) seasons.add(Math.max(1, Number(this.torrentDetailSeason || 1)));
+        for (const season of seasons) {
+          if (!season) continue;
+          const seasonKey = `s:${season}`;
+          if (!options.has(seasonKey)) options.set(seasonKey, { key: seasonKey, season, part: 0, label: `Season ${season} · found in releases` });
+          if (part) {
+            const partKey = `s:${season}:p:${part}`;
+            options.set(partKey, { key: partKey, season, part, label: `Season ${season} · Part ${part}` });
+          }
+        }
+      }
+      this.torrentDetectedReleaseOptions = [...options.values()];
+      const maxSeason = Math.max(0, ...this.torrentDetectedReleaseOptions.map(option => Number(option.season || 0)));
+      if (maxSeason > this.torrentDetailSeasonCount) this.torrentDetailSeasonCount = maxSeason;
     },
 
     bestTorrentCandidate(rows, media = this.selectedTorrent || {}) {
@@ -991,7 +1127,7 @@ function torrentsView() {
     },
 
     torrentSeasonPlanReady() {
-      const expected = this.torrentDetailMaxEpisode();
+      const expected = this.torrentDetailPlanEpisodeCount();
       return expected > 0
         && this.torrentSeasonPlan.length === expected
         && this.torrentSeasonPlan.some(row => !row.queued)
@@ -1001,7 +1137,7 @@ function torrentsView() {
     async buildTorrentSeasonPlan() {
       if (this.torrentSeasonPlanLoading) return;
       const media = this.selectedTorrent || {};
-      const expected = this.torrentDetailMaxEpisode();
+      const expected = this.torrentDetailPlanEpisodeCount();
       if (!expected) {
         this.torrentSeasonPlanStatus = 'Episode count is unavailable, so PiMedia cannot verify complete season coverage.';
         return;
@@ -1022,7 +1158,9 @@ function torrentsView() {
       };
       this.torrentSeasonPlanLoading = true;
       this.torrentSeasonPlan = Array.from({ length: expected }, (_, index) => ({ episode: index + 1, candidate: null, loading: true }));
-      this.torrentSeasonPlanStatus = `Checking ${expected} episodes for exact, seeded matches...`;
+      this.torrentSeasonPlanStatus = this.torrentDetailIsCurrentlyAiring()
+        ? `Checking all ${expected} episodes released so far...`
+        : `Checking ${expected} episodes for exact, seeded matches...`;
       let cursor = 1;
       const findEpisode = async episode => {
         const code = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
@@ -1068,8 +1206,10 @@ function torrentsView() {
       await Promise.all(Array.from({ length: Math.min(3, expected) }, worker));
       const found = this.torrentSeasonPlan.filter(row => row.candidate).length;
       this.torrentSeasonPlanStatus = found === expected
-        ? `Matched all ${expected} exact episodes with source-reported seeders. Review the choices, then queue the season once.`
-        : `Matched ${found} of ${expected} exact episodes with reported seeders. Missing episodes were not queued.`;
+        ? (this.torrentDetailIsCurrentlyAiring()
+            ? `Matched all ${expected} episodes released so far. Future episodes will not block this download.`
+            : `Matched all ${expected} exact episodes with source-reported seeders. Review the choices, then queue the season once.`)
+        : `Matched ${found} of ${expected} released episodes with reported seeders. Missing episodes were not queued.`;
       this.torrentSeasonPlanLoading = false;
     },
 
@@ -1151,7 +1291,7 @@ function torrentsView() {
           fetched = [...fetched, ...fallbackBatches.flatMap(batch => batch.results || [])];
           best = this.bestTorrentCandidate(this.visibleTorrentCandidates(fetched, false), media);
         }
-        if (kind === 'anime' && !fetched.some(item => String(item?.source || '').toLowerCase() === 'nyaa')) {
+        if (kind === 'anime') {
           const title = this.torrentCinemaTitle(media).replace(/\s+\(\d{4}\)\s*$/, '').trim();
           const seasonNumber = parseInt(this.torrentDetailSeason || media.season || '1', 10) || 1;
           const extraQueries = [
@@ -1161,9 +1301,9 @@ function torrentsView() {
           for (const extraQuery of extraQueries) {
             const extra = await API.torrentSearch(extraQuery, 'all', 'anime', 1).catch(() => ({ results: [] }));
             fetched = [...fetched, ...(extra.results || [])];
-            if ((extra.results || []).some(item => String(item?.source || '').toLowerCase() === 'nyaa')) break;
           }
         }
+        this.updateTorrentDetectedReleaseOptions(fetched);
         const visibleFetched = this.visibleTorrentCandidates(fetched);
         best = this.bestTorrentCandidate(visibleFetched, media);
         const metadata = {
@@ -2979,7 +3119,8 @@ function torrentsView() {
           const episode = String(this.torrentDetailEpisode || item.episode || 1).padStart(2, '0');
           return `${title} S${season}E${episode}`;
         }
-        return `${title} S${season}`;
+        const part = Math.max(0, Number(this.torrentDetailPart || 0));
+        return `${title} S${season}${part ? ` Part ${part}` : ''}`;
       }
       return item.title || title;
     },
@@ -3188,7 +3329,18 @@ function torrentsView() {
       else if (seeders < 5) badges.push({ label: 'Low seeds', cls: 'warn' });
       if (leechers > seeders * 3 && leechers > 10) badges.push({ label: 'Busy', cls: 'warn' });
       if (String(item?.source || '').toLowerCase() === 'nyaa') badges.push({ label: 'Anime source', cls: 'info' });
-      return badges.slice(0, 3);
+      const kind = this.torrentMediaKind(item);
+      if (kind === 'anime' || kind === 'tv') {
+        const coverage = this.torrentCandidateEpisodeCoverage(item);
+        const released = this.torrentDetailReleasedEpisodeCount();
+        if (coverage) badges.unshift({
+          label: released > 0 && coverage.start <= 1 && coverage.end >= released ? `All released · E${coverage.start}–E${coverage.end}` : `E${coverage.start}–E${coverage.end}`,
+          cls: released > 0 && coverage.start <= 1 && coverage.end >= released ? 'ok' : 'info',
+        });
+        const part = this.torrentCandidatePart(item);
+        if (part) badges.unshift({ label: `Part ${part}`, cls: 'info' });
+      }
+      return badges.slice(0, 4);
     },
 
     resultStatus(data) {

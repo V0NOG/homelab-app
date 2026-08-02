@@ -1288,26 +1288,58 @@ async def media_details(
     kind = "tv" if media_type in {"tv", "anime", "series"} else media_type
     data, status = await tmdb.details(kind, tmdb_id)
     seasons = data.get("seasons") or []
+    last_episode = data.get("last_episode_to_air") or {}
+    next_episode = data.get("next_episode_to_air") or {}
+    last_season = int(last_episode.get("season_number") or 0)
+    last_number = int(last_episode.get("episode_number") or 0)
+    show_ended = str(data.get("status") or "").lower() == "ended"
+
+    def _aired_episode_count(season: dict) -> int:
+        number = int(season.get("season_number") or 0)
+        total = int(season.get("episode_count") or 0)
+        if show_ended or not last_season:
+            return total
+        if number < last_season:
+            return total
+        if number == last_season:
+            return min(total or last_number, last_number)
+        return 0
+
+    season_rows = [
+        {
+            "number": season.get("season_number"),
+            "name": season.get("name") or "",
+            "episodeCount": season.get("episode_count") or 0,
+            "airedEpisodeCount": _aired_episode_count(season),
+            "airDate": season.get("air_date") or "",
+        }
+        for season in seasons
+        if int(season.get("season_number") or 0) > 0
+    ]
+    reported_season_count = int(data.get("number_of_seasons") or 0)
+    detected_season_count = max([int(row.get("number") or 0) for row in season_rows] or [0])
     return JSONResponse({
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},
         "type": media_type,
         "tmdbId": tmdb_id,
-        "seasonCount": int(data.get("number_of_seasons") or 0),
+        "seasonCount": max(reported_season_count, detected_season_count),
         "episodeCount": int(data.get("number_of_episodes") or 0),
         "status": data.get("status") or "",
+        "inProduction": bool(data.get("in_production")),
+        "lastEpisodeToAir": {
+            "season": last_season,
+            "episode": last_number,
+            "airDate": last_episode.get("air_date") or "",
+        },
+        "nextEpisodeToAir": {
+            "season": int(next_episode.get("season_number") or 0),
+            "episode": int(next_episode.get("episode_number") or 0),
+            "airDate": next_episode.get("air_date") or "",
+        },
         "runtime": (data.get("runtime") or (data.get("episode_run_time") or [""])[0] or ""),
         "genres": [g.get("name") for g in data.get("genres") or [] if g.get("name")],
         "rating": round(float(data.get("vote_average") or 0), 1) if data.get("vote_average") is not None else 0,
-        "seasons": [
-            {
-                "number": season.get("season_number"),
-                "name": season.get("name") or "",
-                "episodeCount": season.get("episode_count") or 0,
-                "airDate": season.get("air_date") or "",
-            }
-            for season in seasons
-            if int(season.get("season_number") or 0) > 0
-        ],
+        "seasons": season_rows,
     })
 
 
