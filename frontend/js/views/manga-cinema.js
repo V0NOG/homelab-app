@@ -69,6 +69,8 @@ function mangaCinemaView() {
 	    mangaMobileOfflineBusyKey: '',
 	    mangaMobileOfflineStatus: '',
 	    mangaMobileReaderMoreOpen: false,
+	    mangaMobileReaderDetailsReturn: false,
+	    _mangaReaderLeavingViaBack: false,
 
 	    async lazyInit() {
       this.restoreReaderPrefs();
@@ -102,7 +104,11 @@ function mangaCinemaView() {
 
     setSection(section) {
       const next = ['dashboard', 'results', 'detail', 'library', 'offline', 'reader'].includes(section) ? section : 'dashboard';
-      if (next !== this.section && !this._suppressSectionHistory) {
+      const previous = this.section;
+      if (previous === 'reader' && next === 'detail' && this.readerOpen && !this._mangaReaderLeavingViaBack) {
+        this.mangaMobileReaderDetailsReturn = true;
+      }
+      if (next !== previous && !this._suppressSectionHistory && next !== 'reader' && previous !== 'reader') {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
@@ -331,7 +337,15 @@ function mangaCinemaView() {
 	    },
 
     goBackSection() {
-      const prev = this._sectionHistory.pop();
+      if (this.section === 'detail' && this.mangaMobileReaderDetailsReturn && this.readerOpen) {
+        this.mangaMobileReaderDetailsReturn = false;
+        this._suppressSectionHistory = true;
+        try { this.setSection('reader'); }
+        finally { this._suppressSectionHistory = false; }
+        return true;
+      }
+      let prev = this._sectionHistory.pop();
+      while (prev === 'reader') prev = this._sectionHistory.pop();
       if (!prev || prev === this.section) return false;
       this._sectionForward.push(this.section);
       this._suppressSectionHistory = true;
@@ -352,6 +366,11 @@ function mangaCinemaView() {
 
     handleMangaCinemaBack(event) {
       if (Alpine.store('app')?.activeTab !== 'manga_cinema') return;
+      if (event.detail?.action !== 'forward' && this.section === 'reader') {
+        this.backToChapterList();
+        event.detail?.handle?.();
+        return;
+      }
       const handled = event.detail?.action === 'forward'
         ? this.goForwardSection()
         : this.goBackSection();
@@ -405,11 +424,27 @@ function mangaCinemaView() {
 
     backToChapterList() {
       if (this.readerOrigin === 'offline') {
+        this.mangaMobileReaderDetailsReturn = false;
         this.setSection('offline');
         return;
       }
-      return baseBackToChapterList.call(this);
+      this.mangaMobileReaderDetailsReturn = false;
+      this._mangaReaderLeavingViaBack = true;
+      try { return baseBackToChapterList.call(this); }
+      finally { this._mangaReaderLeavingViaBack = false; }
     },
+
+	    mangaMobileExitReader() {
+	      this.mangaMobileReaderDetailsReturn = false;
+	      this.mangaMobileReaderMoreOpen = false;
+	      this._sectionHistory = [];
+	      this._sectionForward = [];
+	      this.closeReader();
+	      this._suppressSectionHistory = true;
+	      try { this.setSection('dashboard'); }
+	      finally { this._suppressSectionHistory = false; }
+	      Alpine.nextTick(() => requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' })));
+	    },
 
     searchSubmit() {
       this.searchSuggestionOpen = true;
@@ -1525,6 +1560,7 @@ function mangaCinemaView() {
 
     closeReader() {
       this.closeReaderOverlay();
+      this.mangaMobileReaderDetailsReturn = false;
       this.readerControlsVisible = true;
       this.readerImageErrors = {};
       this.readerBookmarks = [];

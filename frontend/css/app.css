@@ -2033,6 +2033,7 @@
 
 .is-redesigned .mangaReaderToolRail button:hover:not(:disabled) { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.08); }
 .is-redesigned .mangaReaderToolRail button > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.is-redesigned .mangaReaderMobileHomeButton,
 .is-redesigned .mangaReaderMobileMoreButton,
 .is-redesigned .mangaReaderMobileMoreMenu { display: none; }
 
@@ -2103,12 +2104,14 @@
     right: auto;
     bottom: max(8px, env(safe-area-inset-bottom));
     grid-template-columns: none;
+    overflow: visible;
     transform: translateX(-50%);
   }
   .is-redesigned .mangaReaderToolRail button { width: 40px; min-width: 40px; min-height: 38px; }
   .is-redesigned .mangaReaderToolRail > .mangaReaderMobileOptional { display: none; }
+  .is-redesigned .mangaReaderToolRail > .mangaReaderMobileHomeButton,
   .is-redesigned .mangaReaderToolRail > .mangaReaderMobileMoreButton { display: grid; }
-  .is-redesigned .mangaReaderMobileMoreMenu.show { position: absolute; right: 0; bottom: calc(100% + 9px); display: grid; grid-template-columns: repeat(3,48px); gap: 5px; width: auto; padding: 6px; border: 1px solid rgba(255,255,255,.13); border-radius: 17px; background: rgba(18,20,24,.97); box-shadow: 0 18px 48px rgba(0,0,0,.52); backdrop-filter: blur(24px); }
+  .is-redesigned .mangaReaderMobileMoreMenu.show { position: absolute; z-index: 2; right: 0; bottom: calc(100% + 9px); display: grid; grid-template-columns: repeat(3,48px); gap: 5px; width: auto; padding: 6px; border: 1px solid rgba(255,255,255,.13); border-radius: 17px; background: rgba(18,20,24,.97); box-shadow: 0 18px 48px rgba(0,0,0,.52); backdrop-filter: blur(24px); }
   .is-redesigned .mangaReaderMobileMoreMenu.show button { width: 48px; min-width: 48px; height: 46px; }
   .is-redesigned .mangaReaderMobileMoreMenu.show button > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .is-redesigned .mangaReaderOverlay { align-items: end; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); }

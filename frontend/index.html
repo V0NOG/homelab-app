@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=358" />
+  <link rel="stylesheet" href="/css/app.css?v=359" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '358';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '359';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7828,7 +7828,7 @@
 
               <header class="mangaReaderTopChrome" x-show="readerControlsVisible && readerHeaderVisible" x-transition.opacity>
                 <button class="mangaReaderChromeButton is-back" type="button" @click="backToChapterList()" aria-label="Leave reader">
-                  <svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path><path d="M9 12h10"></path></svg><span>Library</span>
+                  <svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path><path d="M9 12h10"></path></svg><span x-text="readerBackLabel()"></span>
                 </button>
                 <button class="mangaReaderChapterPill" type="button" @click="openReaderOverlay('chapters')">
                   <span><strong x-text="selected?.title || readerChapter?.title || 'Manga'"></strong><small x-text="'Chapter ' + (readerChapter?.chapter || '?') + ' · ' + readerSpreadLabel()"></small></span>
@@ -7843,6 +7843,7 @@
               </header>
 
               <aside class="mangaReaderToolRail" x-show="readerControlsVisible && readerMenuVisible" x-transition.opacity aria-label="Reader tools">
+                <button class="mangaReaderMobileHomeButton" type="button" @click="mangaMobileExitReader()" title="Back to Manga home"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"></path><path d="M5.5 10v10h13V10M9.5 20v-6h5v6"></path></svg><small>Manga</small></button>
                 <button class="mangaReaderMobileOptional" type="button" @click="setSection('detail'); closeMangaMobileReaderMore()" :disabled="!selected" title="Series details"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7h.01"></path></svg><small>Details</small></button>
                 <button type="button" @click="openReaderOverlay('chapters')" title="Chapter list"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg><small>Chapters</small></button>
                 <button class="mangaReaderMobileOptional" type="button" @click="openReaderOverlay('pages'); closeMangaMobileReaderMore()" title="Pages and bookmarks"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="7" rx="1"></rect><rect x="14" y="4" width="6" height="7" rx="1"></rect><rect x="4" y="15" width="6" height="5" rx="1"></rect><rect x="14" y="15" width="6" height="5" rx="1"></rect></svg><small>Pages</small></button>
@@ -11494,7 +11495,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=358"></script>
+<script defer src="/js/api.js?v=359"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=343"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
@@ -11504,9 +11505,9 @@
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=326"></script>
 <script defer src="/js/views/services.js?v=326"></script>
-<script defer src="/js/views/manga.js?v=358"></script>
-<script defer src="/js/views/manga-cinema.js?v=358"></script>
-<script defer src="/js/views/books.js?v=358"></script>
+<script defer src="/js/views/manga.js?v=359"></script>
+<script defer src="/js/views/manga-cinema.js?v=359"></script>
+<script defer src="/js/views/books.js?v=359"></script>
 <script defer src="/js/views/offline-page.js?v=346"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
