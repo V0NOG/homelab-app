@@ -299,6 +299,7 @@ function torrentsView() {
     torrentDetailEpisode: '01',
     torrentDetailSeasonEpisodes: {},
     torrentDetailSeasonReleasedEpisodes: {},
+    torrentDetailLibraryEpisodes: {},
     torrentDetailPart: 0,
     torrentDetectedReleaseOptions: [],
     torrentSeasonPlan: [],
@@ -311,6 +312,14 @@ function torrentsView() {
     showLowQualityTorrents: false,
     hiddenLowQualityCount: 0,
     cinemaReviewSelectedId: '',
+    mobileTorrentSection: 'discover',
+    mobileTorrentFilter: 'all',
+    mobileTorrentScope: 'released',
+    mobileTorrentDetailReturn: 'discover',
+    mobileTorrentReviewOpen: false,
+    mobileTorrentQueueOpen: false,
+    mobileTorrentSourcesOpen: false,
+    mobileTorrentAppSwitcherOpen: false,
 
     // Recently added
     recentlyAdded: [],
@@ -510,6 +519,199 @@ function torrentsView() {
       this.syncCinemaQueuePolling();
     },
 
+    torrentMobileSetSection(name) {
+      const next = ['discover', 'search', 'review', 'queue', 'offline'].includes(name) ? name : 'discover';
+      this.mobileTorrentSection = next;
+      this.mobileTorrentReviewOpen = false;
+      this.mobileTorrentQueueOpen = false;
+      this.mobileTorrentSourcesOpen = false;
+      if (next === 'discover' || next === 'search') {
+        this.cinemaSection = 'discover';
+        this.setSection('search');
+        if (next === 'search') {
+          this.torrentSeedOpen = true;
+          if (!this.torrentSeedResults.length) this.torrentSeedResults = this.torrentSeedDefaultResults(8);
+          Alpine.nextTick(() => document.querySelector('[data-torrent-mobile-search]')?.focus());
+        }
+      } else if (next === 'review') {
+        this.setCinemaSection('review');
+      } else if (next === 'queue') {
+        this.setCinemaSection('queue');
+      } else if (next === 'offline') {
+        this.setCinemaSection('offline');
+      }
+      Alpine.nextTick(() => document.querySelector('.torrentMobileV2Body')?.scrollTo?.({ top: 0, behavior: 'instant' }));
+    },
+
+    torrentMobileVisitApp(tab) {
+      this.mobileTorrentAppSwitcherOpen = false;
+      if (tab === 'torrent_cinema') return;
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      Alpine.store('app')?.showTab?.(tab);
+    },
+
+    torrentMobileSearchRows() {
+      const source = this.torrentSeedResults.length ? this.torrentSeedResults : this.torrentSeedDefaultResults(18);
+      const filter = String(this.mobileTorrentFilter || 'all').toLowerCase();
+      if (filter === 'all') return source;
+      return source.filter(item => this.torrentMediaKind(item) === filter);
+    },
+
+    async torrentMobileSubmitSearch() {
+      const value = String(this.torrentSeedQuery || '').trim();
+      if (!value) {
+        Alpine.store('app')?.toast?.('Enter a movie, show, anime, season, or episode', 'warn');
+        return;
+      }
+      this.mobileTorrentSection = 'search';
+      await this.searchTorrentSeedDropdown();
+    },
+
+    async torrentMobileOpenMedia(item) {
+      if (!item) return;
+      this.mobileTorrentDetailReturn = this.mobileTorrentSection || 'discover';
+      this.mobileTorrentSourcesOpen = false;
+      await this.openTorrentSeedDetail({
+        ...item,
+        title: this.torrentCinemaTitle(item),
+        label: this.torrentCinemaTitle(item),
+        posterUrl: this.torrentCinemaPoster(item),
+        type: item.type || item.media_type || item.category || 'movie',
+        searchQuery: item.searchQuery || this.torrentCinemaTitle(item),
+      });
+      this.mobileTorrentScope = this.torrentMediaKind(this.selectedTorrent) === 'movie'
+        ? 'title'
+        : (this.torrentDetailIsCurrentlyAiring() ? 'released' : 'season');
+    },
+
+    torrentMobileCloseDetail() {
+      const target = this.mobileTorrentDetailReturn || 'discover';
+      this.cinemaSection = 'discover';
+      this.setSection('search');
+      this.mobileTorrentSection = ['discover', 'search'].includes(target) ? target : 'discover';
+      this.selectedTorrent = null;
+      this.mobileTorrentSourcesOpen = false;
+    },
+
+    async setTorrentMobileScope(scope) {
+      const next = ['season', 'released', 'missing', 'episode'].includes(scope) ? scope : 'season';
+      this.mobileTorrentScope = next;
+      this.torrentSeasonPlan = [];
+      this.torrentSeasonPlanStatus = '';
+      await this.setTorrentDetailScope(next === 'episode' ? 'episode' : 'season');
+    },
+
+    torrentMobileEpisodeRows() {
+      const total = this.torrentDetailMaxEpisode();
+      const released = this.torrentDetailReleasedEpisodeCount() || total;
+      const count = Math.min(40, Math.max(total, released, Number(this.torrentDetailEpisode || 1), 0));
+      const plan = new Map((this.torrentSeasonPlan || []).map(row => [Number(row.episode), row]));
+      const season = String(Math.max(1, Number(this.torrentDetailSeason || 1)));
+      const inLibrary = new Set((this.torrentDetailLibraryEpisodes?.[season] || []).map(Number));
+      return Array.from({ length: count }, (_, index) => {
+        const episode = index + 1;
+        const planned = plan.get(episode);
+        return {
+          episode,
+          label: `E${String(episode).padStart(2, '0')}`,
+          released: episode <= released,
+          future: episode > released,
+          selected: this.torrentDetailDownloadScope === 'episode' && Number(this.torrentDetailEpisode || 1) === episode,
+          inLibrary: inLibrary.has(episode),
+          ready: !!planned?.candidate,
+          queued: !!planned?.queued,
+          missing: !!planned && !planned.loading && !planned.candidate,
+        };
+      });
+    },
+
+    async torrentMobileSelectEpisode(episode) {
+      this.mobileTorrentScope = 'episode';
+      this.torrentDetailEpisode = String(Math.max(1, Number(episode || 1))).padStart(2, '0');
+      await this.setTorrentDetailScope('episode');
+    },
+
+    torrentMobileReleaseStatus() {
+      const released = this.torrentDetailReleasedEpisodeCount();
+      const total = this.torrentDetailMaxEpisode();
+      if (released && total && released < total) return `${released} of ${total} episodes released`;
+      if (total) return `${total} episodes`;
+      return this.torrentMediaDetailsStatus || 'Checking episode information';
+    },
+
+    torrentMobileReleaseMappingText() {
+      const selected = this.torrentReleaseChoices().find(row => row.key === this.torrentSelectedReleaseKey());
+      if (!selected?.part) return '';
+      return `Release “Part ${selected.part}” is mapped to Season ${selected.season} for Jellyfin.`;
+    },
+
+    torrentMobileMissingEpisodeNumbers() {
+      const released = this.torrentDetailPlanEpisodeCount();
+      const season = String(Math.max(1, Number(this.torrentDetailSeason || 1)));
+      const owned = new Set((this.torrentDetailLibraryEpisodes?.[season] || []).map(Number));
+      return Array.from({ length: released }, (_, index) => index + 1).filter(episode => !owned.has(episode));
+    },
+
+    torrentMobileMissingPlanActive() {
+      return this.mobileTorrentScope === 'missing' && !!window.matchMedia?.('(max-width: 760px)')?.matches;
+    },
+
+    torrentMobilePrimaryLabel() {
+      if (this.alternativesLoading || this.torrentSeasonPlanLoading) return 'Checking releases...';
+      if (this.torrentSeasonPlanQueuing) return 'Queuing episodes...';
+      if (this.torrentMediaKind(this.selectedTorrent) === 'movie') return 'Download recommended';
+      if (this.mobileTorrentScope === 'episode') return `Download episode ${Number(this.torrentDetailEpisode || 1)}`;
+      if (this.mobileTorrentScope === 'missing') {
+        if (!this.torrentSeasonPlan.length && this.torrentMobileMissingEpisodeNumbers().length === 0) return 'Nothing missing';
+        if (this.torrentSeasonPlanReady()) return 'Queue missing episodes';
+        return this.torrentSeasonPlan.length ? 'Check missing episodes again' : 'Find missing episodes';
+      }
+      if (this.mobileTorrentScope === 'released') {
+        if (this.torrentSeasonPlanReady()) return `Queue ${this.torrentDetailPlanEpisodeCount()} released episodes`;
+        return this.torrentDetailIsCurrentlyAiring() ? 'Find released episodes' : 'Download season';
+      }
+      return 'Download season';
+    },
+
+    async torrentMobilePrimaryAction() {
+      const kind = this.torrentMediaKind(this.selectedTorrent);
+      if (kind === 'movie' || this.mobileTorrentScope === 'episode' || this.mobileTorrentScope === 'season') {
+        return this.download(this.selectedTorrent);
+      }
+      if (this.torrentSeasonPlanReady()) return this.queueTorrentSeasonPlan();
+      return this.buildTorrentSeasonPlan();
+    },
+
+    async torrentMobileOpenReview(item) {
+      if (!item) return;
+      this.selectTorrentCinemaReviewItem(item);
+      this.mobileTorrentReviewOpen = true;
+      await this.loadTorrentCinemaReviewPreview(item);
+    },
+
+    torrentMobileCloseReview() {
+      this.mobileTorrentReviewOpen = false;
+    },
+
+    torrentMobileOpenQueue(item) {
+      if (!item) return;
+      this.cinemaQueueSelectedId = String(item.id || '');
+      this.mobileTorrentQueueOpen = true;
+    },
+
+    async torrentMobileCancelQueueItem() {
+      const item = this.torrentCinemaQueueDetailItem();
+      if (!item?.id || !confirm(`Cancel ${item.title || item.name || 'this torrent'}?`)) return;
+      try {
+        await API.torrentCancel(item.id);
+        Alpine.store('app')?.toast?.('Torrent cancelled', 'ok');
+        this.mobileTorrentQueueOpen = false;
+        await Alpine.store('queue')?.poll?.();
+      } catch (e) {
+        Alpine.store('app')?.toast?.(e.message || 'Could not cancel torrent', 'bad');
+      }
+    },
+
     async pollCinemaQueue() {
       if (this._cinemaQueuePollBusy || navigator.onLine === false || document.hidden) return;
       if (Alpine.store('app')?.activeTab !== 'torrent_cinema' || this.cinemaSection !== 'queue') return;
@@ -540,8 +742,30 @@ function torrentsView() {
     handleTorrentCinemaBack(event) {
       if (Alpine.store('app')?.activeTab !== 'torrent_cinema') return;
       if (event.detail?.action === 'forward') return;
+      const mobileShell = window.matchMedia?.('(max-width: 760px)')?.matches;
+      if (mobileShell && this.mobileTorrentSourcesOpen) {
+        this.mobileTorrentSourcesOpen = false;
+        event.detail?.handle?.();
+        return;
+      }
+      if (mobileShell && this.mobileTorrentReviewOpen) {
+        this.torrentMobileCloseReview();
+        event.detail?.handle?.();
+        return;
+      }
+      if (mobileShell && this.mobileTorrentQueueOpen) {
+        this.mobileTorrentQueueOpen = false;
+        event.detail?.handle?.();
+        return;
+      }
       if (this.cinemaSection === 'detail' || this.section === 'detail') {
-        this.closeTorrentDetail();
+        if (mobileShell) this.torrentMobileCloseDetail();
+        else this.closeTorrentDetail();
+        event.detail?.handle?.();
+        return;
+      }
+      if (mobileShell && this.mobileTorrentSection !== 'discover') {
+        this.torrentMobileSetSection('discover');
         event.detail?.handle?.();
         return;
       }
@@ -700,6 +924,7 @@ function torrentsView() {
       this.torrentDetailEpisode = '01';
       this.torrentDetailSeasonEpisodes = {};
       this.torrentDetailSeasonReleasedEpisodes = {};
+      this.torrentDetailLibraryEpisodes = {};
       this.torrentDetailPart = 0;
       this.torrentDetectedReleaseOptions = [];
       this.torrentSeasonPlan = [];
@@ -730,6 +955,7 @@ function torrentsView() {
     },
 
     torrentMediaKind(item = this.selectedTorrent || {}) {
+      item = item || {};
       const raw = String(item.type || item.media_type || item.category || '').toLowerCase();
       if (this.torrentLooksLikeAnime(item)) return 'anime';
       if (raw.includes('anime')) return 'anime';
@@ -738,6 +964,7 @@ function torrentsView() {
     },
 
     torrentLooksLikeAnime(item = {}) {
+      item = item || {};
       const raw = [
         item.type,
         item.media_type,
@@ -919,6 +1146,9 @@ function torrentsView() {
           this.torrentDetailSeasonReleasedEpisodes = Object.fromEntries((data.seasons || [])
             .map(season => [String(Number(season.number || 0)), Number(season.airedEpisodeCount || 0)])
             .filter(([number, count]) => Number(number) > 0 && count > 0));
+          this.torrentDetailLibraryEpisodes = data.libraryEpisodes && typeof data.libraryEpisodes === 'object'
+            ? data.libraryEpisodes
+            : {};
           this.torrentDetailSeasonCount = Math.max(0, Number(data.seasonCount || 0));
           const current = Math.max(1, parseInt(this.torrentDetailSeason || '1', 10) || 1);
           if (this.torrentDetailSeasonCount && current > this.torrentDetailSeasonCount) {
@@ -1061,14 +1291,27 @@ function torrentsView() {
       for (const item of rows || []) {
         const seasons = new Set(this.torrentCandidateSeasons(item));
         const part = this.torrentCandidatePart(item);
-        if (!seasons.size && part) seasons.add(Math.max(1, Number(this.torrentDetailSeason || 1)));
+        if (!seasons.size && part) {
+          const knownSeasonCount = Math.max(0, Number(this.torrentDetailSeasonCount || 0));
+          const inferredSeason = part > 1 && knownSeasonCount >= part
+            ? part
+            : Math.max(1, Number(this.torrentDetailSeason || 1));
+          seasons.add(inferredSeason);
+        }
         for (const season of seasons) {
           if (!season) continue;
           const seasonKey = `s:${season}`;
           if (!options.has(seasonKey)) options.set(seasonKey, { key: seasonKey, season, part: 0, label: `Season ${season} · found in releases` });
           if (part) {
             const partKey = `s:${season}:p:${part}`;
-            options.set(partKey, { key: partKey, season, part, label: `Season ${season} · Part ${part}` });
+            options.set(partKey, {
+              key: partKey,
+              season,
+              part,
+              label: season === part && part > 1
+                ? `Season ${season} · release calls this Part ${part}`
+                : `Season ${season} · Part ${part}`,
+            });
           }
         }
       }
@@ -1127,7 +1370,9 @@ function torrentsView() {
     },
 
     torrentSeasonPlanReady() {
-      const expected = this.torrentDetailPlanEpisodeCount();
+      const expected = this.torrentMobileMissingPlanActive()
+        ? this.torrentMobileMissingEpisodeNumbers().length
+        : this.torrentDetailPlanEpisodeCount();
       return expected > 0
         && this.torrentSeasonPlan.length === expected
         && this.torrentSeasonPlan.some(row => !row.queued)
@@ -1137,9 +1382,14 @@ function torrentsView() {
     async buildTorrentSeasonPlan() {
       if (this.torrentSeasonPlanLoading) return;
       const media = this.selectedTorrent || {};
-      const expected = this.torrentDetailPlanEpisodeCount();
+      const episodeNumbers = this.torrentMobileMissingPlanActive()
+        ? this.torrentMobileMissingEpisodeNumbers()
+        : Array.from({ length: this.torrentDetailPlanEpisodeCount() }, (_, index) => index + 1);
+      const expected = episodeNumbers.length;
       if (!expected) {
-        this.torrentSeasonPlanStatus = 'Episode count is unavailable, so PiMedia cannot verify complete season coverage.';
+        this.torrentSeasonPlanStatus = this.torrentMobileMissingPlanActive()
+          ? 'Every released episode in this season is already in Jellyfin.'
+          : 'Episode count is unavailable, so PiMedia cannot verify complete season coverage.';
         return;
       }
       const title = (media.mediaTitle || media.searchTitle || this.torrentCinemaTitle(media)).replace(/\s+\(\d{4}\)\s*$/, '').trim();
@@ -1157,11 +1407,11 @@ function torrentsView() {
         category,
       };
       this.torrentSeasonPlanLoading = true;
-      this.torrentSeasonPlan = Array.from({ length: expected }, (_, index) => ({ episode: index + 1, candidate: null, loading: true }));
+      this.torrentSeasonPlan = episodeNumbers.map(episode => ({ episode, candidate: null, loading: true }));
       this.torrentSeasonPlanStatus = this.torrentDetailIsCurrentlyAiring()
         ? `Checking all ${expected} episodes released so far...`
         : `Checking ${expected} episodes for exact, seeded matches...`;
-      let cursor = 1;
+      let cursor = 0;
       const findEpisode = async episode => {
         const code = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
         try {
@@ -1174,7 +1424,8 @@ function torrentsView() {
             .filter(item => !/\b(cam|ts|telesync|hdtc)\b/i.test(String(item.title || '')))
             .sort((a, b) => this.torrentCandidateScore(b, metadata) - this.torrentCandidateScore(a, metadata));
           const best = candidates[0] || null;
-          this.torrentSeasonPlan[episode - 1] = {
+          const planIndex = this.torrentSeasonPlan.findIndex(row => Number(row.episode) === Number(episode));
+          this.torrentSeasonPlan[planIndex] = {
             episode,
             candidate: best ? {
               ...metadata,
@@ -1193,13 +1444,14 @@ function torrentsView() {
             loading: false,
           };
         } catch (error) {
-          this.torrentSeasonPlan[episode - 1] = { episode, candidate: null, loading: false, error: error.message || 'Search failed' };
+          const planIndex = this.torrentSeasonPlan.findIndex(row => Number(row.episode) === Number(episode));
+          this.torrentSeasonPlan[planIndex] = { episode, candidate: null, loading: false, error: error.message || 'Search failed' };
         }
         this.torrentSeasonPlan = [...this.torrentSeasonPlan];
       };
       const worker = async () => {
-        while (cursor <= expected) {
-          const episode = cursor++;
+        while (cursor < episodeNumbers.length) {
+          const episode = episodeNumbers[cursor++];
           await findEpisode(episode);
         }
       };
@@ -1223,6 +1475,7 @@ function torrentsView() {
       }
       this.torrentSeasonPlanQueuing = true;
       let queued = 0;
+      let alreadyOwned = 0;
       try {
         const profile = this.downloadRules.auto_profile ? this.profileForItem(media) : null;
         for (const row of this.torrentSeasonPlan) {
@@ -1230,15 +1483,26 @@ function torrentsView() {
           const item = row.candidate;
           const season = Number(item.season || this.torrentDetailSeason || 1);
           const episode = Number(row.episode);
-          await API.torrentDownload(item.magnet, `${item.mediaTitle} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`, item.category, {
-            ...(profile ? { profile_id: profile.id } : {}),
-            media_title: item.mediaTitle,
-            media_year: item.year || '',
-            media_type: item.type,
-            season,
-            episode,
-            fallback_candidates: item.fallbackCandidates || [],
-          });
+          try {
+            await API.torrentDownload(item.magnet, `${item.mediaTitle} S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`, item.category, {
+              ...(profile ? { profile_id: profile.id } : {}),
+              media_title: item.mediaTitle,
+              media_year: item.year || '',
+              media_type: item.type,
+              season,
+              episode,
+              fallback_candidates: item.fallbackCandidates || [],
+            });
+          } catch (error) {
+            if (error?.status === 409 && /already in jellyfin/i.test(String(error.message || ''))) {
+              row.queued = true;
+              row.alreadyInLibrary = true;
+              alreadyOwned += 1;
+              this.torrentSeasonPlan = [...this.torrentSeasonPlan];
+              continue;
+            }
+            throw error;
+          }
           row.queued = true;
           queued += 1;
           const totalQueued = this.torrentSeasonPlan.filter(planRow => planRow.queued).length;
@@ -1246,8 +1510,10 @@ function torrentsView() {
           this.torrentSeasonPlan = [...this.torrentSeasonPlan];
         }
         const totalQueued = this.torrentSeasonPlan.filter(row => row.queued).length;
-        this.torrentSeasonPlanStatus = `Season queued: ${totalQueued} exact episode torrents with source-reported seeders.`;
-        Alpine.store('app').toast(`Queued all ${totalQueued} episodes`, 'ok', 4500);
+        this.torrentSeasonPlanStatus = alreadyOwned
+          ? `Queued ${queued} missing episode${queued === 1 ? '' : 's'}; skipped ${alreadyOwned} already in Jellyfin.`
+          : `Season queued: ${totalQueued} exact episode torrents with source-reported seeders.`;
+        Alpine.store('app').toast(alreadyOwned ? `Queued ${queued}; skipped ${alreadyOwned} already saved` : `Queued all ${totalQueued} episodes`, 'ok', 4500);
         await Alpine.store('queue').poll?.();
       } catch (error) {
         this.torrentSeasonPlanStatus = `Queued ${queued} episodes before the request failed: ${error.message || 'unknown error'}`;
@@ -3305,7 +3571,15 @@ function torrentsView() {
     },
 
     dlKey(item) {
+      item = item || {};
       return item.info_hash || item.magnet || item.title;
+    },
+
+    torrentQualityLabel(item = {}) {
+      const text = String(item?.torrentTitle || item?.title || item?.name || '');
+      const match = text.match(/\b(2160p|4k|uhd|1080p|720p|576p|480p|360p)\b/i);
+      if (!match) return '';
+      return /^(4k|uhd)$/i.test(match[1]) ? '2160p' : match[1].toLowerCase();
     },
 
     sourceLabel(name) {

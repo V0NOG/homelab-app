@@ -282,3 +282,29 @@ async def series_has_episode(title: str, season: int, episode: int) -> bool:
         if row_season == season_num and row_episode == episode_num:
             return True
     return False
+
+
+async def series_episode_numbers(title: str) -> dict[int, list[int]]:
+    """Return the exact episode numbers Jellyfin owns, grouped by season."""
+    if not title.strip():
+        return {}
+    series_id = await _matching_series_id(title)
+    if not series_id:
+        return {}
+    data = await _get(
+        f"/Shows/{series_id}/Episodes",
+        Fields="IndexNumber,ParentIndexNumber",
+        Limit=2000,
+    )
+    rows = data.get("Items") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+    grouped: dict[int, set[int]] = {}
+    for row in rows or []:
+        try:
+            season = int(row.get("ParentIndexNumber") or 0)
+            episode = int(row.get("IndexNumber") or 0)
+        except (TypeError, ValueError):
+            continue
+        if season <= 0 or episode <= 0:
+            continue
+        grouped.setdefault(season, set()).add(episode)
+    return {season: sorted(episodes) for season, episodes in grouped.items()}

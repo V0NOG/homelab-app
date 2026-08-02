@@ -1318,6 +1318,13 @@ async def media_details(
     ]
     reported_season_count = int(data.get("number_of_seasons") or 0)
     detected_season_count = max([int(row.get("number") or 0) for row in season_rows] or [0])
+    library_episodes = {}
+    series_title = str(data.get("name") or data.get("original_name") or "").strip()
+    if kind == "tv" and series_title:
+        try:
+            library_episodes = await jellyfin.series_episode_numbers(series_title)
+        except Exception:
+            library_episodes = {}
     return JSONResponse({
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},
         "type": media_type,
@@ -1340,6 +1347,7 @@ async def media_details(
         "genres": [g.get("name") for g in data.get("genres") or [] if g.get("name")],
         "rating": round(float(data.get("vote_average") or 0), 1) if data.get("vote_average") is not None else 0,
         "seasons": season_rows,
+        "libraryEpisodes": {str(season): episodes for season, episodes in library_episodes.items()},
     })
 
 

@@ -15,13 +15,13 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=372" />
+  <link rel="stylesheet" href="/css/app.css?v=373" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '372';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '373';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
-      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
+      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
 
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
@@ -1612,8 +1612,151 @@
   </div>
 
   <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrent_cinema')"
-       class="wrap torrentCinemaPage" x-cloak>
+       class="wrap torrentCinemaPage torrentCinemaMobilePage" x-cloak>
     <section class="torrentCinemaFrame torrent">
+      <div class="torrentMobileV2" :data-section="mobileTorrentSection">
+        <header class="torrentMobileV2Top">
+          <button type="button" class="torrentMobileV2Brand" @click="mobileTorrentAppSwitcherOpen=true">
+            <small x-text="mobileTorrentSection==='discover' ? 'PiMedia · Find and bring home' : mobileTorrentSection==='search' ? 'Titles first · torrents second' : mobileTorrentSection==='review' ? 'Only finished downloads needing you' : mobileTorrentSection==='queue' ? 'Transmission + import progress' : 'Saved on this device'"></small>
+            <strong x-text="mobileTorrentSection==='discover' ? 'Torrents' : mobileTorrentSection.charAt(0).toUpperCase()+mobileTorrentSection.slice(1)"></strong>
+          </button>
+          <div class="torrentMobileV2TopActions">
+            <button type="button" @click="mobileTorrentAppSwitcherOpen=true" aria-label="Open PiMedia apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button>
+            <button type="button" @click="torrentMobileSetSection('search')" aria-label="Search torrents"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+            <button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </header>
+
+        <main class="torrentMobileV2Body">
+          <section x-show="mobileTorrentSection==='discover' && section!=='detail'" x-cloak>
+            <section class="torrentMobileV2Hero">
+              <span class="torrentMobileV2Eyebrow">Discover</span>
+              <h2>What do you want to watch?</h2>
+              <p>Pick the title first. PiMedia finds the safest torrent and checks Jellyfin before downloading.</p>
+              <div class="torrentMobileV2SearchWrap" @click.outside="torrentSeedOpen=false">
+                <form class="torrentMobileV2Search" @submit.prevent="torrentMobileSubmitSearch()">
+                  <input x-model="torrentSeedQuery" @focus="focusTorrentSeedSearch()" @input="scheduleTorrentSeedSearch()" placeholder="Movie, show, anime or episode" autocomplete="off" />
+                  <button type="submit" aria-label="Run torrent search"><span class="spinner sm" x-show="torrentSeedLoading"></span><svg x-show="!torrentSeedLoading" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+                </form>
+                <div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading)" x-cloak>
+                  <div class="torrentMobileV2Loading" x-show="torrentSeedLoading && !torrentSeedResults.length"><span class="spinner sm"></span> Finding titles…</div>
+                  <template x-for="seed in torrentSeedResults.slice(0,6)" :key="'torrent-mobile-seed:'+seed.id">
+                    <button type="button" @click="torrentMobileOpenMedia(seed)"><span class="torrentMobileV2Poster small"><img :src="torrentCinemaPoster(seed) || torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt="" /></span><span><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></span><span class="chip blue" x-text="torrentMediaKind(seed)"></span></button>
+                  </template>
+                </div>
+              </div>
+              <div class="torrentMobileV2SourceStrip"><span><i></i>TMDB</span><span><i></i><b x-text="(sources.length || 3)+' torrent sources'"></b></span><span><i></i>Jellyfin checked</span></div>
+            </section>
+
+            <div class="torrentMobileV2SectionHead"><div><small>Your server</small><h3>Recently added</h3></div><button type="button" @click="refreshTorrentCinemaRecentlyAdded()">Refresh</button></div>
+            <div class="torrentMobileV2Rail">
+              <template x-for="item in torrentCinemaRecentItems(10)" :key="'torrent-mobile-recent:'+item._key"><button type="button" class="torrentMobileV2Card" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster"><img :src="item.posterUrl || item.fallbackPosterUrl" alt="" loading="lazy" /></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.subtitle || torrentCinemaSubtitle(item)"></small></button></template>
+            </div>
+
+            <div class="torrentMobileV2SectionHead"><div><small>Because you watched</small><h3>Movies for you</h3></div><button type="button" @click="mobileTorrentFilter='movie'; torrentMobileSetSection('search')">See all</button></div>
+            <div class="torrentMobileV2Rail">
+              <template x-for="item in torrentCinemaRecommendationItems('movie',10)" :key="'torrent-mobile-movie:'+item._key"><button type="button" class="torrentMobileV2Card" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster"><img :src="item.posterUrl || item.fallbackPosterUrl" alt="" loading="lazy" /></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.reason || item.subtitle || 'Recommended movie'"></small></button></template>
+            </div>
+
+            <div class="torrentMobileV2SectionHead"><div><small>New episodes</small><h3>TV & anime</h3></div><button type="button" @click="mobileTorrentFilter='tv'; torrentMobileSetSection('search')">See all</button></div>
+            <div class="torrentMobileV2Rows">
+              <template x-for="item in [...torrentCinemaRecommendationItems('tv',5),...torrentCinemaRecommendationItems('anime',5)].slice(0,6)" :key="'torrent-mobile-tv:'+item._key"><button type="button" class="torrentMobileV2Row" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster row"><img :src="item.posterUrl || item.fallbackPosterUrl" alt="" loading="lazy" /></span><span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.reason || item.subtitle || torrentCinemaSubtitle(item)"></small></span><span>›</span></button></template>
+            </div>
+          </section>
+
+          <section x-show="mobileTorrentSection==='search' && section!=='detail'" x-cloak>
+            <section class="torrentMobileV2Hero">
+              <span class="torrentMobileV2Eyebrow">Universal search</span><h2>Find the exact release.</h2><p>Search understands title, year, season, episode and anime part naming.</p>
+              <div class="torrentMobileV2SearchWrap" @click.outside="torrentSeedOpen=false"><form class="torrentMobileV2Search" @submit.prevent="torrentMobileSubmitSearch()"><input data-torrent-mobile-search x-model="torrentSeedQuery" @focus="focusTorrentSeedSearch()" @input="scheduleTorrentSeedSearch()" placeholder="Movie, show, anime or episode" autocomplete="off"/><button type="submit" aria-label="Run torrent search"><span class="spinner sm" x-show="torrentSeedLoading"></span><svg x-show="!torrentSeedLoading" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form><div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && torrentSeedResults.length" x-cloak><template x-for="seed in torrentSeedResults.slice(0,6)" :key="'torrent-mobile-search-seed:'+seed.id"><button type="button" @click="torrentMobileOpenMedia(seed)"><span class="torrentMobileV2Poster small"><img :src="torrentCinemaPoster(seed) || torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><span><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></span><span class="chip blue" x-text="torrentMediaKind(seed)"></span></button></template></div></div>
+            </section>
+            <div class="torrentMobileV2SectionHead"><div><small x-text="torrentSeedQuery ? 'Results for '+torrentSeedQuery : 'Suggested searches'"></small><h3>Best matches</h3></div></div>
+            <div class="torrentMobileV2Filters"><template x-for="choice in [{id:'all',n:'All'},{id:'movie',n:'Movies'},{id:'tv',n:'TV'},{id:'anime',n:'Anime'}]" :key="choice.id"><button type="button" :class="{active:mobileTorrentFilter===choice.id}" @click="mobileTorrentFilter=choice.id" x-text="choice.n"></button></template></div>
+            <div class="torrentMobileV2Rows"><template x-for="item in torrentMobileSearchRows()" :key="'torrent-mobile-result:'+(item.id || item.title)"><button type="button" class="torrentMobileV2Row" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster row"><img :src="torrentCinemaPoster(item) || torrentCinemaPosterSvg(torrentCinemaTitle(item))" alt="" loading="lazy"/></span><span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="torrentCinemaSubtitle(item)"></small></span><span>›</span></button></template></div>
+            <div class="torrentMobileV2Empty" x-show="torrentSeedLoading">Searching titles…</div><div class="torrentMobileV2Empty" x-show="!torrentSeedLoading && !torrentMobileSearchRows().length">No title matches yet. Try the title and year together.</div>
+          </section>
+
+          <section x-show="mobileTorrentSection==='review' && !mobileTorrentReviewOpen" x-cloak>
+            <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaReadyItems(0).length"></strong><small>Ready</small></span><span><strong x-text="Math.max(0,$store.queue.reviewCount-torrentCinemaReadyItems(0).length)"></strong><small>Auto moved</small></span><span><strong>0</strong><small>Failed</small></span></div>
+            <section class="torrentMobileV2Hero"><span class="torrentMobileV2Eyebrow">Exception inbox</span><h2>Check the files, then move.</h2><p>Verified single files move automatically. Season packs stop here so extras and final Jellyfin paths are clear.</p></section>
+            <div class="torrentMobileV2SectionHead"><div><small>Ready now</small><h3>Needs a decision</h3></div><button type="button" @click="$store.queue.poll(); $store.queue.loadTorrentExtras()">Refresh</button></div>
+            <div class="torrentMobileV2Rows"><template x-for="item in torrentCinemaReadyItems(0)" :key="'torrent-mobile-review:'+item.id"><button type="button" class="torrentMobileV2ReviewRow" @click="torrentMobileOpenReview(item)"><span x-text="torrentMediaKind(item)==='movie'?'MOV':'TV'"></span><span><strong x-text="item.title || item.name || 'Torrent ready'"></strong><small x-text="torrentCinemaQueueMeta(item) || 'Ready to review and move'"></small></span><i class="chip orange">Review</i></button></template></div>
+            <div class="torrentMobileV2Empty" x-show="!torrentCinemaReadyItems(0).length">Nothing needs review. Verified media moves into Jellyfin automatically.</div>
+          </section>
+
+          <section x-show="mobileTorrentSection==='queue' && !mobileTorrentQueueOpen" x-cloak>
+            <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaActiveItems().length"></strong><small>Active</small></span><span><strong x-text="torrentCinemaQueueSpeedLabel()"></strong><small>Speed</small></span><span><strong x-text="torrentCinemaReadyItems(0).length"></strong><small>Review</small></span></div>
+            <div class="torrentMobileV2Transfers"><template x-for="item in torrentCinemaActiveItems()" :key="'torrent-mobile-queue:'+item.id"><button type="button" @click="torrentMobileOpenQueue(item)"><header><span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span><i class="chip blue" x-text="item.progress!=null?torrentProgressLabel(item.progress):(item.status_label||item.status||'Active')"></i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></span><footer><span x-text="item.status_message || item.health_detail || 'Transmission is working'"></span><span>Details ›</span></footer></button></template></div>
+            <div class="torrentMobileV2Empty" x-show="!torrentCinemaActiveItems().length">No active torrents. New downloads appear here while Transmission and PiMedia work.</div>
+          </section>
+
+          <section x-show="mobileTorrentSection==='offline'" x-cloak>
+            <section class="torrentMobileV2Hero"><span class="torrentMobileV2Eyebrow">Travel ready</span><h2>Watch without your server.</h2><p>Imported movies and episodes can be saved here after the torrent finishes.</p></section>
+            <div class="torrentMobileV2SectionHead"><div><small>On this device</small><h3>Saved offline</h3></div><button type="button" @click="loadOfflineItems()">Refresh</button></div>
+            <div class="torrentMobileV2Rows"><template x-for="item in offlineItems" :key="'torrent-mobile-offline:'+item.id"><button type="button" class="torrentMobileV2OfflineRow" @click="openOfflineItem(item)"><span>▶</span><span><strong x-text="item.title || item.name || item.filename || 'Offline video'"></strong><small x-text="offlineMeta(item)"></small></span><i class="chip green">Saved</i></button></template></div>
+            <div class="torrentMobileV2Empty" x-show="!offlineItems.length && !offlineLoading">No offline torrent media yet.</div>
+            <div class="torrentMobileV2SectionHead"><div><small>From Jellyfin storage</small><h3>Save more</h3></div></div>
+            <div class="torrentMobileV2Filters"><button type="button" :class="{active:offlineBrowseRoot==='movies'}" @click="switchOfflineBrowseRoot('movies')">Movies</button><button type="button" :class="{active:offlineBrowseRoot==='tv'}" @click="switchOfflineBrowseRoot('tv')">TV</button></div>
+            <button class="torrentMobileV2FolderBack" type="button" x-show="offlineBrowsePath" @click="loadOfflineBrowse(offlineBrowseParent())">← Back one folder</button>
+            <div class="torrentMobileV2Rows"><template x-for="item in filteredOfflineBrowseItems().slice(0,24)" :key="'torrent-mobile-browse:'+(item.rel||item.name)"><button type="button" class="torrentMobileV2OfflineRow" @click="item.is_dir ? loadOfflineBrowse(item.rel) : saveBrowseItemOffline(item)"><span x-text="item.is_dir?'DIR':'↓'"></span><span><strong x-text="item.name || item.rel"></strong><small x-text="item.is_dir?'Folder':offlineMeta(item)"></small></span><i class="chip blue" x-show="!item.is_dir" x-text="isBrowseItemSaving(item)?'Saving':(isBrowseItemOffline(item)?'Saved':'Save')"></i></button></template></div>
+          </section>
+        </main>
+
+        <section class="torrentMobileV2Detail" x-show="section==='detail' && selectedTorrent" x-cloak>
+          <header><button type="button" @click="torrentMobileCloseDetail()"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mobileTorrentSourcesOpen=true">Sources</button></header>
+          <div class="torrentMobileV2DetailHero"><span class="torrentMobileV2Poster"><img :src="torrentCinemaPoster(selectedTorrent) || torrentCinemaPosterSvg(torrentCinemaTitle(selectedTorrent))" alt=""/></span><div><span class="chip blue" x-text="torrentMediaKind(selectedTorrent)"></span><h2 x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent details'"></h2><small x-text="[selectedTorrent?.year,torrentMobileReleaseStatus()].filter(Boolean).join(' · ')"></small></div></div>
+          <p class="torrentMobileV2Intro" x-text="selectedTorrent?.overview || selectedTorrent?.description || 'Choose exactly what to add. PiMedia checks quality, seeds, release coverage, and Jellyfin duplicates first.'"></p>
+          <section class="torrentMobileV2Panel" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent))">
+            <header><span><strong>Season and release status</strong><small x-text="torrentMobileReleaseStatus()"></small></span><i class="chip" :class="torrentDetailIsCurrentlyAiring()?'orange':'green'" x-text="torrentDetailIsCurrentlyAiring()?'Airing':'Mapped'"></i></header>
+            <label class="torrentMobileV2Release"><span>Release</span><select :value="torrentSelectedReleaseKey()" @change="selectTorrentDetailRelease($event.target.value)"><template x-for="choice in torrentReleaseChoices()" :key="'torrent-mobile-release:'+choice.key"><option :value="choice.key" x-text="choice.label"></option></template></select></label>
+            <p class="torrentMobileV2Mapping" x-show="torrentMobileReleaseMappingText()" x-text="torrentMobileReleaseMappingText()"></p>
+            <div class="torrentMobileV2Episodes"><template x-for="episode in torrentMobileEpisodeRows()" :key="'torrent-mobile-episode:'+episode.episode"><button type="button" :class="{future:episode.future,selected:episode.selected,have:episode.inLibrary,ready:episode.ready,missing:episode.missing,queued:episode.queued}" @click="torrentMobileSelectEpisode(episode.episode)" x-text="episode.label"></button></template></div>
+          </section>
+          <section class="torrentMobileV2Panel" x-show="['tv','anime'].includes(torrentMediaKind(selectedTorrent))">
+            <header><span><strong>Download scope</strong><small>Future episodes never block currently released ones.</small></span></header>
+            <div class="torrentMobileV2Scopes">
+              <button type="button" :class="{active:mobileTorrentScope==='released'}" @click="setTorrentMobileScope('released')"><i></i><span><strong>Released episodes</strong><small x-text="torrentDetailIsCurrentlyAiring()?torrentDetailPlanEpisodeCount()+' episodes available now':'Complete current season'"></small></span><em x-show="mobileTorrentScope==='released'">Selected</em></button>
+              <button type="button" :class="{active:mobileTorrentScope==='missing'}" @click="setTorrentMobileScope('missing')"><i></i><span><strong>Missing episodes</strong><small>Check every released episode and queue only usable missing matches.</small></span><em x-show="mobileTorrentScope==='missing'">Selected</em></button>
+              <button type="button" :class="{active:mobileTorrentScope==='episode'}" @click="setTorrentMobileScope('episode')"><i></i><span><strong>One episode</strong><small x-text="'Episode '+Number(torrentDetailEpisode||1)+' selected'"></small></span><em x-show="mobileTorrentScope==='episode'">Selected</em></button>
+            </div>
+            <p class="torrentMobileV2PlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
+          </section>
+          <section class="torrentMobileV2Panel">
+            <header><span><strong>Recommended match</strong><small x-text="alternativesLoading?'Searching torrent sources…':(selectedTorrent?.torrentTitle || selectedTorrent?.title || 'No seeded match yet')"></small></span><i class="chip green" x-show="hasValidMagnet(selectedTorrent)">Verified</i></header>
+            <div class="torrentMobileV2Candidate" x-show="selectedTorrent"><span><strong x-text="[torrentQualityLabel(selectedTorrent), selectedTorrent?.size || (selectedTorrent?.size_bytes ? fmtSize(selectedTorrent.size_bytes) : '')].filter(Boolean).join(' · ') || 'Torrent candidate'"></strong><small x-text="(selectedTorrent?.seeders ?? 0)+' seeders · '+(selectedTorrent?.source || 'torrent source')"></small></span><button type="button" @click="mobileTorrentSourcesOpen=true">Change</button></div>
+            <p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p>
+          </section>
+          <div class="torrentMobileV2DetailActions"><button type="button" @click="$store.app.toast('Saved for later','ok')">♡</button><button type="button" class="primary" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing" x-text="torrentMobilePrimaryLabel()"></button><button type="button" @click="mobileTorrentSourcesOpen=true">•••</button></div>
+        </section>
+
+        <section class="torrentMobileV2Subpage" x-show="mobileTorrentReviewOpen" x-cloak>
+          <header><button type="button" @click="torrentMobileCloseReview()"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Review</button><button type="button" class="danger" @click="deleteTorrentCinemaReview()">Delete</button></header>
+          <span class="chip orange">Ready to move</span><h2 x-text="torrentCinemaReviewTitle()"></h2><p>Select files and confirm the Jellyfin destination.</p>
+          <section class="torrentMobileV2Panel"><header><span><strong>Downloaded files</strong><small>Keep media; samples and text files stay excluded.</small></span><i class="chip green" x-text="torrentCinemaReviewKeepCountLabel()"></i></header><div class="torrentMobileV2Files"><template x-for="file in torrentCinemaReviewFiles()" :key="file.rel||file.name"><article :class="{remove:!file.keep}"><button type="button" @click="toggleTorrentCinemaReviewFile(file)" x-text="file.keep?'Keep':'Remove'"></button><span><strong x-text="file.name||file.rel"></strong><small x-text="torrentCinemaReviewFilePreview(file)"></small></span></article></template></div></section>
+          <section class="torrentMobileV2Panel"><header><span><strong>Move preview</strong><small>Jellyfin-safe final paths.</small></span><i class="chip green">Verified</i></header><div class="torrentMobileV2Paths"><template x-for="path in torrentCinemaReviewPreviewPaths().slice(0,8)" :key="path"><span x-text="path"></span></template></div></section>
+          <div class="torrentMobileV2Actions"><button type="button" class="danger" @click="deleteTorrentCinemaReview()">Delete staged files</button><button type="button" class="primary" @click="approveTorrentCinemaReview()" :disabled="cinemaReviewApproving" x-text="cinemaReviewApproving?'Moving…':'Approve & move'"></button></div>
+        </section>
+
+        <section class="torrentMobileV2Subpage" x-show="mobileTorrentQueueOpen && torrentCinemaQueueDetailItem()" x-cloak>
+          <header><button type="button" @click="mobileTorrentQueueOpen=false"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Queue</button><button type="button" class="danger" @click="torrentMobileCancelQueueItem()">Cancel</button></header>
+          <span class="chip blue" x-text="torrentCinemaQueueIssueTitle()"></span><h2 x-text="torrentCinemaQueueDetailItem()?.title || torrentCinemaQueueDetailItem()?.name || 'Torrent'"></h2><p x-text="torrentCinemaQueueIssueText()"></p>
+          <section class="torrentMobileV2Panel"><header><span><strong>Transmission</strong><small x-text="torrentCinemaQueueMeta(torrentCinemaQueueDetailItem())"></small></span><i class="chip green">Connected</i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(torrentCinemaQueueDetailItem()?.progress||0))+'%'"></i></span></section>
+          <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaQueueSpeedLabel()"></strong><small>Speed</small></span><span><strong x-text="torrentCinemaQueueDetailItem()?.peers_connected ?? '—'"></strong><small>Peers</small></span><span><strong x-text="torrentProgressLabel(torrentCinemaQueueDetailItem()?.progress||0)"></strong><small>Done</small></span></div>
+          <div class="torrentMobileV2Actions"><button type="button" @click="resumeQueuedTorrent(torrentCinemaQueueDetailItem()?.id)" x-text="torrentCinemaQueueCanKickstart(torrentCinemaQueueDetailItem())?'Resume':'Check again'"></button><button type="button" class="primary" @click="$store.app.showTab('queue')">Open full queue</button></div>
+        </section>
+
+        <div class="torrentMobileV2Sheet" x-show="mobileTorrentSourcesOpen" x-cloak @click.self="mobileTorrentSourcesOpen=false"><section><header><span><small>Choose torrent</small><strong x-text="selectedTorrent?.mediaTitle || selectedTorrent?.title || 'Torrent sources'"></strong><p>High-confidence 1080p+ matches appear first.</p></span><button type="button" @click="mobileTorrentSourcesOpen=false">×</button></header><div class="torrentMobileV2Candidates"><template x-for="candidate in torrentCandidateRows().slice(0,10)" :key="candidate._candidateKey"><button type="button" @click="useTorrentCandidate(candidate); mobileTorrentSourcesOpen=false"><span><strong x-text="candidate.title || candidate.torrentTitle"></strong><small x-text="[torrentQualityLabel(candidate), candidate.size || (candidate.size_bytes?fmtSize(candidate.size_bytes):''), (candidate.seeders??0)+' seeders'].filter(Boolean).join(' · ')"></small></span><i class="chip" :class="dlKey(candidate)===dlKey(selectedTorrent)?'green':'blue'" x-text="dlKey(candidate)===dlKey(selectedTorrent)?'Selected':'Use'"></i></button></template><div class="torrentMobileV2Empty" x-show="!torrentCandidateRows().length && alternativesLoading">Searching sources…</div></div><div class="torrentMobileV2Actions"><button type="button" @click="showLowQualityTorrents=true; resolveSelectedTorrentCandidates(selectedTorrent,{replaceSelected:true})">Show below 1080p</button><button type="button" @click="mobileTorrentSourcesOpen=false; searchManualTorrentCandidates()">Manual search</button></div></section></div>
+
+        <div class="torrentMobileV2Sheet" x-show="mobileTorrentAppSwitcherOpen" x-cloak @click.self="mobileTorrentAppSwitcherOpen=false"><section><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Torrent work keeps running while you move around PiMedia.</p></span><button type="button" @click="mobileTorrentAppSwitcherOpen=false">×</button></header><div class="torrentMobileV2AppGrid"><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Torrents'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="app.tab"><button type="button" :class="{active:app.tab==='torrent_cinema'}" @click="torrentMobileVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><strong x-text="app.label"></strong><small x-text="app.tab==='torrent_cinema'?'You are here':'Open workspace'"></small></button></template></div></section></div>
+
+        <nav class="torrentMobileV2Nav">
+          <button type="button" :class="{active:mobileTorrentSection==='discover'}" @click="torrentMobileSetSection('discover')"><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg><span>Discover</span></button>
+          <button type="button" :class="{active:mobileTorrentSection==='search'}" @click="torrentMobileSetSection('search')"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search</span></button>
+          <button type="button" :class="{active:mobileTorrentSection==='review'}" @click="torrentMobileSetSection('review')"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="m8 12 2.5 2.5L16 9M8 7h8"/></svg><span>Review</span><i x-show="torrentCinemaReadyItems(0).length" x-text="torrentCinemaReadyItems(0).length"></i></button>
+          <button type="button" :class="{active:mobileTorrentSection==='queue'}" @click="torrentMobileSetSection('queue')"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h10M5 17h7"/><path d="m17 15 2 2-2 2"/></svg><span>Queue</span><i x-show="torrentCinemaActiveItems().length" x-text="torrentCinemaActiveItems().length"></i></button>
+          <button type="button" :class="{active:mobileTorrentSection==='offline'}" @click="torrentMobileSetSection('offline')"><svg viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 20h14"/></svg><span>Offline</span></button>
+        </nav>
+      </div>
+
       <div class="torrentCinemaShell torrentShell">
         <aside class="torrentCinemaSide torrentSide">
           <div class="torrentSideSticky">
@@ -11746,7 +11889,7 @@
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=372"></script>
 <script defer src="/js/views/activity.js?v=343"></script>
-<script defer src="/js/views/torrents.js?v=363"></script>
+<script defer src="/js/views/torrents.js?v=373"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=372"></script>
 <script defer src="/js/views/music.js?v=343"></script>
