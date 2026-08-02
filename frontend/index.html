@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=367" />
+  <link rel="stylesheet" href="/css/app.css?v=368" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '367';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '368';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2890,7 +2890,7 @@
         </div>
 
         <section class="musicMobileV2Detail" x-show="section==='detail'" x-cloak>
-          <header class="musicMobileV2DetailTop"><button type="button" @click="goBackSection() || setSection('discover')">← Back</button><button type="button" @click="mobileOpenSources()">Sources</button></header>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="goBackSection() || setSection('discover')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mobileOpenSources()">Sources</button></header>
           <span class="musicMobileV2Art musicMobileV2DetailArt" :style="coverStyle(selected || {})"></span>
           <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip" x-text="selectedKind()"></span><h2 x-text="selectedTitle()"></h2><p x-text="selectedMeta()"></p></div>
           <template x-if="isArtistDetail()"><div><div class="musicMobileV2SectionHead"><div><small>Track list</small><h3>Choose a song</h3></div></div><div class="musicMobileV2Rows"><template x-for="(track,index) in detailTracks" :key="'mobile-artist-track-'+index"><button type="button" class="musicMobileV2Track" @click="openSongFromArtist(track)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction">›</span></button></template></div></div></template>
@@ -2900,7 +2900,7 @@
         </section>
 
         <section class="musicMobileV2Detail" x-show="section==='library' && libraryMobilePane==='selected' && librarySelected" x-cloak>
-          <header class="musicMobileV2DetailTop"><button type="button" @click="setLibraryMobilePane('songs')">← Library</button><button type="button" @click="repairLibrarySelected()">Edit metadata</button></header>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="setLibraryMobilePane('songs')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="repairLibrarySelected()">Edit metadata</button></header>
           <span class="musicMobileV2Art musicMobileV2DetailArt" :style="coverStyle(librarySelected || {})"></span>
           <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip is-green">In library</span><h2 x-text="itemTitle(librarySelected)"></h2><p x-text="itemSubtitle(librarySelected) || itemPath(librarySelected)"></p></div>
           <section class="musicMobileV2SourceBox"><header><div><h3>Available in Navidrome</h3><p x-text="itemPath(librarySelected)"></p></div><span class="musicMobileV2Chip is-green">Ready</span></header><div class="musicMobileV2Actions"><button type="button" @click="repairLibrarySelected()">File details</button><button type="button" class="primary" @click="previewLibraryFile(librarySelected)" x-text="libraryPreviewState(librarySelected)==='playing' ? 'Pause' : 'Play now'"></button></div></section>
@@ -2909,7 +2909,7 @@
         </section>
 
         <section class="musicMobileV2Player" x-show="mobilePlayerOpen && $store.previewPlayer.active" x-cloak>
-          <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false">⌄ Close</button><button type="button" @click="$store.previewPlayer.addCurrentToLibrary()">＋ Library</button></header>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="$store.previewPlayer.addCurrentToLibrary()">＋ Library</button></header>
           <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="coverStyle($store.previewPlayer.item || {})"></span>
           <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
           <div class="musicMobileV2Seek" @click="$store.previewPlayer.seekFromPointer($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i></div>

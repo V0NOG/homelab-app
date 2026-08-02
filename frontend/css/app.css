@@ -128,10 +128,12 @@
   .musicMobileV2Nav button { min-width: 0; min-height: 52px; display: grid; grid-template-rows: 22px auto; place-items: center; align-content: center; gap: 2px; padding: 0; border: 0; border-radius: 15px; background: transparent; color: #929daf; font-size: 8px; font-weight: 760; }
   .musicMobileV2Nav button.active { background: linear-gradient(145deg,rgba(255,128,184,.22),rgba(105,167,255,.16)); color: #fff; }
 
-  .musicMobileV2Detail,.musicMobileV2Player { position: fixed; z-index: 124; inset: 0; overflow-y: auto; padding: calc(17px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px)); background: radial-gradient(circle at 50% -5%,rgba(255,128,184,.28),transparent 34%),#090d14; }
+  .musicMobileV2Detail,.musicMobileV2Player { position: fixed; z-index: 124; inset: 0; overflow-y: auto; padding: 0 17px calc(86px + env(safe-area-inset-bottom,0px)); background: radial-gradient(circle at 50% -5%,rgba(255,128,184,.28),transparent 34%),#090d14; }
   .musicMobileV2Player { z-index: 128; background: radial-gradient(circle at 50% 12%,rgba(255,128,184,.32),transparent 42%),#090d14; }
-  .musicMobileV2DetailTop { position: sticky; z-index: 4; top: calc(-17px - env(safe-area-inset-top,0px)); display: flex; align-items: center; justify-content: space-between; padding: calc(17px + env(safe-area-inset-top,0px)) 0 15px; background: linear-gradient(#0b1018 68%,transparent); }
-  .musicMobileV2DetailTop button { min-height: 38px; padding: 0 12px; border: 1px solid var(--mum-line); border-radius: 12px; background: rgba(13,19,28,.8); }
+  .musicMobileV2DetailTop { position: sticky; z-index: 4; top: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -17px; padding: calc(10px + env(safe-area-inset-top,0px)) 17px 11px; border-bottom: 1px solid rgba(255,255,255,.07); background: rgba(9,13,19,.98); backdrop-filter: blur(18px); }
+  .musicMobileV2DetailTop button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; min-height: 40px; padding: 0 11px; border: 0; border-radius: 12px; background: transparent; color: #f7f8fb; font-weight: 760; }
+  .musicMobileV2DetailTop button:active { background: rgba(255,255,255,.07); }
+  .musicMobileV2DetailTop button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   .musicMobileV2DetailArt,.musicMobileV2PlayerArt { width: min(74vw,280px); aspect-ratio: 1; margin: 16px auto 22px; border-radius: 24px; box-shadow: 0 30px 70px rgba(0,0,0,.48); }
   .musicMobileV2PlayerArt { margin-top: 34px; }
   .musicMobileV2DetailCopy { text-align: center; }

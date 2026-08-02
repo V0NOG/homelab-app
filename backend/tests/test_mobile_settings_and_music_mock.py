@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=367' in html
-    assert "PIMEDIA_ASSET_VERSION = '367'" in html
-    assert "pimedia-shell-v367" in sw
+    assert 'app.css?v=368' in html
+    assert "PIMEDIA_ASSET_VERSION = '368'" in html
+    assert "pimedia-shell-v368" in sw
 
 
 def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
@@ -58,6 +58,10 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
     assert ".musicCinemaPage .musicMobileV2 { display: none; }" in css
     assert "@media (max-width: 760px)" in css
     assert ".musicCinemaPage .torrentCinemaFrame > .torrentCinemaShell { display: none !important; }" in css
+    assert "padding: 0 17px calc(86px + env(safe-area-inset-bottom,0px))" in css
+    assert "padding: calc(10px + env(safe-area-inset-top,0px)) 17px 11px" in css
+    assert "height: 40px; min-height: 40px" in css
+    assert '<path d="m15 18-6-6 6-6"/>' in html
     for marker in (
         "mobileOpenSearch",
         "mobileSubmitSearch",
