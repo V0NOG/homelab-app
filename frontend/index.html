@@ -15,13 +15,13 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=366" />
+  <link rel="stylesheet" href="/css/app.css?v=367" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '366';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '367';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
-      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
+      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
 
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
@@ -2760,6 +2760,181 @@
   <div x-show="$store.app.activeTab==='music_cinema'" x-data="musicCinemaView()" x-init="PiMediaLazyInit($data, 'music_cinema')"
        class="wrap torrentCinemaPage musicCinemaPage" x-cloak>
     <section class="torrentCinemaFrame music">
+      <section class="musicMobileV2"
+               @pimedia:music-player-open.window="mobilePlayerOpen=true"
+               @keydown.escape.window="if(mobileAppSwitcherOpen) mobileAppSwitcherOpen=false; else if(mobileSourceOpen) mobileSourceOpen=false; else if(mobileRepairOpen) mobileRepairOpen=false; else if(mobileQueueSelected) mobileQueueSelected=null; else if(mobilePlayerOpen) mobilePlayerOpen=false">
+        <div class="musicMobileV2Screen">
+          <header class="musicMobileV2Top">
+            <button class="musicMobileV2Brand" type="button" @click="mobileAppSwitcherOpen=true">
+              <small x-text="section==='library' ? 'Navidrome connected' : section==='queue' ? 'Imports and library scans' : section==='repair' ? 'Only items needing a decision' : section==='search' ? 'Library and providers' : 'PiMedia · Your private music space'"></small>
+              <strong x-text="section==='discover' ? 'Music' : section==='detail' ? selectedTitle() : section.charAt(0).toUpperCase()+section.slice(1)"></strong>
+            </button>
+            <div class="musicMobileV2TopActions">
+              <button type="button" class="musicMobileV2Icon" @click="mobileAppSwitcherOpen=true" aria-label="Open PiMedia apps">
+                <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+              </button>
+              <button type="button" class="musicMobileV2Icon" @click="mobileOpenSearch()" aria-label="Search music">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              </button>
+              <button type="button" class="musicMobileV2Icon" @click="$store.app.openSettingsSection('navidrome')" aria-label="Open music settings">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1A1.7 1.7 0 0 0 2.9 13.6H3v-4h-.1A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v-.1A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.14.38.36.73.66 1 .3.28.68.42 1.1.42H21v4h-.1a1.7 1.7 0 0 0-1.5.58Z"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <main class="musicMobileV2Body">
+            <section x-show="section==='discover'" x-cloak>
+              <div class="musicMobileV2Hero">
+                <span class="musicMobileV2Eyebrow">Discover</span>
+                <h2>What do you want to hear?</h2>
+                <p>Search your library and download providers together.</p>
+                <form class="musicMobileV2Search" @submit.prevent="mobileSubmitSearch()">
+                  <input x-model="query" @input="scheduleSuggestions()" placeholder="Artist, album or song" autocomplete="off" />
+                  <button type="submit" aria-label="Search music"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+                </form>
+                <div class="musicMobileV2SourceStrip">
+                  <span><i></i> Navidrome</span>
+                  <template x-for="provider in activeProviders().slice(0,2)" :key="'mobile-provider-'+provider.id"><span><i></i><b x-text="provider.displayName || provider.id"></b></span></template>
+                </div>
+              </div>
+
+              <template x-if="$store.previewPlayer.active">
+                <div>
+                  <div class="musicMobileV2SectionHead"><div><small>Continue listening</small><h3>Picked up where you left off</h3></div></div>
+                  <article class="musicMobileV2Listen" @click="mobilePlayerOpen=true">
+                    <span class="musicMobileV2Art musicMobileV2ListenArt" :style="coverStyle($store.previewPlayer.item || {})"></span>
+                    <span class="musicMobileV2RowCopy"><strong x-text="$store.previewPlayer.item?.title || 'Music preview'"></strong><small x-text="$store.previewPlayer.item?.sub || 'Preview source'"></small><span class="musicMobileV2Progress"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i></span></span>
+                    <button type="button" class="musicMobileV2Play" @click.stop="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><span x-text="$store.previewPlayer.playing ? 'Ⅱ' : '▶'"></span></button>
+                  </article>
+                </div>
+              </template>
+
+              <div class="musicMobileV2SectionHead"><div><small>For you</small><h3>Missing from your library</h3></div><button type="button" @click="refreshRecommendations()">Refresh</button></div>
+              <div class="musicMobileV2Rail" x-show="recommendationItems().length">
+                <template x-for="(item,index) in recommendationItems().slice(0,8)" :key="'mobile-rec-'+itemKey(item)+'-'+index">
+                  <button type="button" class="musicMobileV2Album" @click="openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2AlbumArt" :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item) || recommendationStatusLabel(item)"></small></button>
+                </template>
+              </div>
+              <div class="musicMobileV2Empty" x-show="recommendationsLoading">Finding recommendations…</div>
+              <div class="musicMobileV2Empty" x-show="!recommendationsLoading && !recommendationItems().length" x-text="recommendationStatus || 'Play or import some music to shape recommendations.'"></div>
+
+              <div class="musicMobileV2SectionHead"><div><small>Discover</small><h3>Listen again</h3></div><button type="button" @click="setSection('library')">Library</button></div>
+              <div class="musicMobileV2Rows">
+                <template x-for="(item,index) in defaultSuggestions().slice(0,4)" :key="'mobile-again-'+itemKey(item)+'-'+index">
+                  <button type="button" class="musicMobileV2Track" @click="openRecommendation(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Music recommendation'"></small></span><span class="musicMobileV2RowAction">›</span></button>
+                </template>
+              </div>
+            </section>
+
+            <section x-show="section==='search'" x-cloak>
+              <div class="musicMobileV2Hero">
+                <span class="musicMobileV2Eyebrow">Universal music search</span><h2>Find it, preview it, keep it.</h2><p>Local results appear first, followed by the strongest download matches.</p>
+                <form class="musicMobileV2Search" @submit.prevent="mobileSubmitSearch()"><input data-mobile-music-search x-model="query" @focus="focusSearch()" @input="scheduleSuggestions()" placeholder="Artist, album or song" autocomplete="off" /><button type="submit" aria-label="Run search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form>
+                <div class="musicMobileV2SourceStrip"><span><i></i> All sources</span><span><i></i> Library first</span><span><i></i> Best match</span></div>
+              </div>
+              <div class="musicMobileV2SectionHead"><div><small x-text="query ? 'Results for '+query : 'Start typing'"></small><h3>Best matches</h3></div></div>
+              <div class="musicMobileV2Rows">
+                <template x-for="(seed,index) in suggestions" :key="'mobile-search-'+suggestionRowKey(seed,index)">
+                  <button type="button" class="musicMobileV2Track" @click="openSeed(seed)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="suggestionCoverStyle(seed)"></span><span class="musicMobileV2RowCopy"><strong x-text="seed.label || itemTitle(seed)"></strong><small x-text="seedSubtitle(seed)"></small></span><span class="musicMobileV2Chip" x-text="seed.type || 'music'"></span></button>
+                </template>
+              </div>
+              <div class="musicMobileV2Empty" x-show="suggestionsLoading">Searching library and providers…</div>
+              <div class="musicMobileV2Empty" x-show="!suggestionsLoading && query.trim().length >= 2 && !suggestions.length">No close matches yet. Try an artist and song title together.</div>
+            </section>
+
+            <section x-show="section==='library'" x-cloak>
+              <div class="musicMobileV2LibraryHero">
+                <div><span class="musicMobileV2Eyebrow">Your collection</span><h2>Ready to play.</h2><p>Browse first. File actions stay inside each song.</p></div>
+                <div class="musicMobileV2LibraryStats"><span><strong x-text="libraryItems.length"></strong><small>Songs</small></span><span><strong x-text="playlistItems.length"></strong><small>Lists</small></span></div>
+              </div>
+              <div class="musicMobileV2Filters"><template x-for="mode in ['songs','albums','artists','playlists']" :key="mode"><button type="button" :class="{active:mobileLibraryMode===mode}" @click="mobileSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template></div>
+              <button class="musicMobileV2CollectionBack" type="button" x-show="mobileLibraryHeading" @click="mobileClearLibraryCollection()">← <span x-text="mobileLibraryHeading"></span></button>
+
+              <div class="musicMobileV2Rows" x-show="mobileLibraryMode==='songs'">
+                <template x-for="(item,index) in visibleLibraryItems()" :key="'mobile-library-'+itemKey(item)+'-'+index">
+                  <button type="button" class="musicMobileV2Track" @click="selectLibrary(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || itemPath(item)"></small></span><span class="musicMobileV2RowAction" @click.stop="previewLibraryFile(item)" x-text="libraryPreviewState(item)==='playing' ? 'Ⅱ' : '▶'"></span></button>
+                </template>
+              </div>
+              <div class="musicMobileV2Rows" x-show="mobileLibraryMode!=='songs' && !mobileLibraryHeading">
+                <template x-for="row in mobileLibraryCollections()" :key="row.key"><button type="button" class="musicMobileV2Track" @click="mobileOpenLibraryCollection(row)"><span class="musicMobileV2CollectionIcon" x-text="row.kind==='artist' ? '♬' : row.kind==='playlist' ? '≡' : '▣'"></span><span class="musicMobileV2RowCopy"><strong x-text="row.label"></strong><small x-text="row.sub"></small></span><span class="musicMobileV2RowAction">›</span></button></template>
+              </div>
+              <div class="musicMobileV2Rows" x-show="mobileLibraryHeading && playlistSelected?.id">
+                <template x-for="(track,index) in (playlistSelected?.tracks || [])" :key="'mobile-playlist-track-'+index+'-'+itemTitle(track)"><button type="button" class="musicMobileV2Track" @click="playPlaylistTrack(track,index)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction" x-text="playlistTrackPreviewState(track,index)==='playing' ? 'Ⅱ' : '▶'"></span></button></template>
+              </div>
+              <div class="musicMobileV2Empty" x-show="libraryLoading || playlistLoading">Loading your private music library…</div>
+              <div class="musicMobileV2Empty" x-show="!libraryLoading && mobileLibraryMode==='songs' && !visibleLibraryItems().length">No songs match this view.</div>
+              <button type="button" class="musicMobileV2More" x-show="mobileLibraryMode==='songs' && libraryRemainingCount()" @click="showMoreLibrary()" x-text="'Show '+Math.min(60,libraryRemainingCount())+' more songs'"></button>
+            </section>
+
+            <section x-show="section==='queue'" x-cloak>
+              <div class="musicMobileV2Stats"><div><strong x-text="Math.max(0,queueCount()-failedQueueCount())"></strong><small>Active</small></div><div><strong x-text="Math.max(0,queueItems.length-queueCount())"></strong><small>Finished</small></div><div><strong x-text="failedQueueCount()"></strong><small>Failed</small></div></div>
+              <div class="musicMobileV2Transfers">
+                <template x-for="(item,index) in queueItems" :key="'mobile-queue-'+(item.id || item.request_id || index)">
+                  <article class="musicMobileV2Transfer" @click="mobileOpenQueueItem(item)"><div class="musicMobileV2TransferHead"><div><h4 x-text="item.title || item.name || 'Music import'"></h4><p x-text="queueMeta(item)"></p></div><span class="musicMobileV2Chip" :class="{'is-green':['Done','Imported'].includes(queueStatus(item)),'is-red':queueStatus(item)==='Failed'}" x-text="queueStatus(item)"></span></div><span class="musicMobileV2Progress" x-show="queueProgress(item)"><i :style="'width:'+queueProgress(item)+'%'"></i></span><div class="musicMobileV2TransferMeta"><span x-text="item.stage || item.status || 'Queued'"></span><span>Details ›</span></div></article>
+                </template>
+              </div>
+              <div class="musicMobileV2SectionHead"><div><small>Exception inbox</small><h3 x-text="failedQueueCount() ? failedQueueCount()+' need attention' : 'Nothing needs you'"></h3></div><button type="button" @click="loadQueue()">Refresh</button></div>
+              <div class="musicMobileV2Empty" x-show="!queueItems.length">Verified tracks import and scan automatically. Failed matches will move to Repair.</div>
+            </section>
+
+            <section x-show="section==='repair'" x-cloak>
+              <div class="musicMobileV2Hero"><span class="musicMobileV2Eyebrow">Exception inbox</span><h2>Fix the uncertain ones.</h2><p>Normal imports stay out of this view. Review duplicates, missing artwork and weak metadata here.</p></div>
+              <div class="musicMobileV2SectionHead"><div><small>Needs review</small><h3 x-text="repairItems.length+' library issue'+(repairItems.length===1?'':'s')"></h3></div><button type="button" @click="refreshRepair()">Scan</button></div>
+              <div class="musicMobileV2Issues"><template x-for="(item,index) in repairItems" :key="'mobile-repair-'+(item.id || index)"><article class="musicMobileV2Issue" @click="mobileOpenRepair(item)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(item)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(item)"></strong><small x-text="repairMeta(item) || 'Metadata needs review'"></small></span><button type="button">Review</button></article></template></div>
+              <div class="musicMobileV2Empty" x-show="repairLoading">Scanning music metadata and artwork…</div>
+              <div class="musicMobileV2Empty" x-show="!repairLoading && !repairItems.length">Your library looks healthy. Only items needing a decision will appear here.</div>
+              <div class="musicMobileV2SectionHead"><div><small>Automatic care</small><h3>Library health</h3></div></div>
+              <div class="musicMobileV2Stats"><div><strong x-text="Math.max(0,libraryItems.length-repairItems.length)"></strong><small>Verified</small></div><div><strong x-text="repairHistory.length"></strong><small>Fixed</small></div><div><strong x-text="repairItems.length"></strong><small>Review</small></div></div>
+            </section>
+          </main>
+        </div>
+
+        <section class="musicMobileV2Detail" x-show="section==='detail'" x-cloak>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="goBackSection() || setSection('discover')">← Back</button><button type="button" @click="mobileOpenSources()">Sources</button></header>
+          <span class="musicMobileV2Art musicMobileV2DetailArt" :style="coverStyle(selected || {})"></span>
+          <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip" x-text="selectedKind()"></span><h2 x-text="selectedTitle()"></h2><p x-text="selectedMeta()"></p></div>
+          <template x-if="isArtistDetail()"><div><div class="musicMobileV2SectionHead"><div><small>Track list</small><h3>Choose a song</h3></div></div><div class="musicMobileV2Rows"><template x-for="(track,index) in detailTracks" :key="'mobile-artist-track-'+index"><button type="button" class="musicMobileV2Track" @click="openSongFromArtist(track)"><span class="musicMobileV2Art musicMobileV2RowArt" :style="coverStyle(track)"></span><span class="musicMobileV2RowCopy"><strong x-text="itemTitle(track)"></strong><small x-text="itemSubtitle(track)"></small></span><span class="musicMobileV2RowAction">›</span></button></template></div></div></template>
+          <template x-if="!isArtistDetail()"><section class="musicMobileV2SourceBox"><header><div><h3 x-text="recommendedSource() ? 'Recommended source' : 'Finding a source'"></h3><p x-text="recommendedSource() ? resultMeta(recommendedSource()) : sourceStatus"></p></div><span class="musicMobileV2Chip is-green" x-show="recommendedSource()">Best</span></header><div class="musicMobileV2Actions"><button type="button" @click="mobileOpenSources()">Change source</button><button type="button" class="primary" :disabled="!recommendedSource()" @click="mobileImportSource(recommendedSource())">Import</button></div></section></template>
+          <div class="musicMobileV2Empty" x-show="sourceLoading" x-text="sourceStatus || 'Checking music providers…'"></div>
+          <div class="musicMobileV2DetailActions" x-show="!isArtistDetail()"><button type="button" @click="mobileOpenSources()">•••</button><button type="button" class="primary" :disabled="!recommendedSource() || !canPreviewSource(recommendedSource())" @click="toggleSourcePreview(recommendedSource())" x-text="sourcePreviewLabel(recommendedSource())"></button><button type="button" @click="mobileImportSource(recommendedSource())">＋</button></div>
+        </section>
+
+        <section class="musicMobileV2Detail" x-show="section==='library' && libraryMobilePane==='selected' && librarySelected" x-cloak>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="setLibraryMobilePane('songs')">← Library</button><button type="button" @click="repairLibrarySelected()">Edit metadata</button></header>
+          <span class="musicMobileV2Art musicMobileV2DetailArt" :style="coverStyle(librarySelected || {})"></span>
+          <div class="musicMobileV2DetailCopy"><span class="musicMobileV2Chip is-green">In library</span><h2 x-text="itemTitle(librarySelected)"></h2><p x-text="itemSubtitle(librarySelected) || itemPath(librarySelected)"></p></div>
+          <section class="musicMobileV2SourceBox"><header><div><h3>Available in Navidrome</h3><p x-text="itemPath(librarySelected)"></p></div><span class="musicMobileV2Chip is-green">Ready</span></header><div class="musicMobileV2Actions"><button type="button" @click="repairLibrarySelected()">File details</button><button type="button" class="primary" @click="previewLibraryFile(librarySelected)" x-text="libraryPreviewState(librarySelected)==='playing' ? 'Pause' : 'Play now'"></button></div></section>
+          <form class="musicMobileV2Edit" x-show="libraryEditing" @submit.prevent="saveLibraryMetadataInline()"><label>Track<input x-model="libraryEditForm.track" /></label><label>Artist<input x-model="libraryEditForm.artist" /></label><label>Album<input x-model="libraryEditForm.album" /></label><button type="submit" class="primary" :disabled="libraryEditLoading">Save metadata</button><small x-text="libraryEditStatus"></small></form>
+          <div class="musicMobileV2DetailActions"><button type="button" :disabled="!canDeleteLibrarySelected()" @click="deleteLibrarySelected()">Delete</button><button type="button" class="primary" @click="previewLibraryFile(librarySelected)" x-text="libraryPreviewState(librarySelected)==='playing' ? 'Pause' : 'Play'"></button><button type="button" @click="repairLibrarySelected()">•••</button></div>
+        </section>
+
+        <section class="musicMobileV2Player" x-show="mobilePlayerOpen && $store.previewPlayer.active" x-cloak>
+          <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false">⌄ Close</button><button type="button" @click="$store.previewPlayer.addCurrentToLibrary()">＋ Library</button></header>
+          <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="coverStyle($store.previewPlayer.item || {})"></span>
+          <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
+          <div class="musicMobileV2Seek" @click="$store.previewPlayer.seekFromPointer($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i></div>
+          <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
+          <div class="musicMobileV2PlayerControls"><button type="button" @click="$store.previewPlayer.seek(Math.max(0,(($store.previewPlayer.time||0)-10)/Math.max(1,$store.previewPlayer.duration||1)))">↶</button><button type="button" @click="$store.previewPlayer.seek(0)">|‹</button><button type="button" class="main" @click="$store.previewPlayer.toggle()" x-text="$store.previewPlayer.playing ? 'Ⅱ' : '▶'"></button><button type="button" @click="$store.previewPlayer.next()">›|</button><button type="button" @click="$store.previewPlayer.seek(Math.min(1,(($store.previewPlayer.time||0)+10)/Math.max(1,$store.previewPlayer.duration||1)))">↷</button></div>
+          <section class="musicMobileV2SourceBox"><header><div><h3>Playing a private preview</h3><p x-text="$store.previewPlayer.item?.provider || 'Music source'"></p></div><span class="musicMobileV2Chip is-green">Connected</span></header></section>
+        </section>
+
+        <div class="musicMobileV2Sheet" x-show="mobileSourceOpen" x-cloak @click.self="mobileSourceOpen=false"><section class="musicMobileV2SheetPanel"><header><div><span class="musicMobileV2Eyebrow">Choose source</span><h3 x-text="selectedTitle()"></h3><p>Preview first, then import the version you want.</p></div><button type="button" @click="mobileSourceOpen=false">×</button></header><form class="musicMobileV2Search musicMobileV2ManualSearch" @submit.prevent="manualSourceSearch()"><input x-model="manualQuery" placeholder="Artist and track" /><button type="submit" aria-label="Search sources"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form><div class="musicMobileV2SourceChoices"><template x-for="(result,index) in sourceResults" :key="'mobile-source-'+requestKey(result)+'-'+index"><article><span class="musicMobileV2CollectionIcon" x-text="String(sourceLabel(result)).slice(0,1)"></span><span class="musicMobileV2RowCopy" @click="selectSource(result)"><strong x-text="result.title || 'Music source'"></strong><small x-text="resultMeta(result)"></small></span><button type="button" :disabled="!canPreviewSource(result)" @click="toggleSourcePreview(result)" x-text="sourcePreviewLabel(result)"></button><button type="button" class="primary" @click="mobileImportSource(result)">Import</button></article></template></div><div class="musicMobileV2Empty" x-show="sourceLoading" x-text="sourceStatus"></div><div class="musicMobileV2Empty" x-show="!sourceLoading && !sourceResults.length">No source match yet. Adjust the search above and try again.</div></section></div>
+
+        <div class="musicMobileV2Sheet" x-show="mobileQueueSelected" x-cloak @click.self="mobileQueueSelected=null"><section class="musicMobileV2SheetPanel"><header><div><span class="musicMobileV2Eyebrow">Import detail</span><h3 x-text="mobileQueueSelected?.title || mobileQueueSelected?.name || 'Music import'"></h3><p x-text="queueMeta(mobileQueueSelected)"></p></div><button type="button" @click="mobileQueueSelected=null">×</button></header><span class="musicMobileV2Chip" x-text="queueStatus(mobileQueueSelected)"></span><div class="musicMobileV2Progress musicMobileV2QueueProgress"><i :style="'width:'+queueProgress(mobileQueueSelected)+'%'"></i></div><div class="musicMobileV2Stats"><div><strong x-text="queueProgress(mobileQueueSelected)+'%'"></strong><small>Progress</small></div><div><strong x-text="mobileQueueSelected?.provider || 'Auto'"></strong><small>Provider</small></div><div><strong x-text="mobileQueueSelected?.format || mobileQueueSelected?.quality || 'Best'"></strong><small>Format</small></div></div></section></div>
+
+        <div class="musicMobileV2Sheet" x-show="mobileRepairOpen" x-cloak @click.self="mobileRepairOpen=false"><section class="musicMobileV2SheetPanel"><header><div><span class="musicMobileV2Eyebrow">Needs review</span><h3 x-text="itemTitle(repairSelected)"></h3><p>PiMedia has kept the current library file unchanged.</p></div><button type="button" @click="mobileRepairOpen=false">×</button></header><section class="musicMobileV2SourceBox"><header><div><h3>Suggested fix</h3><p x-text="repairMeta(repairSelected) || 'Use the strongest verified artwork and metadata match.'"></p></div><span class="musicMobileV2Chip is-green">Safe</span></header><div class="musicMobileV2Actions"><button type="button" @click="ignoreRepairSelected(); mobileRepairOpen=false">Keep current</button><button type="button" class="primary" :disabled="repairLoading" @click="applyRepairSuggestion(); mobileRepairOpen=false">Use suggestion</button></div></section></section></div>
+
+        <div class="musicMobileV2Sheet" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section class="musicMobileV2SheetPanel"><header><div><span class="musicMobileV2Eyebrow">PiMedia</span><h3>Go somewhere else</h3><p>Music keeps playing while you move around PiMedia.</p></div><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div class="musicMobileV2AppGrid"><template x-for="app in [{tab:'home',label:'Home'},{tab:'torrents',label:'Torrents'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="app.tab"><button type="button" :class="{active:app.tab==='music_cinema'}" @click="mobileVisitApp(app.tab)"><span class="musicMobileV2AppIcon" x-html="$store.app.mobileAppIcon(app.tab)"></span><strong x-text="app.label"></strong><small x-text="app.tab==='music_cinema' ? 'You are here' : 'Open workspace'"></small></button></template></div></section></div>
+
+        <nav class="musicMobileV2Nav" aria-label="Music navigation">
+          <button type="button" :class="{active:section==='discover' || section==='detail'}" @click="setSection('discover')"><svg viewBox="0 0 24 24"><path d="m12 3 1.6 5.3L19 10l-5.4 1.7L12 17l-1.6-5.3L5 10l5.4-1.7L12 3Z"/></svg><span>Discover</span></button>
+          <button type="button" :class="{active:section==='search'}" @click="mobileOpenSearch()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Search</span></button>
+          <button type="button" :class="{active:section==='library'}" @click="setSection('library')"><svg viewBox="0 0 24 24"><path d="M4 4h5v16H4zM11 4h4v16h-4zM17 6l3-1v15h-3z"/></svg><span>Library</span></button>
+          <button type="button" :class="{active:section==='queue'}" @click="setSection('queue')"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h10M5 17h7"/><path d="m17 15 2 2-2 2"/></svg><span>Queue</span></button>
+          <button type="button" :class="{active:section==='repair'}" @click="setSection('repair')"><svg viewBox="0 0 24 24"><path d="m14 6 4 4M13 7l4-4 4 4-4 4M4 20l7-7M7 13l4 4"/></svg><span>Repair</span></button>
+        </nav>
+      </section>
+
       <div class="torrentCinemaShell torrentShell">
         <aside class="torrentCinemaSide torrentSide">
           <div class="torrentSideSticky">
@@ -11427,7 +11602,7 @@
      @touchmove.passive="$store.nowPlaying.touchMove($event)"
      @touchend.passive="$store.nowPlaying.touchEnd($event)"
      :style="$store.nowPlaying.swipeStyle()"
-     @click="$store.mediaDetail.show({kind:$store.nowPlaying.display?.kind || 'media', title:$store.nowPlaying.display?.title, sub:$store.nowPlaying.display?.sub, summary:$store.nowPlaying.display?.kind === 'preview' ? 'Preview playback stays separate from adding media to the library.' : 'Open the related media section for more actions.'}, [{label:'Open', primary:true, handler:()=>$store.nowPlaying.openInApp()}, {label:'Close player', handler:()=>$store.previewPlayer?.close()}])"
+     @click="$store.app.activeTab==='music_cinema' && window.matchMedia?.('(max-width: 760px)').matches ? window.dispatchEvent(new CustomEvent('pimedia:music-player-open')) : $store.mediaDetail.show({kind:$store.nowPlaying.display?.kind || 'media', title:$store.nowPlaying.display?.title, sub:$store.nowPlaying.display?.sub, summary:$store.nowPlaying.display?.kind === 'preview' ? 'Preview playback stays separate from adding media to the library.' : 'Open the related media section for more actions.'}, [{label:'Open', primary:true, handler:()=>$store.nowPlaying.openInApp()}, {label:'Close player', handler:()=>$store.previewPlayer?.close()}])"
      :title="'Now playing on ' + ($store.nowPlaying.display?.source || '')">
 
   <!-- Art / icon -->
@@ -11556,7 +11731,7 @@
 <script defer src="/js/views/activity.js?v=343"></script>
 <script defer src="/js/views/torrents.js?v=363"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=345"></script>
+<script defer src="/js/views/music-cinema.js?v=367"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=365"></script>
 <script defer src="/js/views/services.js?v=365"></script>

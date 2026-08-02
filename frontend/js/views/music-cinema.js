@@ -74,6 +74,13 @@ function musicCinemaView() {
     _suppressSectionHistory: false,
     repairStatus: '',
     repairAllSummary: null,
+    mobileAppSwitcherOpen: false,
+    mobilePlayerOpen: false,
+    mobileSourceOpen: false,
+    mobileQueueSelected: null,
+    mobileRepairOpen: false,
+    mobileLibraryMode: 'songs',
+    mobileLibraryHeading: '',
     artworkCache: {},
     suggestionCache: {},
     musicCarouselEdges: {},
@@ -129,6 +136,13 @@ function musicCinemaView() {
       this.playlistTrackFilter = '';
       this.repairItems = [];
       this.repairSelected = null;
+      this.mobileAppSwitcherOpen = false;
+      this.mobilePlayerOpen = false;
+      this.mobileSourceOpen = false;
+      this.mobileQueueSelected = null;
+      this.mobileRepairOpen = false;
+      this.mobileLibraryMode = 'songs';
+      this.mobileLibraryHeading = '';
     },
 
     bindPreviewPlayerEvents() {
@@ -139,7 +153,7 @@ function musicCinemaView() {
     },
 
     setSection(section) {
-      const next = ['discover', 'detail', 'queue', 'library', 'repair'].includes(section) ? section : 'discover';
+      const next = ['discover', 'search', 'detail', 'queue', 'library', 'repair'].includes(section) ? section : 'discover';
       const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
@@ -153,6 +167,103 @@ function musicCinemaView() {
         Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
       }
       if (next === 'repair') Promise.allSettled([this.loadRepair(false), this.loadRepairHistory()]);
+    },
+
+    async mobileOpenSearch(focus = true) {
+      this.setSection('search');
+      this.suggestionsOpen = true;
+      if (!this.suggestions.length) this.suggestions = this.defaultSuggestions();
+      if (focus) Alpine.nextTick(() => document.querySelector('.musicMobileV2 [data-mobile-music-search]')?.focus());
+    },
+
+    async mobileSubmitSearch() {
+      const q = this.query.trim();
+      if (!q) {
+        Alpine.store('app')?.toast?.('Enter an artist, album, or song', 'warn');
+        return;
+      }
+      this.setSection('search');
+      await this.submitSearch();
+    },
+
+    mobileVisitApp(tab) {
+      this.mobileAppSwitcherOpen = false;
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.();
+      if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
+      if (tab !== 'music_cinema') Alpine.store('app')?.showTab?.(tab);
+    },
+
+    mobileSetLibraryMode(mode = 'songs') {
+      this.mobileLibraryMode = ['songs', 'albums', 'artists', 'playlists'].includes(mode) ? mode : 'songs';
+      this.mobileLibraryHeading = '';
+      this.libraryFilter = '';
+      if (this.mobileLibraryMode === 'playlists' && !this.playlistItems.length) this.loadPlaylists(false);
+    },
+
+    mobileLibraryCollections(mode = this.mobileLibraryMode) {
+      if (mode === 'playlists') {
+        return (this.playlistItems || []).map(item => ({
+          key: `playlist:${item.id || item.name}`,
+          kind: 'playlist',
+          label: item.name || 'Playlist',
+          sub: `${item.songCount ?? item.trackCount ?? (item.tracks || []).length} songs${item.owner ? ` · ${item.owner}` : ''}`,
+          item,
+        }));
+      }
+      const accessor = mode === 'artists' ? item => this.itemArtist(item) : item => this.itemAlbum(item);
+      const rows = new Map();
+      for (const item of this.libraryItems || []) {
+        const label = String(accessor(item) || '').trim();
+        if (!label) continue;
+        const key = `${mode}:${label.toLowerCase()}`;
+        const current = rows.get(key) || { key, kind: mode === 'artists' ? 'artist' : 'album', label, count: 0, item };
+        current.count += 1;
+        rows.set(key, current);
+      }
+      return [...rows.values()]
+        .map(row => ({ ...row, sub: `${row.count} ${row.count === 1 ? 'song' : 'songs'}` }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    },
+
+    async mobileOpenLibraryCollection(row) {
+      if (!row) return;
+      if (row.kind === 'playlist') {
+        await this.selectPlaylist(row.item);
+        this.libraryMobilePane = 'playlists';
+        this.mobileLibraryHeading = row.label;
+        return;
+      }
+      this.mobileLibraryMode = 'songs';
+      this.mobileLibraryHeading = row.label;
+      this.libraryFilter = row.label;
+      this.resetLibraryWindow();
+    },
+
+    mobileClearLibraryCollection() {
+      this.mobileLibraryHeading = '';
+      this.libraryFilter = '';
+      this.libraryMobilePane = 'songs';
+      this.resetLibraryWindow();
+    },
+
+    mobileOpenQueueItem(item) {
+      this.mobileQueueSelected = item || null;
+    },
+
+    mobileOpenRepair(item) {
+      this.selectRepair(item);
+      this.mobileRepairOpen = !!item;
+    },
+
+    mobileOpenSources(result = this.recommendedSource()) {
+      if (result) this.selectSource(result);
+      this.mobileSourceOpen = true;
+    },
+
+    async mobileImportSource(result) {
+      if (result) this.selectSource(result);
+      await this.downloadRecommended();
+      this.mobileSourceOpen = false;
     },
 
     goBackSection() {

@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=366' in html
-    assert "PIMEDIA_ASSET_VERSION = '366'" in html
-    assert "pimedia-shell-v366" in sw
+    assert 'app.css?v=367' in html
+    assert "PIMEDIA_ASSET_VERSION = '367'" in html
+    assert "pimedia-shell-v367" in sw
 
 
 def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
@@ -37,3 +37,34 @@ def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
         "function openApps()",
     ):
         assert marker in mock
+
+
+def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    js = (ROOT / "frontend/js/views/music-cinema.js").read_text()
+
+    assert "music-mobile-shell-active" in html
+    assert 'class="musicMobileV2"' in html
+    assert 'class="musicMobileV2Nav"' in html
+    assert html.count("<span>Discover</span>") >= 1
+    assert html.count("<span>Search</span>") >= 1
+    assert html.count("<span>Library</span>") >= 1
+    assert html.count("<span>Queue</span>") >= 1
+    assert html.count("<span>Repair</span>") >= 1
+    assert "pimedia:music-player-open" in html
+    assert "Go somewhere else" in html
+    assert 'class="torrentCinemaShell torrentShell"' in html
+    assert ".musicCinemaPage .musicMobileV2 { display: none; }" in css
+    assert "@media (max-width: 760px)" in css
+    assert ".musicCinemaPage .torrentCinemaFrame > .torrentCinemaShell { display: none !important; }" in css
+    for marker in (
+        "mobileOpenSearch",
+        "mobileSubmitSearch",
+        "mobileLibraryCollections",
+        "mobileOpenQueueItem",
+        "mobileOpenRepair",
+        "mobileOpenSources",
+        "mobileImportSource",
+    ):
+        assert marker in js
