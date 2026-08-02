@@ -19,6 +19,7 @@ _HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "User-Agent": "Mozilla/5.0 PiMedia Manga Tracker/0.1 (+self-hosted)",
 }
+_GENERIC_CARD_TITLES = {"manga pinned", "pinned manga", "manga", "pinned", "cover", "read manga"}
 
 
 def _clean(value: Any) -> str:
@@ -113,6 +114,22 @@ def _description(soup: BeautifulSoup) -> str:
     return max(meaningful or [text for text in candidates if text], key=len, default="")
 
 
+def _listing_title(row, link, source_id: str) -> str:
+    """Prefer visible work metadata over MGeko's generic pinned-card label."""
+    image = row.select_one("img")
+    title_node = row.select_one(".novel-title a, .novel-title, h2 a, h3 a, h4 a, .title a, .title")
+    candidates = [
+        _clean(title_node.get_text(" ")) if title_node else "",
+        _clean(link.get_text(" ")),
+        _clean(image.get("alt")) if image else "",
+        _clean(link.get("title")),
+    ]
+    for candidate in candidates:
+        if candidate and candidate.casefold() not in _GENERIC_CARD_TITLES:
+            return candidate
+    return source_id.replace("-", " ").title()
+
+
 def _search_row(row) -> MangaSearchResult | None:
     link = row.select_one('a[href*="/manga/"]')
     if not link:
@@ -120,10 +137,7 @@ def _search_row(row) -> MangaSearchResult | None:
     source_id = _series_slug(link.get("href") or "")
     if not _valid_series_slug(source_id):
         return None
-    title = _clean(link.get("title"))
-    if not title:
-        title_node = row.select_one(".novel-title")
-        title = _clean(title_node.get_text(" ")) if title_node else source_id.replace("-", " ").title()
+    title = _listing_title(row, link, source_id)
     img = row.select_one("img")
     cover = ""
     if img:
@@ -154,9 +168,14 @@ def _search_row(row) -> MangaSearchResult | None:
 def _parse_series(source_id: str, html: str) -> MangaSearchResult:
     soup = BeautifulSoup(html, "html.parser")
     title = _meta(soup, "title").replace("[ALL CHAPTERS]", "").strip()
+    if title.casefold() in _GENERIC_CARD_TITLES:
+        title = ""
     if not title:
         og_title = _meta(soup, "og:title")
         title = re.sub(r"^\[Manga\]:?\s*Manga\s*|\s*Read$", "", og_title).strip()
+    if not title or title.casefold() in _GENERIC_CARD_TITLES:
+        heading = soup.select_one("h1, .novel-title, .manga-title")
+        title = _clean(heading.get_text(" ")) if heading else ""
     title = title or source_id.replace("-", " ").title()
     description = _description(soup)
     cover = _meta(soup, "og:image") or _meta(soup, "image")
@@ -285,7 +304,7 @@ def _parse_listing(html: str, limit: int) -> list[MangaSearchResult]:
         if not _valid_series_slug(source_id) or source_id in seen:
             continue
         seen.add(source_id)
-        title = _clean(link.get("title")) or _clean(link.get_text(" ")) or source_id.replace("-", " ").title()
+        title = _listing_title(link.parent or link, link, source_id)
         rows.append(MangaSearchResult(
             source="mgeko",
             source_id=source_id,

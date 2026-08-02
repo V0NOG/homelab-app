@@ -309,7 +309,17 @@ async def recommendation_seeds(query: str, limit: int = 8, source_keys: list[str
 
 async def get_series(source: str, source_id: str, refresh: bool = False) -> dict[str, Any]:
     cached = store.get_series(source, source_id)
-    if cached and not refresh:
+    # Search/popular rows are intentionally lightweight. Do not mistake one for
+    # a fully hydrated detail result or its generic card title/empty synopsis
+    # will leak into the details page indefinitely.
+    cache_has_details = bool(cached and (
+        cached.get("description")
+        or cached.get("authors")
+        or cached.get("artists")
+        or cached.get("aliases")
+        or cached.get("tags")
+    ))
+    if cached and cache_has_details and not refresh:
         return cached
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")

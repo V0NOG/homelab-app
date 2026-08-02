@@ -66,6 +66,9 @@ function mangaCinemaView() {
 	    mangaMobileAppSwitcherOpen: false,
 	    mangaMobileLibraryFilter: 'following',
 	    mangaMobileOfflineFilter: 'all',
+	    mangaMobileOfflineBusyKey: '',
+	    mangaMobileOfflineStatus: '',
+	    mangaMobileReaderMoreOpen: false,
 
 	    async lazyInit() {
       this.restoreReaderPrefs();
@@ -105,9 +108,10 @@ function mangaCinemaView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
-      if (next === 'offline') this.loadOfflineItems();
+	      if (next === 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
 	      if (next === 'reader') this.mangaMobileAppSwitcherOpen = false;
+	      if (next !== 'reader') this.mangaMobileReaderMoreOpen = false;
     },
 
 	    mangaMobileSectionActive(name) {
@@ -150,6 +154,12 @@ function mangaCinemaView() {
 	      }
 	      if (tab === 'manga_cinema') return;
 	      Alpine.store('app')?.showTab?.(tab);
+	    },
+
+	    mangaMobileOpenSettings() {
+	      this.searchSuggestionOpen = false;
+	      this.mangaMobileAppSwitcherOpen = false;
+	      Alpine.store('app')?.openSettingsOverlay?.();
 	    },
 
 	    mangaMobileFocusSearch() {
@@ -214,15 +224,65 @@ function mangaCinemaView() {
 	      return [this.offlineGroupMeta(group), pages ? `${pages} pages` : ''].filter(Boolean).join(' · ');
 	    },
 
+	    mangaMobileOfflineGroupKey(group) {
+	      return String(group?.key || `${group?.series?.source || ''}:${group?.series?.source_id || ''}`);
+	    },
+
+	    mangaMobileOfflineGroupBusy(group) {
+	      const key = this.mangaMobileOfflineGroupKey(group);
+	      return !!key && this.mangaMobileOfflineBusyKey.endsWith(`:${key}`);
+	    },
+
 	    async mangaMobileReadOfflineGroup(group) {
 	      const record = group?.records?.[0];
-	      if (record) await this.openOfflineRecord(record);
+	      if (!record || this.mangaMobileOfflineBusyKey) return;
+	      const key = this.mangaMobileOfflineGroupKey(group);
+	      this.mangaMobileOfflineBusyKey = `read:${key}`;
+	      this.mangaMobileOfflineStatus = `Opening ${group?.series?.title || 'saved manga'}…`;
+	      try {
+	        await this.openOfflineRecord(record);
+	      } finally {
+	        this.mangaMobileOfflineBusyKey = '';
+	        this.mangaMobileOfflineStatus = '';
+	      }
 	    },
 
 	    async mangaMobileRemoveOfflineGroup(group) {
-	      for (const record of [...(group?.records || [])]) await this.removeOfflineChapter(record);
-	      this.offlineSelectedSeries = '';
-	      await this.loadOfflineItems();
+	      const records = [...(group?.records || [])];
+	      if (!records.length || this.mangaMobileOfflineBusyKey) return;
+	      const key = this.mangaMobileOfflineGroupKey(group);
+	      const title = group?.series?.title || 'Saved manga';
+	      this.mangaMobileOfflineBusyKey = `remove:${key}`;
+	      let removed = 0;
+	      let failed = 0;
+	      try {
+	        for (const record of records) {
+	          this.mangaMobileOfflineStatus = `Removing ${removed + 1} of ${records.length} chapters…`;
+	          if (await this.removeOfflineChapter(record, { quiet: true, reload: false })) removed += 1;
+	          else failed += 1;
+	        }
+	        this.offlineSelectedSeries = '';
+	        await this.loadOfflineItems();
+	        if (removed) Alpine.store('app')?.toast?.(`${title} removed from this device`, 'ok');
+	        if (failed) Alpine.store('app')?.toast?.(`${failed} chapter${failed === 1 ? '' : 's'} could not be removed`, 'bad');
+	      } finally {
+	        this.mangaMobileOfflineBusyKey = '';
+	        this.mangaMobileOfflineStatus = '';
+	      }
+	    },
+
+	    toggleMangaMobileReaderMore() {
+	      if (this.mangaMobileReaderMoreOpen) {
+	        this.mangaMobileReaderMoreOpen = false;
+	        return;
+	      }
+	      // The trigger sits outside the tray itself, so let Alpine's outside-click
+	      // phase finish before opening it.
+	      setTimeout(() => { this.mangaMobileReaderMoreOpen = true; }, 0);
+	    },
+
+	    closeMangaMobileReaderMore() {
+	      this.mangaMobileReaderMoreOpen = false;
 	    },
 
 	    mangaMobileSourceRows() {

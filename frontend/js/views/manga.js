@@ -445,7 +445,7 @@ function mangaView() {
       }
       const seq = ++this._mangaSearchSeq;
       const local = this.localSuggestionRows(q, 8);
-      if (local.length) this.searchSuggestions = local;
+      this.searchSuggestions = local;
       this.searchSuggestionLoading = true;
       this.searchSuggestionOpen = true;
       this.searchSuggestionStatus = local.length ? 'Searching sources for more matches...' : 'Searching enabled sources...';
@@ -1686,15 +1686,17 @@ function mangaView() {
       }
     },
 
-    async removeOfflineChapter(chapterOrRecord) {
-      if (!window.PiMediaOffline || !chapterOrRecord) return;
+    async removeOfflineChapter(chapterOrRecord, opts = {}) {
+      if (!window.PiMediaOffline || !chapterOrRecord) return false;
       const chapter = chapterOrRecord.chapter || chapterOrRecord;
       try {
         await window.PiMediaOffline.removeMangaChapter(chapter.source, chapter.source_id || chapter.chapter_id);
-        await this.loadOfflineItems();
-        Alpine.store('app').toast('Offline chapter removed', 'ok');
+        if (opts.reload !== false) await this.loadOfflineItems();
+        if (!opts.quiet) Alpine.store('app').toast('Offline chapter removed', 'ok');
+        return true;
       } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not remove offline chapter', 'bad');
+        if (!opts.quiet) Alpine.store('app').toast(e.message || 'Could not remove offline chapter', 'bad');
+        return false;
       }
     },
 
