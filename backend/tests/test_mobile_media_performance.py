@@ -1,0 +1,90 @@
+from pathlib import Path
+
+import pytest
+
+from app.routers import manga as manga_router
+from app.services.media import navidrome
+
+
+@pytest.mark.asyncio
+async def test_navidrome_preview_cache_expands_for_full_library(monkeypatch):
+    navidrome._SONG_CACHE.clear()
+    calls = []
+
+    async def fake_search(limit, user=None, password=None):
+        calls.append(limit)
+        return [
+            {"id": f"song-{index}", "title": f"Song {index}", "artist": "Artist", "album": "Album"}
+            for index in range(limit)
+        ]
+
+    monkeypatch.setattr(navidrome, "_songs_from_search", fake_search)
+    preview = await navidrome.songs(2, user="mobile-test")
+    full = await navidrome.songs(4, user="mobile-test")
+
+    assert len(preview["items"]) == 2
+    assert len(full["items"]) == 4
+    assert calls == [2, 4]
+
+
+@pytest.mark.asyncio
+async def test_manga_image_proxy_reuses_warm_memory_cache(monkeypatch):
+    manga_router._IMAGE_CACHE.clear()
+    manga_router._IMAGE_CACHE_BYTES = 0
+    calls = []
+
+    class FakeResponse:
+        content = b"fake-image"
+        headers = {"content-type": "image/jpeg"}
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url):
+            calls.append(url)
+            return FakeResponse()
+
+    monkeypatch.setattr(manga_router.httpx, "AsyncClient", FakeClient)
+    url = "https://meo.comick.pictures/test-cover.jpg"
+    first = await manga_router.manga_image_proxy(url)
+    second = await manga_router.manga_image_proxy(url)
+
+    assert first.headers["x-pimedia-image-cache"] == "MISS"
+    assert second.headers["x-pimedia-image-cache"] == "HIT"
+    assert calls == [url]
+
+
+def test_mobile_media_startup_and_manga_mock_regressions():
+    root = Path(__file__).resolve().parents[2]
+    music = (root / "frontend/js/views/music-cinema.js").read_text()
+    api = (root / "frontend/js/api.js").read_text()
+    manga = (root / "frontend/js/views/manga-cinema.js").read_text()
+    html = (root / "frontend/index.html").read_text()
+    mock = (root / "mockups/pimedia-manga-desktop-flow-redesign.html").read_text()
+
+    assert "API.naviSongs(160, refresh)" in music
+    assert "items: (items || []).slice(0, 400)" in music
+    assert "navidromeMatch" in music and "API.naviCoverUrl(decodeURIComponent" in music
+    assert "this.hydrateArtwork(this.recommendationItems().slice(0, 12))" in music
+    assert "this.dedupeLibrary([...this.libraryItems, ...fullLibrary])" in music
+    assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 6 : 4" in music
+    assert "trustedArtwork" in music
+    assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api
+    assert "mobile ? 12 : 24" in manga
+    assert "mobilePriority = ['asurascans', 'hivetoons']" in manga
+    assert "recommendations.slice(0,6)" in html
+    assert "PiMedia · Manga" in mock
+    assert "aria-pressed" in mock and "libraryBook.active" in mock
+    assert "appearance:none" in mock
+    assert "Add manga" not in mock
+    assert "existing PiMedia desktop reader opens unchanged" in mock

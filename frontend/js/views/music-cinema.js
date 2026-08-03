@@ -103,6 +103,7 @@ function musicCinemaView() {
     _authResetBound: false,
     _playlistUndoTimer: null,
     _playlistRecommendationSeq: 0,
+    _libraryLoadSeq: 0,
 
     async lazyInit() {
       this.resetMusicUserState();
@@ -119,10 +120,13 @@ function musicCinemaView() {
         window.addEventListener('pimedia:app-back', event => this.handleMusicCinemaBack(event));
         this.consumePendingHomeOpen();
       }
-      await Promise.allSettled([
+      // Paint Discover immediately. Provider and queue data can hydrate in the
+      // background, and the small library preview avoids pulling thousands of
+      // songs before the first mobile frame is usable.
+      Promise.allSettled([
         this.loadProviders(),
         this.loadRecommendations(false),
-        this.loadLibrary(false),
+        this.loadLibraryPreview(false),
         this.loadQueue(),
       ]);
     },
@@ -130,6 +134,7 @@ function musicCinemaView() {
     resetMusicUserState() {
       clearTimeout(this._playlistUndoTimer);
       this._playlistUndoTimer = null;
+      this._libraryLoadSeq += 1;
       this.section = 'discover';
       this.libraryItems = [];
       this.libraryVisibleLimit = 60;
@@ -464,6 +469,10 @@ function musicCinemaView() {
         const data = refresh ? await API.musicRecommendationsRefresh() : await API.musicRecommendations();
         this.recSections = data.sections || [];
         this.cacheRecommendations(data);
+        // Recommendation providers often return title/artist metadata without
+        // artwork. Resolve only the cards that can appear immediately and keep
+        // those lookups off the startup critical path.
+        window.setTimeout(() => this.hydrateArtwork(this.recommendationItems().slice(0, 12)), 0);
         this.recommendationStatus = this.recommendationItems().length
           ? ''
           : (data.provider?.message || 'No music recommendations available yet.');
@@ -994,6 +1003,7 @@ function musicCinemaView() {
     },
 
     async loadLibrary(refresh = false) {
+      const loadSeq = ++this._libraryLoadSeq;
       this.libraryLoading = true;
       if (!refresh) this.loadCachedLibrary();
       try {
@@ -1003,7 +1013,14 @@ function musicCinemaView() {
         ]);
         const navItems = navSongs.status === 'fulfilled' ? (navSongs.value.items || []) : [];
         const libraryItems = library.status === 'fulfilled' ? (library.value.items || []) : [];
-        this.libraryItems = this.mergeLibraryItems(navItems, libraryItems).slice(0, 2000);
+        if (loadSeq !== this._libraryLoadSeq) return;
+        const fullLibrary = this.mergeLibraryItems(navItems, libraryItems);
+        const preservePreview = !refresh
+          && window.matchMedia?.('(max-width: 760px)')?.matches
+          && this.libraryItems.length > 0;
+        this.libraryItems = (preservePreview
+          ? this.dedupeLibrary([...this.libraryItems, ...fullLibrary])
+          : fullLibrary).slice(0, 2000);
         this.cacheLibrary(this.libraryItems, navSongs.status === 'fulfilled' ? navSongs.value : {});
         this.libraryCacheStatus = navSongs.status === 'fulfilled'
           ? `${this.libraryItems.length} songs loaded${navSongs.value.cached ? ' from cache' : ''}`
@@ -1014,7 +1031,32 @@ function musicCinemaView() {
       } catch {
         this.loadCachedLibrary();
       } finally {
-        this.libraryLoading = false;
+        if (loadSeq === this._libraryLoadSeq) this.libraryLoading = false;
+      }
+    },
+
+    async loadLibraryPreview(refresh = false) {
+      const loadSeq = ++this._libraryLoadSeq;
+      this.libraryLoading = true;
+      try {
+        const [navSongs, library] = await Promise.allSettled([
+          API.naviSongs(160, refresh),
+          API.musicLibrarySearch('', 120, refresh),
+        ]);
+        if (loadSeq !== this._libraryLoadSeq) return;
+        const navItems = navSongs.status === 'fulfilled' ? (navSongs.value.items || []) : [];
+        const libraryItems = library.status === 'fulfilled' ? (library.value.items || []) : [];
+        const merged = this.mergeLibraryItems(navItems, libraryItems).slice(0, 240);
+        if (merged.length) {
+          this.libraryItems = merged;
+          this.cacheLibrary(merged, navSongs.status === 'fulfilled' ? navSongs.value : {});
+          this.librarySelected = this.librarySelected || merged[0] || null;
+          this.libraryCacheStatus = `${merged.length} songs ready`;
+        }
+      } catch {
+        // Cached rows and the artwork fallbacks already on screen remain usable.
+      } finally {
+        if (loadSeq === this._libraryLoadSeq) this.libraryLoading = false;
       }
     },
 
@@ -1075,7 +1117,14 @@ function musicCinemaView() {
       try {
         const cacheKey = this.musicLibraryCacheKey();
         if (!cacheKey) return;
-        const cached = JSON.parse(localStorage.getItem(cacheKey) || '{}');
+        const raw = localStorage.getItem(cacheKey) || '';
+        // Older builds cached as many as 2,000 complete song objects. Avoid a
+        // long synchronous JSON parse on mobile; the small preview will replace it.
+        if (raw.length > 750000) {
+          localStorage.removeItem(cacheKey);
+          return;
+        }
+        const cached = JSON.parse(raw || '{}');
         const items = Array.isArray(cached.items) ? cached.items : [];
         if (!items.length || this.libraryItems.length) return;
         this.libraryItems = items;
@@ -1091,7 +1140,9 @@ function musicCinemaView() {
         localStorage.setItem(cacheKey, JSON.stringify({
           savedAt: Date.now(),
           total: meta.total || items.length,
-          items: (items || []).slice(0, 2000),
+          // Keep startup parsing cheap on phones. The complete library remains
+          // server-cached and loads when the user opens Library.
+          items: (items || []).slice(0, 400),
         }));
       } catch { /* cache may be full */ }
     },
@@ -1111,7 +1162,10 @@ function musicCinemaView() {
         const key = this.musicRecommendationsCacheKey();
         if (!key) return;
         const cached = JSON.parse(localStorage.getItem(key) || '{}');
-        if (Array.isArray(cached.sections) && cached.sections.length) this.recSections = cached.sections;
+        if (Array.isArray(cached.sections) && cached.sections.length) {
+          this.recSections = cached.sections;
+          window.setTimeout(() => this.hydrateArtwork(this.recommendationItems().slice(0, 12)), 0);
+        }
       } catch { /* optional cache */ }
     },
 
@@ -2549,7 +2603,14 @@ function musicCinemaView() {
         return direct;
       }
       if (item.coverArt) return API.naviCoverUrl(item.coverArt);
-      if (item.coverUrl || item.cover_url) return item.coverUrl || item.cover_url;
+      const suppliedCover = String(item.coverUrl || item.cover_url || '').trim();
+      if (suppliedCover) {
+        const navidromeMatch = suppliedCover.match(/\/api\/v1\/navidrome\/cover\/([^?#/]+)/);
+        if (navidromeMatch?.[1]) {
+          try { return API.naviCoverUrl(decodeURIComponent(navidromeMatch[1])); } catch { return API.naviCoverUrl(navidromeMatch[1]); }
+        }
+        return suppliedCover;
+      }
       const coverHash = item.cover_hash || item.coverHash || item.item?.coverHash;
       if (coverHash) return API.musicLibraryCoverCacheUrl(coverHash, item.id || item.file_id || item.item?.id || '');
       if ((item.id || item.file_id) && (item.path || item.filename || item.file || item.repairSupported)) return API.musicLibraryCoverUrl(item.id || item.file_id);
@@ -2624,7 +2685,8 @@ function musicCinemaView() {
     },
 
     pumpArtworkQueue() {
-      while (this._artworkActive < 4 && this._artworkQueue.length) {
+      const maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 6 : 4;
+      while (this._artworkActive < maxActive && this._artworkQueue.length) {
         const job = this._artworkQueue.shift();
         this._artworkActive += 1;
         this.resolveArtworkNow(job.item, job.key)
@@ -2663,7 +2725,11 @@ function musicCinemaView() {
           return score(b) - score(a);
         });
         const image = ranked.map(row => row.imageUrl || row.thumbUrl || '').find(Boolean) || '';
-        if (image && await this.probeArtwork(image)) {
+        // Apple artwork candidates are already validated by the backend. Use
+        // them immediately so mobile cards do not download the same image once
+        // for a probe and a second time for the visible background.
+        const trustedArtwork = /^https:\/\/is[1-5]-ssl\.mzstatic\.com\//i.test(image);
+        if (image && (trustedArtwork || await this.probeArtwork(image))) {
           this.artworkCache = { ...this.artworkCache, [key]: image };
           this._artworkResolved = { ...this._artworkResolved, [key]: true };
           this.persistArtworkFallbackCache();

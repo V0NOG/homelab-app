@@ -368,7 +368,7 @@ const API = (() => {
     musicQuarantine: ()             => get('/api/v1/music/quarantine'),
     musicQuarantineDelete: (id)     => del(`/api/v1/music/quarantine/${encodeURIComponent(id)}`),
     musicQuarantineEmpty: ()        => del('/api/v1/music/quarantine'),
-    musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 5000 }),
+    musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 }),
     musicRecommendationsRefresh: () => post('/api/v1/music/recommendations/refresh'),
     musicRecommendationSeeds: (q, limit = 8) =>
       cachedGet('/api/v1/music/recommendations/seeds?' + qs({ q, limit }), { timeoutMs: 7000, cacheMs: 120000 }),

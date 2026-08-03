@@ -234,7 +234,14 @@ async def songs(limit: int = 1000, *,
     key = _cache_key(user)
     now = time.time()
     cached = _SONG_CACHE.get(key)
-    if not refresh and cached and now - float(cached.get("ts") or 0) < _SONG_CACHE_TTL_SECONDS:
+    cached_rows = (cached or {}).get("items") or []
+    cached_is_large_enough = len(cached_rows) >= limit or not bool((cached or {}).get("partial"))
+    if (
+        not refresh
+        and cached
+        and now - float(cached.get("ts") or 0) < _SONG_CACHE_TTL_SECONDS
+        and cached_is_large_enough
+    ):
         rows = cached.get("items") or []
         return {
             "items": rows[:limit],

@@ -132,6 +132,10 @@ def _user_feedback_path(user_key: str) -> Path:
     return _data_dir() / f"{user_key}.feedback.json"
 
 
+def _user_recommendation_cache_path(user_key: str) -> Path:
+    return _data_dir() / f"{user_key}.recommendations.json"
+
+
 def _preview_cache_path() -> Path:
     return _data_dir() / "preview_cache.json"
 
@@ -179,6 +183,10 @@ def record_feedback(user_key: str, recommendation: dict[str, Any], action: str) 
     _write_json(_user_feedback_path(user_key), rows[-1000:])
     _CACHE.pop(user_key, None)
     _ITEM_CACHE.pop(user_key, None)
+    try:
+        _user_recommendation_cache_path(user_key).unlink(missing_ok=True)
+    except Exception:
+        pass
     return entry
 
 
@@ -497,6 +505,15 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
         remember_payload(user_key, payload)
         schedule_preview_lookups(payload)
         return payload
+    if not refresh:
+        persisted = _read_json(_user_recommendation_cache_path(user_key), {})
+        persisted_at = float(persisted.get("generatedAt") or 0) if isinstance(persisted, dict) else 0
+        if persisted_at and now - persisted_at < settings.music_recommendations_ttl_seconds and persisted.get("sections"):
+            _CACHE[user_key] = (persisted_at, persisted)
+            payload = refresh_live_payload(persisted)
+            remember_payload(user_key, payload)
+            schedule_preview_lookups(payload)
+            return payload
 
     if not settings.music_recommendations_enabled:
         return {"enabled": False, "sections": [], "provider": {"id": "disabled", "available": False}}
@@ -558,6 +575,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
         "errors": errors,
     }
     _CACHE[user_key] = (now, payload)
+    _write_json(_user_recommendation_cache_path(user_key), payload)
     remember_payload(user_key, payload)
     schedule_preview_lookups(payload)
     return payload

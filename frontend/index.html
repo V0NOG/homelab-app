@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=386" />
+  <link rel="stylesheet" href="/css/app.css?v=391" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '386';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '391';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7914,7 +7914,7 @@
             <section class="mangaMobileV2Hero"><span>Discover</span><h2>Find the next series you cannot put down.</h2><p>One search across your existing PiMedia manga sources.</p><button class="mangaMobileV2SearchBackdrop" type="button" x-show="searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" @click.stop.prevent="searchSuggestionOpen=false" aria-label="Close manga search results" x-cloak></button><div class="mangaMobileV2SearchWrap"><form class="mangaMobileV2Search" @submit.prevent="searchSubmit()"><input x-model="query" data-manga-mobile-search type="search" placeholder="Title, creator, genre or format" autocomplete="off" @focus="openSearchSuggestions()" @input="scheduleSearchSuggestions()"/><button type="submit" :disabled="!query.trim()" aria-label="Search manga"><span class="spinner sm" x-show="searchSuggestionLoading"></span><svg x-show="!searchSuggestionLoading" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form><div class="mangaMobileV2Suggestions" x-show="searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><div class="mangaMobileV2SuggestionSkeletons" x-show="searchSuggestionLoading && !searchSuggestions.length" aria-live="polite" aria-label="Searching manga sources"><template x-for="slot in 3" :key="'manga-mobile-skeleton:' + slot"><span><i></i><b><i></i><i></i></b><i></i></span></template></div><template x-for="(item,index) in searchSuggestions" :key="'manga-mobile-suggestion:' + index + ':' + (item.source_id || item.id || item.title)"><button type="button" @click="selectCinemaSuggestion(item)"><span class="mangaMobileV2Cover small" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><span><strong x-text="item.title || item.label"></strong><small x-text="recommendationSeedMeta(item) || 'Manga result'"></small></span><span class="chip violet" x-text="sourceLabel(item.source) || 'Manga'"></span></button></template></div></div></section>
             <template x-if="mangaMobileContinueItem()"><button class="mangaMobileV2Continue" type="button" @click="mangaMobileOpenContinue()"><span class="mangaMobileV2Cover mini" :style="mangaCoverStyle(mangaMobileContinueItem())"><i x-show="!cover(mangaMobileContinueItem())" x-text="String(mangaMobileContinueItem()?.series_title || mangaMobileContinueItem()?.title || 'M').slice(0,1)"></i></span><span><strong>Continue reading</strong><small x-text="mangaMobileContinueMeta()"></small><i><i :style="'width:' + Math.max(8,Math.min(100,Number(mangaMobileContinueItem()?.progress_percent || 54))) + '%' "></i></i></span><span class="chip green">Read</span></button></template>
             <div class="mangaMobileV2SectionTitle"><div><small>For you</small><h3>Trending now</h3></div><button type="button" @click="loadRecommendations(recommendationQuery,true)" :disabled="recommendationsLoading">Refresh</button></div>
-            <div class="mangaMobileV2Rail" x-show="recommendations.length"><template x-for="(item,index) in recommendations.slice(0,12)" :key="'manga-mobile-rec:' + index + ':' + (item.source_id || item.title)"><button class="mangaMobileV2Card" type="button" @click="openCinemaRecommendation(item)"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><strong x-text="item.title || item.label"></strong><small x-text="recommendationSeedMeta(item)"></small></button></template></div>
+            <div class="mangaMobileV2Rail" x-show="recommendations.length"><template x-for="(item,index) in recommendations.slice(0,6)" :key="'manga-mobile-rec:' + index + ':' + (item.source_id || item.title)"><button class="mangaMobileV2Card" type="button" @click="openCinemaRecommendation(item)"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><strong x-text="item.title || item.label"></strong><small x-text="recommendationSeedMeta(item)"></small></button></template></div>
             <div class="mangaMobileV2Empty" x-show="!recommendationsLoading && !recommendations.length">Search for a title to start manga recommendations.</div>
             <div class="mangaMobileV2SectionTitle"><div><small>Latest</small><h3>New chapters</h3></div><button type="button" @click="setMangaMobileSection('library')">See all</button></div>
             <div class="mangaMobileV2Rows"><template x-for="item in libraryPreviewRows()" :key="'manga-mobile-latest:' + (item.id || item.source_id)"><button class="mangaMobileV2Row" :class="{'has-update':hasUpdate(item)}" type="button" @click="openLibrarySeries(item)"><span class="mangaMobileV2Cover row" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><span><strong x-text="item.title"></strong><small x-text="libraryMeta(item) + ' · ' + libraryLatestLine(item)"></small></span><span class="chip" :class="hasUpdate(item) ? 'violet' : 'green'" x-text="hasUpdate(item) ? updateBadgeLabel(item) : 'Following'"></span></button></template><div class="mangaMobileV2Empty" x-show="!libraryLoading && !libraryPreviewRows().length">Follow a series to see new chapters here.</div></div>
@@ -12234,19 +12234,19 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=386"></script>
+<script defer src="/js/api.js?v=391"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=386"></script>
+<script defer src="/js/app.js?v=391"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
 <script defer src="/js/views/torrents.js?v=379"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=372"></script>
+<script defer src="/js/views/music-cinema.js?v=391"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=360"></script>
-<script defer src="/js/views/manga-cinema.js?v=370"></script>
-<script defer src="/js/views/books.js?v=386"></script>
+<script defer src="/js/views/manga-cinema.js?v=391"></script>
+<script defer src="/js/views/books.js?v=391"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

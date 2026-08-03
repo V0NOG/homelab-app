@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from io import BytesIO
+from collections import OrderedDict
+import time
 from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 
 from app.auth.deps import require_auth
 from app.services import user_lists
@@ -13,6 +14,12 @@ from app.services.manga import store, updater
 from app.services.manga.sources import registry
 
 router = APIRouter()
+
+_IMAGE_CACHE_TTL_SECONDS = 60 * 60 * 24 * 7
+_IMAGE_CACHE_MAX_ITEMS = 256
+_IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024
+_IMAGE_CACHE: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()
+_IMAGE_CACHE_BYTES = 0
 
 
 def _owner(claims: dict) -> str:
@@ -76,9 +83,21 @@ def _image_content_type(parsed, header: str) -> str:
 
 @router.get("/image")
 async def manga_image_proxy(url: str = Query("", max_length=2000)):
+    global _IMAGE_CACHE_BYTES
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not _allowed_image_host(parsed.hostname or ""):
         raise HTTPException(status_code=400, detail="Unsupported manga image host")
+    cached = _IMAGE_CACHE.get(url)
+    if cached and time.monotonic() - cached[0] < _IMAGE_CACHE_TTL_SECONDS:
+        _IMAGE_CACHE.move_to_end(url)
+        return Response(
+            content=cached[1],
+            media_type=cached[2],
+            headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "HIT"},
+        )
+    if cached:
+        _IMAGE_CACHE_BYTES -= len(cached[1])
+        _IMAGE_CACHE.pop(url, None)
     headers = _image_headers(parsed)
     try:
         async with httpx.AsyncClient(timeout=18.0, follow_redirects=True, trust_env=False, headers=headers) as client:
@@ -89,10 +108,17 @@ async def manga_image_proxy(url: str = Query("", max_length=2000)):
     content_type = _image_content_type(parsed, res.headers.get("content-type", ""))
     if not content_type.startswith("image/"):
         raise HTTPException(status_code=502, detail="Provider returned a non-image response")
-    return StreamingResponse(
-        BytesIO(res.content),
+    payload = res.content
+    if len(payload) <= 4 * 1024 * 1024:
+        _IMAGE_CACHE[url] = (time.monotonic(), payload, content_type)
+        _IMAGE_CACHE_BYTES += len(payload)
+        while len(_IMAGE_CACHE) > _IMAGE_CACHE_MAX_ITEMS or _IMAGE_CACHE_BYTES > _IMAGE_CACHE_MAX_BYTES:
+            _old_url, (_old_ts, old_payload, _old_type) = _IMAGE_CACHE.popitem(last=False)
+            _IMAGE_CACHE_BYTES -= len(old_payload)
+    return Response(
+        content=payload,
         media_type=content_type,
-        headers={"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800"},
+        headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "MISS"},
     )
 
 

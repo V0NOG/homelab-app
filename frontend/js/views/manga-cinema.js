@@ -93,12 +93,16 @@ function mangaCinemaView() {
           this.readerFullscreen = !!document.fullscreenElement;
         });
       }
-      await this.initOffline();
       if (Alpine.store('app')?.offlineMode) {
+        await this.initOffline();
         this.section = 'offline';
       } else {
-        await Promise.allSettled([this.loadSources(), this.loadLibrary()]);
-        this.loadRecommendations();
+        // Keep the mobile shell interactive while local storage and remote
+        // providers warm in the background. Recommendations begin as soon as
+        // sources/library resolve, rather than holding up Alpine's first paint.
+        Promise.allSettled([this.loadSources(), this.loadLibrary()])
+          .then(() => this.loadRecommendations());
+        window.setTimeout(() => this.initOffline(), 0);
       }
     },
 
@@ -596,7 +600,16 @@ function mangaCinemaView() {
 	      const q = String(query || '').trim();
 	      this.recommendationQuery = q;
 	      this.recommendationSeedOpen = false;
-	      const cacheKey = `hl_manga_cinema_recommendations_v1:${q.toLowerCase() || 'default'}:${this.enabledSearchSources()}`;
+	      const mobile = window.matchMedia?.('(max-width: 760px)')?.matches;
+	      const enabledSources = String(this.enabledSearchSources() || '').split(',').map(value => value.trim()).filter(Boolean);
+	      // The full search still uses every enabled source. The initial mobile
+	      // rail uses the fast, cover-rich providers so one slow catalogue cannot
+	      // hold the entire Discover page open.
+	      const mobilePriority = ['asurascans', 'hivetoons'];
+	      const recommendationSources = mobile
+	        ? mobilePriority.filter(source => enabledSources.includes(source)).join(',') || enabledSources.slice(0, 2).join(',')
+	        : enabledSources.join(',');
+	      const cacheKey = `hl_manga_cinema_recommendations_v1:${q.toLowerCase() || 'default'}:${recommendationSources}`;
 	      if (!refresh) {
 	        try {
 	          const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
@@ -611,7 +624,7 @@ function mangaCinemaView() {
 	      this.recommendationsLoading = true;
 	      this.recommendationStatus = q ? `Finding manga like ${q}...` : (this.recommendations.length ? this.recommendationStatus : 'Loading recommendations...');
 	      try {
-	        const data = await API.mangaRecommendations(24, q, this.enabledSearchSources());
+	        const data = await API.mangaRecommendations(mobile ? 12 : 24, q, recommendationSources);
 	        this.recommendations = data.items || [];
 	        try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), items: this.recommendations })); } catch {}
 	        const errors = (data.errors || []).map(e => `${this.sourceLabel(e.source)}: ${e.message}`).join(' · ');
