@@ -378,6 +378,22 @@ def test_user_lists_and_goodreads_import_are_per_user(monkeypatch, tmp_path):
     assert isolated.json()["lists"] == []
 
 
+def test_user_lists_repair_duplicate_legacy_ids_and_create_unique_ids(monkeypatch, tmp_path):
+    monkeypatch.setattr(user_lists, "get_settings", lambda: type("S", (), {"app_user_data_dir": tmp_path})())
+    duplicate_id = "legacy-same-id"
+    user_lists._write("user-a", {"lists": [
+        {"id": duplicate_id, "kind": "books", "name": "Reading", "items": [{"id": "a", "title": "Dune"}], "updatedAt": 1},
+        {"id": duplicate_id, "kind": "books", "name": "Reading", "items": [{"id": "b", "title": "Foundation"}], "updatedAt": 2},
+    ]})
+
+    repaired = user_lists.list_lists("user-a", "books")
+    assert len(repaired) == 1
+    assert {row["title"] for row in repaired[0]["items"]} == {"Dune", "Foundation"}
+    first = user_lists.create_list("user-a", "books", "New list")
+    second = user_lists.create_list("user-a", "books", "New list")
+    assert first["id"] != second["id"]
+
+
 def test_book_recommendations_use_saved_lists(monkeypatch, tmp_path):
     book_recommendations._CACHE.clear()
     monkeypatch.setattr(user_lists, "get_settings", lambda: type("S", (), {"app_user_data_dir": tmp_path})())

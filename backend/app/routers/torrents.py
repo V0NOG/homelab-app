@@ -1777,6 +1777,13 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     metadata_provider = ""
 
     audio_only = any(f["ext"] in _ALLOWED_AUDIO_EXT for f in files) and not any(f["ext"] in _ALLOWED_VIDEO_EXT for f in files)
+    if stored_cat == "books" and audio_only and not any(f["ext"] in _ALLOWED_BOOK_EXT for f in files):
+        # Audiobook releases are sometimes queued by an ebook search because
+        # their titles contain "Book N". The payload is authoritative: an MP3/
+        # M4B-only release belongs in Audiobooks and must never reach the Books
+        # file validator.
+        category = "audiobooks"
+        suggested["kind"] = "audiobooks"
     should_probe_audiobook = category == "audiobooks" or (
         audio_only and guessed_cat == "music" and stored_cat not in {"movies", "tv", "music"}
     )
@@ -1943,8 +1950,17 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
     staging_dir = Path(entry["staging_dir"])
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
+    files = _collect_files(staging_dir)
     settings = get_settings()
     dest_type = _normalise_dest_type(str(body.get("dest_type") or "movies"))
+    if (
+        dest_type == "books"
+        and any(f.get("ext") in _ALLOWED_AUDIO_EXT for f in files)
+        and not any(f.get("ext") in (_ALLOWED_BOOK_EXT | _ALLOWED_VIDEO_EXT) for f in files)
+    ):
+        # Be forgiving for already-downloaded legacy rows whose review form
+        # still says Books. Route audio-only payloads to the audiobook library.
+        dest_type = "audiobooks"
     dest_map = {
         "movies": settings.final_movies_dir,
         "tv": settings.final_tv_dir,
@@ -2052,8 +2068,6 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
 
     keep_rels: list = body.get("keep_files") or []
     del_rels: list = body.get("delete_files") or []
-    files = _collect_files(staging_dir)
-
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
     keep_rels_set = set(keep_rels)

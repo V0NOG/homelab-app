@@ -15,13 +15,13 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=382" />
+  <link rel="stylesheet" href="/css/app.css?v=384" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '382';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '384';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
-      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'home-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'activity', 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
+      :class="{ 'has-mini-player': $store.nowPlaying?.active || $store.previewPlayer?.active, 'home-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'activity', 'books-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'books', 'manga-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'manga_cinema', 'music-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'music_cinema', 'torrent-mobile-shell-active': $store.app.authed && $store.app.activeTab === 'torrent_cinema', 'settings-page-active': $store.app.authed && $store.app.activeTab === 'settings', 'utility-mobile-shell-active': $store.app.authed && ['offline','files','settings'].includes($store.app.activeTab) }">
 
 <!-- ════════════════════════════════════════════════════════
      LOGIN SCREEN
@@ -6461,15 +6461,15 @@
   <!-- ════════════════════════════════════════════════════════
        SETTINGS TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && $store.app.closeSettingsPage()" x-cloak>
+  <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && !settingsActionDialog.open && $store.app.closeSettingsPage()" x-cloak>
     <section class="pmMobileUtility pmSettingsMobile" x-show="!mobileSettingsDetail" x-cloak>
       <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="mobileAppSwitcherOpen=true"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="mobileAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your PiMedia</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery']]},{label:'PiMedia',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-text="row[1].slice(0,1)"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting">U</span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting">↑</span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Torrents'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='settings'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='settings'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
     <header class="pmMobileSettingsDetailTop" x-show="mobileSettingsDetail" x-cloak><button type="button" @click="mobileSettingsDetail=false" aria-label="Back to all settings">‹</button><span><small>Settings</small><strong x-text="mobileSettingsTitle()"></strong></span><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></header>
     <div class="pageHdr">
-      <h1 class="pageHdrTitle">Settings</h1>
-      <p class="pageHdrSub">Service health · Storage · Account</p>
+      <div class="settingsDesktopCrumb"><small>PiMedia · Settings</small><strong x-text="mobileSettingsTitle()"></strong></div>
+      <p class="pageHdrSub">Accounts, services, storage and connected devices</p>
       <button type="button" class="settingsOverlayClose iconBtn" @click="$store.app.closeSettingsPage()" aria-label="Close settings">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
@@ -6477,9 +6477,10 @@
     <div class="card">
       <div class="settingsLayout">
         <div class="settingsSidebar">
+          <button class="settingsDesktopBrand" type="button" @click="$store.app.showTab('activity')"><span>P</span><strong>PiMedia<small>Settings</small></strong></button>
           <small class="settingsNavLabel">PiMedia</small>
-          <button class="settingsNavBtn" :class="{active:section==='health'}"  @click="switchSection('health')"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Health</span></button>
-          <button class="settingsNavBtn" :class="{active:section==='storage'}" @click="switchSection('storage')"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg><span>Storage</span></button>
+          <button class="settingsNavBtn" :class="{active:section==='health' || section==='storage'}"  @click="switchSection('health')"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/><ellipse cx="18" cy="5" rx="3" ry="1.5"/></svg><span>System</span></button>
+          <button class="settingsNavBtn settingsStorageNav" :class="{active:section==='storage'}" @click="switchSection('storage')"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg><span>Storage</span></button>
           <button class="settingsNavBtn" :class="{active:section==='library'}" @click="switchSection('library')"><svg viewBox="0 0 24 24"><path d="M4 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-3H4ZM20 5h-4a3 3 0 0 0-3 3v12a3 3 0 0 1 3-3h4Z"/></svg><span>Library</span></button>
           <button class="settingsNavBtn" :class="{active:section==='manga'}" @click="switchSection('manga')"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 7h6M9 11h6M9 15h4"/></svg><span>Manga</span></button>
           <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm11-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg><span>Music</span></button>
@@ -6495,7 +6496,7 @@
         <div class="settingsContent">
 
           <!-- Health -->
-          <div x-show="section==='health'">
+          <div class="settingsHealthPane" x-show="section==='health' || (section==='storage' && desktopSettingsCombined())">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
               <h2 class="title" style="margin:0;">Service Health</h2>
               <div style="display:flex;align-items:center;gap:10px;">
@@ -6584,7 +6585,7 @@
           </div>
 
           <!-- Storage -->
-          <div x-show="section==='storage'">
+          <div class="settingsStoragePane" x-show="section==='storage' || (section==='health' && desktopSettingsCombined())">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
               <h2 class="title" style="margin:0;">Storage</h2>
               <button class="btn sm" @click="loadStorage()" :disabled="storageLoading" style="display:inline-flex;align-items:center;gap:6px;">
@@ -7877,6 +7878,18 @@
             </div>
             <button class="btn" style="margin-top:16px;border-color:rgba(255,69,58,.35);color:var(--red);"
                     @click="$store.app.logout()">Sign Out</button>
+          </div>
+
+          <div class="settingsActionDialog" x-show="settingsActionDialog.open" x-cloak @click.self="closeSettingsActionDialog()" @keydown.escape.window="settingsActionDialog.open && closeSettingsActionDialog()">
+            <form @submit.prevent="submitSettingsActionDialog()">
+              <span class="settingsActionDialogIcon" :class="{'is-danger':settingsActionDialog.kind==='delete-user' || settingsActionDialog.kind==='remove-kobo'}">
+                <svg viewBox="0 0 24 24"><path d="M12 8v5m0 4h.01M10.3 3.6 2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.6a2 2 0 0 0-3.4 0Z"/></svg>
+              </span>
+              <div><small>PiMedia Settings</small><h2 x-text="settingsActionDialog.title"></h2><p x-text="settingsActionDialog.message"></p></div>
+              <label x-show="settingsActionDialog.label"><span x-text="settingsActionDialog.label"></span><input :type="settingsActionDialog.kind==='change-password' ? 'password' : 'text'" x-model="settingsActionDialog.value" autocomplete="off" /></label>
+              <p class="settingsActionDialogError" x-show="settingsActionDialog.error" x-text="settingsActionDialog.error"></p>
+              <footer><button type="button" @click="closeSettingsActionDialog()" :disabled="settingsActionDialog.busy">Cancel</button><button class="primary" :class="{'danger':settingsActionDialog.kind==='delete-user' || settingsActionDialog.kind==='remove-kobo'}" type="submit" :disabled="settingsActionDialog.busy" x-text="settingsActionDialog.busy ? 'Saving…' : (settingsActionDialog.kind==='delete-user' ? 'Delete user' : (settingsActionDialog.kind==='remove-kobo' ? 'Remove device' : 'Save change'))"></button></footer>
+            </form>
           </div>
 
         </div>
@@ -9528,10 +9541,10 @@
             </section>
 
             <section x-show="section==='library'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>YOUR COLLECTION</small><h1>Library</h1><p>Every book and audiobook on your server, with offline and delivery actions in one place.</p></div><button type="button" @click="libraryRefreshing=true; Promise.allSettled([_loadRecentlyAdded(),_loadAudioRecentlyAdded()]).finally(()=>libraryRefreshing=false)" x-text="libraryRefreshing ? 'Refreshing…' : 'Refresh library'"></button></header>
-              <div class="booksDesktopV2Stats"><article><strong x-text="combinedLibraryItems().length"></strong><small>Total titles</small></article><article><strong x-text="recentlyAdded.length"></strong><small>Ebooks</small></article><article><strong x-text="audioLibraryItems.length"></strong><small>Audiobooks</small></article><article><strong x-text="offlineBooks.length"></strong><small>Offline here</small></article></div>
-              <div class="booksDesktopV2Toolbar"><label>⌕<input x-model="libraryQuery" type="search" placeholder="Filter title, author or series" /></label><select x-model="libraryFilter"><option value="all">All formats</option><option value="ebooks">Ebooks</option><option value="audiobooks">Audiobooks</option><option value="offline">Offline</option></select><select x-model="librarySort"><option value="recent">Recently added</option><option value="title">Title</option><option value="author">Author</option><option value="size">Size</option></select></div>
-              <div class="booksDesktopV2Library"><div class="booksDesktopV2LibraryGrid"><template x-for="item in filteredLibraryItems()" :key="'desktop-library:' + bookLibraryItemKey(item)"><button type="button" :class="{active:isBookLibraryItemSelected(item)}" @click="pickLibraryItem(item)"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="isBookOffline(item)">OFFLINE</b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || (item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item))"></small></button></template><div class="booksDesktopV2Empty" x-show="!filteredLibraryItems().length">No titles match this filter.</div></div><aside class="booksDesktopV2Inspector" x-show="librarySelectedItem()"><span class="booksDesktopV2InspectorCover" :style="bookCoverUrl(librarySelectedItem()) ? 'background-image:url(&quot;'+bookCoverUrl(librarySelectedItem())+'&quot;)' : ''" x-text="bookCoverUrl(librarySelectedItem()) ? '' : bookInitial(librarySelectedItem())"></span><small x-text="librarySelectedItem()?._kind === 'audiobook' ? 'AUDIOBOOK' : bookFormat(librarySelectedItem())"></small><h2 x-text="bookTitle(librarySelectedItem())"></h2><p x-text="bookAuthor(librarySelectedItem())"></p><div><span>File</span><strong x-text="bookPathLine(librarySelectedItem())"></strong><span>Status</span><strong x-text="isBookOffline(librarySelectedItem()) ? 'Available offline' : 'On server'"></strong></div><button class="primary" type="button" @click="booksDesktopOpenDetail(librarySelectedItem(),librarySelectedItem()?._kind)" x-text="librarySelectedItem()?._kind === 'audiobook' ? 'Open audiobook' : 'Read or deliver'"></button><button type="button" @click="librarySelectedItem()?._kind === 'audiobook' ? playAudiobook(librarySelectedItem()) : saveBookDetailOffline(librarySelectedItem())" x-text="librarySelectedItem()?._kind === 'audiobook' ? 'Play now' : (isBookOffline(librarySelectedItem()) ? 'Saved offline' : 'Save offline')"></button></aside></div>
+              <header class="booksDesktopV2PageHead"><div><small>YOUR COLLECTION</small><h1>Library</h1><p>Books you downloaded or delivered while signed in. Audiobooks stay in their own listening library.</p></div><button type="button" @click="libraryRefreshing=true; _loadRecentlyAdded().finally(()=>libraryRefreshing=false)" x-text="libraryRefreshing ? 'Refreshing…' : 'Refresh library'"></button></header>
+              <div class="booksDesktopV2Stats"><article><strong x-text="combinedLibraryItems().length"></strong><small>Your books</small></article><article><strong x-text="recentlyAdded.length"></strong><small>Server copies</small></article><article><strong x-text="offlineBooks.length"></strong><small>Offline here</small></article><article><strong>Private</strong><small>Per-user view</small></article></div>
+              <div class="booksDesktopV2Toolbar"><label>⌕<input x-model="libraryQuery" type="search" placeholder="Filter title, author or series" /></label><select x-model="libraryFilter"><option value="all">All books</option><option value="ebooks">Ebooks</option><option value="offline">Offline</option></select><select x-model="librarySort"><option value="recent">Recently added</option><option value="title">Title</option><option value="author">Author</option><option value="size">Size</option></select></div>
+              <div class="booksDesktopV2Library"><div class="booksDesktopV2LibraryGrid"><template x-for="item in filteredLibraryItems()" :key="'desktop-library:' + bookLibraryItemKey(item)"><button type="button" :class="{active:isBookLibraryItemSelected(item)}" :aria-pressed="isBookLibraryItemSelected(item)" @click="pickLibraryItem(item)"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="isBookOffline(item)">OFFLINE</b><em class="booksDesktopV2SelectionTick" x-show="isBookLibraryItemSelected(item)">✓</em></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || bookFormat(item)"></small></button></template><div class="booksDesktopV2Empty" x-show="!filteredLibraryItems().length">Your downloaded and delivered books will appear here.</div></div><aside class="booksDesktopV2Inspector" x-show="librarySelectedItem()"><span class="booksDesktopV2InspectorCover" :style="bookCoverUrl(librarySelectedItem()) ? 'background-image:url(&quot;'+bookCoverUrl(librarySelectedItem())+'&quot;)' : ''" x-text="bookCoverUrl(librarySelectedItem()) ? '' : bookInitial(librarySelectedItem())"></span><small x-text="bookFormat(librarySelectedItem())"></small><h2 x-text="bookTitle(librarySelectedItem())"></h2><p x-text="bookAuthor(librarySelectedItem())"></p><div><span>File</span><strong x-text="bookPathLine(librarySelectedItem())"></strong><span>Status</span><strong x-text="isBookOffline(librarySelectedItem()) ? 'Available offline' : 'On server'"></strong></div><button class="primary" type="button" @click="booksDesktopOpenDetail(librarySelectedItem(),'book')">Read or deliver</button><button type="button" @click="saveBookDetailOffline(librarySelectedItem())" x-text="isBookOffline(librarySelectedItem()) ? 'Saved offline' : 'Save offline'"></button></aside></div>
             </section>
 
             <section x-show="section==='lists'" x-cloak>
@@ -12059,7 +12072,7 @@
      @touchmove.passive="$store.nowPlaying.touchMove($event)"
      @touchend.passive="$store.nowPlaying.touchEnd($event)"
      :style="$store.nowPlaying.swipeStyle()"
-     @click="if(!$store.nowPlaying.openMobilePreviewPlayer()) $store.mediaDetail.show({kind:$store.nowPlaying.display?.kind || 'media', title:$store.nowPlaying.display?.title, sub:$store.nowPlaying.display?.sub, summary:$store.previewPlayer?.item?.mediaKind === 'audiobook' ? 'Audiobook playback continues across PiMedia and resumes where you stopped.' : ($store.nowPlaying.display?.kind === 'preview' ? 'Preview playback stays separate from adding media to the library.' : 'Open the related media section for more actions.')}, [{label:'Open', primary:true, handler:()=>$store.nowPlaying.openInApp()}, {label:'Close player', handler:()=>$store.previewPlayer?.close()}])"
+     @click="if(!$store.nowPlaying.openPreviewPlayer()) $store.mediaDetail.show({kind:$store.nowPlaying.display?.kind || 'media', title:$store.nowPlaying.display?.title, sub:$store.nowPlaying.display?.sub, summary:$store.nowPlaying.display?.kind === 'preview' ? 'Preview playback stays separate from adding media to the library.' : 'Open the related media section for more actions.'}, [{label:'Open', primary:true, handler:()=>$store.nowPlaying.openInApp()}, {label:'Close player', handler:()=>$store.previewPlayer?.close()}])"
      :title="'Now playing on ' + ($store.nowPlaying.display?.source || '')">
 
   <!-- Art / icon -->
@@ -12160,6 +12173,40 @@
 
 </div>
 
+<section class="pimediaExpandedAudio" x-data x-show="$store.previewPlayer.active && $store.previewPlayer.expanded" x-cloak
+         @keydown.escape.window="$store.previewPlayer.expanded && $store.previewPlayer.closeExpanded()">
+  <div class="pimediaExpandedAudioBackdrop" :style="$store.previewPlayer.artStyle()"></div>
+  <button class="pimediaExpandedAudioClose" type="button" @click="$store.previewPlayer.closeExpanded()" aria-label="Minimise audiobook player">
+    <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+  </button>
+  <div class="pimediaExpandedAudioShell">
+    <div class="pimediaExpandedAudioArt" :style="$store.previewPlayer.artStyle()"><span class="spinner" x-show="$store.previewPlayer.loading"></span></div>
+    <div class="pimediaExpandedAudioMain">
+      <span class="pimediaExpandedAudioEyebrow">NOW PLAYING · AUDIOBOOK</span>
+      <h2 x-text="$store.previewPlayer.item?.title || 'Audiobook'"></h2>
+      <p x-text="$store.previewPlayer.item?.sub || $store.previewPlayer.item?.artist || 'PiMedia Books'"></p>
+      <div class="pimediaExpandedAudioProgress" @click="$store.previewPlayer.seekFromPointer($event)"><span :style="'width:' + ($store.previewPlayer.duration ? ($store.previewPlayer.time / $store.previewPlayer.duration * 100) : 0) + '%'"></span></div>
+      <div class="pimediaExpandedAudioTimes"><span x-text="$store.previewPlayer.formatTime($store.previewPlayer.time)"></span><span x-text="$store.previewPlayer.formatTime($store.previewPlayer.duration)"></span></div>
+      <div class="pimediaExpandedAudioControls">
+        <button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 6l-9 6 9 6Z"/></svg></button>
+        <button class="is-primary" type="button" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'">
+          <svg x-show="!$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></svg>
+          <svg x-show="$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg>
+        </button>
+        <button type="button" @click="$store.previewPlayer.next()" aria-label="Next chapter" :disabled="!$store.previewPlayer.hasNext"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 6l9 6-9 6Z"/></svg></button>
+      </div>
+      <div class="pimediaExpandedAudioActions">
+        <button type="button" @click="$store.nowPlaying.openInApp(); $store.previewPlayer.closeExpanded()">Open in Books</button>
+        <button type="button" @click="$store.previewPlayer.close()">Close player</button>
+      </div>
+      <div class="pimediaExpandedAudioQueue" x-show="$store.previewPlayer.queue.length > 1">
+        <small>UP NEXT</small>
+        <template x-for="track in $store.previewPlayer.queue.filter(row => row.key !== $store.previewPlayer.openKey).slice(0,4)" :key="track.key"><button type="button" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><span :style="$store.previewPlayer.artStyle(track)"></span><b><strong x-text="track.title"></strong><small x-text="track.sub || track.artist || 'Audiobook chapter'"></small></b><i>›</i></button></template>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ── Toast host ── -->
 <div class="toastHost" x-data>
   <template x-for="t in $store.app._toasts" :key="t.id">
@@ -12185,17 +12232,17 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=382"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=378"></script>
+<script defer src="/js/app.js?v=384"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
 <script defer src="/js/views/torrents.js?v=379"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
 <script defer src="/js/views/music-cinema.js?v=372"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
-<script defer src="/js/views/services.js?v=374"></script>
+<script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=360"></script>
 <script defer src="/js/views/manga-cinema.js?v=370"></script>
-<script defer src="/js/views/books.js?v=382"></script>
+<script defer src="/js/views/books.js?v=384"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

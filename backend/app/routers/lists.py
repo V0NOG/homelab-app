@@ -55,7 +55,9 @@ async def _enrich_cover_items(owner: str, kind: str, lists_payload: list[dict], 
 async def list_user_lists(kind: str, claims=Depends(require_auth)):
     owner = _owner(claims)
     try:
-        return {"lists": await _enrich_cover_items(owner, kind, user_lists.list_lists(owner, kind), limit=120)}
+        # The workspace must not wait on third-party cover lookups. New items
+        # are enriched when written; existing lists are returned immediately.
+        return {"lists": user_lists.list_lists(owner, kind)}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

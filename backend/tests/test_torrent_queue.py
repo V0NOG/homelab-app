@@ -1650,6 +1650,48 @@ def test_audiobook_move_uses_audiobookshelf_path_and_triggers_one_scan(isolated_
     assert item["audiobookshelf_scan"]["ok"] is True
 
 
+def test_legacy_books_review_routes_mp3_payload_to_audiobooks(isolated_queue, monkeypatch):
+    scans = []
+    app = _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / "legacy_ebook_audio"
+    _payload(root, "Bewitching Rhaego.mp3")
+    _entry("legacy_audio", root, status="ready", category="ebooks", title="Bewitching Rhaego")
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "legacy_audio",
+        "dest_type": "books",
+        "title": "Bewitching Rhaego",
+        "audiobook_author": "Victoria Aveline",
+        "keep_files": ["Bewitching Rhaego.mp3"],
+    })
+
+    assert response.status_code == 200, response.text
+    assert response.json()["dest_dir"] == str(isolated_queue.final_audiobooks_dir / "Victoria Aveline" / "Bewitching Rhaego")
+    assert scans == ["scan"]
+
+
+def test_queue_load_merges_duplicate_active_info_hash_rows(isolated_queue):
+    root = isolated_queue.staging_base_dir / "shared"
+    root.mkdir()
+    _entry("original", root, status="ready", category="audiobooks", info_hash="samehash", created_at=10)
+    duplicate = dict(tq._queue["original"])
+    duplicate.update({"id": "duplicate", "category": "ebooks", "created_at": 20, "requested_by": "alex", "requested_by_users": ["alex"]})
+    tq._queue["duplicate"] = duplicate
+    tq._order.insert(0, "duplicate")
+    tq._save_sync()
+    tq._queue = {}
+    tq._order = []
+    tq._history = {}
+    tq._history_order = []
+    tq._btih_index = {}
+
+    tq.load()
+
+    assert tq.get_item("duplicate") is None
+    assert tq.get_item("original")["category"] == "audiobooks"
+    assert tq._btih_index["samehash"] == "original"
+
+
 def test_audiobookshelf_scan_failure_preserves_moved_status(isolated_queue, monkeypatch):
     scans = []
     app = _torrent_app(monkeypatch, isolated_queue, scans)

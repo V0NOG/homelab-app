@@ -2864,10 +2864,7 @@ function booksView() {
     },
 
 	    combinedLibraryItems() {
-      const rows = [
-        ...(this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' })),
-        ...(this.audioRecentlyAdded || []).map(item => ({ ...item, _kind: 'audiobook' })),
-      ];
+      const rows = (this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' }));
       const seen = new Set();
       return rows.filter(item => {
         const key = `${item._kind}:${item.rel || item.path || item.id || this.bookCoverKey(item)}`;

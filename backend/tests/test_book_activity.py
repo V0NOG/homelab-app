@@ -28,3 +28,14 @@ def test_book_activity_attach_is_honest_for_untracked_books(monkeypatch, tmp_pat
     rows = book_activity.attach([{"rel": "Old.epub", "name": "Old"}])
     assert rows[0]["book_activity"]["tracked"] is False
     assert rows[0]["book_activity"]["initial_download"] is None
+
+
+def test_book_library_filter_is_per_user_and_includes_device_delivery(monkeypatch, tmp_path):
+    settings = type("Settings", (), {"app_user_data_dir": tmp_path})()
+    monkeypatch.setattr(book_activity, "get_settings", lambda: settings)
+    book_activity.record("Dune.epub", "Dune", "library_download", "connor", "Connor")
+    book_activity.record("Foundation.epub", "Foundation", "device_download", "alex", "Alex", target="Kobo")
+
+    items = [{"rel": "Dune.epub", "name": "Dune"}, {"rel": "Foundation.epub", "name": "Foundation"}, {"rel": "Legacy.epub", "name": "Legacy"}]
+    assert [row["name"] for row in book_activity.filter_for_user(items, ["Connor"])] == ["Dune"]
+    assert [row["name"] for row in book_activity.filter_for_user(items, ["alex"])] == ["Foundation"]

@@ -1209,6 +1209,7 @@ document.addEventListener('alpine:init', () => {
     error: '',
     shuffle: false,
     repeat: false,
+    expanded: false,
     _audioEl: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
@@ -1422,6 +1423,7 @@ document.addEventListener('alpine:init', () => {
       this._shouldAutoplay = false;
       this._fallbackTried = false;
       this._resumeTime = 0;
+      if (resetSurface) this.expanded = false;
       if (resetSurface) {
         try { Alpine.store('nowPlaying').surface = 'auto'; } catch {}
       }
@@ -1432,6 +1434,24 @@ document.addEventListener('alpine:init', () => {
       if (!a) return;
       if (a.paused) a.play().catch(() => {});
       else a.pause();
+    },
+
+    openExpanded() {
+      if (!this.active || this.item?.mediaKind !== 'audiobook') return false;
+      this.expanded = true;
+      return true;
+    },
+
+    closeExpanded() {
+      this.expanded = false;
+    },
+
+    formatTime(value) {
+      const seconds = Math.max(0, Math.floor(Number(value || 0)));
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const tail = String(seconds % 60).padStart(2, '0');
+      return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${tail}` : `${minutes}:${tail}`;
     },
 
     seek(frac) {
@@ -1868,6 +1888,14 @@ document.addEventListener('alpine:init', () => {
       if (needsSwitch) app?.showTab?.('music_cinema');
       window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:music-player-open')), needsSwitch ? 60 : 0);
       return true;
+    },
+
+    openPreviewPlayer() {
+      if (this.ignoreNextClick()) return true;
+      if (this.previewItem?.active && this.previewItem?.item?.mediaKind === 'audiobook') {
+        return this.previewItem.openExpanded();
+      }
+      return this.openMobilePreviewPlayer();
     },
 
     async _poll() {

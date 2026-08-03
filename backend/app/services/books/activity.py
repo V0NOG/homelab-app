@@ -179,3 +179,27 @@ def attach(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {**item, "book_activity": summary(item.get("rel") or item.get("path") or "", item.get("title") or item.get("name") or item.get("filename") or "", data=data)}
             for item in items
         ]
+
+
+def filter_for_user(items: list[dict[str, Any]], identities: list[Any]) -> list[dict[str, Any]]:
+    """Keep only books downloaded or delivered by the signed-in user."""
+    wanted = {_clean(value, 120).casefold() for value in identities if _clean(value, 120)}
+    if not wanted:
+        return []
+    visible: list[dict[str, Any]] = []
+    for item in attach(items):
+        activity = item.get("book_activity") or {}
+        users: list[dict[str, Any]] = []
+        initial = activity.get("initial_download")
+        if isinstance(initial, dict):
+            users.append(initial)
+        for event in activity.get("events") or []:
+            if isinstance(event, dict) and isinstance(event.get("user"), dict):
+                users.append(event["user"])
+        if any(
+            str(value or "").strip().casefold() in wanted
+            for user in users
+            for value in (user.get("username"), user.get("display_name"))
+        ):
+            visible.append(item)
+    return visible

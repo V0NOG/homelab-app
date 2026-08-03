@@ -83,6 +83,7 @@ function servicesView() {
     confirmTone: '',
     confirmActionLabel: 'Confirm',
     _confirmAction: null,
+    settingsActionDialog: { open: false, kind: '', title: '', message: '', label: '', value: '', expected: '', row: null, busy: false, error: '' },
 
     // Kindle link
     kindleLinked: false,
@@ -178,6 +179,7 @@ function servicesView() {
         await this.switchSection(pending);
       } else {
         await this.loadHealth();
+        if (this.desktopSettingsCombined()) await this.loadStorage();
         await this._checkNavLink();
       }
       if (!this._mobileSettingsRouteBound) {
@@ -1611,7 +1613,10 @@ function servicesView() {
 
     async switchSection(s) {
       this.section = s;
-      if (s === 'health') await this.loadHealth();
+      if (s === 'health') {
+        await this.loadHealth();
+        if (this.desktopSettingsCombined()) await this.loadStorage();
+      }
       if (s === 'storage') await this.loadStorage();
       if (s === 'library') await this.loadLibrary();
       if (s === 'manga') await this.loadMangaSources();
@@ -1627,6 +1632,10 @@ function servicesView() {
       if (s === 'users') await this.loadAdminUsers();
       if (s === 'admin') await this.loadAdminActivity();
       if (s === 'help') await this.loadHelp();
+    },
+
+    desktopSettingsCombined() {
+      return window.matchMedia?.('(min-width: 761px)')?.matches || window.innerWidth > 760;
     },
 
     async openMobileSettingsSection(section) {
@@ -1878,14 +1887,8 @@ function servicesView() {
         Alpine.store('app').toast(e.message, 'bad', 6000);
       }
     },
-    async renameKobo(d) {
-      const label = prompt('Rename this Kobo', d.label || 'Kobo');
-      if (!label) return;
-      try {
-        const res = await API.koboDeviceUpdate(d.id, { label });
-        this.koboList = res.devices || this.koboList;
-        this.notifyEReadersChanged();
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+    renameKobo(d) {
+      this.openSettingsActionDialog('rename-kobo', d);
     },
     async toggleKoboKepubify(d) {
       try {
@@ -1907,18 +1910,63 @@ function servicesView() {
         this._setBusy(d.id, false);
       }
     },
-    async removeKobo(d) {
-      if (!confirm(`Remove ${d.label || 'this Kobo'}? You can re-pair it later.`)) return;
-      this._setBusy(d.id, true);
+    removeKobo(d) {
+      this.openSettingsActionDialog('remove-kobo', d);
+    },
+    openSettingsActionDialog(kind, row = {}) {
+      const configs = {
+        'rename-kobo': { title: 'Rename Kobo', message: 'Choose the name shown throughout PiMedia.', label: 'Device name', value: row.label || 'Kobo' },
+        'remove-kobo': { title: 'Remove Kobo?', message: `${row.label || 'This Kobo'} can be paired again later. Pending book files are not deleted.`, label: '', value: '' },
+        'change-password': { title: `Change ${row.username}'s password`, message: 'Use at least 10 characters with mixed case and a number.', label: 'New password', value: '' },
+        'delete-user': { title: `Delete ${row.username}?`, message: 'Their linked service accounts will be removed. Media files are never deleted.', label: `Type ${row.username} to confirm`, value: '', expected: row.username },
+      };
+      this.settingsActionDialog = { open: true, kind, row, busy: false, error: '', expected: '', ...(configs[kind] || {}) };
+      Alpine.nextTick(() => document.querySelector('.settingsActionDialog input')?.focus());
+    },
+    closeSettingsActionDialog() {
+      if (this.settingsActionDialog.busy) return;
+      this.settingsActionDialog = { open: false, kind: '', title: '', message: '', label: '', value: '', expected: '', row: null, busy: false, error: '' };
+    },
+    async submitSettingsActionDialog() {
+      const dialog = this.settingsActionDialog;
+      const row = dialog.row || {};
+      const value = String(dialog.value || '').trim();
+      if (dialog.expected && value !== dialog.expected) {
+        this.settingsActionDialog.error = `Type ${dialog.expected} exactly to continue.`;
+        return;
+      }
+      if (dialog.label && !value) {
+        this.settingsActionDialog.error = 'This field is required.';
+        return;
+      }
+      this.settingsActionDialog.busy = true;
       try {
-        const res = await API.koboDeviceRemove(d.id);
-        this.koboList = res.devices || [];
-        this.notifyEReadersChanged();
-        Alpine.store('app').toast('Kobo removed', 'ok');
+        if (dialog.kind === 'rename-kobo') {
+          const res = await API.koboDeviceUpdate(row.id, { label: value });
+          this.koboList = res.devices || this.koboList;
+          this.notifyEReadersChanged();
+          Alpine.store('app').toast('Kobo renamed', 'ok');
+        } else if (dialog.kind === 'remove-kobo') {
+          this._setBusy(row.id, true);
+          const res = await API.koboDeviceRemove(row.id);
+          this.koboList = res.devices || [];
+          this.notifyEReadersChanged();
+          Alpine.store('app').toast('Kobo removed', 'ok');
+        } else if (dialog.kind === 'change-password') {
+          const res = await API.adminUserPassword(row.username, value);
+          Alpine.store('app').toast(res.success ? 'Password updated' : 'Password updated with service warnings', res.success ? 'ok' : 'warn');
+          await this.loadAdminUsers();
+        } else if (dialog.kind === 'delete-user') {
+          const res = await API.adminUserDelete(row.username, value);
+          Alpine.store('app').toast(res.success ? 'User deleted' : 'Deleted with service warnings', res.success ? 'ok' : 'warn');
+          await this.loadAdminUsers();
+        }
+        this.settingsActionDialog = { open: false, kind: '', title: '', message: '', label: '', value: '', expected: '', row: null, busy: false, error: '' };
       } catch (e) {
-        Alpine.store('app').toast(e.message, 'bad');
+        this.settingsActionDialog.busy = false;
+        this.settingsActionDialog.error = e.message || 'The change could not be saved.';
       } finally {
-        this._setBusy(d.id, false);
+        if (dialog.kind === 'remove-kobo') this._setBusy(row.id, false);
       }
     },
     copyReceiverUrl() {
@@ -2034,15 +2082,9 @@ function servicesView() {
         this.adminWorkoutSyncing = false;
       }
     },
-    async changeAdminPassword(row) {
+    changeAdminPassword(row) {
       this.closeMenus();
-      const password = prompt(`New password for ${row.username} (min 10 chars, mixed case + a number)`);
-      if (!password) return;
-      try {
-        const res = await API.adminUserPassword(row.username, password);
-        Alpine.store('app').toast(res.success ? 'Password updated' : 'Password updated with service warnings', res.success ? 'ok' : 'warn');
-        await this.loadAdminUsers();
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      this.openSettingsActionDialog('change-password', row);
     },
     async setAdminUserEnabled(row, enabled) {
       this.closeMenus();
@@ -2060,19 +2102,13 @@ function servicesView() {
         await this.loadAdminUsers();
       } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
     },
-    async deleteAdminUser(row) {
+    deleteAdminUser(row) {
       this.closeMenus();
       if (row.username === this.username) {
         Alpine.store('app').toast('You cannot delete your own account', 'warn');
         return;
       }
-      const confirmName = prompt(`Type ${row.username} to remove their service accounts. Media files are NOT deleted.`);
-      if (confirmName !== row.username) return;
-      try {
-        const res = await API.adminUserDelete(row.username, confirmName);
-        Alpine.store('app').toast(res.success ? 'User deleted' : 'Deleted with service warnings', res.success ? 'ok' : 'warn');
-        await this.loadAdminUsers();
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      this.openSettingsActionDialog('delete-user', row);
     },
   };
 }

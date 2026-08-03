@@ -107,7 +107,33 @@ def list_lists(owner: str, kind: str) -> list[dict[str, Any]]:
     if kind not in KINDS:
         raise ValueError("unsupported kind")
     data = _read(owner)
-    lists = [lst for lst in data["lists"] if lst.get("kind") == kind]
+    # Legacy clients could submit two creates in the same second. IDs used to
+    # include a seconds-resolution timestamp, so those rows shared an Alpine
+    # key and could make the Lists workspace render blank. Repair that state
+    # while retaining every unique saved item.
+    merged: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    changed = False
+    for index, source in enumerate(data["lists"]):
+        row = source if isinstance(source, dict) else {}
+        row_id = str(row.get("id") or _id(owner, row.get("kind"), row.get("name"), index))
+        if row_id not in merged:
+            merged[row_id] = {**row, "id": row_id, "items": list(row.get("items") or [])}
+            order.append(row_id)
+            continue
+        changed = True
+        target = merged[row_id]
+        seen = {str(item.get("id") or "") for item in target.get("items") or [] if isinstance(item, dict)}
+        for item in row.get("items") or []:
+            item_id = str(item.get("id") or "") if isinstance(item, dict) else ""
+            if item_id and item_id not in seen:
+                target.setdefault("items", []).append(item)
+                seen.add(item_id)
+        target["updatedAt"] = max(int(target.get("updatedAt") or 0), int(row.get("updatedAt") or 0))
+    if changed:
+        data["lists"] = [merged[row_id] for row_id in order]
+        _write(owner, data)
+    lists = [merged[row_id] for row_id in order if merged[row_id].get("kind") == kind]
     return sorted(lists, key=lambda lst: (lst.get("updatedAt") or 0), reverse=True)
 
 
@@ -151,7 +177,7 @@ def create_list(owner: str, kind: str, name: str) -> dict[str, Any]:
     data = _read(owner)
     now = _now()
     record = {
-        "id": _id(owner, kind, name, now),
+        "id": _id(owner, kind, name, time.time_ns()),
         "kind": kind,
         "name": name,
         "items": [],
@@ -196,7 +222,7 @@ def _find_or_create(data: dict[str, Any], owner: str, kind: str, list_id: str = 
             return lst
     now = _now()
     record = {
-        "id": _id(owner, kind, name or "My List", now),
+        "id": _id(owner, kind, name or "My List", time.time_ns()),
         "kind": kind,
         "name": _clean_text(name, 80) or "My List",
         "items": [],

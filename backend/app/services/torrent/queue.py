@@ -699,6 +699,42 @@ def load() -> None:
         _history = data.get("history", {})
         _history_order = data.get("history_order", [])
         _btih_index = {}
+        # Reconcile legacy duplicate rows before exposing the queue. A retry or
+        # orphan recovery could previously create two IDs for the same info
+        # hash, both pointing at one Transmission job and staging directory.
+        # Keep the original request and merge its requester/delivery metadata;
+        # removing the duplicate row does not touch Transmission or payloads.
+        by_hash: dict[str, str] = {}
+        for qid in list(_order):
+            entry = _queue.get(qid)
+            if not isinstance(entry, dict) or entry.get("status") in _TERMINAL_STATUSES:
+                continue
+            info_hash = str(entry.get("info_hash") or entry.get("transmission_hash") or "").strip().lower()
+            if not info_hash:
+                continue
+            canonical_id = by_hash.get(info_hash)
+            if not canonical_id or canonical_id not in _queue:
+                by_hash[info_hash] = qid
+                continue
+            canonical = _queue[canonical_id]
+            # Prefer the oldest request; it owns the canonical staging folder.
+            if int(entry.get("created_at") or 0) < int(canonical.get("created_at") or 0):
+                canonical_id, qid = qid, canonical_id
+                canonical, entry = entry, canonical
+                by_hash[info_hash] = canonical_id
+            users = _requester_list(canonical) + _requester_list(entry)
+            canonical["requested_by_users"] = list(dict.fromkeys(users))
+            if canonical["requested_by_users"]:
+                canonical["requested_by"] = canonical["requested_by_users"][0]
+            for key in ("kindle_user_id", "kindle_email", "kobo_device_ids", "media_title", "media_author", "media_year", "media_cover_url"):
+                if not canonical.get(key) and entry.get(key):
+                    canonical[key] = entry[key]
+            canonical["kindle_requested"] = bool(canonical.get("kindle_requested") or entry.get("kindle_requested"))
+            canonical["updated_at"] = max(int(canonical.get("updated_at") or 0), int(entry.get("updated_at") or 0))
+            _queue.pop(qid, None)
+            if qid in _order:
+                _order.remove(qid)
+            logger.warning("Merged duplicate queue row %s into %s for info hash %s", qid, canonical_id, info_hash[:12])
         for entry in _queue.values():
             _migrate_entry(entry)
             if entry.get("status") in _TERMINAL_STATUSES:

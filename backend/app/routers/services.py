@@ -848,13 +848,14 @@ async def audiobookshelf_libraries(req: Request):
 
 @router.get("/api/v1/books/recently-added")
 async def books_recently_added(req: Request):
-    require_auth(req)
+    claims = require_auth(req)
     import asyncio
     from app.services.media import library_scan
     from app.services.books import activity as book_activity
     settings = get_settings()
-    items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 24)
-    return JSONResponse({"items": book_activity.attach(items)})
+    items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 500)
+    identities = [claims.get("sub"), claims.get("username"), claims.get("display_name"), claims.get("jellyfin_id")]
+    return JSONResponse({"items": book_activity.filter_for_user(items, identities)})
 
 
 @router.get("/api/v1/audiobooks/recently-added")
