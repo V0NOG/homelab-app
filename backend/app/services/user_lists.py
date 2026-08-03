@@ -173,6 +173,23 @@ def delete_list(owner: str, kind: str, list_id: str) -> bool:
     return True
 
 
+def rename_list(owner: str, kind: str, list_id: str, name: str) -> dict[str, Any] | None:
+    if kind not in KINDS:
+        raise ValueError("unsupported kind")
+    clean_name = _clean_text(name, 80)
+    if not clean_name:
+        raise ValueError("name required")
+    data = _read(owner)
+    for lst in data["lists"]:
+        if lst.get("kind") != kind or lst.get("id") != list_id:
+            continue
+        lst["name"] = clean_name
+        lst["updatedAt"] = _now()
+        _write(owner, data)
+        return lst
+    return None
+
+
 def _find_or_create(data: dict[str, Any], owner: str, kind: str, list_id: str = "", name: str = "") -> dict[str, Any]:
     for lst in data["lists"]:
         if lst.get("kind") == kind and (lst.get("id") == list_id or (name and lst.get("name") == name)):

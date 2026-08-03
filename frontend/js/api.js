@@ -172,6 +172,7 @@ const API = (() => {
     // User lists
     userLists:       (kind) => get(`/api/v1/lists?${qs({ kind })}`),
     userListCreate:  (kind, name) => post('/api/v1/lists', { kind, name }),
+    userListRename:  (kind, id, name) => post(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/rename`, { name }),
     userListDelete:  (kind, id) => del(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`),
     userListAdd:     (kind, id, item, list_name = '') =>
       post(`/api/v1/lists/${encodeURIComponent(kind)}/${encodeURIComponent(id)}/items`, { item, list_name }),

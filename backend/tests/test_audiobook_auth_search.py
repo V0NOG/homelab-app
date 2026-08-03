@@ -352,6 +352,9 @@ def test_user_lists_and_goodreads_import_are_per_user(monkeypatch, tmp_path):
     assert user_lists.list_items("user-a", "books", limit=5)[0]["title"] == "Dune"
     second = client.post("/api/v1/lists", json={"kind": "books", "name": "Next"})
     second_id = second.json()["list"]["id"]
+    renamed = client.post(f"/api/v1/lists/books/{second_id}/rename", json={"name": "Read next"})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["list"]["name"] == "Read next"
     moved = client.post(f"/api/v1/lists/books/{list_id}/items/{added.json()['list']['items'][0]['id']}/move", json={"to_list_id": second_id})
     assert moved.status_code == 200, moved.text
     assert moved.json()["list"]["id"] == second_id
@@ -423,7 +426,10 @@ def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
     assert html.count("Add to List") >= 3
     assert "Import Goodreads" in html and "goodreadsFile" in books_js
     assert "has-file" in html and "goodreadsFileInput" in html and "goodreadsFileName = ''" in books_js
-    assert "userLists:" in api and "goodreadsImport:" in api and "userListMove:" in api
+    assert "userLists:" in api and "goodreadsImport:" in api and "userListMove:" in api and "userListRename:" in api
+    assert "PiMedia · Books" in html
+    assert '@click="selectListBook(item)"' in html
+    assert "renameSelectedList()" in html and "Remove from list" in html
     assert "Move to…" in html and "Delete?" in html and "@dragstart" in html and "@drop.prevent" in html
     assert "Add to List</button>\n                      <button class=\"btn primary\" @click=\"searchRecommendation(item)\"" in html
     assert "createDefaultList" in torrents_js and "createDefaultList" in books_js and "createDefaultList" in audio_js

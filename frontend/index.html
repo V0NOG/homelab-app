@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=379" />
+  <link rel="stylesheet" href="/css/app.css?v=382" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '379';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '382';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -9494,7 +9494,7 @@
 
         <div class="booksDesktopV2Workspace">
           <header class="booksDesktopV2Top">
-            <div><small>Books /</small><strong x-text="booksDesktopSectionLabel()"></strong></div>
+            <div class="booksDesktopV2Crumb"><small>PiMedia · Books</small><strong x-text="booksDesktopSectionLabel()"></strong></div>
             <div class="booksDesktopV2GlobalSearch" @click.outside="bookSuggestionsOpen=false">
               <svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg><input x-model="query" type="search" placeholder="Search books, audiobooks, authors or ISBN" @focus="openBookSuggestions()" @input.debounce.120ms="scheduleBookSuggestions()" @keydown.enter.prevent="searchDropdownOnly()" />
               <button type="button" @click="searchDropdownOnly()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg></button>
@@ -9535,11 +9535,33 @@
             </section>
 
             <section x-show="section==='lists'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>COLLECTIONS</small><h1>Reading lists</h1><p>Personal lists stay separate from downloads and transfer history.</p></div><div class="booksDesktopV2PageActions"><label><input type="file" accept=".csv,text/csv" @change="onGoodreadsFile($event)" />Import Goodreads</label><button type="button" @click="newListName='New reading list'; createList()">New list</button></div></header>
+              <header class="booksDesktopV2PageHead"><div><small>COLLECTIONS</small><h1>Reading lists</h1><p>Personal lists stay separate from downloads and transfer history.</p></div><div class="booksDesktopV2PageActions"><label><input type="file" accept=".csv,text/csv" @change="onGoodreadsFile($event)" />Import Goodreads</label><button type="button" @click="openListCreate()">New list</button></div></header>
               <div class="booksDesktopV2ListLayout">
-                <aside class="booksDesktopV2ListRail"><header><h3>Your lists</h3><button type="button" @click="newListName='New reading list'; createList()">＋</button></header><template x-for="list in lists" :key="'desktop-list:' + list.id"><button type="button" :class="{active:selectedList?.id===list.id}" @click="selectList(list)"><strong x-text="list.name"></strong><small x-text="(list.items || []).length + ((list.items || []).length===1 ? ' title · private' : ' titles · private')"></small></button></template><div class="booksDesktopV2Empty" x-show="!listsLoading && !lists.length">Create your first list.</div><section x-show="goodreadsFile"><strong x-text="goodreadsFileName"></strong><button type="button" :disabled="goodreadsLoading" @click="importGoodreads()" x-text="goodreadsLoading ? 'Importing…' : 'Import CSV'"></button></section></aside>
-                <main class="booksDesktopV2ListContent"><header><span><h2 x-text="selectedList?.name || 'Choose a list'"></h2><p x-text="selectedList ? ((selectedList.items || []).length + ' books · Updated today') : 'Select a collection from the left'"></p></span><button type="button">Private ▾</button></header><div class="booksDesktopV2ListGrid"><template x-for="item in (selectedList?.items || [])" :key="'desktop-list-book:' + bookLibraryItemKey(item)"><button type="button" @click="openListItem(item)"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item)"></small></button></template><div class="booksDesktopV2Empty" x-show="selectedList && !(selectedList.items || []).length">This list is ready for its first book.</div></div></main>
-                <aside class="booksDesktopV2ListInspector"><template x-if="selectedList?.items?.length"><div><span class="booksDesktopV2InspectorCover" :style="'background-image:url(&quot;'+bookCoverUrl(selectedList.items[0])+'&quot;)'"> </span><i>IN <span x-text="selectedList.name"></span></i><h2 x-text="bookTitle(selectedList.items[0])"></h2><p x-text="[bookAuthor(selectedList.items[0]), selectedList.items[0]?.year].filter(Boolean).join(' · ')"></p><p x-text="bookDescription(selectedList.items[0]) || 'Open this title for reading, delivery, and offline options.'"></p><button class="primary" type="button" @click="openListItem(selectedList.items[0])">Open book</button></div></template><div class="booksDesktopV2Empty" x-show="!selectedList?.items?.length">Choose a title to inspect it.</div></aside>
+                <aside class="booksDesktopV2ListRail">
+                  <header><h3>Your lists</h3><button type="button" @click="openListCreate()" aria-label="Create a reading list">＋</button></header>
+                  <form class="booksDesktopV2ListCreate" x-show="listCreateOpen" x-cloak @submit.prevent="createList()">
+                    <label for="desktop-list-name">List name</label>
+                    <input id="desktop-list-name" x-ref="desktopListName" x-model="newListName" maxlength="80" placeholder="e.g. Summer reading" :disabled="listCreateBusy" />
+                    <div><button class="primary" type="submit" :disabled="listCreateBusy || !newListName.trim()" x-text="listCreateBusy ? 'Creating…' : 'Create'"></button><button type="button" :disabled="listCreateBusy" @click="closeListCreate()">Cancel</button></div>
+                    <small x-show="listCreateStatus" x-text="listCreateStatus" role="status" aria-live="polite"></small>
+                  </form>
+                  <template x-for="list in lists" :key="'desktop-list:' + list.id"><button type="button" :class="{active:selectedList?.id===list.id,pending:list.pending}" @click="selectList(list)"><strong x-text="list.name"></strong><small x-text="list.pending ? 'Creating…' : ((list.items || []).length + ((list.items || []).length===1 ? ' title · private' : ' titles · private'))"></small></button></template>
+                  <div class="booksDesktopV2Empty" x-show="listsLoading && !lists.length">Loading your lists…</div>
+                  <div class="booksDesktopV2Empty" x-show="!listsLoading && !lists.length">Create your first list.</div>
+                  <section x-show="goodreadsFile"><strong x-text="goodreadsFileName"></strong><button type="button" :disabled="goodreadsLoading" @click="importGoodreads()" x-text="goodreadsLoading ? 'Importing…' : 'Import CSV'"></button></section>
+                </aside>
+                <main class="booksDesktopV2ListContent">
+                  <header>
+                    <span x-show="!listRenameOpen"><h2 x-text="selectedList?.name || 'Choose a list'"></h2><p x-text="selectedList ? ((selectedList.items || []).length + ((selectedList.items || []).length === 1 ? ' book · Updated today' : ' books · Updated today')) : 'Select a collection from the left'"></p></span>
+                    <form class="booksDesktopV2ListRename" x-show="listRenameOpen" x-cloak @submit.prevent="renameSelectedList()"><label for="desktop-list-rename">Rename list</label><input id="desktop-list-rename" x-ref="desktopListRename" x-model="listRenameDraft" maxlength="80" :disabled="listRenameBusy" /><div><button class="primary" type="submit" :disabled="listRenameBusy || !listRenameDraft.trim()" x-text="listRenameBusy ? 'Saving…' : 'Save'"></button><button type="button" :disabled="listRenameBusy" @click="cancelRenameList()">Cancel</button></div></form>
+                    <div class="booksDesktopV2ListManage" x-show="selectedList && !listRenameOpen"><button type="button" :disabled="Boolean(selectedList?.pending)" @click="startRenameList()">Rename</button><button class="danger" type="button" :disabled="Boolean(selectedList?.pending) || listDeleteBusy" @click="deleteList(selectedList)" x-text="listDeleteBusy ? 'Deleting…' : (confirmDeleteListId === selectedList?.id ? 'Confirm delete' : 'Delete list')"></button><button type="button" x-show="confirmDeleteListId === selectedList?.id && !listDeleteBusy" @click="cancelDeleteList()">Cancel</button></div>
+                  </header>
+                  <div class="booksDesktopV2ListGrid"><template x-for="item in (selectedList?.items || [])" :key="'desktop-list-book:' + bookLibraryItemKey(item)"><button type="button" :class="{active:booksDesktopSelectedListItem()?.id===item.id}" :aria-pressed="booksDesktopSelectedListItem()?.id===item.id" @click="selectListBook(item)"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item)"></small></button></template><div class="booksDesktopV2Empty" x-show="selectedList && !(selectedList.items || []).length">This list is ready for its first book.</div><div class="booksDesktopV2Empty" x-show="!selectedList">Choose a list from the left to see its books.</div></div>
+                </main>
+                <aside class="booksDesktopV2ListInspector">
+                  <template x-if="booksDesktopSelectedListItem()"><div><span class="booksDesktopV2InspectorCover" :style="bookCoverUrl(booksDesktopSelectedListItem()) ? 'background-image:url(&quot;'+bookCoverUrl(booksDesktopSelectedListItem())+'&quot;)' : ''" x-text="bookCoverUrl(booksDesktopSelectedListItem()) ? '' : bookInitial(booksDesktopSelectedListItem())"></span><i>IN <span x-text="selectedList.name"></span></i><h2 x-text="bookTitle(booksDesktopSelectedListItem())"></h2><p x-text="[bookAuthor(booksDesktopSelectedListItem()), booksDesktopSelectedListItem()?.year].filter(Boolean).join(' · ')"></p><p x-text="bookDescription(booksDesktopSelectedListItem()) || 'Open this title for reading, delivery, and offline options.'"></p><div class="booksDesktopV2ListInspectorActions"><button class="primary" type="button" @click="openListItem(booksDesktopSelectedListItem())">Open book</button><label>Move to<select x-model="listMoveTargetId" :disabled="Boolean(listItemBusy)"><option value="">Choose another list…</option><template x-for="list in lists.filter(row => row.id !== selectedList?.id && !row.pending)" :key="'desktop-move:' + list.id"><option :value="list.id" x-text="list.name"></option></template></select></label><button type="button" :disabled="!listMoveTargetId || Boolean(listItemBusy)" @click="moveListItem(selectedList,booksDesktopSelectedListItem(),listMoveTargetId)" x-text="String(listItemBusy).startsWith('move:') ? 'Moving…' : 'Move book'"></button><button class="danger" type="button" :disabled="Boolean(listItemBusy)" @click="listRemoveConfirmItemId === booksDesktopSelectedListItem()?.id ? removeListItem(selectedList,booksDesktopSelectedListItem()) : listRemoveConfirmItemId=booksDesktopSelectedListItem()?.id" x-text="String(listItemBusy).startsWith('remove:') ? 'Removing…' : (listRemoveConfirmItemId === booksDesktopSelectedListItem()?.id ? 'Confirm remove' : 'Remove from list')"></button><button type="button" x-show="listRemoveConfirmItemId === booksDesktopSelectedListItem()?.id && !listItemBusy" @click="listRemoveConfirmItemId=''">Cancel</button></div></div></template>
+                  <div class="booksDesktopV2Empty" x-show="!booksDesktopSelectedListItem()">Choose a title to inspect it.</div>
+                </aside>
               </div>
             </section>
 
@@ -12161,7 +12183,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=378"></script>
+<script defer src="/js/api.js?v=382"></script>
 <script defer src="/js/offline.js?v=343"></script>
 <script defer src="/js/app.js?v=378"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
@@ -12173,7 +12195,7 @@
 <script defer src="/js/views/services.js?v=374"></script>
 <script defer src="/js/views/manga.js?v=360"></script>
 <script defer src="/js/views/manga-cinema.js?v=370"></script>
-<script defer src="/js/views/books.js?v=379"></script>
+<script defer src="/js/views/books.js?v=382"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

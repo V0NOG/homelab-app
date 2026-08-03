@@ -75,6 +75,17 @@ async def delete_user_list(kind: str, list_id: str, claims=Depends(require_auth)
     return {"success": True}
 
 
+@router.post("/{kind}/{list_id}/rename")
+async def rename_user_list(kind: str, list_id: str, body: dict, claims=Depends(require_auth)):
+    try:
+        lst = user_lists.rename_list(_owner(claims), kind, list_id, body.get("name") or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not lst:
+        raise HTTPException(status_code=404, detail="List not found")
+    return {"list": lst}
+
+
 @router.post("/{kind}/{list_id}/items")
 async def add_user_list_item(kind: str, list_id: str, body: dict, claims=Depends(require_auth)):
     owner = _owner(claims)

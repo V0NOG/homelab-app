@@ -166,6 +166,17 @@ function booksView() {
     listsStatus: '',
     newListName: '',
     selectedList: null,
+    listSelectedItemId: '',
+    listCreateOpen: false,
+    listCreateBusy: false,
+    listCreateStatus: '',
+    listRenameOpen: false,
+    listRenameDraft: '',
+    listRenameBusy: false,
+    listMoveTargetId: '',
+    listItemBusy: '',
+    listRemoveConfirmItemId: '',
+    listDeleteBusy: false,
     listAddTarget: {},
     confirmDeleteListId: '',
     draggedListItem: null,
@@ -1317,7 +1328,7 @@ function booksView() {
 
     booksDesktopSectionLabel() {
       return {
-        search: 'Discover', detail: 'Discover', library: 'Library', lists: 'Reading lists',
+        search: 'Discover', detail: 'Discover', library: 'Library', lists: 'Lists',
         audio: 'Audiobooks', queue: 'Transfers', reader: 'Reader', recommendations: 'Discover',
       }[this.section] || 'Books';
     },
@@ -4147,6 +4158,7 @@ function booksView() {
         } else {
           this.selectedList = this.lists.find(list => list.id === this.selectedList.id) || this.selectedList;
         }
+        this._syncDesktopListSelection();
         this.listsStatus = this.lists.length ? '' : 'No book lists yet.';
       } catch (e) {
         this.lists = [];
@@ -4158,14 +4170,55 @@ function booksView() {
 
     async createList() {
       const name = this.newListName.trim();
-      if (!name) return;
+      if (!name || this.listCreateBusy) return;
+      const previousLists = this.lists;
+      const previousSelected = this.selectedList;
+      const pendingId = `pending-${Date.now()}`;
+      const pendingList = {
+        id: pendingId,
+        kind: 'books',
+        name,
+        items: [],
+        pending: true,
+        createdAt: Math.floor(Date.now() / 1000),
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
+      this.listCreateBusy = true;
+      this.listCreateStatus = `Creating “${name}”…`;
+      this.lists = [pendingList, ...this.lists];
+      this.selectedList = pendingList;
+      this.listSelectedItemId = '';
+      this.newListName = '';
       try {
         const data = await API.userListCreate('books', name);
-        this.lists = [data.list, ...this.lists.filter(l => l.id !== data.list.id)];
+        this.lists = this.lists.map(list => list.id === pendingId ? data.list : list).filter((list, index, rows) => rows.findIndex(row => row.id === list.id) === index);
         this.selectedList = data.list;
-        this.newListName = '';
-        Alpine.store('app').toast('List created', 'ok');
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+        this.listCreateOpen = false;
+        this.listCreateStatus = `“${data.list.name}” is ready`;
+        Alpine.store('app').toast(`Created “${data.list.name}”`, 'ok');
+      } catch (e) {
+        this.lists = previousLists;
+        this.selectedList = previousSelected;
+        this.newListName = name;
+        this.listCreateStatus = e.message || 'Could not create list';
+        Alpine.store('app').toast(this.listCreateStatus, 'bad');
+      } finally {
+        this.listCreateBusy = false;
+      }
+    },
+
+    openListCreate() {
+      this.listCreateOpen = true;
+      this.listCreateStatus = '';
+      this.newListName = '';
+      Alpine.nextTick(() => this.$refs?.desktopListName?.focus());
+    },
+
+    closeListCreate() {
+      if (this.listCreateBusy) return;
+      this.listCreateOpen = false;
+      this.newListName = '';
+      this.listCreateStatus = '';
     },
 
     async createDefaultList() {
@@ -4177,6 +4230,73 @@ function booksView() {
 
     selectList(list) {
       this.selectedList = list || null;
+      this.listRenameOpen = false;
+      this.confirmDeleteListId = '';
+      this.listMoveTargetId = '';
+      this.listRemoveConfirmItemId = '';
+      this.listSelectedItemId = list?.items?.[0]?.id || '';
+    },
+
+    _syncDesktopListSelection() {
+      const items = this.selectedList?.items || [];
+      if (!items.some(item => item.id === this.listSelectedItemId)) {
+        this.listSelectedItemId = items[0]?.id || '';
+      }
+    },
+
+    booksDesktopSelectedListItem() {
+      const items = this.selectedList?.items || [];
+      return items.find(item => item.id === this.listSelectedItemId) || items[0] || null;
+    },
+
+    selectListBook(item) {
+      if (!item) return;
+      this.listSelectedItemId = item.id || '';
+      this.listMoveTargetId = '';
+      this.listRemoveConfirmItemId = '';
+    },
+
+    startRenameList(list = this.selectedList) {
+      if (!list || list.pending) return;
+      this.listRenameDraft = list.name || '';
+      this.listRenameOpen = true;
+      Alpine.nextTick(() => this.$refs?.desktopListRename?.focus());
+    },
+
+    cancelRenameList() {
+      if (this.listRenameBusy) return;
+      this.listRenameOpen = false;
+      this.listRenameDraft = '';
+    },
+
+    async renameSelectedList() {
+      const list = this.selectedList;
+      const name = this.listRenameDraft.trim();
+      if (!list || list.pending || !name || this.listRenameBusy) return;
+      if (name === list.name) {
+        this.cancelRenameList();
+        return;
+      }
+      const previousName = list.name;
+      const optimistic = { ...list, name };
+      this.listRenameBusy = true;
+      this.lists = this.lists.map(row => row.id === list.id ? optimistic : row);
+      this.selectedList = optimistic;
+      try {
+        const data = await API.userListRename('books', list.id, name);
+        this.lists = this.lists.map(row => row.id === list.id ? data.list : row);
+        this.selectedList = data.list;
+        this.listRenameOpen = false;
+        this.listRenameDraft = '';
+        Alpine.store('app').toast(`Renamed to “${data.list.name}”`, 'ok');
+      } catch (e) {
+        const restored = { ...optimistic, name: previousName };
+        this.lists = this.lists.map(row => row.id === list.id ? restored : row);
+        this.selectedList = restored;
+        Alpine.store('app').toast(e.message || 'Could not rename list', 'bad');
+      } finally {
+        this.listRenameBusy = false;
+      }
     },
 
     bookMobileOpenList(list) {
@@ -4208,24 +4328,57 @@ function booksView() {
     },
 
     async deleteList(list) {
+      if (!list || list.pending || this.listDeleteBusy) return;
       if (this.confirmDeleteListId !== list.id) {
         this.requestDeleteList(list);
         return;
       }
+      const previousLists = this.lists;
+      const previousSelected = this.selectedList;
+      const name = list.name;
+      this.listDeleteBusy = true;
+      this.lists = this.lists.filter(row => row.id !== list.id);
+      if (this.selectedList?.id === list.id) this.selectList(this.lists[0] || null);
       try {
         await API.userListDelete('books', list.id);
-        this.lists = this.lists.filter(l => l.id !== list.id);
-        if (this.selectedList?.id === list.id) this.selectedList = this.lists[0] || null;
         this.confirmDeleteListId = '';
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+        Alpine.store('app').toast(`Deleted “${name}”`, 'ok');
+      } catch (e) {
+        this.lists = previousLists;
+        this.selectedList = previousSelected;
+        this._syncDesktopListSelection();
+        Alpine.store('app').toast(e.message || 'Could not delete list', 'bad');
+      } finally {
+        this.listDeleteBusy = false;
+      }
     },
 
     async removeListItem(list, item) {
+      if (!list || !item || this.listItemBusy) return;
+      const previousList = list;
+      const optimistic = { ...list, items: (list.items || []).filter(row => row.id !== item.id) };
+      this.listItemBusy = `remove:${item.id}`;
+      this.lists = this.lists.map(row => row.id === list.id ? optimistic : row);
+      if (this.selectedList?.id === list.id) {
+        this.selectedList = optimistic;
+        this._syncDesktopListSelection();
+      }
       try {
         const data = await API.userListRemove('books', list.id, item.id);
         this.lists = this.lists.map(l => l.id === list.id ? data.list : l);
-        if (this.selectedList?.id === list.id) this.selectedList = data.list;
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+        if (this.selectedList?.id === list.id) {
+          this.selectedList = data.list;
+          this._syncDesktopListSelection();
+        }
+        this.listRemoveConfirmItemId = '';
+        Alpine.store('app').toast(`Removed “${this.bookTitle(item)}”`, 'ok');
+      } catch (e) {
+        this.lists = this.lists.map(row => row.id === list.id ? previousList : row);
+        if (this.selectedList?.id === list.id) this.selectedList = previousList;
+        Alpine.store('app').toast(e.message || 'Could not remove book', 'bad');
+      } finally {
+        this.listItemBusy = '';
+      }
     },
 
     openListItem(item) {
@@ -4243,12 +4396,26 @@ function booksView() {
     },
 
     async moveListItem(fromList, item, toListId) {
-      if (!fromList || !item || !toListId || toListId === fromList.id) return;
+      if (!fromList || !item || !toListId || toListId === fromList.id || this.listItemBusy) return;
+      this.listItemBusy = `move:${item.id}`;
       try {
         const data = await API.userListMove('books', fromList.id, item.id, toListId);
-        await this._loadLists();
+        const source = { ...fromList, items: (fromList.items || []).filter(row => row.id !== item.id), updatedAt: Math.floor(Date.now() / 1000) };
+        this.lists = this.lists.map(list => list.id === fromList.id ? source : (list.id === data.list.id ? data.list : list));
+        if (this.selectedList?.id === fromList.id) {
+          this.selectedList = source;
+          this._syncDesktopListSelection();
+        } else if (this.selectedList?.id === data.list.id) {
+          this.selectedList = data.list;
+          this.listSelectedItemId = item.id;
+        }
+        this.listMoveTargetId = '';
         Alpine.store('app').toast('Moved to ' + (data.list?.name || 'list'), 'ok');
-      } catch (e) { Alpine.store('app').toast(e.message, 'bad'); }
+      } catch (e) {
+        Alpine.store('app').toast(e.message, 'bad');
+      } finally {
+        this.listItemBusy = '';
+      }
     },
 
     startListDrag(list, item) {
