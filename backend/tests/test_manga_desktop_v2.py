@@ -16,6 +16,10 @@ def test_manga_desktop_workspace_matches_shared_books_shell():
     assert "mangaDesktopLibraryCards" in html
     assert "mangaDesktopLibraryInspectorCover" in html
     assert "$store.app.openSettingsSection('manga')" in html
+    assert "mangaDesktopHeroVisual" in html
+    assert "mangaDesktopContinueStrip" in html
+    assert "mangaDesktopFreshShelf" in html
+    assert "mangaDesktopTopSearchOpen" in html
 
 
 def test_updates_and_offline_select_in_their_origin_workspace():

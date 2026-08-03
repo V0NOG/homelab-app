@@ -8,6 +8,7 @@ import asyncio
 from difflib import SequenceMatcher
 import tempfile
 import unicodedata
+import zipfile
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,26 @@ _BOOK_EXTS = {
 }
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MAX_BOOK_BYTES = 250 * 1024 * 1024
+
+
+def _validate_downloaded_book(path: Path) -> None:
+    """Reject provider error pages and empty EPUB containers before indexing."""
+    if not path.is_file() or path.stat().st_size < 32:
+        raise ValueError("The downloaded book file is empty")
+    suffix = path.suffix.lower()
+    if suffix == ".epub":
+        if not zipfile.is_zipfile(path):
+            raise ValueError("The provider did not return a valid EPUB")
+        with zipfile.ZipFile(path) as archive:
+            names = [name.lower() for name in archive.namelist() if not name.endswith("/")]
+            if "meta-inf/container.xml" not in names or not any(name.endswith(".opf") for name in names):
+                raise ValueError("The EPUB is missing its book manifest")
+            if not any(name.endswith((".xhtml", ".html", ".htm")) for name in names):
+                raise ValueError("The EPUB contains no readable pages")
+    elif suffix == ".pdf":
+        with path.open("rb") as handle:
+            if not handle.read(5).startswith(b"%PDF-"):
+                raise ValueError("The provider did not return a valid PDF")
 
 
 def _safe_book_filename(title: str, extension: str) -> str:
@@ -411,6 +432,13 @@ async def books_download(req: Request, claims=Depends(require_auth)):
             pass
         logger.warning("Book download failed source=%s url=%s: %s", source, url_raw, e)
         raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} download failed")
+
+    try:
+        _validate_downloaded_book(dest)
+    except Exception as e:
+        dest.unlink(missing_ok=True)
+        logger.warning("Rejected unreadable book source=%s title=%s: %s", source, title, e)
+        raise HTTPException(status_code=502, detail=f"Downloaded file is not readable: {e}")
 
     try:
         dest.chmod(0o644)

@@ -1,4 +1,5 @@
 import asyncio
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -564,7 +565,10 @@ def test_books_download_returns_owned_library_identity(monkeypatch, tmp_path):
     _patch_settings(monkeypatch, settings)
 
     async def fake_download(_url, _extension, destination, _max_bytes):
-        destination.write_bytes(b"downloaded-epub")
+        with zipfile.ZipFile(destination, "w") as archive:
+            archive.writestr("META-INF/container.xml", "<container/>")
+            archive.writestr("OEBPS/content.opf", "<package/>")
+            archive.writestr("OEBPS/chapter.xhtml", "<html><body>Readable</body></html>")
         return destination.stat().st_size, destination.name
 
     monkeypatch.setattr(books.oceanofpdf, "download_to", fake_download)

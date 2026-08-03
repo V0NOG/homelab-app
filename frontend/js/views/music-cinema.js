@@ -79,6 +79,8 @@ function musicCinemaView() {
     mobileSourceOpen: false,
     mobileQueueSelected: null,
     mobileRepairOpen: false,
+    mobilePlaylistPickerOpen: false,
+    mobilePlaylistPickerBusy: '',
     mobileLibraryMode: 'songs',
     mobileLibraryHeading: '',
     _mobileLibraryObserver: null,
@@ -158,6 +160,8 @@ function musicCinemaView() {
       this.mobileSourceOpen = false;
       this.mobileQueueSelected = null;
       this.mobileRepairOpen = false;
+      this.mobilePlaylistPickerOpen = false;
+      this.mobilePlaylistPickerBusy = '';
       this.mobileLibraryMode = 'songs';
       this.mobileLibraryHeading = '';
       this._mobilePlayerTouchY = 0;
@@ -314,7 +318,8 @@ function musicCinemaView() {
       const snapshot = current.selectedSnapshot || current.sourceResult || {};
       const currentKey = this.resultIdentity(snapshot) || this.resultIdentity(current);
       const currentArtist = String(this.itemArtist(snapshot) || current.artist || '').toLowerCase();
-      const rows = [...this.recommendationItems(), ...this.defaultSuggestions()];
+      const history = this.musicListeningProfile();
+      const rows = [...(this.libraryItems || []), ...this.recommendationItems(), ...this.defaultSuggestions()];
       const seen = new Set();
       return rows
         .filter(item => {
@@ -326,9 +331,34 @@ function musicCinemaView() {
         .sort((a, b) => {
           const aArtist = String(this.itemArtist(a) || '').toLowerCase();
           const bArtist = String(this.itemArtist(b) || '').toLowerCase();
-          return Number(bArtist === currentArtist) - Number(aArtist === currentArtist);
+          const score = item => {
+            const artist = this.canonicalMusicText(this.itemArtist(item));
+            const album = this.canonicalMusicText(this.itemAlbum(item), true);
+            return Number(artist === this.canonicalMusicText(currentArtist)) * 20
+              + Number(history.artists[artist] || 0) * 3
+              + Number(history.albums[album] || 0) * 2
+              + Number(!!this.previewLibraryTarget(item)) * 4;
+          };
+          return score(b) - score(a);
         })
         .slice(0, 10);
+    },
+
+    musicListeningProfile() {
+      const artists = {};
+      const albums = {};
+      try {
+        const username = Alpine.store('app')?.user?.username || 'local';
+        const rows = JSON.parse(localStorage.getItem(`hl_music_listening_v2:${username}`) || '[]');
+        rows.forEach(row => {
+          const weight = Math.max(1, Math.min(12, Number(row.count || 1)));
+          const artist = this.canonicalMusicText(row.artist);
+          const album = this.canonicalMusicText(row.album, true);
+          if (artist) artists[artist] = Number(artists[artist] || 0) + weight;
+          if (album) albums[album] = Number(albums[album] || 0) + weight;
+        });
+      } catch {}
+      return { artists, albums };
     },
 
     mobilePlayerTouchStart(event) {
@@ -337,7 +367,7 @@ function musicCinemaView() {
       this._mobilePlayerTouchY = y;
       this._mobilePlayerSwipeDy = 0;
       this._mobilePlayerSwipeStartedAt = Date.now();
-      this._mobilePlayerSwipeEligible = !!y && y <= 220 && Number(shell?.scrollTop || 0) <= 2;
+      this._mobilePlayerSwipeEligible = !!y && Number(shell?.scrollTop || 0) <= 2;
     },
 
     mobilePlayerTouchMove(event) {
@@ -384,6 +414,12 @@ function musicCinemaView() {
 
     async mobileOpenPlayerRecommendation(item, preview = false) {
       if (!item) return;
+      const libraryTarget = this.recommendationPreviewTarget(item);
+      if (libraryTarget?.streamUrl) {
+        Alpine.store('previewPlayer')?.play(libraryTarget, this.mobilePlayerRecommendations().map(row => this.recommendationPreviewTarget(row)).filter(Boolean));
+        this.mobilePlayerOpen = true;
+        return;
+      }
       this.mobilePlayerOpen = false;
       await this.openRecommendation(item);
       if (!preview) return;
@@ -394,6 +430,55 @@ function musicCinemaView() {
       }
       this.toggleSourcePreview(source);
       this.mobilePlayerOpen = true;
+    },
+
+    currentPlayerLibraryTrack() {
+      const current = Alpine.store('previewPlayer')?.item || {};
+      const snapshot = current.selectedSnapshot || current.sourceResult || current;
+      const id = String(snapshot.id || current.id || '').trim();
+      const title = this.canonicalMusicText(this.itemTitle(snapshot) || current.title, true);
+      const artist = this.canonicalMusicText(this.itemArtist(snapshot) || current.artist || current.sub);
+      return (this.libraryItems || []).find(row => {
+        if (id && String(row.id || row.file_id || '') === id) return true;
+        return this.canonicalMusicText(this.itemTitle(row), true) === title
+          && (!artist || this.canonicalMusicText(this.itemArtist(row)) === artist);
+      }) || null;
+    },
+
+    async openCurrentPlaylistPicker() {
+      const track = this.currentPlayerLibraryTrack();
+      if (!track?.id) {
+        Alpine.store('app').toast('Add this song to your library before adding it to a playlist', 'info');
+        return;
+      }
+      this.mobilePlaylistPickerOpen = true;
+      if (!this.playlistItems.length && !this.playlistLoading) await this.loadPlaylists(false);
+    },
+
+    async addCurrentPlayerTrackToPlaylist(playlist) {
+      const track = this.currentPlayerLibraryTrack();
+      if (!track?.id || !playlist?.id || this.mobilePlaylistPickerBusy) return;
+      if (!this.playlistCanEdit(playlist)) {
+        Alpine.store('app').toast('That shared playlist is read-only', 'warn');
+        return;
+      }
+      this.mobilePlaylistPickerBusy = String(playlist.id);
+      try {
+        const detail = playlist.tracks ? playlist : (await API.naviPlaylist(playlist.id)).item;
+        if ((detail?.tracks || []).some(row => String(row.id || '') === String(track.id))) {
+          Alpine.store('app').toast('This song is already in that playlist', 'info');
+          return;
+        }
+        const data = await API.naviPlaylistUpdate(playlist.id, { add_track_ids: [String(track.id)] });
+        this.playlistItems = this.playlistItems.map(row => row.id === playlist.id ? { ...row, ...(data.item || {}) } : row);
+        if (this.playlistSelected?.id === playlist.id && data.item) this.playlistSelected = data.item;
+        this.mobilePlaylistPickerOpen = false;
+        Alpine.store('app').toast(`${this.itemTitle(track)} added to ${playlist.name}`, 'ok');
+      } catch (error) {
+        Alpine.store('app').toast(error.message || 'Could not add song to playlist', 'bad');
+      } finally {
+        this.mobilePlaylistPickerBusy = '';
+      }
     },
 
     goBackSection() {
@@ -2342,6 +2427,14 @@ function musicCinemaView() {
     },
 
     recommendationPreviewTarget(item) {
+      const libraryMatch = (this.libraryItems || []).find(row => {
+        if (String(item?.id || '') && String(row.id || row.file_id || '') === String(item.id)) return true;
+        const title = this.canonicalMusicText(this.itemTitle(item), true);
+        const artist = this.canonicalMusicText(this.itemArtist(item));
+        return !!title && this.canonicalMusicText(this.itemTitle(row), true) === title
+          && (!artist || this.canonicalMusicText(this.itemArtist(row)) === artist);
+      });
+      if (libraryMatch) return this.previewLibraryTarget(libraryMatch);
       const preview = item?.preview || {};
       const url = preview.url || preview.webpage_url || '';
       if (preview.status !== 'available' || !url) return null;

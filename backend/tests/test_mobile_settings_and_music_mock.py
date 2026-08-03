@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=392' in html
-    assert "PIMEDIA_ASSET_VERSION = '392'" in html
-    assert "pimedia-shell-v392" in sw
+    assert 'app.css?v=395' in html
+    assert "PIMEDIA_ASSET_VERSION = '395'" in html
+    assert "pimedia-shell-v395" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -58,7 +58,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=392' in html
+    assert 'app.css?v=395' in html
     assert 'activity.js?v=376' in html
 
 
@@ -150,9 +150,16 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
         "previewSource",
         "warmSourcePreview",
         "mobilePlayerRecommendations",
+        "musicListeningProfile",
+        "openCurrentPlaylistPicker",
+        "addCurrentPlayerTrackToPlaylist",
         "observeMobileLibrarySentinel",
     ):
         assert marker in js
+    assert "reusableAudio" in (ROOT / "frontend/js/app.js").read_text()
+    assert "recommendationPreviewTarget(item)" in js
+    assert 'class="musicMobileV2Seek" :class="{scrubbing:' in html
+    assert "mobilePlaylistPickerOpen" in html
 
 
 def test_mobile_files_actions_and_desktop_manga_width_controls_are_discoverable():

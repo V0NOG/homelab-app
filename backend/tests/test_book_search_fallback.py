@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+import zipfile
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -121,7 +122,10 @@ def test_gutenberg_result_downloads_into_books_library(monkeypatch, tmp_path):
 
     async def fake_download(url, dest, max_bytes):
         assert url == "https://www.gutenberg.org/ebooks/2554.epub3.images"
-        dest.write_bytes(b"PK\x03\x04ebook")
+        with zipfile.ZipFile(dest, "w") as archive:
+            archive.writestr("META-INF/container.xml", "<container/>")
+            archive.writestr("OEBPS/content.opf", "<package/>")
+            archive.writestr("OEBPS/chapter.xhtml", "<html><body>Readable</body></html>")
         return dest.stat().st_size, dest.name
 
     monkeypatch.setattr(books.gutenberg, "download_to", fake_download)
@@ -134,6 +138,30 @@ def test_gutenberg_result_downloads_into_books_library(monkeypatch, tmp_path):
     assert response.status_code == 200, response.text
     assert response.json()["filename"] == "Crime and Punishment.epub"
     assert (library / "Crime and Punishment.epub").read_bytes().startswith(b"PK")
+
+
+def test_direct_book_download_rejects_epub_without_readable_pages(monkeypatch, tmp_path):
+    library = tmp_path / "Books"
+    app = FastAPI()
+    app.include_router(books.router, prefix="/api/v1/books")
+    app.dependency_overrides[require_auth] = lambda: {"sub": "reader", "role": "user"}
+    monkeypatch.setattr(books, "get_settings", lambda: SimpleNamespace(final_books_dir=library))
+
+    async def fake_download(_url, dest, _max_bytes):
+        with zipfile.ZipFile(dest, "w") as archive:
+            archive.writestr("META-INF/container.xml", "<container/>")
+            archive.writestr("OEBPS/content.opf", "<package/>")
+        return dest.stat().st_size, dest.name
+
+    monkeypatch.setattr(books.gutenberg, "download_to", fake_download)
+    response = TestClient(app).post("/api/v1/books/download", json={
+        "source": "gutenberg",
+        "title": "Broken Book",
+        "download_url": "https://www.gutenberg.org/ebooks/2554.epub3.images",
+    })
+    assert response.status_code == 502
+    assert "no readable pages" in response.text.lower()
+    assert not (library / "Broken Book.epub").exists()
 
 
 def test_frontend_accepts_gutenberg_as_a_direct_book_source():

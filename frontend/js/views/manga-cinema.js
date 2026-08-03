@@ -65,6 +65,7 @@ function mangaCinemaView() {
 	    _suppressSectionHistory: false,
 	    mangaMobileAppSwitcherOpen: false,
 	    mangaDesktopAppSwitcherOpen: false,
+	    mangaDesktopTopSearchOpen: false,
 	    mangaDesktopSelectionContext: 'library',
 	    mangaMobileLibraryFilter: 'following',
 	    mangaMobileOfflineFilter: 'all',
@@ -122,6 +123,7 @@ function mangaCinemaView() {
       baseSetSection.call(this, next);
 	      if (next === 'offline' && previous !== 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
+	      this.mangaDesktopTopSearchOpen = false;
 	      if (next === 'reader') this.mangaMobileAppSwitcherOpen = false;
 	      if (next !== 'reader') this.mangaMobileReaderMoreOpen = false;
     },

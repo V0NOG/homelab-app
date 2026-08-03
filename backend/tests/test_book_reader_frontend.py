@@ -286,6 +286,19 @@ def test_books_download_recovery_reader_and_english_auto_selection_are_explicit(
     assert "$store.app.openSettingsSection('health')" in html
 
 
+def test_books_manage_offline_only_copies_and_reject_blank_reader_files():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+
+    assert "bookPendingLibraryItems" in books
+    assert "_offlineOnly: true" in books
+    assert "removeCurrentReaderBook" in books
+    assert "no readable pages" in books
+    assert 'class="booksReaderInvalid"' in html
+    assert 'class="queueList booksCompactList booksReaderDownloads"' in html
+    assert "booksDesktopV2DownloadRing" in html
+
+
 def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
     html = (ROOT / "frontend/index.html").read_text()
     manga = (ROOT / "frontend/js/views/manga-cinema.js").read_text()

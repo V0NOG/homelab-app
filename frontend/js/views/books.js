@@ -81,8 +81,11 @@ function booksView() {
     bookReaderKind: '',
     bookReaderStatus: '',
     bookReaderBusy: false,
+    bookReaderInvalid: false,
+    bookReaderRemoveConfirm: false,
     bookReaderLaunchBusy: false,
     pendingBookReader: null,
+    bookPendingAcquisition: null,
     bookReaderBuffer: null,
     bookReaderTheme: localStorage.getItem('hl_book_reader_theme') || 'dark',
     bookReaderFontScale: Math.max(80, Math.min(160, Number(localStorage.getItem('hl_book_reader_font_scale')) || 100)),
@@ -542,6 +545,8 @@ function booksView() {
           this.bookReaderUrl = result.url || '';
           this.bookReaderBuffer = result.buffer || null;
           this.bookReaderKind = ext === 'epub' ? 'epub' : 'frame';
+          this.bookReaderInvalid = false;
+          this.bookReaderRemoveConfirm = false;
           this.bookReaderProgress = 0;
           this.bookReaderLocation = ext === 'epub' ? 'Opening book' : (ext === 'pdf' ? 'PDF document' : 'Document');
           this.bookReaderChromeVisible = true;
@@ -554,6 +559,8 @@ function booksView() {
         }
         await window.PiMediaOffline.openBook(record || item);
       } catch (e) {
+        this.bookReaderInvalid = true;
+        this.bookReaderStatus = e.message || 'Could not open this downloaded book.';
         Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
       }
     },
@@ -645,6 +652,10 @@ function booksView() {
               rendition.display(),
               new Promise((_, reject) => setTimeout(() => reject(new Error('EPUB reader timed out. Try Open Outside App.')), 10000)),
             ]);
+            const spineItems = book.spine?.spineItems || [];
+            if (!spineItems.length || !rendition.getContents?.().length) {
+              throw new Error('This downloaded EPUB has no readable pages. Remove it and download another source.');
+            }
             rendition.getContents?.().forEach?.(content => this.installBookReaderContentControls(content?.document));
             try {
               const navigation = await Promise.race([
@@ -658,7 +669,7 @@ function booksView() {
                 walk(row.subitems || row.children || []);
               });
               walk(navigation?.toc || []);
-              this.bookReaderSpine = (book.spine?.spineItems || []).map((chapter, index) => ({
+              this.bookReaderSpine = spineItems.map((chapter, index) => ({
                 href: chapter.href,
                 cfi: chapter.cfiBase || '',
                 label: labels.get(String(chapter.href || '').split('#')[0]) || `Chapter ${index + 1}`,
@@ -676,9 +687,12 @@ function booksView() {
           }
         }
         if (lastError) throw lastError;
+        if (!this.bookReaderSpine.length) throw new Error('This downloaded EPUB has no readable pages. Remove it and download another source.');
+        this.bookReaderInvalid = false;
         this.bookReaderStatus = 'EPUB loaded from offline storage';
       } catch (e) {
-        this.bookReaderStatus = e.message || 'Could not open EPUB in the reader. Try Open Outside App.';
+        this.bookReaderInvalid = true;
+        this.bookReaderStatus = e.message || 'This downloaded EPUB has no readable pages. Remove it and download another source.';
         Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
       } finally {
         this.bookReaderBusy = false;
@@ -1169,6 +1183,8 @@ function booksView() {
       this.bookReaderScrollTop = 0;
       this.bookReaderScrollMax = 0;
       this.bookReaderStatus = '';
+      this.bookReaderInvalid = false;
+      this.bookReaderRemoveConfirm = false;
       this.bookReaderProgress = 0;
       this.bookReaderLocation = '';
       this.setSection('search');
@@ -1194,21 +1210,35 @@ function booksView() {
       }
     },
 
+    async removeCurrentReaderBook() {
+      const item = this.bookReaderItem;
+      if (!item) return false;
+      if (!this.bookReaderRemoveConfirm) {
+        this.bookReaderRemoveConfirm = true;
+        this.bookReaderChromeVisible = true;
+        Alpine.store('app').toast('Tap remove again to delete this device copy', 'warn', 4500);
+        return false;
+      }
+      const removed = await this.removeOfflineBook(item);
+      if (removed) this.closeBookReader();
+      return removed;
+    },
+
     async removeSelectedLibraryBook(item = this.librarySelectedItem()) {
-      if (!item?.rel || this.libraryRemoveBusy) return false;
+      if ((!item?.rel && !item?.id) || this.libraryRemoveBusy) return false;
       if (!this.libraryRemoveConfirm) {
         this.libraryRemoveConfirm = true;
         return false;
       }
       this.libraryRemoveBusy = true;
       try {
-        await API.bookLibraryRemove(item.rel);
-        if (this.isBookOffline(item)) await this.removeOfflineBook(item);
+        if (!item._offlineOnly) await API.bookLibraryRemove(item.rel);
+        if (this.isBookOffline(item) || item._offlineOnly) await this.removeOfflineBook(item);
         const key = this.bookLibraryItemKey(item);
         this.recentlyAdded = this.recentlyAdded.filter(row => this.bookLibraryItemKey({ ...row, _kind: 'book' }) !== key);
         this.selectedBook = this.recentlyAdded[0] || null;
         this.libraryRemoveConfirm = false;
-        Alpine.store('app').toast('Removed from your library. The shared cached file was kept for other users.', 'ok', 6000);
+        Alpine.store('app').toast(item._offlineOnly ? 'Removed the downloaded device copy.' : 'Removed from your library. The shared cached file was kept for other users.', 'ok', 6000);
         return true;
       } catch (e) {
         Alpine.store('app').toast(e.message || 'Could not remove this book from your library', 'bad');
@@ -2890,6 +2920,17 @@ function booksView() {
       return `${item._kind || 'book'}:${identity || this.bookTitle(item)}`;
     },
 
+    bookTitlesLikelyMatch(a = {}, b = {}) {
+      const normalise = value => String(value || '')
+        .toLowerCase()
+        .replace(/\.(?:epub|pdf|mobi|azw3?|cbz|cbr)$/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+      const left = normalise(this.bookTitle(a));
+      const right = normalise(this.bookTitle(b));
+      return !!left && !!right && (left === right || left.includes(right) || right.includes(left));
+    },
+
     isBookLibraryItemSelected(item = {}) {
       return !!this.selectedBook && this.bookLibraryItemKey(this.selectedBook) === this.bookLibraryItemKey(item);
     },
@@ -2897,13 +2938,37 @@ function booksView() {
 	    combinedLibraryItems() {
       const rows = (this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' }));
       const seen = new Set();
-      return rows.filter(item => {
+      const ready = rows.filter(item => {
         const key = `${item._kind}:${item.rel || item.path || item.id || this.bookCoverKey(item)}`;
         if (!key || seen.has(key)) return false;
         seen.add(key);
         return true;
 	      });
+	      const offlineOnly = (this.offlineBooks || []).filter(item => {
+        const rel = item.rel || item.path || '';
+        const key = this.bookOfflineKey(item);
+        return !ready.some(row => (rel && (row.rel === rel || row.path === rel)) || (key && this.bookOfflineKey(row) === key));
+      }).map(item => ({ ...item, _kind: 'book', _offlineOnly: true }));
+      const pending = this.bookPendingLibraryItems().filter(item => !ready.some(row => this.bookTitlesLikelyMatch(row, item)));
+      return [...pending, ...ready, ...offlineOnly];
 	    },
+
+    bookPendingLibraryItems() {
+      const queueRows = this.bookDiscoverDownloadItems()
+        .filter(item => !this.bookDownloadIsComplete(item) && !this.bookDownloadCanRetry(item))
+        .map(item => ({
+          ...item,
+          id: `pending:${item.id || item.info_hash || item.title}`,
+          _kind: 'book',
+          _pending: true,
+          _pendingProgress: Math.max(0, Math.min(99, Number(item.progress || 0))),
+          title: item.title || item.display_title || 'Book download',
+        }));
+      const transient = this.bookPendingAcquisition && !queueRows.some(row => this.bookTitlesLikelyMatch(row, this.bookPendingAcquisition))
+        ? [{ ...this.bookPendingAcquisition, _kind: 'book', _pending: true }]
+        : [];
+      return [...transient, ...queueRows];
+    },
 
     librarySelectedItem() {
       const items = this.combinedLibraryItems();
@@ -2946,6 +3011,7 @@ function booksView() {
 
     bookLibraryState(item = {}) {
       item = item || {};
+      if (item._pending) return { label: item._pendingProgress ? `Downloading ${Math.round(item._pendingProgress)}%` : 'Preparing download', tone: 'blue' };
       if (item._kind === 'audiobook') return { label: 'Audiobook', tone: 'blue' };
       if (this.isBookOffline(item)) return { label: 'On device', tone: 'green' };
       return { label: 'In library', tone: '' };
@@ -4733,6 +4799,13 @@ function booksView() {
     async downloadSelectedBook(item = this.selectedBookOrFallback()) {
       if (this.bookLibraryBusy) return { status: 'busy' };
       this.bookLibraryBusy = true;
+      this.bookPendingAcquisition = {
+        ...(item || {}),
+        id: `pending:direct:${Date.now()}`,
+        title: this.bookTitle(item),
+        author: this.bookAuthor(item),
+        _pendingProgress: 4,
+      };
       this.bookAcquisitionState = 'resolving';
       this.bookLibraryStatus = 'Finding the best file for your PiMedia Books library...';
       try {
@@ -4742,20 +4815,24 @@ function booksView() {
           this.bookLibraryStatus = 'Already in your PiMedia Books library.';
           this.bookAcquisitionState = 'ready';
           Alpine.store('app').toast('This book is already in your library', 'info');
+          this.bookPendingAcquisition = null;
           return { status: 'ready', item: local };
         }
         const resolved = await this.ensureBookDetailDownloadable(item);
         if (!resolved) {
           this.bookLibraryStatus = 'No downloadable edition is available yet.';
           this.bookAcquisitionState = 'needs-source';
+          this.bookPendingAcquisition = null;
           return { status: 'no_source', message: this.bookLibraryStatus };
         }
         if (!this.bookIsTorrentFallback(resolved) && !this.bookIsDirectDownload(resolved)) {
           this.bookLibraryStatus = 'No downloadable edition was found. Try Find another source to search manually without losing this book.';
           this.bookAcquisitionState = 'needs-source';
+          this.bookPendingAcquisition = null;
           return { status: 'no_source', message: this.bookLibraryStatus };
         }
         if (this.bookIsTorrentFallback(resolved)) {
+          this.bookPendingAcquisition = { ...this.bookPendingAcquisition, ...resolved, _pendingProgress: 8 };
           this.bookLibraryStatus = 'Adding the ebook torrent to the download queue...';
           const queued = await this.queueTorrent(resolved);
           this.bookLibraryStatus = queued?.already_in_library
@@ -4764,9 +4841,11 @@ function booksView() {
             ? 'Queued in Books. Approve the ebook in Transfers when the download finishes.'
             : 'The ebook could not be queued. Try another edition.';
           this.bookAcquisitionState = queued ? (queued.already_in_library ? 'ready' : 'queued') : 'failed';
+          this.bookPendingAcquisition = null;
           return { status: queued?.already_in_library ? 'ready' : (queued ? 'queued' : 'failed'), queued };
         }
         this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
+        this.bookPendingAcquisition = { ...this.bookPendingAcquisition, ...resolved, _pendingProgress: 35 };
         const result = await this.downloadBook(resolved, { silentProviderError: true });
         if (result?.providerUnavailable) {
           this.bookLibraryStatus = 'Direct source unavailable. Finding an ebook torrent fallback...';
@@ -4775,6 +4854,7 @@ function booksView() {
             await this.queueTorrent(fallback);
             this.bookLibraryStatus = 'Queued in Books. Approve the ebook in Transfers when it is ready.';
             this.bookAcquisitionState = 'queued';
+            this.bookPendingAcquisition = null;
             return { status: 'queued' };
           }
         }
@@ -4787,16 +4867,21 @@ function booksView() {
           if (local) this.selectedBook = { ...resolved, ...local, title: resolved.title || local.title || local.name };
           this.bookLibraryStatus = 'Added to the PiMedia library. You can now save a copy on this device.';
           this.bookAcquisitionState = 'ready';
+          this.bookPendingAcquisition = null;
+          await this._loadRecentlyAdded();
+          Alpine.store('app').toast(`${this.bookTitle(local || resolved)} was added to your library`, 'ok', 6000);
           return { status: 'ready', item: local || result.item };
         } else {
           this.bookLibraryStatus = 'The source opened in a new tab. Complete the provider download there.';
           this.bookAcquisitionState = 'external';
+          this.bookPendingAcquisition = null;
           return { status: 'external' };
         }
       } catch (e) {
         this.bookLibraryStatus = e.message || 'The library download failed.';
         this.bookAcquisitionState = 'failed';
         Alpine.store('app').toast(this.bookLibraryStatus, 'bad', 6000);
+        this.bookPendingAcquisition = null;
         return { status: 'failed', message: this.bookLibraryStatus };
       } finally {
         this.bookLibraryBusy = false;

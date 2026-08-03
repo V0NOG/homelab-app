@@ -1299,7 +1299,9 @@ document.addEventListener('alpine:init', () => {
         recommendationId: item.recommendationId || '',
         duration: Number(item.duration || item.durationSeconds || item.previewDuration || 0) || 0,
       };
+      const reusableAudio = this._audioEl;
       this.close(false);
+      this._audioEl = reusableAudio;
       this.openKey = key;
       this.item = normalised;
       this.queue = (Array.isArray(queue) ? queue : [])
@@ -1323,6 +1325,19 @@ document.addEventListener('alpine:init', () => {
       this._ignoreErrorsUntil = Date.now() + 900;
       this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
       this._armLoadTimeout();
+      // Keep one media element alive across tracks. On iOS this preserves the
+      // lock-screen playback session and lets an ended track advance without a
+      // fresh user gesture.
+      if (reusableAudio) {
+        try {
+          const resolved = new URL(this.audioUrl, location.href).href;
+          if (reusableAudio.src !== resolved) {
+            reusableAudio.src = resolved;
+            reusableAudio.load();
+          }
+          reusableAudio.play().catch(() => {});
+        } catch {}
+      }
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
     },
 
@@ -1611,6 +1626,27 @@ document.addEventListener('alpine:init', () => {
       this._audioEl = e?.target || this._audioEl;
       try { navigator.mediaSession.playbackState = 'playing'; } catch {}
       this._syncMediaSession();
+      this._recordListeningSignal();
+    },
+
+    _recordListeningSignal() {
+      if (!this.item || this.item.mediaKind === 'audiobook') return;
+      try {
+        const username = Alpine.store('app')?.user?.username || 'local';
+        const storageKey = `hl_music_listening_v2:${username}`;
+        const rows = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        const identity = String(this.item.id || this.item.key || this.item.title || '').toLowerCase();
+        const previous = rows.find(row => row.identity === identity) || {};
+        const next = [{
+          identity,
+          title: this.item.title || '',
+          artist: this.item.artist || this.item.sub || '',
+          album: this.item.album || '',
+          count: Number(previous.count || 0) + 1,
+          playedAt: Date.now(),
+        }, ...rows.filter(row => row.identity !== identity)].slice(0, 250);
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch { /* personalisation cannot interrupt playback */ }
     },
 
     onPause() {
