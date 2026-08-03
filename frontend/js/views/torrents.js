@@ -328,6 +328,13 @@ function torrentsView() {
     mobileTorrentQueueOpen: false,
     mobileTorrentSourcesOpen: false,
     mobileTorrentAppSwitcherOpen: false,
+    desktopTorrentSection: 'discover',
+    desktopTorrentFilter: 'all',
+    desktopTorrentHistoryFilter: 'all',
+    desktopTorrentSearchSelected: null,
+    desktopTorrentDetailReturn: 'discover',
+    desktopTorrentAppSwitcherOpen: false,
+    desktopTorrentManualMode: false,
 
     // Recently added
     recentlyAdded: [],
@@ -559,6 +566,183 @@ function torrentsView() {
       if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
       if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
       Alpine.store('app')?.showTab?.(tab);
+    },
+
+    setTorrentDesktopSection(name) {
+      const next = ['discover', 'search', 'transfers', 'history'].includes(name) ? name : 'discover';
+      this.desktopTorrentSection = next;
+      if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
+      this.desktopTorrentSearchSelected = null;
+      this.desktopTorrentManualMode = false;
+      if (next === 'discover' || next === 'search') {
+        this.cinemaSection = 'discover';
+        this.setSection('search');
+        if (!this.torrentRecommendations.length && !this.torrentRecommendationsLoading) this._loadRecommendations(false);
+        if (next === 'search' && !this.torrentSeedResults.length) this.torrentSeedResults = this.torrentSeedDefaultResults(18);
+      } else if (next === 'transfers') {
+        this.cinemaSection = 'queue';
+        this.setSection('search');
+        Alpine.store('queue')?.poll?.();
+        Alpine.store('queue')?.loadTorrentExtras?.();
+      } else if (next === 'history') {
+        this.cinemaSection = 'lists';
+        this.setSection('search');
+        Alpine.store('queue')?.poll?.();
+        Alpine.store('queue')?.loadTorrentExtras?.();
+      }
+      this.torrentSeedOpen = false;
+      this.syncCinemaQueuePolling();
+      Alpine.nextTick(() => document.querySelector('.torrentDesktopV3Body')?.scrollTo?.({ top: 0, behavior: 'instant' }));
+    },
+
+    torrentDesktopSectionLabel() {
+      if (this.section === 'detail' || this.desktopTorrentSection === 'detail') return 'Series detail';
+      return { discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Torrents';
+    },
+
+    async torrentDesktopSubmitSearch() {
+      const value = String(this.torrentSeedQuery || '').trim();
+      if (!value) {
+        Alpine.store('app')?.toast?.('Enter a movie, show, anime, season, or episode', 'warn');
+        return false;
+      }
+      this.desktopTorrentSection = 'search';
+      this.cinemaSection = 'discover';
+      this.setSection('search');
+      await this.searchTorrentSeedDropdown();
+      this.torrentSeedOpen = false;
+      this.desktopTorrentSearchSelected = this.torrentDesktopSearchRows()[0] || null;
+      return true;
+    },
+
+    torrentDesktopSearchRows() {
+      const source = this.torrentSeedResults.length ? this.torrentSeedResults : this.torrentSeedDefaultResults(24);
+      const filter = String(this.desktopTorrentFilter || 'all').toLowerCase();
+      const seen = new Set();
+      return source.filter(item => {
+        const key = `${this.torrentMediaKind(item)}:${this.torrentCinemaTitle(item).toLowerCase()}:${item.year || ''}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        if (filter === 'all') return true;
+        if (filter === 'missing') return String(item.libraryStatus || 'missing').toLowerCase() !== 'owned';
+        return this.torrentMediaKind(item) === filter;
+      });
+    },
+
+    torrentDesktopSelectSearchItem(item) {
+      this.desktopTorrentSearchSelected = item || null;
+    },
+
+    async torrentDesktopOpenMedia(item = this.desktopTorrentSearchSelected) {
+      if (!item) return false;
+      this.desktopTorrentDetailReturn = this.desktopTorrentSection === 'detail' ? 'search' : this.desktopTorrentSection;
+      await this.openTorrentSeedDetail({
+        ...item,
+        title: this.torrentCinemaTitle(item),
+        label: this.torrentCinemaTitle(item),
+        posterUrl: this.torrentCinemaPoster(item),
+        type: item.type || item.media_type || item.category || 'movie',
+        searchQuery: item.searchQuery || this.torrentCinemaTitle(item),
+      });
+      const kind = this.torrentMediaKind(this.selectedTorrent);
+      const seasons = this.torrentMobileBundleSeasons();
+      this.mobileTorrentScope = kind === 'movie'
+        ? 'title'
+        : (seasons.length > 1 ? 'bundle' : (this.torrentMobileOwnedEpisodeCount() ? 'missing' : (this.torrentDetailIsCurrentlyAiring() ? 'released' : 'season')));
+      this.desktopTorrentSection = 'detail';
+      this.desktopTorrentManualMode = false;
+      return true;
+    },
+
+    closeTorrentDesktopDetail() {
+      const target = ['discover', 'search', 'transfers', 'history'].includes(this.desktopTorrentDetailReturn)
+        ? this.desktopTorrentDetailReturn
+        : 'discover';
+      this.selectedTorrent = null;
+      this.section = 'search';
+      this.cinemaSection = target === 'transfers' ? 'queue' : (target === 'history' ? 'lists' : 'discover');
+      this.desktopTorrentSection = target;
+      this.desktopTorrentManualMode = false;
+      this.manualTorrentOpen = false;
+      this.torrentSeedOpen = false;
+    },
+
+    torrentDesktopVisitApp(tab) {
+      this.desktopTorrentAppSwitcherOpen = false;
+      if (tab === 'torrent_cinema') return;
+      if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      Alpine.store('app')?.showTab?.(tab);
+    },
+
+    torrentDesktopTransferItems() {
+      const active = this.torrentCinemaActiveItems().map(item => ({ ...item, _desktopGroup: 'active' }));
+      const ready = this.torrentCinemaReadyItems(0).map(item => ({ ...item, _desktopGroup: 'review' }));
+      return [...active, ...ready];
+    },
+
+    torrentDesktopImportingItems() {
+      return this.torrentDesktopTransferItems().filter(item => /processing|finalis|moving|import/i.test([
+        item.status, item.status_label, item.ui_state_label, item.status_message,
+      ].filter(Boolean).join(' ')));
+    },
+
+    torrentDesktopTransferLabel(item) {
+      if (item?._desktopGroup === 'review') return 'Needs review';
+      const text = [item?.status, item?.status_label, item?.ui_state_label, item?.status_message].filter(Boolean).join(' ').toLowerCase();
+      if (/processing|finalis|moving|import/.test(text)) return 'Importing';
+      if (/paused|stalled|stopped/.test(text)) return 'Paused';
+      return 'Downloading';
+    },
+
+    torrentDesktopTransferTone(item) {
+      const label = this.torrentDesktopTransferLabel(item);
+      return label === 'Needs review' ? 'warn' : (label === 'Paused' ? 'bad' : 'ok');
+    },
+
+    torrentDesktopOpenTransfer(item) {
+      if (!item) return;
+      if (item._desktopGroup === 'review') return this.openTorrentCinemaReview(item);
+      this.cinemaQueueSelectedId = String(item.id || '');
+      Alpine.store('app')?.showTab?.('queue');
+    },
+
+    torrentDesktopHistoryItems(limit = 60) {
+      const store = Alpine.store('queue') || {};
+      const terminal = (store.torrentItems || []).filter(item => {
+        if (!this.torrentCinemaOwnsItem(item)) return false;
+        const status = String(item.status || '').toLowerCase();
+        const group = String(item.queue_group || '').toLowerCase();
+        return item.archived || ['moved', 'completed', 'done', 'failed', 'cancelled'].includes(status) || ['moved', 'failed'].includes(group);
+      });
+      const rows = [...terminal, ...(store.archivedTorrentItems || []).filter(item => this.torrentCinemaOwnsItem(item))];
+      const seen = new Set();
+      const filter = String(this.desktopTorrentHistoryFilter || 'all').toLowerCase();
+      return rows.filter(item => {
+        const key = String(item.id || item.info_hash || `${item.title}:${item.updated_at}`);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        const status = this.torrentDesktopHistoryStatus(item).toLowerCase();
+        if (filter !== 'all' && status !== filter) return false;
+        return true;
+      }).sort((a, b) => Number(b.updated_at || b.completed_at || b.archived_at || 0) - Number(a.updated_at || a.completed_at || a.archived_at || 0)).slice(0, limit);
+    },
+
+    torrentDesktopHistoryStatus(item) {
+      if (item?.archived || item?.archived_at) return 'Archived';
+      const status = String(item?.status || '').toLowerCase();
+      if (status === 'failed') return 'Failed';
+      if (status === 'cancelled') return 'Cancelled';
+      return 'Imported';
+    },
+
+    torrentDesktopRecommendationHeading(kind) {
+      const target = String(kind || '').toLowerCase();
+      const section = (this.torrentRecommendations || []).find(row => {
+        const id = String(row.id || '').toLowerCase();
+        return id === `personal-${target}` || id === target || (target === 'movie' && id === 'movies');
+      });
+      return section?.title || ({ tv: 'Because of what you watch', movie: 'Stories picked from your watch history', anime: 'Based on series you watched and downloaded' }[target] || 'For you');
     },
 
     torrentMobileSearchRows() {
@@ -2084,6 +2268,7 @@ function torrentsView() {
         mk('silo', 'Silo', 'tv', '2023', 'Popular in sci-fi', '#2f4351', '#8a6b3f'),
         mk('andor', 'Andor', 'tv', '2022', 'High match', '#26364f', '#956c32'),
         mk('slow-horses', 'Slow Horses', 'tv', '2022', 'Critically rated', '#3a3f45', '#90643d'),
+        mk('fallout', 'Fallout', 'tv', '2024', 'Because you watch sci-fi', '#315f47', '#202b38'),
       ];
       if (kind === 'anime') return [
         mk('frieren', 'Frieren', 'anime', '2023', 'Fantasy · anime', '#365c71', '#8d5d9d'),
@@ -2104,6 +2289,7 @@ function torrentsView() {
         mk('arrival', 'Arrival', 'movie', '2016', 'Because you watched Dune', '#4b6576', '#0c1118'),
         mk('creator', 'The Creator', 'movie', '2023', 'Sci-fi action', '#355d7d', '#6d4b2e'),
         mk('batman', 'The Batman', 'movie', '2022', 'Dark detective pick', '#15191f', '#8a2324'),
+        mk('oppenheimer', 'Oppenheimer', 'movie', '2023', 'Award-winning drama', '#5d4936', '#111820'),
       ];
     },
 

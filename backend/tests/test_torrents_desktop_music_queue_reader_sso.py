@@ -19,6 +19,33 @@ def test_desktop_torrents_mock_has_the_new_app_shell_and_plain_language_flow():
     assert "Jellyfin watch history and PiMedia downloads" in mock
 
 
+def test_approved_torrents_desktop_mock_is_functionally_implemented():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    view = (ROOT / "frontend/js/views/torrents.js").read_text()
+    router = (ROOT / "backend/app/routers/torrents.py").read_text()
+    jellyfin = (ROOT / "backend/app/services/media/jellyfin.py").read_text()
+
+    assert 'class="torrentDesktopV3"' in html
+    assert "Find the right title. PiMedia handles the rest." in html
+    assert 'desktopTorrentSection===\'search\'' in html
+    assert "torrentDesktopSubmitSearch()" in html
+    assert "torrentDesktopOpenMedia" in html
+    assert "torrentMobilePrimaryAction()" in html
+    assert "Let me choose the source" in html
+    assert "torrentCandidateRows().slice(0,12)" in html
+    assert "torrentDesktopTransferItems()" in html
+    assert "desktopTorrentHistoryFilter" in html
+    assert "torrentDesktopVisitApp(app.id)" in html
+    assert ".torrentDesktopV3{" in css
+    assert ".torrentDesktopV3+.torrentCinemaShell{display:none!important}" in css
+    assert "setTorrentDesktopSection(name)" in view
+    assert "torrentDesktopHistoryItems(limit = 60)" in view
+    assert "_personalized_torrent_sections" in router
+    assert "jellyfin.played_items" in router
+    assert "async def played_items(user_id: str" in jellyfin
+
+
 def test_music_has_separate_transfer_navigation_and_playback_queue_actions():
     html = (ROOT / "frontend/index.html").read_text()
     view = (ROOT / "frontend/js/views/music-cinema.js").read_text()

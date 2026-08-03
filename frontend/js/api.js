@@ -142,7 +142,7 @@ const API = (() => {
     torrentTop:      (source, category)          =>
       get(`/api/v1/torrents/top?${qs({ source, category })}`),
     torrentRecommendations: (refresh = false)    =>
-      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 5000 }),
+      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 15000 }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>

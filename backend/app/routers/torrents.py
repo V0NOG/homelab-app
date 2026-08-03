@@ -344,7 +344,137 @@ async def _tailored_torrent_section(owner: str, limit: int = 16) -> dict | None:
     return section if section.get("items") else None
 
 
-async def _build_torrent_recommendations(refresh: bool = False, owner: str = "") -> dict:
+async def _personalized_torrent_sections(
+    owner: str,
+    *,
+    jellyfin_id: str = "",
+    requester: str = "",
+    limit: int = 12,
+) -> list[dict]:
+    """Build separate movie/TV/anime rails from this user's real activity."""
+    seeds: list[dict] = []
+    try:
+        seeds.extend(user_lists.list_items(owner, "torrents", limit=12))
+    except Exception:
+        pass
+    if jellyfin_id:
+        seeds.extend(await jellyfin.played_items(jellyfin_id, limit=24))
+
+    identities = {str(value).strip() for value in (owner, requester, jellyfin_id) if str(value).strip()}
+    for item in [*dl_queue.all_items("all"), *dl_queue.all_items("archived")]:
+        requesters = {
+            str(value).strip()
+            for value in (item.get("requested_by_users") or [item.get("requested_by")])
+            if str(value or "").strip()
+        }
+        if identities and requesters and not identities.intersection(requesters):
+            continue
+        category = str(item.get("category") or "").lower()
+        if category not in {"movie", "movies", "tv", "anime"}:
+            continue
+        seeds.append({
+            "title": _clean_title(str(item.get("media_title") or item.get("title") or item.get("name") or "")),
+            "type": "anime" if category == "anime" else ("movie" if category in {"movie", "movies"} else "tv"),
+            "year": item.get("year") or "",
+            "source": "pimedia_download",
+        })
+
+    unique: list[dict] = []
+    seen: set[str] = set()
+    for seed in seeds:
+        title = str(seed.get("title") or seed.get("name") or "").strip()
+        if not title:
+            continue
+        kind = str(seed.get("type") or seed.get("media_type") or seed.get("category") or "").lower()
+        if kind in {"series", "show"}:
+            kind = "tv"
+        genres = {str(value).strip().lower() for value in (seed.get("genres") or [])}
+        if kind == "tv" and genres.intersection({"anime", "animation"}):
+            kind = "anime"
+        if kind not in {"movie", "tv", "anime"}:
+            kind = "anime" if genres.intersection({"anime", "animation"}) else "movie"
+        key = f"{kind}:{jellyfin._normalise_title(title)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append({**seed, "title": title, "type": kind})
+        if len(unique) >= 12:
+            break
+
+    async def related_for(seed: dict) -> tuple[str, str, list[dict]]:
+        kind = seed["type"]
+        lookup_kind = "tv" if kind == "anime" else kind
+        try:
+            tmdb_id = int(seed.get("tmdbId") or seed.get("tmdb_id") or 0)
+        except Exception:
+            tmdb_id = 0
+        if not tmdb_id:
+            found, status = await tmdb.search_multi(seed["title"], limit=8)
+            if status != "ok":
+                return kind, seed["title"], []
+            match = next((row for row in found if _recommendation_media_type(row) == lookup_kind), None)
+            match = match or (found[0] if found else None)
+            try:
+                tmdb_id = int((match or {}).get("id") or 0)
+            except Exception:
+                tmdb_id = 0
+        if not tmdb_id:
+            return kind, seed["title"], []
+        rows, status = await tmdb.related(lookup_kind, tmdb_id, "recommendations", limit=24)
+        if status != "ok" or not rows:
+            rows, status = await tmdb.related(lookup_kind, tmdb_id, "similar", limit=24)
+        if kind == "anime" and status == "ok":
+            rows = [
+                row for row in rows
+                if str(row.get("original_language") or "").lower() == "ja"
+                and 16 in (row.get("genre_ids") or [])
+            ]
+            if len(rows) < limit:
+                fallback, fallback_status = await tmdb.discover_anime(limit=limit)
+                if fallback_status == "ok":
+                    used = {int(row.get("id") or 0) for row in rows}
+                    rows.extend(row for row in fallback if int(row.get("id") or 0) not in used)
+        return kind, seed["title"], rows if status == "ok" else []
+
+    resolved = await asyncio.gather(*(related_for(seed) for seed in unique[:8])) if unique else []
+    grouped: dict[str, list[dict]] = {"movie": [], "tv": [], "anime": []}
+    headings: dict[str, str] = {}
+    for kind, title, rows in resolved:
+        if rows and not headings.get(kind):
+            headings[kind] = title
+        grouped[kind].extend(rows)
+
+    sections: list[dict] = []
+    for kind, section_id, fallback_title in (
+        ("tv", "personal-tv", "TV picked for you"),
+        ("movie", "personal-movie", "Movies picked for you"),
+        ("anime", "personal-anime", "Anime picked for you"),
+    ):
+        if not grouped[kind]:
+            continue
+        seed_title = headings.get(kind) or "your activity"
+        title = f"Because you watched {seed_title}" if kind == "tv" else (
+            f"Movies like {seed_title}" if kind == "movie" else f"Because you watched or downloaded {seed_title}"
+        )
+        section = await _torrent_recommendation_section(
+            section_id,
+            title or fallback_title,
+            "From your Jellyfin watch history and PiMedia downloads",
+            grouped[kind],
+            media_type=kind,
+            limit=limit,
+        )
+        if section.get("items"):
+            sections.append(section)
+    return sections
+
+
+async def _build_torrent_recommendations(
+    refresh: bool = False,
+    owner: str = "",
+    jellyfin_id: str = "",
+    requester: str = "",
+) -> dict:
     now = time.time()
     payload_key = f"payload:{owner}" if owner else "payload"
     ts_key = f"ts:{owner}" if owner else "ts"
@@ -364,12 +494,14 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
         if owner and item.get("title")
     }
     (
+        personalized,
         tailored,
         (trending_items, trending_status),
         (movie_items, movie_status),
         (tv_items, tv_status),
         (anime_items, anime_status),
     ) = await asyncio.gather(
+        _personalized_torrent_sections(owner, jellyfin_id=jellyfin_id, requester=requester),
         _tailored_torrent_section(owner),
         tmdb.trending("all", "week", limit=40),
         tmdb.popular("movie", limit=40),
@@ -378,6 +510,7 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
     )
     if tailored:
         sections.append(tailored)
+    sections.extend(personalized)
 
     if trending_status == "ok":
         sections.append(await _torrent_recommendation_section(
@@ -447,12 +580,22 @@ async def _build_torrent_recommendations(refresh: bool = False, owner: str = "")
     return payload
 
 
-async def _torrent_recommendations_payload(refresh: bool = False, owner: str = "") -> dict:
+async def _torrent_recommendations_payload(
+    refresh: bool = False,
+    owner: str = "",
+    jellyfin_id: str = "",
+    requester: str = "",
+) -> dict:
     """Share one recommendation build between overlapping requests per user."""
     key = owner or "__default__"
     task = _RECOMMENDATIONS_INFLIGHT.get(key)
     if task is None or task.done():
-        task = asyncio.create_task(_build_torrent_recommendations(refresh=refresh, owner=owner))
+        identity_args = {}
+        if jellyfin_id:
+            identity_args["jellyfin_id"] = jellyfin_id
+        if requester:
+            identity_args["requester"] = requester
+        task = asyncio.create_task(_build_torrent_recommendations(refresh=refresh, owner=owner, **identity_args))
         _RECOMMENDATIONS_INFLIGHT[key] = task
     try:
         return await asyncio.shield(task)
@@ -1267,7 +1410,12 @@ async def recommendations(
     This endpoint never searches torrent providers. It only prepares safe
     search suggestions; the user must explicitly search and choose a torrent.
     """
-    return JSONResponse(await _torrent_recommendations_payload(refresh=refresh, owner=user_lists.owner_key(claims)))
+    return JSONResponse(await _torrent_recommendations_payload(
+        refresh=refresh,
+        owner=user_lists.owner_key(claims),
+        jellyfin_id=str(claims.get("jellyfin_id") or ""),
+        requester=str(claims.get("sub") or claims.get("username") or ""),
+    ))
 
 
 @router.get("/recommendations/seeds")
@@ -1320,8 +1468,21 @@ async def recommendation_seeds(
             break
     statuses = (direct_status, tv_status, movie_status, person_status)
     status = "ok" if items else next((value for value in statuses if value != "ok"), "ok")
+    public_items = [_public_seed(item) for item in items]
+    library_queries = []
+    for item in public_items:
+        library_queries.append(item["title"])
+        if item.get("year"):
+            library_queries.append(f"{item['title']} {item['year']}")
+    availability = await jellyfin.check_titles(library_queries)
+    for item in public_items:
+        owned = bool(
+            availability.get(item["title"])
+            or (item.get("year") and availability.get(f"{item['title']} {item['year']}"))
+        )
+        item["libraryStatus"] = "owned" if owned else "missing"
     return JSONResponse({
-        "items": [_public_seed(item) for item in items],
+        "items": public_items,
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},
     })
 

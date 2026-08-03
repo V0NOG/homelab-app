@@ -140,14 +140,17 @@ def test_seed_search_ranks_exact_anime_series_ahead_of_movies(monkeypatch):
     async def tv(*_args, **_kwargs): return [exact], "ok"
     async def movies(*_args, **_kwargs): return [movie], "ok"
     async def people(*_args, **_kwargs): return [], "ok"
+    async def library(titles): return {title: title == "The Seven Deadly Sins" for title in titles}
 
     monkeypatch.setattr(tmdb, "search_multi", multi)
     monkeypatch.setattr(tmdb, "search_tv", tv)
     monkeypatch.setattr(tmdb, "search_movie", movies)
     monkeypatch.setattr(tmdb, "search_person_credits", people)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", library)
 
     response = asyncio.run(torrents.recommendation_seeds("The Seven Deadly Sins", 8, None))
     payload = json.loads(response.body.decode("utf-8"))
     assert payload["items"][0]["tmdbId"] == 62104
     assert payload["items"][0]["type"] == "anime"
     assert payload["items"][0]["originalName"] == "Nanatsu no Taizai"
+    assert payload["items"][0]["libraryStatus"] == "owned"

@@ -136,6 +136,57 @@ async def recently_added(parent_id: Optional[str] = None, limit: int = 20) -> li
     return (data.get("Items") or [])[:limit]
 
 
+async def played_items(user_id: str, limit: int = 30) -> list:
+    """Return a user's most recently played movies and series-level episodes.
+
+    The recommendation caller passes the Jellyfin id embedded in the PiMedia
+    login token, so history never leaks between PiMedia users.
+    """
+    identity = str(user_id or "").strip()
+    if not identity:
+        return []
+    data = await _get(
+        f"/Users/{identity}/Items",
+        timeout=3.0,
+        Recursive="true",
+        IsPlayed="true",
+        IncludeItemTypes="Movie,Episode",
+        SortBy="DatePlayed",
+        SortOrder="Descending",
+        Fields="Overview,Genres,ProductionYear,ProviderIds,DateLastMediaAdded,UserData",
+        ImageTypeLimit=1,
+        EnableImageTypes="Primary",
+        Limit=max(1, min(int(limit or 30), 100)),
+    )
+    rows = data if isinstance(data, list) else (data.get("Items") or [])
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in rows:
+        is_episode = str(row.get("Type") or "").lower() == "episode"
+        title = (row.get("SeriesName") if is_episode else row.get("Name")) or ""
+        if not title:
+            continue
+        provider_ids = row.get("SeriesProviderIds") if is_episode else row.get("ProviderIds")
+        provider_ids = provider_ids if isinstance(provider_ids, dict) else {}
+        tmdb_id = provider_ids.get("Tmdb") or provider_ids.get("TMDB") or ""
+        key = f"{'tv' if is_episode else 'movie'}:{_normalise_title(title)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append({
+            "title": title,
+            "type": "tv" if is_episode else "movie",
+            "tmdbId": tmdb_id,
+            "year": row.get("ProductionYear") or "",
+            "genres": row.get("Genres") or [],
+            "overview": row.get("Overview") or "",
+            "source": "jellyfin_history",
+        })
+        if len(result) >= limit:
+            break
+    return result
+
+
 async def now_playing() -> list:
     # Home-screen playback is optional; avoid tying regular UI polling to an
     # unavailable Jellyfin instance for the default 10-second client timeout.
