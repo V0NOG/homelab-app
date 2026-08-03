@@ -1461,6 +1461,15 @@ document.addEventListener('alpine:init', () => {
       if (a) { try { a.currentTime = t; } catch {} }
     },
 
+    seekBy(seconds) {
+      const next = Math.max(0, Math.min(Number(this.duration || 0), Number(this.time || 0) + Number(seconds || 0)));
+      this.time = next;
+      if (this._audioEl) {
+        try { this._audioEl.currentTime = next; } catch {}
+      }
+      if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
+    },
+
     seekFromPointer(e) {
       const rect = e?.currentTarget?.getBoundingClientRect?.();
       if (!rect || !rect.width) return;

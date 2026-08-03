@@ -406,10 +406,14 @@ const API = (() => {
       cachedGet(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     bookRecommendationsFromSeed: (kind = 'books', seed) =>
       post('/api/v1/books/recommendations/seed', { kind, seed }),
+    bookRecommendationSignal: (body) => post('/api/v1/books/recommendations/signal', body),
+    bookMetadata: (title = '', author = '', isbn = '') =>
+      cachedGet(`/api/v1/books/metadata?${qs({ title, author, isbn })}`, { timeoutMs: 7000, cacheMs: 86400000 }),
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
     booksLibraryMatch: (title, author = '') =>
       get(`/api/v1/books/library-match?${qs({ title, author })}`, { timeoutMs: 4000 }),
+    bookLibraryRemove: (library_rel) => del(`/api/v1/books/library?${qs({ library_rel })}`),
     booksDownload: (item) => post('/api/v1/books/download', item),
     bookActivityRecord: (library_rel, title, action = 'device_download', target = 'This device') =>
       post('/api/v1/books/activity', { library_rel, title, action, target }),

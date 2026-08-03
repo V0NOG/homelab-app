@@ -36,6 +36,9 @@ function booksView() {
     bookLibraryBusy: false,
     bookLibraryStatus: '',
     bookLibraryItem: null,
+    bookAcquisitionState: '',
+    libraryRemoveBusy: false,
+    libraryRemoveConfirm: false,
     _bookDownloadSignature: '',
     _bookQueueBound: false,
     _bookAutoImportTimer: null,
@@ -150,6 +153,9 @@ function booksView() {
     _audioSearchTimer: null,
     _audioSearchSeq: 0,
     _audioLoaded: false,
+    _audioMetadataQueue: [],
+    _audioMetadataActive: 0,
+    _audioMetadataKeys: {},
     audiobookshelfLoading: false,
     audiobookshelfStatus: '',
     audiobookshelfLibraries: [],
@@ -249,8 +255,7 @@ function booksView() {
           const item = event.detail?.item || Alpine.store('previewPlayer')?.item?.bookItem;
           this.setSection('audio');
           if (item) {
-            this.audioSelected = { ...item, _kind: 'audiobook' };
-            this.booksDesktopDetailItem = this.audioSelected;
+            this.openAudiobookDetail({ ...item, _kind: 'audiobook' }, { search: false, detail: true });
           }
         });
       }
@@ -1189,6 +1194,30 @@ function booksView() {
       }
     },
 
+    async removeSelectedLibraryBook(item = this.librarySelectedItem()) {
+      if (!item?.rel || this.libraryRemoveBusy) return false;
+      if (!this.libraryRemoveConfirm) {
+        this.libraryRemoveConfirm = true;
+        return false;
+      }
+      this.libraryRemoveBusy = true;
+      try {
+        await API.bookLibraryRemove(item.rel);
+        if (this.isBookOffline(item)) await this.removeOfflineBook(item);
+        const key = this.bookLibraryItemKey(item);
+        this.recentlyAdded = this.recentlyAdded.filter(row => this.bookLibraryItemKey({ ...row, _kind: 'book' }) !== key);
+        this.selectedBook = this.recentlyAdded[0] || null;
+        this.libraryRemoveConfirm = false;
+        Alpine.store('app').toast('Removed from your library. The shared cached file was kept for other users.', 'ok', 6000);
+        return true;
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove this book from your library', 'bad');
+        return false;
+      } finally {
+        this.libraryRemoveBusy = false;
+      }
+    },
+
     async openBookOnline(item) {
       if (!item?.rel) return;
       try {
@@ -1340,8 +1369,10 @@ function booksView() {
       this.booksDesktopDetailItem = { ...item, _kind: isAudio ? 'audiobook' : (item?._kind || 'book') };
       this.booksDesktopDetailOpen = true;
       this.hydrateBookCovers([this.booksDesktopDetailItem], 1);
-      if (isAudio) this.audioSelected = this.booksDesktopDetailItem;
-      else this.selectedBook = this.booksDesktopDetailItem;
+      if (isAudio) {
+        this.audioSelected = this.booksDesktopDetailItem;
+        this.enrichAudiobookMetadata(this.booksDesktopDetailItem);
+      } else this.selectedBook = this.booksDesktopDetailItem;
     },
 
     booksDesktopCloseDetail() {
@@ -1368,8 +1399,8 @@ function booksView() {
         this.openAudiobookDetail(item, { search: true });
         return;
       }
-      this.booksDesktopDetailOpen = false;
       await this.openSelectedReader(item);
+      if (this.bookReaderItem) this.booksDesktopDetailOpen = false;
     },
 
     booksDesktopPrimaryLabel(item = this.booksDesktopDetailItem) {
@@ -3246,6 +3277,7 @@ function booksView() {
         return;
       }
       this.bookSuggestionsOpen = true;
+      API.bookRecommendationSignal({ action: 'search', query: q }).catch(() => {});
       this.primeLocalBookSuggestions(q);
       if (this.source === 'audiobook') {
         this.searchAudioSuggestions(q);
@@ -3272,10 +3304,18 @@ function booksView() {
         if (!local?.rel) {
           this.pendingBookReader = { title, author, requestedAt: Date.now() };
           try { localStorage.setItem('hl_pending_book_reader', JSON.stringify(this.pendingBookReader)); } catch {}
-          await this.downloadSelectedBook(item);
+          const acquisition = await this.downloadSelectedBook(item);
           local = this.bookLibraryItem?.rel ? this.bookLibraryItem : await this.findLibraryBook(item);
           if (!local?.rel) {
-            Alpine.store('app').toast('The book is downloading. PiMedia will save it to this device and open the reader when it is ready.', 'info', 7000);
+            if (acquisition?.status === 'queued') {
+              Alpine.store('app').toast('Download queued. Progress stays visible in this panel and the reader will open when it is ready.', 'info', 7000);
+            } else {
+              this.pendingBookReader = null;
+              try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
+              this.bookLibraryStatus = acquisition?.message || 'No downloadable edition is available. Choose Find another source to try a different release.';
+              this.bookAcquisitionState = 'needs-source';
+              Alpine.store('app').toast(this.bookLibraryStatus, 'warn', 7000);
+            }
             return;
           }
         }
@@ -3496,8 +3536,71 @@ function booksView() {
           artworkUrl,
           bookItem: { ...item, _kind: 'audiobook' },
           trackIndex: index,
+          chapterLabel: `Chapter ${index + 1}`,
+          openInApp: () => {
+            Alpine.store('app')?.showTab('books');
+            window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:books-audiobook-open', { detail: { item: { ...item, _kind: 'audiobook' } } })), 60);
+          },
         };
       });
+    },
+
+    async enrichAudiobookMetadata(item = {}) {
+      if (!item || item._metadataResolved) return item;
+      const title = this.audioDisplayTitle(item);
+      const author = this.audioDisplayAuthor(item);
+      try {
+        const metadata = await API.bookMetadata(title, author, item.isbn || '');
+        const enriched = {
+          ...item,
+          title: metadata.title || item.title,
+          author: metadata.author || item.author,
+          description: metadata.description || item.description || item.overview || '',
+          overview: metadata.description || item.overview || item.description || '',
+          coverUrl: metadata.coverUrl || item.coverUrl || item.cover_url || '',
+          posterUrl: metadata.posterUrl || metadata.coverUrl || item.posterUrl || item.poster_url || '',
+          _metadataResolved: true,
+        };
+        const key = this.bookLibraryItemKey({ ...item, _kind: 'audiobook' });
+        this.audioLibraryItems = this.audioLibraryItems.map(row => this.bookLibraryItemKey({ ...row, _kind: 'audiobook' }) === key ? enriched : row);
+        this.audioRecentlyAdded = this.audioRecentlyAdded.map(row => this.bookLibraryItemKey({ ...row, _kind: 'audiobook' }) === key ? enriched : row);
+        if (this.audioSelected && this.bookLibraryItemKey({ ...this.audioSelected, _kind: 'audiobook' }) === key) this.audioSelected = enriched;
+        if (this.booksDesktopDetailKind === 'audiobook' && this.booksDesktopDetailItem && this.bookLibraryItemKey({ ...this.booksDesktopDetailItem, _kind: 'audiobook' }) === key) this.booksDesktopDetailItem = enriched;
+        const player = Alpine.store('previewPlayer');
+        if (player?.item?.mediaKind === 'audiobook' && player.item.bookItem && this.bookLibraryItemKey(player.item.bookItem) === key) {
+          player.item = { ...player.item, artworkUrl: this.bookCoverUrl(enriched), bookItem: enriched };
+          player.queue = player.queue.map(track => ({ ...track, artworkUrl: this.bookCoverUrl(enriched), bookItem: enriched }));
+        }
+        return enriched;
+      } catch {
+        item._metadataResolved = true;
+        return item;
+      }
+    },
+
+    hydrateAudiobookMetadata(items = []) {
+      for (const item of items.slice(0, 24)) {
+        const key = this.bookLibraryItemKey({ ...item, _kind: 'audiobook' });
+        if (!key || item?._metadataResolved || this._audioMetadataKeys[key]) continue;
+        this._audioMetadataKeys = { ...this._audioMetadataKeys, [key]: true };
+        this._audioMetadataQueue.push(item);
+      }
+      this.drainAudiobookMetadataQueue();
+    },
+
+    drainAudiobookMetadataQueue() {
+      while (this._audioMetadataActive < 3 && this._audioMetadataQueue.length) {
+        const item = this._audioMetadataQueue.shift();
+        const key = this.bookLibraryItemKey({ ...item, _kind: 'audiobook' });
+        this._audioMetadataActive += 1;
+        this.enrichAudiobookMetadata(item).finally(() => {
+          this._audioMetadataActive = Math.max(0, this._audioMetadataActive - 1);
+          const nextKeys = { ...this._audioMetadataKeys };
+          delete nextKeys[key];
+          this._audioMetadataKeys = nextKeys;
+          this.drainAudiobookMetadataQueue();
+        });
+      }
     },
 
     audiobookResumeTrackIndex(item = {}) {
@@ -3573,6 +3676,7 @@ function booksView() {
         this.audioLibraryItems = data.items || [];
         this.audioRecentlyAdded = this.audioLibraryItems.slice(0, 24);
         this.hydrateBookCovers(this.audioRecentlyAdded.slice(0, 6), 2);
+        this.hydrateAudiobookMetadata(this.audioRecentlyAdded);
       } catch (e) {
         this.audioLibraryItems = [];
         this.audioRecentlyAdded = [];
@@ -3984,6 +4088,10 @@ function booksView() {
       this.bookSuggestionsOpen = false;
       this.setSection('audio');
       this.hydrateBookCovers([item], 1);
+      this.enrichAudiobookMetadata(this.audioSelected).then(enriched => {
+        if (opts.detail || !this.isBookMobileLayout()) this.booksDesktopOpenDetail(enriched, 'audiobook');
+      });
+      if (opts.detail || !this.isBookMobileLayout()) this.booksDesktopOpenDetail(this.audioSelected, 'audiobook');
       if (opts.search) this.searchAudio();
     },
 
@@ -4525,6 +4633,7 @@ function booksView() {
     async search(opts = {}) {
       const q = this.query.trim();
       if (!q) return;
+      if (!opts.dropdownOnly) API.bookRecommendationSignal({ action: 'search', query: q }).catch(() => {});
       this.loading = true;
       this.status = opts.dropdownOnly ? 'Checking book sources...' : 'Searching...';
       let resultMessage = '';
@@ -4622,21 +4731,29 @@ function booksView() {
     },
 
     async downloadSelectedBook(item = this.selectedBookOrFallback()) {
-      if (this.bookLibraryBusy) return;
+      if (this.bookLibraryBusy) return { status: 'busy' };
       this.bookLibraryBusy = true;
+      this.bookAcquisitionState = 'resolving';
       this.bookLibraryStatus = 'Finding the best file for your PiMedia Books library...';
       try {
         const local = await this.findLibraryBook(item);
         if (local?.rel) {
           this.bookLibraryItem = local;
           this.bookLibraryStatus = 'Already in your PiMedia Books library.';
+          this.bookAcquisitionState = 'ready';
           Alpine.store('app').toast('This book is already in your library', 'info');
-          return;
+          return { status: 'ready', item: local };
         }
         const resolved = await this.ensureBookDetailDownloadable(item);
         if (!resolved) {
           this.bookLibraryStatus = 'No downloadable edition is available yet.';
-          return;
+          this.bookAcquisitionState = 'needs-source';
+          return { status: 'no_source', message: this.bookLibraryStatus };
+        }
+        if (!this.bookIsTorrentFallback(resolved) && !this.bookIsDirectDownload(resolved)) {
+          this.bookLibraryStatus = 'No downloadable edition was found. Try Find another source to search manually without losing this book.';
+          this.bookAcquisitionState = 'needs-source';
+          return { status: 'no_source', message: this.bookLibraryStatus };
         }
         if (this.bookIsTorrentFallback(resolved)) {
           this.bookLibraryStatus = 'Adding the ebook torrent to the download queue...';
@@ -4646,7 +4763,8 @@ function booksView() {
             : queued
             ? 'Queued in Books. Approve the ebook in Transfers when the download finishes.'
             : 'The ebook could not be queued. Try another edition.';
-          return;
+          this.bookAcquisitionState = queued ? (queued.already_in_library ? 'ready' : 'queued') : 'failed';
+          return { status: queued?.already_in_library ? 'ready' : (queued ? 'queued' : 'failed'), queued };
         }
         this.bookLibraryStatus = 'Downloading the ebook to your PiMedia Books library...';
         const result = await this.downloadBook(resolved, { silentProviderError: true });
@@ -4656,7 +4774,8 @@ function booksView() {
           if (fallback) {
             await this.queueTorrent(fallback);
             this.bookLibraryStatus = 'Queued in Books. Approve the ebook in Transfers when it is ready.';
-            return;
+            this.bookAcquisitionState = 'queued';
+            return { status: 'queued' };
           }
         }
         if (result?.error) throw new Error(result.error);
@@ -4667,12 +4786,18 @@ function booksView() {
           this.bookLibraryItem = local || this.bookLibraryItem;
           if (local) this.selectedBook = { ...resolved, ...local, title: resolved.title || local.title || local.name };
           this.bookLibraryStatus = 'Added to the PiMedia library. You can now save a copy on this device.';
+          this.bookAcquisitionState = 'ready';
+          return { status: 'ready', item: local || result.item };
         } else {
           this.bookLibraryStatus = 'The source opened in a new tab. Complete the provider download there.';
+          this.bookAcquisitionState = 'external';
+          return { status: 'external' };
         }
       } catch (e) {
         this.bookLibraryStatus = e.message || 'The library download failed.';
+        this.bookAcquisitionState = 'failed';
         Alpine.store('app').toast(this.bookLibraryStatus, 'bad', 6000);
+        return { status: 'failed', message: this.bookLibraryStatus };
       } finally {
         this.bookLibraryBusy = false;
       }

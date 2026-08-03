@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import asyncio
+import json
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -36,6 +38,14 @@ DEFAULT_SUBJECTS = {
 }
 
 _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SIGNAL_LOCK = threading.RLock()
+_SIGNAL_ACTION_WEIGHTS = {
+    "search": 1,
+    "download": 5,
+    "device_download": 6,
+    "kindle": 7,
+    "kobo": 7,
+}
 
 
 @dataclass
@@ -75,6 +85,75 @@ def _cache_set(key: str, payload: dict[str, Any]) -> dict[str, Any]:
 def _stable_id(*parts: Any) -> str:
     raw = "|".join(str(p or "") for p in parts)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:18]
+
+
+def _signal_path(owner: str):
+    safe = hashlib.sha256(str(owner or "anonymous").encode("utf-8")).hexdigest()[:24]
+    return get_settings().app_user_data_dir / "books" / "recommendation-signals" / f"{safe}.json"
+
+
+def record_signal(
+    owner: str,
+    action: str,
+    *,
+    title: str = "",
+    author: str = "",
+    query: str = "",
+) -> bool:
+    """Record a private, per-user recommendation signal without storing account secrets."""
+    owner = str(owner or "").strip()
+    action = str(action or "").strip().lower()
+    title = " ".join(str(title or "").split())[:240]
+    author = " ".join(str(author or "").split())[:180]
+    query = " ".join(str(query or "").split())[:240]
+    if not owner or action not in _SIGNAL_ACTION_WEIGHTS or not (title or author or query):
+        return False
+    now = time.time()
+    fp = _signal_path(owner)
+    with _SIGNAL_LOCK:
+        try:
+            data = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
+        except Exception:
+            data = {}
+        rows = data.get("signals") if isinstance(data, dict) else []
+        rows = [row for row in (rows or []) if isinstance(row, dict)]
+        identity = f"{action}|{title.casefold()}|{author.casefold()}|{query.casefold()}"
+        recent = rows[-1] if rows else {}
+        recent_identity = f"{recent.get('action')}|{str(recent.get('title') or '').casefold()}|{str(recent.get('author') or '').casefold()}|{str(recent.get('query') or '').casefold()}"
+        # Search UIs can submit twice (keyboard + click); keep those duplicates out.
+        if recent_identity == identity and now - float(recent.get("at") or 0) < (300 if action == "search" else 30):
+            return False
+        rows = rows[-239:] + [{"action": action, "title": title, "author": author, "query": query, "at": now}]
+        try:
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            tmp = fp.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"signals": rows}, indent=2), encoding="utf-8")
+            tmp.replace(fp)
+            try:
+                fp.chmod(0o600)
+            except Exception:
+                pass
+        except Exception:
+            return False
+    for key in list(_CACHE):
+        if key.startswith(f"default:books:{owner}") or key.startswith(f"default:audiobooks:{owner}"):
+            _CACHE.pop(key, None)
+    return True
+
+
+def recommendation_signals(owner: str, limit: int = 24) -> list[dict[str, Any]]:
+    if not owner:
+        return []
+    with _SIGNAL_LOCK:
+        try:
+            data = json.loads(_signal_path(owner).read_text(encoding="utf-8"))
+        except Exception:
+            return []
+    rows = [row for row in (data.get("signals") or []) if isinstance(row, dict)]
+    cutoff = time.time() - 180 * 24 * 60 * 60
+    rows = [row for row in rows if float(row.get("at") or 0) >= cutoff]
+    rows.sort(key=lambda row: (float(row.get("at") or 0), _SIGNAL_ACTION_WEIGHTS.get(str(row.get("action")), 0)), reverse=True)
+    return rows[: max(1, min(limit, 100))]
 
 
 def _cover_url(doc: dict[str, Any]) -> str:
@@ -293,6 +372,85 @@ async def _find_google_books_cover(title: str, author: str = "", isbn: str = "")
     return ""
 
 
+async def book_metadata(title: str, author: str = "", isbn: str = "") -> dict[str, Any]:
+    """Resolve cover and description for ebooks/audiobooks using public catalogues."""
+    title = " ".join((title or "").split())[:240]
+    author = " ".join((author or "").split())[:180]
+    isbn = _clean_isbn(isbn)
+    if not title and not isbn:
+        return {}
+    cache_key = f"metadata:{isbn or (title + '|' + author).casefold()}"
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+    query = f"isbn:{isbn}" if isbn else f'intitle:"{title}"' + (f' inauthor:"{author}"' if author else "")
+    params: dict[str, Any] = {"q": query, "maxResults": 5, "printType": "books", "projection": "full"}
+    key = (get_settings().google_books_api_key or "").strip()
+    if key:
+        params["key"] = key
+    try:
+        async with httpx.AsyncClient(timeout=2.8, trust_env=False) as client:
+            response = await client.get(GOOGLE_BOOKS, params=params)
+            response.raise_for_status()
+            data = response.json()
+    except Exception:
+        data = {}
+    norm_title = title.casefold()
+    norm_author = author.casefold()
+    choices = data.get("items") if isinstance(data, dict) else []
+    best: dict[str, Any] = {}
+    for candidate in choices or []:
+        info = candidate.get("volumeInfo") if isinstance(candidate, dict) else {}
+        if not isinstance(info, dict):
+            continue
+        candidate_title = str(info.get("title") or "").casefold()
+        candidate_authors = " ".join(str(value) for value in (info.get("authors") or [])).casefold()
+        if not isbn and norm_title and norm_title not in candidate_title and candidate_title not in norm_title:
+            continue
+        if not isbn and norm_author and candidate_authors and norm_author not in candidate_authors:
+            continue
+        best = info
+        break
+    if not best and choices:
+        first = choices[0] if isinstance(choices[0], dict) else {}
+        best = first.get("volumeInfo") if isinstance(first.get("volumeInfo"), dict) else {}
+    links = best.get("imageLinks") if isinstance(best.get("imageLinks"), dict) else {}
+    cover = str(links.get("large") or links.get("medium") or links.get("thumbnail") or links.get("smallThumbnail") or "").replace("http://", "https://")
+    payload = {
+        "title": best.get("title") or title,
+        "author": ", ".join(str(value) for value in (best.get("authors") or [])) or author,
+        "description": str(best.get("description") or "").strip(),
+        "coverUrl": cover,
+        "posterUrl": cover,
+        "publisher": best.get("publisher") or "",
+        "publishedDate": best.get("publishedDate") or "",
+        "pageCount": best.get("pageCount") or None,
+        "categories": best.get("categories") or [],
+        "isbn": isbn,
+        "source": "google-books" if best else "",
+    }
+    if not payload["coverUrl"] or not payload["description"]:
+        try:
+            ol = await _get_json("/search.json", {"q": " ".join(filter(None, [title, author])), "limit": 3, "fields": "title,author_name,first_sentence,cover_i,cover_edition_key,isbn"}, timeout=2.0)
+        except Exception:
+            ol = {}
+        for doc in ol.get("docs") or []:
+            if not isinstance(doc, dict):
+                continue
+            if not payload["coverUrl"]:
+                ol_cover = _cover_url(doc)
+                if ol_cover:
+                    payload["coverUrl"] = payload["posterUrl"] = ol_cover
+            sentence = doc.get("first_sentence") if isinstance(doc, dict) else ""
+            if isinstance(sentence, list):
+                sentence = next((str(value) for value in sentence if value), "")
+            if sentence and not payload["description"]:
+                payload["description"] = str(sentence)
+            if payload["coverUrl"] and payload["description"]:
+                break
+    return _cache_set(cache_key, payload)
+
+
 async def _enrich_covers(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     # Recommendation feeds usually already contain OpenLibrary artwork. Only
     # call Google Books for genuinely missing covers; enriching every card
@@ -421,6 +579,101 @@ async def _tailored_from_lists(kind: str, owner: str, limit: int = 8) -> dict[st
     return {"id": _stable_id(kind, owner, "lists"), "title": "Based on Your Lists", "items": items}
 
 
+async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dict[str, Any] | None:
+    """Turn recent searches and stronger ownership/delivery events into one private rail."""
+    signals = recommendation_signals(owner, 32)
+    if not signals:
+        return None
+    owned_titles = {
+        str(row.get("title") or "").strip().casefold()
+        for row in signals
+        if row.get("action") in {"download", "device_download", "kindle", "kobo"} and row.get("title")
+    }
+    candidates: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    # Give downloads and device sends more influence, while retaining recent searches.
+    ordered = sorted(
+        signals,
+        key=lambda row: (_SIGNAL_ACTION_WEIGHTS.get(str(row.get("action")), 0), float(row.get("at") or 0)),
+        reverse=True,
+    )
+    used: list[dict[str, Any]] = []
+    for signal in ordered[:8]:
+        title = str(signal.get("title") or "").strip()
+        author = str(signal.get("author") or "").strip()
+        query = str(signal.get("query") or "").strip()
+        action = str(signal.get("action") or "search")
+        lookup = " ".join(part for part in [title or query, author] if part).strip()
+        if len(lookup) < 2:
+            continue
+        label = title or query
+        verb = {
+            "search": "you searched for",
+            "download": "you downloaded",
+            "device_download": "you saved to a device",
+            "kindle": "you sent to Kindle",
+            "kobo": "you sent to Kobo",
+        }.get(action, "you viewed")
+        params = {
+            "q": lookup,
+            "limit": 18,
+            "fields": "key,title,author_name,cover_i,cover_edition_key,isbn,first_publish_year,subject",
+        }
+        try:
+            data = await _get_json("/search.json", params, timeout=3.5)
+        except Exception:
+            continue
+        seed_subjects: list[str] = []
+        for doc in data.get("docs") or []:
+            if not isinstance(doc, dict):
+                continue
+            seed_subjects.extend(_subjects(doc)[:2])
+            doc_author = _authors(doc)
+            if author and doc_author and author.casefold() not in doc_author.casefold():
+                continue
+            item = _item_from_doc(doc, kind=kind, reason=f"Because {verb} {label}")
+            if not item:
+                continue
+            item_title = str(item.get("title") or "").casefold()
+            key = f"{item_title}|{str(item.get('author') or '').casefold()}"
+            if item_title in owned_titles or item_title == title.casefold() or key in seen:
+                continue
+            seen.add(key)
+            candidates.append(item)
+            if len(candidates) >= limit:
+                break
+        used.append(signal)
+        if len(candidates) >= limit:
+            break
+        # A search often returns the exact title only. Its strongest subject is a
+        # better source of adjacent authors and titles.
+        for subject in seed_subjects[:1]:
+            try:
+                section = await _subject_items(kind, subject.lower().replace(" ", "_"), "", f"Because {verb} {label}", 5)
+            except Exception:
+                continue
+            for item in section.get("items") or []:
+                item_title = str(item.get("title") or "").casefold()
+                key = f"{item_title}|{str(item.get('author') or '').casefold()}"
+                if item_title in owned_titles or item_title == title.casefold() or key in seen:
+                    continue
+                seen.add(key)
+                candidates.append(item)
+                if len(candidates) >= limit:
+                    break
+            if len(candidates) >= limit:
+                break
+    if not candidates:
+        return None
+    return {
+        "id": _stable_id(kind, owner, "activity"),
+        "title": "Picked for You",
+        "subtitle": "Private suggestions shaped by your searches, downloads and device sends",
+        "items": await _enrich_covers(candidates[:limit]),
+        "signals_used": len(used),
+    }
+
+
 async def default_recommendations(kind: str, refresh: bool = False, owner: str = "") -> dict[str, Any]:
     kind = _kind(kind)
     cache_key = f"default:{kind}:{owner or 'global'}"
@@ -436,7 +689,12 @@ async def default_recommendations(kind: str, refresh: bool = False, owner: str =
         for item in user_lists.list_items(owner, kind, limit=200)
         if owner and item.get("title")
     }
-    tailored = await _tailored_from_lists(kind, owner)
+    activity_tailored, tailored = await asyncio.gather(
+        _tailored_from_activity(kind, owner),
+        _tailored_from_lists(kind, owner),
+    )
+    if activity_tailored and activity_tailored.get("items"):
+        sections.append(activity_tailored)
     if tailored and tailored.get("items"):
         sections.append(tailored)
     subjects = list(DEFAULT_SUBJECTS[kind])
@@ -462,6 +720,8 @@ async def default_recommendations(kind: str, refresh: bool = False, owner: str =
     payload = {
         "sections": sections,
         "provider": "openlibrary",
+        "personalized": bool(owner and (activity_tailored or tailored)),
+        "private_signal_count": len(recommendation_signals(owner, 100)) if owner else 0,
         "errors": errors[:1],
         "cache": {"ttl_seconds": CACHE_TTL_SECONDS},
     }

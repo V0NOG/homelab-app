@@ -17,7 +17,7 @@ from app.config import get_settings
 
 
 _LOCK = threading.RLock()
-_ACTIONS = {"library_download", "device_download", "kindle", "kobo"}
+_ACTIONS = {"library_download", "device_download", "kindle", "kobo", "library_remove"}
 
 
 def _path() -> Path:
@@ -189,17 +189,25 @@ def filter_for_user(items: list[dict[str, Any]], identities: list[Any]) -> list[
     visible: list[dict[str, Any]] = []
     for item in attach(items):
         activity = item.get("book_activity") or {}
-        users: list[dict[str, Any]] = []
+        latest_positive = 0.0
+        latest_remove = 0.0
         initial = activity.get("initial_download")
-        if isinstance(initial, dict):
-            users.append(initial)
-        for event in activity.get("events") or []:
-            if isinstance(event, dict) and isinstance(event.get("user"), dict):
-                users.append(event["user"])
-        if any(
-            str(value or "").strip().casefold() in wanted
-            for user in users
-            for value in (user.get("username"), user.get("display_name"))
+        if isinstance(initial, dict) and any(
+            str(initial.get(field) or "").strip().casefold() in wanted
+            for field in ("username", "display_name")
         ):
+            latest_positive = float(initial.get("at") or 0)
+        for event in activity.get("events") or []:
+            if not isinstance(event, dict) or not isinstance(event.get("user"), dict):
+                continue
+            user = event["user"]
+            if not any(str(user.get(field) or "").strip().casefold() in wanted for field in ("username", "display_name")):
+                continue
+            at = float(event.get("at") or 0)
+            if event.get("action") == "library_remove":
+                latest_remove = max(latest_remove, at)
+            else:
+                latest_positive = max(latest_positive, at)
+        if latest_positive > latest_remove:
             visible.append(item)
     return visible

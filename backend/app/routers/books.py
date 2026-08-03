@@ -185,11 +185,14 @@ async def books_search(
     q: str = Query("", max_length=200),
     limit: int = Query(25, ge=1, le=100),
     source: str = Query("oceanofpdf"),
-    _user=Depends(require_auth),
+    claims=Depends(require_auth),
 ):
     q = q.strip()
     if not q:
         raise HTTPException(status_code=400, detail="Query required")
+    # This endpoint is also used for source resolution. The UI sends an
+    # explicit signal for intentional searches, so do not count background
+    # resolution as interest here.
     source = (source or "oceanofpdf").strip().lower()
     if source == "oceanofpdf":
         ocean = await oceanofpdf.search_with_status(q, limit=limit)
@@ -301,6 +304,34 @@ async def books_recommendations_from_seed(req: Request, _user=Depends(require_au
     return await book_recommendations.seed_recommendations(kind, seed)
 
 
+@router.post("/recommendations/signal")
+async def books_recommendation_signal(req: Request, claims=Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    action = str(body.get("action") or "search").strip().lower()
+    if action not in {"search", "download", "device_download", "kindle", "kobo"}:
+        raise HTTPException(status_code=400, detail="Unsupported recommendation signal")
+    recorded = book_recommendations.record_signal(
+        user_lists.owner_key(claims), action,
+        title=str(body.get("title") or ""),
+        author=str(body.get("author") or ""),
+        query=str(body.get("query") or ""),
+    )
+    return {"success": True, "recorded": recorded}
+
+
+@router.get("/metadata")
+async def books_metadata(
+    title: str = Query("", max_length=240),
+    author: str = Query("", max_length=180),
+    isbn: str = Query("", max_length=40),
+    _user=Depends(require_auth),
+):
+    return await book_recommendations.book_metadata(title, author, isbn)
+
+
 @router.get("/cover-test")
 async def books_cover_test(
     title: str = Query("", max_length=240),
@@ -389,6 +420,9 @@ async def books_download(req: Request, claims=Depends(require_auth)):
     book_activity.record(
         dest.name, title, "library_download",
         claims.get("sub") or "unknown", claims.get("display_name") or "",
+    )
+    book_recommendations.record_signal(
+        user_lists.owner_key(claims), "download", title=title,
     )
     return JSONResponse({
         "success": True,
@@ -499,7 +533,31 @@ async def books_record_activity(req: Request, claims: dict = Depends(require_aut
         claims.get("sub") or "unknown", claims.get("display_name") or "",
         target=str(body.get("target") or "This device"),
     )
+    book_recommendations.record_signal(
+        user_lists.owner_key(claims), "device_download",
+        title=str(body.get("title") or target.stem),
+    )
     return JSONResponse({"success": True, "activity": summary})
+
+
+@router.delete("/library")
+async def books_remove_from_library(
+    library_rel: str = Query("", max_length=1200),
+    claims: dict = Depends(require_auth),
+):
+    """Hide a shared cached book from the signed-in user's private library."""
+    target = _resolve_library_book(library_rel)
+    rel = str(target.relative_to(get_settings().final_books_dir))
+    summary = book_activity.record(
+        rel, target.stem, "library_remove",
+        claims.get("sub") or "unknown", claims.get("display_name") or "",
+        target="My library",
+    )
+    activity.log_event(
+        user_lists.owner_key(claims), "books", "Removed from my library",
+        target.stem, "info", {"library_rel": rel},
+    )
+    return JSONResponse({"success": True, "library_rel": rel, "activity": summary, "shared_file_kept": True})
 
 
 @router.post("/send-to-kindle")
@@ -585,6 +643,9 @@ async def books_send_to_kindle(req: Request):
         "ok" if not failed else "warn",
     )
     if sent:
+        book_recommendations.record_signal(
+            user_lists.owner_key(claims), "kindle", title=title,
+        )
         try:
             rel = library_rel or str(file_path.relative_to(get_settings().final_books_dir))
         except Exception:
@@ -676,6 +737,9 @@ async def books_send_to_kobo(req: Request):
         "ok" if not failed else "warn",
     )
     if delivered:
+        book_recommendations.record_signal(
+            user_lists.owner_key(claims), "kobo", title=title,
+        )
         try:
             rel = str(file_path.relative_to(get_settings().final_books_dir))
         except Exception:

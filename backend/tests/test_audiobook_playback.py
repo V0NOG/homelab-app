@@ -80,3 +80,23 @@ def test_books_desktop_mock_and_audiobook_player_are_wired():
     assert "playAudiobook(item" in js
     assert "hl_audiobook_progress_v1" in (root / "frontend/js/app.js").read_text()
     assert "/api/v1/audiobooks/stream" in api
+    assert "seekBy(seconds)" in (root / "frontend/js/app.js").read_text()
+    assert "CHAPTERS" in html
+    assert "bookMetadata" in api
+    assert "pimedia:books-audiobook-open" in js
+
+
+def test_desktop_manga_mock_and_books_recovery_controls_exist():
+    root = Path(__file__).resolve().parents[2]
+    mock = (root / "mockups/pimedia-manga-desktop-flow-redesign.html").read_text()
+    html = (root / "frontend/index.html").read_text()
+    books = (root / "frontend/js/views/books.js").read_text()
+    css = (root / "frontend/css/app.css").read_text()
+
+    assert "PiMedia Manga · Desktop redesign" in mock
+    assert 'id="reader"' in mock and 'id="library"' in mock
+    assert "booksAcquisitionFeedback" in html
+    assert "Remove from my library" in html
+    assert "bookAcquisitionState = 'needs-source'" in books
+    assert ".booksCinemaPage.booksDesktopReaderOpen" in css
+    assert "booksListRenameInput" in css
