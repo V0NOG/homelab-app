@@ -1231,7 +1231,10 @@ function booksView() {
         this.refreshEReaderStatus();
       }
       if (this.section === 'search' && !this.bookRecommendations.length) this._loadRecommendations(false);
-      Alpine.nextTick(() => this.scrollBookSectionTab(next));
+      Alpine.nextTick(() => {
+        this.scrollBookSectionTab(next);
+        document.querySelector('.booksDesktopV2Main')?.scrollTo?.({ top: 0, behavior: 'instant' });
+      });
     },
 
     isBookMobileLayout() {
@@ -2557,6 +2560,45 @@ function booksView() {
           if (!key || seen.has(key)) continue;
           seen.add(key);
           out.push({ ...item, _suggestionKind: 'recommendation', _bookKey: key });
+        }
+      }
+      // The connected catalogue can be temporarily unavailable (or return no
+      // sections for a new account). Keep Discover useful by falling back to
+      // the signed-in user's library, then to stable catalogue seeds. These
+      // remain real, clickable catalogue items rather than decorative cards.
+      if (!out.length) {
+        for (const item of [...(this.recentlyAdded || []), ...(this.offlineBooks || [])]) {
+          const candidate = { ...item, _suggestionKind: 'recent' };
+          const key = this.bookCoverKey(candidate) || candidate.id || candidate.rel;
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          out.push({ ...candidate, _bookKey: key });
+          if (out.length >= 6) break;
+        }
+      }
+      if (out.length < 6) {
+        const seeds = [
+          ['Fourth Wing', 'Rebecca Yarros', 2023, '9781649374042'],
+          ['Project Hail Mary', 'Andy Weir', 2021, '9780593135204'],
+          ['A Court of Thorns and Roses', 'Sarah J. Maas', 2015, '9781619635180'],
+          ['Circe', 'Madeline Miller', 2018, '9780316556347'],
+          ['The Will of the Many', 'James Islington', 2023, '9781982141172'],
+          ['The Night Circus', 'Erin Morgenstern', 2011, '9780307744432'],
+        ];
+        for (const [title, author, year, isbn] of seeds) {
+          const identity = `${title}|${author}`.toLowerCase();
+          if (out.some(existing => `${this.bookTitle(existing)}|${this.bookAuthor(existing)}`.toLowerCase() === identity)) continue;
+          const item = {
+            title, author, year, isbn,
+            cover_url: `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg`,
+            description: 'Open the best matching edition, then choose whether to add it to your library, save it offline, or deliver it to a linked reader.',
+            _suggestionKind: 'catalog',
+          };
+          const key = this.bookCoverKey(item) || isbn;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ ...item, _bookKey: key });
+          if (out.length >= 6) break;
         }
       }
       return out;

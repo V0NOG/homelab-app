@@ -76,7 +76,7 @@ def test_books_desktop_mock_and_audiobook_player_are_wired():
     api = (root / "frontend/js/api.js").read_text()
 
     assert 'class="booksDesktopV2"' in html
-    assert 'class="booksDesktopV2AudioPlayer"' in html
+    assert 'class="booksDesktopV2AudioHero"' in html
     assert "playAudiobook(item" in js
     assert "hl_audiobook_progress_v1" in (root / "frontend/js/app.js").read_text()
     assert "/api/v1/audiobooks/stream" in api
