@@ -174,7 +174,7 @@ function mangaView() {
 
     setSection(name) {
       const normalized = name === 'search' || name === 'sources' ? 'dashboard' : name;
-      const next = ['dashboard', 'results', 'detail', 'reader', 'library', 'offline'].includes(normalized) ? normalized : 'dashboard';
+      const next = ['dashboard', 'results', 'detail', 'reader', 'library', 'updates', 'offline'].includes(normalized) ? normalized : 'dashboard';
       if (next !== this.section && !this._suppressSectionHistory && next !== 'reader' && this.section !== 'reader') {
         this._sectionHistory.push(this.section);
         this._sectionForward = [];
@@ -189,7 +189,7 @@ function mangaView() {
 
     ensureSectionData() {
       if (Alpine.store('app')?.offlineMode) return;
-      if ((this.section === 'dashboard' || this.section === 'library') && !this.libraryLoading && !this._libraryLoaded) {
+      if ((this.section === 'dashboard' || this.section === 'library' || this.section === 'updates') && !this.libraryLoading && !this._libraryLoaded) {
         this.loadLibrary();
       }
       if (this.section === 'dashboard' && !this.recommendationsLoading && !this._recommendationsLoaded) {
@@ -224,7 +224,7 @@ function mangaView() {
         const saved = localStorage.getItem('hl_manga_section') || '';
         if (saved === 'search' || saved === 'sources') {
           this.section = 'dashboard';
-        } else if (['dashboard', 'library', 'offline'].includes(saved)) {
+        } else if (['dashboard', 'library', 'updates', 'offline'].includes(saved)) {
           this.section = saved;
         } else if (['results', 'detail', 'reader'].includes(saved)) {
           this.section = 'dashboard';
@@ -1731,7 +1731,7 @@ function mangaView() {
         }, 0);
         return;
       }
-      const target = ['dashboard', 'results', 'detail', 'library'].includes(this._readerReturnSection)
+      const target = ['dashboard', 'results', 'detail', 'library', 'updates'].includes(this._readerReturnSection)
         ? this._readerReturnSection
         : (this.selected ? 'detail' : (this.library.length ? 'library' : 'dashboard'));
       this.setSection(target);
@@ -1739,7 +1739,7 @@ function mangaView() {
 
     readerBackLabel() {
       if (this.readerOrigin === 'offline') return 'Back to Offline';
-      const labels = { dashboard: 'Back to Home', results: 'Back to Results', detail: 'Back to Details', library: 'Back to Library' };
+      const labels = { dashboard: 'Back to Home', results: 'Back to Results', detail: 'Back to Details', library: 'Back to Library', updates: 'Back to Updates' };
       return labels[this._readerReturnSection] || 'Back to Chapters';
     },
 

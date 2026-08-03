@@ -64,6 +64,8 @@ function mangaCinemaView() {
 	    _sectionForward: [],
 	    _suppressSectionHistory: false,
 	    mangaMobileAppSwitcherOpen: false,
+	    mangaDesktopAppSwitcherOpen: false,
+	    mangaDesktopSelectionContext: 'library',
 	    mangaMobileLibraryFilter: 'following',
 	    mangaMobileOfflineFilter: 'all',
 	    mangaMobileOfflineBusyKey: '',
@@ -107,7 +109,7 @@ function mangaCinemaView() {
     },
 
     setSection(section) {
-      const next = ['dashboard', 'results', 'detail', 'library', 'offline', 'reader'].includes(section) ? section : 'dashboard';
+      const next = ['dashboard', 'results', 'detail', 'library', 'updates', 'offline', 'reader'].includes(section) ? section : 'dashboard';
       const previous = this.section;
       if (previous === 'reader' && next === 'detail' && this.readerOpen && !this._mangaReaderLeavingViaBack) {
         this.mangaMobileReaderDetailsReturn = true;
@@ -118,7 +120,7 @@ function mangaCinemaView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
-	      if (next === 'offline') this.loadOfflineItems();
+	      if (next === 'offline' && previous !== 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
 	      if (next === 'reader') this.mangaMobileAppSwitcherOpen = false;
 	      if (next !== 'reader') this.mangaMobileReaderMoreOpen = false;
@@ -126,7 +128,42 @@ function mangaCinemaView() {
 
 	    mangaMobileSectionActive(name) {
 	      if (name === 'dashboard') return ['dashboard', 'results', 'detail'].includes(this.section);
+	      if (name === 'library') return ['library', 'updates'].includes(this.section);
 	      return this.section === name;
+	    },
+
+	    mangaDesktopSectionLabel() {
+	      const labels = { dashboard: 'Discover', results: 'Discover', detail: 'Series detail', library: 'Library', updates: 'Updates', offline: 'Offline', reader: 'Reader' };
+	      return labels[this.section] || 'Manga';
+	    },
+
+	    mangaDesktopUpdateItems() {
+	      return this.sortLibraryRows((this.library || []).filter(item => this.hasUpdate(item)));
+	    },
+
+	    mangaDesktopSelectedItem(context = this.mangaDesktopSelectionContext) {
+	      if (context === 'offline') return this.selectedOfflineGroup()?.series || null;
+	      const rows = context === 'updates' ? this.mangaDesktopUpdateItems() : this.filteredLibrary();
+	      if (!rows.length) return null;
+	      return rows.find(item => this.selected && item.source === this.selected.source && item.source_id === this.selected.source_id) || rows[0];
+	    },
+
+	    mangaDesktopItemSelected(item, context = this.mangaDesktopSelectionContext) {
+	      if (!item || !this.selected || context !== this.mangaDesktopSelectionContext) return false;
+	      return item.source === this.selected.source && item.source_id === this.selected.source_id;
+	    },
+
+	    async openMangaDesktopItem(item, context = this.section) {
+	      if (!item) return;
+	      this.mangaDesktopSelectionContext = context;
+	      this.mangaLibraryHighlightChapter = context === 'updates' ? String(item.latest_chapter || '') : '';
+	      await this.openSeries(this.readableSeriesForLibraryItem(item), false, { keepSection: true });
+	    },
+
+	    openMangaDesktopOfflineGroup(group) {
+	      if (!group) return;
+	      this.mangaDesktopSelectionContext = 'offline';
+	      this.openCinemaOfflineSeries(group);
 	    },
 
 	    async setMangaMobileSection(name) {
@@ -491,7 +528,7 @@ function mangaCinemaView() {
 	      } catch {}
 	    },
 
-	    async openSeries(item, refresh = false) {
+	    async openSeries(item, refresh = false, options = {}) {
 	      if (!item) return;
 	      const loadSeq = ++this._seriesLoadSeq;
       const source = item.source || item.provider || '';
@@ -514,7 +551,7 @@ function mangaCinemaView() {
 	      this.detailLoading = !stored;
 	      this.detailStatus = this.chapters.length ? `${this.chapters.length} cached chapters` : 'Loading chapters...';
 	      this.closeReader();
-	      this.setSection('detail');
+	      if (!options.keepSection) this.setSection('detail');
       if (!source || !sourceId) {
         this.detailStatus = 'This result does not include a readable manga source.';
         this.detailLoading = false;
@@ -934,11 +971,12 @@ function mangaCinemaView() {
 
 	    async openLibraryLatest(item) {
 	      if (!item) return;
+	      const returnSection = this.section === 'updates' ? 'updates' : 'library';
 	      await this.openSeries(this.readableSeriesForLibraryItem(item));
 	      const chapter = this.latestChapterForLibraryItem(item);
 	      if (chapter) {
 	        Alpine.store('app')?.toast?.(`Opening chapter ${chapter.chapter || item.latest_chapter || ''}`, 'ok');
-	        await this.openChapter(chapter, { returnSection: 'library' });
+	        await this.openChapter(chapter, { returnSection });
 	      } else {
 	        Alpine.store('app')?.toast?.('No readable update chapter found yet', 'bad');
 	      }

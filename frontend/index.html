@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=391" />
+  <link rel="stylesheet" href="/css/app.css?v=392" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '391';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '392';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7905,7 +7905,7 @@
     <section class="torrentCinemaFrame manga">
       <section class="mangaMobileV2" x-show="section!=='reader'">
         <header class="mangaMobileV2Top">
-          <button class="mangaMobileV2Brand" type="button" @click="mangaMobileOpenAppSwitcher()"><small x-text="section==='library' ? (library.length + ' followed · ' + library.filter(item => hasUpdate(item)).length + ' unread') : (section==='offline' ? (offlineItems.length + ' chapters on this device') : 'PiMedia · manga, manhwa + webtoons')"></small><strong x-text="section==='library' ? 'Library' : (section==='offline' ? 'Offline' : (section==='detail' ? (selected?.title || 'Manga') : 'Manga'))"></strong></button>
+          <button class="mangaMobileV2Brand" type="button" @click="mangaMobileOpenAppSwitcher()"><small x-text="['library','updates'].includes(section) ? (library.length + ' followed · ' + library.filter(item => hasUpdate(item)).length + ' unread') : (section==='offline' ? (offlineItems.length + ' chapters on this device') : 'PiMedia · manga, manhwa + webtoons')"></small><strong x-text="['library','updates'].includes(section) ? 'Library' : (section==='offline' ? 'Offline' : (section==='detail' ? (selected?.title || 'Manga') : 'Manga'))"></strong></button>
           <span class="mangaMobileV2TopActions"><button type="button" @click="mangaMobileOpenAppSwitcher()" aria-label="Open PiMedia apps"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="mangaMobileFocusSearch()" aria-label="Search manga"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
         </header>
 
@@ -7920,7 +7920,7 @@
             <div class="mangaMobileV2Rows"><template x-for="item in libraryPreviewRows()" :key="'manga-mobile-latest:' + (item.id || item.source_id)"><button class="mangaMobileV2Row" :class="{'has-update':hasUpdate(item)}" type="button" @click="openLibrarySeries(item)"><span class="mangaMobileV2Cover row" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><span><strong x-text="item.title"></strong><small x-text="libraryMeta(item) + ' · ' + libraryLatestLine(item)"></small></span><span class="chip" :class="hasUpdate(item) ? 'violet' : 'green'" x-text="hasUpdate(item) ? updateBadgeLabel(item) : 'Following'"></span></button></template><div class="mangaMobileV2Empty" x-show="!libraryLoading && !libraryPreviewRows().length">Follow a series to see new chapters here.</div></div>
           </section>
 
-          <section x-show="section==='library'" x-cloak>
+          <section x-show="section==='library' || section==='updates'" x-cloak>
             <div class="mangaMobileV2Filters"><button type="button" :class="{active:mangaMobileLibraryFilter==='following'}" @click="mangaMobileLibraryFilter='following'">Following</button><button type="button" :class="{active:mangaMobileLibraryFilter==='unread'}" @click="mangaMobileLibraryFilter='unread'">Unread</button><button type="button" :class="{active:mangaMobileLibraryFilter==='completed'}" @click="mangaMobileLibraryFilter='completed'">Completed</button><button type="button" :class="{active:mangaMobileLibraryFilter==='history'}" @click="mangaMobileLibraryFilter='history'">History</button></div>
             <section class="mangaMobileV2Hero compact"><span>Your series</span><h2>New chapters first. Everything else stays quiet.</h2><p>Progress and follows sync through PiMedia.</p></section>
             <div class="mangaMobileV2Rows"><template x-for="item in mangaMobileLibraryItems()" :key="'manga-mobile-library:' + (item.id || item.chapter_source_id || item.source_id)"><button class="mangaMobileV2Row" :class="{'has-update':!item._mangaMobileHistory && hasUpdate(item)}" type="button" @click="mangaMobileOpenLibraryItem(item)"><span class="mangaMobileV2Cover row" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(mangaMobileLibraryTitle(item)).slice(0,1)"></i></span><span><strong x-text="mangaMobileLibraryTitle(item)"></strong><small x-text="mangaMobileLibraryMeta(item)"></small></span><span class="chip" :class="item._mangaMobileHistory || hasUpdate(item) ? 'violet' : 'green'" x-text="item._mangaMobileHistory ? 'Read' : (hasUpdate(item) ? 'New chapter' : 'Following')"></span></button></template><div class="mangaMobileV2Empty" x-show="!libraryLoading && !mangaMobileLibraryItems().length">No series match this view.</div></div>
@@ -7953,29 +7953,32 @@
           </div>
         </section>
       </section>
-      <div class="torrentCinemaShell torrentShell">
+      <section class="mangaDesktopV2Overlay" x-show="mangaDesktopAppSwitcherOpen" @click.self="mangaDesktopAppSwitcherOpen=false" x-cloak>
+        <div><header><span><small>PIMEDIA</small><h2>Go somewhere else</h2><p>Switch apps without losing your place in Manga.</p></span><button type="button" @click="mangaDesktopAppSwitcherOpen=false">×</button></header><div class="mangaDesktopV2Apps"><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Torrents'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="app.tab"><button type="button" :class="{active:app.tab==='manga_cinema'}" @click="mangaDesktopAppSwitcherOpen=false; mangaMobileVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.tab==='manga_cinema' ? 'You are here' : 'Open workspace'"></small></b></button></template></div></div>
+      </section>
+      <div class="torrentCinemaShell torrentShell mangaDesktopV2 mangaDesktopReaderShell">
         <aside class="torrentCinemaSide torrentSide">
           <div class="torrentSideSticky">
-          <span class="chip blue">Manga workspace</span>
-          <h2>Search, follow, read.</h2>
-          <p>Manga, manhwa, and webtoon sources use the existing PiMedia manga APIs with the new details and reader layout.</p>
-          <div class="torrentCinemaNav seg mangaCinemaNav" :style="'--idx:' + navIndex()">
-            <button type="button" :class="{active:section==='dashboard' || section==='results'}" @click="setSection('dashboard')">Discover</button>
-            <button type="button" :class="{active:section==='library'}" @click="setSection('library')">
-              Library
-              <span class="pill sm info" x-show="library.length" x-text="library.length"></span>
-            </button>
-            <button type="button" :class="{active:section==='offline'}" @click="setSection('offline')">
-              Offline
-              <span class="pill sm info" x-show="offlineItems.length" x-text="offlineItems.length"></span>
-            </button>
-            <button type="button" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
-          </div>
+            <button class="mangaDesktopV2Brand" type="button" @click="mangaDesktopAppSwitcherOpen=true"><span>M</span><strong>PiMedia<small>Manga</small></strong><i>⌄</i></button>
+            <small class="mangaDesktopV2SideLabel">Manga</small>
+            <nav class="mangaDesktopV2Nav" aria-label="Manga sections">
+              <button type="button" :class="{active:['dashboard','results','detail'].includes(section)}" @click="setSection('dashboard')"><span><svg viewBox="0 0 24 24"><path d="m4 15 8-11 8 11-8 5-8-5Z"/><path d="m8 13 4 2.5 4-2.5"/></svg></span><b><strong>Discover</strong><small>Find your next series</small></b></button>
+              <button type="button" :class="{active:section==='library'}" @click="mangaDesktopSelectionContext='library'; setSection('library')"><span><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-14h5m-5 4h5"/></svg></span><b><strong>Library</strong><small>Following and reading</small></b><i x-text="library.length"></i></button>
+              <button type="button" :class="{active:section==='updates'}" @click="mangaDesktopSelectionContext='updates'; setSection('updates')"><span><svg viewBox="0 0 24 24"><path d="M20 6v5h-5"/><path d="M18.4 16A8 8 0 1 1 20 11"/></svg></span><b><strong>Updates</strong><small>New chapters</small></b><i class="warn" x-show="mangaDesktopUpdateItems().length" x-text="mangaDesktopUpdateItems().length"></i></button>
+              <button type="button" :class="{active:section==='offline'}" @click="mangaDesktopSelectionContext='offline'; setSection('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg></span><b><strong>Offline</strong><small>Saved on this device</small></b><i x-text="offlineSeriesGroups().length"></i></button>
+              <button type="button" :class="{active:section==='reader'}" @click="setSection('reader')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23V5.5Z"/><path d="M20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23V5.5Z"/></svg></span><b><strong>Reader</strong><small>Keep current reader</small></b></button>
+            </nav>
+            <div class="mangaDesktopV2SideFoot"><section class="mangaDesktopV2Storage"><header><strong>Offline manga</strong><small x-text="offlineItems.length + ' chapters'"></small></header><span><i :style="'width:' + Math.min(100,offlineItems.length*4) + '%'"></i></span></section><button class="mangaDesktopV2Profile" type="button" @click="$store.app.openSettingsSection('account')"><span x-text="($store.app.user?.username || 'U').slice(0,1).toUpperCase()"></span><b><strong x-text="$store.app.user?.username || 'Account'"></strong><small>Private library</small></b><i>•••</i></button></div>
           </div>
         </aside>
 
         <main class="torrentCinemaMain torrentMain">
-          <section class="torrentCinemaHero torrentHero mangaCinemaHero">
+          <header class="mangaDesktopV2Top" x-show="section!=='reader'">
+            <div class="mangaDesktopV2Crumb"><small>PiMedia · Manga</small><strong x-text="mangaDesktopSectionLabel()"></strong></div>
+            <div class="mangaDesktopV2GlobalSearch" @click.outside="searchSuggestionOpen=false"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input x-model="query" type="search" placeholder="Search title, creator, genre or format" @focus="openSearchSuggestions()" @input="scheduleSearchSuggestions()" @keydown.enter.prevent="searchSubmit()"/><button type="button" @click="searchSubmit()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><section x-show="searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><p x-show="searchSuggestionLoading">Searching enabled Manga sources…</p><template x-for="(item,index) in searchSuggestions.slice(0,7)" :key="'manga-desktop-top-search:'+index"><button type="button" @mousedown.prevent @click="searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="mangaDesktopTopResultCover" :style="mangaCoverStyle(item)"></span><span><strong x-text="item.title || item.label || 'Manga'"></strong><small x-text="recommendationSeedMeta(item) || sourceLabel(item.source)"></small></span><i>↗</i></button></template></section></div>
+            <div class="mangaDesktopV2TopActions"><button type="button" @click="mangaDesktopAppSwitcherOpen=true" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')" title="Offline downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><i x-show="offlineItems.length" x-text="offlineItems.length"></i></button><button type="button" @click="$store.app.openSettingsSection('manga')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+          </header>
+          <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="section==='dashboard' || section==='results'" x-cloak>
             <span class="chip blue" x-text="heroChip()"></span>
             <h1 x-text="heroTitle()"></h1>
             <p class="subtitle" x-text="heroText()"></p>
@@ -8239,27 +8242,21 @@
                     <option value="name-az">A-Z</option>
                   </select>
                 </div>
-                <div class="queueList">
+                <div class="mangaDesktopLibraryCards">
                   <template x-for="(item, index) in filteredLibrary()" :key="'manga-cinema-library-' + index + '-' + (item.id || item.source_id || item.title)">
-	                    <button class="queueRow mangaLibraryRow" type="button" :class="{active:selected && selected.source === item.source && selected.source_id === item.source_id, 'has-update': hasUpdate(item)}" @click="openLibrarySeries(item)">
-	                      <span>
-	                        <strong x-text="item.title"></strong>
-	                        <small x-text="libraryMeta(item) + ' · ' + libraryLatestLine(item)"></small>
-	                        <span class="mangaLibraryChips">
-	                          <span class="chip sm blue" x-text="mangaCurrentChip(item)"></span>
-	                          <span class="chip sm" :class="hasUpdate(item) ? 'orange' : 'green'" x-text="mangaLatestChip(item)"></span>
-	                          <span class="chip sm" x-text="sourceLabel(item.latest_source || item.source)"></span>
-	                        </span>
-	                      </span>
-                      <button x-show="hasUpdate(item)" class="chip orange mangaUpdateChip" type="button" @click.stop="openLibraryLatest(item)" x-text="updateBadgeLabel(item)"></button>
-                      <span x-show="!hasUpdate(item)" class="chip green">Synced</span>
+                    <button class="mangaDesktopLibraryCard" type="button" :class="{active:mangaDesktopItemSelected(item,'library')}" @click="openMangaDesktopItem(item,'library')">
+                      <span class="mangaDesktopLibraryCover" :style="mangaCoverStyle(item)"><i x-show="hasUpdate(item)" x-text="updateBadgeLabel(item)"></i><em x-show="mangaDesktopItemSelected(item,'library')">✓</em></span>
+                      <strong x-text="item.title"></strong>
+                      <small x-text="libraryMeta(item)"></small>
                     </button>
                   </template>
+                  <div class="emptyState compact" x-show="!libraryLoading && !filteredLibrary().length"><div class="emptyStateTitle">No followed manga</div><div class="emptyStateText">Search Discover and follow a series to add it here.</div></div>
                 </div>
               </section>
               <section class="panel booksStickyPanel mangaLibraryDetailPanel">
                 <div class="panelHeader"><div><h3>Library detail</h3><p>Sticky target for selected manga actions.</p></div></div>
                 <div class="previewBox" x-show="selectedLibraryItem()">
+                  <span class="mangaDesktopLibraryInspectorCover" :style="mangaCoverStyle(selectedLibraryItem() || {})"></span>
                   <span class="chip blue" x-text="selectedLibraryItem()?.status || 'Following'"></span>
                   <strong x-text="selectedLibraryItem()?.title"></strong>
                   <small x-text="selectedLibraryItem() ? libraryMeta(selectedLibraryItem()) : ''"></small>
@@ -8274,6 +8271,31 @@
                   <div class="emptyStateTitle">No series selected</div>
                   <div class="emptyStateText">Choose a followed series to inspect chapter state and reader actions.</div>
                 </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="torrentCinemaView torrentView active mangaDesktopUpdatesView" x-show="section==='updates'" x-cloak>
+            <header class="mangaDesktopV2PageHead"><div><small>NEW CHAPTERS</small><h1>Updates</h1><p>Only followed series with unread releases. Your selection stays here.</p></div><button class="btn" type="button" @click="checkAll()" :disabled="libraryLoading" x-text="libraryLoading ? 'Checking…' : 'Check all'"></button></header>
+            <div class="contentGrid mangaLibraryCinemaGrid mangaDesktopContextGrid">
+              <section class="panel">
+                <div class="queueList mangaDesktopUpdateRows">
+                  <template x-for="(item,index) in mangaDesktopUpdateItems()" :key="'manga-desktop-update:'+index+'-'+(item.source_id||item.title)">
+                    <button class="queueRow mangaLibraryRow" type="button" :class="{active:mangaDesktopItemSelected(item,'updates')}" @click="openMangaDesktopItem(item,'updates')">
+                      <span class="mangaDesktopRowCover" :style="mangaCoverStyle(item)"></span>
+                      <span><strong x-text="item.title"></strong><small x-text="libraryLatestLine(item) + ' · ' + libraryMeta(item)"></small></span>
+                      <span class="chip orange">New chapter</span>
+                    </button>
+                  </template>
+                </div>
+                <div class="emptyState compact" x-show="!libraryLoading && !mangaDesktopUpdateItems().length"><div class="emptyStateTitle">Everything is up to date</div><div class="emptyStateText">PiMedia will show new chapters here after the next library check.</div></div>
+              </section>
+              <section class="panel booksStickyPanel mangaLibraryDetailPanel mangaDesktopContextInspector">
+                <div class="mangaDesktopInspectorCover" :style="mangaCoverStyle(mangaDesktopSelectedItem('updates') || {})"></div>
+                <span class="chip orange" x-show="mangaDesktopSelectedItem('updates')">Update ready</span>
+                <h2 x-text="mangaDesktopSelectedItem('updates')?.title || 'Select an update'"></h2>
+                <p x-text="mangaDesktopSelectedItem('updates') ? libraryLatestLine(mangaDesktopSelectedItem('updates')) : 'Choose a manga without leaving Updates.'"></p>
+                <div class="mangaCinemaActions" x-show="mangaDesktopSelectedItem('updates')"><button class="btn primary" type="button" @click="openLibraryLatest(mangaDesktopSelectedItem('updates'))">Read latest</button><button class="btn" type="button" @click="openLibraryContinue(mangaDesktopSelectedItem('updates'))">Chapter list</button></div>
               </section>
             </div>
           </section>
@@ -8294,7 +8316,7 @@
 
                 <div class="mangaOfflineCinemaCards" x-show="offlineItems.length && !selectedOfflineGroup()">
                   <template x-for="group in offlineSeriesGroups()" :key="'manga-offline-cinema:' + group.key">
-                    <button class="mangaOfflineCinemaCard" type="button" @click="openCinemaOfflineSeries(group)">
+                    <button class="mangaOfflineCinemaCard" type="button" :class="{active:selectedOfflineGroup()?.key===group.key}" @click="openMangaDesktopOfflineGroup(group)">
                       <span class="mangaOfflineCinemaCover" :class="{'is-empty': !cover(group.series)}" :style="mangaCoverStyle(group.series || {})">
                         <span x-show="!cover(group.series)" x-text="String(group.series?.title || 'M').slice(0,1)"></span>
                       </span>
@@ -12234,19 +12256,19 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=391"></script>
+<script defer src="/js/api.js?v=392"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=391"></script>
+<script defer src="/js/app.js?v=392"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
 <script defer src="/js/views/torrents.js?v=379"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=391"></script>
+<script defer src="/js/views/music-cinema.js?v=392"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=384"></script>
-<script defer src="/js/views/manga.js?v=360"></script>
-<script defer src="/js/views/manga-cinema.js?v=391"></script>
-<script defer src="/js/views/books.js?v=391"></script>
+<script defer src="/js/views/manga.js?v=392"></script>
+<script defer src="/js/views/manga-cinema.js?v=392"></script>
+<script defer src="/js/views/books.js?v=392"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>
