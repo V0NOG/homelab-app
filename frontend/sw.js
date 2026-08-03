@@ -1,6 +1,8 @@
-const CACHE_NAME = 'pimedia-shell-v411';
+const CACHE_NAME = 'pimedia-shell-v413';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
-const ARTWORK_CACHE = 'pimedia-artwork-v4';
+const ARTWORK_CACHE = 'pimedia-artwork-v5';
+const ARTWORK_MAX_ENTRIES = 900;
+const ARTWORK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const STATIC_ASSETS = [
   '/index.html',
   '/css/app.css',
@@ -59,6 +61,35 @@ function isArtworkRequest(request, url) {
   return /\.(avif|webp|png|jpe?g|gif|svg|ico)$/i.test(url.pathname);
 }
 
+async function trimCache(cache, maxEntries = ARTWORK_MAX_ENTRIES) {
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  await Promise.all(keys.slice(0, keys.length - maxEntries).map(key => cache.delete(key)));
+}
+
+async function storeArtwork(cache, request, response) {
+  if (!(response?.ok || response?.type === 'opaque')) return response;
+  if (response.type === 'opaque') {
+    await cache.put(request, response.clone());
+  } else {
+    const headers = new Headers(response.headers);
+    headers.set('X-PiMedia-Cached-At', String(Date.now()));
+    const stored = new Response(await response.clone().blob(), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+    await cache.put(request, stored);
+  }
+  await trimCache(cache);
+  return response;
+}
+
+async function refreshArtwork(cache, request) {
+  const response = await fetch(request);
+  return await storeArtwork(cache, request, response);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
@@ -68,17 +99,23 @@ self.addEventListener('fetch', event => {
   }
 
   if (isArtworkRequest(request, url)) {
+    const cachePromise = caches.open(ARTWORK_CACHE);
+    const cachedPromise = cachePromise.then(cache => cache.match(request));
+    // Register refresh work synchronously with the fetch event so mobile
+    // browsers do not suspend the worker after the cached image is returned.
+    event.waitUntil(Promise.all([cachePromise, cachedPromise]).then(([cache, cached]) => {
+      if (cached) {
+        const savedAt = Number(cached.headers.get('X-PiMedia-Cached-At') || 0);
+        if (cached.type !== 'opaque' && (!savedAt || Date.now() - savedAt > ARTWORK_MAX_AGE_MS)) {
+          return refreshArtwork(cache, request).catch(() => null);
+        }
+      }
+      return null;
+    }));
     event.respondWith((async () => {
-      const cache = await caches.open(ARTWORK_CACHE);
-      const cached = await cache.match(request);
-      // Album art is immutable for its content ID. Cache-first avoids the old
-      // stale-while-revalidate behaviour that still hit Navidrome for every
-      // visible song on every visit and competed with audio playback.
+      const [cache, cached] = await Promise.all([cachePromise, cachedPromise]);
       if (cached) return cached;
-      const response = await fetch(request).then(response => {
-        if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
-        return response;
-      }).catch(() => null);
+      const response = await refreshArtwork(cache, request).catch(() => null);
       return response || Response.error();
     })());
     return;
@@ -108,7 +145,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname.startsWith('/__offline_files/')) {
+  if (url.pathname.startsWith('/__offline_files/') || url.pathname.startsWith('/__offline_music/')) {
     event.respondWith((async () => {
       const cache = await caches.open(OFFLINE_MEDIA_CACHE);
       const cached = await cache.match(request.url);

@@ -242,6 +242,28 @@ def test_navidrome_playlists_are_owned_or_public_and_annotated(monkeypatch, tmp_
     assert body["items"][1]["visibility"] == "public"
 
 
+def test_navidrome_playlist_summary_does_not_load_tracks(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, _settings(tmp_path))
+
+    async def fake_summaries(user=None, password=None):
+        assert (user, password) == ("Jennc", "secret")
+        return [
+            {"id": "mine", "name": "My Mix", "owner": "Jennc", "public": False, "songCount": 21},
+            {"id": "shared", "name": "Shared", "owner": "von", "public": True, "songCount": 8},
+            {"id": "hidden", "name": "Hidden", "owner": "von", "public": False, "songCount": 3},
+        ]
+
+    monkeypatch.setattr(services, "_require_navidrome_identity", lambda claims: ("Jennc", "secret"))
+    monkeypatch.setattr(services.nav, "playlist_summaries", fake_summaries)
+    response = TestClient(_app()).get(
+        "/api/v1/navidrome/playlists/summary",
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["count"] == 2
+    assert [item["id"] for item in response.json()["items"]] == ["mine", "shared"]
+
+
 def test_navidrome_playlist_list_includes_four_album_cover_tiles(monkeypatch):
     async def fake_get(path, params=None, user=None, password=None, timeout=10.0):
         if path.endswith("getPlaylists.view"):

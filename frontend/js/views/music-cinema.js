@@ -5,6 +5,7 @@ function musicCinemaView() {
     type: 'all',
     suggestions: [],
     suggestionsOpen: false,
+    suggestionsOwner: '',
     suggestionsLoading: false,
     searchLoading: false,
     recommendationStatus: '',
@@ -35,6 +36,11 @@ function musicCinemaView() {
     musicLibraryConfirmOpen: false,
     musicLibraryConfirmItem: null,
     playlistItems: [],
+    playlistCount: null,
+    offlineMusicItems: [],
+    offlineMusicBusy: '',
+    offlineMusicStatus: '',
+    _offlineMusicObjectUrls: [],
     playlistSelected: null,
     playlistLoading: false,
     playlistDetailLoading: false,
@@ -116,6 +122,7 @@ function musicCinemaView() {
       this.loadCachedLibrary();
       this.loadCachedRecommendations();
       this.bindPreviewPlayerEvents();
+      this.loadOfflineMusic();
       if (!this._authResetBound) {
         this._authResetBound = true;
         window.addEventListener('pimedia:auth-changed', () => this.resetMusicUserState());
@@ -135,6 +142,7 @@ function musicCinemaView() {
           this.loadProviders(),
           this.loadRecommendations(false),
           this.loadQueue(),
+          this.loadPlaylistSummary(),
         ]);
       }, 900);
     },
@@ -150,6 +158,13 @@ function musicCinemaView() {
       this.libraryMobilePane = 'songs';
       this.libraryCacheStatus = '';
       this.playlistItems = [];
+      this.playlistCount = null;
+      for (const url of this._offlineMusicObjectUrls || []) {
+        try { URL.revokeObjectURL(url); } catch {}
+      }
+      this._offlineMusicObjectUrls = [];
+      this.offlineMusicItems = [];
+      this.offlineMusicBusy = '';
       this.playlistSelected = null;
       this.playlistViewer = '';
       this.playlistStatus = '';
@@ -218,6 +233,7 @@ function musicCinemaView() {
     async mobileOpenSearch(focus = true) {
       this.setSection('search');
       this.suggestionsOpen = true;
+      this.suggestionsOwner = 'mobile-search';
       if (!this.suggestions.length) this.suggestions = this.defaultSuggestions();
       if (focus) Alpine.nextTick(() => document.querySelector('.musicMobileV2 [data-mobile-music-search]')?.focus());
     },
@@ -256,7 +272,7 @@ function musicCinemaView() {
     },
 
     mobileSetLibraryMode(mode = 'songs') {
-      this.mobileLibraryMode = ['songs', 'albums', 'artists', 'playlists'].includes(mode) ? mode : 'songs';
+      this.mobileLibraryMode = ['songs', 'albums', 'artists', 'playlists', 'offline'].includes(mode) ? mode : 'songs';
       this.mobileLibraryHeading = '';
       this.libraryFilter = '';
       if (this.mobileLibraryMode === 'playlists' && !this.playlistItems.length) this.loadPlaylists(false);
@@ -286,6 +302,95 @@ function musicCinemaView() {
       return [...rows.values()]
         .map(row => ({ ...row, sub: `${row.count} ${row.count === 1 ? 'song' : 'songs'}` }))
         .sort((a, b) => a.label.localeCompare(b.label));
+    },
+
+    async loadOfflineMusic() {
+      if (!window.PiMediaOffline?.listMusic) return;
+      try {
+        await window.PiMediaOffline.init();
+        for (const url of this._offlineMusicObjectUrls || []) {
+          try { URL.revokeObjectURL(url); } catch {}
+        }
+        this._offlineMusicObjectUrls = [];
+        const records = await window.PiMediaOffline.listMusic();
+        const rows = await Promise.all((records || []).map(async record => {
+          try {
+            const result = await window.PiMediaOffline.musicObjectUrl(record);
+            this._offlineMusicObjectUrls.push(result.url);
+            if (result.coverObjectUrl) this._offlineMusicObjectUrls.push(result.coverObjectUrl);
+            return {
+              ...record,
+              source: 'offline',
+              offline: true,
+              streamUrl: result.url,
+              coverUrl: result.coverObjectUrl || record.original_cover_url || '',
+            };
+          } catch {
+            return null;
+          }
+        }));
+        this.offlineMusicItems = rows.filter(Boolean);
+        this.offlineMusicStatus = this.offlineMusicItems.length
+          ? `${this.offlineMusicItems.length} song${this.offlineMusicItems.length === 1 ? '' : 's'} ready without a connection.`
+          : 'No songs downloaded to PiMedia on this device yet.';
+      } catch (error) {
+        this.offlineMusicStatus = error.message || 'Offline music storage is unavailable.';
+      }
+    },
+
+    isMusicOffline(item = null) {
+      const trackId = String(item?.track_id || item?.id || item?.selectedSnapshot?.id || '').trim();
+      return !!trackId && this.offlineMusicItems.some(row => String(row.track_id || '') === trackId);
+    },
+
+    async saveMusicOffline(item = null) {
+      const source = item?.selectedSnapshot || item || this.currentPlayerLibraryTrack() || null;
+      const target = this.previewLibraryTarget(source);
+      const trackId = String(source?.track_id || source?.id || target?.id || '').trim();
+      if (!source || !target?.streamUrl || !trackId || this.offlineMusicBusy) return false;
+      this.offlineMusicBusy = trackId;
+      this.offlineMusicStatus = `Downloading ${this.itemTitle(source)}…`;
+      try {
+        await window.PiMediaOffline.saveMusic({
+          ...source,
+          id: trackId,
+          track_id: trackId,
+          title: this.itemTitle(source),
+          artist: this.itemArtist(source),
+          album: this.itemAlbum(source),
+          coverUrl: this.coverUrl(source),
+        }, target.streamUrl, progress => {
+          const total = Number(progress?.total || 0);
+          const saved = Number(progress?.saved || 0);
+          this.offlineMusicStatus = total > 1
+            ? `Downloading ${this.itemTitle(source)} · ${Math.min(100, Math.round(saved / total * 100))}%`
+            : `Downloading ${this.itemTitle(source)}…`;
+        });
+        await this.loadOfflineMusic();
+        Alpine.store('app').toast(`${this.itemTitle(source)} is ready offline`, 'ok', 5000);
+        return true;
+      } catch (error) {
+        this.offlineMusicStatus = error.message || 'Could not download this song.';
+        Alpine.store('app').toast(this.offlineMusicStatus, 'bad', 7000);
+        return false;
+      } finally {
+        this.offlineMusicBusy = '';
+      }
+    },
+
+    async removeMusicOffline(item = null) {
+      const source = item?.selectedSnapshot || item || this.currentPlayerLibraryTrack() || null;
+      const trackId = String(source?.track_id || source?.id || '').trim();
+      if (!trackId || this.offlineMusicBusy) return false;
+      this.offlineMusicBusy = trackId;
+      try {
+        await window.PiMediaOffline.removeMusic(trackId);
+        await this.loadOfflineMusic();
+        Alpine.store('app').toast('Removed offline song', 'ok');
+        return true;
+      } finally {
+        this.offlineMusicBusy = '';
+      }
     },
 
     async mobileOpenLibraryCollection(row) {
@@ -775,10 +880,11 @@ function musicCinemaView() {
       });
     },
 
-    focusSearch() {
+    focusSearch(owner = 'top') {
+      this.suggestionsOwner = owner;
       this.suggestionsOpen = true;
       if (this.query.trim().length >= 2) {
-        if (!this.suggestions.length) this.scheduleSuggestions();
+        if (!this.suggestions.length) this.scheduleSuggestions(owner);
         return;
       }
       this.suggestions = this.defaultSuggestions();
@@ -844,7 +950,8 @@ function musicCinemaView() {
         });
     },
 
-    scheduleSuggestions() {
+    scheduleSuggestions(owner = this.suggestionsOwner || 'top') {
+      this.suggestionsOwner = owner;
       clearTimeout(this._suggestTimer);
       const q = this.query.trim();
       if (q.length < 2) {
@@ -925,6 +1032,7 @@ function musicCinemaView() {
       this.query = this.selectedTitle();
       this.manualQuery = this.sourceQuery(this.selected);
       this.suggestionsOpen = false;
+      this.suggestionsOwner = '';
       this.setSection('detail');
       if (this.isArtistDetail()) await this.searchArtistSongs(this.itemArtist(this.selected) || this.selectedTitle());
       else await this.searchSources();
@@ -1203,6 +1311,17 @@ function musicCinemaView() {
       else window.setTimeout(run, 900);
     },
 
+    async loadPlaylistSummary() {
+      try {
+        const data = await API.naviPlaylistSummary();
+        this.playlistCount = Number(data.count ?? data.items?.length ?? 0);
+        this.playlistViewer = data.viewer || this.playlistViewer;
+      } catch {
+        // Keep an already-known count. A summary failure must not falsely say
+        // that the user has no playlists.
+      }
+    },
+
     async loadPlaylists(refresh = false) {
       this.playlistLoading = true;
       if (refresh) this.playlistStatus = 'Refreshing playlists...';
@@ -1210,6 +1329,7 @@ function musicCinemaView() {
         const data = await API.naviPlaylists();
         this.playlistViewer = data.viewer || '';
         this.playlistItems = data.items || [];
+        this.playlistCount = this.playlistItems.length;
         if (!this.playlistSelected || !this.playlistItems.some(item => item.id === this.playlistSelected.id)) {
           this.playlistSelected = this.playlistItems[0] || null;
         } else {
@@ -1226,8 +1346,7 @@ function musicCinemaView() {
         }
       } catch (e) {
         this.playlistStatus = e.message || 'Playlists are unavailable';
-        this.playlistItems = [];
-        this.playlistSelected = null;
+        if (!this.playlistItems.length) await this.loadPlaylistSummary();
       } finally {
         this.playlistLoading = false;
       }
@@ -1862,6 +1981,18 @@ function musicCinemaView() {
 
     previewLibraryTarget(item) {
       if (!item) return null;
+      if (item.offline && item.streamUrl) {
+        const id = String(item.track_id || item.id || item.key || '').replace(/^music:/, '');
+        return {
+          ...item,
+          key: `offline-music:${id}`,
+          id,
+          streamUrl: item.streamUrl,
+          provider: 'offline',
+          selectedSnapshot: { ...item },
+          sourceResult: { ...item },
+        };
+      }
       const isNavidrome = String(item.source || '').toLowerCase() === 'navidrome';
       const navId = isNavidrome ? String(item.id || '').trim() : '';
       const localId = String(item.file_id || (!isNavidrome ? item.id : '') || '').trim();
@@ -1893,8 +2024,9 @@ function musicCinemaView() {
       if (target) Alpine.store('previewPlayer')?.warm?.(target);
     },
 
-    previewLibraryQueue() {
-      return (this.filteredLibraryItems() || [])
+    previewLibraryQueue(sourceItem = null) {
+      const rows = sourceItem?.offline ? this.offlineMusicItems : this.filteredLibraryItems();
+      return (rows || [])
         .map(item => this.previewLibraryTarget(item))
         .filter(Boolean);
     },
@@ -1911,11 +2043,10 @@ function musicCinemaView() {
         return;
       }
       if (String(item?.source || '').toLowerCase() !== 'navidrome') this.queueArtworkResolution(item);
-      await Promise.race([
-        player?.warm?.(target) || Promise.resolve(false),
-        new Promise(resolve => window.setTimeout(() => resolve(false), 1800)),
-      ]);
-      player?.play(target, this.previewLibraryQueue());
+      // Pointer-down warming is opportunistic; never make a click wait for a
+      // separate range request before attaching the real audio stream.
+      player?.warm?.(target);
+      player?.play(target, this.previewLibraryQueue(item));
     },
 
     libraryPreviewState(item) {

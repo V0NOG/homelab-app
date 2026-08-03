@@ -305,6 +305,8 @@ def test_pdf_reader_blob_urls_are_allowed_by_the_app_content_policy():
     main = (ROOT / "backend/app/main.py").read_text()
 
     assert "frame-src 'self' blob:;" in main
+    assert "media-src 'self' blob:;" in main
+    assert "connect-src 'self' blob:;" in main
 
 
 def test_approved_manga_mobile_mock_is_connected_to_live_workflows():

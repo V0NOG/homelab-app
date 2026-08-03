@@ -690,6 +690,15 @@ async def navidrome_playlists(req: Request):
     return JSONResponse({"items": items, "viewer": user})
 
 
+@router.get("/api/v1/navidrome/playlists/summary")
+async def navidrome_playlist_summary(req: Request):
+    claims = require_auth(req)
+    user, password = _require_navidrome_identity(claims)
+    items = [row for item in await nav.playlist_summaries(user=user, password=password) if (row := _playlist_for_viewer(item, user))]
+    items.sort(key=lambda item: (not item["is_owner"], str(item.get("name") or "").casefold()))
+    return JSONResponse({"items": items, "count": len(items), "viewer": user})
+
+
 @router.get("/api/v1/navidrome/playlists/{playlist_id}")
 async def navidrome_playlist_detail(req: Request, playlist_id: str):
     claims = require_auth(req)

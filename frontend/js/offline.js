@@ -1,9 +1,10 @@
 const PiMediaOffline = (() => {
   const DB_NAME = 'pimedia-offline-v1';
-  const DB_VERSION = 4;
+  const DB_VERSION = 5;
   const MANGA_STORE = 'manga_chapters';
   const BOOK_STORE = 'books';
   const FILE_STORE = 'files';
+  const MUSIC_STORE = 'music_tracks';
   const BLOB_STORE = 'media_blobs';
   const CACHE_NAME = 'pimedia-offline-media-v1';
   let dbPromise = null;
@@ -29,6 +30,12 @@ const PiMediaOffline = (() => {
           store.createIndex('saved_at', 'saved_at');
           store.createIndex('root', 'root');
           store.createIndex('title', 'title');
+        }
+        if (!db.objectStoreNames.contains(MUSIC_STORE)) {
+          const store = db.createObjectStore(MUSIC_STORE, { keyPath: 'id' });
+          store.createIndex('saved_at', 'saved_at');
+          store.createIndex('title', 'title');
+          store.createIndex('artist', 'artist');
         }
         if (!db.objectStoreNames.contains(BLOB_STORE)) {
           const store = db.createObjectStore(BLOB_STORE, { keyPath: 'id' });
@@ -182,6 +189,21 @@ const PiMediaOffline = (() => {
     const safeRoot = encodeURIComponent(String(root || 'files'));
     const rel = encodeURIComponent(String(path || '').replace(/\\/g, '/').replace(/^\/+/, ''));
     return `/__offline_files/${safeRoot}/${rel}`;
+  }
+
+  function musicKey(itemOrId) {
+    const value = typeof itemOrId === 'object'
+      ? (itemOrId?.track_id || itemOrId?.id || itemOrId?.key || itemOrId?.title)
+      : itemOrId;
+    return `music:${String(value || '').trim()}`;
+  }
+
+  function offlineMusicBlobKey(itemOrId) {
+    return `/__offline_music/${encodeURIComponent(musicKey(itemOrId))}`;
+  }
+
+  function offlineMusicCoverKey(itemOrId) {
+    return `/__offline_music_covers/${encodeURIComponent(musicKey(itemOrId))}`;
   }
 
   function extFromName(name = '') {
@@ -613,6 +635,124 @@ const PiMediaOffline = (() => {
     return cleanRecord;
   }
 
+  async function saveMusic(item, streamUrl, onProgress) {
+    const trackId = String(item?.track_id || item?.id || '').trim();
+    if (!trackId || !streamUrl) throw new Error('This track is missing its offline source');
+    await requestPersistentStorage();
+    const token = localStorage.getItem('hl_token') || '';
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    onProgress?.({ saved: 0, total: Number(item?.size || 1), bytes: 0 });
+    const response = await fetch(streamUrl, {
+      cache: 'reload',
+      credentials: 'same-origin',
+      headers,
+    });
+    if (!response.ok) throw new Error(`Could not save this song offline (${response.status})`);
+    const type = response.headers.get('content-type') || preferredFileType(item, 'audio/mpeg');
+    if (!String(type).toLowerCase().startsWith('audio/')) throw new Error('The music server returned a page instead of an audio file');
+    const stableUrl = offlineMusicBlobKey(trackId);
+    let blob = null;
+    let stored = await cacheWithProgress(stableUrl, response, onProgress, type, Number(item?.size || 0));
+    if (!stored) {
+      blob = await blobWithProgress(response, onProgress, Number(item?.size || 0));
+      stored = await putMediaBlobRecord(stableUrl, blob, type);
+      await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes' } })).catch(() => false);
+    }
+    if (Number(stored.size || blob?.size || 0) < 8192) {
+      await cacheDelete(stableUrl).catch(() => false);
+      await deleteMediaBlob(stableUrl).catch(() => false);
+      throw new Error('The downloaded song is incomplete');
+    }
+
+    let offlineCoverUrl = '';
+    const coverUrl = item?.coverUrl || item?.artworkUrl || item?.artwork_url || item?.imageUrl || '';
+    if (coverUrl) {
+      try {
+        const coverResponse = await fetch(coverUrl, { credentials: 'same-origin', headers });
+        if (coverResponse.ok) {
+          const coverBlob = await coverResponse.blob();
+          offlineCoverUrl = offlineMusicCoverKey(trackId);
+          await putMediaBlobRecord(offlineCoverUrl, coverBlob, coverResponse.headers.get('content-type') || coverBlob.type || 'image/jpeg');
+          await cachePut(offlineCoverUrl, new Response(coverBlob, { headers: { 'Content-Type': coverResponse.headers.get('content-type') || coverBlob.type || 'image/jpeg' } })).catch(() => false);
+        }
+      } catch { /* audio remains useful when artwork is unavailable */ }
+    }
+
+    const extension = String(item?.suffix || item?.ext || '').replace(/^\./, '').toLowerCase()
+      || ({ 'audio/flac': 'flac', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav' }[String(type).split(';')[0]] || 'mp3');
+    const cleanPart = value => String(value || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const title = cleanPart(item?.title || item?.name || 'Offline song');
+    const artist = cleanPart(item?.artist || item?.sub || 'Unknown artist');
+    const now = Math.floor(Date.now() / 1000);
+    const record = plainJson({
+      id: musicKey(trackId),
+      kind: 'music',
+      track_id: trackId,
+      title,
+      artist,
+      album: cleanPart(item?.album || ''),
+      duration: Number(item?.duration || 0),
+      filename: `${artist} - ${title}.${extension}`,
+      ext: extension,
+      size: Number(stored.size || blob?.size || 0),
+      type,
+      url: stableUrl,
+      cover_url: offlineCoverUrl,
+      original_cover_url: coverUrl,
+      source: item?.source || item?.provider || 'navidrome',
+      saved_at: now,
+      updated_at: now,
+    });
+    await storeOp(MUSIC_STORE, 'readwrite', store => store.put(record));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: record.id } }));
+    return record;
+  }
+
+  async function getMusic(itemOrId) {
+    return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.get(musicKey(itemOrId))));
+  }
+
+  async function listMusic() {
+    return await storeOp(MUSIC_STORE, 'readonly', store => requestResult(store.getAll()))
+      .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
+  }
+
+  async function removeMusic(itemOrId) {
+    const existing = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
+    if (!existing) return false;
+    await cacheDelete(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
+    await deleteMediaBlob(existing.url || offlineMusicBlobKey(existing.track_id)).catch(() => false);
+    if (existing.cover_url) {
+      await cacheDelete(existing.cover_url).catch(() => false);
+      await deleteMediaBlob(existing.cover_url).catch(() => false);
+    }
+    await storeOp(MUSIC_STORE, 'readwrite', store => store.delete(existing.id));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'music', id: existing.id, removed: true } }));
+    return true;
+  }
+
+  async function musicObjectUrl(itemOrId) {
+    const item = typeof itemOrId === 'object' && itemOrId?.url ? itemOrId : await getMusic(itemOrId);
+    if (!item) throw new Error('Offline song is not saved');
+    const url = await mediaObjectUrl(item.url || offlineMusicBlobKey(item.track_id));
+    if (!url) throw new Error('Offline song data is missing. Download it again while online.');
+    const coverObjectUrl = item.cover_url ? await mediaObjectUrl(item.cover_url).catch(() => '') : '';
+    return { item, url, coverObjectUrl };
+  }
+
+  async function exportMusic(itemOrId) {
+    const result = await musicObjectUrl(itemOrId);
+    const anchor = document.createElement('a');
+    anchor.href = result.url;
+    anchor.download = result.item.filename || 'offline-song.mp3';
+    anchor.rel = 'noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(result.url), 120000);
+    return result.item;
+  }
+
   async function getFile(rootOrId, path = '') {
     const id = String(rootOrId || '').startsWith('file:') ? rootOrId : fileKey(rootOrId, path);
     return await storeOp(FILE_STORE, 'readonly', store => requestResult(store.get(id)));
@@ -739,6 +879,13 @@ const PiMediaOffline = (() => {
     removeFile,
     fileObjectUrl,
     shareFile,
+    musicKey,
+    saveMusic,
+    getMusic,
+    listMusic,
+    removeMusic,
+    musicObjectUrl,
+    exportMusic,
     openBook,
     bookObjectUrl,
     bookArrayBuffer,

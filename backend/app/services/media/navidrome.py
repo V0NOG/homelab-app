@@ -435,6 +435,15 @@ async def playlists(user: Optional[str] = None, password: Optional[str] = None) 
     return payload
 
 
+async def playlist_summaries(user: Optional[str] = None, password: Optional[str] = None) -> list[dict[str, Any]]:
+    """Return the cheap Navidrome playlist list without loading every track."""
+    resp = await _get("/rest/getPlaylists.view", {}, user=user, password=password)
+    rows = _as_list((resp.get("playlists") or {}).get("playlist"))
+    payload = [_playlist_public(row, include_tracks=False) for row in rows if isinstance(row, dict)]
+    payload.sort(key=lambda item: str(item.get("name") or "").lower())
+    return payload
+
+
 async def playlist_detail(playlist_id: str, user: Optional[str] = None, password: Optional[str] = None) -> dict[str, Any] | None:
     playlist_id = str(playlist_id or "").strip()
     if not playlist_id:

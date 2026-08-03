@@ -1218,6 +1218,9 @@ document.addEventListener('alpine:init', () => {
     _prefetched: {},
     _warmPromises: {},
     _warmed: {},
+    _nextPreload: null,
+    _nextPreloadKey: '',
+    _prebufferedNext: null,
     _loadTimer: null,
     _fallbackTried: false,
     _scrubbing: false,
@@ -1384,12 +1387,55 @@ document.addEventListener('alpine:init', () => {
 
     next() {
       if (!this.hasNext) return;
+      const prebuffered = this._prebufferedNext;
+      if (prebuffered && prebuffered.key !== this.openKey) {
+        this.play(prebuffered, this.queue);
+        return;
+      }
+      const next = this.nextCandidate();
+      if (next) this.play(next, this.queue);
+    },
+
+    nextCandidate() {
+      if (!this.hasNext) return null;
       const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
       const ordered = this.shuffle
         ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
         : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
-      const next = ordered.find(x => x && x.key !== this.openKey && x.url);
-      if (next) this.play(next, this.queue);
+      return ordered.find(x => x && x.key !== this.openKey && (x.url || x.streamUrl)) || null;
+    },
+
+    prebufferNext() {
+      if (!this.hasNext || localStorage.getItem('hl_preview_prefetch') === 'off') return;
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || ''))) return;
+      const next = this._prebufferedNext || this.nextCandidate();
+      if (!next) return;
+      const streamUrl = next.streamUrl || API.musicPreviewStreamUrl(next.url || next.webpage_url || '');
+      const key = `${next.key || next.id}:${streamUrl}`;
+      if (!streamUrl || this._nextPreloadKey === key) return;
+      this._nextPreloadKey = key;
+      this._prebufferedNext = next;
+
+      // A small range primes authentication, DNS and the media response. The
+      // hidden audio element then lets desktop and mobile browsers fill their
+      // own media buffer before the current track ends.
+      fetch(streamUrl, {
+        method: 'GET',
+        headers: {
+          Range: 'bytes=0-524287',
+          Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
+        },
+        cache: next.streamUrl ? 'force-cache' : 'no-store',
+        priority: 'high',
+      }).then(response => response.ok ? response.arrayBuffer() : null).catch(() => {});
+      try {
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.src = new URL(streamUrl, location.href).href;
+        audio.load();
+        this._nextPreload = audio;
+      } catch {}
     },
 
     previous() {
@@ -1426,6 +1472,12 @@ document.addEventListener('alpine:init', () => {
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
       this._audioEl = null;
+      if (this._nextPreload) {
+        try { this._nextPreload.pause(); this._nextPreload.removeAttribute('src'); this._nextPreload.load(); } catch {}
+      }
+      this._nextPreload = null;
+      this._nextPreloadKey = '';
+      this._prebufferedNext = null;
       clearTimeout(this._loadTimer);
       this._loadTimer = null;
       this._ignoreErrorsUntil = Date.now() + 900;
@@ -1665,6 +1717,10 @@ document.addEventListener('alpine:init', () => {
       }
       if (this.audioUrl && this.duration && this.time / this.duration > 0.7 && this.canPrefetch()) {
         this.prefetch(this.audioUrl, 262144, 786431);
+      }
+      const remaining = Math.max(0, this.duration - this.time);
+      if (this.duration && (remaining <= 30 || this.time / this.duration >= 0.78)) {
+        this.prebufferNext();
       }
       if (this.duration && this.time >= this.duration - 0.2) {
         this.playing = false;

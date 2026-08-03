@@ -25062,6 +25062,9 @@ body:has(.migration-shell) {
   .musicDesktopV2Typeahead small { color:#8f9aaa; font-size:9px; }
   .musicDesktopV2Typeahead em { color:#ff9fc9; font-size:8px; font-style:normal; font-weight:850; letter-spacing:.08em; text-transform:uppercase; }
   .musicDesktopV2TypeaheadState { min-height:54px; display:flex; align-items:center; justify-content:center; gap:8px; color:#9ba5b2; font-size:10px; }
+  .musicDesktopV2SearchHero { position:relative; overflow:visible; z-index:35; }
+  .musicDesktopV2SearchField { position:relative; width:min(620px,100%); }
+  .musicDesktopV2SearchField > input { width:100%; }
 }
 
 :is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select:not([multiple]) {

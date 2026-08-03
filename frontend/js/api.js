@@ -504,6 +504,7 @@ const API = (() => {
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
     naviSongs:             (limit = 1000, refresh = false) => get('/api/v1/navidrome/songs?' + qs({ limit, refresh }), { priority: 'high' }),
+    naviPlaylistSummary:   () => get('/api/v1/navidrome/playlists/summary', { priority: 'high' }),
     naviPlaylists:         () => get('/api/v1/navidrome/playlists', { priority: 'high' }),
     naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
     naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),

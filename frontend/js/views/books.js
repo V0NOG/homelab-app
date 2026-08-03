@@ -557,11 +557,34 @@ function booksView() {
           if (ext === 'epub') await this.renderEpubReader();
           return;
         }
-        await window.PiMediaOffline.openBook(record || item);
+        this.bookReaderInvalid = true;
+        this.bookReaderStatus = `${String(ext || 'This format').toUpperCase()} cannot be rendered safely inside the browser. PiMedia will look for an EPUB or PDF edition instead.`;
+        Alpine.store('app').toast(this.bookReaderStatus, 'warn', 7000);
+        return false;
       } catch (e) {
         this.bookReaderInvalid = true;
         this.bookReaderStatus = e.message || 'Could not open this downloaded book.';
         Alpine.store('app').toast(e.message || 'Could not open offline book', 'bad', 7000);
+      }
+    },
+
+    bookReaderCanOpen(item = {}) {
+      const ext = String(item?.ext || item?.extension || item?.format || item?.filename?.split('.').pop() || item?.rel?.split('.').pop() || '').replace(/^\./, '').toLowerCase();
+      return ['epub', 'pdf', 'txt', 'html', 'htm'].includes(ext);
+    },
+
+    async findReadableBookEdition(item) {
+      const q = this.bookSearchQuery(item);
+      if (!q) return null;
+      try {
+        const data = await API.booksSearch(q, 'oceanofpdf', 20);
+        const rows = (data.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' }));
+        const readable = this.matchingBookEditions(item, rows).find(row => this.bookReaderCanOpen(row));
+        if (!readable) return null;
+        const result = await this.downloadBook(readable, { silentProviderError: true });
+        return result?.item?.rel ? { ...readable, ...result.item, _kind: 'book' } : null;
+      } catch {
+        return null;
       }
     },
 
@@ -3260,6 +3283,8 @@ function booksView() {
         .filter(match => match.identity.titleCoverage >= (match.identity.shortTitle ? 1 : .75))
         .filter(match => !match.identity.authorComparable || match.identity.authorCoverage >= .5)
         .sort((a, b) => {
+          const readerReady = Number(this.bookReaderCanOpen(b.row)) - Number(this.bookReaderCanOpen(a.row));
+          if (readerReady) return readerReady;
           const language = Number(this.bookEditionIsEnglish(b.row)) - Number(this.bookEditionIsEnglish(a.row));
           if (language) return language;
           const score = b.identity.score - a.identity.score;
@@ -3367,6 +3392,15 @@ function booksView() {
         const author = this.bookAuthor(item);
         let local = await this.findLibraryBook(item);
         if (!local?.rel && item?.rel) local = item;
+        if (local?.rel && !this.bookReaderCanOpen(local)) {
+          this.bookLibraryStatus = `Finding a browser-readable EPUB or PDF instead of ${this.bookFormat(local)}…`;
+          local = await this.findReadableBookEdition(item);
+          if (!local?.rel) {
+            this.bookReaderStatus = 'The available file cannot be opened in the built-in reader and no matching EPUB or PDF was found.';
+            Alpine.store('app').toast(this.bookReaderStatus, 'warn', 7000);
+            return;
+          }
+        }
         if (!local?.rel) {
           this.pendingBookReader = { title, author, requestedAt: Date.now() };
           try { localStorage.setItem('hl_pending_book_reader', JSON.stringify(this.pendingBookReader)); } catch {}
@@ -3385,11 +3419,21 @@ function booksView() {
             return;
           }
         }
+        if (!this.bookReaderCanOpen(local)) {
+          const readable = await this.findReadableBookEdition(item);
+          if (!readable?.rel) {
+            this.bookReaderStatus = 'PiMedia downloaded an e-reader-only format. Choose another EPUB or PDF source for the built-in reader.';
+            Alpine.store('app').toast(this.bookReaderStatus, 'warn', 7000);
+            return;
+          }
+          local = readable;
+        }
         let offline = this.offlineBooks.find(book => book.id === local.id || book.rel === local.rel || book.path === local.rel || this.bookTitle(book) === this.bookTitle(local));
         if (!offline) offline = await this.saveBookOffline(local);
         if (!offline) return;
         this.pendingBookReader = null;
         try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
+        API.bookRecommendationSignal({ action: 'read', title: this.bookTitle(local), author: this.bookAuthor(local) }).catch(() => {});
         await this.openOfflineBook(offline);
       } finally {
         this.bookReaderLaunchBusy = false;

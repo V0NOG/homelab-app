@@ -41,6 +41,7 @@ _CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _SIGNAL_LOCK = threading.RLock()
 _SIGNAL_ACTION_WEIGHTS = {
     "search": 1,
+    "read": 8,
     "download": 5,
     "device_download": 6,
     "kindle": 7,
@@ -587,7 +588,7 @@ async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dic
     owned_titles = {
         str(row.get("title") or "").strip().casefold()
         for row in signals
-        if row.get("action") in {"download", "device_download", "kindle", "kobo"} and row.get("title")
+        if row.get("action") in {"read", "download", "device_download", "kindle", "kobo"} and row.get("title")
     }
     candidates: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -609,6 +610,7 @@ async def _tailored_from_activity(kind: str, owner: str, limit: int = 10) -> dic
         label = title or query
         verb = {
             "search": "you searched for",
+            "read": "you read",
             "download": "you downloaded",
             "device_download": "you saved to a device",
             "kindle": "you sent to Kindle",
