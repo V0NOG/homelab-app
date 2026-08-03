@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=395" />
+  <link rel="stylesheet" href="/css/app.css?v=399" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '395';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '399';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -7956,10 +7956,20 @@
         </section>
       </section>
       <section class="mangaDesktopV2Overlay" x-show="mangaDesktopAppSwitcherOpen" @click.self="mangaDesktopAppSwitcherOpen=false" x-cloak>
-        <div><header><span><small>PIMEDIA</small><h2>Go somewhere else</h2><p>Switch apps without losing your place in Manga.</p></span><button type="button" @click="mangaDesktopAppSwitcherOpen=false">×</button></header><div class="mangaDesktopV2Apps"><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Torrents'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="app.tab"><button type="button" :class="{active:app.tab==='manga_cinema'}" @click="mangaDesktopAppSwitcherOpen=false; mangaMobileVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.tab==='manga_cinema' ? 'You are here' : 'Open workspace'"></small></b></button></template></div></div>
+        <div class="mangaDesktopV2Apps"><header><span><small>PIMEDIA</small><h2>Go somewhere else</h2><p>Switch apps without losing your place in Manga.</p></span><button type="button" @click="mangaDesktopAppSwitcherOpen=false">×</button></header><div>
+          <button type="button" @click="mangaMobileVisitApp('activity')"><span><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21h-6v-6H9v6H3Z"/></svg></span><strong>Home</strong><small>Server overview</small></button>
+          <button type="button" @click="mangaMobileVisitApp('torrent_cinema')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><strong>Torrents</strong><small>Movies &amp; TV</small></button>
+          <button type="button" @click="mangaMobileVisitApp('music_cinema')"><span><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6" cy="18" r="3"/><circle cx="16" cy="16" r="3"/></svg></span><strong>Music</strong><small>Listen &amp; discover</small></button>
+          <button type="button" @click="mangaMobileVisitApp('books')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg></span><strong>Books</strong><small>Read &amp; listen</small></button>
+          <button class="active" type="button"><span><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/><path d="M7 7h.01M17 7h.01M7 17h.01M17 17h.01"/></svg></span><strong>Manga</strong><small>You are here</small></button>
+          <button type="button" @click="mangaMobileVisitApp('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><strong>Offline</strong><small>On this device</small></button>
+          <button type="button" @click="mangaMobileVisitApp('files')"><span><svg viewBox="0 0 24 24"><path d="M3 7.5h7l2-3h9v15H3Z"/><path d="M3 8h18"/></svg></span><strong>Files</strong><small>Browse server</small></button>
+          <button type="button" @click="mangaMobileVisitApp('workout')"><span><svg viewBox="0 0 24 24"><path d="M20.8 5.8a5.4 5.4 0 0 0-7.7 0L12 7l-1.1-1.2a5.4 5.4 0 0 0-7.7 7.6L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z"/><path d="M6.5 12h3l1.2-2.5 2.1 5 1.2-2.5h3.5"/></svg></span><strong>Workout</strong><small>Training app</small></button>
+          <button type="button" @click="mangaMobileVisitApp('settings')"><span><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></span><strong>Settings</strong><small>Account &amp; server</small></button>
+        </div></div>
       </section>
       <div class="torrentCinemaShell torrentShell mangaDesktopV2 mangaDesktopReaderShell">
-        <aside class="torrentCinemaSide torrentSide">
+        <aside class="torrentCinemaSide torrentSide mangaDesktopV2Side">
           <div class="torrentSideSticky">
             <button class="mangaDesktopV2Brand" type="button" @click="mangaDesktopAppSwitcherOpen=true"><span>M</span><strong>PiMedia<small>Manga</small></strong><i>⌄</i></button>
             <small class="mangaDesktopV2SideLabel">Manga</small>
@@ -7980,7 +7990,7 @@
             <div class="mangaDesktopV2GlobalSearch" @click.outside="mangaDesktopTopSearchOpen=false"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><input x-model="query" type="search" placeholder="Search title, creator, genre or format" @focus="mangaDesktopTopSearchOpen=true; searchSuggestionOpen=true; openSearchSuggestions()" @input="mangaDesktopTopSearchOpen=true; scheduleSearchSuggestions()" @keydown.enter.prevent="mangaDesktopTopSearchOpen=false; searchSubmit()"/><button type="button" @click="mangaDesktopTopSearchOpen=false; searchSubmit()" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button><section x-show="mangaDesktopTopSearchOpen && searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><p x-show="searchSuggestionLoading">Searching enabled Manga sources…</p><template x-for="(item,index) in searchSuggestions.slice(0,7)" :key="'manga-desktop-top-search:'+index"><button type="button" @mousedown.prevent @click="mangaDesktopTopSearchOpen=false; searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="mangaDesktopTopResultCover" :style="mangaCoverStyle(item)"></span><span><strong x-text="item.title || item.label || 'Manga'"></strong><small x-text="recommendationSeedMeta(item) || sourceLabel(item.source)"></small></span><i>↗</i></button></template></section></div>
             <div class="mangaDesktopV2TopActions"><button type="button" @click="mangaDesktopAppSwitcherOpen=true" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="mangaDesktopSelectionContext='offline'; setSection('offline')" title="Offline downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><i x-show="offlineItems.length" x-text="offlineItems.length"></i></button><button type="button" @click="$store.app.openSettingsSection('manga')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </header>
-          <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="section==='dashboard' || section==='results'" x-cloak @click.outside="searchSuggestionOpen=false">
+          <section class="torrentCinemaHero torrentHero mangaCinemaHero" x-show="section==='dashboard' || section==='results'" x-cloak @click="if (!$event.target.closest('.torrentCinemaSearchWrap')) searchSuggestionOpen=false" @click.outside="searchSuggestionOpen=false">
             <div class="mangaDesktopHeroCopy"><span class="chip blue">Discover</span><h1>What do you want to read next?</h1><p class="subtitle">Search every connected manga source, follow a series, and keep new chapters and offline reading in one private library.</p><div class="torrentCinemaSearchWrap"><form class="torrentCinemaSearch torrentSearch" @submit.prevent="searchSubmit()"><input x-model="query" data-main-search data-manga-cinema-search placeholder="Title, creator, genre or format" autocomplete="off" @focus="mangaDesktopTopSearchOpen=false; openSearchSuggestions()" @input="scheduleSearchSuggestions()" @keydown.enter.prevent="searchSubmit()"/><button type="submit" class="btn primary" :disabled="searchSuggestionLoading || !query.trim()"><span class="spinner sm" x-show="searchSuggestionLoading" aria-hidden="true"></span><span x-text="searchSuggestionLoading ? 'Searching…' : 'Search Manga'"></span></button></form><div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown mangaCinemaDropdown" x-show="searchSuggestionOpen && !mangaDesktopTopSearchOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><div class="mangaSmartDropdownHeader"><strong x-text="query.trim().length >= 2 ? 'Search results' : 'Recommended manga'"></strong><span x-text="searchSuggestionLoading ? 'Searching enabled sources…' : searchSuggestionStatus"></span></div><template x-for="(item,index) in searchSuggestions" :key="'manga-cinema-suggestion-'+index+'-'+(item.source_id || item.id || item.title)"><button type="button" class="torrentCinemaSuggestion torrentSuggestion" @mousedown.prevent @click="searchSuggestionOpen=false; selectCinemaSuggestion(item)"><span class="torrentCinemaSuggestionArt torrentSuggestionArt mangaCinemaThumb" :style="mangaCoverStyle(item)"></span><span class="torrentCinemaSuggestionText"><strong x-text="item.title || item.label || 'Manga result'"></strong><small x-text="recommendationSeedMeta(item) || 'Manga source result'"></small></span><span class="pill sm info" x-text="sourceLabel(item.source || '') || 'Manga'"></span></button></template><div class="torrentCinemaSkeletonRow" x-show="searchSuggestionLoading && !searchSuggestions.length"><span class="skel poster"></span><span><i class="skel skel-line lg"></i><i class="skel skel-line"></i></span></div></div></div></div>
             <div class="mangaDesktopHeroVisual" aria-hidden="true"><template x-for="(item,index) in [...recommendations,...library].slice(0,3)" :key="'manga-hero-cover-'+index+'-'+(item.source_id || item.id || item.title)"><span :class="'cover-'+index" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="item.title"></i></span></template></div>
           </section>
@@ -8074,7 +8084,7 @@
                              @click="openChapter(chapter)" @keydown.enter.prevent="openChapter(chapter)" @keydown.space.prevent="openChapter(chapter)">
                       <span>
                         <strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong>
-                        <small x-text="[chapter.title, sourceLabel(chapter.source || selected?.source || ''), chapter.date].filter(Boolean).join(' · ')"></small>
+                        <small x-text="[chapter.title, sourceLabel(chapter.source || selected?.source || ''), mangaChapterPublishedLabel(chapter)].filter(Boolean).join(' · ')"></small>
                       </span>
                       <span class="mangaCinemaChapterActions">
                         <span class="chip green" x-show="isChapterOffline(chapter)">On device</span>
@@ -8189,9 +8199,14 @@
                   <div class="path" x-text="'/Manga/' + (selectedLibraryItem()?.title || 'Series')"></div>
                   <div class="mangaCinemaActions">
                     <button class="btn primary" type="button" @click="openLibraryContinue(selectedLibraryItem())" x-text="continueLabel(selectedLibraryItem())"></button>
+                    <button class="btn mangaInspectorOfflineAction" type="button" @click="saveOfflineChapter(mangaDesktopContextChapterRows('library',1)[0])" :disabled="!mangaDesktopContextChapterRows('library',1).length || isChapterOffline(mangaDesktopContextChapterRows('library',1)[0]) || isChapterSaving(mangaDesktopContextChapterRows('library',1)[0])" x-text="mangaDesktopContextChapterRows('library',1).length && isChapterOffline(mangaDesktopContextChapterRows('library',1)[0]) ? 'Latest saved' : 'Save latest offline'"></button>
                     <button class="btn" type="button" @click="checkItem(selectedLibraryItem())">Check</button>
                     <button class="btn danger" type="button" @click="unfollow(selectedLibraryItem())">Unfollow</button>
                   </div>
+                  <section class="mangaDesktopInspectorChapters" x-show="mangaDesktopContextChapterRows('library').length">
+                    <header><strong>Chapters</strong><small x-text="chapters.length + ' available'"></small></header>
+                    <template x-for="chapter in mangaDesktopContextChapterRows('library')" :key="'manga-library-inspector:'+(chapter.id || chapter.source+':'+chapter.source_id)"><article><button type="button" @click="openChapter(chapter,{returnSection:'library'})"><span><strong x-text="'Chapter '+(chapter.chapter || '?')"></strong><small x-text="[chapter.title,mangaChapterPublishedLabel(chapter)].filter(Boolean).join(' · ')"></small></span><i>Read</i></button><button type="button" @click="saveOfflineChapter(chapter)" :disabled="isChapterOffline(chapter) || isChapterSaving(chapter)" :aria-label="downloadChapterLabel(chapter)+' chapter '+(chapter.chapter || '')"><span class="spinner sm" x-show="isChapterSaving(chapter)"></span><svg x-show="!isChapterSaving(chapter)" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg></button></article></template>
+                  </section>
                 </div>
                 <div class="emptyState compact" x-show="!selectedLibraryItem()">
                   <div class="emptyStateTitle">No series selected</div>
@@ -8221,7 +8236,11 @@
                 <span class="chip orange" x-show="mangaDesktopSelectedItem('updates')">Update ready</span>
                 <h2 x-text="mangaDesktopSelectedItem('updates')?.title || 'Select an update'"></h2>
                 <p x-text="mangaDesktopSelectedItem('updates') ? libraryLatestLine(mangaDesktopSelectedItem('updates')) : 'Choose a manga without leaving Updates.'"></p>
-                <div class="mangaCinemaActions" x-show="mangaDesktopSelectedItem('updates')"><button class="btn primary" type="button" @click="openLibraryLatest(mangaDesktopSelectedItem('updates'))">Read latest</button><button class="btn" type="button" @click="openLibraryContinue(mangaDesktopSelectedItem('updates'))">Chapter list</button></div>
+                <div class="mangaCinemaActions" x-show="mangaDesktopSelectedItem('updates')"><button class="btn primary" type="button" @click="openLibraryLatest(mangaDesktopSelectedItem('updates'))">Read latest</button><button class="btn mangaInspectorOfflineAction" type="button" @click="saveOfflineChapter(mangaDesktopContextChapterRows('updates',1)[0])" :disabled="!mangaDesktopContextChapterRows('updates',1).length || isChapterOffline(mangaDesktopContextChapterRows('updates',1)[0]) || isChapterSaving(mangaDesktopContextChapterRows('updates',1)[0])" x-text="mangaDesktopContextChapterRows('updates',1).length && isChapterOffline(mangaDesktopContextChapterRows('updates',1)[0]) ? 'Latest saved' : 'Save latest offline'"></button></div>
+                <section class="mangaDesktopInspectorChapters" x-show="mangaDesktopContextChapterRows('updates').length">
+                  <header><strong>Chapters</strong><small x-text="chapters.length + ' available'"></small></header>
+                  <template x-for="chapter in mangaDesktopContextChapterRows('updates')" :key="'manga-updates-inspector:'+(chapter.id || chapter.source+':'+chapter.source_id)"><article><button type="button" @click="openChapter(chapter,{returnSection:'updates'})"><span><strong x-text="'Chapter '+(chapter.chapter || '?')"></strong><small x-text="[chapter.title,mangaChapterPublishedLabel(chapter)].filter(Boolean).join(' · ')"></small></span><i>Read</i></button><button type="button" @click="saveOfflineChapter(chapter)" :disabled="isChapterOffline(chapter) || isChapterSaving(chapter)" :aria-label="downloadChapterLabel(chapter)+' chapter '+(chapter.chapter || '')"><span class="spinner sm" x-show="isChapterSaving(chapter)"></span><svg x-show="!isChapterSaving(chapter)" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14"/></svg></button></article></template>
+                </section>
               </section>
             </div>
           </section>
@@ -12186,19 +12205,19 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=395"></script>
+<script defer src="/js/api.js?v=399"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=395"></script>
+<script defer src="/js/app.js?v=399"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
 <script defer src="/js/views/torrents.js?v=379"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=395"></script>
+<script defer src="/js/views/music-cinema.js?v=399"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=384"></script>
-<script defer src="/js/views/manga.js?v=395"></script>
-<script defer src="/js/views/manga-cinema.js?v=395"></script>
-<script defer src="/js/views/books.js?v=395"></script>
+<script defer src="/js/views/manga.js?v=399"></script>
+<script defer src="/js/views/manga-cinema.js?v=399"></script>
+<script defer src="/js/views/books.js?v=399"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>
 <script defer src="/js/palette.js?v=326"></script>

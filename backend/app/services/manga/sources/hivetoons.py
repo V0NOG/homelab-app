@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import html as html_lib
 import logging
 import re
 from typing import Any
@@ -107,6 +108,26 @@ def _card_for_link(link):
     return link.parent
 
 
+def _card_title(card, link, slug: str) -> str:
+    """Prefer explicit series metadata over badges nested in the cover link."""
+    candidates = []
+    if card:
+        title_link = card.select_one(f'a[href*="/series/{slug}"][title]')
+        image = card.select_one("img[alt]")
+        heading_link = card.select_one(
+            f'h1 a[href*="/series/{slug}"], h2 a[href*="/series/{slug}"], '
+            f'h3 a[href*="/series/{slug}"], h4 a[href*="/series/{slug}"]'
+        )
+        candidates.extend([
+            title_link.get("title") if title_link else "",
+            _clean(heading_link.get_text(" ")) if heading_link else "",
+            image.get("alt") if image else "",
+        ])
+    candidates.extend([link.get("title"), _clean(link.get_text(" ")), slug.replace("-", " ").title()])
+    rejected = {"manhwa", "manhua", "manga", "series", "series archive"}
+    return next((_clean(value) for value in candidates if _clean(value).lower() not in rejected), slug.replace("-", " ").title())
+
+
 def _parse_listing(html: str, limit: int) -> list[MangaSearchResult]:
     soup = BeautifulSoup(html, "html.parser")
     rows: list[MangaSearchResult] = []
@@ -116,11 +137,9 @@ def _parse_listing(html: str, limit: int) -> list[MangaSearchResult]:
         slug = _series_slug(href)
         if not _valid_series_slug(slug) or slug in seen:
             continue
-        title = _clean(link.get_text(" ")) or _clean(link.get("title")) or slug.replace("-", " ").title()
-        if title.lower() in {"series", "series archive"}:
-            continue
-        seen.add(slug)
         card = _card_for_link(link)
+        title = _card_title(card, link, slug)
+        seen.add(slug)
         text = _clean(card.get_text(" ")) if card else title
         chapters = re.findall(r"Chapter\s+([0-9]+(?:\.[0-9]+)?)", text, re.I)
         latest = chapters[0] if chapters else ""
@@ -152,8 +171,8 @@ def _parse_series(source_id: str, html: str) -> MangaSearchResult:
     description = _meta(soup, "description") or _meta(soup, "og:description")
     cover = _meta(soup, "og:image") or _best_img(soup)
     text = _clean(soup.get_text(" "))
-    chapters = re.findall(r"Chapter\s+([0-9]+(?:\.[0-9]+)?)", text, re.I)
-    latest = chapters[0] if chapters else ""
+    parsed_chapters = _parse_chapters(source_id, html, 1000)
+    latest = parsed_chapters[0].chapter if parsed_chapters else ""
     status = ""
     for candidate in ("Ongoing", "Completed", "Cancelled", "Dropped", "Mass Released", "Coming Soon", "Hiatus"):
         if re.search(rf"\b{re.escape(candidate)}\b", text, re.I):
@@ -173,13 +192,29 @@ def _parse_series(source_id: str, html: str) -> MangaSearchResult:
         description=description,
         status=status,
         latest_chapter=latest,
-        chapter_count=len(set(chapters)),
+        chapter_count=len(parsed_chapters),
         tags=tags[:20] or ["HiveToons"],
     )
 
 
+def _embedded_chapter_metadata(html: str) -> dict[str, dict[str, str]]:
+    """Read exact chapter metadata serialized into HiveToons' Astro payload."""
+    decoded = html_lib.unescape(html)
+    rows: dict[str, dict[str, str]] = {}
+    pattern = re.compile(
+        r'"number":\[0,"?([0-9]+(?:\.[0-9]+)?)"?\].{0,500}?'
+        r'"title":\[0,(?:"([^"]*)"|null)\].{0,500}?'
+        r'"createdAt":\[0,"([^"]+)"\]',
+        re.S,
+    )
+    for match in pattern.finditer(decoded):
+        rows[match.group(1)] = {"title": _clean(match.group(2)), "published_at": _clean(match.group(3))}
+    return rows
+
+
 def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]:
     soup = BeautifulSoup(html, "html.parser")
+    metadata = _embedded_chapter_metadata(html)
     chapters: list[MangaChapter] = []
     seen: set[str] = set()
     selector = 'a[href*="chapter"], a[href*="/read/"], a[href*="/reader/"]'
@@ -196,6 +231,10 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
             continue
         seen.add(path)
         title = re.sub(r"^Chapter\s+[0-9.]+\s*", "", label, flags=re.I).strip()
+        time_node = link.find("time") or (link.parent.find("time") if link.parent else None)
+        chapter_metadata = metadata.get(chapter) or {}
+        title = chapter_metadata.get("title") or re.sub(r"\s+New$", "", title, flags=re.I).strip()
+        published_at = chapter_metadata.get("published_at") or _clean(time_node.get("datetime") if time_node else "")
         chapters.append(MangaChapter(
             source="hivetoons",
             source_id=_encode_path(path),
@@ -205,6 +244,7 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
             language="en",
             groups=["HiveToons"],
             readable_at=_absolute(path),
+            published_at=published_at,
             pages=0,
         ))
         if len(chapters) >= limit:
@@ -256,15 +296,7 @@ class HiveToonsSource(MangaSource):
     async def get_series(self, source_id: str) -> MangaSearchResult:
         slug = _series_slug(source_id)
         html = await _get_text(f"/series/{slug}")
-        series = await asyncio.to_thread(_parse_series, slug, html)
-        try:
-            chapters = await asyncio.to_thread(_parse_chapters, slug, html, 1000)
-            if chapters:
-                series.latest_chapter = chapters[0].chapter
-                series.chapter_count = len(chapters)
-        except Exception as exc:
-            logger.info("HiveToons chapter count fallback source_id=%s: %s", slug, exc)
-        return series
+        return await asyncio.to_thread(_parse_series, slug, html)
 
     async def get_chapters(self, source_id: str, limit: int = 200) -> list[MangaChapter]:
         slug = _series_slug(source_id)
@@ -273,7 +305,26 @@ class HiveToonsSource(MangaSource):
 
     async def popular(self, limit: int = 20) -> list[MangaSearchResult]:
         html = await _get_text("/series")
-        return await asyncio.to_thread(_parse_listing, html, max(1, min(limit, 60)))
+        rows = await asyncio.to_thread(_parse_listing, html, max(1, min(limit, 60)))
+
+        async def hydrate(row: MangaSearchResult) -> MangaSearchResult:
+            try:
+                detail_html = await asyncio.wait_for(_get_text(f"/series/{row.source_id}"), timeout=3.25)
+                detail = await asyncio.to_thread(_parse_series, row.source_id, detail_html)
+                if not detail.cover_url:
+                    detail.cover_url = row.cover_url
+                if not detail.latest_chapter:
+                    detail.latest_chapter = row.latest_chapter
+                if not detail.status:
+                    detail.status = row.status
+                return detail
+            except Exception as exc:
+                logger.info("HiveToons recommendation metadata fallback source_id=%s: %s", row.source_id, exc)
+                return row
+
+        # The recommendation shelf needs real titles and descriptions. Fetching
+        # details concurrently keeps this within the registry's short source timeout.
+        return list(await asyncio.gather(*(hydrate(row) for row in rows)))
 
     async def get_chapter_pages(self, chapter_id: str, data_saver: bool = True) -> dict:
         path = _decode_path(chapter_id)

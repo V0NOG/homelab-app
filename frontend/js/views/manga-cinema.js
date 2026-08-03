@@ -836,6 +836,34 @@ function mangaCinemaView() {
 	      return Number.isFinite(limit) && limit > 0 ? rows.slice(0, limit) : rows;
 	    },
 
+	    mangaDesktopContextChapterRows(context, limit = 8) {
+	      const item = this.mangaDesktopSelectedItem(context);
+	      const matchesLoadedSeries = item && this.selected
+	        && context === this.mangaDesktopSelectionContext
+	        && item.source === this.selected.source
+	        && item.source_id === this.selected.source_id;
+	      if (!matchesLoadedSeries) return [];
+	      return this.selectedChapterRows(limit);
+	    },
+
+	    mangaChapterPublishedLabel(chapter) {
+	      const raw = chapter?.published_at || chapter?.uploaded_at || chapter?.upload_date
+	        || chapter?.created_at || chapter?.updated_at || chapter?.date || '';
+	      if (!raw) return '';
+	      let value = raw;
+	      if (typeof value === 'number' || /^\d{10,13}$/.test(String(value).trim())) {
+	        const numeric = Number(value);
+	        value = numeric < 1e12 ? numeric * 1000 : numeric;
+	      }
+	      const date = new Date(value);
+	      if (Number.isNaN(date.getTime())) return String(raw);
+	      try {
+	        return `Uploaded ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)}`;
+	      } catch (_) {
+	        return `Uploaded ${date.toLocaleString()}`;
+	      }
+	    },
+
 	    readerQueueRows() {
 	      const rows = this.chapters?.length ? this.filteredChapters() : [];
 	      if (rows.length) return rows;
