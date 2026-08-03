@@ -1346,18 +1346,18 @@ document.addEventListener('alpine:init', () => {
     warm(item) {
       const sourceUrl = item?.streamUrl || item?.url || item?.webpage_url || '';
       if (!sourceUrl) return Promise.resolve(true);
-      // Direct library streams are already preloaded by the audio element.
-      // A second Range request competes with the song the user actually chose,
-      // especially on mobile browsers with a small connection pool.
-      if (item?.streamUrl) return Promise.resolve(true);
       const key = String(sourceUrl);
       if (this._warmed[key]) return Promise.resolve(true);
       if (this._warmPromises[key]) return this._warmPromises[key];
       const streamUrl = item?.streamUrl || API.musicPreviewStreamUrl(sourceUrl);
       const request = fetch(streamUrl, {
         method: 'GET',
-        headers: { Range: 'bytes=0-65535' },
+        headers: {
+          Range: 'bytes=0-65535',
+          Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
+        },
         cache: item?.streamUrl ? 'force-cache' : 'no-store',
+        priority: item?.streamUrl ? 'high' : 'auto',
       }).then(async response => {
         if (!response.ok) return false;
         await response.arrayBuffer();

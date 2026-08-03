@@ -267,7 +267,9 @@ def test_navidrome_playlist_list_includes_four_album_cover_tiles(monkeypatch):
 
     assert rows[0]["coverArts"] == ["c1", "c2", "c3", "c4"]
     assert len(rows[0]["coverUrls"]) == 4
-    assert rows[0]["tracks"] == []
+    assert [track["id"] for track in rows[0]["tracks"]] == ["s1", "s2", "s3", "s4", "s5", "s6"]
+    assert rows[0]["songCount"] == 6
+    assert rows[0]["tracksLoaded"] is True
 
 
 def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp_path):

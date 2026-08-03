@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=403' in html
-    assert "PIMEDIA_ASSET_VERSION = '403'" in html
-    assert "pimedia-shell-v403" in sw
+    assert 'app.css?v=410' in html
+    assert "PIMEDIA_ASSET_VERSION = '410'" in html
+    assert "pimedia-shell-v410" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -58,7 +58,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=403' in html
+    assert 'app.css?v=410' in html
     assert 'activity.js?v=376' in html
 
 
@@ -180,12 +180,14 @@ def test_mobile_files_actions_and_desktop_manga_width_controls_are_discoverable(
     assert "padding: 86px max(84px, env(safe-area-inset-right)) 70px max(84px, env(safe-area-inset-left))" in css
 
 
-def test_mobile_music_does_not_compete_with_selected_playback():
+def test_mobile_music_prioritises_selected_playback():
     html = (ROOT / "frontend/index.html").read_text()
     app_js = (ROOT / "frontend/js/app.js").read_text()
     music_js = (ROOT / "frontend/js/views/music-cinema.js").read_text()
 
-    assert "if (item?.streamUrl) return Promise.resolve(true);" in app_js
+    assert "Range: 'bytes=0-65535'" in app_js
+    assert "priority: item?.streamUrl ? 'high' : 'auto'" in app_js
+    assert "new Promise(resolve => window.setTimeout(() => resolve(false), 1800))" in music_js
     assert "fallbackStreamUrl" in app_js
     assert "Song took too long to load" in app_js
     assert '@loadedmetadata="$store.previewPlayer.onMetadata($event)"' in html

@@ -129,12 +129,14 @@ function musicCinemaView() {
       // Paint Discover immediately. Provider and queue data can hydrate in the
       // background, and the small library preview avoids pulling thousands of
       // songs before the first mobile frame is usable.
-      Promise.allSettled([
-        this.loadProviders(),
-        this.loadRecommendations(false),
-        this.loadLibraryPreview(false),
-        this.loadQueue(),
-      ]);
+      this.loadLibraryPreview(false);
+      window.setTimeout(() => {
+        Promise.allSettled([
+          this.loadProviders(),
+          this.loadRecommendations(false),
+          this.loadQueue(),
+        ]);
+      }, 300);
     },
 
     resetMusicUserState() {
@@ -207,7 +209,7 @@ function musicCinemaView() {
       if (next === 'queue') this.loadQueue();
       if (next === 'library') {
         if (previous !== 'library') this.libraryMobilePane = 'songs';
-        Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
+        this.loadLibrary(false);
       }
       if (next === 'playlists') Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
       if (next === 'repair') Promise.allSettled([this.loadRepair(false), this.loadRepairHistory()]);
@@ -1120,30 +1122,44 @@ function musicCinemaView() {
       const loadSeq = ++this._libraryLoadSeq;
       this.libraryLoading = true;
       if (!refresh) this.loadCachedLibrary();
+      const navRequest = API.naviSongs(2000, refresh);
       try {
-        const [navSongs, library] = await Promise.allSettled([
-          API.naviSongs(2000, refresh),
-          API.musicLibrarySearch('', 500, refresh),
-        ]);
-        const navItems = navSongs.status === 'fulfilled' ? (navSongs.value.items || []) : [];
-        const libraryItems = library.status === 'fulfilled' ? (library.value.items || []) : [];
+        const navSongs = await navRequest;
         if (loadSeq !== this._libraryLoadSeq) return;
-        const fullLibrary = this.mergeLibraryItems(navItems, libraryItems);
+        const navItems = navSongs.items || [];
         const preservePreview = !refresh
           && window.matchMedia?.('(max-width: 760px)')?.matches
           && this.libraryItems.length > 0;
         this.libraryItems = (preservePreview
-          ? this.dedupeLibrary([...this.libraryItems, ...fullLibrary])
-          : fullLibrary).slice(0, 2000);
-        this.cacheLibrary(this.libraryItems, navSongs.status === 'fulfilled' ? navSongs.value : {});
-        this.libraryCacheStatus = navSongs.status === 'fulfilled'
-          ? `${this.libraryItems.length} songs loaded${navSongs.value.cached ? ' from cache' : ''}`
-          : 'Showing cached/local songs while Navidrome is unavailable';
+          ? this.dedupeLibrary([...this.libraryItems, ...navItems])
+          : this.dedupeLibrary(navItems)).slice(0, 2000);
+        this.cacheLibrary(this.libraryItems, navSongs);
+        this.libraryCacheStatus = `${this.libraryItems.length} songs ready${navSongs.cached ? ' from cache' : ''}`;
+        this.libraryLoading = false;
         if (!this.libraryItems.some(item => this.itemKey(item) === this.itemKey(this.librarySelected))) {
           this.librarySelected = this.libraryItems[0] || null;
         }
+        // Playlist hydration performs multiple Navidrome detail calls. Begin
+        // it only after the primary song response is usable so it cannot hold
+        // the Library request behind album mosaics.
+        if (this.section === 'library' && !this.playlistItems.length && !this.playlistLoading) {
+          this.loadPlaylists(false);
+        }
+        // Start the filesystem enrichment only after Navidrome is painted.
+        // The local scanner can monopolise a small Pi long enough to delay an
+        // otherwise sub-100 ms Navidrome response when both begin together.
+        const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
+        if (loadSeq !== this._libraryLoadSeq) return;
+        this.libraryItems = this.mergeLibraryItems(navItems, library.items || []).slice(0, 2000);
+        this.cacheLibrary(this.libraryItems, navSongs);
+        this.scheduleLibraryArtworkHydration();
       } catch {
         this.loadCachedLibrary();
+        const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
+        if (loadSeq !== this._libraryLoadSeq || !(library.items || []).length) return;
+        this.libraryItems = this.mergeLibraryItems([], library.items || []).slice(0, 2000);
+        this.libraryCacheStatus = 'Showing local songs while Navidrome reconnects';
+        this.scheduleLibraryArtworkHydration();
       } finally {
         if (loadSeq === this._libraryLoadSeq) this.libraryLoading = false;
       }
@@ -1152,23 +1168,31 @@ function musicCinemaView() {
     async loadLibraryPreview(refresh = false) {
       const loadSeq = ++this._libraryLoadSeq;
       this.libraryLoading = true;
+      const navRequest = API.naviSongs(160, refresh);
       try {
-        const [navSongs, library] = await Promise.allSettled([
-          API.naviSongs(160, refresh),
-          API.musicLibrarySearch('', 120, refresh),
-        ]);
+        const navSongs = await navRequest;
         if (loadSeq !== this._libraryLoadSeq) return;
-        const navItems = navSongs.status === 'fulfilled' ? (navSongs.value.items || []) : [];
-        const libraryItems = library.status === 'fulfilled' ? (library.value.items || []) : [];
-        const merged = this.mergeLibraryItems(navItems, libraryItems).slice(0, 240);
-        if (merged.length) {
-          this.libraryItems = merged;
-          this.cacheLibrary(merged, navSongs.status === 'fulfilled' ? navSongs.value : {});
-          this.librarySelected = this.librarySelected || merged[0] || null;
-          this.libraryCacheStatus = `${merged.length} songs ready`;
+        const navItems = navSongs.items || [];
+        if (navItems.length) {
+          this.libraryItems = this.dedupeLibrary(navItems).slice(0, 240);
+          this.cacheLibrary(this.libraryItems, navSongs);
+          this.librarySelected = this.librarySelected || this.libraryItems[0] || null;
+          this.libraryCacheStatus = `${this.libraryItems.length} songs ready`;
+          this.libraryLoading = false;
         }
+        // Discover only needs a quick, representative preview. Filesystem
+        // enrichment belongs to the complete Library load; starting it here
+        // can delay a Library click that happens during initial page startup.
       } catch {
-        // Cached rows and the artwork fallbacks already on screen remain usable.
+        const library = await API.musicLibrarySearch('', 120, refresh).catch(() => ({ items: [] }));
+        if (loadSeq !== this._libraryLoadSeq) return;
+        const localItems = this.mergeLibraryItems([], library.items || []).slice(0, 240);
+        if (localItems.length) {
+          this.libraryItems = localItems;
+          this.librarySelected = this.librarySelected || localItems[0] || null;
+          this.libraryCacheStatus = 'Local songs ready while Navidrome reconnects';
+          this.scheduleLibraryArtworkHydration();
+        }
       } finally {
         if (loadSeq === this._libraryLoadSeq) this.libraryLoading = false;
       }
@@ -1187,8 +1211,11 @@ function musicCinemaView() {
           this.playlistSelected = this.playlistItems.find(item => item.id === this.playlistSelected.id) || this.playlistSelected;
         }
         this.playlistFormName = this.playlistSelected?.name || this.playlistFormName || this.csvPlaylistName;
-        if (this.playlistSelected?.id) {
+        if (this.playlistSelected?.id && !this.playlistSelected.tracksLoaded) {
           await this.loadPlaylistDetail(this.playlistSelected.id, false);
+        } else if (this.playlistSelected?.id) {
+          this.playlistStatus = this.playlistSelected.tracks?.length ? '' : 'Playlist is empty.';
+          if (this.playlistSelected.tracks?.length) this.loadPlaylistRecommendations(false);
         } else if (!this.playlistItems.length) {
           this.playlistStatus = 'No Navidrome playlists yet.';
         }
@@ -1316,15 +1343,20 @@ function musicCinemaView() {
 
     mergeLibraryItems(navItems, localItems) {
       const localByIdentity = new Map();
+      const localByTrack = new Map();
       (localItems || []).forEach(item => {
         const key = this.libraryIdentityKey(item);
         if (key && !localByIdentity.has(key)) localByIdentity.set(key, item);
+        const trackKey = this.libraryTrackIdentityKey(item);
+        if (trackKey && !localByTrack.has(trackKey)) localByTrack.set(trackKey, item);
       });
       const merged = [];
       const seen = new Set();
+      const mergedTracks = new Set();
       (navItems || []).forEach(item => {
         const key = this.libraryIdentityKey(item);
-        const local = key ? localByIdentity.get(key) : null;
+        const trackKey = this.libraryTrackIdentityKey(item);
+        const local = (key ? localByIdentity.get(key) : null) || (trackKey ? localByTrack.get(trackKey) : null);
         const row = local ? {
           ...item,
           file_id: local.id || local.file_id || '',
@@ -1335,13 +1367,16 @@ function musicCinemaView() {
         const id = this.itemKey(row);
         if (!id || seen.has(id)) return;
         seen.add(id);
+        if (trackKey) mergedTracks.add(trackKey);
         merged.push(row);
       });
       (localItems || []).forEach(item => {
         const id = this.itemKey(item);
         const identity = this.libraryIdentityKey(item);
-        if (!id || seen.has(id) || (identity && localByIdentity.has(identity) && merged.some(row => this.libraryIdentityKey(row) === identity))) return;
+        const trackKey = this.libraryTrackIdentityKey(item);
+        if (!id || seen.has(id) || (trackKey && mergedTracks.has(trackKey)) || (identity && merged.some(row => this.libraryIdentityKey(row) === identity))) return;
         seen.add(id);
+        if (trackKey) mergedTracks.add(trackKey);
         merged.push(item);
       });
       return this.dedupeLibrary(merged);
@@ -1354,7 +1389,15 @@ function musicCinemaView() {
         .join('|');
     },
 
+    libraryTrackIdentityKey(item) {
+      return [this.itemArtist(item), this.itemTitle(item)]
+        .map(value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
+        .filter(Boolean)
+        .join('|');
+    },
+
     libraryDedupeKey(item) {
+      if (String(item?.source || '').toLowerCase() === 'navidrome' && item?.id) return `navidrome:${item.id}`;
       return this.libraryIdentityKey(item) || this.itemKey(item);
     },
 
@@ -1405,7 +1448,12 @@ function musicCinemaView() {
       this.playlistAddOpen = false;
       this.playlistTrackFilter = '';
       this.playlistFormName = item.name || '';
-      this.loadPlaylistDetail(item.id);
+      if (item.tracksLoaded) {
+        this.playlistStatus = item.tracks?.length ? '' : 'Playlist is empty.';
+        if (item.tracks?.length) this.loadPlaylistRecommendations(false);
+      } else {
+        this.loadPlaylistDetail(item.id);
+      }
     },
 
     async loadPlaylistRecommendations(refresh = false) {
@@ -1760,9 +1808,20 @@ function musicCinemaView() {
       } else if (this.librarySort === 'album') {
         sorted.sort((a, b) => this.itemAlbum(a).localeCompare(this.itemAlbum(b)) || this.itemTitle(a).localeCompare(this.itemTitle(b)));
       } else {
-        sorted.sort((a, b) => Number(b.mtime || b.modified || b.addedAt || 0) - Number(a.mtime || a.modified || a.addedAt || 0));
+        sorted.sort((a, b) => {
+          const sourceRank = item => String(item?.source || '').toLowerCase() === 'navidrome' ? 1 : 0;
+          return sourceRank(b) - sourceRank(a) || this.libraryRecentValue(b) - this.libraryRecentValue(a);
+        });
       }
       return sorted;
+    },
+
+    libraryRecentValue(item) {
+      const raw = item?.mtime || item?.modified || item?.addedAt || item?.created || item?.changed || 0;
+      const numeric = Number(raw);
+      if (Number.isFinite(numeric) && numeric > 0) return numeric < 100000000000 ? numeric * 1000 : numeric;
+      const parsed = Date.parse(String(raw || ''));
+      return Number.isFinite(parsed) ? parsed : 0;
     },
 
     visibleLibraryItems() {
@@ -1779,6 +1838,17 @@ function musicCinemaView() {
 
     showMoreLibrary() {
       this.libraryVisibleLimit = Math.max(60, Number(this.libraryVisibleLimit) || 60) + 60;
+      this.scheduleLibraryArtworkHydration();
+    },
+
+    scheduleLibraryArtworkHydration() {
+      Alpine.nextTick(() => {
+        const items = this.visibleLibraryItems().filter(item => String(item?.source || '').toLowerCase() !== 'navidrome');
+        if (!items.length) return;
+        const run = () => this.hydrateArtwork(items);
+        if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 1200 });
+        else window.setTimeout(run, 0);
+      });
     },
 
     openLibrarySelected() {
@@ -1813,7 +1883,7 @@ function musicCinemaView() {
     },
 
     warmLibraryTrack(item) {
-      this.queueArtworkResolution(item);
+      if (String(item?.source || '').toLowerCase() !== 'navidrome') this.queueArtworkResolution(item);
       const target = this.previewLibraryTarget(item);
       if (target) Alpine.store('previewPlayer')?.warm?.(target);
     },
@@ -1824,18 +1894,22 @@ function musicCinemaView() {
         .filter(Boolean);
     },
 
-    previewLibraryFile(item) {
+    async previewLibraryFile(item) {
       const target = this.previewLibraryTarget(item);
       if (!target) {
         Alpine.store('app').toast('Preview is unavailable for this track', 'warn');
         return;
       }
       const player = Alpine.store('previewPlayer');
-      this.queueArtworkResolution(item);
       if (player?.openKey === target.key) {
         player.close();
         return;
       }
+      if (String(item?.source || '').toLowerCase() !== 'navidrome') this.queueArtworkResolution(item);
+      await Promise.race([
+        player?.warm?.(target) || Promise.resolve(false),
+        new Promise(resolve => window.setTimeout(() => resolve(false), 1800)),
+      ]);
       player?.play(target, this.previewLibraryQueue());
     },
 

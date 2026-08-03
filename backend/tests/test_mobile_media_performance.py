@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 import pytest
@@ -7,8 +8,9 @@ from app.services.media import navidrome
 
 
 @pytest.mark.asyncio
-async def test_navidrome_preview_cache_expands_for_full_library(monkeypatch):
+async def test_navidrome_preview_and_full_library_share_one_catalog_scan(monkeypatch):
     navidrome._SONG_CACHE.clear()
+    navidrome._SONG_INFLIGHT.clear()
     calls = []
 
     async def fake_search(limit, user=None, password=None):
@@ -19,12 +21,14 @@ async def test_navidrome_preview_cache_expands_for_full_library(monkeypatch):
         ]
 
     monkeypatch.setattr(navidrome, "_songs_from_search", fake_search)
-    preview = await navidrome.songs(2, user="mobile-test")
-    full = await navidrome.songs(4, user="mobile-test")
+    preview, full = await asyncio.gather(
+        navidrome.songs(2, user="mobile-test"),
+        navidrome.songs(4, user="mobile-test"),
+    )
 
     assert len(preview["items"]) == 2
     assert len(full["items"]) == 4
-    assert calls == [2, 4]
+    assert calls == [5000]
 
 
 @pytest.mark.asyncio
@@ -73,10 +77,13 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     mock = (root / "mockups/pimedia-manga-desktop-flow-redesign.html").read_text()
 
     assert "API.naviSongs(160, refresh)" in music
+    assert "{ priority: 'high' }" in api
     assert "items: (items || []).slice(0, 400)" in music
     assert "navidromeMatch" in music and "API.naviCoverUrl(decodeURIComponent" in music
     assert "this.hydrateArtwork(this.recommendationItems().slice(0, 12))" in music
-    assert "this.dedupeLibrary([...this.libraryItems, ...fullLibrary])" in music
+    assert "this.dedupeLibrary([...this.libraryItems, ...navItems])" in music
+    assert "const navSongs = await navRequest" in music
+    assert "this.libraryLoading = false;" in music
     assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 6 : 4" in music
     assert "trustedArtwork" in music
     assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api

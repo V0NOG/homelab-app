@@ -19,6 +19,7 @@ _API_VER = "1.16.1"
 _CLIENT = "homelab"
 _SONG_CACHE_TTL_SECONDS = 60 * 60
 _SONG_CACHE: dict[str, dict[str, Any]] = {}
+_SONG_INFLIGHT: dict[str, asyncio.Task] = {}
 
 
 def _auth_params(user: Optional[str] = None, password: Optional[str] = None) -> Optional[dict[str, str]]:
@@ -86,7 +87,10 @@ async def recently_added(limit: int = 20,
 
 
 def _cache_key(user: Optional[str]) -> str:
-    return user or "__default__"
+    # PiMedia exposes one central Navidrome music library to its linked users.
+    # Credentials differ, but the song catalog does not; sharing this cache
+    # prevents every account/session from repeating the same 923-song scan.
+    return "__catalog__"
 
 
 def _song_public(song: dict[str, Any]) -> dict[str, Any]:
@@ -155,6 +159,7 @@ def _playlist_public(playlist: dict[str, Any], include_tracks: bool = False) -> 
         "coverArts": cover_ids,
         "coverUrls": [f"/api/v1/navidrome/cover/{urllib.parse.quote(value)}" for value in cover_ids],
         "tracks": entries if include_tracks else [],
+        "tracksLoaded": include_tracks,
     }
     return row
 
@@ -226,6 +231,32 @@ async def _songs_from_indexes(limit: int, user: Optional[str], password: Optiona
     return songs[:limit]
 
 
+async def _load_song_catalog(key: str, user: Optional[str], password: Optional[str]) -> dict[str, Any]:
+    # A full Navidrome catalog is small enough to fetch once and slice for all
+    # clients. This prevents Discover (160 rows) and Library (2,000 rows) from
+    # launching competing cold scans during the same page startup.
+    fetch_limit = 5000
+    raw = await _songs_from_search(fetch_limit, user, password)
+    source = "search"
+    if not raw:
+        raw = await _songs_from_indexes(fetch_limit, user, password)
+        source = "indexes"
+
+    seen: set[str] = set()
+    rows: list[dict[str, Any]] = []
+    for song in raw:
+        public = _song_public(song)
+        key_id = public.get("id") or "|".join([public.get("artist", ""), public.get("album", ""), public.get("title", "")])
+        if not key_id or key_id in seen:
+            continue
+        seen.add(key_id)
+        rows.append(public)
+    rows.sort(key=lambda item: (str(item.get("artist") or "").lower(), str(item.get("album") or "").lower(), int(item.get("disc") or 0), int(item.get("track") or 0), str(item.get("title") or "").lower()))
+    payload = {"ts": time.time(), "items": rows, "partial": len(raw) >= fetch_limit, "source": source}
+    _SONG_CACHE[key] = payload
+    return payload
+
+
 async def songs(limit: int = 1000, *,
                 refresh: bool = False,
                 user: Optional[str] = None,
@@ -251,31 +282,23 @@ async def songs(limit: int = 1000, *,
             "partial": bool(cached.get("partial")),
         }
 
-    raw = await _songs_from_search(limit, user, password)
-    source = "search"
-    if not raw:
-        raw = await _songs_from_indexes(limit, user, password)
-        source = "indexes"
-
-    seen: set[str] = set()
-    rows: list[dict[str, Any]] = []
-    for song in raw:
-        public = _song_public(song)
-        key_id = public.get("id") or "|".join([public.get("artist", ""), public.get("album", ""), public.get("title", "")])
-        if not key_id or key_id in seen:
-            continue
-        seen.add(key_id)
-        rows.append(public)
-    rows.sort(key=lambda item: (str(item.get("artist") or "").lower(), str(item.get("album") or "").lower(), int(item.get("disc") or 0), int(item.get("track") or 0), str(item.get("title") or "").lower()))
-    payload = {"ts": now, "items": rows, "partial": len(raw) >= limit, "source": source}
-    _SONG_CACHE[key] = payload
+    task = _SONG_INFLIGHT.get(key)
+    if task is None or task.done():
+        task = asyncio.create_task(_load_song_catalog(key, user, password))
+        _SONG_INFLIGHT[key] = task
+    try:
+        payload = await asyncio.shield(task)
+    finally:
+        if _SONG_INFLIGHT.get(key) is task:
+            _SONG_INFLIGHT.pop(key, None)
+    rows = payload.get("items") or []
     return {
         "items": rows[:limit],
         "cached": False,
-        "cachedAt": now,
+        "cachedAt": payload.get("ts"),
         "total": len(rows),
         "partial": bool(payload["partial"]),
-        "source": source,
+        "source": payload.get("source") or "search",
         "ttlSeconds": _SONG_CACHE_TTL_SECONDS,
     }
 
@@ -348,12 +371,13 @@ async def playlists(user: Optional[str] = None, password: Optional[str] = None) 
 
     # Subsonic's playlist list usually omits entries, while Navidrome's UI
     # builds its familiar four-cover tile from the first distinct albums.
-    # Fetch details concurrently so clients can render the same mosaic without
-    # shipping every playlist track in the list response.
+    # Fetch details concurrently so clients can render the same mosaic and use
+    # every playlist immediately.  Older code discarded these already-fetched
+    # entries and made the browser request the selected playlist a second time.
     semaphore = asyncio.Semaphore(6)
 
     async def with_covers(item: dict[str, Any]) -> dict[str, Any]:
-        if item.get("coverArts") or not item.get("id"):
+        if not item.get("id"):
             return item
         async with semaphore:
             detail = await playlist_detail(str(item["id"]), user=user, password=password)
@@ -365,6 +389,10 @@ async def playlists(user: Optional[str] = None, password: Optional[str] = None) 
             "coverUrl": detail.get("coverUrl") or item.get("coverUrl") or "",
             "coverArts": detail.get("coverArts") or [],
             "coverUrls": detail.get("coverUrls") or [],
+            "songCount": len(detail.get("tracks") or []),
+            "duration": detail.get("duration") or item.get("duration") or 0,
+            "tracks": detail.get("tracks") or [],
+            "tracksLoaded": True,
         }
 
     if payload:

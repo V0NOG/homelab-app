@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=403" />
+  <link rel="stylesheet" href="/css/app.css?v=410" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '403';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '410';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -3233,7 +3233,7 @@
           <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
           <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
           <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
-          <div class="musicMobileV2PlayerControls"><button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button><button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button><button type="button" class="main" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><template x-if="!$store.previewPlayer.playing"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></template><template x-if="$store.previewPlayer.playing"><svg viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></template></button><button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button><button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button></div>
+          <div class="musicMobileV2PlayerControls"><button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button><button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button><button type="button" class="main" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><template x-if="!$store.previewPlayer.playing"><svg class="musicPlayerPlayGlyph" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></template><template x-if="$store.previewPlayer.playing"><svg class="musicPlayerPauseGlyph" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></template></button><button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button><button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button></div>
           <section class="musicMobileV2SourceBox"><header><div><h3 x-text="$store.previewPlayer.item?.streamUrl ? 'Playing from your library' : 'Playing a private preview'"></h3><p x-text="$store.previewPlayer.item?.provider || 'Music source'"></p></div><span class="musicMobileV2Chip is-green">Connected</span></header></section>
           <section class="musicMobileV2PlayerQueue"><header><div><small>Recommended queue</small><h3>More like this</h3></div><span x-text="mobilePlayerRecommendations().length+' songs'"></span></header><div><template x-for="(item,index) in mobilePlayerRecommendations()" :key="'mobile-player-rec-'+itemKey(item)+'-'+index"><article><button type="button" @click="mobileOpenPlayerRecommendation(item,false)"><span class="musicMobileV2Art" :style="coverStyle(item)"></span><span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Recommended for you'"></small></span></button><button type="button" @click="mobileOpenPlayerRecommendation(item,true)" aria-label="Preview recommended song"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></button></article></template><div class="musicMobileV2Empty" x-show="!mobilePlayerRecommendations().length">Play more music to build this queue.</div></div></section>
         </section>
@@ -3335,7 +3335,7 @@
             <nav>
               <button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button>
               <button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button>
-              <button class="play" type="button" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing?'Pause':'Play'"><svg x-show="!$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg><svg x-show="$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></button>
+              <button class="play" type="button" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing?'Pause':'Play'"><svg class="musicPlayerPlayGlyph" x-show="!$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg><svg class="musicPlayerPauseGlyph" x-show="$store.previewPlayer.playing" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></button>
               <button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button>
               <button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button>
             </nav>
@@ -12297,16 +12297,16 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=400"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=403"></script>
+<script defer src="/js/app.js?v=410"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
-<script defer src="/js/views/torrents.js?v=403"></script>
+<script defer src="/js/views/torrents.js?v=410"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=403"></script>
+<script defer src="/js/views/music-cinema.js?v=410"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
-<script defer src="/js/views/manga-cinema.js?v=403"></script>
+<script defer src="/js/views/manga-cinema.js?v=410"></script>
 <script defer src="/js/views/books.js?v=400"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>

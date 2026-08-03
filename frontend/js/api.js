@@ -41,6 +41,7 @@ const API = (() => {
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token()}` },
     };
     if (options.cache) opts.cache = options.cache;
+    if (options.priority) opts.priority = options.priority;
     if (controller) {
       opts.signal = controller.signal;
       timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -502,8 +503,8 @@ const API = (() => {
     jellyfinCheckTitles:   (titles = []) => post('/api/v1/jellyfin/check-titles', { titles }),
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
-    naviSongs:             (limit = 1000, refresh = false) => get('/api/v1/navidrome/songs?' + qs({ limit, refresh })),
-    naviPlaylists:         () => get('/api/v1/navidrome/playlists'),
+    naviSongs:             (limit = 1000, refresh = false) => get('/api/v1/navidrome/songs?' + qs({ limit, refresh }), { priority: 'high' }),
+    naviPlaylists:         () => get('/api/v1/navidrome/playlists', { priority: 'high' }),
     naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
     naviPlaylistCreate:    (name) => post('/api/v1/navidrome/playlists', { name }),
     naviPlaylistUpdate:    (id, body) => post(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`, body),
