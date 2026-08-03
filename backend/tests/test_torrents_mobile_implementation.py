@@ -74,6 +74,52 @@ def test_media_details_reports_exact_jellyfin_episode_coverage(monkeypatch):
     assert payload["libraryEpisodes"]["2"] == [1, 2, 3, 4]
 
 
+def test_mobile_series_episode_metadata_comes_from_tmdb(monkeypatch):
+    async def fake_season_details(tmdb_id, season_number):
+        assert (tmdb_id, season_number) == (999, 2)
+        return {"name": "Season 2", "episodes": [{
+            "episode_number": 5,
+            "name": "The Turning Point",
+            "air_date": "2026-02-08",
+            "overview": "An episode overview.",
+            "runtime": 48,
+        }]}, "ok"
+
+    monkeypatch.setattr(tmdb, "season_details", fake_season_details)
+    response = asyncio.run(torrents.media_season_details("tv", 999, 2, None))
+    payload = json.loads(response.body.decode("utf-8"))
+
+    assert payload["episodes"] == [{
+        "number": 5,
+        "name": "The Turning Point",
+        "airDate": "2026-02-08",
+        "overview": "An episode overview.",
+        "runtime": 48,
+    }]
+
+
+def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    js = (ROOT / "frontend/js/views/torrents.js").read_text()
+    home = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.html").read_text()
+    home_js = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.js").read_text()
+    manifest = (ROOT / "frontend/manifest.webmanifest").read_text()
+
+    assert "torrentMobileSeriesV3" in html
+    assert "Seasons and episodes" in html
+    assert "Let me choose the source" in html
+    assert "torrentMobileV3Episodes" in css
+    assert "torrentMediaSeasonDetails" in (ROOT / "frontend/js/api.js").read_text()
+    assert "torrentAutomationNotices" in html
+    assert "torrentCinemaFailedItems" in js
+    assert "pimedia-home-desktop-flow-redesign.js" in home
+    assert 'data-page="for-you"' in home_js
+    assert 'data-page="activity"' in home_js
+    assert "/icons/pwa-512.png?v=420" in manifest
+    assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
+
+
 def test_jellyfin_episode_map_groups_exact_seasons(monkeypatch):
     async def fake_series_id(title):
         assert title == "The Pitt"

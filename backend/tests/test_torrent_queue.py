@@ -875,6 +875,42 @@ def test_retry_failed_torrent_reuses_existing_queue_item(isolated_queue, monkeyp
     assert started == ["retry"]
 
 
+def test_automatic_retry_attempt_is_persisted(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "automatic_retry"
+    root.mkdir()
+    _entry("automatic-retry", root, status="failed", progress=12.0, error="temporary failure")
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0))
+    monkeypatch.setattr(tq, "_start_download", lambda qid: asyncio.sleep(0))
+
+    item = asyncio.run(tq.retry_existing("automatic-retry", automatic=True))
+
+    assert item["status"] == "queued"
+    assert item["automation_attempts"] == 1
+    assert item["automation_state"] == "retrying"
+    assert "1 of 3" in item["automation_message"]
+
+
+def test_three_automatic_import_failures_remove_payload_and_leave_notice(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "exhausted_import"
+    _payload(root, "broken.mkv")
+    _entry("exhausted", root, status="ready", title="Broken Series")
+    removed = []
+    monkeypatch.setattr(tq.transmission, "remove", lambda tid, delete_data=False: asyncio.sleep(0, removed.append((tid, delete_data))))
+
+    first = asyncio.run(tq.record_automation_failure("exhausted", "Destination already exists"))
+    second = asyncio.run(tq.record_automation_failure("exhausted", "Destination already exists"))
+    third = asyncio.run(tq.record_automation_failure("exhausted", "Destination already exists"))
+
+    assert first["attempts"] == 1 and not first["removed"]
+    assert second["attempts"] == 2 and not second["removed"]
+    assert third["attempts"] == 3 and third["removed"]
+    assert tq.get_item("exhausted") is None
+    assert not root.exists()
+    assert removed == [(15, True)]
+    assert tq.automation_notices()[0]["title"] == "Broken Series"
+    assert tq.automation_notices()[0]["attempts"] == 3
+
+
 def test_queue_state_filtering(isolated_queue):
     for status in ["downloading", "ready", "moved", "failed"]:
         _entry(status, isolated_queue.staging_base_dir / status, status=status)

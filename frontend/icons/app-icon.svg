@@ -1,19 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PiMedia">
-  <defs>
-    <linearGradient id="tile" x1="94" y1="45" x2="430" y2="470" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#151B26"/>
-      <stop offset=".58" stop-color="#0A0E15"/>
-      <stop offset="1" stop-color="#05070B"/>
-    </linearGradient>
-    <linearGradient id="mark" x1="142" y1="104" x2="360" y2="410" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#38BDF8"/>
-      <stop offset=".55" stop-color="#0A84FF"/>
-      <stop offset="1" stop-color="#0066D6"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#tile)"/>
-  <rect x="9" y="9" width="494" height="494" rx="103" fill="none" stroke="#2B3648" stroke-opacity=".9" stroke-width="12"/>
-  <path fill="url(#mark)" d="M136 388V134c0-20 14-34 34-34h122c85 0 143 52 143 126 0 78-61 130-148 130h-56v32c0 20-14 34-34 34h-27c-20 0-34-14-34-34Zm95-118h56c35 0 58-17 58-44 0-26-22-43-58-43h-56v87Z"/>
-  <path fill="#F7FBFF" d="M288 193 369 240l-81 47v-94Z"/>
-  <path d="M168 428h119" stroke="#38BDF8" stroke-opacity=".28" stroke-width="16" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PiMedia">
+  <defs><linearGradient id="bg" x1="40" y1="20" x2="470" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#101927"/><stop offset="1" stop-color="#04070c"/></linearGradient><linearGradient id="mark" x1="140" y1="105" x2="395" y2="420" gradientUnits="userSpaceOnUse"><stop stop-color="#61e6f0"/><stop offset=".48" stop-color="#5ca9ff"/><stop offset="1" stop-color="#8258f3"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/><rect x="9" y="9" width="494" height="494" rx="103" fill="none" stroke="#2a3a51" stroke-width="10"/>
+  <path d="M118 208 276 118l54 94-158 91Z" fill="#3c72ef" opacity=".72"/><path d="m102 256 160-92 54 94-160 92Z" fill="#29d2dc" opacity=".8"/>
+  <path fill="url(#mark)" d="M166 405V142c0-22 15-37 37-37h108c82 0 139 53 139 127 0 77-59 130-145 130h-48v43c0 22-15 37-37 37h-17c-22 0-37-15-37-37Zm91-129h48c34 0 56-17 56-44 0-26-21-43-56-43h-48v87Z"/>
+  <path d="m300 207 75 45-75 45Z" fill="#f8fbff"/>
 </svg>

@@ -27,6 +27,9 @@ _TRANSFER_RECOVERY_COOLDOWN = 120
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
 _ENGINE_RETRY_COOLDOWN = 60
+_AUTOMATION_RETRY_LIMIT = 3
+_AUTOMATION_RETRY_COOLDOWN = 45
+_AUTOMATION_NOTICE_TTL = 24 * 60 * 60
 
 _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _PAYLOAD_EXTS = {
@@ -640,6 +643,13 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry.setdefault("payload_files", entry.get("payload_files") or [])
     entry.setdefault("status_message", entry.get("status_message") or "")
     entry.setdefault("diagnostic", entry.get("diagnostic") or "")
+    entry.setdefault("automation_attempts", 0)
+    entry.setdefault("automation_recovery_enabled", False)
+    entry.setdefault("automation_state", "")
+    entry.setdefault("automation_message", "")
+    entry.setdefault("automation_next_retry_at", 0)
+    if entry.get("status") == "staging_missing":
+        entry["automation_recovery_enabled"] = True
     category = str(entry.get("category") or "").strip().lower()
     is_book_download = category in {"book", "books", "ebook", "ebooks"}
     is_audiobook_download = category in {"audiobook", "audiobooks"}
@@ -1797,15 +1807,26 @@ async def _update(qid: str, status: str, progress: Optional[float] = None,
             entry.update(extra)
         now = _now()
         if status == "ready" and old_status != "ready":
+            if int(entry.get("automation_attempts") or 0) > 0:
+                entry["automation_state"] = "recovered"
+                entry["automation_recovery_enabled"] = False
+                entry["automation_next_retry_at"] = 0
+                entry["automation_message"] = f"Recovered automatically on attempt {entry['automation_attempts']} of {_AUTOMATION_RETRY_LIMIT}"
             entry.setdefault("completed_at", now)
             if not entry.get("completed_at"):
                 entry["completed_at"] = now
             _append_timeline_event(entry, "completed", "Downloaded", "Payload files are ready for review.", "ok")
         if status == "failed":
+            # Only failures produced while this recovery lifecycle is active
+            # are retried in the background. Historical failed rows loaded
+            # from disk must never spring back to life after an upgrade.
+            entry["automation_recovery_enabled"] = True
             entry.setdefault("failed_at", now)
             if not entry.get("failed_at"):
                 entry["failed_at"] = now
             _append_timeline_event(entry, "failed", "Failed", error or entry.get("error") or "Needs attention.", "bad")
+        if status == "staging_missing":
+            entry["automation_recovery_enabled"] = True
         if status in {"stalled", "stopped", "paused"} and old_status != status:
             _append_timeline_event(entry, "paused", "Paused", "Transmission is not actively transferring.", "warn")
         if status == "queued" and old_status != "queued":
@@ -1892,12 +1913,17 @@ async def resume(qid: str) -> bool:
     return True
 
 
-async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
+async def retry_existing(qid: str, *, automatic: bool = False) -> Optional[dict[str, Any]]:
     old_tid = None
     async with _lock:
         entry = _queue.get(qid)
         if not entry:
             return None
+        attempts = int(entry.get("automation_attempts") or 0)
+        if automatic:
+            attempts += 1
+        else:
+            attempts = 0
         old_tid = entry.get("transmission_id")
         info_hash = (entry.get("info_hash") or entry.get("transmission_hash") or "").lower()
         entry.update({
@@ -1908,7 +1934,10 @@ async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
             "rate_upload_kib": None,
             "eta": None,
             "error": None,
-            "status_message": "Retry queued",
+            "status_message": (
+                f"Automatic retry {attempts} of {_AUTOMATION_RETRY_LIMIT} queued"
+                if automatic else "Retry queued"
+            ),
             "diagnostic": "",
             "transmission_id": None,
             "transmission_state": "",
@@ -1917,9 +1946,22 @@ async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
             "ready_missing_first_seen_at": None,
             "ready_missing_last_log_at": None,
             "failed_at": None,
+            "automation_attempts": attempts,
+            "automation_state": "retrying" if automatic else "",
+            "automation_message": (
+                f"PiMedia is retrying automatically · attempt {attempts} of {_AUTOMATION_RETRY_LIMIT}"
+                if automatic else ""
+            ),
+            "automation_next_retry_at": _now() + _AUTOMATION_RETRY_COOLDOWN if automatic else 0,
             "updated_at": _now(),
         })
-        _append_timeline_event(entry, "retry", "Retried", "A fresh Transmission attempt was queued.", "info")
+        _append_timeline_event(
+            entry,
+            "auto_retry" if automatic else "retry",
+            f"Automatic retry {attempts}/{_AUTOMATION_RETRY_LIMIT}" if automatic else "Retried",
+            "PiMedia queued a fresh Transmission attempt." if automatic else "A fresh Transmission attempt was queued.",
+            "warn" if automatic else "info",
+        )
         if info_hash:
             entry["info_hash"] = info_hash
             _btih_index[info_hash] = qid
@@ -1934,6 +1976,138 @@ async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
 
     asyncio.create_task(_start_download(qid))
     return get_item(qid)
+
+
+async def _remove_after_automation_failures(qid: str, reason: str = "") -> Optional[dict[str, Any]]:
+    """Remove an exhausted automatic job and retain a short user-facing audit notice."""
+    async with _lock:
+        entry = _queue.pop(qid, None)
+        if not entry:
+            return None
+        try:
+            _order.remove(qid)
+        except ValueError:
+            pass
+        info_hash = str(entry.get("info_hash") or "").lower()
+        if info_hash:
+            _btih_index.pop(info_hash, None)
+        now = _now()
+        entry.update({
+            "status": "removed",
+            "lifecycle_status": "removed",
+            "automation_attempts": _AUTOMATION_RETRY_LIMIT,
+            "automation_state": "removed",
+            "automation_message": f"Removed after {_AUTOMATION_RETRY_LIMIT} automatic attempts",
+            "automation_removed_at": now,
+            "automation_last_error": (reason or entry.get("automation_last_error") or entry.get("error") or "Automatic recovery failed")[:500],
+            "status_message": f"Removed after {_AUTOMATION_RETRY_LIMIT} automatic retry attempts",
+            "updated_at": now,
+        })
+        _append_timeline_event(
+            entry,
+            "auto_removed",
+            "Automatic cleanup",
+            f"PiMedia removed this failed request after {_AUTOMATION_RETRY_LIMIT} unsuccessful attempts.",
+            "bad",
+        )
+        _remember_history_sync(entry, archived=True)
+        _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "removed", "reason": "automation_exhausted"})
+
+    tid = entry.get("transmission_id")
+    if tid is not None:
+        try:
+            await transmission.remove(tid, delete_data=True)
+        except Exception as exc:
+            logger.warning("Transmission cleanup after automatic retries failed qid=%s: %s", qid, exc)
+    _remove_managed_staging_paths(entry)
+    return _serialize(entry)
+
+
+async def record_automation_failure(qid: str, reason: str = "") -> Optional[dict[str, Any]]:
+    """Persist an auto-import failure so browser reloads cannot reset its retry limit."""
+    now = _now()
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return None
+        attempts = int(entry.get("automation_attempts") or 0) + 1
+        entry.update({
+            "automation_attempts": attempts,
+            "automation_state": "retrying" if attempts < _AUTOMATION_RETRY_LIMIT else "exhausted",
+            "automation_last_error": (reason or "Automatic import failed")[:500],
+            "automation_next_retry_at": now + _AUTOMATION_RETRY_COOLDOWN,
+            "automation_message": (
+                f"Automatic import attempt {attempts} of {_AUTOMATION_RETRY_LIMIT} failed · retrying soon"
+                if attempts < _AUTOMATION_RETRY_LIMIT
+                else f"Automatic import failed {_AUTOMATION_RETRY_LIMIT} times · removing failed item"
+            ),
+            "status_message": (
+                f"Automatic import retry {attempts} of {_AUTOMATION_RETRY_LIMIT} scheduled"
+                if attempts < _AUTOMATION_RETRY_LIMIT else "Automatic retries exhausted"
+            ),
+            "updated_at": now,
+        })
+        _append_timeline_event(
+            entry,
+            "auto_import_failed",
+            f"Automatic import {attempts}/{_AUTOMATION_RETRY_LIMIT}",
+            reason or "The automatic import did not finish.",
+            "warn" if attempts < _AUTOMATION_RETRY_LIMIT else "bad",
+        )
+        _save_sync()
+        events.publish("queue.changed", {"source": "torrent", "id": qid, "status": entry.get("status"), "reason": "automation_retry"})
+    if attempts >= _AUTOMATION_RETRY_LIMIT:
+        removed = await _remove_after_automation_failures(qid, reason)
+        return {"removed": True, "attempts": attempts, "max_attempts": _AUTOMATION_RETRY_LIMIT, "item": removed}
+    return {"removed": False, "attempts": attempts, "max_attempts": _AUTOMATION_RETRY_LIMIT, "item": _serialize(entry)}
+
+
+async def retry_failed_items() -> int:
+    """Retry ordinary failed torrent jobs three times, then clean up their staged data."""
+    now = _now()
+    async with _lock:
+        failed = [
+            (qid, int(entry.get("automation_attempts") or 0), int(entry.get("automation_next_retry_at") or 0))
+            for qid, entry in _queue.items()
+            if str(entry.get("status") or "").lower() in {"failed", "staging_missing"}
+            and bool(entry.get("automation_recovery_enabled"))
+            and not _is_engine_unavailable_failure(entry)
+            and entry.get("workflow_owner") != "books"
+        ]
+    exhausted = [qid for qid, attempts, _ in failed if attempts >= _AUTOMATION_RETRY_LIMIT]
+    for qid in exhausted:
+        await _remove_after_automation_failures(qid)
+    candidates = [qid for qid, attempts, retry_at in failed if attempts < _AUTOMATION_RETRY_LIMIT and retry_at <= now]
+    if not candidates or not await transmission.is_available():
+        return 0
+    retried = 0
+    for qid in candidates:
+        if await retry_existing(qid, automatic=True):
+            retried += 1
+    return retried
+
+
+def automation_notices(limit: int = 12) -> list[dict[str, Any]]:
+    cutoff = _now() - _AUTOMATION_NOTICE_TTL
+    rows = []
+    for qid in _history_order:
+        entry = _history.get(qid)
+        if not entry or int(entry.get("automation_removed_at") or 0) < cutoff:
+            continue
+        rows.append({
+            "id": qid,
+            "title": entry.get("title") or entry.get("display_title") or entry.get("name") or "Failed torrent",
+            "message": entry.get("automation_message") or f"Removed after {_AUTOMATION_RETRY_LIMIT} automatic attempts",
+            "reason": entry.get("automation_last_error") or entry.get("error") or "",
+            "attempts": int(entry.get("automation_attempts") or _AUTOMATION_RETRY_LIMIT),
+            "removed_at": entry.get("automation_removed_at"),
+            "requested_by": entry.get("requested_by"),
+            "requested_by_users": _requester_list(entry),
+        })
+        if len(rows) >= max(1, limit):
+            break
+    return rows
 
 
 def _is_engine_unavailable_failure(entry: dict[str, Any]) -> bool:
@@ -2836,6 +3010,7 @@ async def poll_loop() -> None:
     while True:
         try:
             await retry_engine_failures()
+            await retry_failed_items()
             await poll_once()
             await dispatch_recovered_books()
         except Exception as e:

@@ -149,6 +149,8 @@ const API = (() => {
       post('/api/v1/torrents/recommendations/seed', { seed }),
     torrentMediaDetails: (mediaType, tmdbId)     =>
       get(`/api/v1/torrents/media-details/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}`),
+    torrentMediaSeasonDetails: (mediaType, tmdbId, season) =>
+      get(`/api/v1/torrents/media-details/${encodeURIComponent(mediaType)}/${encodeURIComponent(tmdbId)}/season/${encodeURIComponent(season)}`),
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
@@ -162,6 +164,7 @@ const API = (() => {
     torrentArchiveAll: ()   => post('/api/v1/torrents/queue/archive'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
+    torrentAutomationFailure: (id, reason) => post(`/api/v1/torrents/queue/${id}/automation-failure`, { reason }),
     torrentCleanupTransmission: (id) => post(`/api/v1/torrents/queue/${id}/cleanup-transmission`),
     torrentDoctor:   (id)   => get(`/api/v1/torrents/queue/${id}/doctor`),
     torrentAudiobookshelfScan: (id) => post(`/api/v1/torrents/queue/${id}/audiobookshelf/scan`),

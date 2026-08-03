@@ -676,6 +676,7 @@ function musicCinemaView() {
 
     songMenuHoldStart(event, item, index = 0) {
       if (event?.button != null && event.button > 0) return;
+      try { window.getSelection?.()?.removeAllRanges?.(); } catch {}
       clearTimeout(this._songMenuTimer);
       this._songMenuPointer = { id: event?.pointerId, x: event?.clientX || 0, y: event?.clientY || 0 };
       this._songMenuTimer = window.setTimeout(() => this.openSongMenu(item, event, index), 520);

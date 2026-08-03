@@ -162,6 +162,12 @@ async def details(media_type: str, tmdb_id: int) -> tuple[dict, str]:
     return await _get(f"/{media_type}/{tmdb_id}", {"region": _REGION})
 
 
+async def season_details(tmdb_id: int, season_number: int) -> tuple[dict, str]:
+    if not tmdb_id or season_number < 0:
+        return {}, "invalid season"
+    return await _get(f"/tv/{tmdb_id}/season/{season_number}", {})
+
+
 def poster_url(path: str, size: str = "w342") -> str:
     path = (path or "").strip()
     if not path.startswith("/"):

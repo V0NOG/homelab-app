@@ -1609,6 +1609,35 @@ async def media_details(
     })
 
 
+@router.get("/media-details/{media_type}/{tmdb_id}/season/{season_number}")
+async def media_season_details(
+    media_type: str,
+    tmdb_id: int,
+    season_number: int,
+    _: None = Depends(require_auth),
+):
+    if media_type not in {"tv", "anime", "series"} or season_number < 1:
+        raise HTTPException(status_code=400, detail="A TV/anime season is required")
+    data, status = await tmdb.season_details(tmdb_id, season_number)
+    episodes = [
+        {
+            "number": int(item.get("episode_number") or 0),
+            "name": item.get("name") or f"Episode {item.get('episode_number') or ''}",
+            "airDate": item.get("air_date") or "",
+            "overview": item.get("overview") or "",
+            "runtime": item.get("runtime") or 0,
+        }
+        for item in (data.get("episodes") or [])
+        if int(item.get("episode_number") or 0) > 0
+    ]
+    return JSONResponse({
+        "provider": {"id": "tmdb", "available": status == "ok", "message": status},
+        "season": season_number,
+        "name": data.get("name") or f"Season {season_number}",
+        "episodes": episodes,
+    })
+
+
 # ── Download management ───────────────────────────────────────────────────────
 
 @router.post("/download")
@@ -1902,6 +1931,7 @@ async def get_queue(
         "archived": dl_queue.all_items("archived"),
         "health": dl_queue.queue_health_snapshot(),
         "archive_summary": dl_queue.archive_summary(),
+        "automation_notices": dl_queue.automation_notices(),
     })
 
 
@@ -1944,6 +1974,19 @@ async def retry_download(qid: str, _: None = Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Queue item not found")
     activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True, "id": new_entry["id"], "retried": True})
+
+
+@router.post("/queue/{qid}/automation-failure")
+async def automation_failure(qid: str, req: Request, _: None = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        body = {}
+    result = await dl_queue.record_automation_failure(qid, str(body.get("reason") or "Automatic import failed"))
+    if not result:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse(result)
 
 
 @router.post("/queue/{qid}/cleanup-transmission")

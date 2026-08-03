@@ -308,6 +308,8 @@ function torrentsView() {
     torrentDetailSeasonEpisodes: {},
     torrentDetailSeasonReleasedEpisodes: {},
     torrentDetailLibraryEpisodes: {},
+    torrentDetailEpisodeMetadata: {},
+    torrentMobileEpisodeLimit: 6,
     torrentDetailPart: 0,
     torrentDetectedReleaseOptions: [],
     torrentSeasonPlan: [],
@@ -327,6 +329,7 @@ function torrentsView() {
     mobileTorrentReviewOpen: false,
     mobileTorrentQueueOpen: false,
     mobileTorrentSourcesOpen: false,
+    mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
     desktopTorrentSection: 'discover',
     desktopTorrentFilter: 'all',
@@ -678,7 +681,8 @@ function torrentsView() {
     torrentDesktopTransferItems() {
       const active = this.torrentCinemaActiveItems().map(item => ({ ...item, _desktopGroup: 'active' }));
       const ready = this.torrentCinemaReadyItems(0).map(item => ({ ...item, _desktopGroup: 'review' }));
-      return [...active, ...ready];
+      const failed = this.torrentCinemaFailedItems().map(item => ({ ...item, _desktopGroup: 'failed' }));
+      return [...active, ...ready, ...failed];
     },
 
     torrentDesktopImportingItems() {
@@ -688,7 +692,12 @@ function torrentsView() {
     },
 
     torrentDesktopTransferLabel(item) {
+      if (item?._desktopGroup === 'failed') {
+        const attempt = Number(item?.automation_attempts || 0);
+        return attempt ? `Retry ${attempt}/3` : 'Retrying';
+      }
       if (item?._desktopGroup === 'review') return 'Needs review';
+      if (item?.automation_state === 'retrying') return `Retry ${Number(item.automation_attempts || 1)}/3`;
       const text = [item?.status, item?.status_label, item?.ui_state_label, item?.status_message].filter(Boolean).join(' ').toLowerCase();
       if (/processing|finalis|moving|import/.test(text)) return 'Importing';
       if (/paused|stalled|stopped/.test(text)) return 'Paused';
@@ -697,7 +706,7 @@ function torrentsView() {
 
     torrentDesktopTransferTone(item) {
       const label = this.torrentDesktopTransferLabel(item);
-      return label === 'Needs review' ? 'warn' : (label === 'Paused' ? 'bad' : 'ok');
+      return label === 'Needs review' || label.startsWith('Retry ') ? 'warn' : (label === 'Paused' || label === 'Retrying' ? 'bad' : 'ok');
     },
 
     torrentDesktopOpenTransfer(item) {
@@ -812,9 +821,13 @@ function torrentsView() {
       return Array.from({ length: count }, (_, index) => {
         const episode = index + 1;
         const planned = plan.get(episode);
+        const metadata = this.torrentDetailEpisodeMetadata?.[season]?.[episode] || {};
         return {
           episode,
           label: `E${String(episode).padStart(2, '0')}`,
+          code: `S${String(Number(season)).padStart(2, '0')}E${String(episode).padStart(2, '0')}`,
+          title: metadata.name || `Episode ${episode}`,
+          airDate: metadata.airDate || '',
           released: episode <= released,
           future: episode > released,
           selected: this.torrentDetailDownloadScope === 'episode' && Number(this.torrentDetailEpisode || 1) === episode,
@@ -860,6 +873,21 @@ function torrentsView() {
       const next = Math.max(1, Number(season || 1));
       this.mobileTorrentScope = this.torrentDetailIsCurrentlyAiring() ? 'released' : 'season';
       await this.selectTorrentDetailRelease(`s:${next}`);
+      this.torrentMobileEpisodeLimit = 6;
+      await this.loadTorrentSeasonMetadata(next);
+    },
+
+    async loadTorrentSeasonMetadata(season = Number(this.torrentDetailSeason || 1)) {
+      const item = this.selectedTorrent || {};
+      const kind = this.torrentMediaKind(item);
+      const tmdbId = item.tmdbId || item.tmdb_id || (String(item.source || '').toLowerCase() === 'tmdb' ? item.id : '');
+      const key = String(Math.max(1, Number(season || 1)));
+      if (!['tv', 'anime'].includes(kind) || !/^\d+$/.test(String(tmdbId || '')) || this.torrentDetailEpisodeMetadata?.[key]) return;
+      try {
+        const data = await API.torrentMediaSeasonDetails(kind, tmdbId, Number(key));
+        const metadata = Object.fromEntries((data.episodes || []).map(row => [Number(row.number), row]));
+        this.torrentDetailEpisodeMetadata = { ...this.torrentDetailEpisodeMetadata, [key]: metadata };
+      } catch {}
     },
 
     torrentMobileChoiceHint() {
@@ -1183,6 +1211,9 @@ function torrentsView() {
       this.torrentDetailSeasonEpisodes = {};
       this.torrentDetailSeasonReleasedEpisodes = {};
       this.torrentDetailLibraryEpisodes = {};
+      this.torrentDetailEpisodeMetadata = {};
+      this.torrentMobileEpisodeLimit = 6;
+      this.mobileTorrentManualMode = false;
       this.torrentDetailPart = 0;
       this.torrentDetectedReleaseOptions = [];
       this.manualTorrentOpen = false;
@@ -1425,6 +1456,7 @@ function torrentsView() {
             this.torrentDetailSeason = String(this.torrentDetailSeasonCount).padStart(2, '0');
           }
           this.clampTorrentDetailEpisode();
+          this.loadTorrentSeasonMetadata(current);
         }
         this.selectedTorrent = { ...(this.selectedTorrent || item), ...patch };
         this.torrentMediaDetailsStatus = data?.provider?.available === false ? (data.provider.message || '') : '';
@@ -2028,6 +2060,22 @@ function torrentsView() {
         if (['ready_for_review', 'moved', 'failed'].includes(lifecycle)) return false;
         return true;
       });
+    },
+
+    torrentCinemaFailedItems() {
+      const rows = Alpine.store('queue')?.torrentItems || [];
+      return rows.filter(item => this.torrentCinemaOwnsItem(item)
+        && (String(item?.queue_group || '').toLowerCase() === 'failed'
+          || String(item?.status || '').toLowerCase() === 'failed'));
+    },
+
+    torrentAutomationNotices() {
+      const notices = Alpine.store('queue')?.torrentAutomationNotices || [];
+      return notices.filter(item => this.torrentCinemaOwnsItem(item));
+    },
+
+    torrentMobileTransferItems() {
+      return [...this.torrentCinemaActiveItems(), ...this.torrentCinemaFailedItems()];
     },
 
     torrentCinemaOwnsItem(item) {
@@ -3102,12 +3150,13 @@ function torrentsView() {
       }
       this._autoReviewLastRun = now;
       this._autoReviewRunning = true;
-      const attemptedCutoff = now - (10 * 60 * 1000);
+      const attemptedCutoff = now - (30 * 1000);
       this._autoReviewAttemptedAt = Object.fromEntries(
         Object.entries(this._autoReviewAttemptedAt || {}).filter(([, attemptedAt]) => Number(attemptedAt) >= attemptedCutoff)
       );
       const ready = this.torrentCinemaReadyItems(0).filter(item => item?.id
         && !this._autoReviewMoving[item.id]
+        && Number(item.automation_next_retry_at || 0) * 1000 <= now
         && Number(this._autoReviewAttemptedAt[item.id] || 0) < attemptedCutoff);
       if (!ready.length) {
         this._autoReviewRunning = false;
@@ -3137,6 +3186,18 @@ function torrentsView() {
             window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
           } catch (e) {
             console.warn('Auto review move skipped', item.id, e);
+            try {
+              const failure = await API.torrentAutomationFailure(item.id, e?.message || 'Automatic import failed');
+              const label = item.title || item.name || 'torrent';
+              if (failure?.removed) {
+                Alpine.store('app')?.toast?.(`Removed ${label} after 3 failed automatic import attempts`, 'bad', 9000);
+              } else {
+                Alpine.store('app')?.toast?.(`Auto import ${failure?.attempts || 1}/3 failed for ${label}. PiMedia will retry.`, 'warn', 7500);
+                this.scheduleAutoProcessSafeTorrentReviews(46000);
+              }
+            } catch (reportError) {
+              console.warn('Could not persist auto review failure', item.id, reportError);
+            }
           } finally {
             const moving = { ...this._autoReviewMoving };
             delete moving[item.id];

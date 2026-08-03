@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v418';
+const CACHE_NAME = 'pimedia-shell-v420';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   '/css/app.css',
   '/favicon.svg',
   '/favicon.ico',
+  '/icons/favicon-32.png',
   '/manifest.webmanifest',
   '/img/logo.svg',
   '/icons/app-icon.svg',

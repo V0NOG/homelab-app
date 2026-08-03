@@ -912,6 +912,7 @@ document.addEventListener('alpine:init', () => {
     torrentHealth: null,
     torrentProfiles: [],
     torrentArchiveSummary: { count: 0, by_category: {}, items: [] },
+    torrentAutomationNotices: [],
     musicItems: [],
     ytItems: [],
     _lastSignature: '',
@@ -1005,6 +1006,7 @@ document.addEventListener('alpine:init', () => {
           );
           this.torrentHealth = tq.value.health || this.torrentHealth;
           this.torrentArchiveSummary = tq.value.archive_summary || this.torrentArchiveSummary;
+          this.torrentAutomationNotices = tq.value.automation_notices || [];
         }
         if (mq.status === 'fulfilled') {
           const v = mq.value;

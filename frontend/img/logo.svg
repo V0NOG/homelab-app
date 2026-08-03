@@ -1,19 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="PiMedia">
-  <defs>
-    <linearGradient id="tile" x1="12" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#151B26"/>
-      <stop offset=".58" stop-color="#0A0E15"/>
-      <stop offset="1" stop-color="#05070B"/>
-    </linearGradient>
-    <linearGradient id="mark" x1="18" y1="13" x2="45" y2="51" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#38BDF8"/>
-      <stop offset=".55" stop-color="#0A84FF"/>
-      <stop offset="1" stop-color="#0066D6"/>
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tile)"/>
-  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="14.25" fill="none" stroke="#2B3648" stroke-opacity=".9" stroke-width="1.5"/>
-  <path fill="url(#mark)" d="M17 48.5V16.7c0-2.4 1.7-4.1 4.1-4.1h15.2c10.6 0 17.9 6.5 17.9 15.8 0 9.8-7.6 16.2-18.5 16.2h-7v3.9c0 2.4-1.7 4.1-4.1 4.1h-3.5c-2.4 0-4.1-1.7-4.1-4.1Zm11.7-14.8h7c4.4 0 7.2-2.1 7.2-5.5 0-3.3-2.7-5.4-7.2-5.4h-7v10.9Z"/>
-  <path fill="#F7FBFF" d="M35.9 24.2 46 30.1l-10.1 5.9V24.2Z"/>
-  <path d="M21 53.4h14.8" stroke="#38BDF8" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PiMedia">
+  <defs><linearGradient id="bg" x1="5" y1="2" x2="59" y2="62"><stop stop-color="#101927"/><stop offset="1" stop-color="#04070c"/></linearGradient><linearGradient id="mark" x1="18" y1="13" x2="49" y2="53"><stop stop-color="#61e6f0"/><stop offset=".48" stop-color="#5ca9ff"/><stop offset="1" stop-color="#8258f3"/></linearGradient></defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="url(#bg)"/><rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#2a3a51"/>
+  <path d="m14 26 19-11 6 11-19 11Z" fill="#3c72ef" opacity=".7"/><path d="m12 32 19-11 6 11-19 11Z" fill="#29d2dc" opacity=".8"/>
+  <path fill="url(#mark)" d="M20 51V17c0-3 2-5 5-5h14c11 0 18 7 18 17 0 10-8 17-19 17h-6v5c0 3-2 5-5 5h-2c-3 0-5-2-5-5Zm12-17h6c4 0 7-2 7-6s-3-6-7-6h-6v12Z"/><path d="m38 24 10 6-10 6Z" fill="#fff"/>
 </svg>
