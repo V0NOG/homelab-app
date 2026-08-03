@@ -354,11 +354,17 @@ async def _personalized_torrent_sections(
     """Build separate movie/TV/anime rails from this user's real activity."""
     seeds: list[dict] = []
     try:
-        seeds.extend(user_lists.list_items(owner, "torrents", limit=12))
+        seeds.extend({**item, "source": item.get("source") or "pimedia_list"}
+                     for item in user_lists.list_items(owner, "torrents", limit=18))
     except Exception:
         pass
     if jellyfin_id:
-        seeds.extend(await jellyfin.played_items(jellyfin_id, limit=24))
+        played, favorites = await asyncio.gather(
+            jellyfin.played_items(jellyfin_id, limit=30),
+            jellyfin.favorite_items(jellyfin_id, limit=30),
+        )
+        seeds.extend(played)
+        seeds.extend(favorites)
 
     identities = {str(value).strip() for value in (owner, requester, jellyfin_id) if str(value).strip()}
     for item in [*dl_queue.all_items("all"), *dl_queue.all_items("archived")]:
@@ -379,9 +385,21 @@ async def _personalized_torrent_sections(
             "source": "pimedia_download",
         })
 
-    unique: list[dict] = []
-    seen: set[str] = set()
+    signal_buckets: dict[str, list[dict]] = {}
     for seed in seeds:
+        signal_buckets.setdefault(str(seed.get("source") or "other"), []).append(seed)
+    balanced_seeds: list[dict] = []
+    source_order = ["jellyfin_history", "jellyfin_favorite", "pimedia_download", "pimedia_list", "other"]
+    source_order.extend(source for source in signal_buckets if source not in source_order)
+    for index in range(max((len(bucket) for bucket in signal_buckets.values()), default=0)):
+        for source in source_order:
+            bucket = signal_buckets.get(source) or []
+            if index < len(bucket):
+                balanced_seeds.append(bucket[index])
+
+    unique_by_kind: dict[str, list[dict]] = {"movie": [], "tv": [], "anime": []}
+    seen: set[str] = set()
+    for seed in balanced_seeds:
         title = str(seed.get("title") or seed.get("name") or "").strip()
         if not title:
             continue
@@ -397,11 +415,21 @@ async def _personalized_torrent_sections(
         if key in seen:
             continue
         seen.add(key)
-        unique.append({**seed, "title": title, "type": kind})
-        if len(unique) >= 12:
-            break
+        if len(unique_by_kind[kind]) < 5:
+            unique_by_kind[kind].append({**seed, "title": title, "type": kind})
+
+    # Preserve variety: no single media kind or first activity source should
+    # consume the whole recommendation build.
+    unique: list[dict] = []
+    for index in range(5):
+        for kind in ("tv", "movie", "anime"):
+            if index < len(unique_by_kind[kind]):
+                unique.append(unique_by_kind[kind][index])
+
+    anime_fallback_task: asyncio.Task | None = None
 
     async def related_for(seed: dict) -> tuple[str, str, list[dict]]:
+        nonlocal anime_fallback_task
         kind = seed["type"]
         lookup_kind = "tv" if kind == "anime" else kind
         try:
@@ -430,19 +458,28 @@ async def _personalized_torrent_sections(
                 and 16 in (row.get("genre_ids") or [])
             ]
             if len(rows) < limit:
-                fallback, fallback_status = await tmdb.discover_anime(limit=limit)
+                if anime_fallback_task is None:
+                    anime_fallback_task = asyncio.create_task(tmdb.discover_anime(limit=limit))
+                fallback, fallback_status = await anime_fallback_task
                 if fallback_status == "ok":
                     used = {int(row.get("id") or 0) for row in rows}
                     rows.extend(row for row in fallback if int(row.get("id") or 0) not in used)
         return kind, seed["title"], rows if status == "ok" else []
 
-    resolved = await asyncio.gather(*(related_for(seed) for seed in unique[:8])) if unique else []
-    grouped: dict[str, list[dict]] = {"movie": [], "tv": [], "anime": []}
-    headings: dict[str, str] = {}
+    resolved = await asyncio.gather(*(related_for(seed) for seed in unique[:12])) if unique else []
+    grouped_batches: dict[str, list[list[dict]]] = {"movie": [], "tv": [], "anime": []}
     for kind, title, rows in resolved:
-        if rows and not headings.get(kind):
-            headings[kind] = title
-        grouped[kind].extend(rows)
+        if rows:
+            grouped_batches[kind].append(rows)
+
+    grouped: dict[str, list[dict]] = {"movie": [], "tv": [], "anime": []}
+    for kind, batches in grouped_batches.items():
+        # Round-robin related titles from every user signal. Previously the
+        # first seed could fill all 12 cards before later history was used.
+        for row_index in range(max((len(batch) for batch in batches), default=0)):
+            for batch in batches:
+                if row_index < len(batch):
+                    grouped[kind].append(batch[row_index])
 
     sections: list[dict] = []
     for kind, section_id, fallback_title in (
@@ -452,14 +489,15 @@ async def _personalized_torrent_sections(
     ):
         if not grouped[kind]:
             continue
-        seed_title = headings.get(kind) or "your activity"
-        title = f"Because you watched {seed_title}" if kind == "tv" else (
-            f"Movies like {seed_title}" if kind == "movie" else f"Because you watched or downloaded {seed_title}"
-        )
+        title = {
+            "tv": "TV shaped by everything you watch and save",
+            "movie": "Movies across your complete taste profile",
+            "anime": "Anime from your watched, liked and downloaded series",
+        }[kind]
         section = await _torrent_recommendation_section(
             section_id,
             title or fallback_title,
-            "From your Jellyfin watch history and PiMedia downloads",
+            "Blended from your Jellyfin watches and likes, PiMedia lists and download history",
             grouped[kind],
             media_type=kind,
             limit=limit,

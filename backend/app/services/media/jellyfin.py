@@ -187,6 +187,50 @@ async def played_items(user_id: str, limit: int = 30) -> list:
     return result
 
 
+async def favorite_items(user_id: str, limit: int = 30) -> list:
+    """Return movies and series the signed-in Jellyfin user has favourited."""
+    identity = str(user_id or "").strip()
+    if not identity:
+        return []
+    data = await _get(
+        f"/Users/{identity}/Items",
+        timeout=3.0,
+        Recursive="true",
+        IsFavorite="true",
+        IncludeItemTypes="Movie,Series",
+        SortBy="SortName",
+        Fields="Overview,Genres,ProductionYear,ProviderIds,UserData",
+        ImageTypeLimit=1,
+        EnableImageTypes="Primary",
+        Limit=max(1, min(int(limit or 30), 100)),
+    )
+    rows = data if isinstance(data, list) else (data.get("Items") or [])
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in rows:
+        title = str(row.get("Name") or "").strip()
+        if not title:
+            continue
+        kind = "movie" if str(row.get("Type") or "").lower() == "movie" else "tv"
+        key = f"{kind}:{_normalise_title(title)}"
+        if key in seen:
+            continue
+        seen.add(key)
+        provider_ids = row.get("ProviderIds") if isinstance(row.get("ProviderIds"), dict) else {}
+        result.append({
+            "title": title,
+            "type": kind,
+            "tmdbId": provider_ids.get("Tmdb") or provider_ids.get("TMDB") or "",
+            "year": row.get("ProductionYear") or "",
+            "genres": row.get("Genres") or [],
+            "overview": row.get("Overview") or "",
+            "source": "jellyfin_favorite",
+        })
+        if len(result) >= limit:
+            break
+    return result
+
+
 async def now_playing() -> list:
     # Home-screen playback is optional; avoid tying regular UI polling to an
     # unavailable Jellyfin instance for the default 10-second client timeout.

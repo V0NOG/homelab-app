@@ -46,6 +46,45 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert "async def played_items(user_id: str" in jellyfin
 
 
+def test_torrent_mobile_detail_and_home_desktop_mocks_cover_the_new_flows():
+    mobile = (ROOT / "mockups/pimedia-torrents-mobile-series-detail-redesign.html").read_text()
+    home = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.html").read_text()
+
+    for marker in (
+        "Seasons and episodes",
+        "Missing only",
+        "Let me choose the source",
+        "English subtitles",
+        "Jellyfin naming ready",
+        "Source candidates never silently switch back",
+    ):
+        assert marker in mobile
+    assert 'id="episodes"' in mobile and 'id="sheet"' in mobile
+    for marker in (
+        "Good evening, Connor.",
+        "Continue across PiMedia",
+        "Everything in one place",
+        "Needs attention",
+        "Everything connected",
+        "Go somewhere else",
+    ):
+        assert marker in home
+
+
+def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity():
+    html = (ROOT / "frontend/index.html").read_text()
+    view = (ROOT / "frontend/js/views/torrents.js").read_text()
+    router = (ROOT / "backend/app/routers/torrents.py").read_text()
+    jellyfin = (ROOT / "backend/app/services/media/jellyfin.py").read_text()
+
+    assert '@click="$store.app.openSettingsSection(\'health\')" aria-label="Open full settings"' in html
+    assert "if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.('health')" in view
+    assert "jellyfin.favorite_items" in router
+    assert "Round-robin related titles from every user signal" in router
+    assert "Blended from your Jellyfin watches and likes, PiMedia lists and download history" in router
+    assert "async def favorite_items(user_id: str" in jellyfin
+
+
 def test_music_has_separate_transfer_navigation_and_playback_queue_actions():
     html = (ROOT / "frontend/index.html").read_text()
     view = (ROOT / "frontend/js/views/music-cinema.js").read_text()

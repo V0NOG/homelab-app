@@ -564,7 +564,7 @@ function torrentsView() {
       this.mobileTorrentAppSwitcherOpen = false;
       if (tab === 'torrent_cinema') return;
       if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
-      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.('health');
       Alpine.store('app')?.showTab?.(tab);
     },
 
@@ -671,7 +671,7 @@ function torrentsView() {
       this.desktopTorrentAppSwitcherOpen = false;
       if (tab === 'torrent_cinema') return;
       if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
-      if (tab === 'settings') return Alpine.store('app')?.openSettingsOverlay?.();
+      if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.('health');
       Alpine.store('app')?.showTab?.(tab);
     },
 
@@ -742,7 +742,7 @@ function torrentsView() {
         const id = String(row.id || '').toLowerCase();
         return id === `personal-${target}` || id === target || (target === 'movie' && id === 'movies');
       });
-      return section?.title || ({ tv: 'Because of what you watch', movie: 'Stories picked from your watch history', anime: 'Based on series you watched and downloaded' }[target] || 'For you');
+      return section?.title || ({ tv: 'TV shaped by everything you watch and save', movie: 'Movies across your complete taste profile', anime: 'Anime from your watched, liked and downloaded series' }[target] || 'For you');
     },
 
     torrentMobileSearchRows() {
