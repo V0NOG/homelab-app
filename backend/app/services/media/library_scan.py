@@ -6,6 +6,7 @@ flat, JSON-serializable list of items sorted newest-first.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Iterable
 
@@ -78,6 +79,78 @@ def recent_books(root: Path, limit: int = 12) -> list[dict]:
 
 
 def recent_audiobooks(root: Path, limit: int = 12) -> list[dict]:
-    """Audiobooks may be chapter-split; collapse to one entry per folder."""
-    raw = _scan(root, _AUDIOBOOK_EXTS, limit * 4)
-    return _dedup_by_parent(raw)[:limit]
+    """Return playable audiobook records, newest first."""
+    return audiobook_library(root, limit)
+
+
+def _natural_key(value: str) -> list[object]:
+    return [int(part) if part.isdigit() else part.casefold() for part in re.split(r"(\d+)", value)]
+
+
+def audiobook_library(root: Path, limit: int = 120) -> list[dict]:
+    """Group an audiobook folder into a book with its ordered playable tracks.
+
+    A single-file audiobook at the library root remains its own book. Paths are
+    always relative to ``root`` so the streaming endpoint can validate them.
+    """
+    if not root.exists() or not root.is_dir():
+        return []
+    grouped: dict[str, list[tuple[float, Path]]] = {}
+    try:
+        for path in root.rglob("*"):
+            try:
+                if not path.is_file() or path.suffix.lower() not in _AUDIOBOOK_EXTS:
+                    continue
+                rel_parent = path.parent.relative_to(root)
+                group_key = str(rel_parent) if str(rel_parent) != "." else f"__file__:{path.name}"
+                grouped.setdefault(group_key, []).append((path.stat().st_mtime, path))
+            except Exception:
+                continue
+    except Exception as exc:
+        logger.debug("audiobook scan failed root=%s: %s", root, exc)
+        return []
+
+    books: list[dict] = []
+    for group_key, files in grouped.items():
+        files.sort(key=lambda row: _natural_key(row[1].name))
+        tracks: list[dict] = []
+        total_size = 0
+        newest = 0.0
+        for index, (mtime, path) in enumerate(files):
+            try:
+                rel = str(path.relative_to(root))
+                size = path.stat().st_size
+            except Exception:
+                continue
+            total_size += size
+            newest = max(newest, mtime)
+            tracks.append({
+                "id": rel,
+                "title": path.stem,
+                "filename": path.name,
+                "rel": rel,
+                "size": size,
+                "mtime": mtime,
+                "ext": path.suffix.lower().lstrip("."),
+                "index": index,
+            })
+        if not tracks:
+            continue
+        first = tracks[0]
+        single_at_root = group_key.startswith("__file__:")
+        name = Path(first["filename"]).stem if single_at_root else Path(group_key).name
+        books.append({
+            "id": group_key,
+            "name": name,
+            "title": name,
+            "filename": first["filename"],
+            "rel": first["rel"],
+            "size": total_size,
+            "mtime": newest,
+            "ext": first["ext"],
+            "parent": "" if single_at_root else name,
+            "track_count": len(tracks),
+            "tracks": tracks,
+        })
+    books.sort(key=lambda item: float(item.get("mtime") or 0), reverse=True)
+    return books[:max(0, limit)]

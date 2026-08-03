@@ -1220,6 +1220,8 @@ document.addEventListener('alpine:init', () => {
     _scrubbing: false,
     _scrubPointerId: null,
     _scrubElement: null,
+    _resumeTime: 0,
+    _lastResumeSavedAt: 0,
 
     get active() {
       return !!(this.openKey && this.item);
@@ -1229,7 +1231,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.active) return null;
       return {
         kind: 'preview',
-        source: 'Preview',
+        source: this.item.sourceLabel || (this.item.mediaKind === 'audiobook' ? 'Audiobook' : 'Preview'),
         title: this.item.title || 'Preview',
         sub: this.item.sub || this.item.uploader || '',
         progress: this.duration ? Math.min(100, Math.max(0, (this.time / this.duration) * 100)) : null,
@@ -1310,6 +1312,8 @@ document.addEventListener('alpine:init', () => {
       if (!this.queue.some(x => x.key === key)) this.queue.unshift(normalised);
       this.duration = normalised.duration;
       this.time = 0;
+      this._resumeTime = normalised.mediaKind === 'audiobook' ? this._loadAudiobookResume(key) : 0;
+      this._lastResumeSavedAt = 0;
       this.loading = true;
       this.playing = false;
       this.error = '';
@@ -1389,6 +1393,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     onEnded() {
+      if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume(true);
       if (this.repeat) {
         this.seek(0);
         this._audioEl?.play?.().catch(() => {});
@@ -1399,6 +1404,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     close(resetSurface = true) {
+      if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
       this._audioEl = null;
@@ -1415,6 +1421,7 @@ document.addEventListener('alpine:init', () => {
       this.error = '';
       this._shouldAutoplay = false;
       this._fallbackTried = false;
+      this._resumeTime = 0;
       if (resetSurface) {
         try { Alpine.store('nowPlaying').surface = 'auto'; } catch {}
       }
@@ -1506,6 +1513,10 @@ document.addEventListener('alpine:init', () => {
 
     addCurrentToLibrary() {
       if (!this.item) return;
+      if (this.item.mediaKind === 'audiobook') {
+        this.openInApp();
+        return;
+      }
       window.dispatchEvent(new CustomEvent('music-preview-add-current', {
         detail: {
           recommendationId: this.item.recommendationId || '',
@@ -1515,6 +1526,13 @@ document.addEventListener('alpine:init', () => {
     },
 
     openInApp() {
+      if (this.item?.mediaKind === 'audiobook') {
+        try { Alpine.store('app').showTab('books'); } catch {}
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:books-audiobook-open', {
+          detail: { item: this.item.bookItem || this.item },
+        })), 30);
+        return;
+      }
       if (!this.item) {
         try { Alpine.store('app').showTab('music'); } catch {}
         return;
@@ -1532,6 +1550,14 @@ document.addEventListener('alpine:init', () => {
       this._audioEl = e?.target || this._audioEl;
       if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
         this.duration = e.target.duration;
+      }
+      if (this.item?.mediaKind === 'audiobook' && this._resumeTime > 0 && e?.target) {
+        const safeTime = Math.min(this._resumeTime, Math.max(0, (this.duration || 0) - 10));
+        if (safeTime > 0) {
+          try { e.target.currentTime = safeTime; } catch {}
+          this.time = safeTime;
+        }
+        this._resumeTime = 0;
       }
       this._syncMediaSession();
       this._syncMediaPosition();
@@ -1567,6 +1593,9 @@ document.addEventListener('alpine:init', () => {
       const a = e?.target;
       this.time = a?.currentTime || 0;
       this._syncMediaPosition();
+      if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
+        this._saveAudiobookResume();
+      }
       if (this.audioUrl && this.duration && this.time / this.duration > 0.7 && this.canPrefetch()) {
         this.prefetch(this.audioUrl, 262144, 786431);
       }
@@ -1596,16 +1625,49 @@ document.addEventListener('alpine:init', () => {
       return !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
     },
 
+    _loadAudiobookResume(key) {
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        return Math.max(0, Number(rows?.[key]?.time || 0));
+      } catch {
+        return 0;
+      }
+    },
+
+    _saveAudiobookResume(completed = false) {
+      const key = this.openKey;
+      if (!key || this.item?.mediaKind !== 'audiobook') return;
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        if (completed || (this.duration > 0 && this.time >= this.duration - 10)) delete rows[key];
+        else rows[key] = {
+          time: Math.max(0, Number(this.time || 0)),
+          duration: Math.max(0, Number(this.duration || 0)),
+          title: this.item?.title || '',
+          bookTitle: this.item?.bookTitle || this.item?.album || '',
+          updatedAt: Date.now(),
+        };
+        const trimmed = Object.fromEntries(Object.entries(rows)
+          .sort((a, b) => Number(b[1]?.updatedAt || 0) - Number(a[1]?.updatedAt || 0))
+          .slice(0, 500));
+        localStorage.setItem('hl_audiobook_progress_v1', JSON.stringify(trimmed));
+        this._lastResumeSavedAt = Date.now();
+      } catch { /* playback must not depend on resume storage */ }
+    },
+
     _armLoadTimeout() {
       clearTimeout(this._loadTimer);
       const expectedUrl = this.audioUrl;
       this._loadTimer = window.setTimeout(() => {
         if (!this.loading || !expectedUrl || this.audioUrl !== expectedUrl) return;
         if (this._tryFallback()) return;
-        this.error = 'Song took too long to load';
+        const message = this.item?.mediaKind === 'audiobook'
+          ? 'Audiobook took too long to load'
+          : 'Song took too long to load';
+        this.error = message;
         this.loading = false;
         this.playing = false;
-        try { Alpine.store('app').toast('Song took too long to load. Try again.', 'bad'); } catch {}
+        try { Alpine.store('app').toast(`${message}. Try again.`, 'bad'); } catch {}
       }, 8000);
     },
 
@@ -1635,10 +1697,10 @@ document.addEventListener('alpine:init', () => {
         if (next) this.play(next, this.queue);
         return;
       }
-      this.error = 'Preview failed to load';
+      this.error = this.item?.mediaKind === 'audiobook' ? 'Audiobook failed to load' : 'Preview failed to load';
       this.loading = false;
       this.playing = false;
-      try { Alpine.store('app').toast('Preview failed to load', 'bad'); } catch {}
+      try { Alpine.store('app').toast(this.error, 'bad'); } catch {}
     },
   });
 
@@ -1794,6 +1856,14 @@ document.addEventListener('alpine:init', () => {
       if (this.ignoreNextClick()) return true;
       if (!this.previewItem?.active || !window.matchMedia?.('(max-width: 760px)').matches) return false;
       const app = Alpine.store('app');
+      if (this.previewItem?.item?.mediaKind === 'audiobook') {
+        const needsSwitch = app?.activeTab !== 'books';
+        if (needsSwitch) app?.showTab?.('books');
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:books-audiobook-open', {
+          detail: { item: this.previewItem.item.bookItem || this.previewItem.item },
+        })), needsSwitch ? 60 : 0);
+        return true;
+      }
       const needsSwitch = app?.activeTab !== 'music_cinema';
       if (needsSwitch) app?.showTab?.('music_cinema');
       window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:music-player-open')), needsSwitch ? 60 : 0);

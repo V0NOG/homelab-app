@@ -13,9 +13,11 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import time
 from math import ceil
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -47,6 +49,16 @@ _JELLYFIN_IMAGE_PLACEHOLDER = (
     '</svg>'
 )
 
+_AUDIOBOOK_CONTENT_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".m4b": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+}
+
 
 def _require_cookie_auth(req: Request, *cookie_names: str) -> dict:
     try:
@@ -71,6 +83,65 @@ def _require_image_auth(req: Request) -> dict:
 
 def _require_preview_auth(req: Request) -> dict:
     return _require_cookie_auth(req, "hl_preview_token", "hl_image_token")
+
+
+def _safe_audiobook_path(relative_path: str) -> Path:
+    root = get_settings().final_audiobooks_dir.resolve()
+    try:
+        candidate = (root / str(relative_path or "")).resolve()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid audiobook path")
+    if candidate == root or not str(candidate).startswith(str(root) + os.sep):
+        raise HTTPException(status_code=400, detail="Invalid audiobook path")
+    if not candidate.is_file() or candidate.suffix.lower() not in _AUDIOBOOK_CONTENT_TYPES:
+        raise HTTPException(status_code=404, detail="Audiobook track not found")
+    return candidate
+
+
+def _stream_audiobook_file(path: Path, range_header: str = "") -> StreamingResponse:
+    size = path.stat().st_size
+    if size <= 0:
+        raise HTTPException(status_code=404, detail="Audiobook track is empty")
+    start, end, status_code = 0, size - 1, 200
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "private, max-age=60"}
+    if range_header:
+        match = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+        if not match:
+            raise HTTPException(status_code=416, detail="Invalid range")
+        start_text, end_text = match.groups()
+        if start_text:
+            start = int(start_text)
+            end = int(end_text) if end_text else size - 1
+        else:
+            suffix_length = int(end_text or "0")
+            if suffix_length <= 0:
+                raise HTTPException(status_code=416, detail="Invalid range")
+            start, end = max(0, size - suffix_length), size - 1
+        if start >= size or end < start:
+            raise HTTPException(status_code=416, detail="Range not satisfiable")
+        end = min(end, size - 1)
+        status_code = 206
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    length = end - start + 1
+    headers["Content-Length"] = str(length)
+
+    def chunks():
+        with path.open("rb") as handle:
+            handle.seek(start)
+            remaining = length
+            while remaining > 0:
+                chunk = handle.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+                yield chunk
+
+    return StreamingResponse(
+        chunks(),
+        status_code=status_code,
+        media_type=_AUDIOBOOK_CONTENT_TYPES[path.suffix.lower()],
+        headers=headers,
+    )
 
 
 # ── Liveness ──────────────────────────────────────────────────────────────────
@@ -794,3 +865,18 @@ async def audiobooks_recently_added(req: Request):
     settings = get_settings()
     items = await asyncio.to_thread(library_scan.recent_audiobooks, settings.final_audiobooks_dir, 24)
     return JSONResponse({"items": items})
+
+
+@router.get("/api/v1/audiobooks/library")
+async def audiobooks_library(req: Request):
+    require_auth(req)
+    from app.services.media import library_scan
+    settings = get_settings()
+    items = await asyncio.to_thread(library_scan.audiobook_library, settings.final_audiobooks_dir, 240)
+    return JSONResponse({"items": items})
+
+
+@router.get("/api/v1/audiobooks/stream")
+async def audiobook_stream(req: Request, path: str):
+    _require_preview_auth(req)
+    return _stream_audiobook_file(_safe_audiobook_path(path), req.headers.get("range") or "")

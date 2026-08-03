@@ -116,6 +116,11 @@ function booksView() {
     bookMobileDeliveryItem: null,
     bookMobileTransferDetailOpen: false,
     bookMobileListDetailOpen: false,
+    booksDesktopAppSwitcherOpen: false,
+    booksDesktopDetailOpen: false,
+    booksDesktopDeliveryOpen: false,
+    booksDesktopDetailItem: null,
+    booksDesktopDetailKind: 'book',
     bookRecommendations: [],
     bookRecommendationsLoading: false,
     bookRecommendationsStatus: '',
@@ -136,6 +141,7 @@ function booksView() {
     audioLoading: false,
     audioStatus: '',
     audioRecentlyAdded: [],
+    audioLibraryItems: [],
     audioRecentLoading: false,
     audioRecommendations: [],
     audioRecommendationsLoading: false,
@@ -224,6 +230,17 @@ function booksView() {
         window.addEventListener('pimedia:media-section', (event) => {
           const detail = event.detail || {};
           if (detail.tab === 'books') this.setSection(detail.section || 'search');
+        });
+      }
+      if (!this._audiobookPlayerBound) {
+        this._audiobookPlayerBound = true;
+        window.addEventListener('pimedia:books-audiobook-open', (event) => {
+          const item = event.detail?.item || Alpine.store('previewPlayer')?.item?.bookItem;
+          this.setSection('audio');
+          if (item) {
+            this.audioSelected = { ...item, _kind: 'audiobook' };
+            this.booksDesktopDetailItem = this.audioSelected;
+          }
         });
       }
       this.bindBookQueueAutomation();
@@ -1290,6 +1307,70 @@ function booksView() {
       Alpine.store('app').showTab(tab);
     },
 
+    booksDesktopVisitApp(tab) {
+      this.booksDesktopAppSwitcherOpen = false;
+      this.bookMobileVisitApp(tab);
+    },
+
+    booksDesktopSectionLabel() {
+      return {
+        search: 'Discover', detail: 'Discover', library: 'Library', lists: 'Reading lists',
+        audio: 'Audiobooks', queue: 'Transfers', reader: 'Reader', recommendations: 'Discover',
+      }[this.section] || 'Books';
+    },
+
+    async booksDesktopOpenDetail(item, kind = '') {
+      if (!item) return;
+      const isAudio = kind === 'audiobook' || item?._kind === 'audiobook' || item?.category === 'audiobooks';
+      this.booksDesktopDetailKind = isAudio ? 'audiobook' : 'book';
+      this.booksDesktopDetailItem = { ...item, _kind: isAudio ? 'audiobook' : (item?._kind || 'book') };
+      this.booksDesktopDetailOpen = true;
+      this.hydrateBookCovers([this.booksDesktopDetailItem], 1);
+      if (isAudio) this.audioSelected = this.booksDesktopDetailItem;
+      else this.selectedBook = this.booksDesktopDetailItem;
+    },
+
+    booksDesktopCloseDetail() {
+      this.booksDesktopDetailOpen = false;
+      this.booksDesktopDeliveryOpen = false;
+      this.booksDesktopDetailItem = null;
+    },
+
+    booksDesktopOpenDelivery(item = this.booksDesktopDetailItem) {
+      if (!item) return;
+      this.bookMobileDeliveryItem = item;
+      this.booksDesktopDeliveryOpen = true;
+    },
+
+    async booksDesktopPrimaryAction(item = this.booksDesktopDetailItem) {
+      if (!item) return;
+      if (this.booksDesktopDetailKind === 'audiobook' || item?._kind === 'audiobook') {
+        if (item?.rel || item?.path) {
+          this.playAudiobook(item);
+          this.booksDesktopDetailOpen = false;
+          return;
+        }
+        this.booksDesktopDetailOpen = false;
+        this.openAudiobookDetail(item, { search: true });
+        return;
+      }
+      this.booksDesktopDetailOpen = false;
+      await this.openSelectedReader(item);
+    },
+
+    booksDesktopPrimaryLabel(item = this.booksDesktopDetailItem) {
+      if (this.booksDesktopDetailKind === 'audiobook' || item?._kind === 'audiobook') {
+        return (item?.rel || item?.path) ? (this.isAudiobookActive(item) ? 'Pause / resume' : 'Listen now') : 'Find audiobook';
+      }
+      return this.isBookOffline(item) ? 'Open reader' : 'Download & read';
+    },
+
+    booksDesktopContinueItem() {
+      const playerItem = Alpine.store('previewPlayer')?.item;
+      if (playerItem?.mediaKind === 'audiobook' && playerItem.bookItem) return playerItem.bookItem;
+      return this.bookReaderItem || null;
+    },
+
     async openBookMobileDetail(item, kind = '') {
       if (!item) return;
       const isAudio = kind === 'audiobook' || item?._kind === 'audiobook' || item?.category === 'audiobooks';
@@ -1352,14 +1433,9 @@ function booksView() {
         this.bookMobileActionBusy = true;
         try {
           if (item?.rel || item?.path) {
-            if (!this.audiobookshelfUrl) await this._loadAudiobookshelfDestination();
-            if (this.audiobookshelfUrl) {
-              const opened = window.open(this.audiobookshelfUrl, '_blank', 'noopener,noreferrer');
-              if (!opened) window.location.assign(this.audiobookshelfUrl);
-              return true;
-            }
-            Alpine.store('app').toast('Audiobookshelf is not configured yet', 'warn');
-            return false;
+            this.playAudiobook(item);
+            this.closeBookMobileDetail();
+            return true;
           }
           const source = this.normalizeAudioSource(item);
           if (source?.magnet) {
@@ -3045,6 +3121,16 @@ function booksView() {
 
     openBookDetail(item, opts = {}) {
       if (!item) return;
+      if (!this.isBookMobileLayout()) {
+        this.pickBook(this.mergeBookDetail(item, null));
+        this.booksDesktopOpenDetail(this.selectedBook, 'book');
+        if (opts.resolve || item._suggestionKind === 'recommendation') {
+          this.resolveBookDetailEdition(item, { toast: false }).then(resolved => {
+            if (resolved && this.booksDesktopDetailOpen) this.booksDesktopDetailItem = resolved;
+          });
+        }
+        return;
+      }
       this.pickBook(this.mergeBookDetail(item, null));
       this.bookSuggestionsOpen = false;
       this.bookDetailStatus = '';
@@ -3281,6 +3367,90 @@ function booksView() {
       if (this.bookSeedResults.length) this.selectBookSeed(this.bookSeedResults[0]);
     },
 
+    audiobookTracks(item = {}) {
+      const tracks = Array.isArray(item?.tracks) && item.tracks.length
+        ? item.tracks
+        : ((item?.rel || item?.path) ? [{
+          id: item.rel || item.path,
+          rel: item.rel || item.path,
+          title: item.filename ? String(item.filename).replace(/\.[^.]+$/, '') : this.audioDisplayTitle(item),
+          filename: item.filename || '',
+          index: 0,
+        }] : []);
+      return tracks.filter(track => track?.rel || track?.path);
+    },
+
+    audiobookPreviewQueue(item = {}) {
+      const tracks = this.audiobookTracks(item);
+      const bookTitle = this.audioDisplayTitle(item);
+      const author = this.audioDisplayAuthor(item);
+      const artworkUrl = this.bookCoverUrl(item);
+      return tracks.map((track, index) => {
+        const rel = track.rel || track.path;
+        const streamUrl = API.audiobookStreamUrl(rel);
+        return {
+          key: `audiobook:${rel}`,
+          id: `audiobook:${rel}`,
+          url: streamUrl,
+          streamUrl,
+          mediaKind: 'audiobook',
+          sourceLabel: 'Audiobook',
+          provider: 'PiMedia audiobook library',
+          title: tracks.length === 1 ? bookTitle : (track.title || track.filename || `Part ${index + 1}`),
+          sub: [bookTitle, tracks.length > 1 ? `Part ${index + 1} of ${tracks.length}` : author].filter(Boolean).join(' · '),
+          artist: author,
+          album: bookTitle,
+          bookTitle,
+          artworkUrl,
+          bookItem: { ...item, _kind: 'audiobook' },
+          trackIndex: index,
+        };
+      });
+    },
+
+    audiobookResumeTrackIndex(item = {}) {
+      const queue = this.audiobookPreviewQueue(item);
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        const candidates = queue.map((track, index) => ({ index, row: rows?.[track.key] }))
+          .filter(candidate => Number(candidate.row?.time || 0) > 0)
+          .sort((a, b) => Number(b.row.updatedAt || 0) - Number(a.row.updatedAt || 0));
+        return candidates[0]?.index || 0;
+      } catch {
+        return 0;
+      }
+    },
+
+    audiobookResumePercent(item = {}) {
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        const progress = this.audiobookTracks(item).map(track => rows?.[`audiobook:${track.rel || track.path}`])
+          .filter(row => Number(row?.time || 0) > 0 && Number(row?.duration || 0) > 0)
+          .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))[0];
+        return progress ? Math.max(0, Math.min(100, Math.round(Number(progress.time) / Number(progress.duration) * 100))) : 0;
+      } catch {
+        return 0;
+      }
+    },
+
+    playAudiobook(item = this.audioSelected, trackIndex = null) {
+      if (!item) return false;
+      const queue = this.audiobookPreviewQueue(item);
+      if (!queue.length) {
+        Alpine.store('app').toast('This audiobook has no playable local tracks yet', 'warn');
+        return false;
+      }
+      const index = trackIndex == null ? this.audiobookResumeTrackIndex(item) : Math.max(0, Math.min(queue.length - 1, Number(trackIndex) || 0));
+      this.audioSelected = { ...item, _kind: 'audiobook' };
+      Alpine.store('previewPlayer')?.play(queue[index], queue);
+      return true;
+    },
+
+    isAudiobookActive(item = {}) {
+      const key = Alpine.store('previewPlayer')?.openKey || '';
+      return this.audiobookTracks(item).some(track => key === `audiobook:${track.rel || track.path}`);
+    },
+
     async loadAudioTab(refresh = false) {
       if (this._audioLoaded && !refresh) return;
       this._audioLoaded = true;
@@ -3307,10 +3477,12 @@ function booksView() {
     async _loadAudioRecentlyAdded() {
       this.audioRecentLoading = true;
       try {
-        const data = await API.audiobooksRecentlyAdded();
-        this.audioRecentlyAdded = (data.items || []).slice(0, 24);
+        const data = await API.audiobooksLibrary();
+        this.audioLibraryItems = data.items || [];
+        this.audioRecentlyAdded = this.audioLibraryItems.slice(0, 24);
         this.hydrateBookCovers(this.audioRecentlyAdded.slice(0, 6), 2);
       } catch (e) {
+        this.audioLibraryItems = [];
         this.audioRecentlyAdded = [];
         if (e?.status === 401) this.audioStatus = 'Your session has expired. Please sign in again.';
       } finally {
@@ -3975,6 +4147,10 @@ function booksView() {
     openListItem(item) {
       if (!item) return;
       const source = String(item.source || item.kind || '').toLowerCase();
+      if (!this.isBookMobileLayout()) {
+        this.booksDesktopOpenDetail(item, source.includes('audio') || source.includes('audiobook') ? 'audiobook' : 'book');
+        return;
+      }
       if (source.includes('audio') || source.includes('audiobook')) {
         this.openAudiobookDetail(item, { search: true });
         return;

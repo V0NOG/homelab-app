@@ -523,5 +523,13 @@ const API = (() => {
     audiobookshelfLibraries: () => get('/api/v1/audiobookshelf/libraries'),
     booksRecentlyAdded:    () => get('/api/v1/books/recently-added'),
     audiobooksRecentlyAdded: () => get('/api/v1/audiobooks/recently-added'),
+    audiobooksLibrary:     () => get('/api/v1/audiobooks/library'),
+    audiobookStreamUrl:    (path) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/audiobooks`;
+      }
+      return `/api/v1/audiobooks/stream?${qs({ path })}`;
+    },
   };
 })();
