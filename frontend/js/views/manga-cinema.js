@@ -101,10 +101,12 @@ function mangaCinemaView() {
         this.section = 'offline';
       } else {
         // Keep the mobile shell interactive while local storage and remote
-        // providers warm in the background. Recommendations begin as soon as
-        // sources/library resolve, rather than holding up Alpine's first paint.
-        Promise.allSettled([this.loadSources(), this.loadLibrary()])
-          .then(() => this.loadRecommendations());
+        // providers warm in the background. Recommendations use a small fast
+        // provider set immediately instead of waiting behind the library.
+        // Recommendations have their own provider/cache path and should never
+        // wait for a full library/source refresh before Discover can paint.
+        this.loadRecommendations();
+        Promise.allSettled([this.loadSources(), this.loadLibrary()]);
         window.setTimeout(() => this.initOffline(), 0);
       }
     },
@@ -197,6 +199,7 @@ function mangaCinemaView() {
 
 	    mangaMobileVisitApp(tab) {
 	      this.mangaMobileAppSwitcherOpen = false;
+	      this.mangaDesktopAppSwitcherOpen = false;
 	      if (tab === 'settings') {
 	        Alpine.store('app')?.openSettingsSection?.();
 	        return;
@@ -644,10 +647,11 @@ function mangaCinemaView() {
 	      // The full search still uses every enabled source. The initial mobile
 	      // rail uses the fast, cover-rich providers so one slow catalogue cannot
 	      // hold the entire Discover page open.
-	      const mobilePriority = ['asurascans', 'hivetoons'];
-	      const recommendationSources = mobile
-	        ? mobilePriority.filter(source => enabledSources.includes(source)).join(',') || enabledSources.slice(0, 2).join(',')
-	        : enabledSources.join(',');
+	      const fastPriority = ['asurascans', 'mgeko', 'mangakatana'];
+	      const fastSources = enabledSources.length
+	        ? fastPriority.filter(source => enabledSources.includes(source))
+	        : fastPriority;
+	      const recommendationSources = (fastSources.length ? fastSources : enabledSources.slice(0, mobile ? 2 : 3)).join(',');
 	      const cacheKey = `hl_manga_cinema_recommendations_v1:${q.toLowerCase() || 'default'}:${recommendationSources}`;
 	      if (!refresh) {
 	        try {
@@ -657,6 +661,9 @@ function mangaCinemaView() {
 	            this.recommendationStatus = `${cached.items.length} cached recommendation${cached.items.length === 1 ? '' : 's'}`;
 	            this._recommendationsLoaded = true;
 	            Alpine.nextTick(() => this.mangaCinemaUpdateCarousel('#mangaCinemaRecommendations'));
+	            // A fresh cached rail is immediately usable. Refresh remains an
+	            // explicit action instead of turning every visit into a wait.
+	            return;
 	          }
 	        } catch {}
 	      }

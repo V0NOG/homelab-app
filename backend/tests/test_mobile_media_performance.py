@@ -81,7 +81,7 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "trustedArtwork" in music
     assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api
     assert "mobile ? 12 : 24" in manga
-    assert "mobilePriority = ['asurascans', 'hivetoons']" in manga
+    assert "fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in manga
     assert "recommendations.slice(0,6)" in html
     assert "PiMedia · Manga" in mock
     assert "aria-pressed" in mock and "libraryBook.active" in mock

@@ -424,7 +424,9 @@ document.addEventListener('alpine:init', () => {
     workoutAppUrl() {
       const host = String(window.location.hostname || '').trim();
       const target = host && host !== 'localhost' && host !== '127.0.0.1' ? host : '192.168.1.202';
-      return `https://${target}:8444/`;
+      // Workout also has a LAN HTTP listener so Safari/iOS never strands the
+      // user on an untrusted Caddy certificate warning or a blank unload page.
+      return `http://${target}:8445/`;
     },
 
     openWorkoutApp() {
@@ -1939,6 +1941,13 @@ document.addEventListener('alpine:init', () => {
       if (this.ignoreNextClick()) return true;
       if (this.previewItem?.active && this.previewItem?.item?.mediaKind === 'audiobook') {
         return this.previewItem.openExpanded();
+      }
+      if (this.previewItem?.active) {
+        const app = Alpine.store('app');
+        const needsSwitch = app?.activeTab !== 'music_cinema';
+        if (needsSwitch) app?.showTab?.('music_cinema');
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:music-player-open')), needsSwitch ? 60 : 0);
+        return true;
       }
       return this.openMobilePreviewPlayer();
     },

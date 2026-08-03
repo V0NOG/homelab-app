@@ -1070,6 +1070,11 @@ function torrentsView() {
     torrentMediaTitleAliases(item = this.selectedTorrent || {}) {
       const arrayValues = [item.aliases, item.alternativeTitles, item.alternative_titles]
         .flatMap(value => Array.isArray(value) ? value : []);
+      const canonical = String(item.mediaTitle || item.searchTitle || this.torrentCinemaTitle(item) || '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      // TMDB keeps Japanese script as the original title, while anime torrent
+      // releases commonly use romanised catalogue names.
+      const sourceAliases = canonical === 'the seven deadly sins' ? ['Nanatsu no Taizai'] : [];
       const values = [
         item.mediaTitle,
         item.searchTitle,
@@ -1079,6 +1084,7 @@ function torrentsView() {
         item.originalName,
         item.original_name,
         ...arrayValues,
+        ...sourceAliases,
       ];
       const seen = new Set();
       return values
@@ -1396,7 +1402,19 @@ function torrentsView() {
       return (rows || [])
         .filter(item => this.hasValidMagnet(item) && Number(item?.seeders || 0) > 0)
         .filter(item => this.torrentCandidateTitleMatches(item, media))
+        .filter(item => !this.torrentCandidateConflictsMediaKind(item, media))
         .sort((a, b) => this.torrentCandidateScore(b, media) - this.torrentCandidateScore(a, media))[0] || null;
+    },
+
+    torrentCandidateConflictsMediaKind(item, media = this.selectedTorrent || {}) {
+      const kind = this.torrentMediaKind(media);
+      if (kind !== 'tv' && kind !== 'anime') return false;
+      const release = String(item?.torrentTitle || item?.title || '').toLowerCase();
+      const selectedTitle = this.torrentCinemaTitle(media).toLowerCase();
+      const movieOnly = /\b(movie|feature[ ._-]?film|ova|oad|special|cursed by light|prisoners of the sky|grudge of edinburgh)\b/i;
+      if (!movieOnly.test(release) || movieOnly.test(selectedTitle)) return false;
+      const episodic = /\bS\d{1,2}(?:E\d{1,3})?\b|\bseason[ ._-]*\d{1,2}\b|\b(?:batch|complete series|complete season|episodes?|eps?)[ ._-]*\d/i;
+      return !episodic.test(release);
     },
 
     torrentCandidateTitleMatches(item, media = this.selectedTorrent || {}) {
@@ -3257,7 +3275,24 @@ function torrentsView() {
       try {
         const data = await API.torrentRecommendationSeeds(q, 8);
         this.torrentSeedOpen = false;
-        this.torrentSeedResults = data.items || [];
+        const normalize = value => String(value || '').toLowerCase()
+          .replace(/[^a-z0-9]+/g, ' ').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
+        const wanted = normalize(q);
+        const desktopKind = this.normalizeSearchCategory(this.category || 'all');
+        const mobileKind = String(this.mobileTorrentFilter || 'all').toLowerCase();
+        const requestedKind = window.matchMedia?.('(max-width: 760px)')?.matches && mobileKind !== 'all'
+          ? mobileKind
+          : desktopKind;
+        const rows = (data.items || []).filter(item => {
+          if (!requestedKind || requestedKind === 'all') return true;
+          const kind = this.torrentMediaKind(item);
+          return requestedKind === 'movies' ? kind === 'movie' : kind === requestedKind;
+        });
+        this.torrentSeedResults = rows.sort((a, b) => {
+          const exact = title => title === wanted ? 3 : (title.startsWith(wanted) ? 2 : (title.includes(wanted) ? 1 : 0));
+          return exact(normalize(this.torrentCinemaTitle(b))) - exact(normalize(this.torrentCinemaTitle(a)))
+            || Number(b.popularity || 0) - Number(a.popularity || 0);
+        });
         await new Promise(resolve => Alpine.nextTick(resolve));
         this.torrentSeedOpen = this.torrentSeedResults.length > 0;
         this.torrentSeedStatus = this.torrentSeedResults.length ? `${this.torrentSeedResults.length} found` : 'No matches found';

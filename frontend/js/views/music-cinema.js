@@ -81,6 +81,10 @@ function musicCinemaView() {
     mobileRepairOpen: false,
     mobilePlaylistPickerOpen: false,
     mobilePlaylistPickerBusy: '',
+    desktopAppSwitcherOpen: false,
+    desktopPlayerOpen: false,
+    desktopLibraryMode: 'songs',
+    desktopPlaylistEditing: false,
     mobileLibraryMode: 'songs',
     mobileLibraryHeading: '',
     _mobileLibraryObserver: null,
@@ -162,6 +166,10 @@ function musicCinemaView() {
       this.mobileRepairOpen = false;
       this.mobilePlaylistPickerOpen = false;
       this.mobilePlaylistPickerBusy = '';
+      this.desktopAppSwitcherOpen = false;
+      this.desktopPlayerOpen = false;
+      this.desktopLibraryMode = 'songs';
+      this.desktopPlaylistEditing = false;
       this.mobileLibraryMode = 'songs';
       this.mobileLibraryHeading = '';
       this._mobilePlayerTouchY = 0;
@@ -181,10 +189,14 @@ function musicCinemaView() {
       this._previewEventsBound = true;
       window.addEventListener('music-preview-add-current', event => this.importPreviewCurrent(event.detail || {}));
       window.addEventListener('music-preview-open-current', event => this.openPreviewCurrent(event.detail || {}));
+      window.addEventListener('pimedia:music-player-open', () => {
+        if (window.matchMedia?.('(max-width: 760px)')?.matches) this.mobilePlayerOpen = true;
+        else this.desktopPlayerOpen = true;
+      });
     },
 
     setSection(section) {
-      const next = ['discover', 'search', 'detail', 'queue', 'library', 'repair'].includes(section) ? section : 'discover';
+      const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair'].includes(section) ? section : 'discover';
       const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
@@ -197,6 +209,7 @@ function musicCinemaView() {
         if (previous !== 'library') this.libraryMobilePane = 'songs';
         Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
       }
+      if (next === 'playlists') Promise.allSettled([this.loadLibrary(false), this.loadPlaylists(false)]);
       if (next === 'repair') Promise.allSettled([this.loadRepair(false), this.loadRepairHistory()]);
     },
 
@@ -219,9 +232,25 @@ function musicCinemaView() {
 
     mobileVisitApp(tab) {
       this.mobileAppSwitcherOpen = false;
+      this.desktopAppSwitcherOpen = false;
       if (tab === 'settings') return Alpine.store('app')?.openSettingsSection?.();
       if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();
       if (tab !== 'music_cinema') Alpine.store('app')?.showTab?.(tab);
+    },
+
+    desktopVisitApp(tab) {
+      this.desktopAppSwitcherOpen = false;
+      this.mobileVisitApp(tab);
+    },
+
+    desktopSetLibraryMode(mode = 'songs') {
+      this.desktopLibraryMode = ['songs', 'albums', 'artists'].includes(mode) ? mode : 'songs';
+      this.libraryFilter = '';
+      this.resetLibraryWindow();
+    },
+
+    desktopLibraryCollections(mode = this.desktopLibraryMode) {
+      return this.mobileLibraryCollections(mode).slice(0, 72);
     },
 
     mobileSetLibraryMode(mode = 'songs') {
@@ -2520,7 +2549,9 @@ function musicCinemaView() {
     },
 
     openPreviewCurrent(detail = {}) {
-      this.applyPreviewDetail(detail);
+      if (!this.applyPreviewDetail(detail)) return;
+      if (window.matchMedia?.('(max-width: 760px)')?.matches) this.mobilePlayerOpen = true;
+      else this.desktopPlayerOpen = true;
     },
 
     sourceQuery(item) {

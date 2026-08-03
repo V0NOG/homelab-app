@@ -207,6 +207,9 @@ def _public_seed(item: dict) -> dict:
         "tmdbId": item.get("id"),
         "type": kind,
         "title": title,
+        "originalTitle": (item.get("original_title") or "").strip(),
+        "originalName": (item.get("original_name") or "").strip(),
+        "popularity": float(item.get("popularity") or 0),
         "year": year,
         "posterUrl": tmdb.poster_url(item.get("poster_path") or "", "w185"),
         "overview": (item.get("overview") or "").strip()[:220],
@@ -1244,15 +1247,41 @@ async def recommendation_seeds(
     limit: int = Query(8, ge=1, le=12),
     _: None = Depends(require_auth),
 ):
-    direct_result, people_result = await asyncio.gather(
+    direct_result, tv_result, movie_result, people_result = await asyncio.gather(
         tmdb.search_multi(q, limit=limit),
+        tmdb.search_tv(q),
+        tmdb.search_movie(q),
         tmdb.search_person_credits(q, limit=limit),
     )
     direct_items, direct_status = direct_result
+    tv_items, tv_status = tv_result
+    movie_items, movie_status = movie_result
     person_items, person_status = people_result
+    tv_items = [
+        {
+            **item,
+            "media_type": "tv",
+            **({"category": "anime"} if item.get("original_language") == "ja" and 16 in (item.get("genre_ids") or []) else {}),
+        }
+        for item in tv_items
+    ]
+    movie_items = [{**item, "media_type": "movie"} for item in movie_items]
+
+    def _seed_rank(item: dict) -> tuple[float, float]:
+        normalise = lambda value: re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+        wanted = re.sub(r"^the\s+", "", normalise(q))
+        names = [
+            re.sub(r"^the\s+", "", normalise(item.get(key)))
+            for key in ("title", "name", "original_title", "original_name")
+        ]
+        exact = max((3 if name == wanted else 2 if name.startswith(wanted) else 1 if wanted and wanted in name else 0) for name in names)
+        return float(exact), float(item.get("popularity") or 0)
+
     seen: set[tuple[str, int]] = set()
     items = []
-    for item in [*direct_items, *person_items]:
+    candidates = [*direct_items, *tv_items, *movie_items, *person_items]
+    candidates.sort(key=_seed_rank, reverse=True)
+    for item in candidates:
         ident = (str(item.get("media_type") or ""), int(item.get("id") or 0))
         if ident in seen:
             continue
@@ -1260,7 +1289,8 @@ async def recommendation_seeds(
         items.append(item)
         if len(items) >= limit:
             break
-    status = "ok" if items else (direct_status if direct_status != "ok" else person_status)
+    statuses = (direct_status, tv_status, movie_status, person_status)
+    status = "ok" if items else next((value for value in statuses if value != "ok"), "ok")
     return JSONResponse({
         "items": [_public_seed(item) for item in items],
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},

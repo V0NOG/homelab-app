@@ -164,6 +164,7 @@ def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
     torrents_js = (ROOT / "frontend/js/views/torrents.js").read_text()
     api_js = (ROOT / "frontend/js/api.js").read_text()
     workout_app = (ROOT / "ops/workout/workout-frontend/src/App.jsx").read_text()
+    workout_proxy = (ROOT / "ops/workout/lan/Caddyfile").read_text()
     views = "\n".join(
         (ROOT / path).read_text()
         for path in (
@@ -179,7 +180,8 @@ def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
     shared_gear = "M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7"
     assert "openWorkoutApp()" in app_js
     assert "window.location.assign(this.workoutAppUrl())" in app_js
-    assert "return `https://${target}:8444/`;" in app_js
+    assert "return `http://${target}:8445/`;" in app_js
+    assert "http://192.168.1.202:8445, http://pimedia.local:8445" in workout_proxy
     assert "if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();" in torrents_js
     assert "window.open('https://pimedia.local:8444/" not in views
     assert '@click.prevent="$store.app.openWorkoutApp()"' in html

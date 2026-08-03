@@ -94,3 +94,60 @@ def test_jellyfin_episode_map_groups_exact_seasons(monkeypatch):
     monkeypatch.setattr(jellyfin, "_get", fake_get)
 
     assert asyncio.run(jellyfin.series_episode_numbers("The Pitt")) == {1: [2], 2: [4, 5]}
+
+
+def test_anime_seed_keeps_original_title_alias_and_frontend_rejects_movies():
+    seed = torrents._public_seed({
+        "id": 62104,
+        "media_type": "tv",
+        "category": "anime",
+        "name": "The Seven Deadly Sins",
+        "original_name": "Nanatsu no Taizai",
+        "first_air_date": "2014-10-05",
+        "popularity": 87.4,
+    })
+    assert seed["type"] == "anime"
+    assert seed["originalName"] == "Nanatsu no Taizai"
+    assert seed["popularity"] == 87.4
+
+    js = (ROOT / "frontend" / "js" / "views" / "torrents.js").read_text()
+    assert "torrentCandidateConflictsMediaKind" in js
+    assert "Nanatsu no Taizai" in js
+    assert "cursed by light" in js
+    assert "prisoners of the sky" in js
+    assert "requestedKind === 'movies' ? kind === 'movie' : kind === requestedKind" in js
+    assert "Manual source selected. Automatic searches will not replace it." in js
+
+
+def test_seed_search_ranks_exact_anime_series_ahead_of_movies(monkeypatch):
+    exact = {
+        "id": 62104,
+        "name": "The Seven Deadly Sins",
+        "original_name": "Nanatsu no Taizai",
+        "original_language": "ja",
+        "genre_ids": [16],
+        "first_air_date": "2014-10-05",
+        "popularity": 80,
+    }
+    movie = {
+        "id": 843241,
+        "title": "The Seven Deadly Sins: Cursed by Light",
+        "release_date": "2021-07-02",
+        "popularity": 120,
+    }
+
+    async def multi(*_args, **_kwargs): return [{**movie, "media_type": "movie"}], "ok"
+    async def tv(*_args, **_kwargs): return [exact], "ok"
+    async def movies(*_args, **_kwargs): return [movie], "ok"
+    async def people(*_args, **_kwargs): return [], "ok"
+
+    monkeypatch.setattr(tmdb, "search_multi", multi)
+    monkeypatch.setattr(tmdb, "search_tv", tv)
+    monkeypatch.setattr(tmdb, "search_movie", movies)
+    monkeypatch.setattr(tmdb, "search_person_credits", people)
+
+    response = asyncio.run(torrents.recommendation_seeds("The Seven Deadly Sins", 8, None))
+    payload = json.loads(response.body.decode("utf-8"))
+    assert payload["items"][0]["tmdbId"] == 62104
+    assert payload["items"][0]["type"] == "anime"
+    assert payload["items"][0]["originalName"] == "Nanatsu no Taizai"

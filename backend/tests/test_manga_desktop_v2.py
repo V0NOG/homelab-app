@@ -59,3 +59,13 @@ def test_desktop_context_chapter_lists_use_readable_text_and_icon_sizes():
     assert ".mangaDesktopInspectorChapters > article strong { font-size:11px" in css
     assert ".mangaDesktopInspectorChapters > article small { margin-top:4px; color:#8e99a8; font-size:9px" in css
     assert ".mangaDesktopInspectorChapters svg { width:18px!important; height:18px!important; }" in css
+
+
+def test_switcher_closes_and_recommendations_do_not_wait_for_library():
+    script = (ROOT / "frontend" / "js" / "views" / "manga-cinema.js").read_text()
+    html = (ROOT / "frontend" / "index.html").read_text()
+
+    assert "this.mangaDesktopAppSwitcherOpen = false" in script
+    assert '<button class="active" type="button" @click="mangaMobileVisitApp(\'manga_cinema\')">' in html
+    assert "this.loadRecommendations();\n        Promise.allSettled([this.loadSources(), this.loadLibrary()]);" in script
+    assert "const fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in script
