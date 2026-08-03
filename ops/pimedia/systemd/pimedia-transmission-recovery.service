@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore Transmission after the PiMedia NAS mount is available
+After=network-online.target remote-fs.target
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/mountpoint -q /mnt/media
+ExecStart=/usr/bin/systemctl start transmission-daemon.service
+

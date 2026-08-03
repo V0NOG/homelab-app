@@ -45,5 +45,17 @@ sudo systemctl start torrent-api-py.service
 - Secrets are loaded from `/home/von/homelab-app/.env.docker`.
 - The `.env.docker` file is generated from the current systemd service
   environment by `export-systemd-env.sh`.
+
+### Transmission recovery after a delayed NAS mount
+
+Transmission intentionally depends on `/mnt/media` so downloads can never
+spill onto the Pi's root disk. Install the recovery timer to start it once a
+late NFS mount becomes available:
+
+```bash
+sudo cp ops/pimedia/systemd/pimedia-transmission-recovery.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pimedia-transmission-recovery.timer
+```
 - Runtime state remains on the host in `/home/von/homelab-app/user_data`,
   `/home/von/homelab-app/runtime`, `/home/von/music-requests`, and `/mnt/media`.

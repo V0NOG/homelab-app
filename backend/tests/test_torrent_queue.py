@@ -99,6 +99,71 @@ def _payload(path: Path, name: str = "episode.mkv") -> Path:
     return fp
 
 
+def test_engine_outage_failures_retry_automatically_without_changing_source(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "engine-retry"
+    entry = _entry(
+        "engine-retry",
+        root,
+        status="failed",
+        progress=0.0,
+        transmission_id=None,
+        error="Transmission: Unable to send request to 'http://localhost:9091/transmission/rpc/': Could not connect to server",
+    )
+    original_magnet = entry["magnet"]
+    retried = []
+
+    async def fake_retry(qid):
+        retried.append(qid)
+        tq._queue[qid]["status"] = "queued"
+        return tq._queue[qid]
+
+    monkeypatch.setattr(tq.transmission, "is_available", lambda: asyncio.sleep(0, True))
+    monkeypatch.setattr(tq, "retry_existing", fake_retry)
+
+    assert asyncio.run(tq.retry_engine_failures()) == 1
+    assert retried == ["engine-retry"]
+    assert tq.get_item("engine-retry")["magnet"] == original_magnet
+    assert "restored" in tq.get_item("engine-retry")["status_message"].lower()
+
+
+def test_source_failure_is_not_treated_as_download_engine_outage(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "source-failure"
+    _entry("source-failure", root, status="failed", progress=0.0, transmission_id=None, error="No peers supplied metadata")
+    monkeypatch.setattr(tq.transmission, "is_available", lambda: asyncio.sleep(0, True))
+
+    assert asyncio.run(tq.retry_engine_failures()) == 0
+    assert tq.get_item("source-failure")["status"] == "failed"
+
+
+def test_only_engine_recovered_ready_books_are_dispatched_automatically(isolated_queue, monkeypatch):
+    root = isolated_queue.staging_base_dir / "recovered-book"
+    _entry(
+        "recovered-book",
+        root,
+        status="ready",
+        category="ebooks",
+        engine_recovered_at=int(time.time()),
+        book_auto_import=False,
+    )
+    _entry("ordinary-review", isolated_queue.staging_base_dir / "ordinary", status="ready", category="ebooks", book_auto_import=False)
+    dispatched = []
+
+    async def fake_dispatch(qid):
+        dispatched.append(qid)
+
+    monkeypatch.setattr(tq, "_auto_book_dispatch", fake_dispatch)
+
+    async def run():
+        count = await tq.dispatch_recovered_books()
+        await asyncio.sleep(0)
+        return count
+
+    assert asyncio.run(run()) == 1
+    assert dispatched == ["recovered-book"]
+    assert tq.get_item("recovered-book")["book_auto_import"] is True
+    assert tq.get_item("ordinary-review")["book_auto_import"] is False
+
+
 def test_completed_torrent_with_nested_top_level_folder_becomes_ready(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "abc123_Supernatural (2005) Season 01 S01 (1080p BluRay x265 HEVC 10bit"
     _payload(root / "Supernatural Season 1 [1080p BD x265 10bit FS87 Joy]", "Supernatural.S01E01.mkv")
@@ -1073,7 +1138,7 @@ def test_duplicate_active_torrent_records_shared_requester(isolated_queue, monke
     assert item["ownership_label"] == "connor, von"
 
 
-def test_books_owned_ebook_waits_for_review(isolated_queue):
+def test_books_owned_safe_ebook_auto_imports(isolated_queue):
     root = isolated_queue.staging_base_dir / "ebook_The_Book"
     epub = _payload(root, "The Book.epub")
     (root / "cover.jpg").write_bytes(b"cover")
@@ -1087,15 +1152,18 @@ def test_books_owned_ebook_waits_for_review(isolated_queue):
         kindle_user_id="",
         kindle_requested=False,
     )
+    # Legacy migration intentionally disables auto-import; a newly created
+    # request receives this flag after migration through dl_queue.add().
+    tq._queue["ebook"]["book_auto_import"] = True
 
     asyncio.run(tq._auto_book_dispatch("ebook"))
 
     item = tq.get_item("ebook")
-    assert epub.read_bytes() == b"media"
-    assert item["status"] == "ready"
+    assert not epub.exists()
+    assert item["status"] == "moved"
     assert item["workflow_owner"] == "books"
     assert item["book_auto_import"] is False
-    assert not isolated_queue.final_books_dir.exists()
+    assert (isolated_queue.final_books_dir / "The Book.epub").read_bytes() == b"media"
 
 
 def test_books_owned_mixed_payload_stays_safe_and_needs_attention(isolated_queue):
@@ -1242,7 +1310,7 @@ def test_books_download_marks_queue_as_books_owned(monkeypatch, isolated_queue):
     assert response.status_code == 200, response.text
     assert captured["category"] == "ebooks"
     assert captured["requested_by"] == "tester"
-    assert captured["book_auto_import"] is False
+    assert captured["book_auto_import"] is True
     assert captured["workflow_owner"] == "books"
 
 
@@ -1462,7 +1530,7 @@ def test_frontend_books_queue_is_wired_to_review_and_move_actions():
     assert "bookQueueMetadataLabel" in js
     assert "handleBookQueueCoverError" in js
     assert "workflow_owner: 'books'" in js
-    assert "book_auto_import: false" in js
+    assert "book_auto_import: true" in js
 
 
 def test_approved_ebook_library_target_clears_deferred_delivery(isolated_queue, monkeypatch):
@@ -2107,6 +2175,22 @@ def test_frontend_torrent_recommendations_contract():
     css = (repo / "frontend/css/app.css").read_text()
     assert ".torrentSeedDropdown" in css and "position: absolute" in css
     assert ".torrentSeedButton" in css and "align-self: end" in css
+
+
+def test_frontend_manual_torrent_selection_is_pinned_and_seasons_stay_authoritative():
+    repo = repo_root()
+    html = (repo / "frontend/index.html").read_text()
+    js = (repo / "frontend/js/views/torrents.js").read_text()
+
+    assert "manualTorrentSelectionKey" in js
+    assert "Automatic searches will not replace it" in js
+    assert "if (!pinned && (options.replaceSelected" in js
+    assert "const maxSeason = official || current" in js
+    assert "if (maxSeason > this.torrentDetailSeasonCount)" not in js
+    assert "torrentSubtitleLabel" in js
+    assert "English subtitles indicated" in js
+    assert ">Search manually</button>" in html
+    assert "PiMedia will not change your source until you press Use" in html
 
 
 def test_frontend_auto_review_drains_bursty_media_completions():

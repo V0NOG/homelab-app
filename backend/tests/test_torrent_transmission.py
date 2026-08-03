@@ -1,6 +1,13 @@
 from app.services.torrent import transmission as tx
 
 
+def test_is_available_uses_rpc_session_get(monkeypatch):
+    calls = []
+    monkeypatch.setattr(tx, "_rpc_sync", lambda method, arguments=None: calls.append(method) or {})
+    assert tx.is_available_sync() is True
+    assert calls == ["session-get"]
+
+
 def test_get_info_parses_modern_transmission_transfer_fields(monkeypatch):
     monkeypatch.setattr(tx, "_host", lambda: "127.0.0.1:9091")
     monkeypatch.setattr(tx, "_run", lambda *args: """

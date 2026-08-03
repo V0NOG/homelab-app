@@ -378,6 +378,8 @@ function torrentsView() {
     manualTorrentQuery: '',
     manualTorrentLoading: false,
     manualTorrentStatus: '',
+    manualTorrentOpen: false,
+    manualTorrentSelectionKey: '',
     _recentArtworkRefreshTimer: null,
     _cinemaQueuePollTimer: null,
     _cinemaQueuePollBusy: false,
@@ -657,17 +659,15 @@ function torrentsView() {
 
     torrentMobileSeasonChoices() {
       const current = Math.max(1, Number(this.torrentDetailSeason || 1));
-      const detected = Math.max(0, ...this.torrentMobileBundleSeasons(), ...(this.torrentDetectedReleaseOptions || []).map(option => Number(option.season || 0)));
-      const maxSeason = Math.max(current, Number(this.torrentDetailSeasonCount || 0), detected);
+      const official = Math.max(0, Number(this.torrentDetailSeasonCount || 0));
+      const maxSeason = official || current;
       return Array.from({ length: maxSeason }, (_, index) => index + 1);
     },
 
     async torrentMobileSelectSeason(season) {
       const next = Math.max(1, Number(season || 1));
-      const automaticPart = (this.torrentDetectedReleaseOptions || []).find(option =>
-        Number(option.season) === next && Number(option.part) === next && next > 1);
       this.mobileTorrentScope = this.torrentDetailIsCurrentlyAiring() ? 'released' : 'season';
-      await this.selectTorrentDetailRelease(automaticPart?.key || `s:${next}`);
+      await this.selectTorrentDetailRelease(`s:${next}`);
     },
 
     torrentMobileChoiceHint() {
@@ -687,7 +687,7 @@ function torrentsView() {
     torrentMobileReleaseMappingText() {
       const selected = this.torrentReleaseChoices().find(row => row.key === this.torrentSelectedReleaseKey());
       if (!selected?.part) return '';
-      return `Release “Part ${selected.part}” is mapped to Season ${selected.season} for Jellyfin.`;
+      return `The release calls this Part ${selected.part}; PiMedia maps it to Season ${selected.season} for Jellyfin.`;
     },
 
     torrentMobileMissingEpisodeNumbers() {
@@ -887,6 +887,12 @@ function torrentsView() {
 
     openTorrentDetail(item, returnSection = ((this.cinemaSection && this.cinemaSection !== 'discover') ? this.cinemaSection : (this.section || 'search'))) {
       if (!item) return;
+      const previousTitle = this.torrentCinemaTitle(this.selectedTorrent || {}).trim().toLowerCase();
+      const nextTitle = this.torrentCinemaTitle(item).trim().toLowerCase();
+      if (previousTitle && nextTitle && previousTitle !== nextTitle) {
+        this.manualTorrentOpen = false;
+        this.clearTorrentManualSelection();
+      }
       this.selectedTorrent = item;
       this.cinemaSection = 'detail';
       this.detailReturnSection = returnSection === 'detail' ? 'search' : (returnSection || 'search');
@@ -987,6 +993,9 @@ function torrentsView() {
       this.torrentDetailLibraryEpisodes = {};
       this.torrentDetailPart = 0;
       this.torrentDetectedReleaseOptions = [];
+      this.manualTorrentOpen = false;
+      this.manualTorrentSelectionKey = '';
+      this.manualTorrentStatus = '';
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
       this.torrentMediaDetailsStatus = '';
@@ -1127,6 +1136,7 @@ function torrentsView() {
       this.torrentDetailDownloadScope = next;
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
+      this.clearTorrentManualSelection();
       this.query = this.torrentSearchQueryForMedia(this.selectedTorrent || {});
       await this.resolveSelectedTorrentCandidates(this.selectedTorrent || {}, { replaceSelected: true });
     },
@@ -1139,6 +1149,7 @@ function torrentsView() {
       this.torrentDetailPart = 0;
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
+      this.clearTorrentManualSelection();
       this.clampTorrentDetailEpisode();
       this.query = this.torrentSearchQueryForMedia(this.selectedTorrent || {});
       await this.resolveSelectedTorrentCandidates(this.selectedTorrent || {}, { replaceSelected: true });
@@ -1150,6 +1161,7 @@ function torrentsView() {
       const next = Math.max(1, Math.min(maxEpisode || 999, current + Number(delta || 0)));
       this.torrentDetailEpisode = String(next).padStart(2, '0');
       if (this.torrentDetailDownloadScope !== 'episode') return;
+      this.clearTorrentManualSelection();
       this.query = this.torrentSearchQueryForMedia(this.selectedTorrent || {});
       await this.resolveSelectedTorrentCandidates(this.selectedTorrent || {}, { replaceSelected: true });
     },
@@ -1265,6 +1277,8 @@ function torrentsView() {
       }
       if (kind === 'anime') {
         if (String(item?.source || '').toLowerCase() === 'nyaa') score += 420;
+        if (/\b(dual[ ._-]?audio|eng(?:lish)?[ ._-]?(?:sub|subs|subtitle|subtitles)|multi[ ._-]?sub|subsplease|erai[ ._-]?raws|ember)\b/i.test(haystack)) score += 280;
+        if (/\b(raw|no[ ._-]?subs?|japanese[ ._-]?audio[ ._-]?only)\b/i.test(haystack) && !/erai[ ._-]?raws/i.test(haystack)) score -= 700;
         if (this.torrentDetailDownloadScope === 'episode') {
           if (hasRequestedEpisode) score += 260;
         } else if (looksSeasonPack || looksBatch) score += 240;
@@ -1313,8 +1327,8 @@ function torrentsView() {
 
     torrentReleaseChoices() {
       const current = Math.max(1, Number(this.torrentDetailSeason || 1));
-      const detectedMax = Math.max(0, ...(this.torrentDetectedReleaseOptions || []).map(option => Number(option.season || 0)));
-      const maxSeason = Math.max(current, Number(this.torrentDetailSeasonCount || 0), detectedMax);
+      const official = Math.max(0, Number(this.torrentDetailSeasonCount || 0));
+      const maxSeason = official || current;
       const choices = Array.from({ length: maxSeason }, (_, index) => ({
         key: `s:${index + 1}`,
         season: index + 1,
@@ -1322,7 +1336,7 @@ function torrentsView() {
         label: `Season ${index + 1}`,
       }));
       for (const option of this.torrentDetectedReleaseOptions || []) {
-        if (!option.part || choices.some(choice => choice.key === option.key)) continue;
+        if (!option.part || option.season > maxSeason || choices.some(choice => choice.key === option.key)) continue;
         choices.push(option);
       }
       return choices.sort((a, b) => a.season - b.season || a.part - b.part);
@@ -1342,6 +1356,7 @@ function torrentsView() {
       this.torrentDetailEpisode = '01';
       this.torrentSeasonPlan = [];
       this.torrentSeasonPlanStatus = '';
+      this.clearTorrentManualSelection();
       this.query = this.torrentSearchQueryForMedia(this.selectedTorrent || {});
       await this.resolveSelectedTorrentCandidates(this.selectedTorrent || {}, { replaceSelected: true });
     },
@@ -1359,7 +1374,8 @@ function torrentsView() {
           seasons.add(inferredSeason);
         }
         for (const season of seasons) {
-          if (!season) continue;
+          const official = Math.max(0, Number(this.torrentDetailSeasonCount || 0));
+          if (!season || (official && season > official)) continue;
           const seasonKey = `s:${season}`;
           if (!options.has(seasonKey)) options.set(seasonKey, { key: seasonKey, season, part: 0, label: `Season ${season} · found in releases` });
           if (part) {
@@ -1368,16 +1384,12 @@ function torrentsView() {
               key: partKey,
               season,
               part,
-              label: season === part && part > 1
-                ? `Season ${season} · release calls this Part ${part}`
-                : `Season ${season} · Part ${part}`,
+              label: `Season ${season} (release title: Part ${part})`,
             });
           }
         }
       }
       this.torrentDetectedReleaseOptions = [...options.values()];
-      const maxSeason = Math.max(0, ...this.torrentDetectedReleaseOptions.map(option => Number(option.season || 0)));
-      if (maxSeason > this.torrentDetailSeasonCount) this.torrentDetailSeasonCount = maxSeason;
     },
 
     bestTorrentCandidate(rows, media = this.selectedTorrent || {}) {
@@ -1650,7 +1662,10 @@ function torrentsView() {
           ? { ...metadata, ...best, mediaTitle: metadata.mediaTitle, searchTitle: metadata.searchTitle, posterUrl: metadata.posterUrl, overview: metadata.overview, tmdbId: metadata.tmdbId, type: metadata.type, category: metadata.category, torrentTitle: best.title, title: metadata.mediaTitle }
           : { ...media, ...metadata, title: metadata.mediaTitle };
         const seen = new Set();
-        this.results = [selected, ...visibleFetched, ...(this.results || [])]
+        const pinned = this.manualTorrentSelectionKey && this.hasValidMagnet(this.selectedTorrent || {})
+          ? this.selectedTorrent
+          : null;
+        this.results = [pinned, selected, ...visibleFetched, ...(this.results || [])]
           .filter(Boolean)
           .filter(item => {
             const key = this.dlKey(item);
@@ -1658,7 +1673,7 @@ function torrentsView() {
             seen.add(key);
             return true;
           });
-        if (options.replaceSelected || !this.hasValidMagnet(this.selectedTorrent)) this.selectedTorrent = selected;
+        if (!pinned && (options.replaceSelected || !this.hasValidMagnet(this.selectedTorrent))) this.selectedTorrent = selected;
         this.status = best
           ? `Recommended torrent selected: ${best.title || q}`
           : (this.hiddenLowQualityCount
@@ -2686,7 +2701,20 @@ function torrentsView() {
       return this.torrentCinemaReviewPath().replace(/\.(mkv|mp4|avi|mov)$/i, '.srt');
     },
 
-    useTorrentCandidate(item) {
+    clearTorrentManualSelection() {
+      this.manualTorrentSelectionKey = '';
+      this.manualTorrentStatus = '';
+    },
+
+    torrentSubtitleLabel(item = {}) {
+      if (this.torrentMediaKind(this.selectedTorrent || item) !== 'anime') return '';
+      const value = String(item?.torrentTitle || item?.title || '').toLowerCase();
+      if (/\b(raw|no[ ._-]?subs?|japanese[ ._-]?audio[ ._-]?only)\b/i.test(value) && !/erai[ ._-]?raws/i.test(value)) return 'No English subtitles indicated';
+      if (/\b(dual[ ._-]?audio|eng(?:lish)?[ ._-]?(?:sub|subs|subtitle|subtitles)|multi[ ._-]?sub|subsplease|erai[ ._-]?raws|ember)\b/i.test(value)) return 'English subtitles indicated';
+      return 'Subtitle language unverified';
+    },
+
+    useTorrentCandidate(item, options = {}) {
       if (!item) return;
       const previous = this.selectedTorrent || {};
       const mediaTitle = previous.mediaTitle || previous.searchTitle || this.torrentCinemaTitle(previous);
@@ -2702,13 +2730,17 @@ function torrentsView() {
         torrentTitle: item.torrentTitle || item.title,
         title: mediaTitle || item.title,
       };
+      if (options.manual !== false) {
+        this.manualTorrentSelectionKey = this.dlKey(item);
+        this.manualTorrentStatus = 'Manual source selected. Automatic searches will not replace it.';
+      }
       Alpine.store('app').toast(`Selected: ${item.title || 'torrent'}`, 'info', 1800);
     },
 
     async loadTorrentAlternatives() {
       const existing = this.torrentCandidateRows();
       if (existing.length) {
-        this.useTorrentCandidate(existing[0]);
+        this.useTorrentCandidate(existing[0], { manual: false });
         return;
       }
       if (!this.hasValidMagnet(this.selectedTorrent || {}) || String(this.selectedTorrent?.source || '').toLowerCase() === 'tmdb') {
@@ -2741,7 +2773,7 @@ function torrentsView() {
     },
 
     showManualTorrentFallback() {
-      return !!this.selectedTorrent && !this.hasValidMagnet(this.selectedTorrent) && !this.alternativesLoading;
+      return !!this.selectedTorrent && (!this.hasValidMagnet(this.selectedTorrent) || this.manualTorrentOpen) && !this.alternativesLoading;
     },
 
     async searchManualTorrentCandidates() {
@@ -2749,15 +2781,15 @@ function torrentsView() {
       const q = (this.manualTorrentQuery || this.torrentSearchQueryForMedia(selected) || this.query || '').trim();
       if (!q || this.manualTorrentLoading) return;
       this.manualTorrentQuery = q;
+      this.manualTorrentOpen = true;
       this.manualTorrentLoading = true;
-      this.manualTorrentStatus = 'Last-resort manual search across torrent sources...';
+      this.manualTorrentStatus = 'Searching every torrent source. Nothing will be selected until you choose it.';
       try {
         const data = await API.torrentSearch(q, this.source || 'all', this.category || selected.category || 'all', 1);
         const rows = this.visibleTorrentCandidates(data.results || []).filter(item => this.hasValidMagnet(item));
         if (rows.length) {
           this.results = rows;
-          this.useTorrentCandidate(rows[0]);
-          this.manualTorrentStatus = `${rows.length} torrent${rows.length === 1 ? '' : 's'} found`;
+          this.manualTorrentStatus = `${rows.length} torrent${rows.length === 1 ? '' : 's'} found · choose Use to pin one`;
         } else if (this.hiddenLowQualityCount) {
           this.results = [];
           this.manualTorrentStatus = `${this.hiddenLowQualityCount} lower-quality torrent${this.hiddenLowQualityCount === 1 ? '' : 's'} hidden. Use the override to show them.`;

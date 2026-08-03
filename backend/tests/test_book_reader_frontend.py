@@ -271,6 +271,21 @@ def test_books_mobile_lists_open_and_render_saved_titles():
     assert ".booksMobileV2ListItem" in css
 
 
+def test_books_download_recovery_reader_and_english_auto_selection_are_explicit():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+
+    assert "bookQueueEngineUnavailable" in books
+    assert "findAnotherBookRelease" in books
+    assert "bookEditionIsEnglish" in books
+    assert "book_auto_import: true" in books
+    assert "fallback_candidates: alternatives" in books
+    assert "Download engine offline" in books
+    assert "Search another source" in books
+    assert "<strong>Reader</strong>" in html
+    assert "$store.app.openSettingsSection('health')" in html
+
+
 def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
     html = (ROOT / "frontend/index.html").read_text()
     manga = (ROOT / "frontend/js/views/manga-cinema.js").read_text()

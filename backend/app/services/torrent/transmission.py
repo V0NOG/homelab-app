@@ -359,6 +359,15 @@ def configure_queue_sync(download_queue_size: int = 12, stalled_minutes: int = 2
     })
 
 
+def is_available_sync() -> bool:
+    """Return whether the RPC daemon is ready to accept downloads."""
+    try:
+        _rpc_sync("session-get")
+        return True
+    except Exception:
+        return False
+
+
 def verify_sync(tid: int) -> None:
     _run("transmission-remote", _host(), "-t", str(tid), "--verify")
 
@@ -399,6 +408,10 @@ async def reannounce(tid: int) -> None:
 
 async def configure_queue(download_queue_size: int = 12, stalled_minutes: int = 2) -> None:
     await asyncio.to_thread(configure_queue_sync, download_queue_size, stalled_minutes)
+
+
+async def is_available() -> bool:
+    return await asyncio.to_thread(is_available_sync)
 
 
 async def verify(tid: int) -> None:

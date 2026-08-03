@@ -26,6 +26,7 @@ _STARTUP_GRACE_SECONDS = 30
 _TRANSFER_RECOVERY_COOLDOWN = 120
 _READY_MISSING_GRACE_POLLS = 6
 _READY_MISSING_LOG_INTERVAL = 300
+_ENGINE_RETRY_COOLDOWN = 60
 
 _FORBIDDEN_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _PAYLOAD_EXTS = {
@@ -1899,6 +1900,75 @@ async def retry_existing(qid: str) -> Optional[dict[str, Any]]:
     return get_item(qid)
 
 
+def _is_engine_unavailable_failure(entry: dict[str, Any]) -> bool:
+    text = " ".join(str(entry.get(key) or "") for key in ("error", "diagnostic", "status_message")).lower()
+    return str(entry.get("status") or "").lower() == "failed" and (
+        "could not connect to server" in text
+        or "connection refused" in text
+        or ("transmission" in text and "unable to send request" in text)
+    )
+
+
+async def retry_engine_failures() -> int:
+    """Resume requests that failed only because Transmission was offline.
+
+    Source failures remain untouched. This makes a delayed NAS mount or daemon
+    restart recover transparently instead of presenting users with a false
+    "find another source" error.
+    """
+    now = _now()
+    async with _lock:
+        candidates = [
+            qid for qid, entry in _queue.items()
+            if _is_engine_unavailable_failure(entry)
+            and now - int(entry.get("engine_retry_checked_at") or 0) >= _ENGINE_RETRY_COOLDOWN
+        ]
+        for qid in candidates:
+            _queue[qid]["engine_retry_checked_at"] = now
+            if str(_queue[qid].get("category") or "").lower() in {"book", "books", "ebook", "ebooks"}:
+                _queue[qid]["book_auto_import"] = True
+                _queue[qid]["workflow_owner"] = "books"
+        if candidates:
+            _save_sync()
+    if not candidates or not await transmission.is_available():
+        return 0
+    retried = 0
+    for qid in candidates:
+        if await retry_existing(qid):
+            retried += 1
+            async with _lock:
+                entry = _queue.get(qid)
+                if entry:
+                    entry["status_message"] = "Download engine restored · retrying automatically"
+                    entry["diagnostic"] = "Transmission is available again, so PiMedia resumed this request without changing its selected source."
+                    entry["engine_recovered_at"] = now
+                    _append_timeline_event(entry, "engine_recovered", "Download engine restored", "The original request was retried automatically.", "ok")
+                    _save_sync()
+    return retried
+
+
+async def dispatch_recovered_books() -> int:
+    """Auto-import only ebooks revived from a confirmed engine outage."""
+    async with _lock:
+        candidates = [
+            qid for qid, entry in _queue.items()
+            if str(entry.get("status") or "").lower() in _READY_STATUSES
+            and bool(entry.get("engine_recovered_at"))
+            and str(entry.get("category") or "").lower() in {"book", "books", "ebook", "ebooks"}
+            and not entry.get("engine_recovery_dispatch_started_at")
+        ]
+        now = _now()
+        for qid in candidates:
+            _queue[qid]["book_auto_import"] = True
+            _queue[qid]["workflow_owner"] = "books"
+            _queue[qid]["engine_recovery_dispatch_started_at"] = now
+        if candidates:
+            _save_sync()
+    for qid in candidates:
+        asyncio.create_task(_auto_book_dispatch(qid))
+    return len(candidates)
+
+
 async def mark_reviewed(qid: str) -> None:
     async with _lock:
         entry = _queue.get(qid)
@@ -2729,7 +2799,9 @@ async def poll_loop() -> None:
         logger.warning("Could not apply Transmission queue policy: %s", e)
     while True:
         try:
+            await retry_engine_failures()
             await poll_once()
+            await dispatch_recovered_books()
         except Exception as e:
             logger.warning("poll_loop error: %s", e)
 

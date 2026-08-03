@@ -1372,10 +1372,10 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
     is_book_category = category.lower() in {"book", "books", "ebook", "ebooks"}
     is_books_workflow_category = is_book_category or category.lower() in {"audiobook", "audiobooks"}
     workflow_owner = "books" if is_books_workflow_category else ""
-    # Books-owned torrents always stop for file/metadata approval. Keep the
-    # legacy field in the queue schema, but do not let old clients bypass the
-    # Books Queue by requesting automatic import.
-    book_auto_import = False
+    # Ebook requests may opt into the queue's safe auto-import path. That path
+    # accepts only known book formats and harmless sidecars; mixed/unknown
+    # payloads still stop in Transfers for a human decision.
+    book_auto_import = bool(body.get("book_auto_import", False)) and is_book_category
 
     if not magnet or not magnet.startswith("magnet:"):
         raise HTTPException(status_code=400, detail="Valid magnet URI required")

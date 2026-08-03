@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the PiMedia Transmission service after delayed NAS mounts
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=10s
+Persistent=true
+Unit=pimedia-transmission-recovery.service
+
+[Install]
+WantedBy=timers.target
+
