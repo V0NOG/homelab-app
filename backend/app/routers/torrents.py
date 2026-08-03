@@ -537,6 +537,35 @@ def _episode_from_rel(rel: str) -> tuple[Optional[int], Optional[int]]:
         return None, None
 
 
+def _media_episode_from_rel(rel: str, fallback_season: int = 1) -> tuple[Optional[int], Optional[int]]:
+    """Identify TV/anime episode names before moving them into Jellyfin.
+
+    Besides standard S01E01, release groups commonly publish anime as
+    ``[Group] Series - 01 [1080p].mkv``. Release tags are removed before the
+    bare number check so a resolution, year, or hash is never treated as an
+    episode number.
+    """
+    text = (rel or "").replace("\\", "/")
+    season, episode = _episode_from_rel(text)
+    if episode is not None:
+        return season or fallback_season or 1, episode
+    match = re.search(r"\b(\d{1,2})x(\d{1,3})\b", text, re.I)
+    if match:
+        return int(match.group(1)), int(match.group(2))
+    detected_season = _season_from_rel(text) or fallback_season or 1
+    match = re.search(r"\b(?:Episode|Ep|E)[\s._-]*0*(\d{1,3})\b", text, re.I)
+    if match:
+        value = int(match.group(1))
+        return (detected_season, value) if 0 < value < 400 else (None, None)
+    stem = Path(text).stem
+    stem = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", stem)
+    match = re.search(r"(?:^|\s)-\s*0*(\d{1,3})(?:v\d+)?(?:\s|$)", stem, re.I)
+    if not match:
+        match = re.search(r"(?:^|[\s._-])0*(\d{1,3})(?:v\d+)?\s*$", stem, re.I)
+    value = int(match.group(1)) if match else 0
+    return (detected_season, value) if 0 < value < 400 else (None, None)
+
+
 def _canonical_tv_filename(
     rel: str,
     fallback_season: int,
@@ -546,7 +575,7 @@ def _canonical_tv_filename(
     ext = Path(rel).suffix.lower()
     if ext not in _ALLOWED_VIDEO_EXT and ext not in _ALLOWED_SUB_EXT:
         return None
-    season, episode = _episode_from_rel(rel)
+    season, episode = _media_episode_from_rel(rel, fallback_season)
     if episode is None:
         episode = fallback_episode
     if episode is None:

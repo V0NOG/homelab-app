@@ -11,6 +11,7 @@
 /api/v1/navidrome/now-playing
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -774,7 +775,14 @@ async def navidrome_cover(req: Request, cover_id: str):
     if not result:
         raise HTTPException(status_code=404, detail="Cover art not found")
     data, content_type = result
-    return Response(content=data, media_type=content_type, headers={"Cache-Control": "private, max-age=86400"})
+    etag = '"' + hashlib.sha256(data).hexdigest()[:24] + '"'
+    headers = {
+        "Cache-Control": "private, max-age=604800, immutable",
+        "ETag": etag,
+    }
+    if req.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=content_type, headers=headers)
 
 
 @router.get("/api/v1/navidrome/tracks/{track_id}/stream")

@@ -99,6 +99,28 @@ def _payload(path: Path, name: str = "episode.mkv") -> Path:
     return fp
 
 
+def test_anime_release_names_are_normalised_for_jellyfin():
+    rel = "[SubsPlease] My Anime - 01 (1080p) [ABC123].mkv"
+    subtitle = "[SubsPlease] My Anime - 01 (1080p) [ABC123].ass"
+
+    assert torrents._media_episode_from_rel(rel, 1) == (1, 1)
+    assert torrents._canonical_tv_filename(rel, 1, show_name="My Anime") == "My Anime S01E01.mkv"
+    assert torrents._canonical_tv_filename(subtitle, 1, show_name="My Anime") == "My Anime S01E01.ass"
+
+
+@pytest.mark.parametrize(
+    ("rel", "expected"),
+    [
+        ("Season 2/Show S02E07.mkv", (2, 7)),
+        ("Show 2x08 WEB-DL.mkv", (2, 8)),
+        ("Season 3/Show Episode 12.mkv", (3, 12)),
+        ("Show - 09v2 [720p].mkv", (1, 9)),
+    ],
+)
+def test_media_episode_parser_accepts_common_series_release_formats(rel, expected):
+    assert torrents._media_episode_from_rel(rel, 1) == expected
+
+
 def test_engine_outage_failures_retry_automatically_without_changing_source(isolated_queue, monkeypatch):
     root = isolated_queue.staging_base_dir / "engine-retry"
     entry = _entry(

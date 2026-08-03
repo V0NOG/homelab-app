@@ -1,6 +1,6 @@
-const CACHE_NAME = 'pimedia-shell-v410';
+const CACHE_NAME = 'pimedia-shell-v411';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
-const ARTWORK_CACHE = 'pimedia-artwork-v3';
+const ARTWORK_CACHE = 'pimedia-artwork-v4';
 const STATIC_ASSETS = [
   '/index.html',
   '/css/app.css',
@@ -71,15 +71,14 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       const cache = await caches.open(ARTWORK_CACHE);
       const cached = await cache.match(request);
-      const refresh = fetch(request).then(response => {
+      // Album art is immutable for its content ID. Cache-first avoids the old
+      // stale-while-revalidate behaviour that still hit Navidrome for every
+      // visible song on every visit and competed with audio playback.
+      if (cached) return cached;
+      const response = await fetch(request).then(response => {
         if (response.ok || response.type === 'opaque') cache.put(request, response.clone());
         return response;
       }).catch(() => null);
-      if (cached) {
-        event.waitUntil(refresh);
-        return cached;
-      }
-      const response = await refresh;
       return response || Response.error();
     })());
     return;

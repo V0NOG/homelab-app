@@ -15,9 +15,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=165" />
-  <link rel="stylesheet" href="/css/app.css?v=410" />
+  <link rel="stylesheet" href="/css/app.css?v=411" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '410';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '411';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2019,7 +2019,7 @@
                         <button type="button" class="btn sm" :class="{active:torrentDetailDownloadScope==='episode'}" @click="setTorrentDetailScope('episode')" :disabled="alternativesLoading">Episode</button>
                       </span>
                       <label class="torrentReleasePicker">
-                        <span>Season</span>
+                        <span>Release season</span>
                         <select :value="torrentSelectedReleaseKey()" @change="selectTorrentDetailRelease($event.target.value)" :disabled="alternativesLoading">
                           <template x-for="choice in torrentReleaseChoices()" :key="'torrent-release-' + choice.key">
                             <option :value="choice.key" x-text="choice.label"></option>
@@ -2138,7 +2138,7 @@
                 </section>
                 <section class="panel">
                   <div class="panelHeader">
-                    <div><h3>IMDb-style facts</h3><p>Reduced automatically for non movie/TV/anime results.</p></div>
+                    <div><h3>Title and release facts</h3><p x-text="torrentMediaDetailsStatus || 'Catalogue details and the selected torrent source in one place.'"></p></div>
                   </div>
                   <div class="metricGrid">
                     <template x-for="fact in selectedTorrentFacts()" :key="'cinema-fact-' + fact.label">
@@ -3284,7 +3284,7 @@
 
           <main class="musicDesktopV2Page">
             <section x-show="section==='discover'" x-cloak>
-              <div class="musicDesktopV2Hero"><div><small>Discover</small><h1>What do you want to hear?</h1><p>Your Navidrome library comes first. PiMedia only searches providers when a track is genuinely missing.</p><form @submit.prevent="mobileSubmitSearch()"><input x-model="query" @input="scheduleSuggestions()" placeholder="Artist, album, song or mood"><button type="submit">Search Music</button></form></div><div><i></i><span :style="$store.previewPlayer.active?$store.previewPlayer.artStyle():coverStyle(libraryItems[0]||{})"></span></div></div>
+              <div class="musicDesktopV2Hero"><div><small>Discover</small><h1>What do you want to hear?</h1><p>Your Navidrome library comes first. PiMedia only searches providers when a track is genuinely missing.</p><div class="musicDesktopV2HeroSearch" @click.outside="suggestionsOpen=false"><form @submit.prevent="mobileSubmitSearch()"><input x-model="query" @focus="focusSearch()" @input="scheduleSuggestions()" placeholder="Artist, album, song or mood" autocomplete="off"><button type="submit">Search Music</button></form><div class="musicDesktopV2Typeahead" x-show="suggestionsOpen && query.trim().length >= 2" x-cloak><div class="musicDesktopV2TypeaheadState" x-show="suggestionsLoading && !suggestions.length"><span class="spinner sm"></span>Finding music…</div><template x-for="(seed,index) in suggestions.slice(0,10)" :key="'desktop-hero-typeahead-'+suggestionRowKey(seed,index)"><button type="button" @click="openSeed(seed)"><span class="musicDesktopV2TypeaheadArt" :style="suggestionCoverStyle(seed)"></span><span><strong x-text="seed.label || itemTitle(seed)"></strong><small x-text="seedSubtitle(seed)"></small></span><em x-text="seed.type || 'music'"></em></button></template><div class="musicDesktopV2TypeaheadState" x-show="!suggestionsLoading && !suggestions.length">No close match yet. Keep typing an artist and song.</div></div></div></div><div><i></i><span :style="$store.previewPlayer.active?$store.previewPlayer.artStyle():coverStyle(libraryItems[0]||{})"></span></div></div>
               <button class="musicDesktopV2Continue" type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="$store.previewPlayer.item?.title"></strong><i x-text="$store.previewPlayer.item?.sub"></i><em><i :style="'width:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></i></em></b><i x-text="$store.previewPlayer.playing?'Ⅱ':'▶'"></i></button>
               <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Based on what you actually play</h2><p>Recommendations exclude songs already in your library.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
               <div class="musicDesktopV2AlbumGrid"><template x-for="(item,index) in recommendationItems().slice(0,6)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
@@ -12297,16 +12297,16 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=400"></script>
 <script defer src="/js/offline.js?v=343"></script>
-<script defer src="/js/app.js?v=410"></script>
+<script defer src="/js/app.js?v=411"></script>
 <script defer src="/js/views/activity.js?v=376"></script>
-<script defer src="/js/views/torrents.js?v=410"></script>
+<script defer src="/js/views/torrents.js?v=411"></script>
 <script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=410"></script>
+<script defer src="/js/views/music-cinema.js?v=411"></script>
 <script defer src="/js/views/music.js?v=343"></script>
 <script defer src="/js/views/files.js?v=370"></script>
 <script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
-<script defer src="/js/views/manga-cinema.js?v=410"></script>
+<script defer src="/js/views/manga-cinema.js?v=411"></script>
 <script defer src="/js/views/books.js?v=400"></script>
 <script defer src="/js/views/offline-page.js?v=365"></script>
 <script defer src="/js/views/audiobooks.js?v=326"></script>

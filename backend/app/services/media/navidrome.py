@@ -2,6 +2,7 @@
 Navidrome/Subsonic client using token auth (MD5+salt, never plaintext passwords).
 """
 import asyncio
+from collections import OrderedDict
 import hashlib
 import logging
 import secrets
@@ -20,6 +21,9 @@ _CLIENT = "homelab"
 _SONG_CACHE_TTL_SECONDS = 60 * 60
 _SONG_CACHE: dict[str, dict[str, Any]] = {}
 _SONG_INFLIGHT: dict[str, asyncio.Task] = {}
+_COVER_CACHE_MAX = 384
+_COVER_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
+_COVER_INFLIGHT: dict[str, asyncio.Task] = {}
 
 
 def _auth_params(user: Optional[str] = None, password: Optional[str] = None) -> Optional[dict[str, str]]:
@@ -303,15 +307,45 @@ async def songs(limit: int = 1000, *,
     }
 
 
+async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional[str]) -> tuple[bytes, str] | None:
+    # The song grid never needs multi-megabyte source artwork. Asking
+    # Subsonic for a bounded image makes the first paint dramatically cheaper
+    # on phones while retaining enough resolution for the expanded player.
+    response = await _get_raw(
+        "/rest/getCoverArt.view",
+        {"id": cover_id, "size": "640"},
+        user=user,
+        password=password,
+        timeout=15.0,
+    )
+    if not response or not response.content:
+        return None
+    content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
+    result = (response.content, content_type)
+    _COVER_CACHE[cover_id] = result
+    _COVER_CACHE.move_to_end(cover_id)
+    while len(_COVER_CACHE) > _COVER_CACHE_MAX:
+        _COVER_CACHE.popitem(last=False)
+    return result
+
+
 async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Optional[str] = None) -> tuple[bytes, str] | None:
     cover_id = (cover_id or "").strip()
     if not cover_id:
         return None
-    response = await _get_raw("/rest/getCoverArt.view", {"id": cover_id}, user=user, password=password, timeout=15.0)
-    if not response or not response.content:
-        return None
-    content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
-    return response.content, content_type
+    cached = _COVER_CACHE.get(cover_id)
+    if cached:
+        _COVER_CACHE.move_to_end(cover_id)
+        return cached
+    task = _COVER_INFLIGHT.get(cover_id)
+    if task is None or task.done():
+        task = asyncio.create_task(_load_cover_art(cover_id, user, password))
+        _COVER_INFLIGHT[cover_id] = task
+    try:
+        return await asyncio.shield(task)
+    finally:
+        if task.done() and _COVER_INFLIGHT.get(cover_id) is task:
+            _COVER_INFLIGHT.pop(cover_id, None)
 
 
 async def random_songs(size: int = 40,

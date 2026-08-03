@@ -117,9 +117,17 @@ function reviewModal() {
     },
 
     episodeFromText(value) {
-      const match = String(value || '').match(/\bS(\d{1,2})E(\d{1,3})\b/i);
-      if (!match) return null;
-      return { season: parseInt(match[1], 10), episode: parseInt(match[2], 10) };
+      const text = String(value || '').replace(/\\/g, '/');
+      let match = text.match(/\bS(\d{1,2})E(\d{1,3})\b/i) || text.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+      if (match) return { season: parseInt(match[1], 10), episode: parseInt(match[2], 10) };
+      const season = parseInt(text.match(/(?:\bSeason[ ._-]*|\bS)(\d{1,2})\b/i)?.[1] || '1', 10) || 1;
+      match = text.match(/\b(?:Episode|Ep|E)[ ._-]*0*(\d{1,3})\b/i);
+      if (match) return { season, episode: parseInt(match[1], 10) };
+      const stem = String(text.split('/').pop() || '').replace(/\.[^.]+$/, '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
+      match = stem.match(/(?:^|\s)-\s*0*(\d{1,3})(?:v\d+)?(?:\s|$)/i)
+        || stem.match(/(?:^|[ ._-])0*(\d{1,3})(?:v\d+)?\s*$/i);
+      const episode = parseInt(match?.[1] || '0', 10);
+      return episode > 0 && episode < 400 ? { season, episode } : null;
     },
 
     looksLikeSampleFile(file) {
@@ -1666,6 +1674,7 @@ function torrentsView() {
         this.updateTorrentDetectedReleaseOptions(fetched);
         const visibleFetched = this.visibleTorrentCandidates(fetched);
         best = this.bestTorrentCandidate(visibleFetched, media);
+        const factsSource = this.selectedTorrent || media;
         const metadata = {
           mediaTitle: this.torrentCinemaTitle(media),
           searchTitle: media.searchTitle || media.mediaTitle || this.torrentCinemaTitle(media),
@@ -1675,6 +1684,11 @@ function torrentsView() {
           type: kind,
           year: media.year || String(media.release_date || media.first_air_date || '').slice(0, 4),
           category: this.normalizeSearchCategory(kind === 'movie' ? 'movies' : kind),
+          rating: factsSource.rating || factsSource.imdbRating || media.rating || media.imdbRating || '',
+          runtime: factsSource.runtime || factsSource.runTime || media.runtime || media.runTime || '',
+          genres: factsSource.genres || factsSource.genre || media.genres || media.genre || [],
+          mediaStatus: factsSource.mediaStatus || media.mediaStatus || '',
+          episodeCount: factsSource.episodeCount || media.episodeCount || 0,
         };
         const selected = best
           ? { ...metadata, ...best, mediaTitle: metadata.mediaTitle, searchTitle: metadata.searchTitle, posterUrl: metadata.posterUrl, overview: metadata.overview, tmdbId: metadata.tmdbId, type: metadata.type, category: metadata.category, torrentTitle: best.title, title: metadata.mediaTitle }
@@ -1716,10 +1730,14 @@ function torrentsView() {
         const runtime = item.runtime || item.runTime || '';
         const genres = Array.isArray(item.genres) ? item.genres.join(', ') : (item.genres || item.genre || '');
         return [
-          { label: 'IMDb', value: rating ? String(rating) : 'Not rated' },
-          { label: 'Runtime', value: runtime ? String(runtime).replace(/\s*minutes?$/i, 'm') : 'Unknown' },
-          { label: 'Genres', value: genres || (kind === 'anime' ? 'Anime' : (kind === 'tv' ? 'TV' : 'Movie')) },
-          { label: 'Year', value: item.year || String(item.release_date || item.first_air_date || '').slice(0, 4) || 'Unknown' },
+          { label: 'Rating', value: rating ? `${String(rating).replace(/\s*\/\s*10$/, '')} / 10` : (this.torrentMediaDetailsStatus ? 'Loading…' : 'Not rated') },
+          { label: 'Runtime', value: runtime ? String(runtime).replace(/\s*minutes?$/i, ' min') : (this.torrentMediaDetailsStatus ? 'Loading…' : 'Unknown') },
+          { label: 'Genres', value: genres || (kind === 'anime' ? 'Anime' : (kind === 'tv' ? 'TV series' : 'Movie')) },
+          { label: 'Released', value: item.year || String(item.release_date || item.first_air_date || '').slice(0, 4) || 'Unknown' },
+          { label: 'Status', value: item.mediaStatus || (kind === 'movie' ? 'Released' : (this.torrentDetailIsCurrentlyAiring() ? 'Currently airing' : 'Series')) },
+          { label: kind === 'movie' ? 'Quality' : 'Episodes', value: kind === 'movie' ? (this.torrentQualityBadges(item)[0]?.label || 'Source dependent') : (item.episodeCount ? String(item.episodeCount) : (this.torrentDetailMaxEpisode() ? `${this.torrentDetailMaxEpisode()} in Season ${Number(this.torrentDetailSeason || 1)}` : 'Checking…')) },
+          { label: 'Torrent size', value: item.size_bytes ? fmtBytes(item.size_bytes) : 'Choose a source' },
+          { label: 'Seeders', value: item.seeders != null ? String(item.seeders) : 'Choose a source' },
         ];
       }
       return [
@@ -2317,9 +2335,20 @@ function torrentsView() {
     },
 
     episodeFromText(value) {
-      const match = String(value || '').match(/\bS(\d{1,2})E(\d{1,3})\b/i);
-      if (!match) return null;
-      return { season: parseInt(match[1], 10), episode: parseInt(match[2], 10) };
+      const text = String(value || '').replace(/\\/g, '/');
+      let match = text.match(/\bS(\d{1,2})E(\d{1,3})\b/i) || text.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+      if (match) return { season: parseInt(match[1], 10), episode: parseInt(match[2], 10) };
+      const season = parseInt(text.match(/(?:\bSeason[ ._-]*|\bS)(\d{1,2})\b/i)?.[1] || '1', 10) || 1;
+      match = text.match(/\b(?:Episode|Ep|E)[ ._-]*0*(\d{1,3})\b/i);
+      if (match) return { season, episode: parseInt(match[1], 10) };
+      // Anime releases commonly use "Series - 01 [1080p]" without an S/E
+      // marker. Remove release tags first so resolution/hash digits cannot be
+      // mistaken for the episode number.
+      const stem = String(text.split('/').pop() || '').replace(/\.[^.]+$/, '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
+      match = stem.match(/(?:^|\s)-\s*0*(\d{1,3})(?:v\d+)?(?:\s|$)/i)
+        || stem.match(/(?:^|[ ._-])0*(\d{1,3})(?:v\d+)?\s*$/i);
+      const episode = parseInt(match?.[1] || '0', 10);
+      return episode > 0 && episode < 400 ? { season, episode } : null;
     },
 
     looksLikeSampleFile(file) {

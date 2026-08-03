@@ -272,6 +272,30 @@ def test_navidrome_playlist_list_includes_four_album_cover_tiles(monkeypatch):
     assert rows[0]["tracksLoaded"] is True
 
 
+def test_navidrome_cover_art_is_resized_cached_and_coalesced(monkeypatch):
+    calls = []
+
+    async def fake_raw(path, params=None, user=None, password=None, timeout=10.0):
+        calls.append((path, params))
+        await asyncio.sleep(0.01)
+        return SimpleNamespace(content=b"small-cover", headers={"content-type": "image/jpeg"})
+
+    navidrome._COVER_CACHE.clear()
+    navidrome._COVER_INFLIGHT.clear()
+    monkeypatch.setattr(navidrome, "_get_raw", fake_raw)
+
+    async def fetch_twice():
+        return await asyncio.gather(
+            navidrome.cover_art("album-1", user="Jennc", password="secret"),
+            navidrome.cover_art("album-1", user="Jennc", password="secret"),
+        )
+
+    rows = asyncio.run(fetch_twice())
+    assert rows == [(b"small-cover", "image/jpeg"), (b"small-cover", "image/jpeg")]
+    assert len(calls) == 1
+    assert calls[0][1] == {"id": "album-1", "size": "640"}
+
+
 def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp_path):
     _patch_settings(monkeypatch, _settings(tmp_path))
     updates = []

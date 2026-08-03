@@ -25015,3 +25015,97 @@ body:has(.migration-shell) {
   .musicMobileV2PlayerControls .musicPlayerPlayGlyph { transform:translateX(1.25px); }
   .musicMobileV2PlayerControls .musicPlayerPauseGlyph { transform:none; }
 }
+
+/* v411: anchored desktop music search and one cross-browser select language. */
+@media (min-width:761px) {
+  .musicDesktopV2Hero { overflow:visible; }
+  .musicDesktopV2Hero > div:last-child { overflow:hidden; border-radius:0 27px 27px 0; }
+  .musicDesktopV2HeroSearch { position:relative; z-index:40; max-width:580px; margin-top:22px; }
+  .musicDesktopV2HeroSearch form { max-width:none; margin-top:0; }
+  .musicDesktopV2Typeahead {
+    position:absolute;
+    z-index:80;
+    top:calc(100% + 8px);
+    left:0;
+    right:0;
+    max-height:min(390px,52vh);
+    overflow:auto;
+    padding:7px;
+    border:1px solid rgba(255,255,255,.16);
+    border-radius:17px;
+    background:rgba(7,10,15,.98);
+    box-shadow:0 28px 72px rgba(0,0,0,.56);
+    backdrop-filter:blur(26px) saturate(1.12);
+    -webkit-backdrop-filter:blur(26px) saturate(1.12);
+  }
+  .musicDesktopV2Typeahead > button {
+    width:100%;
+    min-height:58px;
+    display:grid;
+    grid-template-columns:42px minmax(0,1fr) auto;
+    gap:11px;
+    align-items:center;
+    padding:7px 9px;
+    border:0;
+    border-radius:12px;
+    background:transparent;
+    color:#f7f9fb;
+    text-align:left;
+  }
+  .musicDesktopV2Typeahead > button:hover,
+  .musicDesktopV2Typeahead > button:focus-visible { background:rgba(255,128,184,.1); outline:none; }
+  .musicDesktopV2TypeaheadArt { width:42px; height:42px; border-radius:10px; background-position:center; background-size:cover; }
+  .musicDesktopV2Typeahead > button > span:nth-child(2) { min-width:0; display:grid; gap:3px; }
+  .musicDesktopV2Typeahead strong,
+  .musicDesktopV2Typeahead small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .musicDesktopV2Typeahead strong { font-size:11px; }
+  .musicDesktopV2Typeahead small { color:#8f9aaa; font-size:9px; }
+  .musicDesktopV2Typeahead em { color:#ff9fc9; font-size:8px; font-style:normal; font-weight:850; letter-spacing:.08em; text-transform:uppercase; }
+  .musicDesktopV2TypeaheadState { min-height:54px; display:flex; align-items:center; justify-content:center; gap:8px; color:#9ba5b2; font-size:10px; }
+}
+
+:is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select:not([multiple]) {
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  color-scheme:dark;
+  padding-right:36px!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  border-radius:12px!important;
+  color:#f4f7fa!important;
+  background-color:rgba(8,13,20,.94)!important;
+  background-image:linear-gradient(45deg,transparent 50%,#9da8b6 50%),linear-gradient(135deg,#9da8b6 50%,transparent 50%)!important;
+  background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%!important;
+  background-repeat:no-repeat!important;
+  background-size:5px 5px,5px 5px!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
+}
+:is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select:not([multiple]):hover { border-color:rgba(255,255,255,.25)!important; }
+:is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select:not([multiple]):focus {
+  border-color:rgba(105,167,255,.72)!important;
+  box-shadow:0 0 0 3px rgba(105,167,255,.12),inset 0 1px 0 rgba(255,255,255,.04)!important;
+  outline:0;
+}
+:is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select option { color:#f4f7fa; background:#0b1119; }
+
+.torrentCinemaPage .torrentReleasePicker {
+  min-width:min(290px,100%);
+  min-height:48px;
+  grid-template-columns:auto minmax(150px,1fr);
+  gap:10px;
+  padding:5px 6px 5px 13px;
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:14px;
+  background:rgba(7,12,19,.72);
+  color:#9ba7b7;
+  font-size:9px;
+  letter-spacing:.1em;
+}
+.torrentCinemaPage .torrentReleasePicker select {
+  width:100%;
+  max-width:none;
+  min-height:36px;
+  border-color:transparent!important;
+  background-color:rgba(255,255,255,.065)!important;
+  font-size:11px!important;
+  font-weight:780!important;
+}

@@ -136,7 +136,7 @@ function musicCinemaView() {
           this.loadRecommendations(false),
           this.loadQueue(),
         ]);
-      }, 300);
+      }, 900);
     },
 
     resetMusicUserState() {
@@ -1139,20 +1139,12 @@ function musicCinemaView() {
         if (!this.libraryItems.some(item => this.itemKey(item) === this.itemKey(this.librarySelected))) {
           this.librarySelected = this.libraryItems[0] || null;
         }
-        // Playlist hydration performs multiple Navidrome detail calls. Begin
-        // it only after the primary song response is usable so it cannot hold
-        // the Library request behind album mosaics.
-        if (this.section === 'library' && !this.playlistItems.length && !this.playlistLoading) {
-          this.loadPlaylists(false);
-        }
-        // Start the filesystem enrichment only after Navidrome is painted.
-        // The local scanner can monopolise a small Pi long enough to delay an
-        // otherwise sub-100 ms Navidrome response when both begin together.
-        const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
-        if (loadSeq !== this._libraryLoadSeq) return;
-        this.libraryItems = this.mergeLibraryItems(navItems, library.items || []).slice(0, 2000);
-        this.cacheLibrary(this.libraryItems, navSongs);
-        this.scheduleLibraryArtworkHydration();
+        // Playlist mosaics require several Navidrome detail calls. Songs view
+        // must never launch that work; Playlists loads it only when opened.
+        // Filesystem enrichment is useful for tracks not yet indexed by
+        // Navidrome, but its disk scan must not compete with first artwork or
+        // a song the user just pressed. Run it only once the page is idle.
+        this.scheduleLocalLibraryEnrichment(loadSeq, navItems, refresh, navSongs);
       } catch {
         this.loadCachedLibrary();
         const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
@@ -1196,6 +1188,19 @@ function musicCinemaView() {
       } finally {
         if (loadSeq === this._libraryLoadSeq) this.libraryLoading = false;
       }
+    },
+
+    scheduleLocalLibraryEnrichment(loadSeq, navItems, refresh, navMeta = {}) {
+      const run = async () => {
+        if (loadSeq !== this._libraryLoadSeq || navigator.onLine === false) return;
+        const library = await API.musicLibrarySearch('', 500, refresh).catch(() => ({ items: [] }));
+        if (loadSeq !== this._libraryLoadSeq) return;
+        this.libraryItems = this.mergeLibraryItems(navItems, library.items || []).slice(0, 2000);
+        this.cacheLibrary(this.libraryItems, navMeta);
+        this.scheduleLibraryArtworkHydration();
+      };
+      if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2200 });
+      else window.setTimeout(run, 900);
     },
 
     async loadPlaylists(refresh = false) {
