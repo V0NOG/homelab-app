@@ -30,6 +30,7 @@ services:
       - .env
     environment:
       PIMEDIA_AUTH_URL: http://host.docker.internal:8009/api/v1/auth/login
+      PIMEDIA_ME_URL: http://host.docker.internal:8009/api/v1/auth/me
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

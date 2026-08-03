@@ -253,6 +253,7 @@ def test_preview_ranking_prefers_official_audio_and_rejects_full_album():
 def test_youtube_title_cleanup_removes_hq_suffix_noise():
     assert clean_youtube_title("Artist - Song - HQ!") == "Artist - Song"
     assert clean_youtube_title("Song | HQ!") == "Song"
+    assert clean_youtube_title("Song (Official Audio Stream)") == "Song"
 
 
 def test_duplicate_groups_and_quarantine(tmp_path, monkeypatch):

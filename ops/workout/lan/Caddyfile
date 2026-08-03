@@ -2,11 +2,11 @@
   auto_https disable_redirects
 }
 
-https://192.168.1.202:8444, https://pimedia.local:8444 {
+https://:8444 {
   tls internal
   reverse_proxy 127.0.0.1:5210
 }
 
-http://192.168.1.202:8445, http://pimedia.local:8445 {
+:8445 {
   reverse_proxy 127.0.0.1:5210
 }

@@ -216,22 +216,46 @@ function ProfileDialog({ open, onClose, user, onSave }) {
    ========================================================= */
 export default function App() {
   const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState("today");
   const [profileOpen, setProfileOpen] = useState(false);
   const [appSwitcherOpen, setAppSwitcherOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
+      const params = new URLSearchParams(String(window.location.hash || '').replace(/^#/, ''));
+      const piMediaToken = params.get('pimedia_token') || '';
+      if (piMediaToken) {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+        try {
+          const result = await api.piMediaToken(piMediaToken);
+          setToken(result.token);
+          setUser(result.user);
+          return;
+        } catch {
+          setToken('');
+        } finally {
+          setAuthReady(true);
+        }
+        return;
+      }
       const t = localStorage.getItem("token");
-      if (!t) return;
+      if (!t) { setAuthReady(true); return; }
       try {
         setUser(await api.me());
       } catch {
         setToken("");
         setUser(null);
+      } finally {
+        setAuthReady(true);
       }
     })();
   }, []);
+
+  function piMediaUrl(tab = '') {
+    const host = window.location.hostname || 'pimedia.local';
+    return `http://${host}:8009/${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`;
+  }
 
   async function handleAuth(payload, mode) {
     const res =
@@ -300,12 +324,14 @@ export default function App() {
             </button>
             <span>
               <button onClick={() => setAppSwitcherOpen(true)} aria-label="Go somewhere else"><MobileIcon name="apps" /></button>
-              <button onClick={() => { window.location.href = "http://pimedia.local:8009/?tab=settings"; }} aria-label="Open settings"><MobileIcon name="settings" /></button>
+              <button onClick={() => { window.location.href = piMediaUrl('settings'); }} aria-label="Open settings"><MobileIcon name="settings" /></button>
             </span>
           </header>
         )}
 
-        {!user ? (
+        {!authReady ? (
+          <div className="min-h-screen grid place-items-center"><div className="card p-6 text-center"><strong>Connecting to PiMedia…</strong><div className="small mt-2">Using your current account securely.</div></div></div>
+        ) : !user ? (
           <AuthCard onAuth={handleAuth} />
         ) : (
           <main className="stack mt-3 md:mt-4 mb-[calc(env(safe-area-inset-bottom)+78px)] sm:mb-4">
@@ -362,7 +388,7 @@ export default function App() {
                 ].map(([label, destination]) => (
                   <button key={destination} className={destination === "workout" ? "active" : ""} onClick={() => {
                     if (destination === "workout") return setAppSwitcherOpen(false);
-                    window.location.href = `http://pimedia.local:8009/?tab=${destination}`;
+                    window.location.href = piMediaUrl(destination);
                   }}><span><MobileIcon name={destination} /></span><strong>{label}</strong><small>{destination === "workout" ? "You are here" : "Open workspace"}</small></button>
                 ))}
               </div>

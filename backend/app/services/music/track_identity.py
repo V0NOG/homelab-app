@@ -6,7 +6,7 @@ import unicodedata
 _NOISE_PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(
         r'[\(\[]\s*(?:'
-        r'official\s+(?:music\s+)?(?:audio|video|lyric(?:s)?(?:\s+video)?|visuali[sz]er?|clip|hd|4k)|'
+        r'official\s+(?:music\s+)?(?:audio(?:\s+stream)?|video|lyric(?:s)?(?:\s+video)?|visuali[sz]er?|clip|hd|4k)|'
         r'official\s+(?:audio|video)|(?:music\s+)?(?:audio|video)\s+(?:official)|official|'
         r'lyrics?\s*(?:video)?|lyric\s*video|visuali[sz]er?|hd\s*(?:audio|video)?|4k\s*(?:audio|video)?|'
         r'\bHQ\b|\baudio\b|\bvideo\b|color\s*coded\s*(?:lyrics?|video)?|'
@@ -23,7 +23,7 @@ _NOISE_PATTERNS: list[tuple[re.Pattern, str]] = [
         r'with\s+lyrics|\d{4}\s+remaster(?:ed)?|mp3|m4a|flac|320\s*kbps|192\s*kbps'
         r')\s*[\)\]]', re.IGNORECASE), ''),
     (re.compile(
-        r'\s*[-–|]\s*(?:official\s+(?:music\s+)?(?:audio|video|lyric(?:s)?|visuali[sz]er?)|'
+        r'\s*[-–|]\s*(?:official\s+(?:music\s+)?(?:audio(?:\s+stream)?|video|lyric(?:s)?|visuali[sz]er?)|'
         r'official\s+(?:audio|video)|official|hq!?|hd!?|4k!?|lyrics?|color\s*coded\s*(?:lyrics?|video)?)\s*$',
         re.IGNORECASE), ''),
     (re.compile(r'\s*[-–|]\s*(?:hq|hd|4k)\s*!?\s*$', re.IGNORECASE), ''),

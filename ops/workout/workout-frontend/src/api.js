@@ -127,6 +127,7 @@ export const api = {
   register: (payload) => req('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   updateMe: (patch) => req('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
   login:    (email, password) => req('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  piMediaToken: (token) => req('/auth/pimedia-token', { method: 'POST', body: JSON.stringify({ token }) }),
   logout:   async () => { try { await req('/auth/logout', { method: 'POST' }); } finally { setToken(''); } },
   me:       () => req('/me'),
 

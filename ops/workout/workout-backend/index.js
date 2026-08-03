@@ -219,6 +219,11 @@ function piMediaAuthUrl() {
   return String(process.env.PIMEDIA_AUTH_URL || '').trim();
 }
 
+function piMediaMeUrl() {
+  const configured = String(process.env.PIMEDIA_ME_URL || '').trim();
+  return configured || piMediaAuthUrl().replace(/\/login\/?$/, '/me');
+}
+
 async function authenticatePiMedia(username, password) {
   const url = piMediaAuthUrl();
   if (!url || !username || !password) return false;
@@ -234,6 +239,27 @@ async function authenticatePiMedia(username, password) {
     return response.ok;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function authenticatePiMediaToken(token) {
+  const url = piMediaMeUrl();
+  if (!url || !token) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const body = await response.json();
+    const username = workoutUsername(body?.username);
+    return username ? { username, displayName: String(body?.display_name || '').trim() } : null;
+  } catch {
+    return null;
   } finally {
     clearTimeout(timeout);
   }
@@ -709,6 +735,33 @@ app.post('/auth/login', async (req, res) => {
   const refresh = makeRefresh();
   const hash = sha256(refresh);
   await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: hash } });
+  setRefreshCookie(res, refresh);
+  res.json({ token: access, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
+});
+
+app.post('/auth/pimedia-token', async (req, res) => {
+  const identity = await authenticatePiMediaToken(String(req.body?.token || ''));
+  if (!identity) return res.status(401).json({ error: 'PiMedia session expired' });
+  let user = await User.findOne({ email: identity.username });
+  if (user?.enabled === false) return res.status(403).json({ error: 'Account disabled' });
+  if (!user) {
+    const placeholder = crypto.randomBytes(48).toString('base64url');
+    user = await User.create({
+      email: identity.username,
+      passwordHash: await bcrypt.hash(placeholder, 12),
+      authSource: 'pimedia',
+      enabled: true,
+      firstName: identity.displayName,
+      tz: 'Australia/Sydney',
+    });
+  } else {
+    user.authSource = 'pimedia';
+    if (!user.firstName && identity.displayName) user.firstName = identity.displayName;
+    await user.save();
+  }
+  const access = signAccess(user._id.toString());
+  const refresh = makeRefresh();
+  await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: sha256(refresh) } });
   setRefreshCookie(res, refresh);
   res.json({ token: access, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
 });

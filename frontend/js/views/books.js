@@ -103,6 +103,7 @@ function booksView() {
     _bookReaderRendition: null,
     _bookReaderZip: null,
     _bookReaderObjectUrls: [],
+    _bookReaderProgressSaveTimer: null,
     _sectionHistory: [],
     _sectionForward: [],
     _suppressSectionHistory: false,
@@ -568,6 +569,40 @@ function booksView() {
       }
     },
 
+    bookReaderProgressKey(item = this.bookReaderItem) {
+      const user = String(Alpine.store('app')?.user?.username || Alpine.store('app')?.user?.id || 'local');
+      const identity = String(item?.rel || item?.path || item?.id || item?.filename || item?.name || 'book');
+      return `hl_book_reader_progress_v1:${user}:${identity}`;
+    },
+
+    loadBookReaderProgress(item = this.bookReaderItem) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(this.bookReaderProgressKey(item)) || 'null');
+        return saved && typeof saved === 'object' ? saved : null;
+      } catch { return null; }
+    },
+
+    saveBookReaderProgress(extra = {}) {
+      if (!this.bookReaderItem) return;
+      clearTimeout(this._bookReaderProgressSaveTimer);
+      const key = this.bookReaderProgressKey();
+      const payload = {
+        renderer: this.bookReaderRenderer,
+        progress: this.bookReaderProgress,
+        location: this.bookReaderLocation,
+        spineIndex: this.bookReaderSpineIndex,
+        scrollRatio: this.bookReaderScrollMax > 0 ? this.bookReaderScrollTop / this.bookReaderScrollMax : 0,
+        updatedAt: Date.now(),
+        ...extra,
+      };
+      const write = () => {
+        try {
+          localStorage.setItem(key, JSON.stringify(payload));
+        } catch {}
+      };
+      this._bookReaderProgressSaveTimer = window.setTimeout(write, 120);
+    },
+
     bookReaderCanOpen(item = {}) {
       const ext = String(item?.ext || item?.extension || item?.format || item?.filename?.split('.').pop() || item?.rel?.split('.').pop() || '').replace(/^\./, '').toLowerCase();
       return ['epub', 'pdf', 'txt', 'html', 'htm'].includes(ext);
@@ -666,13 +701,14 @@ function booksView() {
               const href = String(location?.start?.href || '').split('#')[0];
               const chapterIndex = this.bookReaderSpine.findIndex(chapter => String(chapter.href || chapter.path || '').split('#')[0] === href);
               if (chapterIndex >= 0) this.bookReaderSpineIndex = chapterIndex;
+              this.saveBookReaderProgress({ cfi: location?.start?.cfi || '', href: location?.start?.href || '' });
             });
             rendition.on?.('rendered', () => {
               rendition.getContents?.().forEach?.(content => this.installBookReaderContentControls(content?.document));
             });
             this.applyBookReaderTheme();
             await Promise.race([
-              rendition.display(),
+              rendition.display(this.loadBookReaderProgress()?.cfi || this.loadBookReaderProgress()?.href || undefined),
               new Promise((_, reject) => setTimeout(() => reject(new Error('EPUB reader timed out. Try Open Outside App.')), 10000)),
             ]);
             const spineItems = book.spine?.spineItems || [];
@@ -871,9 +907,10 @@ function booksView() {
         this._bookReaderZip = zip;
         this.bookReaderRenderer = 'zip';
         this.bookReaderSpine = spine;
-        this.bookReaderSpineIndex = 0;
+        const saved = this.loadBookReaderProgress();
+        this.bookReaderSpineIndex = Math.max(0, Math.min(Number(saved?.spineIndex || 0), spine.length - 1));
         host.innerHTML = '';
-        await this.displayZipEpubChapter(0);
+        await this.displayZipEpubChapter(this.bookReaderSpineIndex, { scrollRatio: Number(saved?.scrollRatio || 0) });
       } finally {
         this.bookReaderBusy = false;
       }
@@ -940,6 +977,7 @@ function booksView() {
           try {
             const scroller = iframe.contentDocument?.scrollingElement || iframe.contentDocument?.documentElement;
             if (opts.atEnd && scroller) scroller.scrollTop = scroller.scrollHeight;
+            else if (scroller && Number(opts.scrollRatio) > 0) scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight) * Math.min(1, Number(opts.scrollRatio));
             scroller?.addEventListener('scroll', () => this.updateZipBookReaderProgress(), { passive: true });
             this.installBookReaderContentControls(iframe.contentDocument);
             this.applyBookReaderTheme();
@@ -989,6 +1027,7 @@ function booksView() {
       const chapterPart = max > 0 ? Math.min(1, top / max) : 1;
       this.bookReaderProgress = Math.round(((this.bookReaderSpineIndex + chapterPart) / Math.max(1, this.bookReaderSpine.length)) * 100);
       this.bookReaderLocation = `Chapter ${this.bookReaderSpineIndex + 1} of ${this.bookReaderSpine.length} · Page ${page} of ${pages}`;
+      this.saveBookReaderProgress();
     },
 
     bookReaderThemeValues() {
@@ -1193,6 +1232,7 @@ function booksView() {
     },
 
     closeBookReader() {
+      this.saveBookReaderProgress();
       if (document.fullscreenElement === this.$refs?.bookReaderShell) document.exitFullscreen?.().catch?.(() => {});
       this.destroyBookReader(true);
       this.bookReaderUrl = '';

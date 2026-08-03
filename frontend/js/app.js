@@ -426,7 +426,11 @@ document.addEventListener('alpine:init', () => {
       const target = host && host !== 'localhost' && host !== '127.0.0.1' ? host : '192.168.1.202';
       // Workout also has a LAN HTTP listener so Safari/iOS never strands the
       // user on an untrusted Caddy certificate warning or a blank unload page.
-      return `http://${target}:8445/`;
+      const token = String(localStorage.getItem('hl_token') || '').trim();
+      // Keep the PiMedia token in the URL fragment: browsers never send a
+      // fragment to Caddy, access logs, or referrers. Workout consumes it once,
+      // validates it with PiMedia, then removes it from the address bar.
+      return `http://${target}:8445/${token ? `#pimedia_token=${encodeURIComponent(token)}` : ''}`;
     },
 
     openWorkoutApp() {
@@ -1383,6 +1387,44 @@ document.addEventListener('alpine:init', () => {
       return url
         ? `background-image:url("${String(url).replace(/"/g, '%22')}"),${fallback};background-size:cover;background-position:center`
         : `background:${fallback}`;
+    },
+
+    enqueue(item, position = 'end') {
+      if (!item || !(item.streamUrl || item.url || item.webpage_url)) return false;
+      const target = {
+        ...item,
+        key: item.key || item.id || item.streamUrl || item.url || item.webpage_url,
+        url: item.url || item.webpage_url || item.streamUrl || '',
+      };
+      if (!target.key) return false;
+      this.queue = (this.queue || []).filter(row => row?.key !== target.key);
+      const currentIndex = Math.max(0, this.queue.findIndex(row => row?.key === this.openKey));
+      if (position === 'next' && this.active) this.queue.splice(currentIndex + 1, 0, target);
+      else this.queue.push(target);
+      if (!this.active) this.play(target, this.queue);
+      this._prebufferedNext = null;
+      this._nextPreloadKey = '';
+      this.prebufferNext();
+      return true;
+    },
+
+    removeQueued(key) {
+      if (!key || key === this.openKey) return false;
+      const before = this.queue.length;
+      this.queue = this.queue.filter(row => row?.key !== key);
+      return this.queue.length !== before;
+    },
+
+    clearUpcoming() {
+      this.queue = this.item ? [this.item] : [];
+      this._prebufferedNext = null;
+      this._nextPreloadKey = '';
+    },
+
+    upcoming() {
+      if (!this.active || this.queue.length < 2) return [];
+      const index = Math.max(0, this.queue.findIndex(row => row?.key === this.openKey));
+      return this.queue.slice(index + 1).concat(this.queue.slice(0, index)).filter(row => row?.key !== this.openKey);
     },
 
     next() {

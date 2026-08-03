@@ -87,6 +87,16 @@ function musicCinemaView() {
     mobileRepairOpen: false,
     mobilePlaylistPickerOpen: false,
     mobilePlaylistPickerBusy: '',
+    playlistPickerTrack: null,
+    songMenuOpen: false,
+    songMenuItem: null,
+    songMenuTarget: null,
+    songMenuX: 0,
+    songMenuY: 0,
+    songMenuDesktop: false,
+    _songMenuTimer: null,
+    _songMenuPointer: null,
+    _songMenuSuppressClick: false,
     desktopAppSwitcherOpen: false,
     desktopPlayerOpen: false,
     desktopLibraryMode: 'songs',
@@ -183,6 +193,8 @@ function musicCinemaView() {
       this.mobileRepairOpen = false;
       this.mobilePlaylistPickerOpen = false;
       this.mobilePlaylistPickerBusy = '';
+      this.playlistPickerTrack = null;
+      this.closeSongMenu();
       this.desktopAppSwitcherOpen = false;
       this.desktopPlayerOpen = false;
       this.desktopLibraryMode = 'songs';
@@ -568,8 +580,8 @@ function musicCinemaView() {
       this.mobilePlayerOpen = true;
     },
 
-    currentPlayerLibraryTrack() {
-      const current = Alpine.store('previewPlayer')?.item || {};
+    libraryTrackFor(source = null) {
+      const current = source || Alpine.store('previewPlayer')?.item || {};
       const snapshot = current.selectedSnapshot || current.sourceResult || current;
       const id = String(snapshot.id || current.id || '').trim();
       const title = this.canonicalMusicText(this.itemTitle(snapshot) || current.title, true);
@@ -581,8 +593,13 @@ function musicCinemaView() {
       }) || null;
     },
 
+    currentPlayerLibraryTrack() {
+      return this.libraryTrackFor();
+    },
+
     async openCurrentPlaylistPicker() {
-      const track = this.currentPlayerLibraryTrack();
+      this.playlistPickerTrack = null;
+      const track = this.playlistPickerTrack || this.currentPlayerLibraryTrack();
       if (!track?.id) {
         Alpine.store('app').toast('Add this song to your library before adding it to a playlist', 'info');
         return;
@@ -592,7 +609,7 @@ function musicCinemaView() {
     },
 
     async addCurrentPlayerTrackToPlaylist(playlist) {
-      const track = this.currentPlayerLibraryTrack();
+      const track = this.playlistPickerTrack || this.currentPlayerLibraryTrack();
       if (!track?.id || !playlist?.id || this.mobilePlaylistPickerBusy) return;
       if (!this.playlistCanEdit(playlist)) {
         Alpine.store('app').toast('That shared playlist is read-only', 'warn');
@@ -609,12 +626,110 @@ function musicCinemaView() {
         this.playlistItems = this.playlistItems.map(row => row.id === playlist.id ? { ...row, ...(data.item || {}) } : row);
         if (this.playlistSelected?.id === playlist.id && data.item) this.playlistSelected = data.item;
         this.mobilePlaylistPickerOpen = false;
+        this.playlistPickerTrack = null;
         Alpine.store('app').toast(`${this.itemTitle(track)} added to ${playlist.name}`, 'ok');
       } catch (error) {
         Alpine.store('app').toast(error.message || 'Could not add song to playlist', 'bad');
       } finally {
         this.mobilePlaylistPickerBusy = '';
       }
+    },
+
+    cleanMusicDisplayTitle(value = '') {
+      return String(value || '')
+        .replace(/[\[(]\s*official\s+(?:music\s+)?audio(?:\s+stream)?\s*[\])]/ig, '')
+        .replace(/\s*[-–|]\s*official\s+(?:music\s+)?audio(?:\s+stream)?\s*$/ig, '')
+        .replace(/\s{2,}/g, ' ').trim().replace(/\s*[-–|]\s*$/, '');
+    },
+
+    songMenuTargetFor(item, index = 0) {
+      return this.previewLibraryTarget(item)
+        || this.playlistTrackTarget(item, index)
+        || this.recommendationPreviewTarget(item);
+    },
+
+    openSongMenu(item, event = null, index = 0) {
+      const target = this.songMenuTargetFor(item, index);
+      if (!target) {
+        Alpine.store('app').toast('Playback actions are unavailable for this song', 'warn');
+        return false;
+      }
+      const desktop = !!window.matchMedia?.('(min-width:761px)')?.matches;
+      this.songMenuItem = item;
+      this.songMenuTarget = target;
+      this.songMenuDesktop = desktop;
+      this.songMenuX = Math.max(12, Math.min(window.innerWidth - 292, Number(event?.clientX || window.innerWidth / 2)));
+      this.songMenuY = Math.max(12, Math.min(window.innerHeight - 390, Number(event?.clientY || window.innerHeight / 2)));
+      this.songMenuOpen = true;
+      this._songMenuSuppressClick = event?.type !== 'contextmenu';
+      return true;
+    },
+
+    closeSongMenu() {
+      clearTimeout(this._songMenuTimer);
+      this._songMenuTimer = null;
+      this._songMenuPointer = null;
+      this.songMenuOpen = false;
+      this.songMenuItem = null;
+      this.songMenuTarget = null;
+    },
+
+    songMenuHoldStart(event, item, index = 0) {
+      if (event?.button != null && event.button > 0) return;
+      clearTimeout(this._songMenuTimer);
+      this._songMenuPointer = { id: event?.pointerId, x: event?.clientX || 0, y: event?.clientY || 0 };
+      this._songMenuTimer = window.setTimeout(() => this.openSongMenu(item, event, index), 520);
+    },
+
+    songMenuHoldMove(event) {
+      const start = this._songMenuPointer;
+      if (!start || start.id !== event?.pointerId) return;
+      if (Math.hypot((event.clientX || 0) - start.x, (event.clientY || 0) - start.y) > 9) {
+        clearTimeout(this._songMenuTimer);
+        this._songMenuTimer = null;
+      }
+    },
+
+    songMenuHoldEnd() {
+      clearTimeout(this._songMenuTimer);
+      this._songMenuTimer = null;
+      this._songMenuPointer = null;
+    },
+
+    consumeSongMenuClick() {
+      if (!this._songMenuSuppressClick) return false;
+      this._songMenuSuppressClick = false;
+      return true;
+    },
+
+    songMenuPlayNow() {
+      const target = this.songMenuTarget;
+      this.closeSongMenu();
+      if (target) Alpine.store('previewPlayer')?.play(target, [target]);
+    },
+
+    songMenuPlayNext() {
+      const target = this.songMenuTarget;
+      this.closeSongMenu();
+      if (target && Alpine.store('previewPlayer')?.enqueue(target, 'next')) Alpine.store('app').toast('Playing next', 'ok');
+    },
+
+    songMenuAddQueue() {
+      const target = this.songMenuTarget;
+      this.closeSongMenu();
+      if (target && Alpine.store('previewPlayer')?.enqueue(target, 'end')) Alpine.store('app').toast('Added to playback queue', 'ok');
+    },
+
+    async songMenuAddPlaylist() {
+      const track = this.libraryTrackFor(this.songMenuItem || this.songMenuTarget);
+      this.closeSongMenu();
+      if (!track?.id) {
+        Alpine.store('app').toast('Add this song to your library before adding it to a playlist', 'info');
+        return;
+      }
+      this.playlistPickerTrack = track;
+      this.mobilePlaylistPickerOpen = true;
+      if (!this.playlistItems.length && !this.playlistLoading) await this.loadPlaylists(false);
     },
 
     goBackSection() {
@@ -2823,7 +2938,7 @@ function musicCinemaView() {
     itemTitle(item) {
       if (!item) return '';
       if (item.issue || item.kind === 'split_album' || item.item) return this.repairParts(item).title;
-      return item.track?.name || item.album?.name || item.artist?.name || item.title || item.name || item.label || item.filename || item.id || '';
+      return this.cleanMusicDisplayTitle(item.track?.name || item.album?.name || item.artist?.name || item.title || item.name || item.label || item.filename || item.id || '');
     },
 
     itemArtist(item) {

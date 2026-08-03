@@ -297,7 +297,27 @@ async def books_recommendations(
     refresh: bool = Query(False),
     claims=Depends(require_auth),
 ):
-    return await book_recommendations.default_recommendations(kind, refresh=refresh, owner=user_lists.owner_key(claims))
+    owner = user_lists.owner_key(claims)
+    if kind == "books":
+        # Older library items predate recommendation signals. Fold the signed-in
+        # user's visible library into the same private signal set once so saved
+        # books shape recommendations without leaking the shared cache.
+        try:
+            from app.services.media import library_scan
+            items = await asyncio.to_thread(library_scan.recent_books, get_settings().final_books_dir, 500)
+            identities = [claims.get("sub"), claims.get("username"), claims.get("display_name"), claims.get("jellyfin_id")]
+            visible = book_activity.filter_for_user(items, identities)
+            known = {str(row.get("title") or "").strip().casefold() for row in book_recommendations.recommendation_signals(owner, 100)}
+            for item in visible[:24]:
+                title = str(item.get("title") or item.get("name") or item.get("filename") or "").strip()
+                if title and title.casefold() not in known:
+                    book_recommendations.record_signal(owner, "download", title=title)
+                    known.add(title.casefold())
+        except Exception:
+            logger.debug("Could not sync library recommendation signals", exc_info=True)
+    return await book_recommendations.default_recommendations(
+        kind, refresh=refresh, owner=user_lists.owner_key(claims),
+    )
 
 
 @router.get("/recommendations/seeds")

@@ -154,6 +154,8 @@ def test_workout_bridge_is_loopback_only_and_public_proxy_blocks_admin_routes():
     assert "authenticatePiMedia" in backend
     assert "authSource" in backend
     assert "PIMEDIA_AUTH_URL" in compose
+    assert "PIMEDIA_ME_URL" in compose
+    assert "app.post('/auth/pimedia-token'" in backend
     assert '"host.docker.internal:host-gateway"' in compose
 
 
@@ -180,8 +182,10 @@ def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
     shared_gear = "M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7"
     assert "openWorkoutApp()" in app_js
     assert "window.location.assign(this.workoutAppUrl())" in app_js
-    assert "return `http://${target}:8445/`;" in app_js
-    assert "http://192.168.1.202:8445, http://pimedia.local:8445" in workout_proxy
+    assert "#pimedia_token=${encodeURIComponent(token)}" in app_js
+    assert ":8445" in workout_proxy
+    assert "pimedia_token" in workout_app
+    assert "piMediaUrl(destination)" in workout_app
     assert "if (tab === 'workout') return Alpine.store('app')?.openWorkoutApp?.();" in torrents_js
     assert "window.open('https://pimedia.local:8444/" not in views
     assert '@click.prevent="$store.app.openWorkoutApp()"' in html
