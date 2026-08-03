@@ -297,6 +297,14 @@ def test_books_manage_offline_only_copies_and_reject_blank_reader_files():
     assert 'class="booksReaderInvalid"' in html
     assert 'class="queueList booksCompactList booksReaderDownloads"' in html
     assert "booksDesktopV2DownloadRing" in html
+    assert '<template x-if="Boolean(item._pending)"><span class="booksDesktopV2DownloadRing"' in html
+    assert ':disabled="Boolean(librarySelectedItem()?._pending)"' in html
+
+
+def test_pdf_reader_blob_urls_are_allowed_by_the_app_content_policy():
+    main = (ROOT / "backend/app/main.py").read_text()
+
+    assert "frame-src 'self' blob:;" in main
 
 
 def test_approved_manga_mobile_mock_is_connected_to_live_workflows():

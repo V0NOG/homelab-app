@@ -51,3 +51,11 @@ def test_mock_keeps_updates_and_offline_in_place():
     assert 'class="contextShell panel"' in mock
     assert "if(context==='updates'||context==='offline'){render();return}" in mock
     assert "go('library')" in mock
+
+
+def test_desktop_context_chapter_lists_use_readable_text_and_icon_sizes():
+    css = (ROOT / "frontend" / "css" / "app.css").read_text()
+
+    assert ".mangaDesktopInspectorChapters > article strong { font-size:11px" in css
+    assert ".mangaDesktopInspectorChapters > article small { margin-top:4px; color:#8e99a8; font-size:9px" in css
+    assert ".mangaDesktopInspectorChapters svg { width:18px!important; height:18px!important; }" in css
