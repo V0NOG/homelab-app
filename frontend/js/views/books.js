@@ -535,13 +535,11 @@ function booksView() {
           let result;
           if (ext === 'epub') {
             result = await window.PiMediaOffline.bookArrayBuffer(record);
-            const urlResult = await window.PiMediaOffline.bookObjectUrl(record).catch(() => null);
-            result = { ...result, url: urlResult?.url || '' };
           } else {
-            result = await window.PiMediaOffline.bookObjectUrl(record);
+            result = await window.PiMediaOffline.bookReaderUrl(record);
           }
           this.destroyBookReader(false);
-          if (this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+          if (String(this.bookReaderUrl || '').startsWith('blob:')) URL.revokeObjectURL(this.bookReaderUrl);
           this.bookReaderItem = result.item;
           this.bookReaderUrl = result.url || '';
           this.bookReaderBuffer = result.buffer || null;
@@ -633,7 +631,7 @@ function booksView() {
       this.bookReaderSpineIndex = 0;
       this.bookReaderRenderer = '';
       this.clearBookReaderObjectUrls();
-      if (revokeUrl && this.bookReaderUrl) URL.revokeObjectURL(this.bookReaderUrl);
+      if (revokeUrl && String(this.bookReaderUrl || '').startsWith('blob:')) URL.revokeObjectURL(this.bookReaderUrl);
     },
 
     async renderEpubReader() {

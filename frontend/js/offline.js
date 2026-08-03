@@ -841,6 +841,22 @@ const PiMediaOffline = (() => {
     return { item, url: URL.createObjectURL(blob), type: blob.type || '' };
   }
 
+  async function bookReaderUrl(record) {
+    const item = record?.id ? record : await getBook(record?.rel || record);
+    if (!item) throw new Error('Offline book is not saved');
+    const url = item.url || bookUrl(item.rel, 'inline');
+    const cached = await mediaResponse(url);
+    if (!cached) throw new Error('Offline book file is missing. Save it again while online.');
+    // mediaResponse can recover an older download from IndexedDB when Cache
+    // Storage was previously evicted. Put it back so the service worker can
+    // answer the iframe request while the PWA is offline.
+    await cachePutResponse(url, cached.clone()).catch(() => false);
+    // Keep the in-app reader on a same-origin URL. In an installed iOS PWA,
+    // navigating an iframe to a blob: EPUB/PDF can be handed to Apple Books.
+    // The service worker serves this URL from OFFLINE_MEDIA_CACHE instead.
+    return { item, url, type: cached.headers.get('content-type') || '' };
+  }
+
   async function bookArrayBuffer(record) {
     const item = record?.id ? record : await getBook(record?.rel || record);
     if (!item) throw new Error('Offline book is not saved');
@@ -888,6 +904,7 @@ const PiMediaOffline = (() => {
     exportMusic,
     openBook,
     bookObjectUrl,
+    bookReaderUrl,
     bookArrayBuffer,
     estimate,
   };

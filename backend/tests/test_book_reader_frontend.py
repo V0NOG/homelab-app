@@ -23,6 +23,19 @@ def test_book_reader_is_immersive_responsive_and_device_local():
     assert "@media (max-width: 700px)" in css
 
 
+def test_offline_reader_stays_inside_an_installed_pwa():
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    offline = (ROOT / "frontend/js/offline.js").read_text()
+
+    assert "async function bookReaderUrl(record)" in offline
+    assert "return { item, url, type:" in offline
+    assert "window.PiMediaOffline.bookReaderUrl(record)" in books
+    epub_branch = books[books.index("if (ext === 'epub')"):books.index("this.destroyBookReader(false)")]
+    assert "bookArrayBuffer(record)" in epub_branch
+    assert "bookObjectUrl" not in epub_branch
+    assert "startsWith('blob:')" in books
+
+
 def test_book_delivery_ui_only_exposes_current_users_linked_targets():
     html = (ROOT / "frontend/index.html").read_text()
     js = (ROOT / "frontend/js/views/books.js").read_text()

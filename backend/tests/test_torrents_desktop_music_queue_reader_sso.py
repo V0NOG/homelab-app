@@ -12,6 +12,11 @@ def test_desktop_torrents_mock_has_the_new_app_shell_and_plain_language_flow():
     assert "Let me choose the source" in mock
     assert "Downloads and imports" in mock
     assert "Go somewhere else" in mock
+    assert 'id="resultsSearch"' in mock
+    assert "grid-template-columns:39px minmax(0,1fr) auto" in mock
+    assert ".transfer .pill{align-self:center" in mock
+    assert 'id="tvForYou"' in mock and 'id="moviesForYou"' in mock and 'id="animeForYou"' in mock
+    assert "Jellyfin watch history and PiMedia downloads" in mock
 
 
 def test_music_has_separate_transfer_navigation_and_playback_queue_actions():
