@@ -1481,8 +1481,6 @@ function activityView() {
     },
 
     coverStyle(item) {
-      const image = this.normalizeArtworkUrl(item?.image || '');
-      if (image) return `--home-cover-image:url("${String(image).replace(/"/g, '%22')}")`;
       const palettes = {
         torrents: ['#3157ff', '#101827'],
         manga: ['#ff9f0a', '#251407'],
@@ -1491,7 +1489,14 @@ function activityView() {
         music: ['#bf5af2', '#1b0e28'],
       };
       const colors = palettes[item?.target] || ['#0a84ff', '#111827'];
-      return `--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
+      const image = this.normalizeArtworkUrl(item?.image || '');
+      if (image) return `--home-cover-image:url("${String(image).replace(/"/g, '%22')}");--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
+      const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'PiMedia').trim();
+      const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
+      const safeTitle = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r"><stop stop-color="white" stop-opacity=".24"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" rx="34" fill="url(#g)"/><circle cx="390" cy="110" r="230" fill="url(#r)"/><path d="M-30 560 510 280v260L-30 720Z" fill="white" opacity=".08"/><text x="42" y="112" fill="white" opacity=".72" font-family="system-ui" font-size="26" font-weight="800" letter-spacing="7">PIMEDIA</text><text x="42" y="350" fill="white" font-family="system-ui" font-size="128" font-weight="900">${initials}</text><text x="42" y="620" fill="white" font-family="system-ui" font-size="30" font-weight="800">${safeTitle.slice(0, 24)}</text></svg>`;
+      const fallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+      return `--home-cover-image:url("${fallback}");--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
     },
 
     openContinueItem(item) {

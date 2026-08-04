@@ -372,6 +372,21 @@ function filesView() {
       return (this.searchResults.length ? this.searchResults : this.displayItems).slice(0, 40);
     },
 
+    desktopFileRows() {
+      return this.searchResults.length ? this.searchResults : this.displayItems;
+    },
+
+    desktopFileIcon(item = {}) {
+      if (item.is_dir) return 'folder';
+      const type = this.fileTypeLabel(item).toLowerCase();
+      if (type.includes('video')) return 'video';
+      if (type.includes('audio')) return 'audio';
+      if (type.includes('image')) return 'image';
+      if (type.includes('book') || type.includes('pdf')) return 'book';
+      if (type.includes('subtitle')) return 'subtitle';
+      return 'file';
+    },
+
     mobileParentPath() {
       const parts = String(this.path || '').split('/').filter(Boolean);
       parts.pop();

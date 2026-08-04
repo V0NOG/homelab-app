@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=422' in html
-    assert "PIMEDIA_ASSET_VERSION = '422'" in html
-    assert "pimedia-shell-v422" in sw
+    assert 'app.css?v=424' in html
+    assert "PIMEDIA_ASSET_VERSION = '424'" in html
+    assert "pimedia-shell-v424" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -58,8 +58,8 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=422' in html
-    assert 'activity.js?v=422' in html
+    assert 'app.css?v=424' in html
+    assert 'activity.js?v=424' in html
 
 
 def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional():
@@ -76,6 +76,10 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         'class="utilityDesktopV2Side"',
         'PIMEDIA / OFFLINE',
         'PIMEDIA / FILES',
+        'class="offlineDesktopV3Content"',
+        'class="filesDesktopV3Content"',
+        'Available without PiMedia',
+        'Recent offline files',
         "mobileVisitApp('files')",
         "mobileVisitApp('offline')",
     ):
@@ -85,9 +89,15 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
         "homeDesktopVisitApp(tab)",
         "homeDesktopApps()",
         "homeDesktopHeroItem()",
+        "coverStyle(item)",
     ):
         assert method in activity
     assert ".homePageWrap .homeCinemaShell { display:none !important; }" in css
+    assert "background-image:var(--home-cover-image" in css
+    assert ".utilityV3MediaGrid" in css
+    assert ".filesV3Rows.grid" in css
+    assert "desktopOfflineArtwork(item = {}, kind = '')" in (ROOT / "frontend/js/views/offline-page.js").read_text()
+    assert "desktopFileRows()" in (ROOT / "frontend/js/views/files.js").read_text()
     assert ".utilityDesktopV2Side,.utilityDesktopV2Top,.utilityDesktopV2Switcher { display:none; }" in css
     assert 'className="octa-back-pimedia"' in workout
     assert 'className="octa-mobile-back-pimedia"' in workout

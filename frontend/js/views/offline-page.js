@@ -218,6 +218,19 @@ function offlineView() {
       return this.videoItems.length + this.bookItems.length + this.mangaItems.length;
     },
 
+    desktopOfflineArtwork(item = {}, kind = '') {
+      const source = item?.series || item || {};
+      const palettes = { video: ['#2777d8', '#101b2c'], book: ['#4db67c', '#0d2418'], manga: ['#f29a45', '#2a1609'] };
+      const colors = palettes[kind] || ['#72b8ff', '#24203d'];
+      const image = source.coverUrl || source.cover_url || source.cover_object_url || source.posterUrl || source.poster_url || source.thumbnail || source.image || item.coverUrl || item.cover_url || item.cover_object_url || item.posterUrl || item.poster_url || '';
+      if (image) return `--utility-cover:url("${String(image).replace(/"/g, '%22')}");--utility-cover-a:${colors[0]};--utility-cover-b:${colors[1]}`;
+      const title = String(source.title || item.title || item.filename || item.name || (kind === 'manga' ? 'Manga' : kind === 'book' ? 'Book' : 'Offline media')).trim();
+      const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
+      const safe = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient></defs><rect width="400" height="560" rx="30" fill="url(#g)"/><circle cx="335" cy="90" r="180" fill="white" opacity=".09"/><path d="M-20 450 420 220v210L-20 580Z" fill="white" opacity=".08"/><text x="32" y="70" fill="white" opacity=".7" font-family="system-ui" font-size="20" font-weight="800" letter-spacing="5">OFFLINE</text><text x="32" y="280" fill="white" font-family="system-ui" font-size="106" font-weight="900">${initials}</text><text x="32" y="490" fill="white" font-family="system-ui" font-size="25" font-weight="800">${safe.slice(0, 23)}</text></svg>`;
+      return `--utility-cover:url("data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}");--utility-cover-a:${colors[0]};--utility-cover-b:${colors[1]}`;
+    },
+
     async openManagerRow(row) {
       if (!row?.item) return;
       if (row.kind === 'book') {
