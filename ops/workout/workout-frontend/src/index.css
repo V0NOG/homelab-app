@@ -51,6 +51,9 @@ body { @apply bg-[radial-gradient(900px_500px_at_20%_-10%,rgba(59,130,246,.12),t
 
 /* In an iOS standalone PWA the viewport extends behind the status bar. */
 .app-header { padding-top: max(0.75rem, env(safe-area-inset-top)); }
+.octa-back-pimedia { display:inline-flex; align-items:center; gap:7px; min-height:36px; padding:0 12px; border:1px solid color-mix(in oklab,#ff9fbd 34%,var(--border)); border-radius:11px; background:color-mix(in oklab,#ff9fbd 10%,var(--card)); color:var(--foreground); font-size:11px; font-weight:800; transition:background .16s ease,border-color .16s ease,transform .16s ease; }
+.octa-back-pimedia:hover { border-color:color-mix(in oklab,#ff9fbd 60%,var(--border)); background:color-mix(in oklab,#ff9fbd 17%,var(--card)); transform:translateY(-1px); }
+.octa-back-pimedia svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 
 /* Increase default hit area on touch */
 @media (pointer: coarse) {
@@ -160,6 +163,7 @@ button:focus { outline: none !important; box-shadow: none !important; }
   .octa-mobile-brand strong { font-size: 27px; line-height: 1; letter-spacing: -.05em; }
   .octa-mobile-top > span { display: flex; gap: 6px; }
   .octa-mobile-top > span > button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 13px; background: color-mix(in oklab,var(--card) 92%,white 8%); color: inherit; }
+  .octa-mobile-top > span > button.octa-mobile-back-pimedia { border-color:color-mix(in oklab,#ff9fbd 42%,var(--border)); color:#ffc7d6; background:color-mix(in oklab,#ff9fbd 12%,var(--card)); }
   .octa-mobile-top svg,.octa-mobile-nav-grid svg,.octa-app-sheet svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.85; stroke-linecap: round; stroke-linejoin: round; }
   .octa-mobile-hero { margin: -7px 0 4px; padding: 18px; border: 1px solid color-mix(in oklab,#ff9fbd 30%,transparent); border-radius: 25px; background: radial-gradient(circle at 94% 0,color-mix(in oklab,#ff9fbd 22%,transparent),transparent 44%),linear-gradient(145deg,color-mix(in oklab,var(--card) 90%,white 10%),var(--card)); box-shadow: 0 20px 45px rgba(0,0,0,.16); }
   .octa-mobile-hero > small { color: #ff9fbd; font-size: 9px; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }

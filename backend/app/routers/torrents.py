@@ -1682,6 +1682,7 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         requested_episode = int(body.get("episode") or 0)
     except Exception:
         requested_episode = 0
+    allow_duplicate_episode = bool(body.get("allow_duplicate_episode"))
     requested_seasons: list[int] = []
     raw_seasons = body.get("seasons") or []
     for value in (raw_seasons[:20] if isinstance(raw_seasons, list) else []):
@@ -1724,7 +1725,14 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
                 duplicate_found = await jellyfin.series_has_episode(check_title, requested_season, requested_episode)
             elif not requested_seasons and requested_season > 0 and not await jellyfin.series_has_season(check_title, requested_season):
                 duplicate_found = False
-        if duplicate_found:
+        exact_episode_override = (
+            allow_duplicate_episode
+            and is_tv_request
+            and requested_season > 0
+            and requested_episode > 0
+            and not requested_seasons
+        )
+        if duplicate_found and not exact_episode_override:
             if requested_seasons:
                 season_label = " seasons " + ", ".join(str(number) for number in requested_seasons)
             elif is_tv_request and requested_season > 0 and requested_episode > 0:
@@ -1813,6 +1821,8 @@ async def download(req: Request, claims: dict = Depends(require_auth)):
         media_author=str(body.get("media_author") or "")[:240],
         media_year=str(body.get("media_year") or "")[:16],
         media_cover_url=str(body.get("media_cover_url") or "")[:2000],
+        requested_season=requested_season,
+        requested_episode=requested_episode,
         fallback_candidates=fallback_candidates,
     )
     request_kind = "books" if category in {"book", "books", "ebook", "ebooks"} else ("audiobooks" if category == "audiobooks" else "torrents")
@@ -2379,7 +2389,6 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
             raise HTTPException(status_code=400, detail=f"Unsupported Books file selected: {invalid[0]}")
         if not any(f.get("ext") in _ALLOWED_BOOK_EXT for f in selected):
             raise HTTPException(status_code=400, detail="Select at least one ebook file")
-    await dl_queue.mark_moving(qid)
     kept_video_rels = [
         f["rel"] for f in files
         if f["rel"] in keep_rels_set and (f.get("ext") or Path(f["rel"]).suffix.lower()) in _ALLOWED_VIDEO_EXT
@@ -2387,6 +2396,32 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
     title_season, title_episode = _episode_from_rel(
         entry.get("title") or entry.get("transmission_name") or entry.get("original_title") or ""
     )
+    explicit_episode_request = int(entry.get("requested_season") or 0) > 0 and int(entry.get("requested_episode") or 0) > 0
+    requested_season = int(entry.get("requested_season") or title_season or 0)
+    requested_episode = int(entry.get("requested_episode") or title_episode or 0)
+    if is_tv and requested_season > 0 and requested_episode > 0:
+        if len(kept_video_rels) != 1:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This request is for S{requested_season:02d}E{requested_episode:02d}, but the payload contains "
+                    f"{len(kept_video_rels)} video files. Nothing was moved; choose an exact episode source."
+                ),
+            )
+        detected = _media_episode_from_rel(kept_video_rels[0], requested_season)
+        detected_exact = bool(detected and detected[0] is not None and detected[1] is not None)
+        if (explicit_episode_request and detected != (requested_season, requested_episode)) or (
+            not explicit_episode_request and detected_exact and detected != (requested_season, requested_episode)
+        ):
+            actual = f"S{detected[0]:02d}E{detected[1]:02d}" if detected_exact else "an unverified episode"
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Downloaded payload is {actual}, but this request is for "
+                    f"S{requested_season:02d}E{requested_episode:02d}. Nothing was moved; choose another source."
+                ),
+            )
+    await dl_queue.mark_moving(qid)
 
     def _dest_dir_for(rel: str) -> Path:
         if not is_tv:

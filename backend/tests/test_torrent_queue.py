@@ -1519,6 +1519,64 @@ def test_audiobook_download_marks_queue_as_books_owned(monkeypatch, isolated_que
     assert captured["media_cover_url"].startswith("https://books.google.com/")
 
 
+def test_exact_episode_duplicate_override_is_scoped_and_saved(monkeypatch, isolated_queue):
+    captured = {}
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_episode(title, season, episode):
+        return True
+
+    async def fake_add(title, magnet, info_hash, category, requested_by="", **kwargs):
+        captured.update(title=title, category=category, **kwargs)
+        return {"id": "episode-override", "status": "queued", "title": title}
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_episode", fake_has_episode)
+    monkeypatch.setattr(torrents.dl_queue, "add", fake_add)
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:exact-episode-override",
+        "title": "Example Show S02E03",
+        "category": "tv",
+        "media_title": "Example Show",
+        "media_type": "tv",
+        "season": 2,
+        "episode": 3,
+        "allow_duplicate_episode": True,
+    })
+
+    assert response.status_code == 200, response.text
+    assert captured["requested_season"] == 2
+    assert captured["requested_episode"] == 3
+
+
+def test_duplicate_override_does_not_bypass_whole_season_check(monkeypatch, isolated_queue):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+
+    async def fake_check_titles(titles):
+        return {title: True for title in titles}
+
+    async def fake_has_season(title, season):
+        return True
+
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", fake_check_titles)
+    monkeypatch.setattr(torrents.jellyfin, "series_has_season", fake_has_season)
+    response = TestClient(app).post("/api/v1/torrents/download", json={
+        "magnet": "magnet:?xt=urn:btih:season-override-not-allowed",
+        "title": "Example Show S02",
+        "category": "tv",
+        "media_title": "Example Show",
+        "media_type": "tv",
+        "season": 2,
+        "allow_duplicate_episode": True,
+    })
+
+    assert response.status_code == 409
+    assert "already in Jellyfin" in response.json()["detail"]
+
+
 def test_approved_ebook_move_uses_author_and_canonical_filename(isolated_queue, monkeypatch):
     app = _torrent_app(monkeypatch, isolated_queue, [])
     root = isolated_queue.staging_base_dir / "ebook_release"
@@ -1855,6 +1913,65 @@ def test_tv_move_splits_year_out_of_show_title(isolated_queue, monkeypatch):
     expected = isolated_queue.final_tv_dir / "Example Show (2026)"
     assert body["dest_dir"] == str(expected)
     assert (expected / "Season 01" / "Example Show S01E01.mkv").is_file()
+
+
+def test_exact_episode_move_rejects_wrong_downloaded_episode(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "wrong_episode"
+    payload = _payload(root, "The.Pitt.S02E01.1080p.WEB.mkv")
+    _entry(
+        "wrong_episode",
+        root,
+        status="ready",
+        category="tv",
+        title="The Pitt S02E03",
+        requested_season=2,
+        requested_episode=3,
+    )
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "wrong_episode",
+        "dest_type": "tv",
+        "title": "The Pitt",
+        "season": 2,
+        "tv_auto_split": True,
+        "keep_files": [payload.name],
+    })
+
+    assert response.status_code == 409
+    assert "Downloaded payload is S02E01" in response.json()["detail"]
+    assert "request is for S02E03" in response.json()["detail"]
+    assert payload.is_file()
+    assert tq.get_item("wrong_episode")["status"] == "ready"
+
+
+def test_exact_episode_move_accepts_matching_download(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "correct_episode"
+    payload = _payload(root, "The.Pitt.S02E03.1080p.WEB.mkv")
+    _entry(
+        "correct_episode",
+        root,
+        status="ready",
+        category="tv",
+        title="The Pitt S02E03",
+        requested_season=2,
+        requested_episode=3,
+    )
+    monkeypatch.setattr(torrents.jellyfin, "refresh_library_twice", lambda: asyncio.sleep(0, True))
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "correct_episode",
+        "dest_type": "tv",
+        "title": "The Pitt",
+        "season": 2,
+        "tv_auto_split": True,
+        "keep_files": [payload.name],
+    })
+
+    assert response.status_code == 200, response.text
+    expected = isolated_queue.final_tv_dir / "The Pitt" / "Season 02" / "The Pitt S02E03.mkv"
+    assert expected.is_file()
 
 
 def test_prepare_prefers_tv_when_movie_category_contains_episode_marker(isolated_queue, monkeypatch):

@@ -28,6 +28,8 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
         "torrentMobileSubmitSearch",
         "torrentMobileOpenMedia",
         "torrentMobileEpisodeRows",
+        "torrentRequestEpisode",
+        "torrentConfirmEpisodeOverride",
         "torrentMobileMissingEpisodeNumbers",
         "torrentMobileBundleSeasons",
         "torrentMobileSeasonChoices",
@@ -42,6 +44,10 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert "already in Jellyfin" in js
     assert "What do you want?" in html
     assert "Missing only" in html
+    assert "Download again" in html
+    assert "torrentEpisodeOverride" in css
+    assert "this.mobileTorrentScope === 'missing';" in js
+    assert "{ force: true }" in js
     assert "All '+torrentMobileBundleSeasons().length+' seasons" in html
     assert '>Release</span><select' not in html[html.index('class="torrentMobileV2"'):html.index('class="torrentCinemaShell torrentShell"')]
 
@@ -116,7 +122,7 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "pimedia-home-desktop-flow-redesign.js" in home
     assert 'data-page="for-you"' in home_js
     assert 'data-page="activity"' in home_js
-    assert "/icons/pwa-512.png?v=420" in manifest
+    assert "/icons/pwa-512.png?v=422" in manifest
     assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
 
 

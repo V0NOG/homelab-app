@@ -303,6 +303,11 @@ export default function App() {
 
             <div className="flex-1" />
 
+            <button className="octa-back-pimedia" onClick={() => { window.location.href = piMediaUrl('activity'); }} aria-label="Back to PiMedia Home">
+              <MobileIcon name="activity" />
+              <span>Back to PiMedia</span>
+            </button>
+
             <ThemeToggle />
 
             {/* Avatar dropdown */}
@@ -323,6 +328,7 @@ export default function App() {
               <strong>Workout</strong>
             </button>
             <span>
+              <button className="octa-mobile-back-pimedia" onClick={() => { window.location.href = piMediaUrl('activity'); }} aria-label="Back to PiMedia"><MobileIcon name="activity" /></button>
               <button onClick={() => setAppSwitcherOpen(true)} aria-label="Go somewhere else"><MobileIcon name="apps" /></button>
               <button onClick={() => { window.location.href = piMediaUrl('settings'); }} aria-label="Open settings"><MobileIcon name="settings" /></button>
             </span>

@@ -14,6 +14,8 @@ function activityView() {
     homeSearchQuery: '',
     homeSearchTarget: 'torrents',
     homeMode: 'home',
+    homeDesktopSection: 'overview',
+    homeDesktopAppSwitcherOpen: false,
     mobileHomeAppSwitcherOpen: false,
     homeSearchFocused: false,
     homeSearchLoading: false,
@@ -224,6 +226,43 @@ function activityView() {
       if (tab === 'workout') return app.openWorkoutApp();
       if (tab === 'settings') return app.openSettingsOverlay();
       app.showTab(tab);
+    },
+
+    homeDesktopSetSection(section) {
+      this.homeDesktopSection = ['overview', 'for-you', 'activity'].includes(section) ? section : 'overview';
+      this.homeSearchFocused = false;
+      if (this.homeDesktopSection === 'for-you' && !this.homeRecommendations.length) this.loadHomeRecommendations(false);
+      if (this.homeDesktopSection === 'activity') this.loadQuietPanels();
+      requestAnimationFrame(() => document.querySelector('.homeDesktopV2Body')?.scrollTo({ top: 0, behavior: 'smooth' }));
+    },
+
+    homeDesktopSectionLabel() {
+      return { overview: 'Overview', 'for-you': 'For you', activity: 'Activity' }[this.homeDesktopSection] || 'Overview';
+    },
+
+    homeDesktopVisitApp(tab) {
+      this.homeDesktopAppSwitcherOpen = false;
+      const app = Alpine.store('app');
+      if (tab === 'activity') return;
+      if (tab === 'workout') return app.openWorkoutApp();
+      if (tab === 'settings') return app.openSettingsOverlay();
+      app.showTab(tab);
+    },
+
+    homeDesktopApps() {
+      const counts = this.dashboard?.summary || {};
+      return [
+        { tab: 'torrent_cinema', label: 'Torrents', sub: `${this.homeActiveDownloadCount()} active transfer${this.homeActiveDownloadCount() === 1 ? '' : 's'}` },
+        { tab: 'music_cinema', label: 'Music', sub: 'Songs, albums and playlists' },
+        { tab: 'books', label: 'Books', sub: 'Library, reader and audiobooks' },
+        { tab: 'manga_cinema', label: 'Manga', sub: `${this.homeMangaUpdates || 0} update${this.homeMangaUpdates === 1 ? '' : 's'} today` },
+        { tab: 'offline', label: 'Offline', sub: 'Ready on this device' },
+        { tab: 'files', label: 'Files', sub: counts.files ? `${counts.files} indexed files` : 'Browse PiNAS' },
+      ];
+    },
+
+    homeDesktopHeroItem() {
+      return this.continueItems()[0] || this.homeMobileHeroItem() || null;
     },
 
     homeMobileTitle() {

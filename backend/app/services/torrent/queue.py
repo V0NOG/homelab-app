@@ -648,6 +648,8 @@ def _migrate_entry(entry: dict[str, Any]) -> None:
     entry.setdefault("automation_state", "")
     entry.setdefault("automation_message", "")
     entry.setdefault("automation_next_retry_at", 0)
+    entry.setdefault("requested_season", 0)
+    entry.setdefault("requested_episode", 0)
     if entry.get("status") == "staging_missing":
         entry["automation_recovery_enabled"] = True
     category = str(entry.get("category") or "").strip().lower()
@@ -1362,6 +1364,7 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
               book_auto_import: bool = False, workflow_owner: str = "",
               media_title: str = "", media_author: str = "", media_year: str = "",
               media_cover_url: str = "",
+              requested_season: int = 0, requested_episode: int = 0,
               fallback_candidates: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     async with _lock:
         settings = get_settings()
@@ -1400,6 +1403,8 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
                         "media_author": media_author,
                         "media_year": media_year,
                         "media_cover_url": media_cover_url,
+                        "requested_season": int(requested_season or 0),
+                        "requested_episode": int(requested_episode or 0),
                     }.items():
                         if value and not existing.get(key):
                             existing[key] = value
@@ -1461,6 +1466,8 @@ async def add(title: str, magnet: str, info_hash: str, category: str, requested_
             "media_author": (media_author or "")[:240],
             "media_year": (media_year or "")[:16],
             "media_cover_url": (media_cover_url or "")[:2000],
+            "requested_season": int(requested_season or 0),
+            "requested_episode": int(requested_episode or 0),
             "fallback_candidates": (fallback_candidates or [])[:4],
             "fallback_index": 0,
             "created_at": _now(),

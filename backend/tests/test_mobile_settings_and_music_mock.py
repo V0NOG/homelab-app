@@ -12,9 +12,9 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "position: fixed; inset: 0" in css
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
-    assert 'app.css?v=420' in html
-    assert "PIMEDIA_ASSET_VERSION = '420'" in html
-    assert "pimedia-shell-v420" in sw
+    assert 'app.css?v=422' in html
+    assert "PIMEDIA_ASSET_VERSION = '422'" in html
+    assert "pimedia-shell-v422" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -58,8 +58,40 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert ".homePageWrap .homeMobileV2 { display: none; }" in css
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
-    assert 'app.css?v=420' in html
-    assert 'activity.js?v=376' in html
+    assert 'app.css?v=422' in html
+    assert 'activity.js?v=422' in html
+
+
+def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    activity = (ROOT / "frontend/js/views/activity.js").read_text()
+    workout = (ROOT / "ops/workout/workout-frontend/src/App.jsx").read_text()
+
+    for marker in (
+        'class="homeDesktopV2"',
+        'class="homeDesktopV2Switcher"',
+        "homeDesktopSetSection('for-you')",
+        "homeDesktopSetSection('activity')",
+        'class="utilityDesktopV2Side"',
+        'PIMEDIA / OFFLINE',
+        'PIMEDIA / FILES',
+        "mobileVisitApp('files')",
+        "mobileVisitApp('offline')",
+    ):
+        assert marker in html
+    for method in (
+        "homeDesktopSetSection(section)",
+        "homeDesktopVisitApp(tab)",
+        "homeDesktopApps()",
+        "homeDesktopHeroItem()",
+    ):
+        assert method in activity
+    assert ".homePageWrap .homeCinemaShell { display:none !important; }" in css
+    assert ".utilityDesktopV2Side,.utilityDesktopV2Top,.utilityDesktopV2Switcher { display:none; }" in css
+    assert 'className="octa-back-pimedia"' in workout
+    assert 'className="octa-mobile-back-pimedia"' in workout
+    assert "piMediaUrl('activity')" in workout
 
 
 def test_settings_mobile_mock_covers_every_real_destination_and_workout_sync():
