@@ -130,8 +130,8 @@ const API = (() => {
 
     // Torrents
     torrentSources:  ()                          => get('/api/v1/torrents/sources'),
-    torrentSearch:   (q, source, category, page) =>
-      get(`/api/v1/torrents/search?${qs({ q, source, category, page })}`, { timeoutMs: 150000 }),
+    torrentSearch:   (q, source, category, page, options = {}) =>
+      get(`/api/v1/torrents/search?${qs({ q, source, category, page, deep: options.deep ? true : undefined })}`, { timeoutMs: 150000 }),
     // Async search jobs — submit returns fast, then poll (reliable on iOS/PWA).
     torrentSearchJobCreate: (q, source, category, page, correlation_id = '') =>
       post('/api/v1/torrents/search-jobs', { q, source, category, page, correlation_id }, { timeoutMs: 15000 }),

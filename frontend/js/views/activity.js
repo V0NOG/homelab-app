@@ -627,7 +627,7 @@ function activityView() {
     async fetchHomeSearchResults(target, q) {
       if (target === 'torrents') {
         const [seedResult, torrentResult] = await Promise.allSettled([
-          API.torrentRecommendationSeeds(q, 12),
+          API.torrentRecommendationSeeds(q, 30),
           API.torrentSearch(q, 'all', 'all', 1),
         ]);
         const seeds = seedResult.status === 'fulfilled'

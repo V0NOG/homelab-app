@@ -50,6 +50,44 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert "{ force: true }" in js
     assert "All '+torrentMobileBundleSeasons().length+' seasons" in html
     assert '>Release</span><select' not in html[html.index('class="torrentMobileV2"'):html.index('class="torrentCinemaShell torrentShell"')]
+    assert "Exact torrent search" in html
+    assert "Every provider" in html
+    assert "manualTorrentCandidateRows()" in html
+    assert "manualTorrentSource: 'all'" in js
+    assert "{ deep: true }" in js
+
+
+def test_deep_all_search_includes_scraper_provider_for_niche_movies(monkeypatch):
+    called = []
+
+    class Result:
+        def __init__(self, source):
+            self.source = source
+
+        def to_dict(self):
+            return {"title": f"Drunken Master from {self.source}", "source": self.source, "seeders": 3}
+
+    class Source:
+        def __init__(self, name):
+            self.name = name
+
+        async def search(self, query, category, page):
+            called.append((self.name, query, category, page))
+            return [Result(self.name)]
+
+    sources = {name: Source(name) for name in ("piratebay", "1337x", "nyaa")}
+    monkeypatch.setattr(torrents, "all_sources", lambda: sources)
+
+    fast = asyncio.run(torrents._perform_search("Drunken Master 1978", "all", "movies", 1))
+    assert fast["mode"] == "fast"
+    assert fast["sources"] == ["piratebay"]
+
+    called.clear()
+    deep = asyncio.run(torrents._perform_search("Drunken Master 1978", "all", "movies", 2, deep=True))
+    assert deep["mode"] == "deep"
+    assert deep["sources"] == ["piratebay", "1337x"]
+    assert {row[0] for row in called} == {"piratebay", "1337x"}
+    assert all(row[1:] == ("Drunken Master 1978", "movies", 2) for row in called)
 
 
 def test_media_details_reports_exact_jellyfin_episode_coverage(monkeypatch):
@@ -122,7 +160,7 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "pimedia-home-desktop-flow-redesign.js" in home
     assert 'data-page="for-you"' in home_js
     assert 'data-page="activity"' in home_js
-    assert "/icons/pwa-512.png?v=424" in manifest
+    assert "/icons/pwa-512.png?v=425" in manifest
     assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
 
 
@@ -206,3 +244,48 @@ def test_seed_search_ranks_exact_anime_series_ahead_of_movies(monkeypatch):
     assert payload["items"][0]["type"] == "anime"
     assert payload["items"][0]["originalName"] == "Nanatsu no Taizai"
     assert payload["items"][0]["libraryStatus"] == "owned"
+
+
+def test_actor_search_prioritises_the_exact_persons_credits(monkeypatch):
+    named_movie = {"id": 1, "title": "Jackie Chan", "media_type": "movie", "release_date": "1997-01-01", "popularity": 100}
+    credit = {"id": 2, "title": "Rush Hour", "media_type": "movie", "release_date": "1998-09-18", "popularity": 50, "_matched_person": "Jackie Chan", "_matched_job": "Inspector Lee"}
+
+    async def multi(*_args, **_kwargs): return [named_movie], "ok"
+    async def tv(*_args, **_kwargs): return [], "ok"
+    async def movies(*_args, **_kwargs): return [named_movie], "ok"
+    async def people(*_args, **_kwargs): return [credit], "ok"
+    async def library(titles): return {title: False for title in titles}
+
+    monkeypatch.setattr(tmdb, "search_multi", multi)
+    monkeypatch.setattr(tmdb, "search_tv", tv)
+    monkeypatch.setattr(tmdb, "search_movie", movies)
+    monkeypatch.setattr(tmdb, "search_person_credits", people)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", library)
+
+    response = asyncio.run(torrents.recommendation_seeds("Jackie Chan", 30, None))
+    payload = json.loads(response.body.decode("utf-8"))
+
+    assert payload["items"][0]["title"] == "Rush Hour"
+    assert payload["items"][0]["matchReason"] == "Jackie Chan · Inspector Lee"
+
+
+def test_niche_title_search_ranks_exact_title_ahead_of_similarly_named_movie(monkeypatch):
+    legend = {"id": 1, "title": "The Legend of Drunken Master", "media_type": "movie", "release_date": "1994-01-01", "popularity": 100}
+    exact = {"id": 2, "title": "Drunken Master", "media_type": "movie", "release_date": "1980-01-01", "popularity": 10}
+
+    async def multi(*_args, **_kwargs): return [], "ok"
+    async def tv(*_args, **_kwargs): return [], "ok"
+    async def movies(*_args, **_kwargs): return [legend, exact], "ok"
+    async def people(*_args, **_kwargs): return [], "ok"
+    async def library(titles): return {title: False for title in titles}
+
+    monkeypatch.setattr(tmdb, "search_multi", multi)
+    monkeypatch.setattr(tmdb, "search_tv", tv)
+    monkeypatch.setattr(tmdb, "search_movie", movies)
+    monkeypatch.setattr(tmdb, "search_person_credits", people)
+    monkeypatch.setattr(torrents.jellyfin, "check_titles", library)
+
+    response = asyncio.run(torrents.recommendation_seeds("Drunken Master 1980", 30, None))
+    payload = json.loads(response.body.decode("utf-8"))
+
+    assert payload["items"][0]["title"] == "Drunken Master"

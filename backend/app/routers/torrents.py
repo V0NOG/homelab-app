@@ -67,6 +67,16 @@ _FAST_ALL_SOURCES_BY_CATEGORY = {
     "ebooks": ("piratebay",),
     "audiobooks": ("audiobookbay", "piratebay", "1337x"),
 }
+_DEEP_ALL_SOURCES_BY_CATEGORY = {
+    "all": ("piratebay", "1337x", "nyaa"),
+    "anime": ("nyaa", "piratebay", "1337x"),
+    "movies": ("piratebay", "1337x"),
+    "tv": ("piratebay", "1337x"),
+    "music": ("piratebay", "1337x"),
+    "books": ("piratebay", "1337x"),
+    "ebooks": ("piratebay", "1337x"),
+    "audiobooks": ("audiobookbay", "piratebay", "1337x"),
+}
 
 _ALLOWED_VIDEO_EXT = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".ts", ".m2ts"}
 _ALLOWED_AUDIO_EXT = {".mp3", ".flac", ".ogg", ".aac", ".m4a", ".m4b", ".aax", ".opus", ".wma", ".wav"}
@@ -1136,13 +1146,12 @@ async def list_sources(_: None = Depends(require_auth)):
     })
 
 
-async def _perform_search(q: str, source: str, category: str, page: int) -> dict:
+async def _perform_search(q: str, source: str, category: str, page: int, deep: bool = False) -> dict:
     """Run a torrent search and return a JSON-able result dict.
 
-    source=all intentionally means "fast broad search": API/RSS-backed
-    providers only. Scraper-heavy sources stay available when selected
-    explicitly, but do not hold up the default search path. Raises
-    HTTPException for an explicitly-selected source that fails/times out."""
+    source=all defaults to the responsive providers used by automatic search.
+    deep=True also consults scraper-backed providers for exact/manual searches.
+    Raises HTTPException for an explicitly-selected source that fails/times out."""
     sources = all_sources()
 
     async def _search_with_timeout(name: str, src, timeout: float, strict: bool = False):
@@ -1162,7 +1171,8 @@ async def _perform_search(q: str, source: str, category: str, page: int) -> dict
             return []
 
     if source == "all":
-        selected_names = _FAST_ALL_SOURCES_BY_CATEGORY.get(category, _FAST_ALL_SOURCES_BY_CATEGORY["all"])
+        source_map = _DEEP_ALL_SOURCES_BY_CATEGORY if deep else _FAST_ALL_SOURCES_BY_CATEGORY
+        selected_names = source_map.get(category, source_map["all"])
         task_map = {
             name: _search_with_timeout(name, sources[name], timeout=_ALL_SOURCE_TIMEOUTS.get(name, 8.0))
             for name in selected_names
@@ -1184,7 +1194,9 @@ async def _perform_search(q: str, source: str, category: str, page: int) -> dict
         "results": combined,
         "total": len(combined),
         "sources": list(task_map.keys()),
-        "mode": "fast" if source == "all" else "source",
+        "mode": ("deep" if deep else "fast") if source == "all" else "source",
+        "query": q,
+        "page": page,
     }
 
 
@@ -1194,10 +1206,11 @@ async def search(
     source: str = Query("all"),
     category: str = Query("all"),
     page: int = Query(1, ge=1, le=50),
+    deep: bool = Query(False),
     _: None = Depends(require_auth),
 ):
     """Synchronous search (used by desktop / fast sources)."""
-    return JSONResponse(await _perform_search(q, source, category, page))
+    return JSONResponse(await _perform_search(q, source, category, page, deep=deep))
 
 
 # ── Async search jobs ────────────────────────────────────────────────────────
@@ -1459,7 +1472,7 @@ async def recommendations(
 @router.get("/recommendations/seeds")
 async def recommendation_seeds(
     q: str = Query("", max_length=120),
-    limit: int = Query(8, ge=1, le=12),
+    limit: int = Query(8, ge=1, le=36),
     _: None = Depends(require_auth),
 ):
     direct_result, tv_result, movie_result, people_result = await asyncio.gather(
@@ -1485,11 +1498,22 @@ async def recommendation_seeds(
     def _seed_rank(item: dict) -> tuple[float, float]:
         normalise = lambda value: re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
         wanted = re.sub(r"^the\s+", "", normalise(q))
+        wanted_title = re.sub(r"\s+(?:19|20)\d{2}$", "", wanted).strip()
+        matched_person = normalise(item.get("_matched_person"))
+        if matched_person and matched_person == normalise(q):
+            return 5.0, float(item.get("popularity") or 0)
+        year = _recommendation_year(item)
         names = [
             re.sub(r"^the\s+", "", normalise(item.get(key)))
             for key in ("title", "name", "original_title", "original_name")
         ]
-        exact = max((3 if name == wanted else 2 if name.startswith(wanted) else 1 if wanted and wanted in name else 0) for name in names)
+        exact = max((
+            4 if name == wanted or (year and f"{name} {year}" == wanted)
+            else 3 if wanted_title and name == wanted_title
+            else 2 if name.startswith(wanted_title or wanted)
+            else 1 if (wanted_title or wanted) and (wanted_title or wanted) in name
+            else 0
+        ) for name in names)
         return float(exact), float(item.get("popularity") or 0)
 
     seen: set[tuple[str, int]] = set()

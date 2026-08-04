@@ -33,7 +33,8 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert "torrentDesktopOpenMedia" in html
     assert "torrentMobilePrimaryAction()" in html
     assert "Let me choose the source" in html
-    assert "torrentCandidateRows().slice(0,12)" in html
+    assert "manualTorrentCandidateRows()" in html
+    assert "Every provider" in html
     assert "torrentDesktopTransferItems()" in html
     assert "desktopTorrentHistoryFilter" in html
     assert "torrentDesktopVisitApp(app.id)" in html

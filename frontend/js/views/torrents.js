@@ -400,6 +400,10 @@ function torrentsView() {
     manualTorrentStatus: '',
     manualTorrentOpen: false,
     manualTorrentSelectionKey: '',
+    manualTorrentSource: 'all',
+    manualTorrentResults: [],
+    manualTorrentPage: 1,
+    manualTorrentHasMore: false,
     _recentArtworkRefreshTimer: null,
     _cinemaQueuePollTimer: null,
     _cinemaQueuePollBusy: false,
@@ -601,7 +605,9 @@ function torrentsView() {
     },
 
     torrentDesktopSectionLabel() {
-      if (this.section === 'detail' || this.desktopTorrentSection === 'detail') return 'Series detail';
+      if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
+        return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
+      }
       return { discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Torrents';
     },
 
@@ -1159,9 +1165,17 @@ function torrentsView() {
       if (previousTitle && nextTitle && previousTitle !== nextTitle) {
         this.manualTorrentOpen = false;
         this.clearTorrentManualSelection();
+        this.manualTorrentResults = [];
+        this.manualTorrentPage = 1;
       }
       this.selectedTorrent = item;
       this.cinemaSection = 'detail';
+      if (Alpine.store('app')?.activeTab === 'torrent_cinema' && !window.matchMedia?.('(max-width: 760px)')?.matches) {
+        this.desktopTorrentDetailReturn = ['discover', 'search', 'transfers', 'history'].includes(returnSection)
+          ? returnSection
+          : 'search';
+        this.desktopTorrentSection = 'detail';
+      }
       this.detailReturnSection = returnSection === 'detail' ? 'search' : (returnSection || 'search');
       this.setSection('detail');
       this.torrentDuplicateStatus = '';
@@ -1935,6 +1949,13 @@ function torrentsView() {
           fetched = [...fetched, ...fallbackBatches.flatMap(batch => batch.results || [])];
           best = this.bestTorrentCandidate(this.visibleTorrentCandidates(fetched, false), media);
         }
+        if (!best) {
+          this.status = `Fast sources had no confident match. Searching every provider for ${this.torrentCinemaTitle(media)}...`;
+          const deepBatches = await Promise.all(queries.slice(0, 2).map(query =>
+            API.torrentSearch(query, 'all', this.category, 1, { deep: true }).catch(() => ({ results: [] }))));
+          fetched = [...fetched, ...deepBatches.flatMap(batch => batch.results || [])];
+          best = this.bestTorrentCandidate(this.visibleTorrentCandidates(fetched, false), media);
+        }
         if (kind === 'anime') {
           const title = this.torrentCinemaTitle(media).replace(/\s+\(\d{4}\)\s*$/, '').trim();
           const seasonNumber = parseInt(this.torrentDetailSeason || media.season || '1', 10) || 1;
@@ -2260,7 +2281,7 @@ function torrentsView() {
       const type = item?.type || item?.Type || item?.media_type || item?.category || item?.collectionType || '';
       const year = item?.year || item?.ProductionYear || item?.productionYear || String(item?.release_date || item?.first_air_date || '').slice(0, 4);
       const rating = item?.rating ? `TMDB ${item.rating}` : '';
-      return [type ? (String(type).toLowerCase() === 'tv' ? 'TV' : String(type).replace(/_/g, ' ')) : '', year, rating].filter(Boolean).join(' · ') || 'PiMedia';
+      return [item?.matchReason || '', type ? (String(type).toLowerCase() === 'tv' ? 'TV' : String(type).replace(/_/g, ' ')) : '', year, rating].filter(Boolean).join(' · ') || 'PiMedia';
     },
 
     torrentCinemaRecentItems(limit = 12) {
@@ -3120,26 +3141,55 @@ function torrentsView() {
       return !!this.selectedTorrent && (!this.hasValidMagnet(this.selectedTorrent) || this.manualTorrentOpen) && !this.alternativesLoading;
     },
 
-    async searchManualTorrentCandidates() {
+    manualTorrentCandidateRows() {
+      const seen = new Set();
+      return (this.manualTorrentResults || []).filter(item => {
+        const key = this.dlKey(item) || this.torrentCandidateKey(item);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).map((item, index) => ({ ...item, _candidateKey: this.torrentCandidateKey(item, index) })).slice(0, 80);
+    },
+
+    torrentSourcePickerRows() {
+      return this.manualTorrentOpen && this.manualTorrentResults.length
+        ? this.manualTorrentCandidateRows()
+        : this.torrentCandidateRows().slice(0, 10);
+    },
+
+    manualTorrentSourceLabel() {
+      return this.manualTorrentSource === 'all' ? 'every provider' : this.sourceLabel(this.manualTorrentSource);
+    },
+
+    async searchManualTorrentCandidates(append = false) {
       const selected = this.selectedTorrent || {};
       const q = (this.manualTorrentQuery || this.torrentSearchQueryForMedia(selected) || this.query || '').trim();
       if (!q || this.manualTorrentLoading) return;
       this.manualTorrentQuery = q;
       this.manualTorrentOpen = true;
       this.manualTorrentLoading = true;
-      this.manualTorrentStatus = 'Searching every torrent source. Nothing will be selected until you choose it.';
+      const page = append ? this.manualTorrentPage + 1 : 1;
+      const source = this.manualTorrentSource || 'all';
+      this.manualTorrentStatus = `Searching ${this.manualTorrentSourceLabel()} for the exact text “${q}”. Nothing will be selected until you choose it.`;
       try {
-        const data = await API.torrentSearch(q, this.source || 'all', this.category || selected.category || 'all', 1);
-        const rows = this.visibleTorrentCandidates(data.results || []).filter(item => this.hasValidMagnet(item));
+        const data = await API.torrentSearch(q, source, this.category || selected.category || 'all', page, { deep: source === 'all' });
+        const incoming = (data.results || []).filter(item => this.hasValidMagnet(item));
+        const combined = append ? [...this.manualTorrentResults, ...incoming] : incoming;
+        const seen = new Set();
+        const rows = combined.filter(item => {
+          const key = this.dlKey(item) || this.torrentCandidateKey(item);
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        this.manualTorrentResults = rows;
+        this.manualTorrentPage = page;
+        this.manualTorrentHasMore = incoming.length >= 10;
+        this.results = [this.selectedTorrent, ...rows].filter(Boolean);
         if (rows.length) {
-          this.results = rows;
-          this.manualTorrentStatus = `${rows.length} torrent${rows.length === 1 ? '' : 's'} found · choose Use to pin one`;
-        } else if (this.hiddenLowQualityCount) {
-          this.results = [];
-          this.manualTorrentStatus = `${this.hiddenLowQualityCount} lower-quality torrent${this.hiddenLowQualityCount === 1 ? '' : 's'} hidden. Use the override to show them.`;
+          this.manualTorrentStatus = `${rows.length} exact torrent result${rows.length === 1 ? '' : 's'} from ${(data.sources || [source]).join(', ')} · all qualities are shown · choose Use to pin one`;
         } else {
-          this.results = [];
-          this.manualTorrentStatus = 'No usable torrents found. Try a different title, year, or release group.';
+          this.manualTorrentStatus = `No usable torrents found on ${this.manualTorrentSourceLabel()}. Edit the query freely—for example remove the year, add an actor, release group, language, or quality.`;
         }
       } catch (e) {
         this.manualTorrentStatus = e.message || 'Manual search failed';
@@ -3623,7 +3673,7 @@ function torrentsView() {
       this.torrentSeedLoading = true;
       this.torrentSeedStatus = 'Searching…';
       try {
-        const data = await API.torrentRecommendationSeeds(q, 8);
+        const data = await API.torrentRecommendationSeeds(q, 30);
         this.torrentSeedOpen = false;
         const normalize = value => String(value || '').toLowerCase()
           .replace(/[^a-z0-9]+/g, ' ').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
@@ -3645,7 +3695,10 @@ function torrentsView() {
         });
         await new Promise(resolve => Alpine.nextTick(resolve));
         this.torrentSeedOpen = this.torrentSeedResults.length > 0;
-        this.torrentSeedStatus = this.torrentSeedResults.length ? `${this.torrentSeedResults.length} found` : 'No matches found';
+        const person = this.torrentSeedResults.find(item => item.matchReason)?.matchReason?.split(' · ')[0] || '';
+        this.torrentSeedStatus = this.torrentSeedResults.length
+          ? (person ? `${this.torrentSeedResults.length} movies and shows featuring ${person}` : `${this.torrentSeedResults.length} titles found`)
+          : 'No matches found';
       } catch (e) {
         this.torrentSeedResults = [];
         this.torrentSeedOpen = false;

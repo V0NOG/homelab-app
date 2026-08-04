@@ -3,6 +3,7 @@ TMDB search client — movie and TV show lookup for the prepare/process flow.
 """
 import asyncio
 import logging
+import re
 from typing import Any, Optional
 
 import httpx
@@ -44,6 +45,17 @@ async def search_movie(query: str, year: Optional[int] = None) -> tuple[list[dic
         # Retry without year constraint
         data2, dbg2 = await _get("/search/movie", {"query": q, "region": _REGION, "include_adult": False})
         return (data2.get("results") or [])[:8], f"{dbg} → fallback: {dbg2}"
+    if not results:
+        # Users often remember a nearby release year. Treat a trailing year as
+        # a hint and retry the canonical title instead of returning no movie.
+        title_only = re.sub(r"\s*[\[(]?(?:19|20)\d{2}[\])]?\s*$", "", q).strip()
+        if title_only and title_only != q:
+            data2, dbg2 = await _get("/search/movie", {
+                "query": title_only,
+                "region": _REGION,
+                "include_adult": False,
+            })
+            return (data2.get("results") or [])[:8], f"{dbg} → title fallback: {dbg2}"
     return results, dbg
 
 
@@ -101,9 +113,11 @@ async def search_person_credits(query: str, limit: int = 8) -> tuple[list[dict],
             })
     credits.sort(
         key=lambda item: (
+            1 if item.get("media_type") == "movie" else 0,
+            0 if str(item.get("_matched_job") or "").casefold().startswith("self") else 1,
             float(item.get("popularity") or 0)
             + min(float(item.get("vote_count") or 0), 5000) / 500
-            + (2 if item.get("poster_path") else 0)
+            + (2 if item.get("poster_path") else 0),
         ),
         reverse=True,
     )
@@ -115,7 +129,7 @@ async def search_person_credits(query: str, limit: int = 8) -> tuple[list[dict],
             continue
         seen.add(ident)
         out.append(item)
-        if len(out) >= max(1, min(limit, 12)):
+        if len(out) >= max(1, min(limit, 36)):
             break
     final_status = "ok" if out else next((value for value in statuses if value != "ok"), status)
     return out, final_status
