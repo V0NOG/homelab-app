@@ -2401,6 +2401,15 @@ def test_frontend_manual_torrent_selection_is_pinned_and_seasons_stay_authoritat
 
     assert "manualTorrentSelectionKey" in js
     assert "Automatic searches will not replace it" in js
+    assert "this.manualTorrentSelectionKey ? 'Download selected release' : 'Choose a release'" in js
+    assert "manualTorrentSelectionKey?'Manual source selected':'Choose a source below'" in html
+    assert "mobileTorrentManualMode && !manualTorrentSelectionKey" in html
+    assert "torrentMobileSourceDownload" in html
+    assert "torrentMobileDownloadSummaryTitle()" in html
+    assert "torrentMobileSourceDownloadLabel()" in html
+    assert "Download selected release" in js
+    assert "if (this.manualTorrentSelectionKey) return 'Download selected'" in js
+    assert "@click=\"setTorrentManualMode(false)\"" in html
     assert "if (!pinned && (options.replaceSelected" in js
     assert "const maxSeason = official || current" in js
     assert "if (maxSeason > this.torrentDetailSeasonCount)" not in js

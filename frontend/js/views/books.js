@@ -65,6 +65,7 @@ function booksView() {
     bookDeliveryStatus: '',
     _lastKindleFailure: null,
     bookSuggestionsOpen: false,
+    bookSuggestionsOwner: '',
     bookSuggestionResults: [],
     bookSuggestionLoading: false,
     _bookSuggestionTimer: null,
@@ -2836,7 +2837,8 @@ function booksView() {
       return rows;
     },
 
-    openBookSuggestions() {
+    openBookSuggestions(owner = '') {
+      if (owner) this.bookSuggestionsOwner = owner;
       this.bookSuggestionsOpen = true;
       if (this.source === 'audiobook') {
         this.loadAudioTab();
@@ -2849,11 +2851,18 @@ function booksView() {
       if (!this.recentlyAdded.length && !this.recentLoading) this._loadRecentlyAdded();
     },
 
-    focusBookSearch() {
-      this.openBookSuggestions();
+    closeBookSuggestions(owner = '') {
+      if (owner && this.bookSuggestionsOwner !== owner) return;
+      this.bookSuggestionsOpen = false;
+      this.bookSuggestionsOwner = '';
     },
 
-    scheduleBookSuggestions() {
+    focusBookSearch(owner = '') {
+      this.openBookSuggestions(owner);
+    },
+
+    scheduleBookSuggestions(owner = '') {
+      if (owner) this.bookSuggestionsOwner = owner;
       clearTimeout(this._bookSuggestionTimer);
       this.bookSuggestionsOpen = true;
       if (this.source === 'audiobook') {
@@ -2903,7 +2912,7 @@ function booksView() {
 
     async openBookSuggestion(item) {
       if (!item) return;
-      this.bookSuggestionsOpen = false;
+      this.closeBookSuggestions();
       if (this.source === 'audiobook' || item._suggestionKind === 'audio-recommendation' || item._kind === 'audiobook') {
         this.openAudiobookDetail(item, { search: true });
         return;
@@ -3399,10 +3408,11 @@ function booksView() {
       return this.selectedBook || this.results[0] || this.recentlyAdded[0] || this.offlineBooks[0] || null;
     },
 
-    async searchDropdownOnly() {
+    async searchDropdownOnly(owner = '') {
+      if (owner) this.bookSuggestionsOwner = owner;
       const q = this.query.trim();
       if (!q) {
-        this.openBookSuggestions();
+        this.openBookSuggestions(owner);
         return;
       }
       this.bookSuggestionsOpen = true;

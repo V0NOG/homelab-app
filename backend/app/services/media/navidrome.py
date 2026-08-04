@@ -8,6 +8,7 @@ import logging
 import secrets
 import urllib.parse
 import time
+from pathlib import Path
 from typing import Any, Optional
 
 import httpx
@@ -24,6 +25,47 @@ _SONG_INFLIGHT: dict[str, asyncio.Task] = {}
 _COVER_CACHE_MAX = 384
 _COVER_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
 _COVER_INFLIGHT: dict[str, asyncio.Task] = {}
+_COVER_DISK_TTL_SECONDS = 60 * 60 * 24 * 30
+
+
+def _cover_disk_paths(cover_id: str) -> tuple[Path, Path]:
+    digest = hashlib.sha256(cover_id.encode("utf-8", errors="ignore")).hexdigest()
+    root = get_settings().app_user_data_dir / "cache" / "navidrome-covers-v1"
+    return root / f"{digest}.img", root / f"{digest}.mime"
+
+
+async def _cover_disk_read(cover_id: str) -> tuple[bytes, str] | None:
+    def read() -> tuple[bytes, str] | None:
+        try:
+            image_path, mime_path = _cover_disk_paths(cover_id)
+            if not image_path.is_file() or time.time() - image_path.stat().st_mtime > _COVER_DISK_TTL_SECONDS:
+                return None
+            payload = image_path.read_bytes()
+            if not payload:
+                return None
+            content_type = mime_path.read_text(encoding="utf-8").strip() if mime_path.is_file() else "image/jpeg"
+            return payload, content_type if content_type.startswith("image/") else "image/jpeg"
+        except Exception:
+            return None
+
+    return await asyncio.to_thread(read)
+
+
+async def _cover_disk_write(cover_id: str, result: tuple[bytes, str]) -> None:
+    def write() -> None:
+        try:
+            image_path, mime_path = _cover_disk_paths(cover_id)
+            image_path.parent.mkdir(parents=True, exist_ok=True)
+            image_tmp = image_path.with_suffix(".img.tmp")
+            mime_tmp = mime_path.with_suffix(".mime.tmp")
+            image_tmp.write_bytes(result[0])
+            mime_tmp.write_text(result[1], encoding="utf-8")
+            image_tmp.replace(image_path)
+            mime_tmp.replace(mime_path)
+        except Exception as exc:
+            logger.debug("Could not persist Navidrome cover %s: %s", cover_id, exc)
+
+    await asyncio.to_thread(write)
 
 
 def _auth_params(user: Optional[str] = None, password: Optional[str] = None) -> Optional[dict[str, str]]:
@@ -332,12 +374,19 @@ async def songs(limit: int = 1000, *,
 
 
 async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional[str]) -> tuple[bytes, str] | None:
+    disk = await _cover_disk_read(cover_id)
+    if disk:
+        _COVER_CACHE[cover_id] = disk
+        _COVER_CACHE.move_to_end(cover_id)
+        while len(_COVER_CACHE) > _COVER_CACHE_MAX:
+            _COVER_CACHE.popitem(last=False)
+        return disk
     # The song grid never needs multi-megabyte source artwork. Asking
     # Subsonic for a bounded image makes the first paint dramatically cheaper
     # on phones while retaining enough resolution for the expanded player.
     response = await _get_raw(
         "/rest/getCoverArt.view",
-        {"id": cover_id, "size": "640"},
+        {"id": cover_id, "size": "360"},
         user=user,
         password=password,
         timeout=15.0,
@@ -346,6 +395,7 @@ async def _load_cover_art(cover_id: str, user: Optional[str], password: Optional
         return None
     content_type = (response.headers.get("content-type") or "image/jpeg").split(";", 1)[0]
     result = (response.content, content_type)
+    await _cover_disk_write(cover_id, result)
     _COVER_CACHE[cover_id] = result
     _COVER_CACHE.move_to_end(cover_id)
     while len(_COVER_CACHE) > _COVER_CACHE_MAX:

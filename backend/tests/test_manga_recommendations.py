@@ -90,3 +90,24 @@ def test_default_recommendations_still_use_popular_sources(monkeypatch):
 
     assert [item["title"] for item in data["items"]] == ["New Popular Series"]
     assert data["items"][0]["reason"] == "Recently updated on Fake Manga"
+
+
+def test_default_recommendations_do_not_wait_for_a_stalled_source(monkeypatch):
+    class SlowSource:
+        label = "Slow Manga"
+
+        async def popular(self, limit=20):
+            await asyncio.sleep(0.05)
+            return []
+
+    monkeypatch.setattr(registry, "SOURCES", {"slow": SlowSource()})
+    monkeypatch.setattr(registry, "list_sources", lambda: [
+        {"key": "slow", "label": "Slow Manga", "homepage": "", "enabled": True, "priority": 1}
+    ])
+    monkeypatch.setattr(registry, "_POPULAR_SOURCE_TIMEOUT_SECONDS", 0.005)
+    registry._RECOMMENDATION_CACHE.clear()
+
+    data = asyncio.run(registry.recommendations([], limit=4, source_keys=["slow"]))
+
+    assert data["items"] == []
+    assert data["errors"] and data["errors"][0]["source"] == "slow"

@@ -86,7 +86,7 @@ def _app():
 def _patch_settings(monkeypatch, settings):
     from app.services.media import navidrome_admin
     from app.services.media import user_management
-    for mod in (jwt, kindle_store, kobo_store, user_preferences, app_main, books, kobo, files, services, fm, kobo_receiver, kepubify, navidrome_admin, user_management):
+    for mod in (jwt, kindle_store, kobo_store, user_preferences, app_main, books, kobo, files, services, fm, kobo_receiver, kepubify, navidrome, navidrome_admin, user_management):
         monkeypatch.setattr(mod, "get_settings", lambda: settings)
 
 
@@ -294,8 +294,9 @@ def test_navidrome_playlist_list_includes_four_album_cover_tiles(monkeypatch):
     assert rows[0]["tracksLoaded"] is True
 
 
-def test_navidrome_cover_art_is_resized_cached_and_coalesced(monkeypatch):
+def test_navidrome_cover_art_is_resized_persisted_and_coalesced(monkeypatch, tmp_path):
     calls = []
+    _patch_settings(monkeypatch, _settings(tmp_path))
 
     async def fake_raw(path, params=None, user=None, password=None, timeout=10.0):
         calls.append((path, params))
@@ -315,7 +316,12 @@ def test_navidrome_cover_art_is_resized_cached_and_coalesced(monkeypatch):
     rows = asyncio.run(fetch_twice())
     assert rows == [(b"small-cover", "image/jpeg"), (b"small-cover", "image/jpeg")]
     assert len(calls) == 1
-    assert calls[0][1] == {"id": "album-1", "size": "640"}
+    assert calls[0][1] == {"id": "album-1", "size": "360"}
+
+    navidrome._COVER_CACHE.clear()
+    persisted = asyncio.run(navidrome.cover_art("album-1", user="Jennc", password="secret"))
+    assert persisted == (b"small-cover", "image/jpeg")
+    assert len(calls) == 1
 
 
 def test_navidrome_public_playlist_is_read_only_for_other_users(monkeypatch, tmp_path):

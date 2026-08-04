@@ -28,6 +28,7 @@ SOURCES: dict[str, MangaSource] = {
 }
 _RECOMMENDATION_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _RECOMMENDATION_CACHE_TTL_SECONDS = 10 * 60
+_POPULAR_SOURCE_TIMEOUT_SECONDS = 3.5
 
 
 def list_sources() -> list[dict[str, Any]]:
@@ -709,7 +710,10 @@ async def recommendations(
 
     async def popular(key: str) -> tuple[str, list[MangaSearchResult] | None, Exception | None]:
         try:
-            result = await asyncio.wait_for(SOURCES[key].popular(limit=limit), timeout=5.0)
+            result = await asyncio.wait_for(
+                SOURCES[key].popular(limit=limit),
+                timeout=_POPULAR_SOURCE_TIMEOUT_SECONDS,
+            )
             return key, result, None
         except Exception as exc:
             return key, None, exc

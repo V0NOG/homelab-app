@@ -1,8 +1,9 @@
-const CACHE_NAME = 'pimedia-shell-v427';
+const CACHE_NAME = 'pimedia-shell-v429';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
 const ARTWORK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let artworkStoresSinceTrim = 0;
 const STATIC_ASSETS = [
   '/index.html',
   '/css/app.css',
@@ -80,7 +81,11 @@ async function storeArtwork(cache, request, response) {
     });
     await cache.put(request, stored);
   }
-  await trimCache(cache);
+  artworkStoresSinceTrim += 1;
+  if (artworkStoresSinceTrim >= 24) {
+    artworkStoresSinceTrim = 0;
+    await trimCache(cache);
+  }
   return response;
 }
 
@@ -100,23 +105,31 @@ self.addEventListener('fetch', event => {
   if (isArtworkRequest(request, url)) {
     const cachePromise = caches.open(ARTWORK_CACHE);
     const cachedPromise = cachePromise.then(cache => cache.match(request));
-    // Register refresh work synchronously with the fetch event so mobile
-    // browsers do not suspend the worker after the cached image is returned.
-    event.waitUntil(Promise.all([cachePromise, cachedPromise]).then(([cache, cached]) => {
+    // Start a network request only on a cache miss. Return that streaming
+    // response to the page as soon as its headers arrive while a clone is
+    // written to Cache Storage in the background. The old path awaited a full
+    // blob copy before the browser could paint a first-time cover.
+    const networkOnMiss = cachedPromise.then(async cached => {
+      if (cached) return null;
+      const response = await fetch(request);
+      return { response, cacheCopy: response.clone() };
+    });
+    const responsePromise = Promise.all([cachedPromise, networkOnMiss])
+      .then(([cached, network]) => cached || network?.response || Response.error())
+      .catch(() => Response.error());
+    event.respondWith(responsePromise);
+    event.waitUntil(Promise.all([cachePromise, cachedPromise, networkOnMiss]).then(async ([cache, cached, network]) => {
+      if (!cached && network?.cacheCopy) {
+        await storeArtwork(cache, request, network.cacheCopy);
+        return;
+      }
       if (cached) {
         const savedAt = Number(cached.headers.get('X-PiMedia-Cached-At') || 0);
         if (cached.type !== 'opaque' && (!savedAt || Date.now() - savedAt > ARTWORK_MAX_AGE_MS)) {
-          return refreshArtwork(cache, request).catch(() => null);
+          await refreshArtwork(cache, request).catch(() => null);
         }
       }
-      return null;
-    }));
-    event.respondWith((async () => {
-      const [cache, cached] = await Promise.all([cachePromise, cachedPromise]);
-      if (cached) return cached;
-      const response = await refreshArtwork(cache, request).catch(() => null);
-      return response || Response.error();
-    })());
+    }).catch(() => null));
     return;
   }
 

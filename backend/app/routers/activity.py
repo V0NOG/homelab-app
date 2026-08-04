@@ -27,6 +27,7 @@ router = APIRouter()
 # by the dashboard and the navigation badge, so coalesce concurrent requests
 # rather than repeating the same file/queue work during login.
 _ALERTS_TTL_SECONDS = 10.0
+_ALERTS_COLD_WAIT_SECONDS = 0.25
 _alerts_snapshot: list[dict[str, Any]] = []
 _alerts_snapshot_at = 0.0
 _alerts_refresh_task: asyncio.Task | None = None
@@ -132,7 +133,7 @@ def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
     return items[:80]
 
 
-async def _build_alerts() -> list[dict[str, Any]]:
+def _build_alerts_sync() -> list[dict[str, Any]]:
     settings = get_settings()
     alerts: list[dict[str, Any]] = []
     try:
@@ -192,6 +193,11 @@ async def _build_alerts() -> list[dict[str, Any]]:
     return alerts[:20]
 
 
+async def _build_alerts() -> list[dict[str, Any]]:
+    """Build storage/queue alerts without blocking the API event loop."""
+    return await asyncio.to_thread(_build_alerts_sync)
+
+
 async def _alerts() -> list[dict[str, Any]]:
     """Return a short-lived shared snapshot without serializing login bursts."""
     global _alerts_snapshot, _alerts_snapshot_at, _alerts_refresh_task
@@ -199,11 +205,28 @@ async def _alerts() -> list[dict[str, Any]]:
     if _alerts_snapshot_at and now - _alerts_snapshot_at < _ALERTS_TTL_SECONDS:
         return _alerts_snapshot
 
-    if _alerts_refresh_task is None or _alerts_refresh_task.done():
+    if _alerts_refresh_task is not None and _alerts_refresh_task.done():
+        try:
+            _alerts_snapshot = _alerts_refresh_task.result()
+            _alerts_snapshot_at = time.monotonic()
+        except Exception:
+            pass
+        _alerts_refresh_task = None
+        if _alerts_snapshot_at:
+            return _alerts_snapshot
+
+    if _alerts_refresh_task is None:
         _alerts_refresh_task = asyncio.create_task(_build_alerts())
+    # Alerts are supporting information. On a cold boot, an NFS disk-usage
+    # probe can take several seconds; return the last snapshot (or an empty
+    # one) immediately and let the shared task finish for the next request.
+    if _alerts_snapshot:
+        return _alerts_snapshot
     try:
-        _alerts_snapshot = await asyncio.shield(_alerts_refresh_task)
+        _alerts_snapshot = await asyncio.wait_for(asyncio.shield(_alerts_refresh_task), timeout=_ALERTS_COLD_WAIT_SECONDS)
         _alerts_snapshot_at = time.monotonic()
+    except asyncio.TimeoutError:
+        return _alerts_snapshot
     except Exception:
         # The dashboard is an enhancement; retain the last good snapshot when
         # a mount or optional integration is briefly unavailable.

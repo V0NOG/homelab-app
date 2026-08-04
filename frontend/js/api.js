@@ -1,6 +1,75 @@
 const API = (() => {
   function token() { return localStorage.getItem('hl_token') || ''; }
   const _cache = new Map();
+  const _inflight = new Map();
+
+  function cacheIdentity() {
+    const raw = token();
+    if (!raw) return '';
+    try {
+      const part = raw.split('.')[1] || '';
+      const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
+      const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+      return String(claims.sub || claims.username || claims.preferred_username || '').trim().toLowerCase();
+    } catch {
+      return raw.slice(-18);
+    }
+  }
+
+  function persistentCacheKey(path) {
+    const identity = cacheIdentity();
+    return identity ? `pimedia_api_cache_v2:${identity}:${path}` : '';
+  }
+
+  function readPersistent(path) {
+    try {
+      const key = persistentCacheKey(path);
+      if (!key) return null;
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
+      return value && Number(value.ts) && value.value !== undefined ? value : null;
+    } catch { return null; }
+  }
+
+  function writePersistent(path, value) {
+    try {
+      const key = persistentCacheKey(path);
+      if (!key) return;
+      localStorage.setItem(key, JSON.stringify({ ts: Date.now(), value }));
+      const prefix = `pimedia_api_cache_v2:${cacheIdentity()}:`;
+      const keys = Object.keys(localStorage).filter(item => item.startsWith(prefix));
+      if (keys.length > 42) {
+        keys.map(item => {
+          try { return [item, Number(JSON.parse(localStorage.getItem(item) || '{}').ts || 0)]; }
+          catch { return [item, 0]; }
+        }).sort((a, b) => a[1] - b[1]).slice(0, keys.length - 42)
+          .forEach(([item]) => localStorage.removeItem(item));
+      }
+    } catch { /* storage is an optional accelerator */ }
+  }
+
+  function invalidateCache(...prefixes) {
+    const wanted = prefixes.flat().filter(Boolean);
+    if (!wanted.length) return;
+    for (const key of [..._cache.keys()]) {
+      const path = key.slice(key.indexOf(':') + 1);
+      if (wanted.some(prefix => path.startsWith(prefix))) _cache.delete(key);
+    }
+    try {
+      const storagePrefix = `pimedia_api_cache_v2:${cacheIdentity()}:`;
+      Object.keys(localStorage).forEach(key => {
+        if (!key.startsWith(storagePrefix)) return;
+        const path = key.slice(storagePrefix.length);
+        if (wanted.some(prefix => path.startsWith(prefix))) localStorage.removeItem(key);
+      });
+    } catch {}
+  }
+
+  function invalidateAfter(promise, ...prefixes) {
+    return promise.then(value => {
+      invalidateCache(...prefixes);
+      return value;
+    });
+  }
 
   function authError(detail = 'Your session has expired. Please sign in again.') {
     return Object.assign(new Error(detail), { status: 401, code: 'AUTH_REQUIRED', auth: true });
@@ -86,19 +155,47 @@ const API = (() => {
   const get  = (p, options) => req('GET', p, undefined, options);
   async function cachedGet(p, options = {}) {
     const cacheMs = Number(options.cacheMs || 0);
-    const key = p;
+    const staleMs = Math.max(cacheMs, Number(options.staleMs || cacheMs));
+    // Memory and in-flight entries must be identity-scoped as well as the
+    // persistent entries. PiMedia supports switching users without a reload.
+    const key = `${cacheIdentity()}:${p}`;
     if (cacheMs > 0) {
       const hit = _cache.get(key);
       if (hit && Date.now() - hit.ts < cacheMs) return hit.value;
     }
-    const value = await get(p, options);
-    if (cacheMs > 0) {
-      _cache.set(key, { ts: Date.now(), value });
-      if (_cache.size > 180) {
-        const first = _cache.keys().next().value;
-        if (first) _cache.delete(first);
+    const persistent = options.persistent ? readPersistent(p) : null;
+    const persistentAge = persistent ? Date.now() - persistent.ts : Infinity;
+    if (persistent && persistentAge < staleMs) {
+      _cache.set(key, persistent);
+      if (persistentAge >= cacheMs && !_inflight.has(key)) {
+        const refresh = get(p, { ...options, cache: 'no-cache' })
+          .then(value => {
+            const row = { ts: Date.now(), value };
+            _cache.set(key, row);
+            writePersistent(p, value);
+            window.dispatchEvent(new CustomEvent('pimedia:api-cache-updated', { detail: { path: p } }));
+            return value;
+          })
+          .catch(() => persistent.value)
+          .finally(() => _inflight.delete(key));
+        _inflight.set(key, refresh);
       }
+      return persistent.value;
     }
+    if (_inflight.has(key)) return _inflight.get(key);
+    const pending = get(p, options).then(value => {
+      if (cacheMs > 0) {
+        _cache.set(key, { ts: Date.now(), value });
+        if (options.persistent) writePersistent(p, value);
+        if (_cache.size > 180) {
+          const first = _cache.keys().next().value;
+          if (first) _cache.delete(first);
+        }
+      }
+      return value;
+    }).finally(() => _inflight.delete(key));
+    _inflight.set(key, pending);
+    const value = await pending;
     return value;
   }
   const post = (p, b, options) => req('POST', p, b, options);
@@ -108,6 +205,8 @@ const API = (() => {
   ).toString();
 
   return {
+    cacheIdentity,
+    invalidateCache,
     // Auth
     login:      (username, password) => post('/api/v1/auth/login', { username, password }, { timeoutMs: 15000 }),
     me:         ()                   => get('/api/v1/auth/me'),
@@ -129,7 +228,7 @@ const API = (() => {
     koboFriendRevoke:  (id)            => post(`/api/v1/kobo/friend/${encodeURIComponent(id)}/revoke`),
 
     // Torrents
-    torrentSources:  ()                          => get('/api/v1/torrents/sources'),
+    torrentSources:  ()                          => cachedGet('/api/v1/torrents/sources', { cacheMs: 3600000, staleMs: 86400000, persistent: true }),
     torrentSearch:   (q, source, category, page, options = {}) =>
       get(`/api/v1/torrents/search?${qs({ q, source, category, page, deep: options.deep ? true : undefined })}`, { timeoutMs: 150000 }),
     // Async search jobs — submit returns fast, then poll (reliable on iOS/PWA).
@@ -142,7 +241,9 @@ const API = (() => {
     torrentTop:      (source, category)          =>
       get(`/api/v1/torrents/top?${qs({ source, category })}`),
     torrentRecommendations: (refresh = false)    =>
-      get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 15000 }),
+      refresh
+        ? get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 15000 })
+        : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
@@ -405,7 +506,9 @@ const API = (() => {
     oceanofpdfSessionClear: () => del('/api/v1/books/oceanofpdf/session'),
     oceanofpdfSessionTest: (q = 'dune') => post('/api/v1/books/oceanofpdf/session/test', { q }),
     bookRecommendations: (kind = 'books', refresh = false) =>
-      get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`, { timeoutMs: 6000 }),
+      refresh
+        ? get(`/api/v1/books/recommendations?${qs({ kind, refresh })}`, { timeoutMs: 6000 })
+        : cachedGet(`/api/v1/books/recommendations?${qs({ kind })}`, { timeoutMs: 6000, cacheMs: 600000, staleMs: 86400000, persistent: true }),
     bookRecommendationSeeds: (kind = 'books', q, limit = 8) =>
       cachedGet(`/api/v1/books/recommendations/seeds?${qs({ kind, q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     bookRecommendationsFromSeed: (kind = 'books', seed) =>
@@ -417,8 +520,8 @@ const API = (() => {
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
     booksLibraryMatch: (title, author = '') =>
       get(`/api/v1/books/library-match?${qs({ title, author })}`, { timeoutMs: 4000 }),
-    bookLibraryRemove: (library_rel) => del(`/api/v1/books/library?${qs({ library_rel })}`),
-    booksDownload: (item) => post('/api/v1/books/download', item),
+    bookLibraryRemove: (library_rel) => invalidateAfter(del(`/api/v1/books/library?${qs({ library_rel })}`), '/api/v1/books/recently-added'),
+    booksDownload: (item) => invalidateAfter(post('/api/v1/books/download', item), '/api/v1/books/recently-added'),
     bookActivityRecord: (library_rel, title, action = 'device_download', target = 'This device') =>
       post('/api/v1/books/activity', { library_rel, title, action, target }),
     bookSendToKindle: (book, title, opts = {}) => post('/api/v1/books/send-to-kindle', {
@@ -428,7 +531,7 @@ const API = (() => {
     bookSendToKoboFriend: (path, title, opts = {}) => post('/api/v1/books/send-to-kobo-friend', { path, title, ...opts }),
 
     // Manga / manhwa / webtoon tracking
-    mangaSources: () => get('/api/v1/manga/sources'),
+    mangaSources: () => cachedGet('/api/v1/manga/sources', { cacheMs: 3600000, staleMs: 86400000, persistent: true }),
     mangaSourcesSave: (sources) => post('/api/v1/manga/sources', { sources }),
     mangaSearch: (q, sources = '', limit = 24) =>
       cachedGet(`/api/v1/manga/search?${qs({ q, sources, limit })}`, { timeoutMs: 14000, cacheMs: 60000 }),
@@ -438,19 +541,19 @@ const API = (() => {
       get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}/chapters?${qs({ refresh, limit })}`, { timeoutMs: 45000 }),
     mangaChapterPages: (source, chapterId, data_saver = true) =>
       get(`/api/v1/manga/chapters/${encodeURIComponent(source)}/${encodeURIComponent(chapterId)}/pages?${qs({ data_saver })}`, { timeoutMs: 45000 }),
-    mangaLibrary: () => get('/api/v1/manga/library'),
+    mangaLibrary: () => cachedGet('/api/v1/manga/library', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
     mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
     mangaHistoryDuplicates: () => get('/api/v1/manga/history/duplicates'),
     mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
     mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
     mangaReaderReport: (body) => post('/api/v1/manga/reader-reports', body),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
-      get(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 6000 }),
+      cachedGet(`/api/v1/manga/recommendations?${qs({ limit, q, sources })}`, { timeoutMs: 6000, cacheMs: 1200000, staleMs: 86400000, persistent: true }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
       cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
-    mangaFollow: (item) => post('/api/v1/manga/library', item),
-    mangaUnfollow: (libraryId) => del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`),
-    mangaProgress: (libraryId, body) => req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body),
+    mangaFollow: (item) => invalidateAfter(post('/api/v1/manga/library', item), '/api/v1/manga/library'),
+    mangaUnfollow: (libraryId) => invalidateAfter(del(`/api/v1/manga/library/${encodeURIComponent(libraryId)}`), '/api/v1/manga/library'),
+    mangaProgress: (libraryId, body) => invalidateAfter(req('PATCH', `/api/v1/manga/library/${encodeURIComponent(libraryId)}`, body), '/api/v1/manga/library'),
     mangaCheckItem: (libraryId) => post(`/api/v1/manga/library/${encodeURIComponent(libraryId)}/check`),
     mangaCheckUpdates: () => post('/api/v1/manga/check-updates'),
 
@@ -500,13 +603,18 @@ const API = (() => {
     servicesStorage:       () => get('/api/services/storage'),
     storageCategories:        () => get('/api/services/storage/categories'),
     storageCategoriesRefresh: () => get('/api/services/storage/categories?refresh=true'),
-    jellyfinRecentlyAdded: () => get('/api/v1/jellyfin/recently-added'),
+    jellyfinRecentlyAdded: () => cachedGet('/api/v1/jellyfin/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing', { timeoutMs: 2500 }),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),
     jellyfinCheckTitles:   (titles = []) => post('/api/v1/jellyfin/check-titles', { titles }),
     jellyfinLibraryStatus: () => get('/api/v1/jellyfin/library-status'),
     naviRecentlyAdded:     () => get('/api/v1/navidrome/recently-added'),
-    naviSongs:             (limit = 1000, refresh = false) => get('/api/v1/navidrome/songs?' + qs({ limit, refresh }), { priority: 'high' }),
+    naviSongs:             (limit = 1000, refresh = false) => {
+      const path = '/api/v1/navidrome/songs?' + qs({ limit, refresh });
+      return !refresh && Number(limit) <= 240
+        ? cachedGet(path, { priority: 'high', cacheMs: 900000, staleMs: 86400000, persistent: true })
+        : get(path, { priority: 'high' });
+    },
     naviPlaylistSummary:   () => get('/api/v1/navidrome/playlists/summary', { priority: 'high' }),
     naviPlaylists:         () => get('/api/v1/navidrome/playlists', { priority: 'high' }),
     naviPlaylist:          (id) => get(`/api/v1/navidrome/playlists/${encodeURIComponent(id)}`),
@@ -531,9 +639,9 @@ const API = (() => {
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),
     audiobookshelfLibraries: () => get('/api/v1/audiobookshelf/libraries'),
-    booksRecentlyAdded:    () => get('/api/v1/books/recently-added'),
-    audiobooksRecentlyAdded: () => get('/api/v1/audiobooks/recently-added'),
-    audiobooksLibrary:     () => get('/api/v1/audiobooks/library'),
+    booksRecentlyAdded:    () => cachedGet('/api/v1/books/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
+    audiobooksRecentlyAdded: () => cachedGet('/api/v1/audiobooks/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
+    audiobooksLibrary:     () => cachedGet('/api/v1/audiobooks/library', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobookStreamUrl:    (path) => {
       const t = token();
       if (t) {

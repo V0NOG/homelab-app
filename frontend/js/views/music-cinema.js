@@ -1532,12 +1532,12 @@ function musicCinemaView() {
     },
 
     musicLibraryCacheKey() {
-      const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
+      const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
       return username ? `pimedia_music_cinema_library_v2:${username}` : '';
     },
 
     musicRecommendationsCacheKey() {
-      const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
+      const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
       return username ? `pimedia_music_recommendations_v1:${username}` : '';
     },
 
@@ -1562,7 +1562,7 @@ function musicCinemaView() {
     },
 
     musicArtworkFallbackCacheKey() {
-      const username = String(Alpine.store('app')?.user?.username || '').trim().toLowerCase();
+      const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
       return username ? `pimedia_music_artwork_fallback_v1:${username}` : '';
     },
 

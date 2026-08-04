@@ -242,6 +242,12 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
 
     assert "booksMobileV2SuggestionSkeletons" in html
     assert "booksSuggestionSkeletonStack" in html
+    assert "bookSuggestionsOwner" in books
+    assert "bookSuggestionsOwner==='desktop-top'" in html
+    assert "bookSuggestionsOwner==='desktop-hero'" in html
+    assert "bookSuggestionsOwner==='mobile-discover'" in html
+    assert "booksDesktopV2HeroSuggestions" in html
+    assert "openBookSuggestions('desktop-hero')" in html
     assert "bookSuggestionSourceLabel(item)" in html
     assert "API.booksSearch(q, 'oceanofpdf')" in books
     assert "bookEditionIdentity(seed, result)" in books

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
+import hashlib
+import json
+from pathlib import Path
 import time
 from urllib.parse import urlparse
 
@@ -9,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from app.auth.deps import require_auth
+from app.config import get_settings
 from app.services import user_lists
 from app.services.manga import store, updater
 from app.services.manga.sources import registry
@@ -20,6 +25,55 @@ _IMAGE_CACHE_MAX_ITEMS = 256
 _IMAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024
 _IMAGE_CACHE: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()
 _IMAGE_CACHE_BYTES = 0
+
+
+def _image_disk_paths(url: str) -> tuple[Path, Path]:
+    digest = hashlib.sha256(url.encode("utf-8", errors="ignore")).hexdigest()
+    root = get_settings().app_user_data_dir / "cache" / "manga-images-v1"
+    return root / f"{digest}.img", root / f"{digest}.json"
+
+
+async def _image_disk_read(url: str) -> tuple[bytes, str] | None:
+    def read() -> tuple[bytes, str] | None:
+        try:
+            image_path, meta_path = _image_disk_paths(url)
+            if not image_path.is_file() or time.time() - image_path.stat().st_mtime > _IMAGE_CACHE_TTL_SECONDS:
+                return None
+            payload = image_path.read_bytes()
+            meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+            content_type = str(meta.get("content_type") or "image/jpeg")
+            return (payload, content_type) if payload and content_type.startswith("image/") else None
+        except Exception:
+            return None
+    return await asyncio.to_thread(read)
+
+
+async def _image_disk_write(url: str, payload: bytes, content_type: str) -> None:
+    def write() -> None:
+        try:
+            image_path, meta_path = _image_disk_paths(url)
+            image_path.parent.mkdir(parents=True, exist_ok=True)
+            image_tmp = image_path.with_suffix(".img.tmp")
+            meta_tmp = meta_path.with_suffix(".json.tmp")
+            image_tmp.write_bytes(payload)
+            meta_tmp.write_text(json.dumps({"content_type": content_type}), encoding="utf-8")
+            image_tmp.replace(image_path)
+            meta_tmp.replace(meta_path)
+        except Exception:
+            pass
+    await asyncio.to_thread(write)
+
+
+def _remember_image(url: str, payload: bytes, content_type: str) -> None:
+    global _IMAGE_CACHE_BYTES
+    previous = _IMAGE_CACHE.pop(url, None)
+    if previous:
+        _IMAGE_CACHE_BYTES -= len(previous[1])
+    _IMAGE_CACHE[url] = (time.monotonic(), payload, content_type)
+    _IMAGE_CACHE_BYTES += len(payload)
+    while len(_IMAGE_CACHE) > _IMAGE_CACHE_MAX_ITEMS or _IMAGE_CACHE_BYTES > _IMAGE_CACHE_MAX_BYTES:
+        _old_url, (_old_ts, old_payload, _old_type) = _IMAGE_CACHE.popitem(last=False)
+        _IMAGE_CACHE_BYTES -= len(old_payload)
 
 
 def _owner(claims: dict) -> str:
@@ -98,9 +152,17 @@ async def manga_image_proxy(url: str = Query("", max_length=2000)):
     if cached:
         _IMAGE_CACHE_BYTES -= len(cached[1])
         _IMAGE_CACHE.pop(url, None)
+    disk = await _image_disk_read(url)
+    if disk:
+        _remember_image(url, disk[0], disk[1])
+        return Response(
+            content=disk[0],
+            media_type=disk[1],
+            headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "DISK"},
+        )
     headers = _image_headers(parsed)
     try:
-        async with httpx.AsyncClient(timeout=18.0, follow_redirects=True, trust_env=False, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=4.5, follow_redirects=True, trust_env=False, headers=headers) as client:
             res = await client.get(url)
             res.raise_for_status()
     except Exception as exc:
@@ -110,11 +172,8 @@ async def manga_image_proxy(url: str = Query("", max_length=2000)):
         raise HTTPException(status_code=502, detail="Provider returned a non-image response")
     payload = res.content
     if len(payload) <= 4 * 1024 * 1024:
-        _IMAGE_CACHE[url] = (time.monotonic(), payload, content_type)
-        _IMAGE_CACHE_BYTES += len(payload)
-        while len(_IMAGE_CACHE) > _IMAGE_CACHE_MAX_ITEMS or _IMAGE_CACHE_BYTES > _IMAGE_CACHE_MAX_BYTES:
-            _old_url, (_old_ts, old_payload, _old_type) = _IMAGE_CACHE.popitem(last=False)
-            _IMAGE_CACHE_BYTES -= len(old_payload)
+        _remember_image(url, payload, content_type)
+        await _image_disk_write(url, payload, content_type)
     return Response(
         content=payload,
         media_type=content_type,

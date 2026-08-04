@@ -353,8 +353,11 @@ function torrentsView() {
     torrentSeedSelected: null,
     torrentSeedLoading: false,
     torrentSeedOpen: false,
+    torrentSeedSearchOwner: '',
+    torrentSeedResultsQuery: '',
     torrentSeedStatus: '',
     _torrentSeedTimer: null,
+    _torrentSeedRequestSeq: 0,
     lists: [],
     listsLoading: false,
     listsStatus: '',
@@ -614,7 +617,7 @@ function torrentsView() {
       return { discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Torrents';
     },
 
-    async torrentDesktopSubmitSearch() {
+    async torrentDesktopSubmitSearch(owner = this.torrentSeedSearchOwner || 'desktop-top') {
       const value = String(this.torrentSeedQuery || '').trim();
       if (!value) {
         Alpine.store('app')?.toast?.('Enter a movie, show, anime, season, or episode', 'warn');
@@ -623,9 +626,25 @@ function torrentsView() {
       this.desktopTorrentSection = 'search';
       this.cinemaSection = 'discover';
       this.setSection('search');
-      await this.searchTorrentSeedDropdown();
+      const currentResults = this.torrentSeedResultsQuery === value && this.torrentSeedResults.length > 0;
+      if (!currentResults) await this.searchTorrentSeedDropdown();
       this.torrentSeedOpen = false;
+      this.torrentSeedSearchOwner = owner;
       this.desktopTorrentSearchSelected = this.torrentDesktopSearchRows()[0] || null;
+      return true;
+    },
+
+    torrentDesktopChooseSeedSuggestion(seed) {
+      if (!seed) return false;
+      this.torrentSeedSelected = seed;
+      this.torrentSeedQuery = seed.label || seed.title || '';
+      this.torrentSeedResultsQuery = this.torrentSeedQuery;
+      this.torrentSeedResults = [seed, ...(this.torrentSeedResults || []).filter(row => row !== seed)];
+      this.torrentSeedOpen = false;
+      this.desktopTorrentSection = 'search';
+      this.cinemaSection = 'discover';
+      this.setSection('search');
+      this.desktopTorrentSearchSelected = seed;
       return true;
     },
 
@@ -977,10 +996,54 @@ function torrentsView() {
       return this.mobileTorrentScope === 'missing';
     },
 
+    torrentManualModeActive() {
+      return !!(this.mobileTorrentManualMode || this.desktopTorrentManualMode);
+    },
+
+    setTorrentManualMode(enabled) {
+      const active = !!enabled;
+      this.mobileTorrentManualMode = active;
+      this.desktopTorrentManualMode = active;
+      if (!active) this.manualTorrentOpen = false;
+    },
+
+    torrentMobileDownloadCount() {
+      const kind = this.torrentMediaKind(this.selectedTorrent);
+      if (kind === 'movie') return 1;
+      if (this.mobileTorrentScope === 'episode') return 1;
+      if (this.mobileTorrentScope === 'missing') return this.torrentMobileMissingEpisodeNumbers().length;
+      return Math.max(0, Number(this.torrentDetailPlanEpisodeCount() || 0));
+    },
+
+    torrentMobileDownloadSummaryTitle() {
+      if (this.torrentMediaKind(this.selectedTorrent) === 'movie') return 'Movie release';
+      if (this.mobileTorrentScope === 'bundle') {
+        const count = this.torrentMobileBundleSeasons().length;
+        return `${count} season${count === 1 ? '' : 's'}`;
+      }
+      const count = this.torrentMobileDownloadCount();
+      const season = Number(this.torrentDetailSeason || 1);
+      return `${count} episode${count === 1 ? '' : 's'} · Season ${season}`;
+    },
+
+    torrentMobileDownloadSummaryMeta() {
+      const size = this.selectedTorrent?.size
+        || (this.selectedTorrent?.size_bytes ? fmtBytes(this.selectedTorrent.size_bytes) : 'Size unavailable');
+      return `${size} estimated · ${this.torrentManualModeActive() ? 'manual source' : 'automatic match'}`;
+    },
+
+    torrentMobileSourceDownloadLabel() {
+      if (this.manualTorrentSelectionKey) return 'Download selected';
+      return this.torrentMobilePrimaryLabel();
+    },
+
     torrentMobilePrimaryLabel() {
       if (this.alternativesLoading || this.torrentSeasonPlanLoading) return 'Checking releases...';
       if (this.torrentSeasonPlanQueuing) return 'Queuing episodes...';
       if (this.selectedTorrent && this._dl[this.dlKey(this.selectedTorrent)]) return 'Starting download...';
+      if (this.torrentManualModeActive()) {
+        return this.manualTorrentSelectionKey ? 'Download selected release' : 'Choose a release';
+      }
       if (this.torrentMediaKind(this.selectedTorrent) === 'movie') return 'Download recommended';
       if (this.mobileTorrentScope === 'bundle' || (this.mobileTorrentScope === 'season' && this.torrentMobileBundleSeasons().length > 1)) {
         const count = this.torrentMobileBundleSeasons().length;
@@ -1296,7 +1359,7 @@ function torrentsView() {
       // Keep the escape hatch ready with the title the user just chose. This
       // must not depend on whatever automatic release later replaces the
       // selected torrent object.
-      this.manualTorrentQuery = this.query || [title, item.year].filter(Boolean).join(' ');
+      this.manualTorrentQuery = this.torrentManualQueryWithoutYear(this.query || title);
       this.category = category;
       this.source = 'all';
       const incoming = (this.torrentSeedResults || []).map(row => ({
@@ -1359,6 +1422,13 @@ function torrentsView() {
 
     torrentSearchQueryForMedia(item = this.selectedTorrent || {}) {
       return this.torrentSearchQueriesForMedia(item)[0] || '';
+    },
+
+    torrentManualQueryWithoutYear(value = '') {
+      return String(value || '')
+        .replace(/(?:^|\s)[(\[]?(?:19|20)\d{2}[)\]]?(?=\s|$)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
     },
 
     torrentMediaTitleAliases(item = this.selectedTorrent || {}) {
@@ -2367,7 +2437,8 @@ function torrentsView() {
       }));
     },
 
-    async focusTorrentSeedSearch() {
+    async focusTorrentSeedSearch(owner = '') {
+      if (owner) this.torrentSeedSearchOwner = owner;
       const q = this.torrentSeedQuery.trim();
       if (q.length >= 2) {
         if (this.torrentSeedResults.length) this.torrentSeedOpen = true;
@@ -3172,9 +3243,9 @@ function torrentsView() {
       const selected = this.selectedTorrent || {};
       const title = selected.mediaTitle || selected.searchTitle || this.torrentSeedSelected?.title
         || this.torrentSeedSelected?.label || this.torrentSeedQuery || this.query;
-      const year = selected.year || this.torrentSeedSelected?.year || '';
-      const q = this.torrentSearchQueryForMedia(selected)
-        || [title, year].filter(Boolean).join(' ').trim();
+      const q = this.torrentManualQueryWithoutYear(
+        this.torrentSearchQueryForMedia(selected) || title,
+      );
       if (!q) return;
       this.manualTorrentOpen = true;
       this.manualTorrentSource = 'piratebay';
@@ -3736,9 +3807,11 @@ function torrentsView() {
 
     async searchTorrentSeeds() {
       const q = this.torrentSeedQuery.trim();
+      const requestSeq = ++this._torrentSeedRequestSeq;
       clearTimeout(this._torrentSeedTimer);
       if (!q || q.length < 2) {
         this.torrentSeedResults = [];
+        this.torrentSeedResultsQuery = '';
         this.torrentSeedOpen = false;
         this.torrentSeedStatus = '';
         return;
@@ -3747,6 +3820,7 @@ function torrentsView() {
       this.torrentSeedStatus = 'Searching…';
       try {
         const data = await API.torrentRecommendationSeeds(q, 30);
+        if (requestSeq !== this._torrentSeedRequestSeq || q !== this.torrentSeedQuery.trim()) return;
         this.torrentSeedOpen = false;
         const normalize = value => String(value || '').toLowerCase()
           .replace(/[^a-z0-9]+/g, ' ').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
@@ -3768,6 +3842,7 @@ function torrentsView() {
           return exact(normalize(this.torrentCinemaTitle(b))) - exact(normalize(this.torrentCinemaTitle(a)))
             || Number(b.popularity || 0) - Number(a.popularity || 0);
         });
+        this.torrentSeedResultsQuery = q;
         await new Promise(resolve => Alpine.nextTick(resolve));
         // Keep the dropdown open when there are no metadata matches so the
         // direct Pirate Bay escape hatch remains visible.
@@ -3777,11 +3852,13 @@ function torrentsView() {
           ? (person ? `${this.torrentSeedResults.length} movies and shows featuring ${person}` : `${this.torrentSeedResults.length} titles found`)
           : 'No matches found';
       } catch (e) {
+        if (requestSeq !== this._torrentSeedRequestSeq || q !== this.torrentSeedQuery.trim()) return;
         this.torrentSeedResults = [];
+        this.torrentSeedResultsQuery = q;
         this.torrentSeedOpen = true;
         this.torrentSeedStatus = e.message || 'Search unavailable';
       } finally {
-        this.torrentSeedLoading = false;
+        if (requestSeq === this._torrentSeedRequestSeq) this.torrentSeedLoading = false;
       }
     },
 
@@ -3792,18 +3869,30 @@ function torrentsView() {
       this.torrentSeedOpen = true;
       if (!q || q.length < 2) {
         this.torrentSeedResults = this.torrentSeedDefaultResults(8);
+        this.torrentSeedResultsQuery = '';
         this.torrentSeedStatus = this.torrentSeedResults.length ? 'Recommended picks' : '';
         return;
       }
       await this.searchTorrentSeeds();
-      this.torrentSeedOpen = this.torrentSeedResults.length > 0 || this.torrentSeedLoading;
+      // Keep the owning dropdown mounted on an empty metadata result so the
+      // manual provider escape hatch is still available beside that input.
+      this.torrentSeedOpen = this.torrentSeedResults.length > 0 || this.torrentSeedLoading || !!q;
     },
 
-    scheduleTorrentSeedSearch() {
+    closeTorrentSeedSearch(owner = '') {
+      if (!owner || this.torrentSeedSearchOwner === owner) {
+        this.torrentSeedOpen = false;
+        this.torrentSeedSearchOwner = '';
+      }
+    },
+
+    scheduleTorrentSeedSearch(owner = '') {
+      if (owner) this.torrentSeedSearchOwner = owner;
       this.torrentSeedSelected = null;
       clearTimeout(this._torrentSeedTimer);
       if (this.torrentSeedQuery.trim().length < 2) {
         this.torrentSeedResults = this.torrentSeedDefaultResults(8);
+        this.torrentSeedResultsQuery = '';
         this.torrentSeedOpen = this.torrentSeedResults.length > 0;
         this.torrentSeedStatus = this.torrentSeedResults.length ? 'Recommended picks' : '';
         return;

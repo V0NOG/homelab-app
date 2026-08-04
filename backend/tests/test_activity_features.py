@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,6 +23,29 @@ from app.routers import events as events_router
 from app.services import activity, events as event_service, user_lists
 from app.services.music import queue as music_queue
 from app.services.torrent import queue as torrent_queue
+
+
+def test_activity_alerts_use_stale_while_revalidate_on_cold_mount(monkeypatch):
+    activity_router._alerts_snapshot = []
+    activity_router._alerts_snapshot_at = 0.0
+    activity_router._alerts_refresh_task = None
+    monkeypatch.setattr(activity_router, "_ALERTS_COLD_WAIT_SECONDS", 0.005)
+
+    async def slow_alerts():
+        await asyncio.sleep(0.04)
+        return [{"id": "ready", "title": "Ready"}]
+
+    monkeypatch.setattr(activity_router, "_build_alerts", slow_alerts)
+
+    async def run():
+        first = await activity_router._alerts()
+        await asyncio.sleep(0.05)
+        second = await activity_router._alerts()
+        return first, second
+
+    first, second = asyncio.run(run())
+    assert first == []
+    assert second == [{"id": "ready", "title": "Ready"}]
 
 
 def _settings(tmp_path: Path) -> SimpleNamespace:

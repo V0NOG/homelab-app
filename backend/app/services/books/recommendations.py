@@ -6,6 +6,7 @@ import json
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus
 
@@ -70,6 +71,15 @@ def _kind(value: str) -> str:
 def _cache_get(key: str) -> dict[str, Any] | None:
     hit = _CACHE.get(key)
     if not hit:
+        try:
+            path = _persistent_cache_path(key)
+            row = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+            if isinstance(row.get("value"), dict) and time.time() - float(row.get("ts") or 0) <= CACHE_TTL_SECONDS:
+                hit = (float(row["ts"]), row["value"])
+                _CACHE[key] = hit
+        except Exception:
+            hit = None
+    if not hit:
         return None
     ts, payload = hit
     if time.time() - ts > CACHE_TTL_SECONDS:
@@ -79,8 +89,30 @@ def _cache_get(key: str) -> dict[str, Any] | None:
 
 
 def _cache_set(key: str, payload: dict[str, Any]) -> dict[str, Any]:
-    _CACHE[key] = (time.time(), payload)
+    saved_at = time.time()
+    _CACHE[key] = (saved_at, payload)
+    try:
+        path = _persistent_cache_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"ts": saved_at, "value": payload}, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
     return payload
+
+
+def _persistent_cache_path(key: str) -> Path:
+    digest = hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()
+    return get_settings().app_user_data_dir / "cache" / "book-catalog-v1" / f"{digest}.json"
+
+
+def _cache_delete(key: str) -> None:
+    _CACHE.pop(key, None)
+    try:
+        _persistent_cache_path(key).unlink(missing_ok=True)
+    except Exception:
+        pass
 
 
 def _stable_id(*parts: Any) -> str:
@@ -136,9 +168,8 @@ def record_signal(
                 pass
         except Exception:
             return False
-    for key in list(_CACHE):
-        if key.startswith(f"default:books:{owner}") or key.startswith(f"default:audiobooks:{owner}"):
-            _CACHE.pop(key, None)
+    _cache_delete(f"default:books:{owner}")
+    _cache_delete(f"default:audiobooks:{owner}")
     return True
 
 
@@ -691,27 +722,34 @@ async def default_recommendations(kind: str, refresh: bool = False, owner: str =
         for item in user_lists.list_items(owner, kind, limit=200)
         if owner and item.get("title")
     }
-    activity_tailored, tailored = await asyncio.gather(
-        _tailored_from_activity(kind, owner),
-        _tailored_from_lists(kind, owner),
-    )
-    if activity_tailored and activity_tailored.get("items"):
-        sections.append(activity_tailored)
-    if tailored and tailored.get("items"):
-        sections.append(tailored)
+    async def bounded(coro, timeout: float):
+        try:
+            return await asyncio.wait_for(coro, timeout=timeout)
+        except Exception:
+            return None
+
     subjects = list(DEFAULT_SUBJECTS[kind])
     if prefs.get("mode") == "genre_mood" and prefs.get("genre_mood"):
         mood = str(prefs["genre_mood"]).strip()
         if mood:
             subjects.insert(0, (mood.lower().replace(" ", "_"), f"{mood.title()} Picks", f"Based on your {mood} mood"))
-    tasks = [
-        _subject_items(kind, subject, title, reason, limit=8)
-        for subject, title, reason in subjects
-    ]
-    for result in await asyncio.gather(*tasks, return_exceptions=True):
+    # Personalisation and the default rails are independent. Running all of
+    # them together with a short per-rail budget prevents a slow OpenLibrary
+    # request from holding the entire Books page for 15–30 seconds.
+    activity_tailored, tailored, *subject_results = await asyncio.gather(
+        bounded(_tailored_from_activity(kind, owner), 2.4),
+        bounded(_tailored_from_lists(kind, owner), 2.4),
+        *(bounded(_subject_items(kind, subject, title, reason, limit=8), 2.6)
+          for subject, title, reason in subjects),
+    )
+    if activity_tailored and activity_tailored.get("items"):
+        sections.append(activity_tailored)
+    if tailored and tailored.get("items"):
+        sections.append(tailored)
+    for result in subject_results:
         try:
-            if isinstance(result, Exception):
-                raise result
+            if not isinstance(result, dict):
+                continue
             section = result
             if prefs.get("hide_seen") and saved_titles:
                 section["items"] = [item for item in section.get("items", []) if str(item.get("title") or "").casefold() not in saved_titles]

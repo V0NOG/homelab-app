@@ -29,7 +29,10 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert 'class="torrentDesktopV3"' in html
     assert "Find the right title. PiMedia handles the rest." in html
     assert 'desktopTorrentSection===\'search\'' in html
-    assert "torrentDesktopSubmitSearch()" in html
+    assert "torrentDesktopSubmitSearch('desktop-top')" in html
+    assert 'class="torrentDesktopV3TopDropdown"' in html
+    assert "torrentSeedSearchOwner==='desktop-top'" in html
+    assert "torrentDesktopChooseSeedSuggestion(seed)" in html
     assert "torrentDesktopOpenMedia" in html
     assert "torrentMobilePrimaryAction()" in html
     assert "Let me choose the source" in html
@@ -39,6 +42,7 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert "desktopTorrentHistoryFilter" in html
     assert "torrentDesktopVisitApp(app.id)" in html
     assert ".torrentDesktopV3{" in css
+    assert ".torrentDesktopV3TopDropdown" in css
     assert ".torrentDesktopV3+.torrentCinemaShell{display:none!important}" in css
     assert "setTorrentDesktopSection(name)" in view
     assert "torrentDesktopHistoryItems(limit = 60)" in view

@@ -77,9 +77,11 @@ def test_navidrome_stream_and_player_prebuffer_avoid_transcode_and_duplicate_aud
 
 
 @pytest.mark.asyncio
-async def test_manga_image_proxy_reuses_warm_memory_cache(monkeypatch):
+async def test_manga_image_proxy_reuses_warm_memory_and_disk_cache(monkeypatch, tmp_path):
     manga_router._IMAGE_CACHE.clear()
     manga_router._IMAGE_CACHE_BYTES = 0
+    settings = type("Settings", (), {"app_user_data_dir": tmp_path})()
+    monkeypatch.setattr(manga_router, "get_settings", lambda: settings)
     calls = []
 
     class FakeResponse:
@@ -112,6 +114,12 @@ async def test_manga_image_proxy_reuses_warm_memory_cache(monkeypatch):
     assert second.headers["x-pimedia-image-cache"] == "HIT"
     assert calls == [url]
 
+    manga_router._IMAGE_CACHE.clear()
+    manga_router._IMAGE_CACHE_BYTES = 0
+    persisted = await manga_router.manga_image_proxy(url)
+    assert persisted.headers["x-pimedia-image-cache"] == "DISK"
+    assert calls == [url]
+
 
 def test_mobile_media_startup_and_manga_mock_regressions():
     root = Path(__file__).resolve().parents[2]
@@ -140,3 +148,34 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "appearance:none" in mock
     assert "Add manga" not in mock
     assert "existing PiMedia desktop reader opens unchanged" in mock
+
+
+def test_shared_page_cache_and_artwork_streaming_do_not_block_first_paint():
+    root = Path(__file__).resolve().parents[2]
+    api = (root / "frontend/js/api.js").read_text()
+    worker = (root / "frontend/sw.js").read_text()
+    music = (root / "frontend/js/views/music-cinema.js").read_text()
+
+    assert "const _inflight = new Map()" in api
+    assert "pimedia_api_cache_v2:" in api
+    assert "staleMs: 86400000, persistent: true" in api
+    assert "if (_inflight.has(key)) return _inflight.get(key)" in api
+    assert "API.cacheIdentity?.()" in music
+    assert "network?.response" in worker
+    assert "network.cacheCopy" in worker
+    assert "await refreshArtwork(cache, request)" in worker
+
+
+def test_torrent_search_dropdown_is_input_owned_and_manual_query_removes_year():
+    root = Path(__file__).resolve().parents[2]
+    html = (root / "frontend/index.html").read_text()
+    view = (root / "frontend/js/views/torrents.js").read_text()
+
+    assert "focusTorrentSeedSearch('desktop-top')" in html
+    assert "scheduleTorrentSeedSearch('desktop-top')" in html
+    assert "torrentDesktopSubmitSearch('desktop-top')" in html
+    assert "torrentSeedSearchOwner==='desktop-top'" in html
+    assert "torrentManualQueryWithoutYear" in view
+    assert "torrentSeedResultsQuery === value" in view
+    assert "requestSeq !== this._torrentSeedRequestSeq" in view
+    assert ".replace(/(?:^|\\s)[(\\[]?(?:19|20)\\d{2}[)\\]]?(?=\\s|$)/g, ' ')" in view

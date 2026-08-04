@@ -177,7 +177,7 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "pimedia-home-desktop-flow-redesign.js" in home
     assert 'data-page="for-you"' in home_js
     assert 'data-page="activity"' in home_js
-    assert "/icons/pwa-512.png?v=427" in manifest
+    assert "/icons/pwa-512.png?v=429" in manifest
     assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
 
 
