@@ -246,9 +246,16 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     assert "bookSuggestionsOwner==='desktop-top'" in html
     assert "bookSuggestionsOwner==='desktop-hero'" in html
     assert "bookSuggestionsOwner==='mobile-discover'" in html
+    assert "_bookSuggestionRequestSeq" in books
+    assert "this.bookSuggestionsOwner === requestOwner" in books
+    assert "closeBookSuggestions('desktop-top')" in html
+    assert "closeBookSuggestions('desktop-hero')" in html
+    assert "closeBookSuggestions('mobile-discover')" in html
     assert "booksDesktopV2HeroSuggestions" in html
     assert "openBookSuggestions('desktop-hero')" in html
     assert "bookSuggestionSourceLabel(item)" in html
+    assert "bookCoverBrokenUrls" in books
+    assert "handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" in html
     assert "API.booksSearch(q, 'oceanofpdf')" in books
     assert "bookEditionIdentity(seed, result)" in books
     assert "match.identity.titleCoverage" in books

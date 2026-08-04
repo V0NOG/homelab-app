@@ -298,6 +298,71 @@ def _seed_from_doc(doc: dict[str, Any]) -> RecommendationSeed | None:
     )
 
 
+def _seed_from_google_item(item: dict[str, Any]) -> RecommendationSeed | None:
+    info = item.get("volumeInfo") if isinstance(item, dict) else {}
+    if not isinstance(info, dict):
+        return None
+    title = str(info.get("title") or "").strip()
+    if not title:
+        return None
+    authors = info.get("authors") if isinstance(info.get("authors"), list) else []
+    author = ", ".join(str(value).strip() for value in authors[:2] if str(value).strip())
+    published = str(info.get("publishedDate") or "")
+    try:
+        year = int(published[:4]) if len(published) >= 4 else None
+    except Exception:
+        year = None
+    identifiers = info.get("industryIdentifiers") if isinstance(info.get("industryIdentifiers"), list) else []
+    isbn = next((
+        _clean_isbn(row.get("identifier"))
+        for row in identifiers
+        if isinstance(row, dict) and row.get("identifier")
+    ), "")
+    images = info.get("imageLinks") if isinstance(info.get("imageLinks"), dict) else {}
+    cover = str(images.get("thumbnail") or images.get("smallThumbnail") or "").replace("http://", "https://")
+    subjects = [str(value).strip() for value in (info.get("categories") or []) if str(value).strip()][:6]
+    label = title if not author else f"{title} · {author}"
+    if year:
+        label = f"{label} ({year})"
+    return RecommendationSeed(
+        id=_stable_id("google-seed", item.get("id"), title, author, year),
+        title=title,
+        label=label,
+        author=author,
+        year=year,
+        isbn=isbn,
+        coverUrl=cover,
+        overview=str(info.get("description") or "")[:500],
+        subjects=subjects,
+        searchQuery=" ".join(part for part in [title, author] if part).strip() or title,
+    )
+
+
+async def _google_seed_search(query: str, limit: int) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {
+        "q": query,
+        "maxResults": max(1, min(limit, 12)),
+        "printType": "books",
+        "projection": "lite",
+    }
+    key = (get_settings().google_books_api_key or "").strip()
+    if key:
+        params["key"] = key
+    try:
+        async with httpx.AsyncClient(timeout=3.2, trust_env=False) as client:
+            response = await client.get(GOOGLE_BOOKS, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except Exception:
+        return []
+    rows: list[dict[str, Any]] = []
+    for item in payload.get("items") or [] if isinstance(payload, dict) else []:
+        seed = _seed_from_google_item(item)
+        if seed:
+            rows.append(seed.__dict__)
+    return rows
+
+
 async def _get_json(path: str, params: dict[str, Any] | None = None, timeout: float = 8.0) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
         res = await client.get(f"{OPEN_LIBRARY}{path}", params=params)
@@ -517,24 +582,41 @@ async def seed_search(kind: str, query: str, limit: int = 8) -> dict[str, Any]:
     cached = _cache_get(cache_key)
     if cached:
         return cached
-    try:
-        data = await _get_json("/search.json", {"q": query, "limit": max(1, min(limit, 12))})
-    except Exception:
-        return {"items": []}
+    open_library, google_rows = await asyncio.gather(
+        _get_json(
+            "/search.json",
+            {"q": query, "limit": max(1, min(limit, 12))},
+            timeout=3.2,
+        ),
+        _google_seed_search(query, limit),
+        return_exceptions=True,
+    )
+    data = open_library if isinstance(open_library, dict) else {}
     seen: set[str] = set()
     items: list[dict[str, Any]] = []
+    for item in google_rows if isinstance(google_rows, list) else []:
+        identity = f"{str(item.get('title') or '').casefold()}|{str(item.get('author') or '').casefold()}"
+        if not identity.strip("|") or identity in seen:
+            continue
+        seen.add(identity)
+        items.append(item)
+        if len(items) >= limit:
+            break
     for doc in data.get("docs") or []:
         if not isinstance(doc, dict):
             continue
         seed = _seed_from_doc(doc)
-        if not seed or seed.id in seen:
+        identity = f"{seed.title.casefold()}|{seed.author.casefold()}" if seed else ""
+        if not seed or identity in seen:
             continue
-        seen.add(seed.id)
+        seen.add(identity)
         items.append(seed.__dict__)
         if len(items) >= limit:
             break
-    items = await _enrich_covers(items)
-    return _cache_set(cache_key, {"items": items})
+    # Both providers already return usable cover URLs. Avoid serial metadata
+    # enrichment here so typeahead results stay comfortably below five seconds.
+    payload = {"items": items[:limit]}
+    return _cache_set(cache_key, payload) if items else payload
 
 
 async def _subject_items(kind: str, subject: str, title: str, reason: str, limit: int = 8) -> dict[str, Any]:

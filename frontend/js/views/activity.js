@@ -305,7 +305,10 @@ function activityView() {
 
     homeMobileHeroStyle() {
       const image = this.normalizeArtworkUrl(this.homeMobileHeroItem()?.image || '');
-      return image ? `--home-mobile-hero-image:url("${String(image).replace(/"/g, '%22')}")` : '';
+      const fallback = this.homeFallbackHeroImage();
+      return image
+        ? `--home-mobile-hero-image:url("${String(image).replace(/"/g, '%22')}"),url("${fallback}")`
+        : `--home-mobile-hero-image:url("${fallback}")`;
     },
 
     homeMobileHeroKicker() {
@@ -954,16 +957,37 @@ function activityView() {
       const data = settled.value || {};
       const sectionRows = (data.sections || [])
         .flatMap(section => (section.items || []).map(item => ({ item, section: section.title || section.name || '' })));
-      const mangaRows = target === 'manga'
-        ? (data.items || []).map(item => ({ item, section: 'Manga recommendations' }))
-        : [];
-      return sectionRows.concat(mangaRows).slice(0, target === 'manga' ? 4 : 3).map(({ item, section }) => this.normalizeHomeRecommendation(target, item, section));
+      // Music and several providers return a flat array instead of
+      // Books-style sections. Keep those successful rows and their artwork.
+      const directRows = (data.items || data.recommendations || data.results || [])
+        .map(item => ({ item, section: `${this.recommendationTargetLabel(target)} recommendations` }));
+      const seen = new Set();
+      return sectionRows.concat(directRows).filter(({ item }) => {
+        const key = item?.id || `${item?.title || item?.name || ''}:${item?.artist || item?.author || ''}`;
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).slice(0, target === 'manga' ? 4 : 3)
+        .map(({ item, section }) => this.normalizeHomeRecommendation(target, item, section));
     },
 
     normalizeHomeRecommendation(target, item, section = '') {
       const title = item?.title || item?.name || item?.track?.name || item?.album?.name || item?.artist?.name || 'Recommendation';
       const artist = item?.artist?.name || item?.artist || item?.author || (item?.authors || [])[0] || '';
       const year = item?.year || String(item?.release_date || item?.first_air_date || '').slice(0, 4);
+	      const suppliedArtwork = item?.backdropUrl || item?.backdrop_url || item?.backdropPath || item?.backdrop_path
+	        || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url
+	        || item?.artworkThumbUrl || item?.artworkUrl || item?.artwork_url || item?.imageUrl
+	        || item?.album?.coverUrl || item?.album?.image || item?.track?.artworkUrl
+	        || item?.preview?.thumbnailUrl || item?.thumbnail || item?.image || '';
+	      // Local music recommendations already carry the Navidrome album ID,
+	      // even when their serialized artworkUrl is empty. Use the authenticated
+	      // cached cover route instead of showing an unadorned music card.
+	      const image = suppliedArtwork || (
+	        target === 'music' && item?.album?.id && typeof API !== 'undefined' && API.naviCoverUrl
+	          ? API.naviCoverUrl(item.album.id)
+	          : ''
+	      );
       const meta = [
         section,
         target === 'torrents' ? (item?.type === 'tv' ? 'TV' : 'Movie') : '',
@@ -979,7 +1003,7 @@ function activityView() {
         title,
         meta,
         overview: item?.overview || item?.description || item?.summary || '',
-        image: this.normalizeArtworkUrl(item?.backdropUrl || item?.backdrop_url || item?.backdropPath || item?.backdrop_path || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.thumbnail || item?.image || ''),
+	        image: this.normalizeArtworkUrl(image),
         query: item?.searchQuery || title,
         raw: item,
       };
@@ -1489,14 +1513,23 @@ function activityView() {
         music: ['#bf5af2', '#1b0e28'],
       };
       const colors = palettes[item?.target] || ['#0a84ff', '#111827'];
-      const image = this.normalizeArtworkUrl(item?.image || '');
-      if (image) return `--home-cover-image:url("${String(image).replace(/"/g, '%22')}");--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
+      const image = this.normalizeArtworkUrl(
+        item?.image || item?.artworkThumbUrl || item?.artworkUrl || item?.artwork_url
+        || item?.imageUrl || item?.posterUrl || item?.poster_url || item?.coverUrl
+        || item?.cover_url || item?.thumbnail || '',
+      );
       const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'PiMedia').trim();
       const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
       const safeTitle = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r"><stop stop-color="white" stop-opacity=".24"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" rx="34" fill="url(#g)"/><circle cx="390" cy="110" r="230" fill="url(#r)"/><path d="M-30 560 510 280v260L-30 720Z" fill="white" opacity=".08"/><text x="42" y="112" fill="white" opacity=".72" font-family="system-ui" font-size="26" font-weight="800" letter-spacing="7">PIMEDIA</text><text x="42" y="350" fill="white" font-family="system-ui" font-size="128" font-weight="900">${initials}</text><text x="42" y="620" fill="white" font-family="system-ui" font-size="30" font-weight="800">${safeTitle.slice(0, 24)}</text></svg>`;
       const fallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
-      return `--home-cover-image:url("${fallback}");--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
+      // A generated title cover is always the final image layer. If an
+      // upstream cover disappears, the card never becomes blank or exposes
+      // the browser's broken-image/question-mark treatment.
+      const layers = image
+        ? `url("${String(image).replace(/"/g, '%22')}"),url("${fallback}")`
+        : `url("${fallback}")`;
+      return `--home-cover-image:${layers};--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
     },
 
     openContinueItem(item) {

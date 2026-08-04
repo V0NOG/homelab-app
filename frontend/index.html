@@ -16,14 +16,14 @@
   <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
   <link rel="dns-prefetch" href="https://imgsrv4.com" />
-  <link rel="manifest" href="/manifest.webmanifest?v=429" />
-  <link rel="icon" href="/favicon.svg?v=429" type="image/svg+xml" />
-  <link rel="icon" href="/icons/favicon-32.png?v=429" type="image/png" sizes="32x32" />
+  <link rel="manifest" href="/manifest.webmanifest?v=431" />
+  <link rel="icon" href="/favicon.svg?v=431" type="image/svg+xml" />
+  <link rel="icon" href="/icons/favicon-32.png?v=431" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=429" />
-  <link rel="stylesheet" href="/css/app.css?v=429" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=431" />
+  <link rel="stylesheet" href="/css/app.css?v=431" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '429';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '431';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -9603,7 +9603,7 @@
               <h2>What do you want to read next?</h2>
               <p>Books and audiobooks in one fast search.</p>
               <form class="booksMobileV2Search" @submit.prevent="searchDropdownOnly('mobile-discover')">
-                <input x-ref="booksMobileSearch" x-model="query" type="search" placeholder="Title, author, series or ISBN" autocomplete="off" @focus="openBookSuggestions('mobile-discover')" @input.debounce.120ms="scheduleBookSuggestions('mobile-discover')" />
+                <input x-ref="booksMobileSearch" x-model="query" type="search" placeholder="Title, author, series or ISBN" autocomplete="off" @focus="openBookSuggestions('mobile-discover')" @input.debounce.120ms="scheduleBookSuggestions('mobile-discover')" @keydown.escape="closeBookSuggestions('mobile-discover')" />
                 <button type="submit" :disabled="loading || !query.trim()" aria-label="Search"><span class="spinner sm" x-show="loading"></span><svg x-show="!loading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button>
               </form>
               <div class="booksMobileV2Suggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='mobile-discover' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak>
@@ -9611,8 +9611,8 @@
                   <template x-for="n in 3" :key="'mobile-book-skeleton:' + n"><div><span></span><span><i></i><i></i></span><span></span></div></template>
                 </div>
                 <template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'mobile-book-suggestion:' + bookSuggestionKey(item,index)">
-                  <button type="button" @click="closeBookSuggestions('mobile-discover'); openBookMobileDetail(item, item?._kind === 'audiobook' || source === 'audiobook' ? 'audiobook' : 'book')">
-                    <span class="booksMobileV2RowCover" :class="{'is-empty':!bookCoverUrl(item)}"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span>
+                  <button type="button" @mousedown.prevent @click="openBookSuggestion(item)">
+                    <span class="booksMobileV2RowCover" :class="{'is-empty':!bookRealCoverUrl(item)}"><img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><span x-show="!bookRealCoverUrl(item)" x-text="bookInitial(item)"></span></span>
                     <span><strong x-text="bookTitle(item)"></strong><small x-text="[bookMetaLine(item), bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span>
                     <span class="chip" :class="(item._src || item.source) === 'oceanofpdf' ? 'green' : ''" x-text="item?._kind === 'audiobook' || source === 'audiobook' ? 'Audio' : bookSuggestionSourceLabel(item)"></span>
                   </button>
@@ -9622,7 +9622,7 @@
 
             <template x-if="combinedLibraryItems()[0]">
               <button class="booksMobileV2Continue" type="button" @click="openBookMobileDetail(combinedLibraryItems()[0], combinedLibraryItems()[0]?._kind)">
-                <span class="booksMobileV2MiniCover"><img x-show="bookCoverUrl(combinedLibraryItems()[0])" :src="bookCoverUrl(combinedLibraryItems()[0])" alt="" /><span x-show="!bookCoverUrl(combinedLibraryItems()[0])" x-text="bookInitial(combinedLibraryItems()[0])"></span></span>
+                <span class="booksMobileV2MiniCover"><img :src="bookCoverUrl(combinedLibraryItems()[0])" @error="handleBookCoverError(combinedLibraryItems()[0], $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><span x-show="!bookRealCoverUrl(combinedLibraryItems()[0])" x-text="bookInitial(combinedLibraryItems()[0])"></span></span>
                 <span><strong>Recently added</strong><small x-text="bookTitle(combinedLibraryItems()[0]) + ' · ' + bookAuthor(combinedLibraryItems()[0])"></small></span>
                 <span class="chip green" x-text="combinedLibraryItems()[0]?._kind === 'audiobook' ? 'Play' : 'Open'"></span>
               </button>
@@ -9632,7 +9632,7 @@
             <div class="booksMobileV2Rail" x-show="bookRecommendationItems().length">
               <template x-for="(item,index) in bookRecommendationItems().slice(0,12)" :key="'mobile-book-rec:' + bookRecommendationKey(item,index)">
                 <button class="booksMobileV2Card" type="button" @click="openBookMobileDetail(item,'book')">
-                  <span><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i></span>
+                  <span><img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><i x-show="!bookRealCoverUrl(item)" x-text="bookInitial(item)"></i></span>
                   <strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || recommendationMeta(item)"></small>
                 </button>
               </template>
@@ -9643,7 +9643,7 @@
             <div class="booksMobileV2Rows">
               <template x-for="item in combinedLibraryItems().slice(0,5)" :key="'mobile-book-recent:' + bookLibraryItemKey(item)">
                 <button class="booksMobileV2Row" type="button" @click="openBookMobileDetail(item,item._kind)">
-                  <span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span>
+                  <span class="booksMobileV2RowCover"><img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><span x-show="!bookRealCoverUrl(item)" x-text="bookInitial(item)"></span></span>
                   <span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item)].filter(Boolean).join(' · ')"></small></span>
                   <span class="chip" :class="isBookOffline(item) ? 'green' : ''" x-text="isBookOffline(item) ? 'Offline' : (item._kind === 'audiobook' ? 'Audio' : bookFormat(item))"></span>
                 </button>
@@ -9663,7 +9663,7 @@
             <div class="booksMobileV2Rows">
               <template x-for="item in filteredLibraryItems()" :key="'mobile-library:' + bookLibraryItemKey(item)">
                 <button class="booksMobileV2Row" type="button" @click="openBookMobileDetail(item,item._kind)">
-                  <span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span>
+                  <span class="booksMobileV2RowCover"><img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><span x-show="!bookRealCoverUrl(item)" x-text="bookInitial(item)"></span></span>
                   <span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item), fmtRecentWhen(item.mtime)].filter(Boolean).join(' · ')"></small></span>
                   <span class="chip" :class="bookLibraryState(item).tone" x-text="bookLibraryState(item).label"></span>
                 </button>
@@ -9690,7 +9690,7 @@
               <div class="booksMobileV2Rows">
                 <template x-for="item in (selectedList?.items || [])" :key="'mobile-list-item:' + (item.id || bookLibraryItemKey(item))">
                   <article class="booksMobileV2ListItem">
-                    <button class="booksMobileV2ListItemMain" type="button" @click="bookMobileOpenListItem(item)"><span class="booksMobileV2RowCover"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" /><span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item.subtitle].filter(Boolean).join(' · ') || 'Saved title'"></small></span><span>›</span></button>
+                    <button class="booksMobileV2ListItemMain" type="button" @click="bookMobileOpenListItem(item)"><span class="booksMobileV2RowCover"><img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><span x-show="!bookRealCoverUrl(item)" x-text="bookInitial(item)"></span></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item), item.subtitle].filter(Boolean).join(' · ') || 'Saved title'"></small></span><span>›</span></button>
                     <div><button class="primary" type="button" @click="bookMobileOpenListItem(item)">Open</button><button type="button" @click="removeListItem(selectedList,item)">Remove</button></div>
                   </article>
                 </template>
@@ -9721,7 +9721,7 @@
               </div>
             </div>
             <template x-if="audioRecentlyAdded[0]">
-              <button class="booksMobileV2Continue" type="button" @click="playAudiobook(audioRecentlyAdded[0])"><span class="booksMobileV2MiniCover"><img x-show="bookCoverUrl(audioRecentlyAdded[0])" :src="bookCoverUrl(audioRecentlyAdded[0])" alt="" /><span x-show="!bookCoverUrl(audioRecentlyAdded[0])" x-text="bookInitial(audioRecentlyAdded[0])"></span></span><span><strong x-text="audiobookResumePercent(audioRecentlyAdded[0]) ? 'Continue listening' : 'Ready to listen'"></strong><small x-text="audioDisplayTitle(audioRecentlyAdded[0])"></small><i><i :style="'width:' + audiobookResumePercent(audioRecentlyAdded[0]) + '%' "></i></i></span><span class="chip green" x-text="audiobookResumePercent(audioRecentlyAdded[0]) ? 'Resume' : 'Play'"></span></button>
+              <button class="booksMobileV2Continue" type="button" @click="playAudiobook(audioRecentlyAdded[0])"><span class="booksMobileV2MiniCover"><img :src="bookCoverUrl(audioRecentlyAdded[0])" @error="recoverAudioCover(audioRecentlyAdded[0])" alt="" /><span x-show="!bookRealCoverUrl(audioRecentlyAdded[0])" x-text="bookInitial(audioRecentlyAdded[0])"></span></span><span><strong x-text="audiobookResumePercent(audioRecentlyAdded[0]) ? 'Continue listening' : 'Ready to listen'"></strong><small x-text="audioDisplayTitle(audioRecentlyAdded[0])"></small><i><i :style="'width:' + audiobookResumePercent(audioRecentlyAdded[0]) + '%' "></i></i></span><span class="chip green" x-text="audiobookResumePercent(audioRecentlyAdded[0]) ? 'Resume' : 'Play'"></span></button>
             </template>
             <div class="booksMobileV2SectionTitle"><div><small>Cached catalog</small><h3 x-text="audioSuggestionResults.length ? 'Matching audiobooks' : 'Recently searched'"></h3></div><span class="chip" x-show="audioSuggestionLoading">Searching</span></div>
             <div class="booksMobileV2Rows">
@@ -9751,7 +9751,7 @@
 
         <section class="booksMobileV2Detail" x-show="bookMobileDetailOpen" x-cloak>
           <header><button class="booksMobileV2DetailBack" type="button" @click="closeBookMobileDetail()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Back</button><button class="booksMobileV2ListAction" type="button" @click="bookMobileAddToList()" :disabled="bookMobileListBusy" :class="{'is-saved':bookMobileListStatus==='Saved'}" aria-label="Add to reading list"><span class="spinner sm" x-show="bookMobileListBusy"></span><svg x-show="!bookMobileListBusy" viewBox="0 0 24 24" aria-hidden="true"><path x-show="bookMobileListStatus!=='Saved'" d="M12 5v14M5 12h14"/><path x-show="bookMobileListStatus==='Saved'" d="m5 12 4 4L19 6"/></svg><span x-text="bookMobileListBusy ? 'Saving…' : (bookMobileListStatus || 'List')"></span></button></header>
-          <div class="booksMobileV2DetailHero"><span><img x-show="bookCoverUrl(bookMobileDetailSelected())" :src="bookCoverUrl(bookMobileDetailSelected())" alt="" /><i x-show="!bookCoverUrl(bookMobileDetailSelected())" x-text="bookInitial(bookMobileDetailSelected())"></i></span><div><span class="chip green" x-text="bookMobileDetailKind === 'audiobook' ? 'Audiobook' : (isBookOffline(bookMobileDetailSelected()) ? 'Offline' : bookFormat(bookMobileDetailSelected()))"></span><h2 x-text="bookMobileDetailKind === 'audiobook' ? audioDisplayTitle(bookMobileDetailSelected()) : bookTitle(bookMobileDetailSelected())"></h2><small x-text="bookAuthor(bookMobileDetailSelected())"></small></div></div>
+          <div class="booksMobileV2DetailHero"><span><img :src="bookCoverUrl(bookMobileDetailSelected())" @error="bookMobileDetailKind === 'audiobook' ? recoverAudioCover(bookMobileDetailSelected()) : handleBookCoverError(bookMobileDetailSelected(), $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" /><i x-show="!bookRealCoverUrl(bookMobileDetailSelected())" x-text="bookInitial(bookMobileDetailSelected())"></i></span><div><span class="chip green" x-text="bookMobileDetailKind === 'audiobook' ? 'Audiobook' : (isBookOffline(bookMobileDetailSelected()) ? 'Offline' : bookFormat(bookMobileDetailSelected()))"></span><h2 x-text="bookMobileDetailKind === 'audiobook' ? audioDisplayTitle(bookMobileDetailSelected()) : bookTitle(bookMobileDetailSelected())"></h2><small x-text="bookAuthor(bookMobileDetailSelected())"></small></div></div>
           <p x-text="bookDescription(bookMobileDetailSelected()) || 'This title is ready to download, read, listen to, or save for later in PiMedia.'"></p>
           <article class="booksMobileV2Availability"><span><strong x-text="bookMobileDetailKind === 'audiobook' ? 'Ready in Audiobookshelf' : ('Available from ' + bookSuggestionSourceLabel(bookMobileDetailSelected()))"></strong><small x-text="bookMobileDetailKind === 'audiobook' ? (bookMobileDetailSelected()?.rel ? 'Open the linked player and continue listening.' : 'Choose a verified source before downloading.') : (isBookOffline(bookMobileDetailSelected()) ? 'Saved on this device and available without the server.' : 'One tap prepares the selected edition and opens the reader.')"></small></span><span class="chip green" x-text="isBookOffline(bookMobileDetailSelected()) ? 'On device' : 'Ready'"></span></article>
           <section class="booksMobileV2Sources" x-show="bookMobileDetailKind !== 'audiobook' && bookMobileEditionOptions().length"><header><span><strong>Sources</strong><small>OceanofPDF is preferred when the title and author match.</small></span><span x-text="bookMobileEditionOptions().length + (bookMobileEditionOptions().length === 1 ? ' edition' : ' editions')"></span></header><div><template x-for="(edition,index) in bookMobileEditionOptions()" :key="'mobile-edition:' + bookSuggestionKey(edition,index)"><button type="button" :class="{active:isBookMobileEditionSelected(edition)}" @click="bookMobileChooseEdition(edition)"><span><strong x-text="bookSuggestionSourceLabel(edition)"></strong><small x-text="[bookFormat(edition), edition.year, edition.language].filter(Boolean).join(' · ')"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 12 3 3 5-6"/></svg></button></template></div></section>
@@ -9807,12 +9807,12 @@
           <header class="booksDesktopV2Top">
             <div class="booksDesktopV2Crumb"><small>PiMedia · Books</small><strong x-text="booksDesktopSectionLabel()"></strong></div>
             <div class="booksDesktopV2GlobalSearch" @click.outside="closeBookSuggestions('desktop-top')">
-              <svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg><input x-model="query" type="search" placeholder="Search books, audiobooks, authors or ISBN" @focus="openBookSuggestions('desktop-top')" @input.debounce.120ms="scheduleBookSuggestions('desktop-top')" @keydown.enter.prevent="searchDropdownOnly('desktop-top')" />
+              <svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg><input x-model="query" type="search" placeholder="Search books, audiobooks, authors or ISBN" @focus="openBookSuggestions('desktop-top')" @input.debounce.120ms="scheduleBookSuggestions('desktop-top')" @keydown.enter.prevent="searchDropdownOnly('desktop-top')" @keydown.escape="closeBookSuggestions('desktop-top')" />
               <button type="button" @click="searchDropdownOnly('desktop-top')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg></button>
               <section x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-top' && (bookSuggestionItems().length || bookSuggestionLoading)" x-cloak>
                 <p x-show="bookSuggestionLoading">Searching your library and catalog…</p>
                 <template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-search:' + bookSuggestionKey(item,index)">
-                  <button type="button" @click="closeBookSuggestions('desktop-top'); booksDesktopOpenDetail(item, item?._kind)"><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''" x-text="bookCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button>
+                  <button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button>
                 </template>
               </section>
             </div>
@@ -9822,7 +9822,7 @@
           <main class="booksDesktopV2Main">
             <section x-show="['search','recommendations'].includes(section)" x-cloak>
               <section class="booksDesktopV2Hero">
-                <div><span>Discover</span><h1>What do you want to read next?</h1><p>Search books and audiobooks together. PiMedia shows the best edition first, then makes library, offline, and e-reader destinations clear.</p><div class="booksDesktopV2HeroSearch" @click.outside="closeBookSuggestions('desktop-hero')"><form @submit.prevent="searchDropdownOnly('desktop-hero')"><input x-model="query" type="search" placeholder="Title, author, series or ISBN" @focus="openBookSuggestions('desktop-hero')" @input.debounce.120ms="scheduleBookSuggestions('desktop-hero')" /><button type="submit" :disabled="loading || !query.trim()" x-text="loading ? 'Searching…' : 'Search Books'"></button></form><section class="booksDesktopV2HeroSuggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-hero' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak><p x-show="bookSuggestionLoading || loading">Searching your library and catalog…</p><template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-hero-search:' + bookSuggestionKey(item,index)"><button type="button" @click="closeBookSuggestions('desktop-hero'); booksDesktopOpenDetail(item,item?._kind)"><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''" x-text="bookCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button></template></section></div></div>
+                <div><span>Discover</span><h1>What do you want to read next?</h1><p>Search books and audiobooks together. PiMedia shows the best edition first, then makes library, offline, and e-reader destinations clear.</p><div class="booksDesktopV2HeroSearch" @click.outside="closeBookSuggestions('desktop-hero')"><form @submit.prevent="searchDropdownOnly('desktop-hero')"><input x-model="query" type="search" placeholder="Title, author, series or ISBN" @focus="openBookSuggestions('desktop-hero')" @input.debounce.120ms="scheduleBookSuggestions('desktop-hero')" @keydown.escape="closeBookSuggestions('desktop-hero')" /><button type="submit" :disabled="loading || !query.trim()" x-text="loading ? 'Searching…' : 'Search Books'"></button></form><section class="booksDesktopV2HeroSuggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-hero' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak><p x-show="bookSuggestionLoading || loading">Searching your library and catalog…</p><template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-hero-search:' + bookSuggestionKey(item,index)"><button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button></template></section></div></div>
                 <div class="booksDesktopV2HeroVisual" aria-hidden="true"><span class="three" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780316556347-L.jpg')"></span><span class="one" style="background-image:url('https://covers.openlibrary.org/b/isbn/9781649374042-L.jpg')"></span><span class="two" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780593135204-L.jpg')"></span></div>
               </section>
 
@@ -10196,7 +10196,8 @@
                 <input x-model="query" data-main-search data-books-search placeholder="Search an author, title, series, or ISBN..." autocomplete="off"
                        @focus="openBookSuggestions('legacy-discover')"
                        @input.debounce.120ms="scheduleBookSuggestions('legacy-discover')"
-                       @keydown.enter.prevent="searchDropdownOnly('legacy-discover')" />
+                       @keydown.enter.prevent="searchDropdownOnly('legacy-discover')"
+                       @keydown.escape="closeBookSuggestions('legacy-discover')" />
                 <select x-model="source" @change="bookSuggestionsOpen=false">
                   <option value="oceanofpdf">OceanofPDF</option>
                   <option value="piratebay">PirateBay ebooks</option>
@@ -10214,7 +10215,7 @@
                 <template x-for="(item, index) in bookSuggestionItems()" :key="'book-suggest:' + bookSuggestionKey(item, index)">
                   <button class="torrentSuggestion" type="button" @mousedown.prevent @click="openBookSuggestion(item)">
                     <span class="torrentSuggestionArt booksCoverThumb" :class="{'is-empty': !bookCoverUrl(item)}">
-                      <img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" @error="item.coverUrl=''; item.posterUrl=''" alt="" loading="lazy" />
+                      <img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" loading="lazy" />
                       <span x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></span>
                     </span>
                     <span class="torrentSuggestionText">
@@ -12543,7 +12544,7 @@
 <script defer src="/js/api.js?v=429"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=426"></script>
-<script defer src="/js/views/activity.js?v=426"></script>
+<script defer src="/js/views/activity.js?v=431"></script>
 <script defer src="/js/views/torrents.js?v=429"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
@@ -12551,7 +12552,7 @@
 <script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
 <script defer src="/js/views/manga-cinema.js?v=415"></script>
-<script defer src="/js/views/books.js?v=415"></script>
+<script defer src="/js/views/books.js?v=431"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=426"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

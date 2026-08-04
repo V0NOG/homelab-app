@@ -69,10 +69,12 @@ function booksView() {
     bookSuggestionResults: [],
     bookSuggestionLoading: false,
     _bookSuggestionTimer: null,
+	    _bookSuggestionRequestSeq: 0,
 	    bookCoverCache: {},
 	    bookCoverMisses: {},
 	    bookCoverPending: {},
 	    bookCoverRetries: {},
+	    bookCoverBrokenUrls: {},
 	    bookCarouselEdges: {},
 	    _bookCarouselDrag: null,
 	    _bookCarouselSuppressUntil: 0,
@@ -2610,18 +2612,20 @@ function booksView() {
 	      return this.bookRealCoverUrl(item) || this.bookGeneratedCoverUrl(item);
 	    },
 
-	    handleBookCoverError(item) {
+	    handleBookCoverError(item, failedUrl = '') {
 	      const key = this.bookCoverKey(item);
+	      const brokenUrl = String(failedUrl || this.bookRealCoverUrl(item) || '').trim();
+	      if (brokenUrl && !brokenUrl.startsWith('data:')) {
+	        this.bookCoverBrokenUrls = { ...this.bookCoverBrokenUrls, [brokenUrl]: true };
+	      }
 	      if (key) {
 	        const next = { ...this.bookCoverCache };
-	        delete next[key];
+	        if (!brokenUrl || next[key] === brokenUrl) delete next[key];
 	        this.bookCoverCache = next;
-	        this.bookCoverMisses = { ...this.bookCoverMisses, [key]: true };
 	      }
-	      if (item) {
-	        item.coverUrl = '';
-	        item.posterUrl = '';
-	      }
+	      // The generated cover is displayed immediately. In the background,
+	      // ask the metadata providers once for a different real cover.
+	      if (item && key) window.setTimeout(() => this.hydrateBookCovers([item], 1, true), 0);
 	    },
 
     recoverAudioCover(item) {
@@ -2640,7 +2644,16 @@ function booksView() {
     bookRealCoverUrl(item) {
       if (!item) return '';
       const key = this.bookCoverKey(item);
-      return item.coverUrl || item.cover_url || item.posterUrl || item.poster_url || (key ? this.bookCoverCache[key] : '') || '';
+      const candidates = [
+	        key ? this.bookCoverCache[key] : '',
+	        item.coverUrl,
+	        item.cover_url,
+	        item.posterUrl,
+	        item.poster_url,
+	        item.thumbnail,
+	        item.image,
+	      ].map(value => String(value || '').trim()).filter(Boolean);
+	      return candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
     },
 
     bookGeneratedCoverUrl(item) {
@@ -2853,6 +2866,9 @@ function booksView() {
 
     closeBookSuggestions(owner = '') {
       if (owner && this.bookSuggestionsOwner !== owner) return;
+	      clearTimeout(this._bookSuggestionTimer);
+	      this._bookSuggestionRequestSeq += 1;
+	      this.bookSuggestionLoading = false;
       this.bookSuggestionsOpen = false;
       this.bookSuggestionsOwner = '';
     },
@@ -2872,17 +2888,25 @@ function booksView() {
       this.primeLocalBookSuggestions(this.query);
       const q = this.query.trim();
       if (q.length < 2) {
+	        this._bookSuggestionRequestSeq += 1;
         this.bookSuggestionResults = [];
         this.bookSuggestionLoading = false;
         return;
       }
-      this._bookSuggestionTimer = setTimeout(() => this.searchBookSuggestions(q), 120);
+	      const requestOwner = this.bookSuggestionsOwner;
+	      this._bookSuggestionTimer = setTimeout(() => this.searchBookSuggestions(q, requestOwner), 120);
     },
 
-    async searchBookSuggestions(q = this.query.trim()) {
+	    async searchBookSuggestions(q = this.query.trim(), requestOwner = this.bookSuggestionsOwner) {
       if (!q || q.length < 2) return;
+	      const requestSeq = ++this._bookSuggestionRequestSeq;
       const key = q.toLowerCase();
       const selectedSource = this.source;
+	      const isCurrent = () => requestSeq === this._bookSuggestionRequestSeq
+	        && this.query.trim().toLowerCase() === key
+	        && this.source === selectedSource
+	        && this.source !== 'audiobook'
+	        && this.bookSuggestionsOwner === requestOwner;
       this.bookSuggestionLoading = true;
       try {
         const catalogRequest = API.bookRecommendationSeeds('books', q, 8).catch(() => ({ items: [] }));
@@ -2890,11 +2914,11 @@ function booksView() {
           ? API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }))
           : API.booksSearch(q, 'oceanofpdf').catch(() => ({ results: [] }));
         const catalog = await catalogRequest;
-        if (this.query.trim().toLowerCase() !== key || this.source !== selectedSource || this.source === 'audiobook') return;
+	        if (!isCurrent()) return false;
         const catalogRows = (catalog.items || catalog.seeds || []).map(item => ({ ...item, _suggestionKind: 'catalog' }));
         this.bookSuggestionResults = catalogRows;
         const sourceData = await sourceRequest;
-        if (this.query.trim().toLowerCase() !== key || this.source !== selectedSource || this.source === 'audiobook') return;
+	        if (!isCurrent()) return false;
         const sourceRows = (sourceData.results || []).map(item => ({
           ...item,
           _src: selectedSource === 'piratebay' ? 'piratebay' : (item.source || 'oceanofpdf'),
@@ -2903,10 +2927,12 @@ function booksView() {
         this.bookSuggestionResults = [...sourceRows, ...catalogRows]
           .sort((a, b) => this.bookSuggestionRank(q, b) - this.bookSuggestionRank(q, a));
         if (this.bookSuggestionResults.length) this.status = `${this.bookSuggestionResults.length} match${this.bookSuggestionResults.length === 1 ? '' : 'es'} across book sources`;
+	        return true;
       } catch {
-        if (this.query.trim().toLowerCase() === key && this.source === selectedSource) this.bookSuggestionResults = [];
+	        if (isCurrent()) this.bookSuggestionResults = [];
+	        return false;
       } finally {
-        if (this.query.trim().toLowerCase() === key && this.source === selectedSource) this.bookSuggestionLoading = false;
+	        if (requestSeq === this._bookSuggestionRequestSeq) this.bookSuggestionLoading = false;
       }
     },
 
@@ -3410,6 +3436,7 @@ function booksView() {
 
     async searchDropdownOnly(owner = '') {
       if (owner) this.bookSuggestionsOwner = owner;
+	      const requestOwner = this.bookSuggestionsOwner;
       const q = this.query.trim();
       if (!q) {
         this.openBookSuggestions(owner);
@@ -3423,7 +3450,8 @@ function booksView() {
         this.bookSuggestionsOpen = true;
         return;
       }
-      await this.searchBookSuggestions(q);
+	      await this.searchBookSuggestions(q, requestOwner);
+	      if (this.bookSuggestionsOwner !== requestOwner) return;
       if (!this.bookSuggestionItems().length) this.search({ keepOpen: true, dropdownOnly: true });
       this.bookSuggestionsOpen = true;
     },

@@ -295,8 +295,35 @@ def test_book_seed_search_provider_failure_returns_empty_items(monkeypatch):
         raise httpx.HTTPStatusError("provider failed", request=request, response=response)
 
     monkeypatch.setattr(book_recommendations, "_get_json", failing_get_json)
+    async def no_google_results(*_args, **_kwargs):
+        return []
+    monkeypatch.setattr(book_recommendations, "_google_seed_search", no_google_results)
     result = asyncio.run(book_recommendations.seed_search("books", "massive attack"))
     assert result == {"items": []}
+
+
+def test_book_seed_search_uses_fast_google_fallback(monkeypatch):
+    book_recommendations._CACHE.clear()
+
+    async def failing_open_library(*_args, **_kwargs):
+        raise TimeoutError("catalogue timeout")
+
+    async def google_results(_query, _limit):
+        return [{
+            "id": "google-dune",
+            "title": "Dune",
+            "label": "Dune · Frank Herbert",
+            "author": "Frank Herbert",
+            "coverUrl": "https://books.google.test/dune.jpg",
+        }]
+
+    monkeypatch.setattr(book_recommendations, "_get_json", failing_open_library)
+    monkeypatch.setattr(book_recommendations, "_google_seed_search", google_results)
+
+    result = asyncio.run(book_recommendations.seed_search("books", "Dune"))
+
+    assert result["items"][0]["title"] == "Dune"
+    assert result["items"][0]["coverUrl"].endswith("dune.jpg")
 
     async def populated_subject(_kind, subject, title, _reason, limit=8):
         return {"id": subject, "title": title, "items": [{"id": subject, "title": f"{title} Pick"}]}

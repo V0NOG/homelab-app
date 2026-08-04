@@ -1120,7 +1120,7 @@
     border-radius: 24px;
     background:
       linear-gradient(90deg, rgba(7,10,16,.94), rgba(7,10,16,.48) 72%, rgba(7,10,16,.7)),
-      var(--home-mobile-hero-image),
+      var(--home-mobile-hero-image,linear-gradient(145deg,#192a42,#191529)),
       radial-gradient(circle at 83% 27%,rgba(255,184,107,.35),transparent 22%),
       radial-gradient(circle at 78% 73%,rgba(185,154,255,.32),transparent 25%),
       linear-gradient(145deg,#192a42,#111724 58%,#191529);
