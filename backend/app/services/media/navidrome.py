@@ -286,6 +286,30 @@ async def songs(limit: int = 1000, *,
             "partial": bool(cached.get("partial")),
         }
 
+    # Discover needs playable rows immediately, not a complete 5,000-song
+    # catalogue scan. Navidrome can return a random preview in one request;
+    # opening Library later upgrades this partial cache to the full catalogue.
+    if not refresh and limit <= 240 and not cached_rows:
+        preview_raw = await random_songs(size=min(limit, 240), user=user, password=password)
+        preview_rows = [_song_public(song) for song in preview_raw if isinstance(song, dict)]
+        preview_rows = [row for row in preview_rows if row.get("id")]
+        if preview_rows:
+            _SONG_CACHE[key] = {
+                "ts": now,
+                "items": preview_rows,
+                "partial": True,
+                "source": "random-preview",
+            }
+            return {
+                "items": preview_rows,
+                "cached": False,
+                "cachedAt": now,
+                "total": len(preview_rows),
+                "partial": True,
+                "source": "random-preview",
+                "ttlSeconds": _SONG_CACHE_TTL_SECONDS,
+            }
+
     task = _SONG_INFLIGHT.get(key)
     if task is None or task.done():
         task = asyncio.create_task(_load_song_catalog(key, user, password))
@@ -350,7 +374,7 @@ async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Opti
 
 async def random_songs(size: int = 40,
                        user: Optional[str] = None, password: Optional[str] = None) -> list:
-    resp = await _get("/rest/getRandomSongs.view", {"size": str(max(1, min(size, 100)))},
+    resp = await _get("/rest/getRandomSongs.view", {"size": str(max(1, min(size, 240)))},
                       user=user, password=password)
     songs = (resp.get("randomSongs") or {}).get("song") or []
     if isinstance(songs, dict):
@@ -563,7 +587,9 @@ async def open_track_stream(
         request = client.build_request(
             "GET",
             f"{_base()}/rest/stream.view",
-            params={**auth, "id": track_id},
+            # Raw avoids an unnecessary ffmpeg/transcode startup for every
+            # library click. Range requests still pass straight through.
+            params={**auth, "id": track_id, "format": "raw", "estimateContentLength": "true"},
             headers=headers,
         )
         response = await client.send(request, stream=True)

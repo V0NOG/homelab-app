@@ -11,14 +11,14 @@
   <meta name="apple-mobile-web-app-title" content="PiMedia" />
   <meta name="theme-color" content="#070A10" />
   <title>PiMedia</title>
-  <link rel="manifest" href="/manifest.webmanifest?v=425" />
-  <link rel="icon" href="/favicon.svg?v=425" type="image/svg+xml" />
-  <link rel="icon" href="/icons/favicon-32.png?v=425" type="image/png" sizes="32x32" />
+  <link rel="manifest" href="/manifest.webmanifest?v=427" />
+  <link rel="icon" href="/favicon.svg?v=427" type="image/svg+xml" />
+  <link rel="icon" href="/icons/favicon-32.png?v=427" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=425" />
-  <link rel="stylesheet" href="/css/app.css?v=425" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=427" />
+  <link rel="stylesheet" href="/css/app.css?v=427" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '425';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '427';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -181,15 +181,15 @@
         Home
         <span class="navAttentionBadge" x-show="$store.app.attentionCount > 0" x-text="$store.app.attentionCount"></span>
       </button>
-      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='torrents'}"
-              @click="$store.app.showTab('torrents')">
+      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='torrent_cinema'}"
+              @click="$store.app.showTab('torrent_cinema')">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
         </svg>
         Torrent
       </button>
-      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='music'}"
-              @click="$store.app.showTab('music')">
+      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='music_cinema'}"
+              @click="$store.app.showTab('music_cinema')">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
         </svg>
@@ -202,15 +202,15 @@
         </svg>
         Books
       </button>
-      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='manga'}"
-              @click="$store.app.showTab('manga')">
+      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='manga_cinema'}"
+              @click="$store.app.showTab('manga_cinema')">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path d="M4 19V5a2 2 0 012-2h12v18H6a2 2 0 01-2-2z"/><path d="M8 7h6M8 11h7M8 15h5"/>
         </svg>
         Manga
       </button>
-      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='audiobooks'}"
-              @click="$store.app.showTab('audiobooks')">
+      <button class="sidebar-btn" :class="{active: $store.app.activeTab==='books'}"
+              @click="$store.app.showTab('books')">
         <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path d="M3 18v-6a9 9 0 0118 0v6"/>
           <path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3z"/>
@@ -1556,7 +1556,7 @@
                   <strong x-text="homeDiskValue()"></strong>
                   <span>media disk</span>
                 </button>
-                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('manga')">
+                <button type="button" class="homePrototypeMetric" @click="$store.app.showTab('manga_cinema')">
                   <strong x-text="homeMangaUpdates || dashboard?.summary?.new_chapters || 0"></strong>
                   <span>new chapters</span>
                 </button>
@@ -1882,11 +1882,12 @@
                   <input x-model="torrentSeedQuery" @focus="focusTorrentSeedSearch()" @input="scheduleTorrentSeedSearch()" placeholder="Movie, show, anime or episode" autocomplete="off" />
                   <button type="submit" aria-label="Run torrent search"><span class="spinner sm" x-show="torrentSeedLoading"></span><svg x-show="!torrentSeedLoading" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
                 </form>
-                <div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading)" x-cloak>
+                <div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak>
                   <div class="torrentMobileV2Loading" x-show="torrentSeedLoading && !torrentSeedResults.length"><span class="spinner sm"></span> Finding titles…</div>
                   <template x-for="seed in torrentSeedResults.slice(0,6)" :key="'torrent-mobile-seed:'+seed.id">
                     <button type="button" @click="torrentMobileOpenMedia(seed)"><span class="torrentMobileV2Poster small"><img :src="torrentCinemaPoster(seed) || torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt="" /></span><span><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></span><span class="chip blue" x-text="torrentMediaKind(seed)"></span></button>
                   </template>
+                  <button class="torrentDirectShortcut" type="button" x-show="torrentSeedQuery.trim()" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><span><strong>Manual Pirate Bay search</strong><small x-text="'Show every torrent matching “'+torrentSeedQuery.trim()+'”'"></small></span><i>Bypass ›</i></button>
                 </div>
               </div>
               <div class="torrentMobileV2SourceStrip"><span><i></i>TMDB</span><span><i></i><b x-text="(sources.length || 3)+' torrent sources'"></b></span><span><i></i>Jellyfin checked</span></div>
@@ -1911,12 +1912,10 @@
           <section x-show="mobileTorrentSection==='search' && section!=='detail'" x-cloak>
             <section class="torrentMobileV2Hero">
               <span class="torrentMobileV2Eyebrow">Universal search</span><h2>Find the exact release.</h2><p>Search understands title, year, season, episode and anime part naming.</p>
-              <div class="torrentMobileV2SearchWrap" @click.outside="torrentSeedOpen=false"><form class="torrentMobileV2Search" @submit.prevent="torrentMobileSubmitSearch()"><input data-torrent-mobile-search x-model="torrentSeedQuery" @focus="focusTorrentSeedSearch()" @input="scheduleTorrentSeedSearch()" placeholder="Movie, show, anime or episode" autocomplete="off"/><button type="submit" aria-label="Run torrent search"><span class="spinner sm" x-show="torrentSeedLoading"></span><svg x-show="!torrentSeedLoading" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form><div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && torrentSeedResults.length" x-cloak><template x-for="seed in torrentSeedResults.slice(0,6)" :key="'torrent-mobile-search-seed:'+seed.id"><button type="button" @click="torrentMobileOpenMedia(seed)"><span class="torrentMobileV2Poster small"><img :src="torrentCinemaPoster(seed) || torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><span><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></span><span class="chip blue" x-text="torrentMediaKind(seed)"></span></button></template></div></div>
+              <div class="torrentMobileV2SearchWrap" @click.outside="torrentSeedOpen=false"><form class="torrentMobileV2Search" @submit.prevent="torrentMobileSubmitSearch()"><input data-torrent-mobile-search x-model="torrentSeedQuery" @focus="focusTorrentSeedSearch()" @input="scheduleTorrentSeedSearch()" placeholder="Movie, show, anime or episode" autocomplete="off"/><button type="submit" aria-label="Run torrent search"><span class="spinner sm" x-show="torrentSeedLoading"></span><svg x-show="!torrentSeedLoading" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form><div class="torrentMobileV2Typeahead" x-show="torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><template x-for="seed in torrentSeedResults.slice(0,6)" :key="'torrent-mobile-search-seed:'+seed.id"><button type="button" @click="torrentMobileOpenMedia(seed)"><span class="torrentMobileV2Poster small"><img :src="torrentCinemaPoster(seed) || torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><span><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></span><span class="chip blue" x-text="torrentMediaKind(seed)"></span></button></template><button class="torrentDirectShortcut" type="button" x-show="torrentSeedQuery.trim()" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><span><strong>Manual Pirate Bay search</strong><small x-text="'Show every torrent matching “'+torrentSeedQuery.trim()+'”'"></small></span><i>Bypass ›</i></button></div></div>
             </section>
-            <div class="torrentMobileV2SectionHead"><div><small x-text="torrentSeedQuery ? 'Results for '+torrentSeedQuery : 'Suggested searches'"></small><h3>Best matches</h3></div></div>
-            <div class="torrentMobileV2Filters"><template x-for="choice in [{id:'all',n:'All'},{id:'movie',n:'Movies'},{id:'tv',n:'TV'},{id:'anime',n:'Anime'}]" :key="choice.id"><button type="button" :class="{active:mobileTorrentFilter===choice.id}" @click="mobileTorrentFilter=choice.id" x-text="choice.n"></button></template></div>
-            <div class="torrentMobileV2Rows"><template x-for="item in torrentMobileSearchRows()" :key="'torrent-mobile-result:'+(item.id || item.title)"><button type="button" class="torrentMobileV2Row" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster row"><img :src="torrentCinemaPoster(item) || torrentCinemaPosterSvg(torrentCinemaTitle(item))" alt="" loading="lazy"/></span><span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="torrentCinemaSubtitle(item)"></small></span><span>›</span></button></template></div>
-            <div class="torrentMobileV2Empty" x-show="torrentSeedLoading">Searching titles…</div><div class="torrentMobileV2Empty" x-show="!torrentSeedLoading && !torrentMobileSearchRows().length">No title matches yet. Try the title and year together.</div>
+            <div x-show="!directTorrentMode"><div class="torrentMobileV2SectionHead"><div><small x-text="torrentSeedQuery ? 'Results for '+torrentSeedQuery : 'Suggested searches'"></small><h3>Best matches</h3></div></div><div class="torrentMobileV2Filters"><template x-for="choice in [{id:'all',n:'All'},{id:'movie',n:'Movies'},{id:'tv',n:'TV'},{id:'anime',n:'Anime'}]" :key="choice.id"><button type="button" :class="{active:mobileTorrentFilter===choice.id}" @click="mobileTorrentFilter=choice.id" x-text="choice.n"></button></template></div><div class="torrentMobileV2Rows"><template x-for="item in torrentMobileSearchRows()" :key="'torrent-mobile-result:'+(item.id || item.title)"><button type="button" class="torrentMobileV2Row" @click="torrentMobileOpenMedia(item)"><span class="torrentMobileV2Poster row"><img :src="torrentCinemaPoster(item) || torrentCinemaPosterSvg(torrentCinemaTitle(item))" alt="" loading="lazy"/></span><span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="torrentCinemaSubtitle(item)"></small></span><span>›</span></button></template></div><div class="torrentMobileV2Empty" x-show="torrentSeedLoading">Searching titles…</div><div class="torrentMobileV2Empty" x-show="!torrentSeedLoading && !torrentMobileSearchRows().length">No title matches yet. Try the title and year together.</div></div>
+            <section class="torrentDirectResults mobile" x-show="directTorrentMode" x-cloak><header><span><small>Automation bypassed</small><h3>Direct Pirate Bay results</h3><p x-text="manualTorrentStatus"></p></span><button type="button" @click="closeDirectTorrentSearch()">Back to title search</button></header><form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Exact Pirate Bay search"/><button type="submit" :disabled="manualTorrentLoading" x-text="manualTorrentLoading?'Searching…':'Search directly'"></button></form><div><template x-for="candidate in manualTorrentCandidateRows()" :key="'torrent-direct-mobile:'+candidate._candidateKey"><article><span><strong x-text="candidate.title"></strong><small x-text="[sourceLabel(candidate.source),candidate.size_bytes?fmtSize(candidate.size_bytes):'',(candidate.seeders||0)+' seeders',(candidate.leechers||0)+' leechers'].filter(Boolean).join(' · ')"></small></span><button type="button" @click="directTorrentDownload(candidate)">Download</button></article></template></div><button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)">Load more torrents</button><div class="torrentMobileV2Empty" x-show="!manualTorrentLoading&&!manualTorrentCandidateRows().length">No direct results. Change the words exactly as Pirate Bay should receive them.</div></section>
           </section>
 
           <section x-show="mobileTorrentSection==='review' && !mobileTorrentReviewOpen" x-cloak>
@@ -1961,7 +1960,7 @@
             <div class="torrentEpisodeOverride" x-show="torrentEpisodeOverridePending" x-cloak><span><strong x-text="'Download '+(torrentEpisodeOverridePending?.code||'this episode')+' again?'"></strong><small>This episode is already in Jellyfin. A second copy may appear as another version.</small></span><div><button type="button" @click="torrentCancelEpisodeOverride()">Cancel</button><button type="button" class="confirm" @click="torrentConfirmEpisodeOverride()">Download again</button></div></div>
             <p class="torrentMobileV2PlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
           </section>
-          <section class="torrentMobileV2Panel torrentMobileV3Plan"><header><span><small>2 · Choose matching</small><strong>How should PiMedia match it?</strong></span><i>Selection stays fixed</i></header><button type="button" :class="{active:!mobileTorrentManualMode}" :aria-pressed="!mobileTorrentManualMode" @click="mobileTorrentManualMode=false"><i class="torrentChoiceRadio"><b></b></i><span><strong>Best automatic match</strong><small>Correct title and episodes, English subtitles, healthy seeders.</small></span></button><button type="button" :class="{active:mobileTorrentManualMode}" :aria-pressed="mobileTorrentManualMode" @click="mobileTorrentManualMode=true;mobileTorrentSourcesOpen=true;loadTorrentAlternatives()"><i class="torrentChoiceRadio"><b></b></i><span><strong>Let me choose the source</strong><small>Compare names, files, size, seeders and subtitle confidence.</small></span></button><article><header><span><strong x-text="alternativesLoading?'Finding the best release…':(selectedTorrent?.torrentTitle||selectedTorrent?.title||'No seeded match yet')"></strong><small x-text="[selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',torrentSubtitleLabel(selectedTorrent)].filter(Boolean).join(' · ')"></small></span><b x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></b></header><div><i x-text="torrentMobileReleaseStatus()"></i><i>English subs preferred</i><i>Jellyfin naming ready</i></div></article><p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
+          <section class="torrentMobileV2Panel torrentMobileV3Plan"><header><span><small>2 · Choose matching</small><strong>How should PiMedia match it?</strong></span><i>Selection stays fixed</i></header><button type="button" :class="{active:!mobileTorrentManualMode}" :aria-pressed="!mobileTorrentManualMode" @click="mobileTorrentManualMode=false"><i class="torrentChoiceRadio"><b></b></i><span><strong>Best automatic match</strong><small>Correct title and episodes, English subtitles, healthy seeders.</small></span></button><button type="button" :class="{active:mobileTorrentManualMode}" :aria-pressed="mobileTorrentManualMode" @click="openSelectedManualTorrentSearch()"><i class="torrentChoiceRadio"><b></b></i><span><strong>Let me choose the source</strong><small>Search Pirate Bay directly and show every matching torrent.</small></span></button><article><header><span><strong x-text="alternativesLoading?'Finding the best release…':(selectedTorrent?.torrentTitle||selectedTorrent?.title||'No seeded match yet')"></strong><small x-text="[selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',torrentSubtitleLabel(selectedTorrent)].filter(Boolean).join(' · ')"></small></span><b x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></b></header><div><i x-text="torrentMobileReleaseStatus()"></i><i>English subs preferred</i><i>Jellyfin naming ready</i></div></article><p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
           <div class="torrentMobileV3Sticky"><span><strong x-text="torrentMobilePrimaryLabel()"></strong><small x-text="mobileTorrentManualMode?'Manual source selected':'Best automatic match'"></small></span><button type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button></div>
         </section>
 
@@ -2016,7 +2015,7 @@
           <header class="torrentDesktopV3Top">
             <div><small x-text="'TORRENTS / ' + torrentDesktopSectionLabel().toUpperCase()"></small><strong x-text="torrentDesktopSectionLabel()"></strong></div>
             <form class="torrentDesktopV3TopSearch" @submit.prevent="torrentDesktopSubmitSearch()">
-              <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @input="scheduleTorrentSeedSearch()"/><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button>
+              <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @input="scheduleTorrentSeedSearch()"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button>
             </form>
             <div class="torrentDesktopV3TopActions"><button type="button" @click="desktopTorrentAppSwitcherOpen=true" aria-label="Open apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsSection('health')" aria-label="Open full settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></div>
           </header>
@@ -2024,7 +2023,7 @@
           <main class="torrentDesktopV3Body">
             <section x-show="desktopTorrentSection==='discover' && section!=='detail'" x-cloak>
               <section class="torrentDesktopV3Hero">
-                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><form @submit.prevent="torrentDesktopSubmitSearch()"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off"/><button type="submit">Search everything</button></form></div>
+                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><form @submit.prevent="torrentDesktopSubmitSearch()"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form></div>
                 <div class="torrentDesktopV3HeroArt"><template x-for="(item,index) in [...torrentCinemaRecommendationItems('tv',1),...torrentCinemaRecommendationItems('anime',1),...torrentCinemaRecommendationItems('movie',1)]" :key="'torrent-v3-hero-'+index"><span :style="'background-image:url(&quot;'+(torrentCinemaPoster(item)||item.fallbackPosterUrl)+'&quot;)'" :aria-label="torrentCinemaTitle(item)"></span></template></div>
               </section>
               <p class="torrentDesktopV3Personal"><i></i><span x-text="'Private to ' + ($store.app.user?.username || 'this account') + ' · shaped by Jellyfin watch history and PiMedia downloads'"></span></p>
@@ -2035,13 +2034,14 @@
             </section>
 
             <section x-show="desktopTorrentSection==='search' && section!=='detail'" x-cloak>
-              <header class="torrentDesktopV3PageHead"><span class="torrentDesktopV3Eyebrow">Search titles</span><h1>What do you want to watch?</h1><p>Search once, then choose the correct movie, series or anime before PiMedia shows any releases.</p></header>
-              <form class="torrentDesktopV3PageSearch" @submit.prevent="torrentDesktopSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" placeholder="Search title, year, actor or genre" @input="scheduleTorrentSeedSearch()" autocomplete="off"/><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search everything</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button></form>
-              <div class="torrentDesktopV3Filters"><template x-for="choice in [{id:'all',label:'Best match'},{id:'tv',label:'Series'},{id:'movie',label:'Movies'},{id:'anime',label:'Anime'},{id:'missing',label:'Not in library'}]" :key="choice.id"><button type="button" :class="{active:desktopTorrentFilter===choice.id}" @click="desktopTorrentFilter=choice.id; desktopTorrentSearchSelected=null" x-text="choice.label"></button></template></div>
+              <header class="torrentDesktopV3PageHead"><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
+              <form class="torrentDesktopV3PageSearch" x-show="!directTorrentMode" @submit.prevent="torrentDesktopSubmitSearch()"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" placeholder="Search title, year, actor or genre" @input="scheduleTorrentSeedSearch()" autocomplete="off"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search everything</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button></form>
+              <div x-show="!directTorrentMode"><div class="torrentDesktopV3Filters"><template x-for="choice in [{id:'all',label:'Best match'},{id:'tv',label:'Series'},{id:'movie',label:'Movies'},{id:'anime',label:'Anime'},{id:'missing',label:'Not in library'}]" :key="choice.id"><button type="button" :class="{active:desktopTorrentFilter===choice.id}" @click="desktopTorrentFilter=choice.id; desktopTorrentSearchSelected=null" x-text="choice.label"></button></template></div>
               <div class="torrentDesktopV3ResultLayout">
                 <section><div class="torrentDesktopV3ResultTitle"><span class="torrentDesktopV3Eyebrow">Search results</span><h2 x-text="torrentSeedQuery || 'Suggested titles'"></h2><small x-text="torrentSeedLoading ? 'Searching title catalogue…' : (torrentDesktopSearchRows().length + ' title matches')"></small></div><div class="torrentDesktopV3Results"><template x-for="item in torrentDesktopSearchRows()" :key="'torrent-v3-result-'+(item.id||item.title)"><button type="button" :class="{active:(desktopTorrentSearchSelected?.id||desktopTorrentSearchSelected?.title)===(item.id||item.title)}" @click="torrentDesktopSelectSearchItem(item)"><span><img :src="torrentCinemaPoster(item)||torrentCinemaPosterSvg(torrentCinemaTitle(item))" alt="" loading="lazy"/></span><b><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="torrentCinemaSubtitle(item)"></small></b><i x-text="String(item.libraryStatus||'').toLowerCase()==='owned'?'In Jellyfin':(torrentMediaKind(item)==='tv'?'Series':(torrentMediaKind(item)==='anime'?'Anime':'Movie'))"></i></button></template><div class="torrentDesktopV3Empty" x-show="!torrentSeedLoading && !torrentDesktopSearchRows().length">No matching titles. Try the title and year together.</div></div></section>
                 <aside class="torrentDesktopV3Inspector" x-init="$watch('torrentSeedResults',()=>{if(!desktopTorrentSearchSelected)desktopTorrentSearchSelected=torrentDesktopSearchRows()[0]||null})"><span class="torrentDesktopV3Eyebrow">Selected title</span><template x-if="desktopTorrentSearchSelected"><div><span class="torrentDesktopV3InspectorPoster"><img :src="torrentCinemaPoster(desktopTorrentSearchSelected)||torrentCinemaPosterSvg(torrentCinemaTitle(desktopTorrentSearchSelected))" alt=""/></span><h2 x-text="torrentCinemaTitle(desktopTorrentSearchSelected)"></h2><p x-text="desktopTorrentSearchSelected.overview || 'PiMedia will confirm the title, seasons and Jellyfin library state before it searches torrent releases.'"></p><div class="torrentDesktopV3Facts"><span><small>Type</small><strong x-text="torrentMediaKind(desktopTorrentSearchSelected)==='movie'?'Movie':(torrentMediaKind(desktopTorrentSearchSelected)==='anime'?'Anime series':'TV series')"></strong></span><span><small>Year</small><strong x-text="desktopTorrentSearchSelected.year||'—'"></strong></span><span><small>Library</small><strong x-text="String(desktopTorrentSearchSelected.libraryStatus||'missing').toLowerCase()==='owned'?'In Jellyfin':'Not owned'"></strong></span><span><small>Source</small><strong>TMDB</strong></span></div><button class="primary" type="button" @click="torrentDesktopOpenMedia(desktopTorrentSearchSelected)" x-text="torrentMediaKind(desktopTorrentSearchSelected)==='movie'?'Choose release':'Choose episodes'"></button></div></template><div class="torrentDesktopV3Empty" x-show="!desktopTorrentSearchSelected">Select a title to see its details.</div></aside>
-              </div>
+              </div></div>
+              <section class="torrentDirectResults desktop" x-show="directTorrentMode" x-cloak><header><span><small>Automation bypassed</small><h2>Direct Pirate Bay results</h2><p x-text="manualTorrentStatus"></p></span><button type="button" @click="closeDirectTorrentSearch()">Back to title search</button></header><form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Exact Pirate Bay query, year, group or quality"/><button type="submit" :disabled="manualTorrentLoading" x-text="manualTorrentLoading?'Searching…':'Search directly'"></button></form><div><template x-for="candidate in manualTorrentCandidateRows()" :key="'torrent-direct-desktop:'+candidate._candidateKey"><article><span><strong x-text="candidate.title"></strong><small x-text="[sourceLabel(candidate.source),candidate.size_bytes?fmtSize(candidate.size_bytes):'',(candidate.seeders||0)+' seeders',(candidate.leechers||0)+' leechers',candidate.is_trusted?'trusted':''].filter(Boolean).join(' · ')"></small></span><button type="button" @click="directTorrentDownload(candidate)">Download</button></article></template></div><button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)">Load more torrents</button><div class="torrentDesktopV3Empty" x-show="!manualTorrentLoading&&!manualTorrentCandidateRows().length">No direct results. Change the words exactly as Pirate Bay should receive them.</div></section>
             </section>
 
             <section class="torrentDesktopV3Detail" x-show="desktopTorrentSection==='detail' && section==='detail' && selectedTorrent" data-torrent-detail-panel x-cloak>
@@ -2056,9 +2056,17 @@
                   <div class="torrentDesktopV3Episodes" x-show="['episode','missing'].includes(mobileTorrentScope)"><template x-for="episode in torrentMobileEpisodeRows().slice(0,36)" :key="'torrent-v3-episode-'+episode.episode"><button type="button" :class="{future:episode.future,selected:episode.selected,owned:episode.inLibrary,ready:episode.ready,missing:episode.missing}" @click="torrentRequestEpisode(episode)"><strong x-text="'S'+String(Number(torrentDetailSeason)).padStart(2,'0')+'E'+String(episode.episode).padStart(2,'0')"></strong><small x-text="episode.future?'Not released':(episode.inLibrary?'In Jellyfin · download again':'Missing · download')"></small></button></template></div>
                   <div class="torrentEpisodeOverride desktop" x-show="torrentEpisodeOverridePending" x-cloak><span><strong x-text="'Download '+(torrentEpisodeOverridePending?.code||'this episode')+' again?'"></strong><small>This episode is already in Jellyfin. Confirm to intentionally add another version.</small></span><div><button type="button" @click="torrentCancelEpisodeOverride()">Cancel</button><button type="button" class="confirm" @click="torrentConfirmEpisodeOverride()">Download again</button></div></div>
                   <p class="torrentDesktopV3Mapping" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
-                  <section class="torrentDesktopV3SourcePanel"><header><div><small>Recommended match</small><h3 x-text="selectedTorrent?.torrentTitle||selectedTorrent?.title||'Finding the best seeded release…'"></h3></div><i :class="hasValidMagnet(selectedTorrent)?'ok':'warn'" x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></i></header><p x-text="[torrentQualityLabel(selectedTorrent),selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',sourceLabel(selectedTorrent?.source)].filter(Boolean).join(' · ')"></p><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
+                  <section class="torrentDesktopV3SourcePanel" x-show="!desktopTorrentManualMode"><header><div><small>Recommended match</small><h3 x-text="selectedTorrent?.torrentTitle||selectedTorrent?.title||'Finding the best seeded release…'"></h3></div><i :class="hasValidMagnet(selectedTorrent)?'ok':'warn'" x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></i></header><p x-text="[torrentQualityLabel(selectedTorrent),selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',sourceLabel(selectedTorrent?.source)].filter(Boolean).join(' · ')"></p><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
+                  <section class="torrentDesktopV3ManualWorkspace" x-show="desktopTorrentManualMode" x-cloak>
+                    <header><div><small>Choose a release</small><h3>Every matching Pirate Bay torrent</h3><p>The title you selected is already filled in. Edit it only when you want a broader or more exact provider search.</p></div><i x-show="manualTorrentLoading"><span class="spinner sm"></span> Searching</i></header>
+                    <form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Selected title, year, actor, group, language or quality"/><button type="submit" :disabled="manualTorrentLoading"><span x-text="manualTorrentLoading?'Searching…':'Search Pirate Bay'"></span></button></form>
+                    <div class="torrentManualProviders desktop"><template x-for="provider in [{id:'piratebay',label:'Pirate Bay'},{id:'all',label:'Every provider'},{id:'1337x',label:'1337x'},{id:'nyaa',label:'Nyaa'}]" :key="'desktop-workspace-provider-'+provider.id"><button type="button" :class="{active:manualTorrentSource===provider.id}" x-show="provider.id!=='nyaa'||torrentMediaKind(selectedTorrent)==='anime'" @click="manualTorrentSource=provider.id;manualTorrentResults=[];searchManualTorrentCandidates(false)" x-text="provider.label"></button></template></div>
+                    <p class="torrentDesktopV3ManualStatus" x-text="manualTorrentStatus||'All matching qualities and release groups will appear here.'"></p>
+                    <div class="torrentDesktopV3ReleaseList"><template x-for="candidate in manualTorrentCandidateRows()" :key="'torrent-v3-workspace-candidate-'+candidate._candidateKey"><button type="button" :class="{selected:dlKey(candidate)===dlKey(selectedTorrent)}" :aria-pressed="dlKey(candidate)===dlKey(selectedTorrent)" @click="useTorrentCandidate(candidate)"><span><strong x-text="candidate.title"></strong><small x-text="[sourceLabel(candidate.source),torrentQualityLabel(candidate),candidate.size||((candidate.size_bytes||0)?fmtSize(candidate.size_bytes):''),candidate.seeders!=null?candidate.seeders+' seeders':'',candidate.leechers!=null?candidate.leechers+' leechers':'',torrentSubtitleLabel(candidate)].filter(Boolean).join(' · ')"></small></span><i><b></b><em x-text="dlKey(candidate)===dlKey(selectedTorrent)?'Selected':'Select release'"></em></i></button></template><p class="torrentManualStatus empty" x-show="manualTorrentOpen&&!manualTorrentLoading&&!manualTorrentCandidateRows().length">No usable torrents for these exact words. Remove the year or add a release group, language, or quality and search again.</p></div>
+                    <button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)" :disabled="manualTorrentLoading">Load the next result page</button>
+                  </section>
                 </section>
-                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should PiMedia match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="desktopTorrentManualMode=false;manualTorrentOpen=false"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="desktopTorrentManualMode=true;manualTorrentOpen=true;manualTorrentQuery=manualTorrentQuery||torrentSearchQueryForMedia(selectedTorrent||{});loadTorrentAlternatives()"><i></i><span><strong>Let me choose the source</strong><small>Search exact words and compare every file and provider</small></span></button><button class="torrentDesktopV3Download" type="button" x-show="!desktopTorrentManualMode" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading||torrentDuplicateLoading||torrentSeasonPlanLoading||torrentSeasonPlanQueuing||!selectedTorrent" x-text="torrentMobilePrimaryLabel()"></button><div class="torrentDesktopV3Manual" x-show="desktopTorrentManualMode" x-cloak><form @submit.prevent="searchManualTorrentCandidates(false)"><input x-model="manualTorrentQuery" placeholder="Title, year, actor, release group, language or quality"/><button type="submit" :disabled="manualTorrentLoading"><span class="spinner sm" x-show="manualTorrentLoading"></span><span x-text="manualTorrentLoading?'Searching…':'Exact search'"></span></button></form><div class="torrentManualProviders desktop"><template x-for="provider in [{id:'all',label:'Every provider'},{id:'piratebay',label:'Pirate Bay'},{id:'1337x',label:'1337x'},{id:'nyaa',label:'Nyaa'}]" :key="'desktop-manual-provider-'+provider.id"><button type="button" :class="{active:manualTorrentSource===provider.id}" x-show="provider.id!=='nyaa'||torrentMediaKind(selectedTorrent)==='anime'" @click="manualTorrentSource=provider.id;manualTorrentResults=[]" x-text="provider.label"></button></template></div><small x-text="manualTorrentStatus||'Every quality is shown. Nothing changes until you choose Use, and that selection stays fixed.'"></small><div><template x-for="candidate in manualTorrentCandidateRows()" :key="'torrent-v3-candidate-'+candidate._candidateKey"><button type="button" :class="{selected:dlKey(candidate)===dlKey(selectedTorrent)}" @click="useTorrentCandidate(candidate)"><span><strong x-text="candidate.title"></strong><small x-text="[sourceLabel(candidate.source),torrentQualityLabel(candidate),candidate.size||((candidate.size_bytes||0)?fmtSize(candidate.size_bytes):''),candidate.seeders!=null?candidate.seeders+' seeders':'',torrentSubtitleLabel(candidate)].filter(Boolean).join(' · ')"></small></span><i x-text="dlKey(candidate)===dlKey(selectedTorrent)?'Selected':'Use'"></i></button></template><p class="torrentManualStatus empty" x-show="manualTorrentOpen&&!manualTorrentLoading&&!manualTorrentCandidateRows().length">Enter the title exactly as you want it searched. You can remove the year or add an actor, release group, language, or quality.</p></div><button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)" :disabled="manualTorrentLoading">Load the next result page</button><button class="torrentDesktopV3Download" type="button" @click="torrentMobilePrimaryAction()" :disabled="!hasValidMagnet(selectedTorrent)||torrentDuplicateLoading" x-text="torrentMobilePrimaryLabel()"></button></div></aside>
+                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should PiMedia match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="desktopTorrentManualMode=false;manualTorrentOpen=false"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="openSelectedManualTorrentSearch()"><i></i><span><strong>Let me choose the source</strong><small>Every release opens in the larger workspace</small></span></button><section class="torrentDesktopV3PinnedRelease" x-show="desktopTorrentManualMode" x-cloak><small>Selected release</small><strong x-text="selectedTorrent?.torrentTitle||selectedTorrent?.title||'Choose a release on the left'"></strong><span x-text="manualTorrentSelectionKey?[sourceLabel(selectedTorrent?.source),selectedTorrent?.seeders!=null?selectedTorrent.seeders+' seeders':''].filter(Boolean).join(' · '):'Nothing selected yet'"></span></section><button class="torrentDesktopV3Download" type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading||torrentDuplicateLoading||torrentSeasonPlanLoading||torrentSeasonPlanQueuing||!selectedTorrent||(desktopTorrentManualMode&&!manualTorrentSelectionKey)" x-text="torrentMobilePrimaryLabel()"></button></aside>
               </div>
             </section>
 
@@ -2135,7 +2143,7 @@
                   <span x-text="torrentSeedLoading ? 'Searching...' : 'Search'"></span>
                 </button>
               </div>
-              <div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown" x-show="torrentSeedOpen && torrentSeedResults.length" x-cloak>
+              <div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown" x-show="torrentSeedOpen && (torrentSeedResults.length || torrentSeedQuery.trim())" x-cloak>
                 <template x-for="seed in torrentSeedResults" :key="'torrent-cinema-seed-' + seed.id">
                   <button type="button" class="torrentCinemaSuggestion torrentSuggestion" @mousedown.prevent @click="openTorrentSeedDetail(seed)">
                     <span class="torrentCinemaSuggestionArt torrentSuggestionArt" :class="{'is-empty': !seed.posterUrl}">
@@ -2149,6 +2157,9 @@
                     <span class="pill sm info">Details</span>
                   </button>
                 </template>
+                <button type="button" class="torrentDirectShortcut desktop" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">
+                  <span>⌕</span><span><strong>Manual Pirate Bay search</strong><small x-text="'Show every torrent matching “'+torrentSeedQuery.trim()+'”'"></small></span><i>Bypass automation ›</i>
+                </button>
               </div>
               <div class="torrentCinemaSuggestionDropdown torrentSuggestionDropdown is-loading" x-show="torrentSeedLoading && torrentSeedQuery.trim().length >= 2" x-cloak>
                 <div class="torrentCinemaSkeletonRow">
@@ -2657,6 +2668,7 @@
     </section>
   </div>
 
+  <template data-retired-page="classic-torrents">
   <div x-show="$store.app.activeTab==='torrents'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrents')"
        class="wrap torrentClassicPage">
     <div class="pageHdr">
@@ -3227,6 +3239,7 @@
     </div>
 
   </div>
+  </template>
 
   <div x-show="$store.app.activeTab==='music_cinema'" x-data="musicCinemaView()" x-init="PiMediaLazyInit($data, 'music_cinema')"
        class="wrap torrentCinemaPage musicCinemaPage" x-cloak>
@@ -3473,7 +3486,7 @@
               <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Based on what you actually play</h2><p>Recommendations exclude songs already in your library.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
               <div class="musicDesktopV2AlbumGrid"><template x-for="(item,index) in recommendationItems().slice(0,6)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
               <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Ready in Navidrome</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
-              <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @pointerenter="warmLibraryTrack(item)" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i>•••</i></button></template></div>
+              <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i>•••</i></button></template></div>
             </section>
 
             <section x-show="section==='search'" x-cloak>
@@ -3488,7 +3501,7 @@
               <div class="musicDesktopV2Stats"><span><strong x-text="libraryItems.length"></strong><small>Songs</small></span><span><strong x-text="libraryAlbumCount()"></strong><small>Albums</small></span><span><strong x-text="desktopLibraryCollections('artists').length"></strong><small>Artists</small></span><span><strong x-text="playlistCount ?? playlistItems.length"></strong><small>Playlists</small></span></div>
               <div class="musicDesktopV2Toolbar"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="libraryFilter" @input="resetLibraryWindow()" :placeholder="'Search '+libraryItems.length+' songs'"></label><label><select x-model="librarySort" @change="resetLibraryWindow()"><option value="recent">Recently added</option><option value="alpha">Title</option><option value="artist">Artist</option><option value="album">Album</option></select></label></div>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="mode"><button type="button" :class="{active:desktopLibraryMode===mode}" @click="desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" @click="setSection('playlists')">Playlists</button></nav>
-              <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @pointerenter="warmLibraryTrack(item)" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i>•••</i></button></template></div>
+              <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i>•••</i></button></template></div>
               <div class="musicDesktopV2AlbumGrid" x-show="desktopLibraryMode!=='songs'"><template x-for="row in desktopLibraryCollections()" :key="row.key"><button type="button" @click="desktopSetLibraryMode('songs');libraryFilter=row.label"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.sub"></small></button></template></div>
               <button class="musicDesktopV2More" x-show="desktopLibraryMode==='songs'&&libraryRemainingCount()" type="button" @click="showMoreLibrary()" x-text="'Show '+Math.min(60,libraryRemainingCount())+' more songs'"></button>
             </section>
@@ -4238,6 +4251,7 @@
   <!-- ════════════════════════════════════════════════════════
        MUSIC TAB
   ════════════════════════════════════════════════════════ -->
+  <template data-retired-page="classic-music">
   <div x-show="$store.app.activeTab==='music'" x-data="musicView()" x-init="PiMediaLazyInit($data, 'music')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Music</h1>
@@ -4916,6 +4930,7 @@
     </div>
 
   </div>
+  </template>
 
   <!-- ════════════════════════════════════════════════════════
        QUEUE TAB
@@ -5362,9 +5377,9 @@
           <template x-for="s in nowPlayingNavi" :key="'nv-' + (s.id || s.title)">
             <div class="npStripRow npStripRow--clickable"
                  role="link" tabindex="0"
-                 @click="$store.app.showTab('music')"
-                 @keydown.enter="$store.app.showTab('music')"
-                 @keydown.space.prevent="$store.app.showTab('music')">
+                 @click="$store.app.showTab('music_cinema')"
+                 @keydown.enter="$store.app.showTab('music_cinema')"
+                 @keydown.space.prevent="$store.app.showTab('music_cinema')">
               <span class="npStripBadge npStripBadge--nv">Navidrome</span>
               <div class="npStripMeta">
                 <div class="npStripTitle" x-text="s.title || 'Unknown'"></div>
@@ -8860,6 +8875,7 @@
   <!-- ════════════════════════════════════════════════════════
        MANGA TAB
   ════════════════════════════════════════════════════════ -->
+  <template data-retired-page="classic-manga">
   <div x-show="$store.app.activeTab==='manga'" x-data="mangaView()" x-init="PiMediaLazyInit($data, 'manga')" class="wrap">
     <div class="pageHdr mangaHdr">
       <div>
@@ -9545,6 +9561,7 @@
     </section>
 
   </div>
+  </template>
 
   <!-- ════════════════════════════════════════════════════════
        BOOKS TAB
@@ -10988,6 +11005,7 @@
     </div>
   </div>
 
+  <template data-retired-page="classic-books">
   <div x-show="$store.app.activeTab==='books_legacy'" x-data="booksView()" x-init="PiMediaLazyInit($data, 'books_legacy')" id="booksLegacySnapshot" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Books</h1>
@@ -11559,10 +11577,12 @@
       </div>
     </div>
   </div>
+  </template>
 
   <!-- ════════════════════════════════════════════════════════
        AUDIOBOOKS TAB
   ════════════════════════════════════════════════════════ -->
+  <template data-retired-page="classic-audiobooks">
   <div x-show="$store.app.activeTab==='audiobooks'" x-data="audiobooksView()" x-init="PiMediaLazyInit($data, 'audiobooks')" class="wrap">
     <div class="pageHdr">
       <h1 class="pageHdrTitle">Audiobooks</h1>
@@ -11889,6 +11909,7 @@
       </div>
     </div>
   </div>
+  </template>
 
   <!-- ════════════════════════════════════════════════════════
        REVIEW / MOVE MODAL (global — works from any tab)
@@ -12506,20 +12527,18 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=425"></script>
 <script defer src="/js/offline.js?v=415"></script>
-<script defer src="/js/app.js?v=415"></script>
-<script defer src="/js/views/activity.js?v=425"></script>
-<script defer src="/js/views/torrents.js?v=425"></script>
-<script defer src="/js/views/queue.js?v=345"></script>
-<script defer src="/js/views/music-cinema.js?v=415"></script>
-<script defer src="/js/views/music.js?v=343"></script>
-<script defer src="/js/views/files.js?v=424"></script>
+<script defer src="/js/app.js?v=426"></script>
+<script defer src="/js/views/activity.js?v=426"></script>
+<script defer src="/js/views/torrents.js?v=427"></script>
+<script defer src="/js/views/queue.js?v=426"></script>
+<script defer src="/js/views/music-cinema.js?v=426"></script>
+<script defer src="/js/views/files.js?v=426"></script>
 <script defer src="/js/views/services.js?v=384"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
 <script defer src="/js/views/manga-cinema.js?v=415"></script>
 <script defer src="/js/views/books.js?v=415"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
-<script defer src="/js/views/audiobooks.js?v=326"></script>
-<script defer src="/js/palette.js?v=326"></script>
+<script defer src="/js/palette.js?v=426"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->

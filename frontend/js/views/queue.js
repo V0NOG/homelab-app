@@ -1752,7 +1752,7 @@ function queueView() {
         },
         {
           label: 'Open Music',
-          handler: () => Alpine.store('app').showTab('music'),
+          handler: () => Alpine.store('app').showTab('music_cinema'),
         },
         {
           label: 'Copy Source',

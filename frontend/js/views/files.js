@@ -190,7 +190,7 @@ function filesView() {
         return;
       }
       if (item.offlineKind === 'manga') {
-        Alpine.store('app').showTab('manga');
+        Alpine.store('app').showTab('manga_cinema');
         window.dispatchEvent(new CustomEvent('pimedia:media-section', { detail: { tab: 'manga', section: 'offline' } }));
       }
     },

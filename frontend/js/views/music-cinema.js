@@ -113,6 +113,7 @@ function musicCinemaView() {
     _artworkPending: {},
     _artworkQueue: [],
     _artworkActive: 0,
+    _artworkPersistTimer: null,
     suggestionCache: {},
     musicCarouselEdges: {},
     _musicCarouselDrag: null,
@@ -159,7 +160,9 @@ function musicCinemaView() {
 
     resetMusicUserState() {
       clearTimeout(this._playlistUndoTimer);
+      clearTimeout(this._artworkPersistTimer);
       this._playlistUndoTimer = null;
+      this._artworkPersistTimer = null;
       this._libraryLoadSeq += 1;
       this.section = 'discover';
       this.libraryItems = [];
@@ -1581,6 +1584,14 @@ function musicCinemaView() {
       } catch { /* optional cache */ }
     },
 
+    scheduleArtworkFallbackPersist() {
+      clearTimeout(this._artworkPersistTimer);
+      this._artworkPersistTimer = window.setTimeout(() => {
+        this._artworkPersistTimer = null;
+        this.persistArtworkFallbackCache();
+      }, 700);
+    },
+
     mergeLibraryItems(navItems, localItems) {
       const localByIdentity = new Map();
       const localByTrack = new Map();
@@ -2092,7 +2103,11 @@ function musicCinemaView() {
     },
 
     openLibrarySelected() {
-      Alpine.store('app').showTab('music');
+      const item = this.librarySelected;
+      if (!item) return;
+      this.previewLibraryFile(item);
+      if (window.matchMedia?.('(max-width: 760px)')?.matches) this.mobilePlayerOpen = true;
+      else this.desktopPlayerOpen = true;
     },
 
     previewLibraryTarget(item) {
@@ -2142,7 +2157,13 @@ function musicCinemaView() {
 
     previewLibraryQueue(sourceItem = null) {
       const rows = sourceItem?.offline ? this.offlineMusicItems : this.filteredLibraryItems();
-      return (rows || [])
+      const sourceKey = this.itemKey(sourceItem || {});
+      const sourceIndex = Math.max(0, (rows || []).findIndex(item => this.itemKey(item) === sourceKey));
+      // Building 1,000-2,000 copied queue objects on every click made the UI
+      // pause. Keep the current song and the next 119 tracks; more are still
+      // available when the user browses the library again.
+      const windowed = (rows || []).slice(sourceIndex, sourceIndex + 120);
+      return windowed
         .map(item => this.previewLibraryTarget(item))
         .filter(Boolean);
     },
@@ -3135,7 +3156,7 @@ function musicCinemaView() {
     },
 
     pumpArtworkQueue() {
-      const maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 6 : 4;
+      const maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 2 : 3;
       while (this._artworkActive < maxActive && this._artworkQueue.length) {
         const job = this._artworkQueue.shift();
         this._artworkActive += 1;
@@ -3153,15 +3174,15 @@ function musicCinemaView() {
     async resolveArtworkNow(item, key) {
       const primary = this.directCoverUrl(item);
       if (primary && await this.probeArtwork(primary)) {
-        this.artworkCache = { ...this.artworkCache, [key]: primary };
-        this._artworkResolved = { ...this._artworkResolved, [key]: true };
-        this.persistArtworkFallbackCache();
+        this.artworkCache[key] = primary;
+        this._artworkResolved[key] = true;
+        this.scheduleArtworkFallbackPersist();
         this.syncPreviewArtwork(item, primary);
         return primary;
       }
       const query = this.artworkSearchQuery(item);
       if (!query) {
-        this._artworkResolved = { ...this._artworkResolved, [key]: true };
+        this._artworkResolved[key] = true;
         return '';
       }
       try {
@@ -3180,14 +3201,14 @@ function musicCinemaView() {
         // for a probe and a second time for the visible background.
         const trustedArtwork = /^https:\/\/is[1-5]-ssl\.mzstatic\.com\//i.test(image);
         if (image && (trustedArtwork || await this.probeArtwork(image))) {
-          this.artworkCache = { ...this.artworkCache, [key]: image };
-          this._artworkResolved = { ...this._artworkResolved, [key]: true };
-          this.persistArtworkFallbackCache();
+          this.artworkCache[key] = image;
+          this._artworkResolved[key] = true;
+          this.scheduleArtworkFallbackPersist();
           this.syncPreviewArtwork(item, image);
           return image;
         }
       } catch { /* artwork is optional */ }
-      this._artworkResolved = { ...this._artworkResolved, [key]: true };
+      this._artworkResolved[key] = true;
       return '';
     },
 

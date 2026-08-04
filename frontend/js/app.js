@@ -40,9 +40,17 @@ function pimediaTokenExpiresAt(token) {
 
 syncStandaloneModeClass();
 
+const PIMEDIA_TAB_ALIASES = Object.freeze({
+  torrents: 'torrent_cinema',
+  music: 'music_cinema',
+  manga: 'manga_cinema',
+  audiobooks: 'books',
+  books_legacy: 'books',
+});
+
 const PIMEDIA_ALLOWED_TABS = Object.freeze([
-  'activity','torrent_cinema','music_cinema','manga_cinema','torrents','music',
-  'queue','files','settings','books','books_legacy','manga','audiobooks','offline',
+  'activity','torrent_cinema','music_cinema','manga_cinema',
+  'queue','files','settings','books','offline',
 ]);
 
 function pimediaInitialTab() {
@@ -50,7 +58,8 @@ function pimediaInitialTab() {
     const requested = new URLSearchParams(window.location.search).get('tab')
       || localStorage.getItem('hl_active_tab')
       || '';
-    return PIMEDIA_ALLOWED_TABS.includes(requested) ? requested : 'activity';
+    const resolved = PIMEDIA_TAB_ALIASES[requested] || requested;
+    return PIMEDIA_ALLOWED_TABS.includes(resolved) ? resolved : 'activity';
   } catch {
     return 'activity';
   }
@@ -65,7 +74,7 @@ window.PiMediaLazyInit = (view, tab) => {
   const start = () => {
     const app = Alpine.store('app');
     const token = app?.token || '';
-    const offlineAllowed = !!app?.offlineMode && ['offline', 'files', 'books', 'books_legacy', 'manga'].includes(tab);
+    const offlineAllowed = !!app?.offlineMode && ['offline', 'files', 'books', 'manga_cinema'].includes(tab);
     const initKey = token || (offlineAllowed ? 'offline' : '');
     if (!initKey || initializedForToken === initKey) return;
     initializedForToken = initKey;
@@ -186,7 +195,8 @@ document.addEventListener('alpine:init', () => {
     _applyInitialRoute() {
       try {
         const params = new URLSearchParams(window.location.search);
-        const tab = params.get('tab') || localStorage.getItem('hl_active_tab') || '';
+        const requested = params.get('tab') || localStorage.getItem('hl_active_tab') || '';
+        const tab = PIMEDIA_TAB_ALIASES[requested] || requested;
         if (this.allowedTabs.includes(tab)) {
           this.activeTab = tab;
           localStorage.setItem('hl_active_tab', tab);
@@ -360,6 +370,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     showTab(tab) {
+      tab = PIMEDIA_TAB_ALIASES[tab] || tab;
       if (!this.allowedTabs.includes(tab)) return;
       localStorage.setItem('hl_active_tab', tab);
       this.classicNavOpen = false;
@@ -1221,10 +1232,8 @@ document.addEventListener('alpine:init', () => {
     _audioEl: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
-    _prefetched: {},
     _warmPromises: {},
     _warmed: {},
-    _nextPreload: null,
     _nextPreloadKey: '',
     _prebufferedNext: null,
     _loadTimer: null,
@@ -1362,7 +1371,7 @@ document.addEventListener('alpine:init', () => {
       const request = fetch(streamUrl, {
         method: 'GET',
         headers: {
-          Range: 'bytes=0-65535',
+          Range: 'bytes=0-16383',
           Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
         },
         cache: item?.streamUrl ? 'force-cache' : 'no-store',
@@ -1461,25 +1470,18 @@ document.addEventListener('alpine:init', () => {
       this._nextPreloadKey = key;
       this._prebufferedNext = next;
 
-      // A small range primes authentication, DNS and the media response. The
-      // hidden audio element then lets desktop and mobile browsers fill their
-      // own media buffer before the current track ends.
+      // A small range primes authentication and Navidrome before the current
+      // track ends. Do not create a second hidden Audio element: it downloaded
+      // the next song in parallel and overloaded smaller Pi servers.
       fetch(streamUrl, {
         method: 'GET',
         headers: {
-          Range: 'bytes=0-524287',
+          Range: 'bytes=0-131071',
           Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
         },
         cache: next.streamUrl ? 'force-cache' : 'no-store',
         priority: 'high',
       }).then(response => response.ok ? response.arrayBuffer() : null).catch(() => {});
-      try {
-        const audio = new Audio();
-        audio.preload = 'auto';
-        audio.src = new URL(streamUrl, location.href).href;
-        audio.load();
-        this._nextPreload = audio;
-      } catch {}
     },
 
     previous() {
@@ -1516,10 +1518,6 @@ document.addEventListener('alpine:init', () => {
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
       this._audioEl = null;
-      if (this._nextPreload) {
-        try { this._nextPreload.pause(); this._nextPreload.removeAttribute('src'); this._nextPreload.load(); } catch {}
-      }
-      this._nextPreload = null;
       this._nextPreloadKey = '';
       this._prebufferedNext = null;
       clearTimeout(this._loadTimer);
@@ -1676,10 +1674,10 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       if (!this.item) {
-        try { Alpine.store('app').showTab('music'); } catch {}
+        try { Alpine.store('app').showTab('music_cinema'); } catch {}
         return;
       }
-      try { Alpine.store('app').showTab('music'); } catch {}
+      try { Alpine.store('app').showTab('music_cinema'); } catch {}
       window.dispatchEvent(new CustomEvent('music-preview-open-current', {
         detail: {
           recommendationId: this.item.recommendationId || '',
@@ -1759,9 +1757,6 @@ document.addEventListener('alpine:init', () => {
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
         this._saveAudiobookResume();
       }
-      if (this.audioUrl && this.duration && this.time / this.duration > 0.7 && this.canPrefetch()) {
-        this.prefetch(this.audioUrl, 262144, 786431);
-      }
       const remaining = Math.max(0, this.duration - this.time);
       if (this.duration && (remaining <= 30 || this.time / this.duration >= 0.78)) {
         this.prebufferNext();
@@ -1769,27 +1764,6 @@ document.addEventListener('alpine:init', () => {
       if (this.duration && this.time >= this.duration - 0.2) {
         this.playing = false;
       }
-    },
-
-    prefetch(url, start, end) {
-      if (!url || localStorage.getItem('hl_preview_prefetch') === 'off') return;
-      const key = `${url}:${start}-${end}`;
-      if (this._prefetched[key]) return;
-      this._prefetched[key] = true;
-      fetch(url, {
-        method: 'GET',
-        headers: { Range: `bytes=${start}-${end}` },
-        cache: 'no-store',
-      }).then(r => r.arrayBuffer()).catch(() => {});
-      const keys = Object.keys(this._prefetched);
-      if (keys.length > 40) delete this._prefetched[keys[0]];
-    },
-
-    canPrefetch() {
-      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      if (connection?.saveData || /(^|-)2g$|3g/.test(String(connection?.effectiveType || ''))) return false;
-      if (window.matchMedia?.('(pointer: coarse)')?.matches) return false;
-      return !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
     },
 
     _loadAudiobookResume(key) {
@@ -1952,7 +1926,7 @@ document.addEventListener('alpine:init', () => {
         this.previewItem?.openInApp?.();
         return;
       }
-      Alpine.store('app').showTab(this.navItem ? 'music' : 'queue');
+      Alpine.store('app').showTab(this.navItem ? 'music_cinema' : 'queue');
     },
 
     hideJellyfin() {

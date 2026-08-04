@@ -55,6 +55,23 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert "manualTorrentCandidateRows()" in html
     assert "manualTorrentSource: 'all'" in js
     assert "{ deep: true }" in js
+    assert "Manual Pirate Bay search" in html
+    assert "openDirectTorrentSearch(torrentSeedQuery,'piratebay')" in html
+    assert "openSelectedManualTorrentSearch()" in html
+    assert "this.directTorrentMode || source === 'piratebay'" in js
+    assert "? 'all'" in js
+    assert "source !== 'piratebay' && incoming.length >= 10" in js
+    assert ".slice(0, 250)" in js
+    assert "Only the visible mobile filter may narrow title suggestions" in js
+    assert "this.torrentSeedOpen = true;" in js
+    assert "selected.mediaTitle || selected.searchTitle || this.torrentSeedSelected?.title" in js
+    assert 'class="torrentDesktopV3ManualWorkspace"' in html
+    assert 'class="torrentDesktopV3ReleaseList"' in html
+    assert ':aria-pressed="dlKey(candidate)===dlKey(selectedTorrent)"' in html
+    detail_start = html.index('class="torrentDesktopV3Detail"')
+    detail = html[detail_start:html.index("<section x-show=\"desktopTorrentSection==='transfers'", detail_start)]
+    sidebar = detail[detail.index('class="torrentDesktopV3Plan"'):]
+    assert "torrentDesktopV3ReleaseList" not in sidebar
 
 
 def test_deep_all_search_includes_scraper_provider_for_niche_movies(monkeypatch):
@@ -160,7 +177,7 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "pimedia-home-desktop-flow-redesign.js" in home
     assert 'data-page="for-you"' in home_js
     assert 'data-page="activity"' in home_js
-    assert "/icons/pwa-512.png?v=425" in manifest
+    assert "/icons/pwa-512.png?v=427" in manifest
     assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
 
 

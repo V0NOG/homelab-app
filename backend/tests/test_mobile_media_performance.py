@@ -32,6 +32,51 @@ async def test_navidrome_preview_and_full_library_share_one_catalog_scan(monkeyp
 
 
 @pytest.mark.asyncio
+async def test_navidrome_cold_preview_uses_one_small_random_request_before_full_library(monkeypatch):
+    navidrome._SONG_CACHE.clear()
+    navidrome._SONG_INFLIGHT.clear()
+    random_calls = []
+    search_calls = []
+
+    async def fake_random(size, user=None, password=None):
+        random_calls.append((size, user))
+        return [
+            {"id": f"preview-{index}", "title": f"Preview {index}", "artist": "Artist"}
+            for index in range(size)
+        ]
+
+    async def fake_search(limit, user=None, password=None):
+        search_calls.append(limit)
+        return [
+            {"id": f"song-{index}", "title": f"Song {index}", "artist": "Artist"}
+            for index in range(12)
+        ]
+
+    monkeypatch.setattr(navidrome, "random_songs", fake_random)
+    monkeypatch.setattr(navidrome, "_songs_from_search", fake_search)
+
+    preview = await navidrome.songs(3, user="mobile-test")
+    full = await navidrome.songs(10, user="mobile-test")
+
+    assert preview["source"] == "random-preview"
+    assert [row["id"] for row in preview["items"]] == ["preview-0", "preview-1", "preview-2"]
+    assert random_calls == [(3, "mobile-test")]
+    assert search_calls == [5000]
+    assert len(full["items"]) == 10
+
+
+def test_navidrome_stream_and_player_prebuffer_avoid_transcode_and_duplicate_audio():
+    root = Path(__file__).resolve().parents[2]
+    nav = (root / "backend/app/services/media/navidrome.py").read_text()
+    player = (root / "frontend/js/app.js").read_text()
+
+    assert '"format": "raw"' in nav
+    assert '"estimateContentLength": "true"' in nav
+    assert "Range: 'bytes=0-131071'" in player
+    assert "this._nextPreload = new Audio" not in player
+
+
+@pytest.mark.asyncio
 async def test_manga_image_proxy_reuses_warm_memory_cache(monkeypatch):
     manga_router._IMAGE_CACHE.clear()
     manga_router._IMAGE_CACHE_BYTES = 0
@@ -84,7 +129,7 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "this.dedupeLibrary([...this.libraryItems, ...navItems])" in music
     assert "const navSongs = await navRequest" in music
     assert "this.libraryLoading = false;" in music
-    assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 6 : 4" in music
+    assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 2 : 3" in music
     assert "trustedArtwork" in music
     assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api
     assert "mobile ? 12 : 24" in manga

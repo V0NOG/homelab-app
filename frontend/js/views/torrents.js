@@ -340,6 +340,7 @@ function torrentsView() {
     desktopTorrentDetailReturn: 'discover',
     desktopTorrentAppSwitcherOpen: false,
     desktopTorrentManualMode: false,
+    directTorrentMode: false,
 
     // Recently added
     recentlyAdded: [],
@@ -551,6 +552,7 @@ function torrentsView() {
       this.mobileTorrentReviewOpen = false;
       this.mobileTorrentQueueOpen = false;
       this.mobileTorrentSourcesOpen = false;
+      if (next !== 'search') this.directTorrentMode = false;
       if (next === 'discover' || next === 'search') {
         this.cinemaSection = 'discover';
         this.setSection('search');
@@ -583,6 +585,7 @@ function torrentsView() {
       if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
       this.desktopTorrentSearchSelected = null;
       this.desktopTorrentManualMode = false;
+      if (next !== 'search') this.directTorrentMode = false;
       if (next === 'discover' || next === 'search') {
         this.cinemaSection = 'discover';
         this.setSection('search');
@@ -1290,6 +1293,10 @@ function torrentsView() {
       this.hiddenLowQualityCount = 0;
       this.showLowQualityTorrents = false;
       this.query = this.torrentSearchQueryForMedia(item);
+      // Keep the escape hatch ready with the title the user just chose. This
+      // must not depend on whatever automatic release later replaces the
+      // selected torrent object.
+      this.manualTorrentQuery = this.query || [title, item.year].filter(Boolean).join(' ');
       this.category = category;
       this.source = 'all';
       const incoming = (this.torrentSeedResults || []).map(row => ({
@@ -3148,7 +3155,7 @@ function torrentsView() {
         if (!key || seen.has(key)) return false;
         seen.add(key);
         return true;
-      }).map((item, index) => ({ ...item, _candidateKey: this.torrentCandidateKey(item, index) })).slice(0, 80);
+      }).map((item, index) => ({ ...item, _candidateKey: this.torrentCandidateKey(item, index) })).slice(0, 250);
     },
 
     torrentSourcePickerRows() {
@@ -3159,6 +3166,63 @@ function torrentsView() {
 
     manualTorrentSourceLabel() {
       return this.manualTorrentSource === 'all' ? 'every provider' : this.sourceLabel(this.manualTorrentSource);
+    },
+
+    async openSelectedManualTorrentSearch() {
+      const selected = this.selectedTorrent || {};
+      const title = selected.mediaTitle || selected.searchTitle || this.torrentSeedSelected?.title
+        || this.torrentSeedSelected?.label || this.torrentSeedQuery || this.query;
+      const year = selected.year || this.torrentSeedSelected?.year || '';
+      const q = this.torrentSearchQueryForMedia(selected)
+        || [title, year].filter(Boolean).join(' ').trim();
+      if (!q) return;
+      this.manualTorrentOpen = true;
+      this.manualTorrentSource = 'piratebay';
+      this.manualTorrentQuery = q;
+      this.manualTorrentResults = [];
+      this.manualTorrentPage = 1;
+      this.manualTorrentHasMore = false;
+      this.mobileTorrentManualMode = true;
+      this.desktopTorrentManualMode = true;
+      if (window.matchMedia?.('(max-width: 760px)')?.matches) this.mobileTorrentSourcesOpen = true;
+      await this.searchManualTorrentCandidates(false);
+    },
+
+    async openDirectTorrentSearch(query = this.torrentSeedQuery, source = 'piratebay') {
+      const q = String(query || '').trim();
+      if (!q) {
+        Alpine.store('app')?.toast?.('Enter the exact torrent text first', 'warn');
+        return false;
+      }
+      this.directTorrentMode = true;
+      this.torrentSeedOpen = false;
+      this.mobileTorrentSection = 'search';
+      this.desktopTorrentSection = 'search';
+      this.cinemaSection = 'discover';
+      this.setSection('search');
+      this.manualTorrentOpen = true;
+      this.manualTorrentSource = source || 'piratebay';
+      this.manualTorrentQuery = q;
+      this.manualTorrentResults = [];
+      this.manualTorrentPage = 1;
+      this.manualTorrentHasMore = false;
+      await this.searchManualTorrentCandidates(false);
+      return true;
+    },
+
+    closeDirectTorrentSearch() {
+      this.directTorrentMode = false;
+      this.manualTorrentOpen = false;
+      this.manualTorrentResults = [];
+      this.manualTorrentStatus = '';
+      this.torrentSeedQuery = this.manualTorrentQuery || this.torrentSeedQuery;
+      if (!this.torrentSeedResults.length) this.torrentSeedResults = this.torrentSeedDefaultResults(18);
+    },
+
+    directTorrentDownload(item) {
+      if (!item) return;
+      const category = this.normalizeSearchCategory(item.category || this.category || 'all');
+      return this.download({ ...item, category: category === 'all' ? 'movies' : category });
     },
 
     async searchManualTorrentCandidates(append = false) {
@@ -3172,7 +3236,13 @@ function torrentsView() {
       const source = this.manualTorrentSource || 'all';
       this.manualTorrentStatus = `Searching ${this.manualTorrentSourceLabel()} for the exact text “${q}”. Nothing will be selected until you choose it.`;
       try {
-        const data = await API.torrentSearch(q, source, this.category || selected.category || 'all', page, { deep: source === 'all' });
+        // Manual mode is deliberately literal and unfiltered. Passing the
+        // automated movie/TV category here hid valid niche releases from the
+        // provider list—the exact problem this escape hatch exists to solve.
+        const category = (this.directTorrentMode || source === 'piratebay')
+          ? 'all'
+          : (this.category || selected.category || 'all');
+        const data = await API.torrentSearch(q, source, category, page, { deep: source === 'all' });
         const incoming = (data.results || []).filter(item => this.hasValidMagnet(item));
         const combined = append ? [...this.manualTorrentResults, ...incoming] : incoming;
         const seen = new Set();
@@ -3184,10 +3254,13 @@ function torrentsView() {
         });
         this.manualTorrentResults = rows;
         this.manualTorrentPage = page;
-        this.manualTorrentHasMore = incoming.length >= 10;
+        // APIBay returns the complete Pirate Bay query in one response and
+        // ignores page numbers, so showing “load more” would only repeat it.
+        this.manualTorrentHasMore = source !== 'piratebay' && incoming.length >= 10;
         this.results = [this.selectedTorrent, ...rows].filter(Boolean);
         if (rows.length) {
-          this.manualTorrentStatus = `${rows.length} exact torrent result${rows.length === 1 ? '' : 's'} from ${(data.sources || [source]).join(', ')} · all qualities are shown · choose Use to pin one`;
+          const action = this.directTorrentMode ? 'choose Download to start one' : 'choose Use to pin one';
+          this.manualTorrentStatus = `${rows.length} exact torrent result${rows.length === 1 ? '' : 's'} from ${(data.sources || [source]).join(', ')} · all qualities are shown · ${action}`;
         } else {
           this.manualTorrentStatus = `No usable torrents found on ${this.manualTorrentSourceLabel()}. Edit the query freely—for example remove the year, add an actor, release group, language, or quality.`;
         }
@@ -3678,11 +3751,13 @@ function torrentsView() {
         const normalize = value => String(value || '').toLowerCase()
           .replace(/[^a-z0-9]+/g, ' ').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
         const wanted = normalize(q);
-        const desktopKind = this.normalizeSearchCategory(this.category || 'all');
         const mobileKind = String(this.mobileTorrentFilter || 'all').toLowerCase();
+        // Desktop's category is changed while resolving a previous detail.
+        // Reusing it here silently hid TV shows from the next global search.
+        // Only the visible mobile filter may narrow title suggestions.
         const requestedKind = window.matchMedia?.('(max-width: 760px)')?.matches && mobileKind !== 'all'
           ? mobileKind
-          : desktopKind;
+          : 'all';
         const rows = (data.items || []).filter(item => {
           if (!requestedKind || requestedKind === 'all') return true;
           const kind = this.torrentMediaKind(item);
@@ -3694,14 +3769,16 @@ function torrentsView() {
             || Number(b.popularity || 0) - Number(a.popularity || 0);
         });
         await new Promise(resolve => Alpine.nextTick(resolve));
-        this.torrentSeedOpen = this.torrentSeedResults.length > 0;
+        // Keep the dropdown open when there are no metadata matches so the
+        // direct Pirate Bay escape hatch remains visible.
+        this.torrentSeedOpen = true;
         const person = this.torrentSeedResults.find(item => item.matchReason)?.matchReason?.split(' · ')[0] || '';
         this.torrentSeedStatus = this.torrentSeedResults.length
           ? (person ? `${this.torrentSeedResults.length} movies and shows featuring ${person}` : `${this.torrentSeedResults.length} titles found`)
           : 'No matches found';
       } catch (e) {
         this.torrentSeedResults = [];
-        this.torrentSeedOpen = false;
+        this.torrentSeedOpen = true;
         this.torrentSeedStatus = e.message || 'Search unavailable';
       } finally {
         this.torrentSeedLoading = false;

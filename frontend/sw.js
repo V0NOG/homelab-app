@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v425';
+const CACHE_NAME = 'pimedia-shell-v427';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -27,14 +27,12 @@ const STATIC_ASSETS = [
   '/js/views/torrents.js',
   '/js/views/queue.js',
   '/js/views/music-cinema.js',
-  '/js/views/music.js',
   '/js/views/files.js',
   '/js/views/services.js',
   '/js/views/manga.js',
   '/js/views/manga-cinema.js',
   '/js/views/books.js',
   '/js/views/offline-page.js',
-  '/js/views/audiobooks.js',
   '/js/palette.js'
 ];
 

@@ -16,19 +16,6 @@ document.addEventListener('alpine:init', () => {
     { id: 'nav-music-cinema',    label: 'Music',             badge: 'New', hint: 'New music discovery, details, queue, library and repair pages', icon: 'music', tab: 'music_cinema' },
     { id: 'nav-books',           label: 'Books',             badge: 'New', hint: 'New books, audiobooks, reader, lists and delivery pages', icon: 'books', tab: 'books' },
     { id: 'nav-manga-cinema',    label: 'Manga',             badge: 'New', hint: 'New manga discovery, library, details and reader pages', icon: 'manga', tab: 'manga_cinema' },
-    { id: 'nav-old-books',       label: 'Old Books',         badge: 'Old', hint: 'Classic ebook search and download page', icon: 'books', tab: 'books_legacy',
-      action() {
-        Alpine.store('app').showTab('books_legacy');
-        requestAnimationFrame(() => {
-          const input = document.querySelector('#bookSearchCardLegacy [data-main-search]');
-          input?.focus?.();
-          input?.select?.();
-        });
-      } },
-    { id: 'nav-old-torrents',    label: 'Old Torrent',       badge: 'Old', hint: 'Classic torrent search and queue page', icon: 'torrents', tab: 'torrents' },
-    { id: 'nav-old-music',       label: 'Old Music',         badge: 'Old', hint: 'Classic music request and repair page', icon: 'music', tab: 'music' },
-    { id: 'nav-old-manga',       label: 'Old Manga',         badge: 'Old', hint: 'Classic manga search, library and reader page', icon: 'manga', tab: 'manga' },
-    { id: 'nav-old-audiobooks',  label: 'Old Audiobooks',    badge: 'Old', hint: 'Classic audiobook search page', icon: 'audiobooks', tab: 'audiobooks' },
     { id: 'nav-offline',         label: 'Offline',           badge: 'Tool', hint: 'Saved movies, books, manga, and offline downloads', icon: 'offline', tab: 'offline' },
     { id: 'nav-files',           label: 'Files',             badge: 'Tool', hint: 'Browse and manage media files', icon: 'files', tab: 'files' },
     { id: 'nav-queue',           label: 'Queue',             badge: 'Tool', hint: 'Active downloads and requests', icon: 'queue', tab: 'queue' },

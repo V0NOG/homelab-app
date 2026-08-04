@@ -2026,7 +2026,7 @@ function activityView() {
         app.guide('Torrent search', 'Search a title, then pick the best source and quality.');
         app.focusHelperTarget('#torrentCinemaSearch [data-main-search]');
       } else if (action === 'music') {
-        app.showTab('music');
+        app.showTab('music_cinema');
         app.guide('Music search', 'Search an artist, album, or track. Preview stays separate from adding to Navidrome.');
         app.focusHelperTarget('[data-music-search]');
       } else if (action === 'books') {
@@ -2038,7 +2038,7 @@ function activityView() {
         app.guide('Manga', 'Search manga, open recommendations, or continue from your library.');
         app.focusHelperTarget('[data-manga-cinema-search]');
       } else if (action === 'audiobooks') {
-        app.showTab('audiobooks');
+        app.showTab('books');
         app.guide('Audiobooks', 'Search audiobooks, add them to a list, or use recommendations.');
         app.focusHelperTarget('[data-audiobooks-search]');
       } else if (action === 'files') {
