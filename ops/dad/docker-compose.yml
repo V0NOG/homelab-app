@@ -43,6 +43,7 @@ services:
       NAVIDROME_URL: http://navidrome:4533
       AUDIOBOOKSHELF_URL: http://audiobookshelf:80
       IMMICH_URL: http://immich-server:2283
+      WORKOUT_ADMIN_URL: http://workout-api:5050
       APP_USER_DATA_DIR: /data/user_data
       MUSICREQ_BASE_DIR: /data/music-requests
       SEARCH_JOBS_DIR: /data/runtime/search_jobs
@@ -69,6 +70,12 @@ services:
     volumes:
       - /srv/appdata/transmission:/config
       - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}:/mnt/media"
+      # Transmission's persistent settings use /downloads/incomplete while
+      # PiMedia assigns each torrent a final staging directory under
+      # /mnt/media. Without this mount Transmission accepts a request but
+      # cannot create its partial files.
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Downloads/Torrents:/downloads"
+      - /srv/appdata/transmission/watch:/watch
     ports:
       - "51413:51413/tcp"
       - "51413:51413/udp"
@@ -105,6 +112,71 @@ services:
       - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Podcasts:/podcasts"
     ports:
       - "13378:80/tcp"
+
+  workout-mongo:
+    image: mongo:8.0
+    container_name: dad-workout-mongo
+    restart: unless-stopped
+    volumes:
+      - dad-workout-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  workout-api:
+    build:
+      context: ../workout
+      dockerfile: Dockerfile.api
+    image: "workout-dad-api:${PIMEDIA_VERSION:-local}"
+    container_name: dad-workout-api
+    restart: unless-stopped
+    environment:
+      MONGODB_URI: mongodb://workout-mongo:27017/workout
+      PORT: "5050"
+      CORS_ORIGIN: http://192.168.1.204:8445
+      PIMEDIA_AUTH_URL: http://pimedia:8009/api/v1/auth/login
+      PIMEDIA_ME_URL: http://pimedia:8009/api/v1/auth/me
+    ports:
+      - "127.0.0.1:5050:5050"
+    depends_on:
+      workout-mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5050/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  workout-web:
+    build:
+      context: ../workout
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_BASE: /api
+    image: "workout-dad-web:${PIMEDIA_VERSION:-local}"
+    container_name: dad-workout-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5210:80"
+    depends_on:
+      workout-api:
+        condition: service_healthy
+
+  workout-proxy:
+    image: caddy:2.8-alpine
+    container_name: dad-workout-lan-proxy
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ../workout/lan/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dad-workout-caddy-data:/data
+      - dad-workout-caddy-config:/config
+    depends_on:
+      - workout-web
 
   immich-server:
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v3.1.0}
@@ -154,3 +226,11 @@ services:
     volumes:
       - /srv/appdata/immich/postgres:/var/lib/postgresql/data
     shm_size: 128mb
+
+volumes:
+  dad-workout-mongo-data:
+    name: dad-workout-mongo-data
+  dad-workout-caddy-data:
+    name: dad-workout-caddy-data
+  dad-workout-caddy-config:
+    name: dad-workout-caddy-config

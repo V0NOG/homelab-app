@@ -33,6 +33,17 @@ Open:
 http://pimedia.local:8009
 ```
 
+To add the local Immich users to Settings → Users, run this once and enter the
+Immich administrator credentials when prompted:
+
+```sh
+./ops/pimedia/configure-immich-admin.sh
+```
+
+The helper creates a scoped Immich API key for user read/create/update only,
+stores it in `.env.docker`, and recreates PiMedia. It does not grant asset or
+photo-deletion permissions.
+
 ## Rollback
 
 ```sh

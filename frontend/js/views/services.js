@@ -117,7 +117,7 @@ function servicesView() {
     // Admin users
     adminUsers: null,
     adminUsersLoading: false,
-    adminUserForm: { username: '', password: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true } },
+    adminUserForm: { username: '', password: '', immich_email: '', admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true, immich: false } },
     adminUserHint: '',
     adminWorkoutSyncing: false,
     addUserOpen: false,
@@ -1994,7 +1994,7 @@ function servicesView() {
     get userSummary() {
       const rows = this.userRows;
       const caps = this.adminUsers?.capabilities || {};
-      const configured = ['jellyfin', 'audiobookshelf', 'navidrome', 'workout'].filter(k => caps[k]?.supported).length;
+      const configured = ['jellyfin', 'audiobookshelf', 'navidrome', 'workout', 'immich'].filter(k => caps[k]?.supported).length;
       return {
         total: rows.length,
         admins: rows.filter(r => r.is_admin).length,
@@ -2048,6 +2048,7 @@ function servicesView() {
         audiobookshelf: !!caps.audiobookshelf?.supported,
         navidrome: !!caps.navidrome?.supported,
         workout: !!caps.workout?.supported,
+        immich: !!caps.immich?.supported,
       };
     },
     async createAdminUser() {
@@ -2056,7 +2057,7 @@ function servicesView() {
       try {
         const res = await API.adminUserCreate(this.adminUserForm);
         this.adminUserHint = res.success ? 'Created in all supported services' : 'Created with service warnings';
-        this.adminUserForm = { username: '', password: '', admin: false, services: { ...this.adminUserForm.services } };
+        this.adminUserForm = { username: '', password: '', immich_email: '', admin: false, services: { ...this.adminUserForm.services } };
         this.addUserOpen = false;
         await this.loadAdminUsers();
         Alpine.store('app').toast(this.adminUserHint, res.success ? 'ok' : 'warn');

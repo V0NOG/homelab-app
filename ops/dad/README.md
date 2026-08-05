@@ -5,9 +5,9 @@ VM. It intentionally uses a local placeholder media directory until the NAS
 has finished synchronizing and its NFS share is mounted at `/mnt/media`.
 
 The completed stack contains PiMedia, Jellyfin, Transmission, Navidrome,
-Audiobookshelf, and Immich. Application databases and caches stay under
-`/srv/appdata` on the VM's SSD. Media and Immich uploads use the verified NAS
-mounts under `/mnt`.
+Audiobookshelf, Immich, and OctaRep (Workout). Application databases and caches
+stay under `/srv/appdata` or named Docker volumes on the VM's SSD. Media and
+Immich uploads use the verified NAS mounts under `/mnt`.
 
 ## Bootstrap
 
@@ -49,9 +49,14 @@ docker compose --env-file /srv/compose/media-stack/.env -f ops/dad/docker-compos
 - Navidrome: `4533`
 - Audiobookshelf: `13378`
 - Immich: `2283`
+- OctaRep (Workout): `8445` (HTTPS through Caddy)
 
 Transmission's RPC interface is intentionally available only to containers on
 the Compose network. Its peer port `51413` is exposed for BitTorrent traffic.
+
+OctaRep uses the same Jellyfin credentials as PiMedia. It does not store a
+second password. Its MongoDB volume stores only workout accounts, plans,
+history, and measurements, with each account linked to its stable Jellyfin ID.
 
 ## Service integrations
 
@@ -66,15 +71,34 @@ The helper validates both local accounts, discovers the Audiobooks library ID,
 updates the protected environment file without printing credentials, recreates
 only PiMedia, and verifies its health endpoint.
 
+To add Immich to Settings → Users, run the separate interactive helper once:
+
+```bash
+/srv/compose/media-stack/homelab-app/ops/dad/configure-immich-admin.sh
+```
+
+It signs in locally as an Immich administrator, creates a narrowly scoped API
+key with only user read/create/update permissions, stores it in the protected
+environment file, and restarts only PiMedia. PiMedia can then list Immich users,
+create them alongside Jellyfin users, and update their passwords centrally.
+PiMedia never deletes or disables Immich accounts, so a user-management action
+cannot accidentally remove photographs.
+
+Transmission uses the NAS `Downloads/Torrents` directory for both per-request
+staging and its `/downloads/incomplete` directory. Keep that Docker mount in
+place; without it Transmission can accept a torrent but cannot write payload
+data.
+
 ## Updates
 
 Dad's VM tracks the separate `dad-stable` branch rather than deploying an
 untested commit directly. Every push to `main` starts the **Promote Dad
 deployment** workflow automatically. The workflow runs the backend tests,
-verifies that the Docker image builds, and advances `dad-stable` only when both
-checks succeed. It can also be started manually from GitHub Actions if a rerun
-is needed.
+verifies the PiMedia and OctaRep Docker images, and advances `dad-stable` only
+when every check succeeds. It can also be started manually from GitHub Actions
+if a rerun is needed.
 
-The VM checks that branch every 15 minutes. `update-pimedia.sh` builds the
-promoted commit, checks `/health`, and rolls back to the previous commit when
-the new container does not become healthy.
+The VM checks that branch every 15 minutes. `update-pimedia.sh` builds and
+deploys PiMedia and OctaRep, checks both APIs and the Workout web proxy, and
+rolls back to the previous commit when the new deployment does not become
+healthy.

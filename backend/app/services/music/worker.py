@@ -179,10 +179,24 @@ def _beets_status_for_mode() -> str:
 async def _trigger_navidrome_scan(request_id: str) -> bool:
     try:
         from app.services.media import navidrome as nav
-        asyncio.create_task(nav.start_scan())
-        return True
+        ok = await nav.start_scan()
+        current = mq.read_status(request_id) or {}
+        _update_status(
+            request_id,
+            str(current.get("status") or "DONE"),
+            str(current.get("message") or "Import complete"),
+            extra={"navidromeScanStatus": "scan_requested" if ok else "scan_failed"},
+        )
+        return bool(ok)
     except Exception as e:
         logger.warning("Worker: Navidrome scan trigger failed for %s: %s", request_id, e)
+        current = mq.read_status(request_id) or {}
+        _update_status(
+            request_id,
+            str(current.get("status") or "DONE"),
+            str(current.get("message") or "Import complete"),
+            extra={"navidromeScanStatus": "scan_failed"},
+        )
         return False
 
 

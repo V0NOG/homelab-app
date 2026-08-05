@@ -16,14 +16,14 @@
   <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
   <link rel="dns-prefetch" href="https://imgsrv4.com" />
-  <link rel="manifest" href="/manifest.webmanifest?v=431" />
-  <link rel="icon" href="/favicon.svg?v=431" type="image/svg+xml" />
-  <link rel="icon" href="/icons/favicon-32.png?v=431" type="image/png" sizes="32x32" />
+  <link rel="manifest" href="/manifest.webmanifest?v=432" />
+  <link rel="icon" href="/favicon.svg?v=432" type="image/svg+xml" />
+  <link rel="icon" href="/icons/favicon-32.png?v=432" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=431" />
-  <link rel="stylesheet" href="/css/app.css?v=431" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=432" />
+  <link rel="stylesheet" href="/css/app.css?v=432" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '431';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '432';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -8069,7 +8069,7 @@
                 </button>
               </div>
             </div>
-            <div class="mini" style="color:var(--muted);margin-bottom:12px;">Create and manage accounts across Jellyfin, Audiobookshelf, Navidrome, and Workout. Synced Workout users sign in with their normal PiMedia password; passwords are never copied from hashes. Removing a user never deletes any media.</div>
+            <div class="mini" style="color:var(--muted);margin-bottom:12px;">Create and manage accounts across Jellyfin, Audiobookshelf, Navidrome, Workout, and Immich. Workout signs in directly through Jellyfin. New Immich accounts receive the same password when created, and central password changes update Immich too. Removing a PiMedia user deliberately retains Immich accounts and photos.</div>
 
             <!-- Summary cards -->
             <div class="userSummary">
@@ -8094,6 +8094,11 @@
                   <label class="mini">Temporary password</label>
                   <input x-model="adminUserForm.password" type="password" autocomplete="new-password" placeholder="min 10 chars" />
                 </div>
+              </div>
+              <div class="field" x-show="adminUserForm.services.immich" x-cloak>
+                <label class="mini">Immich email (optional)</label>
+                <input x-model="adminUserForm.immich_email" type="email" autocomplete="off" placeholder="username@pimedia.local" />
+                <span class="mini" style="color:var(--muted);">Leave blank to use username@pimedia.local.</span>
               </div>
               <div class="userOptGroup" style="margin:6px 0 16px;">
                 <label class="optRow toggleRow" style="margin:0;">
@@ -8145,6 +8150,15 @@
                   <span class="pill" :class="adminUsers?.capabilities?.workout?.supported ? 'ok' : ''"
                         x-text="adminUsers?.capabilities?.workout?.supported ? 'Available' : 'Unavailable'"></span>
                 </label>
+                <label class="optRow toggleRow" :class="{'opt-off': !adminUsers?.capabilities?.immich?.supported}">
+                  <span class="toggle">
+                    <input type="checkbox" x-model="adminUserForm.services.immich" :disabled="!adminUsers?.capabilities?.immich?.supported" />
+                    <span class="knob"></span>
+                  </span>
+                  <span class="mini" style="font-weight:600;flex:1 1 auto;">Immich</span>
+                  <span class="pill" :class="adminUsers?.capabilities?.immich?.supported ? 'ok' : ''"
+                        x-text="adminUsers?.capabilities?.immich?.supported ? 'Available' : 'Unavailable'"></span>
+                </label>
               </div>
               <div class="addUserFooter">
                 <button type="button" class="btn" @click="toggleAddUser()">Cancel</button>
@@ -8178,6 +8192,7 @@
                       <span class="pill sm" :class="svcBadge(row,'audiobookshelf','ABS').cls" x-text="svcBadge(row,'audiobookshelf','ABS').label"></span>
                       <span class="pill sm" :class="navBadge(row).cls" x-text="navBadge(row).label"></span>
                       <span class="pill sm" :class="svcBadge(row,'workout','Workout').cls" x-text="svcBadge(row,'workout','Workout').label"></span>
+                      <span class="pill sm" :class="svcBadge(row,'immich','Immich').cls" x-text="svcBadge(row,'immich','Immich').label"></span>
                     </div>
                   </div>
                   <div class="userMenu">
@@ -12544,15 +12559,15 @@
 <script defer src="/js/api.js?v=429"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=426"></script>
-<script defer src="/js/views/activity.js?v=431"></script>
+<script defer src="/js/views/activity.js?v=432"></script>
 <script defer src="/js/views/torrents.js?v=429"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
 <script defer src="/js/views/files.js?v=426"></script>
-<script defer src="/js/views/services.js?v=384"></script>
+<script defer src="/js/views/services.js?v=385"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
 <script defer src="/js/views/manga-cinema.js?v=415"></script>
-<script defer src="/js/views/books.js?v=431"></script>
+<script defer src="/js/views/books.js?v=432"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=426"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

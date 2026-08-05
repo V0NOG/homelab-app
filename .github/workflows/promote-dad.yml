@@ -42,5 +42,11 @@ jobs:
       - name: Validate PiMedia image build
         run: docker build --file ops/pimedia/Dockerfile --tag pimedia-promotion-check:${{ github.sha }} .
 
+      - name: Validate Workout API image build
+        run: docker build --file ops/workout/Dockerfile.api --tag workout-api-promotion-check:${{ github.sha }} ops/workout
+
+      - name: Validate Workout web image build
+        run: docker build --file ops/workout/Dockerfile.web --tag workout-web-promotion-check:${{ github.sha }} ops/workout
+
       - name: Promote tested commit
         run: git push origin HEAD:refs/heads/dad-stable --force

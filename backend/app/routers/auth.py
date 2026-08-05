@@ -107,6 +107,7 @@ async def login(req: Request):
         "access_token": token,
         "username": user_info["username"],
         "display_name": user_info["display_name"],
+        "jellyfin_id": user_info["jellyfin_id"],
         "role": role,
         "navidrome_linked": bool(navidrome_linked),
     })
@@ -118,6 +119,7 @@ async def me(req: Request):
     return JSONResponse({
         "username": claims.get("sub"),
         "display_name": claims.get("display_name"),
+        "jellyfin_id": claims.get("jellyfin_id"),
         "role": claims.get("role"),
         "is_admin": claims.get("role") == "admin",
     })

@@ -27,8 +27,12 @@ services:
     restart: unless-stopped
     logging: *default-logging
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
+      MONGODB_URI: mongodb://mongo:27017/workout
+      PORT: "5050"
+      CORS_ORIGIN: http://pimedia.local:8445
       PIMEDIA_AUTH_URL: http://host.docker.internal:8009/api/v1/auth/login
       PIMEDIA_ME_URL: http://host.docker.internal:8009/api/v1/auth/me
     extra_hosts:
@@ -38,6 +42,12 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5050/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
   web:
     build:
@@ -51,7 +61,8 @@ services:
     ports:
       - "127.0.0.1:5210:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   lan-proxy:
     image: caddy:2.8-alpine

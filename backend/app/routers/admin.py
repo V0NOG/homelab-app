@@ -78,6 +78,7 @@ async def admin_create_user(req: Request):
         kwargs = {
             "admin": bool(body.get("admin", False)),
             "services": body.get("services") if isinstance(body.get("services"), dict) else None,
+            "immich_email": str(body.get("immich_email") or "").strip(),
         }
         try:
             result = await user_management.create_user(body.get("username") or "", body.get("password") or "", **kwargs)

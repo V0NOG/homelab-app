@@ -22,7 +22,7 @@ def _settings():
     )
 
 
-def test_workout_is_a_full_user_management_capability(monkeypatch):
+def test_workout_uses_jellyfin_as_its_authentication_capability(monkeypatch):
     settings = _settings()
     monkeypatch.setattr(user_management, "get_settings", lambda: settings)
     monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
@@ -35,31 +35,38 @@ def test_workout_is_a_full_user_management_capability(monkeypatch):
         "configured": True,
         "list": True,
         "create": True,
-        "password": True,
-        "disable": True,
+        "password": False,
+        "disable": False,
         "delete": True,
+        "authentication": "jellyfin",
+        "auto_provision": True,
     }
 
 
-def test_create_user_provisions_workout_with_shared_credentials(monkeypatch):
+def test_create_user_links_workout_to_jellyfin_without_copying_password(monkeypatch):
     settings = _settings()
     monkeypatch.setattr(user_management, "get_settings", lambda: settings)
     monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
     monkeypatch.setattr(navidrome_admin, "get_settings", lambda: settings)
     calls = []
 
-    async def fake_create(username, password):
-        calls.append((username, password))
+    async def fake_jellyfin_create(username, password):
+        assert password == "MixedCase123"
+        return {"Id": "jf-1", "Name": username}
+
+    async def fake_create(username, jellyfin_id, display_name=""):
+        calls.append((username, jellyfin_id, display_name))
         return {"id": "workout-1", "username": username, "enabled": True}
 
+    monkeypatch.setattr(user_management.jf, "create_jellyfin_user", fake_jellyfin_create)
     monkeypatch.setattr(workout_admin, "create_user", fake_create)
     result = asyncio.run(user_management.create_user(
         "New.User",
         "MixedCase123",
-        services={"jellyfin": False, "audiobookshelf": False, "navidrome": False, "workout": True},
+        services={"jellyfin": True, "audiobookshelf": False, "navidrome": False, "workout": True},
     ))
 
-    assert calls == [("new.user", "MixedCase123")]
+    assert calls == [("new.user", "jf-1", "new.user")]
     assert result["success"] is True
     assert result["results"]["workout"]["ok"] is True
 
@@ -76,8 +83,8 @@ def test_sync_workout_users_provisions_central_shells_without_passwords(monkeypa
             {"Name": "AOP", "Id": "jf-2", "Policy": {}},
         ]
 
-    async def fake_sync(usernames):
-        calls.append(usernames)
+    async def fake_sync(users):
+        calls.append(users)
         return {"created": ["aop"], "existing": ["von"], "total": 2}
 
     monkeypatch.setattr(user_management.jf, "get_jellyfin_users", fake_jellyfin_users)
@@ -85,11 +92,14 @@ def test_sync_workout_users_provisions_central_shells_without_passwords(monkeypa
 
     result = asyncio.run(user_management.sync_workout_users())
 
-    assert calls == [["von", "aop"]]
+    assert calls == [[
+        {"id": "jf-1", "username": "von", "display_name": "Von", "enabled": True, "admin": False, "last_seen": None},
+        {"id": "jf-2", "username": "aop", "display_name": "AOP", "enabled": True, "admin": False, "last_seen": None},
+    ]]
     assert result == {"success": True, "total": 2, "created": 1, "existing": 1}
 
 
-def test_workout_password_enabled_and_delete_follow_admin_actions(monkeypatch):
+def test_workout_password_and_status_follow_jellyfin_while_delete_cleans_data(monkeypatch):
     settings = _settings()
     monkeypatch.setattr(workout_admin, "get_settings", lambda: settings)
     monkeypatch.setattr(navidrome_admin, "configured", lambda: False)
@@ -110,31 +120,21 @@ def test_workout_password_enabled_and_delete_follow_admin_actions(monkeypatch):
 
     calls = []
 
-    async def fake_password(username, password):
-        calls.append(("password", username, password))
-
-    async def fake_enabled(username, enabled):
-        calls.append(("enabled", username, enabled))
-
     async def fake_delete(username):
         calls.append(("delete", username))
 
     monkeypatch.setattr(user_management, "list_users", fake_list_users)
-    monkeypatch.setattr(workout_admin, "change_password", fake_password)
-    monkeypatch.setattr(workout_admin, "set_enabled", fake_enabled)
     monkeypatch.setattr(workout_admin, "delete_user", fake_delete)
 
     password_result = asyncio.run(user_management.change_password("member", "ChangedPass123"))
     enabled_result = asyncio.run(user_management.set_enabled("member", False))
     delete_result = asyncio.run(user_management.delete_user("member", "current-admin", "member"))
 
-    assert calls == [
-        ("password", "member", "ChangedPass123"),
-        ("enabled", "member", False),
-        ("delete", "member"),
-    ]
+    assert calls == [("delete", "member")]
     assert password_result["results"]["workout"]["ok"] is True
+    assert password_result["results"]["workout"]["skipped"] is True
     assert enabled_result["results"]["workout"]["ok"] is True
+    assert enabled_result["results"]["workout"]["skipped"] is True
     assert delete_result["results"]["workout"]["ok"] is True
 
 
@@ -147,16 +147,33 @@ def test_workout_bridge_is_loopback_only_and_public_proxy_blocks_admin_routes():
     assert "location ^~ /api/internal/" in nginx
     assert "app.post('/internal/admin/users'" in backend
     assert "app.post('/internal/admin/users/sync'" in backend
-    assert "app.post('/internal/admin/users/:username/password'" in backend
-    assert "app.post('/internal/admin/users/:username/enabled'" in backend
     assert "app.delete('/internal/admin/users/:username'" in backend
-    assert "enabled: { $ne: false }" in backend
     assert "authenticatePiMedia" in backend
-    assert "authSource" in backend
+    assert "ensureCentralWorkoutUser" in backend
+    assert "jellyfinId" in backend
+    assert "bcrypt" not in backend
     assert "PIMEDIA_AUTH_URL" in compose
     assert "PIMEDIA_ME_URL" in compose
     assert "app.post('/auth/pimedia-token'" in backend
     assert '"host.docker.internal:host-gateway"' in compose
+
+
+def test_home_and_dad_compose_include_the_complete_workout_stack():
+    home = (ROOT / "ops/pimedia/docker-compose.yml").read_text()
+    dad = (ROOT / "ops/dad/docker-compose.yml").read_text()
+    updater = (ROOT / "ops/dad/update-pimedia.sh").read_text()
+
+    for compose in (home, dad):
+        assert "workout-mongo:" in compose
+        assert "workout-api:" in compose
+        assert "workout-web:" in compose
+        assert "workout-proxy:" in compose
+        assert "PIMEDIA_AUTH_URL:" in compose
+        assert "PIMEDIA_ME_URL:" in compose
+    assert "WORKOUT_ADMIN_URL: http://127.0.0.1:5050" in home
+    assert "WORKOUT_ADMIN_URL: http://workout-api:5050" in dad
+    assert "workout-api workout-web" in updater
+    assert "WORKOUT_HEALTH_URL" in updater
 
 
 def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():

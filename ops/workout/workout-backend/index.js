@@ -2,13 +2,9 @@ import 'dotenv/config';
 import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import dayjs from 'dayjs';
-import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import crypto from 'crypto';
 import webpush from 'web-push';
 
 const app = express();
@@ -16,7 +12,6 @@ app.use(helmet());
 app.use(rateLimit({ windowMs: 60_000, max: 120 }));
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
-app.use(cookieParser());
 
 // --- MongoDB ---
 async function connectMongo() {
@@ -51,8 +46,12 @@ if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
 // --- Models ---
 const UserSchema = new mongoose.Schema({
   email: { type: String, unique: true },
+  jellyfinId: { type: String, unique: true, sparse: true },
+  // Legacy fields remain in the schema only so a central-login migration can
+  // remove them from existing records. Workout never validates or stores a
+  // Jellyfin password.
   passwordHash: String,
-  authSource: { type: String, enum: ['local', 'pimedia'], default: 'local' },
+  authSource: { type: String, enum: ['local', 'pimedia', 'jellyfin'], default: 'jellyfin' },
   enabled: { type: Boolean, default: true },
   firstName: { type: String, default: '' },
   lastName:  { type: String, default: '' },
@@ -168,9 +167,6 @@ const User = mongoose.model('User', UserSchema);
 const TaskTemplate = mongoose.model('TaskTemplate', TaskTemplateSchema);
 const DailyInstance = mongoose.model('DailyInstance', DailyInstanceSchema);
 
-const ACCESS_TTL = '15m';
-const REFRESH_TTL_DAYS = 7;
-
 const NotifyStateSchema = new mongoose.Schema({
   userId: { type: mongoose.Types.ObjectId, ref: 'User' },
   kind: { type: String, enum: ['workout','water'] },
@@ -180,19 +176,26 @@ const NotifyStateSchema = new mongoose.Schema({
 NotifyStateSchema.index({ userId:1, kind:1, date:1 }, { unique: true });
 const NotifyState = mongoose.model('NotifyState', NotifyStateSchema);
 
+app.get('/health', (_req, res) => {
+  const mongoReady = mongoose.connection.readyState === 1;
+  res.status(mongoReady ? 200 : 503).json({ status: mongoReady ? 'ok' : 'starting', mongo: mongoReady });
+});
+
 // --- Auth middleware ---
 async function auth(req, res, next) {
   const hdr = req.headers.authorization;
   if (!hdr?.startsWith('Bearer ')) return res.status(401).json({ error: 'No token' });
   try {
     const token = hdr.slice(7);
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    const activeUser = await User.exists({ _id: payload.uid, enabled: { $ne: false } });
-    if (!activeUser) return res.status(401).json({ error: 'Account disabled' });
-    req.userId = payload.uid;
+    const identity = await authenticatePiMediaToken(token);
+    if (!identity) return res.status(401).json({ error: 'PiMedia session expired' });
+    const activeUser = await ensureCentralWorkoutUser(identity);
+    req.userId = activeUser._id.toString();
+    req.centralIdentity = identity;
     next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
+  } catch (error) {
+    console.warn('Central authentication failed:', error?.message || 'unknown error');
+    return res.status(401).json({ error: 'Invalid PiMedia session' });
   }
 }
 
@@ -209,8 +212,9 @@ function publicWorkoutUser(user) {
   return {
     id: user._id,
     username: user.email,
+    jellyfinId: user.jellyfinId || '',
     enabled: user.enabled !== false,
-    authSource: user.authSource || 'local',
+    authSource: user.authSource || 'jellyfin',
     createdAt: user.createdAt,
   };
 }
@@ -226,7 +230,7 @@ function piMediaMeUrl() {
 
 async function authenticatePiMedia(username, password) {
   const url = piMediaAuthUrl();
-  if (!url || !username || !password) return false;
+  if (!url || !username || !password) return null;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
@@ -236,9 +240,14 @@ async function authenticatePiMedia(username, password) {
       body: JSON.stringify({ username, password }),
       signal: controller.signal,
     });
-    return response.ok;
+    if (!response.ok) return null;
+    const body = await response.json();
+    const token = String(body?.access_token || '').trim();
+    if (!token) return null;
+    const identity = await authenticatePiMediaToken(token);
+    return identity ? { token, identity } : null;
   } catch {
-    return false;
+    return null;
   } finally {
     clearTimeout(timeout);
   }
@@ -257,12 +266,48 @@ async function authenticatePiMediaToken(token) {
     if (!response.ok) return null;
     const body = await response.json();
     const username = workoutUsername(body?.username);
-    return username ? { username, displayName: String(body?.display_name || '').trim() } : null;
+    const jellyfinId = String(body?.jellyfin_id || '').trim();
+    return username && jellyfinId ? {
+      username,
+      jellyfinId,
+      displayName: String(body?.display_name || '').trim(),
+    } : null;
   } catch {
     return null;
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function ensureCentralWorkoutUser(identity) {
+  const username = workoutUsername(identity?.username);
+  const jellyfinId = String(identity?.jellyfinId || '').trim();
+  if (!username || !jellyfinId) throw new Error('PiMedia identity is incomplete');
+
+  let user = await User.findOne({ jellyfinId });
+  if (!user) {
+    const legacy = await User.findOne({ email: username });
+    if (legacy?.jellyfinId && legacy.jellyfinId !== jellyfinId) {
+      throw new Error('Workout username is already linked to another Jellyfin account');
+    }
+    user = legacy || new User({ email: username, tz: 'Australia/Sydney' });
+  }
+
+  if (user.email !== username) {
+    const collision = await User.exists({ email: username, _id: { $ne: user._id } });
+    if (collision) throw new Error('Workout username conflicts with an existing account');
+  }
+
+  user.email = username;
+  user.jellyfinId = jellyfinId;
+  user.authSource = 'jellyfin';
+  user.enabled = true;
+  if (!user.firstName && identity.displayName) user.firstName = identity.displayName;
+  user.passwordHash = undefined;
+  user.refreshHashes = [];
+  user.reset = undefined;
+  await user.save();
+  return user;
 }
 
 // --- Helpers ---
@@ -374,15 +419,6 @@ function computeTargetWithRules(tpl, date) {
   return target;
 }
 
-function signAccess(uid) { return jwt.sign({ uid }, process.env.JWT_SECRET, { expiresIn: ACCESS_TTL }); }
-function makeRefresh() { return crypto.randomBytes(48).toString('base64url'); }
-function sha256(x) { return crypto.createHash('sha256').update(x).digest('hex'); }
-function setRefreshCookie(res, token) {
-  res.cookie('refreshToken', token, {
-    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax',
-    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000, path: '/auth'
-  });
-}
 function arraysEqual(a = [], b = []) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -601,8 +637,10 @@ async function moveOneDailyInstance(di, destDate, userId) {
 }
 
 // --- Routes: Auth ---
-// PiMedia account lifecycle bridge. The API port is published on host
-// loopback only, and nginx explicitly blocks /api/internal from public access.
+// PiMedia/Jellyfin is the sole authentication authority. MongoDB stores a
+// lightweight identity mapping plus workout data, never a usable password.
+// The API port is published on host loopback only, and nginx explicitly blocks
+// /api/internal from public access.
 app.get('/internal/admin/users', internalAdmin, async (_req, res) => {
   const users = await User.find({}).sort({ email: 1 }).lean();
   res.json({ users: users.map(publicWorkoutUser) });
@@ -610,65 +648,30 @@ app.get('/internal/admin/users', internalAdmin, async (_req, res) => {
 
 app.post('/internal/admin/users', internalAdmin, async (req, res) => {
   const username = workoutUsername(req.body?.username);
-  const password = String(req.body?.password || '');
-  if (!username || password.length < 10) return res.status(400).json({ error: 'Username and password of at least 10 characters are required' });
-  if (await User.exists({ email: username })) return res.status(409).json({ error: 'Workout user already exists' });
-  const user = await User.create({
-    email: username,
-    passwordHash: await bcrypt.hash(password, 12),
-    authSource: req.body?.authSource === 'pimedia' ? 'pimedia' : 'local',
-    enabled: true,
-    tz: 'Australia/Sydney',
-  });
-  res.status(201).json(publicWorkoutUser(user));
+  const jellyfinId = String(req.body?.jellyfinId || '').trim();
+  if (!username || !jellyfinId) return res.status(400).json({ error: 'Jellyfin username and ID are required' });
+  try {
+    const user = await ensureCentralWorkoutUser({ username, jellyfinId, displayName: req.body?.displayName || '' });
+    res.status(201).json(publicWorkoutUser(user));
+  } catch (error) {
+    res.status(409).json({ error: error?.message || 'Could not link Workout user' });
+  }
 });
 
 app.post('/internal/admin/users/sync', internalAdmin, async (req, res) => {
-  const usernames = [...new Set((Array.isArray(req.body?.usernames) ? req.body.usernames : [])
-    .map(workoutUsername)
-    .filter(Boolean))].slice(0, 250);
+  const requested = (Array.isArray(req.body?.users) ? req.body.users : []).slice(0, 250);
   const created = [];
   const existing = [];
-  for (const username of usernames) {
-    const found = await User.findOne({ email: username });
-    if (found) {
-      existing.push(username);
-      continue;
-    }
-    const placeholder = crypto.randomBytes(48).toString('base64url');
-    const user = await User.create({
-      email: username,
-      passwordHash: await bcrypt.hash(placeholder, 12),
-      authSource: 'pimedia',
-      enabled: true,
-      tz: 'Australia/Sydney',
-    });
-    created.push(publicWorkoutUser(user));
+  for (const item of requested) {
+    const username = workoutUsername(item?.username);
+    const jellyfinId = String(item?.jellyfinId || '').trim();
+    if (!username || !jellyfinId) continue;
+    const found = await User.findOne({ $or: [{ jellyfinId }, { email: username }] });
+    const user = await ensureCentralWorkoutUser({ username, jellyfinId, displayName: item?.displayName || '' });
+    if (found) existing.push(username);
+    else created.push(publicWorkoutUser(user));
   }
-  res.json({ ok: true, created, existing, total: usernames.length });
-});
-
-app.post('/internal/admin/users/:username/password', internalAdmin, async (req, res) => {
-  const username = workoutUsername(req.params.username);
-  const password = String(req.body?.password || '');
-  if (password.length < 10) return res.status(400).json({ error: 'Password must be at least 10 characters' });
-  const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.findOneAndUpdate(
-    { email: username },
-    { $set: { passwordHash, refreshHashes: [] }, $unset: { reset: 1 } },
-    { new: true },
-  );
-  if (!user) return res.status(404).json({ error: 'Workout user not found' });
-  res.json(publicWorkoutUser(user));
-});
-
-app.post('/internal/admin/users/:username/enabled', internalAdmin, async (req, res) => {
-  const username = workoutUsername(req.params.username);
-  const enabled = req.body?.enabled !== false;
-  const patch = enabled ? { $set: { enabled: true } } : { $set: { enabled: false, refreshHashes: [] } };
-  const user = await User.findOneAndUpdate({ email: username }, patch, { new: true });
-  if (!user) return res.status(404).json({ error: 'Workout user not found' });
-  res.json(publicWorkoutUser(user));
+  res.json({ ok: true, created, existing, total: created.length + existing.length });
 });
 
 app.delete('/internal/admin/users/:username', internalAdmin, async (req, res) => {
@@ -685,85 +688,24 @@ app.delete('/internal/admin/users/:username', internalAdmin, async (req, res) =>
 });
 
 app.post('/auth/register', async (req, res) => {
-  const { email, password, tz, firstName = '', lastName = '' } = req.body;
-  if (!email || !password) return res.status(400).json({ error: 'Email & password required' });
-
-  const exists = await User.findOne({ email });
-  if (exists) return res.status(400).json({ error: 'Email already registered' });
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({
-    email,
-    passwordHash,
-    authSource: 'local',
-    firstName: String(firstName || '').trim(),
-    lastName: String(lastName || '').trim(),
-    tz: tz || 'Australia/Sydney'
-  });
-
-  const access = signAccess(user._id.toString());
-  const refresh = makeRefresh();
-  const hash = sha256(refresh);
-  await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: hash } });
-  setRefreshCookie(res, refresh);
-  res.json({ token: access, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
+  res.status(410).json({ error: 'Create the account in Jellyfin, then sign in here with the same credentials' });
 });
 
 app.post('/auth/login', async (req, res) => {
-  const email = workoutUsername(req.body?.email);
+  const email = workoutUsername(req.body?.email || req.body?.username);
   const password = String(req.body?.password || '');
-  let user = await User.findOne({ email });
-  if (user?.enabled === false) return res.status(400).json({ error: 'Invalid credentials' });
-
-  if (!user || user.authSource === 'pimedia') {
-    const centralOk = await authenticatePiMedia(email, password);
-    if (!centralOk) return res.status(400).json({ error: 'Invalid credentials' });
-    const passwordHash = await bcrypt.hash(password, 12);
-    if (!user) {
-      user = await User.create({ email, passwordHash, authSource: 'pimedia', enabled: true, tz: 'Australia/Sydney' });
-    } else {
-      user.passwordHash = passwordHash;
-      user.refreshHashes = [];
-      await user.save();
-    }
-  } else {
-    const ok = await bcrypt.compare(password, user.passwordHash);
-    if (!ok) return res.status(400).json({ error: 'Invalid credentials' });
-  }
-
-  const access = signAccess(user._id.toString());
-  const refresh = makeRefresh();
-  const hash = sha256(refresh);
-  await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: hash } });
-  setRefreshCookie(res, refresh);
-  res.json({ token: access, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
+  const central = await authenticatePiMedia(email, password);
+  if (!central) return res.status(400).json({ error: 'Invalid Jellyfin username or password' });
+  const user = await ensureCentralWorkoutUser(central.identity);
+  res.json({ token: central.token, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
 });
 
 app.post('/auth/pimedia-token', async (req, res) => {
-  const identity = await authenticatePiMediaToken(String(req.body?.token || ''));
+  const token = String(req.body?.token || '').trim();
+  const identity = await authenticatePiMediaToken(token);
   if (!identity) return res.status(401).json({ error: 'PiMedia session expired' });
-  let user = await User.findOne({ email: identity.username });
-  if (user?.enabled === false) return res.status(403).json({ error: 'Account disabled' });
-  if (!user) {
-    const placeholder = crypto.randomBytes(48).toString('base64url');
-    user = await User.create({
-      email: identity.username,
-      passwordHash: await bcrypt.hash(placeholder, 12),
-      authSource: 'pimedia',
-      enabled: true,
-      firstName: identity.displayName,
-      tz: 'Australia/Sydney',
-    });
-  } else {
-    user.authSource = 'pimedia';
-    if (!user.firstName && identity.displayName) user.firstName = identity.displayName;
-    await user.save();
-  }
-  const access = signAccess(user._id.toString());
-  const refresh = makeRefresh();
-  await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: sha256(refresh) } });
-  setRefreshCookie(res, refresh);
-  res.json({ token: access, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
+  const user = await ensureCentralWorkoutUser(identity);
+  res.json({ token, user: { id: user._id, email: user.email, tz: user.tz, firstName: user.firstName, lastName: user.lastName } });
 });
 
 app.get('/me', auth, async (req, res) => {
@@ -789,60 +731,10 @@ app.patch('/me', auth, async (req, res) => {
 });
 
 app.post('/auth/refresh', async (req, res) => {
-  const rt = req.cookies?.refreshToken;
-  if (!rt) return res.status(401).json({ error: 'No refresh' });
-
-  const oldHash = sha256(rt);
-  const user = await User.findOne({ refreshHashes: oldHash, enabled: { $ne: false } });
-  if (!user) return res.status(401).json({ error: 'Invalid refresh' });
-
-  const access = signAccess(user._id.toString());
-
-  const newRefresh = makeRefresh();
-  const newHash = sha256(newRefresh);
-
-  await User.updateOne({ _id: user._id }, { $pull: { refreshHashes: oldHash } });
-  await User.updateOne({ _id: user._id }, { $addToSet: { refreshHashes: newHash } });
-
-  setRefreshCookie(res, newRefresh);
-  res.json({ token: access });
+  res.status(401).json({ error: 'Sign in again with Jellyfin' });
 });
 
-app.post('/auth/logout', async (req, res) => {
-  const rt = req.cookies?.refreshToken;
-  if (rt) {
-    await User.updateOne({ refreshHashes: sha256(rt) }, { $pull: { refreshHashes: sha256(rt) } });
-  }
-  res.clearCookie('refreshToken', { path: '/auth' });
-  res.json({ ok: true });
-});
-
-app.post('/auth/forgot-password', async (req, res) => {
-  const { email } = req.body;
-  const user = await User.findOne({ email });
-  if (user) {
-    const token = crypto.randomBytes(32).toString('base64url');
-    const tokenHash = sha256(token);
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 30); // 30 min
-    await User.updateOne({ _id: user._id }, { $set: { reset: { tokenHash, expiresAt } } });
-    const resetUrl = `http://localhost:5173/reset?token=${token}&email=${encodeURIComponent(email)}`;
-    console.log('🔐 Password reset link:', resetUrl);
-  }
-  res.json({ ok: true });
-});
-
-app.post('/auth/reset-password', async (req, res) => {
-  const { token, password } = req.body;
-  if (!token || !password) return res.status(400).json({ error: 'Missing token or password' });
-
-  const tokenHash = sha256(token);
-  const user = await User.findOne({ 'reset.tokenHash': tokenHash });
-  if (!user || !user.reset?.expiresAt || user.reset.expiresAt < new Date()) {
-    return res.status(400).json({ error: 'Invalid or expired token' });
-  }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  await User.updateOne({ _id: user._id }, { $set: { passwordHash }, $unset: { reset: 1 } });
+app.post('/auth/logout', async (_req, res) => {
   res.json({ ok: true });
 });
 

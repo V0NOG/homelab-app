@@ -119,6 +119,9 @@ def test_workout_uses_fragment_sso_and_tailscale_compatible_listener():
     assert "#pimedia_token=${encodeURIComponent(token)}" in app
     assert "window.history.replaceState" in workout_app
     assert "api.piMediaToken(piMediaToken)" in workout_app
+    assert "Sign in with Jellyfin" in workout_app
+    assert "Create account" not in workout_app
     assert "app.post('/auth/pimedia-token'" in workout_api
     assert "authenticatePiMediaToken" in workout_api
+    assert "Invalid Jellyfin username or password" in workout_api
     assert "\n:8445 {" in caddy

@@ -22,9 +22,11 @@ def capabilities() -> dict[str, Any]:
         "configured": available,
         "list": available,
         "create": available,
-        "password": available,
-        "disable": available,
+        "password": False,
+        "disable": False,
         "delete": available,
+        "authentication": "jellyfin" if available else "",
+        "auto_provision": available,
     }
 
 
@@ -49,21 +51,29 @@ async def list_users() -> list[dict[str, Any]]:
     return data.get("users", []) if isinstance(data, dict) else []
 
 
-async def create_user(username: str, password: str) -> dict[str, Any]:
-    return await _request("POST", "/internal/admin/users", {"username": username, "password": password, "authSource": "pimedia"})
+async def create_user(username: str, jellyfin_id: str, display_name: str = "") -> dict[str, Any]:
+    return await _request("POST", "/internal/admin/users", {
+        "username": username,
+        "jellyfinId": jellyfin_id,
+        "displayName": display_name,
+    })
 
 
-async def sync_users(usernames: list[str]) -> dict[str, Any]:
-    clean = sorted({str(username or "").strip().lower() for username in usernames if str(username or "").strip()})
-    return await _request("POST", "/internal/admin/users/sync", {"usernames": clean})
-
-
-async def change_password(username: str, password: str) -> dict[str, Any]:
-    return await _request("POST", f"/internal/admin/users/{username}/password", {"password": password})
-
-
-async def set_enabled(username: str, enabled: bool) -> dict[str, Any]:
-    return await _request("POST", f"/internal/admin/users/{username}/enabled", {"enabled": bool(enabled)})
+async def sync_users(users: list[dict[str, Any]]) -> dict[str, Any]:
+    clean = []
+    seen = set()
+    for user in users:
+        username = str(user.get("username") or "").strip().lower()
+        jellyfin_id = str(user.get("jellyfin_id") or user.get("id") or "").strip()
+        if not username or not jellyfin_id or jellyfin_id in seen:
+            continue
+        seen.add(jellyfin_id)
+        clean.append({
+            "username": username,
+            "jellyfinId": jellyfin_id,
+            "displayName": str(user.get("display_name") or "").strip(),
+        })
+    return await _request("POST", "/internal/admin/users/sync", {"users": clean})
 
 
 async def delete_user(username: str) -> dict[str, Any]:

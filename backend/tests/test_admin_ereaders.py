@@ -141,6 +141,7 @@ def test_login_auto_links_matching_navidrome_account(monkeypatch, tmp_path):
     })
     assert response.status_code == 200, response.text
     assert response.json()["navidrome_linked"] is True
+    assert response.json()["jellyfin_id"] == "85e8c0f56d554fb5a1c1067f6b5f6bf3"
     assert linked == {
         "jellyfin_id": "85e8c0f56d554fb5a1c1067f6b5f6bf3",
         "username": "deannad",

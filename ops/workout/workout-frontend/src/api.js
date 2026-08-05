@@ -12,37 +12,9 @@ export function setToken(t) {
 }
 export function getToken() { return token; }
 
-function parseJwtExp(t) {
-  try {
-    const [, payload] = t.split('.');
-    const { exp } = JSON.parse(atob(payload));
-    return typeof exp === 'number' ? exp * 1000 : 0;
-  } catch { return 0; }
-}
-
-async function refreshAccessToken() {
-  try {
-    const res = await fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include', cache: 'no-store' });
-    if (!res.ok) return false;
-    const data = await res.json();
-    setToken(data.token);
-    return true;
-  } catch { return false; }
-}
-
-async function maybeRefreshBeforeRequest() {
-  if (!token) return;
-  const expMs = parseJwtExp(token);
-  if (expMs && expMs - Date.now() < 30_000) {
-    await refreshAccessToken().catch(() => {});
-  }
-}
-
 async function safeJson(res) { try { return await res.json(); } catch { return {}; } }
 
 async function req(path, opts = {}, _retried = false) {
-  await maybeRefreshBeforeRequest();
-
   const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -51,17 +23,13 @@ async function req(path, opts = {}, _retried = false) {
     res = await fetch(`${API}${path}`, {
       ...opts,
       headers,
-      credentials: path.startsWith('/auth') ? 'include' : 'same-origin',
+      credentials: 'same-origin',
       cache: 'no-store',
     });
   } catch {
     throw new Error('Network error');
   }
 
-  if (res.status === 401 && !_retried) {
-    const ok = await refreshAccessToken();
-    if (ok) return req(path, opts, true);
-  }
   if (res.status === 429 && !_retried) {
     await new Promise(r => setTimeout(r, 500));
     return req(path, opts, true);
@@ -123,10 +91,8 @@ function normalizeTemplatePayload(input) {
 
 // --- Public API ---
 export const api = {
-  // register accepts { firstName, lastName, email, password, tz }
-  register: (payload) => req('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   updateMe: (patch) => req('/me', { method: 'PATCH', body: JSON.stringify(patch) }),
-  login:    (email, password) => req('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  login:    (username, password) => req('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
   piMediaToken: (token) => req('/auth/pimedia-token', { method: 'POST', body: JSON.stringify({ token }) }),
   logout:   async () => { try { await req('/auth/logout', { method: 'POST' }); } finally { setToken(''); } },
   me:       () => req('/me'),

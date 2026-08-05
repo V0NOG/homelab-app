@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import re
 import time
@@ -15,6 +17,7 @@ from app.services.manga.sources.hivetoons import HiveToonsSource
 from app.services.manga.sources.mangakatana import MangaKatanaSource
 from app.services.manga.sources.mgeko import MgekoSource
 from app.services.manga import store
+from app.config import get_settings
 
 logger = logging.getLogger("services.manga.registry")
 
@@ -29,6 +32,41 @@ SOURCES: dict[str, MangaSource] = {
 _RECOMMENDATION_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _RECOMMENDATION_CACHE_TTL_SECONDS = 10 * 60
 _POPULAR_SOURCE_TIMEOUT_SECONDS = 3.5
+
+
+def _recommendation_cache_path(key: str):
+    digest = hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()
+    return get_settings().app_user_data_dir / "manga" / "recommendation-cache-v1" / f"{digest}.json"
+
+
+def _recommendation_cache_get(key: str) -> dict[str, Any] | None:
+    cached = _RECOMMENDATION_CACHE.get(key)
+    if cached and time.time() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS:
+        return cached[1]
+    try:
+        path = _recommendation_cache_path(key)
+        row = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        saved_at = float(row.get("saved_at") or 0)
+        payload = row.get("payload")
+        if isinstance(payload, dict) and time.time() - saved_at < _RECOMMENDATION_CACHE_TTL_SECONDS:
+            _RECOMMENDATION_CACHE[key] = (saved_at, payload)
+            return payload
+    except Exception:
+        pass
+    return None
+
+
+def _recommendation_cache_set(key: str, payload: dict[str, Any]) -> None:
+    saved_at = time.time()
+    _RECOMMENDATION_CACHE[key] = (saved_at, payload)
+    try:
+        path = _recommendation_cache_path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"saved_at": saved_at, "payload": payload}, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
 
 
 def list_sources() -> list[dict[str, Any]]:
@@ -691,9 +729,9 @@ async def recommendations(
     keys = enabled_source_keys(source_keys or ["mgeko", "hivetoons"])
     library_key = "|".join(sorted(_norm(item.get("title") or "") for item in library_items[:12]))
     cache_key = f"{limit}:{','.join(keys)}:{library_key}"
-    cached = _RECOMMENDATION_CACHE.get(cache_key)
-    if cached and time.monotonic() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS:
-        return cached[1]
+    cached = _recommendation_cache_get(cache_key)
+    if cached:
+        return cached
 
     errors: list[dict[str, str]] = []
     rows: list[dict[str, Any]] = []
@@ -736,7 +774,7 @@ async def recommendations(
     merged = merged[:limit]
     payload = {"items": merged, "errors": errors}
     if merged:
-        _RECOMMENDATION_CACHE[cache_key] = (time.monotonic(), payload)
+        _recommendation_cache_set(cache_key, payload)
         if len(_RECOMMENDATION_CACHE) > 64:
             oldest = min(_RECOMMENDATION_CACHE, key=lambda key: _RECOMMENDATION_CACHE[key][0])
             _RECOMMENDATION_CACHE.pop(oldest, None)

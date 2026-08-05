@@ -30,11 +30,14 @@ class Settings(BaseSettings):
 
     # OctaRep / Workout internal admin API. This endpoint is bound to the
     # PiMedia host loopback interface and is not exposed by the public proxy.
-    workout_admin_url: str = "http://127.0.0.1:5050"
+    workout_admin_url: str = ""
     workout_admin_timeout_seconds: float = 10.0
 
-    # Optional Immich health tile
+    # Immich health and optional scoped administrator API integration.
     immich_url: str = ""
+    immich_api_key: str = ""
+    immich_email_domain: str = "pimedia.local"
+    immich_admin_timeout_seconds: float = 10.0
 
     # User data (navidrome credentials, etc.)
     app_user_data_dir: Path = Path("/home/von/homelab-app/user_data")
