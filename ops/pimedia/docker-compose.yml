@@ -17,6 +17,8 @@ services:
       - path: ${PIMEDIA_ENV_FILE:-/home/von/homelab-app/.env.docker}
         required: false
     environment:
+      HOME: /home/von
+      XDG_CONFIG_HOME: /home/von/.config
       APP_USER_DATA_DIR: /home/von/homelab-app/user_data
       MUSICREQ_BASE_DIR: /home/von/music-requests
       SEARCH_JOBS_DIR: /home/von/homelab-app/runtime/search_jobs
