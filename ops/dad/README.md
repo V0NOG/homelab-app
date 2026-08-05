@@ -37,3 +37,14 @@ Then recreate the containers:
 docker compose -f ops/dad/docker-compose.yml up -d --force-recreate
 ```
 
+## Updates
+
+Dad's VM tracks the separate `dad-stable` branch rather than deploying every
+push to `main`. Run the **Promote Dad deployment** workflow from the `main`
+branch after the change has passed testing on the primary homelab. The workflow
+runs the backend tests, verifies that the Docker image builds, and advances
+`dad-stable` only when both checks succeed.
+
+The VM checks that branch every 15 minutes. `update-pimedia.sh` builds the
+promoted commit, checks `/health`, and rolls back to the previous commit when
+the new container does not become healthy.

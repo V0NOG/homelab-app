@@ -1,0 +1,43 @@
+name: Promote Dad deployment
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promote-dad
+  cancel-in-progress: false
+
+jobs:
+  test-and-promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install test dependencies
+        run: python -m pip install -r backend/requirements-dev.txt
+
+      - name: Run backend tests
+        working-directory: backend
+        run: python -m pytest tests
+
+      - name: Validate PiMedia image build
+        run: docker build --file ops/pimedia/Dockerfile --tag pimedia-promotion-check:${{ github.sha }} .
+
+      - name: Promote tested commit
+        run: git push origin HEAD:refs/heads/dad-stable --force
