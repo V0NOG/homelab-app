@@ -21,6 +21,23 @@ fi
 
 cd "$REPO_DIR"
 
+media_host_path="$(awk -F= '$1 == "MEDIA_HOST_PATH" { print substr($0, index($0, "=") + 1) }' "$ENV_FILE" | tail -n 1)"
+media_host_path="${media_host_path:-/mnt/media}"
+media_host_path="${media_host_path#\"}"
+media_host_path="${media_host_path%\"}"
+media_host_path="${media_host_path#\'}"
+media_host_path="${media_host_path%\'}"
+case "$media_host_path" in
+  /*) ;;
+  *)
+    log "MEDIA_HOST_PATH must be an absolute path"
+    exit 1
+    ;;
+esac
+mkdir -p \
+  "$media_host_path/Downloads/Torrents/complete" \
+  "$media_host_path/Downloads/Torrents/incomplete"
+
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   log "Tracked files are modified; refusing automatic deployment"
   exit 1

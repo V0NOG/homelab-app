@@ -48,6 +48,10 @@ for mount_point in /mnt/media /mnt/immich /mnt/backups; do
   runuser -u von -- rm -f "${test_file}"
 done
 
+runuser -u von -- mkdir -p \
+  /mnt/media/Downloads/Torrents/complete \
+  /mnt/media/Downloads/Torrents/incomplete
+
 backup="/etc/fstab.before-dad-nas.$(date +%Y%m%d-%H%M%S)"
 cp -a /etc/fstab "${backup}"
 
