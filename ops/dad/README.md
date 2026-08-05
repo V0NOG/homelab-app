@@ -53,6 +53,19 @@ docker compose --env-file /srv/compose/media-stack/.env -f ops/dad/docker-compos
 Transmission's RPC interface is intentionally available only to containers on
 the Compose network. Its peer port `51413` is exposed for BitTorrent traffic.
 
+## Service integrations
+
+After creating the Navidrome administrator and the Audiobookshelf libraries,
+run this interactively on Dad's VM:
+
+```bash
+/srv/compose/media-stack/homelab-app/ops/dad/configure-integrations.sh
+```
+
+The helper validates both local accounts, discovers the Audiobooks library ID,
+updates the protected environment file without printing credentials, recreates
+only PiMedia, and verifies its health endpoint.
+
 ## Updates
 
 Dad's VM tracks the separate `dad-stable` branch rather than deploying an
