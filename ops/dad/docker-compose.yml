@@ -1,0 +1,47 @@
+name: dad-media
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: dad-jellyfin
+    restart: unless-stopped
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096/tcp"
+      - "7359:7359/udp"
+    environment:
+      JELLYFIN_PublishedServerUrl: "${JELLYFIN_PUBLISHED_URL:-http://192.168.1.204:8096}"
+    volumes:
+      - /srv/appdata/jellyfin/config:/config
+      - /srv/appdata/jellyfin/cache:/cache
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}:/media:ro"
+
+  pimedia:
+    build:
+      context: ../..
+      dockerfile: ops/pimedia/Dockerfile
+    image: "pimedia-dad:${PIMEDIA_VERSION:-local}"
+    container_name: dad-pimedia
+    restart: unless-stopped
+    depends_on:
+      - jellyfin
+    ports:
+      - "${PIMEDIA_PORT:-8009}:8009/tcp"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file:
+      - path: "${DAD_ENV_FILE:-/srv/compose/media-stack/.env}"
+        required: true
+    environment:
+      JELLYFIN_URL: http://jellyfin:8096
+      APP_USER_DATA_DIR: /data/user_data
+      MUSICREQ_BASE_DIR: /data/music-requests
+      SEARCH_JOBS_DIR: /data/runtime/search_jobs
+      MUSICREQ_YTDLP: /usr/local/bin/yt-dlp
+      MUSICREQ_BEETS: /usr/bin/beet
+      MUSIC_BEET_BIN: /usr/bin/beet
+      ENABLE_DOCS: "false"
+    volumes:
+      - /srv/appdata/pimedia/user_data:/data/user_data
+      - /srv/appdata/pimedia/runtime:/data/runtime
+      - /srv/appdata/pimedia/music-requests:/data/music-requests
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}:/mnt/media"
+
