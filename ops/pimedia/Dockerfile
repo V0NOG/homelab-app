@@ -17,6 +17,7 @@ RUN apt-get update \
         curl \
         ffmpeg \
         beets \
+        python3-requests \
         transmission-cli \
     && rm -rf /var/lib/apt/lists/*
 
