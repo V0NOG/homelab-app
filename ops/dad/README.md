@@ -55,11 +55,12 @@ the Compose network. Its peer port `51413` is exposed for BitTorrent traffic.
 
 ## Updates
 
-Dad's VM tracks the separate `dad-stable` branch rather than deploying every
-push to `main`. Run the **Promote Dad deployment** workflow from the `main`
-branch after the change has passed testing on the primary homelab. The workflow
-runs the backend tests, verifies that the Docker image builds, and advances
-`dad-stable` only when both checks succeed.
+Dad's VM tracks the separate `dad-stable` branch rather than deploying an
+untested commit directly. Every push to `main` starts the **Promote Dad
+deployment** workflow automatically. The workflow runs the backend tests,
+verifies that the Docker image builds, and advances `dad-stable` only when both
+checks succeed. It can also be started manually from GitHub Actions if a rerun
+is needed.
 
 The VM checks that branch every 15 minutes. `update-pimedia.sh` builds the
 promoted commit, checks `/health`, and rolls back to the previous commit when
