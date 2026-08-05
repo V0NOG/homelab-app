@@ -45,7 +45,7 @@ rollback() {
   git checkout --quiet --detach "$current_commit"
   if docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" config --services | grep -qx workout-api; then
     docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --quiet pimedia workout-api workout-web
-    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d pimedia workout-mongo workout-api workout-web workout-proxy
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d transmission pimedia workout-mongo workout-api workout-web workout-proxy
   else
     docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --quiet pimedia
     docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps pimedia
@@ -61,7 +61,7 @@ if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --quiet pime
   exit 1
 fi
 
-if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d pimedia workout-mongo workout-api workout-web workout-proxy; then
+if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d transmission pimedia workout-mongo workout-api workout-web workout-proxy; then
   rollback
   exit 1
 fi
