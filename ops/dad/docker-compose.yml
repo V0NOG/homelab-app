@@ -24,6 +24,10 @@ services:
     restart: unless-stopped
     depends_on:
       - jellyfin
+      - transmission
+      - navidrome
+      - audiobookshelf
+      - immich-server
     ports:
       - "${PIMEDIA_PORT:-8009}:8009/tcp"
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -32,6 +36,11 @@ services:
         required: true
     environment:
       JELLYFIN_URL: http://jellyfin:8096
+      TRANSMISSION_HOST: transmission
+      TRANSMISSION_PORT: "9091"
+      NAVIDROME_URL: http://navidrome:4533
+      AUDIOBOOKSHELF_URL: http://audiobookshelf:80
+      IMMICH_URL: http://immich-server:2283
       APP_USER_DATA_DIR: /data/user_data
       MUSICREQ_BASE_DIR: /data/music-requests
       SEARCH_JOBS_DIR: /data/runtime/search_jobs
@@ -45,3 +54,100 @@ services:
       - /srv/appdata/pimedia/music-requests:/data/music-requests
       - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}:/mnt/media"
 
+  transmission:
+    image: lscr.io/linuxserver/transmission:latest
+    container_name: dad-transmission
+    restart: unless-stopped
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: Australia/Sydney
+      PEERPORT: "51413"
+    volumes:
+      - /srv/appdata/transmission:/config
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}:/mnt/media"
+    ports:
+      - "51413:51413/tcp"
+      - "51413:51413/udp"
+
+  navidrome:
+    image: deluan/navidrome:0.63.2
+    container_name: dad-navidrome
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+      ND_LOGLEVEL: info
+      ND_SCANSCHEDULE: 1h
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+    volumes:
+      - /srv/appdata/navidrome:/data
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Music:/music:ro"
+    ports:
+      - "4533:4533/tcp"
+
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:2.36.0
+    container_name: dad-audiobookshelf
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: Australia/Sydney
+    volumes:
+      - /srv/appdata/audiobookshelf/config:/config
+      - /srv/appdata/audiobookshelf/metadata:/metadata
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Audiobooks:/audiobooks"
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Books:/books"
+      - "${MEDIA_HOST_PATH:-/srv/appdata/pimedia/bootstrap-media}/Podcasts:/podcasts"
+    ports:
+      - "13378:80/tcp"
+
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-v3.1.0}
+    container_name: dad-immich-server
+    restart: unless-stopped
+    volumes:
+      - /mnt/immich:/data
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      DB_HOSTNAME: immich-database
+      DB_USERNAME: postgres
+      DB_DATABASE_NAME: immich
+      DB_PASSWORD: "${IMMICH_DB_PASSWORD}"
+      REDIS_HOSTNAME: immich-redis
+      TZ: Australia/Sydney
+    ports:
+      - "2283:2283/tcp"
+    depends_on:
+      - immich-redis
+      - immich-database
+
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v3.1.0}
+    container_name: dad-immich-machine-learning
+    restart: unless-stopped
+    volumes:
+      - /srv/appdata/immich/model-cache:/cache
+    environment:
+      TZ: Australia/Sydney
+
+  immich-redis:
+    image: docker.io/valkey/valkey:9@sha256:8e8d64b405ce18f41b8e5ee20aa4687a8ed0022d1298f2ce31cdcf3a76e09411
+    container_name: dad-immich-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+
+  immich-database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    container_name: dad-immich-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${IMMICH_DB_PASSWORD}"
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - /srv/appdata/immich/postgres:/var/lib/postgresql/data
+    shm_size: 128mb

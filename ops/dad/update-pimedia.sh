@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 readonly REPO_DIR="/srv/compose/media-stack/homelab-app"
 readonly COMPOSE_FILE="ops/dad/docker-compose.yml"
+readonly ENV_FILE="/srv/compose/media-stack/.env"
 readonly HEALTH_URL="http://127.0.0.1:8009/health"
 readonly STABLE_REF="refs/remotes/origin/dad-stable"
 
@@ -35,19 +36,19 @@ fi
 rollback() {
   log "Deployment failed; rolling back to ${current_commit:0:12}"
   git checkout --quiet --detach "$current_commit"
-  docker compose -f "$COMPOSE_FILE" build --quiet pimedia
-  docker compose -f "$COMPOSE_FILE" up -d --no-deps pimedia
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --quiet pimedia
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps pimedia
 }
 
 log "Deploying stable commit ${target_commit:0:12}"
 git checkout --quiet --detach "$target_commit"
 
-if ! docker compose -f "$COMPOSE_FILE" build --quiet pimedia; then
+if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build --quiet pimedia; then
   rollback
   exit 1
 fi
 
-if ! docker compose -f "$COMPOSE_FILE" up -d --no-deps pimedia; then
+if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --no-deps pimedia; then
   rollback
   exit 1
 fi
@@ -62,4 +63,3 @@ done
 
 rollback
 exit 1
-
