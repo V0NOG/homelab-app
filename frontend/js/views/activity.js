@@ -262,7 +262,7 @@ function activityView() {
     },
 
     homeDesktopHeroItem() {
-      return this.continueItems()[0] || this.homeMobileHeroItem() || null;
+      return this.continueItems()[0] || null;
     },
 
     homeMobileTitle() {
@@ -1534,6 +1534,11 @@ function activityView() {
 
     openContinueItem(item) {
       if (!item) return;
+      if (item.target === 'jellyfin' && item.id) {
+        const port = window.location.port === '8096' ? '' : ':8096';
+        window.open(`${window.location.protocol}//${window.location.hostname}${port}/web/#/details?id=${encodeURIComponent(item.id)}`, '_blank', 'noopener');
+        return;
+      }
       this.quickAction(item.target || 'torrents');
     },
 
@@ -1602,14 +1607,15 @@ function activityView() {
     },
 
     continueItems() {
-      const music = (this.dashboard?.continue_listening || []).slice(0, 4).map(song => ({
-        id: song.id || song.title,
-        title: song.title || song.name || 'Track',
-        sub: song.artist || song.username || 'Music',
-        icon: 'M',
-        target: 'music',
-        image: this.normalizeArtworkUrl(song.artworkUrl || song.artwork_url || song.coverUrl || song.cover_url || song.cover || song.image || song.thumbnail || ''),
-        raw: song,
+      const watching = (this.dashboard?.continue_watching || []).slice(0, 4).map(item => ({
+        id: item.id,
+        title: item.title || 'Video',
+        sub: item.subtitle || (item.type === 'episode' ? 'Episode' : 'Movie'),
+        icon: 'J',
+        target: 'jellyfin',
+        progress: Math.max(1, Math.min(95, Number(item.progress_pct || 0))),
+        image: item.image_id ? `/api/v1/jellyfin/items/${encodeURIComponent(item.image_id)}/image` : '',
+        raw: item,
       }));
       const audio = (this.dashboard?.continue_audiobooks || []).slice(0, 2).map(book => ({
         id: book.id || book.title,
@@ -1620,7 +1626,7 @@ function activityView() {
         image: this.normalizeArtworkUrl(book.artworkUrl || book.artwork_url || book.coverUrl || book.cover_url || book.cover || book.image || book.thumbnail || ''),
         raw: book,
       }));
-      return music.concat(audio).slice(0, 5);
+      return watching.concat(audio).slice(0, 5);
     },
 
     hasMangaUpdate(item) {

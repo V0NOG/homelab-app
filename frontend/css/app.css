@@ -316,6 +316,84 @@
   .offlinePage,.filesPage { padding-left:234px; }
 }
 
+/* Download Centre V2 — the shared dark workspace used by the current site. */
+.queueV2 {
+  --qv2-blue:#72b8ff; --qv2-cyan:#61e6d0; --qv2-green:#72e8a8;
+  --qv2-orange:#ffbd78; --qv2-red:#ff7f92; --qv2-text:#edf5fd;
+  --qv2-muted:#8ea0b2; --qv2-line:rgba(150,177,204,.17);
+  color:var(--qv2-text);
+}
+.queueV2Hero { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr); gap:24px; min-height:310px; margin-bottom:18px; padding:34px; overflow:hidden; border:1px solid var(--qv2-line); border-radius:28px; background:radial-gradient(circle at 88% 8%,rgba(114,184,255,.2),transparent 35%),linear-gradient(145deg,#131d28,#0a1017); box-shadow:0 24px 70px rgba(0,0,0,.28); }
+.queueV2HeroCopy { align-self:center; }
+.queueV2HeroCopy>span { color:var(--qv2-blue); font-size:9px; font-weight:900; letter-spacing:.16em; text-transform:uppercase; }
+.queueV2HeroCopy h1 { margin:11px 0 12px; font-size:46px; line-height:.98; letter-spacing:-.055em; }
+.queueV2HeroCopy p { max-width:620px; margin:0; color:#a6b3c0; font-size:12px; line-height:1.65; }
+.queueV2HeroCopy>div { display:flex; gap:8px; margin-top:22px; }
+.queueV2HeroCopy button { min-height:42px; padding:0 15px; border:1px solid var(--qv2-line); border-radius:12px; background:rgba(255,255,255,.045); color:var(--qv2-text); font-size:9px; font-weight:900; }
+.queueV2HeroCopy button.primary { border:0; color:#061119; background:linear-gradient(135deg,var(--qv2-blue),var(--qv2-cyan)); }
+.queueV2HeroStats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; align-self:stretch; }
+.queueV2HeroStats button { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; min-width:0; padding:18px; border:1px solid var(--qv2-line); border-radius:18px; background:rgba(255,255,255,.035); text-align:left; }
+.queueV2HeroStats button:hover { border-color:rgba(114,184,255,.4); background:rgba(114,184,255,.075); }
+.queueV2HeroStats button.attention { border-color:rgba(255,189,120,.32); background:rgba(255,189,120,.07); }
+.queueV2HeroStats small,.queueV2HeroStats strong,.queueV2HeroStats span { display:block; }
+.queueV2HeroStats small { color:var(--qv2-muted); font-size:8px; font-weight:850; letter-spacing:.08em; text-transform:uppercase; }
+.queueV2HeroStats strong { margin-top:5px; font-size:30px; line-height:1; }
+.queueV2HeroStats span { margin-top:6px; color:var(--qv2-muted); font-size:8px; }
+.queueV2 .queueFilterBar { position:sticky; z-index:10; top:calc(var(--migration-topbar-h) + 8px); display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,280px); gap:10px; margin:0 0 17px; padding:10px; border:1px solid var(--qv2-line); border-radius:18px; background:rgba(10,16,23,.92); box-shadow:0 14px 34px rgba(0,0,0,.22); backdrop-filter:blur(20px); }
+.queueV2 .queueFilterControls { min-width:0; }
+.queueV2 .segControl { border-color:var(--qv2-line); background:rgba(255,255,255,.035); }
+.queueV2 .queueFilterSearch { height:43px; border:1px solid var(--qv2-line); border-radius:12px; background:rgba(255,255,255,.04); }
+.queueV2 .queueSavedFilters { grid-column:1/-1; padding-top:8px; border-top:1px solid var(--qv2-line); }
+.queueV2 .queueOpsGrid { gap:11px; }
+.queueV2 .queueHealthCard,.queueV2 .queueProfilesCard,.queueV2 .queueDiagnosticsCard,
+.queueV2 .unifiedQueuePanel,.queueV2 .offlineDownloadsPanel,.queueV2 .queueStuckPanel,
+.queueV2 .detailedQueueStack>.card { border:1px solid var(--qv2-line); border-radius:21px; background:linear-gradient(145deg,rgba(18,27,37,.96),rgba(10,16,23,.98)); box-shadow:0 16px 42px rgba(0,0,0,.2); }
+.queueV2 .queueOpsHead { border-bottom:1px solid var(--qv2-line); }
+.queueV2 .queueOpsHead .title,.queueV2 .unifiedQueueHead .title { font-size:18px; letter-spacing:-.025em; }
+.queueV2 .hint { color:var(--qv2-muted); }
+.queueV2 .btn { border-color:var(--qv2-line); border-radius:10px; background:rgba(255,255,255,.045); }
+.queueV2 .btn.primary { border-color:rgba(114,184,255,.32); color:#d9edff; background:rgba(114,184,255,.12); }
+.queueV2 .queueHealthStats button,.queueV2 .queueProfileChip,.queueV2 .queueDiagnosticSummary span { border-color:var(--qv2-line); border-radius:13px; background:rgba(255,255,255,.032); }
+.queueV2 .unifiedQueuePanel { margin-top:14px; padding:20px; }
+.queueV2 .unifiedQueueHead { align-items:flex-start; padding-bottom:16px; border-bottom:1px solid var(--qv2-line); }
+.queueV2 .unifiedQueueStats { gap:8px; margin:16px 0; }
+.queueV2 .unifiedStat { min-height:76px; padding:12px; border:1px solid var(--qv2-line); border-radius:15px; background:rgba(255,255,255,.03); }
+.queueV2 .unifiedStat:hover,.queueV2 .unifiedStat.active { border-color:rgba(114,184,255,.35); background:rgba(114,184,255,.08); }
+.queueV2 .unifiedStat span { font-size:24px; }
+.queueV2 .unifiedQueueGroup { overflow:hidden; border:1px solid var(--qv2-line); border-radius:16px; background:rgba(255,255,255,.02); }
+.queueV2 .mqGroupHeader { background:rgba(255,255,255,.025); }
+.queueV2 .unifiedQueueItem { border-color:var(--qv2-line); border-radius:15px; background:rgba(255,255,255,.025); }
+.queueV2 .unifiedQueueItem:hover { border-color:rgba(114,184,255,.32); background:rgba(114,184,255,.055); }
+.queueV2 .unifiedQueueIcon { border-radius:13px; color:var(--qv2-blue); background:rgba(114,184,255,.1); }
+.queueV2 .queueStuckPanel { margin-top:14px; }
+.queueV2 .emptyState { border-radius:15px; background:rgba(255,255,255,.02); }
+
+/* Search suggestions belong to the hero input that opened them. */
+.torrentDesktopV3HeroSearchWrap { position:relative; max-width:760px; margin-top:25px; }
+.torrentDesktopV3HeroSearchWrap .torrentDesktopV3HeroDropdown { top:calc(100% + 8px); }
+.torrentDesktopV3HeroSearchWrap form { margin-top:0; }
+
+/* Failed transfers remain inspectable and have an explicit, separate removal action. */
+.torrentDesktopV3Transfers>article { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:stretch; }
+.torrentDesktopV3Transfers .torrentDesktopV3TransferMain { width:100%; padding:15px; border:1px solid var(--td-line); border-radius:17px; background:rgba(255,255,255,.03); text-align:left; }
+.torrentDesktopV3Transfers .torrentDesktopV3TransferMain>header { display:flex; align-items:center; justify-content:space-between; gap:14px; }
+.torrentDesktopV3TransferRemove { min-width:82px; padding:0 13px; border:1px solid rgba(255,127,146,.28); border-radius:15px; color:#ffc1cb; background:rgba(255,127,146,.075); font-size:9px; font-weight:900; }
+.torrentDesktopV3TransferRemove:hover { background:rgba(255,127,146,.14); }
+@media(max-width:760px) {
+  .torrentMobileV2Transfers>article { padding:13px; border:1px solid var(--tom-line); border-radius:18px; background:rgba(255,255,255,.04); }
+  .torrentMobileV2Transfers>article>button:first-child { width:100%; padding:0; background:transparent; text-align:left; }
+  .torrentMobileV2Remove { width:100%; min-height:38px; margin-top:11px; border:1px solid rgba(255,127,146,.3); border-radius:11px; color:#ffc1cb; background:rgba(255,127,146,.08); font-size:10px; font-weight:850; }
+  .queueV2Hero { grid-template-columns:1fr; min-height:0; padding:22px; border-radius:22px; }
+  .queueV2HeroCopy h1 { font-size:36px; }
+  .queueV2HeroStats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .queueV2 .queueFilterBar { position:static; grid-template-columns:1fr; }
+  .queueV2 .queueFilterSearch { grid-column:1; }
+}
+@media(min-width:761px) and (max-width:1050px) {
+  .queueV2Hero { grid-template-columns:1fr; }
+  .queueV2HeroStats { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+
 /* v424 artwork corrections and fully redesigned desktop utility content. */
 @media (min-width:761px) {
   .homeDesktopV2Brand img,.utilityDesktopV2Brand img { filter:none !important; border-radius:9px; }
@@ -25671,3 +25749,8 @@ body:has(.migration-shell) {
   body.utility-mobile-shell-active .migration-shell > .app-main > .wrap.offlinePage,
   body.utility-mobile-shell-active .migration-shell > .app-main > .wrap.filesPage { padding-left:234px !important; }
 }
+
+/* Keep the attached torrent hero dropdown above the hero artwork. */
+.torrentDesktopV3HeroSearchWrap { position:relative; z-index:4; max-width:760px; margin-top:25px; }
+.torrentDesktopV3HeroSearchWrap form { margin-top:0; }
+.torrentDesktopV3HeroSearchWrap .torrentDesktopV3HeroDropdown { top:calc(100% + 8px); }

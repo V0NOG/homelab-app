@@ -187,6 +187,66 @@ async def played_items(user_id: str, limit: int = 30) -> list:
     return result
 
 
+async def resume_items(user_id: str, limit: int = 6) -> list:
+    """Return genuine in-progress playback for exactly one Jellyfin user.
+
+    Jellyfin's sessions/now-playing feed is server-wide and therefore must not
+    be used for a personal "continue" shelf.  This endpoint is user-scoped and
+    the additional tick checks keep played, unstarted and near-complete items
+    out even if a server reports stale resumable metadata.
+    """
+    identity = str(user_id or "").strip()
+    if not identity:
+        return []
+    data = await _get(
+        f"/Users/{identity}/Items/Resume",
+        timeout=3.0,
+        Recursive="true",
+        IncludeItemTypes="Movie,Episode",
+        Fields="Overview,ProductionYear,UserData,PrimaryImageAspectRatio",
+        ImageTypeLimit=1,
+        EnableImageTypes="Primary",
+        Limit=max(1, min(int(limit or 6), 30)),
+    )
+    rows = data if isinstance(data, list) else (data.get("Items") or [])
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        user_data = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
+        position = int(user_data.get("PlaybackPositionTicks") or 0)
+        runtime = int(row.get("RunTimeTicks") or 0)
+        played = bool(user_data.get("Played"))
+        if position <= 0 or runtime <= 0 or played:
+            continue
+        progress = round((position / runtime) * 100, 1)
+        if progress < 1 or progress >= 95:
+            continue
+        is_episode = str(row.get("Type") or "").lower() == "episode"
+        series = str(row.get("SeriesName") or "").strip()
+        episode = str(row.get("Name") or "").strip()
+        title = series if is_episode and series else episode
+        if not title:
+            continue
+        season_number = row.get("ParentIndexNumber")
+        episode_number = row.get("IndexNumber")
+        episode_code = ""
+        if is_episode and season_number is not None and episode_number is not None:
+            episode_code = f"S{int(season_number):02d} E{int(episode_number):02d}"
+        subtitle = " · ".join(part for part in (episode_code, episode if is_episode else "Movie") if part)
+        result.append({
+            "id": str(row.get("Id") or ""),
+            "image_id": str(row.get("SeriesId") or row.get("Id") or ""),
+            "title": title,
+            "subtitle": subtitle,
+            "type": "episode" if is_episode else "movie",
+            "progress_pct": progress,
+            "position_ticks": position,
+            "runtime_ticks": runtime,
+        })
+        if len(result) >= limit:
+            break
+    return result
+
+
 async def favorite_items(user_id: str, limit: int = 30) -> list:
     """Return movies and series the signed-in Jellyfin user has favourited."""
     identity = str(user_id or "").strip()

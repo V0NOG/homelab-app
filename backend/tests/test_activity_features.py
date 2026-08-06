@@ -23,6 +23,7 @@ from app.routers import events as events_router
 from app.services import activity, events as event_service, user_lists
 from app.services.music import queue as music_queue
 from app.services.torrent import queue as torrent_queue
+from app.services.media import jellyfin
 
 
 def test_activity_alerts_use_stale_while_revalidate_on_cold_mount(monkeypatch):
@@ -168,13 +169,14 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     app = _app(monkeypatch, tmp_path)
     client = TestClient(app)
 
-    async def fake_now_playing():
-        return []
+    async def fake_resume_items(user_id, limit=6):
+        assert user_id == "0123456789abcdef0123456789abcdef"
+        return [{"id": "movie-1", "title": "A real resume", "progress_pct": 42}]
 
     async def fake_alerts():
         return []
 
-    monkeypatch.setattr(activity_router.navidrome, "now_playing", fake_now_playing)
+    monkeypatch.setattr(activity_router.jellyfin, "resume_items", fake_resume_items)
     monkeypatch.setattr(activity_router, "_alerts", fake_alerts)
 
     dashboard = client.get("/api/v1/activity/dashboard")
@@ -183,6 +185,8 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     assert any(item["id"] == "nas" and item["done"] for item in checklist)
     assert all({"id", "title", "done", "target"} <= set(item) for item in checklist)
     body = dashboard.json()
+    assert body["continue_watching"][0]["title"] == "A real resume"
+    assert body["continue_listening"] == []
     assert "lists" in body and "recommendation_shortcuts" in body
     assert "notification_preferences" in body
     assert "home_preferences" in body and "services" in body["home_preferences"]
@@ -204,6 +208,40 @@ def test_activity_dashboard_setup_and_maintenance(monkeypatch, tmp_path):
     assert notifications.status_code == 200, notifications.text
     assert notifications.json()["nas_warnings"] is False
     assert notifications.json()["browser_notifications"] is False
+
+
+def test_jellyfin_resume_items_are_user_scoped_and_truly_in_progress(monkeypatch):
+    requested = {}
+
+    async def fake_get(path, **params):
+        requested.update({"path": path, **params})
+        return {"Items": [
+            {
+                "Id": "episode-1", "SeriesId": "series-1", "Type": "Episode",
+                "SeriesName": "Only Mine", "Name": "The Return",
+                "ParentIndexNumber": 2, "IndexNumber": 3,
+                "RunTimeTicks": 1000,
+                "UserData": {"PlaybackPositionTicks": 420, "Played": False},
+            },
+            {
+                "Id": "unstarted", "Type": "Movie", "Name": "Never Watched",
+                "RunTimeTicks": 1000,
+                "UserData": {"PlaybackPositionTicks": 0, "Played": False},
+            },
+            {
+                "Id": "finished", "Type": "Movie", "Name": "Already Done",
+                "RunTimeTicks": 1000,
+                "UserData": {"PlaybackPositionTicks": 980, "Played": False},
+            },
+        ]}
+
+    monkeypatch.setattr(jellyfin, "_get", fake_get)
+    rows = asyncio.run(jellyfin.resume_items("user-123", 6))
+    assert requested["path"] == "/Users/user-123/Items/Resume"
+    assert [row["id"] for row in rows] == ["episode-1"]
+    assert rows[0]["title"] == "Only Mine"
+    assert rows[0]["subtitle"] == "S02 E03 · The Return"
+    assert rows[0]["progress_pct"] == 42.0
 
 
 def test_activity_attention_dismissal_is_per_user(monkeypatch, tmp_path):

@@ -259,9 +259,12 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
     alerts = _filter_alerts_for_user(await _alerts(), owner)
     needs_review = _needs_review_items(owner)
     try:
-        continue_music = await asyncio.wait_for(navidrome.now_playing(), timeout=0.35)
+        continue_watching = await asyncio.wait_for(
+            jellyfin.resume_items(str(claims.get("jellyfin_id") or ""), 6),
+            timeout=0.8,
+        )
     except Exception:
-        continue_music = []
+        continue_watching = []
     recent_downloads = [event for event in timeline if event.get("kind") in {"torrent", "music", "kindle", "kobo"}][:8]
     lists = _list_summaries(owner)
     return {
@@ -271,7 +274,10 @@ async def _dashboard(claims: dict[str, Any]) -> dict[str, Any]:
             "active_downloads": len(torrent_queue.all_items("active")),
             "recent_downloads": len(recent_downloads),
         },
-        "continue_listening": continue_music[:6],
+        # Keep the legacy key empty so an older client never mistakes another
+        # Navidrome user's now-playing session for this user's resume history.
+        "continue_listening": [],
+        "continue_watching": continue_watching[:6],
         "continue_audiobooks": [],
         "recent_downloads": recent_downloads,
         "alerts": alerts,

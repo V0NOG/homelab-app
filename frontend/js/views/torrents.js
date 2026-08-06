@@ -399,6 +399,7 @@ function torrentsView() {
     cinemaReviewError: '',
     cinemaReviewApproving: false,
     cinemaReviewDeleting: false,
+    torrentTransferRemovingId: '',
     manualTorrentQuery: '',
     manualTorrentLoading: false,
     manualTorrentStatus: '',
@@ -744,6 +745,29 @@ function torrentsView() {
       if (item._desktopGroup === 'review') return this.openTorrentCinemaReview(item);
       this.cinemaQueueSelectedId = String(item.id || '');
       Alpine.store('app')?.showTab?.('queue');
+    },
+
+    torrentCanRemoveTransfer(item) {
+      const status = String(item?.status || item?.lifecycle_status || '').toLowerCase();
+      return item?._desktopGroup === 'failed' || ['failed', 'cancelled', 'removed'].includes(status);
+    },
+
+    async torrentRemoveFailedTransfer(item) {
+      if (!item?.id || !this.torrentCanRemoveTransfer(item) || this.torrentTransferRemovingId) return;
+      const label = item.title || item.name || 'this failed download';
+      if (!confirm(`Remove ${label} from transfers? Any remaining staged files for this failed request will also be removed.`)) return;
+      this.torrentTransferRemovingId = String(item.id);
+      try {
+        await API.torrentDelete(item.id);
+        await Alpine.store('queue').poll?.();
+        Alpine.store('app')._loadActivityAlerts?.(true);
+        window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
+        Alpine.store('app').toast('Failed transfer removed', 'ok');
+      } catch (error) {
+        Alpine.store('app').toast(`Remove failed: ${error.message}`, 'bad');
+      } finally {
+        this.torrentTransferRemovingId = '';
+      }
     },
 
     torrentDesktopHistoryItems(limit = 60) {
@@ -2226,6 +2250,8 @@ function torrentsView() {
     torrentCinemaFailedItems() {
       const rows = Alpine.store('queue')?.torrentItems || [];
       return rows.filter(item => this.torrentCinemaOwnsItem(item)
+        && !item?.archived
+        && !item?.archived_at
         && (String(item?.queue_group || '').toLowerCase() === 'failed'
           || String(item?.status || '').toLowerCase() === 'failed'));
     },

@@ -16,14 +16,14 @@
   <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
   <link rel="dns-prefetch" href="https://is1-ssl.mzstatic.com" />
   <link rel="dns-prefetch" href="https://imgsrv4.com" />
-  <link rel="manifest" href="/manifest.webmanifest?v=432" />
-  <link rel="icon" href="/favicon.svg?v=432" type="image/svg+xml" />
-  <link rel="icon" href="/icons/favicon-32.png?v=432" type="image/png" sizes="32x32" />
+  <link rel="manifest" href="/manifest.webmanifest?v=433" />
+  <link rel="icon" href="/favicon.svg?v=433" type="image/svg+xml" />
+  <link rel="icon" href="/icons/favicon-32.png?v=433" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=432" />
-  <link rel="stylesheet" href="/css/app.css?v=432" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=433" />
+  <link rel="stylesheet" href="/css/app.css?v=433" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '432';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '433';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -1309,12 +1309,12 @@
             <div x-show="homeDesktopSection==='overview'" x-cloak>
               <section class="homeDesktopV2Hero">
                 <div><span class="homeDesktopV2Eyebrow" x-text="new Intl.DateTimeFormat(undefined,{weekday:'long'}).format(new Date()) + ' · your private dashboard'"></span><h1 x-text="homeTimeGreeting() + ', ' + ($store.app.user?.username || 'there') + '.'"></h1><p>Pick up where you stopped, see what needs attention, or move between your libraries without losing your place.</p><div><button type="button" class="primary" @click="homeDesktopHeroItem() ? openContinueItem(homeDesktopHeroItem()) : focusHomeSearch()" x-text="homeDesktopHeroItem() ? 'Continue now' : 'Search PiMedia'"></button><button type="button" @click="homeDesktopAppSwitcherOpen=true">Open an app</button></div></div>
-                <article class="homeDesktopV2Resume" x-show="homeDesktopHeroItem()" @click="openContinueItem(homeDesktopHeroItem())"><span :style="coverStyle(homeDesktopHeroItem())"></span><div><small>Continue where you left off</small><strong x-text="homeDesktopHeroItem()?.title"></strong><p x-text="homeDesktopHeroItem()?.sub || recommendationTargetLabel(homeDesktopHeroItem()?.target)"></p><div class="homeDesktopV2Progress"><i style="width:64%"></i></div><button type="button">Resume</button></div></article>
+                <article class="homeDesktopV2Resume" x-show="homeDesktopHeroItem()" @click="openContinueItem(homeDesktopHeroItem())"><span :style="coverStyle(homeDesktopHeroItem())"></span><div><small>Continue where you left off</small><strong x-text="homeDesktopHeroItem()?.title"></strong><p x-text="homeDesktopHeroItem()?.sub || recommendationTargetLabel(homeDesktopHeroItem()?.target)"></p><div class="homeDesktopV2Progress"><i :style="'width:'+Math.max(1,Number(homeDesktopHeroItem()?.progress||0))+'%'"></i></div><button type="button">Resume</button></div></article>
                 <article class="homeDesktopV2Resume empty" x-show="!homeDesktopHeroItem()"><div><small>Your next pick</small><strong>Everything starts here</strong><p>Search across every connected PiMedia library.</p><button type="button" @click="focusHomeSearch()">Start searching</button></div></article>
               </section>
 
               <header class="homeDesktopV2SectionHead"><span><small>Continue across PiMedia</small><h2>Your place is waiting</h2></span><button type="button" @click="refreshAll()" :disabled="loading" x-text="loading ? 'Refreshing…' : 'Refresh'"></button></header>
-              <section class="homeDesktopV2Continue" x-show="continueItems().length"><template x-for="item in continueItems().slice(0,4)" :key="'home-desktop-continue:'+item.target+':'+item.id"><button type="button" @click="openContinueItem(item)"><span :style="coverStyle(item)"></span><b><strong x-text="item.title"></strong><small x-text="item.sub || recommendationTargetLabel(item.target)"></small><div class="homeDesktopV2Progress"><i style="width:64%"></i></div></b></button></template></section>
+              <section class="homeDesktopV2Continue" x-show="continueItems().length"><template x-for="item in continueItems().slice(0,4)" :key="'home-desktop-continue:'+item.target+':'+item.id"><button type="button" @click="openContinueItem(item)"><span :style="coverStyle(item)"></span><b><strong x-text="item.title"></strong><small x-text="item.sub || recommendationTargetLabel(item.target)"></small><div class="homeDesktopV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></div></b></button></template></section>
               <button type="button" class="homeDesktopV2Empty" x-show="!continueItems().length" @click="focusHomeSearch()"><strong>No unfinished media yet</strong><small>Search PiMedia to start watching, reading or listening.</small></button>
 
               <div class="homeDesktopV2Layout"><section><header class="homeDesktopV2SectionHead"><span><small>Your apps</small><h2>Everything in one place</h2></span><button type="button" @click="homeDesktopAppSwitcherOpen=true">All apps</button></header><div class="homeDesktopV2Apps"><template x-for="app in homeDesktopApps()" :key="app.tab"><button type="button" @click="homeDesktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.sub"></small></b><i></i></button></template></div>
@@ -1934,7 +1934,7 @@
           <section x-show="mobileTorrentSection==='queue' && !mobileTorrentQueueOpen" x-cloak>
             <div class="torrentMobileV2Stats"><span><strong x-text="torrentCinemaActiveItems().length"></strong><small>Active</small></span><span><strong x-text="torrentCinemaQueueSpeedLabel()"></strong><small>Speed</small></span><span><strong x-text="torrentCinemaFailedItems().length"></strong><small>Retrying</small></span></div>
             <div class="torrentAutomationNotices" x-show="torrentAutomationNotices().length" x-cloak><template x-for="notice in torrentAutomationNotices()" :key="'torrent-mobile-notice:'+notice.id"><article><i>!</i><span><strong x-text="notice.title"></strong><small x-text="notice.message+(notice.reason?' · '+notice.reason:'')"></small></span></article></template></div>
-            <div class="torrentMobileV2Transfers"><template x-for="item in torrentMobileTransferItems()" :key="'torrent-mobile-queue:'+item.id"><button type="button" @click="torrentMobileOpenQueue(item)" :class="{failed:String(item.status||'').toLowerCase()==='failed'}"><header><span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span><i class="chip" :class="String(item.status||'').toLowerCase()==='failed'?'orange':'blue'" x-text="String(item.status||'').toLowerCase()==='failed' ? ('Retry '+Number(item.automation_attempts||0)+'/3') : (item.progress!=null?torrentProgressLabel(item.progress):(item.status_label||item.status||'Active'))"></i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></span><footer><span x-text="item.automation_message || item.status_message || item.health_detail || 'Transmission is working'"></span><span>Details ›</span></footer></button></template></div>
+            <div class="torrentMobileV2Transfers"><template x-for="item in torrentMobileTransferItems()" :key="'torrent-mobile-queue:'+item.id"><article :class="{failed:String(item.status||'').toLowerCase()==='failed'}"><button type="button" @click="torrentMobileOpenQueue(item)"><header><span><strong x-text="item.title || item.name || 'Torrent'"></strong><small x-text="torrentCinemaQueueMeta(item)"></small></span><i class="chip" :class="String(item.status||'').toLowerCase()==='failed'?'orange':'blue'" x-text="String(item.status||'').toLowerCase()==='failed' ? ('Retry '+Number(item.automation_attempts||0)+'/3') : (item.progress!=null?torrentProgressLabel(item.progress):(item.status_label||item.status||'Active'))"></i></header><span class="torrentMobileV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></span><footer><span x-text="item.automation_message || item.status_message || item.health_detail || 'Transmission is working'"></span><span>Details ›</span></footer></button><button type="button" class="torrentMobileV2Remove" x-show="torrentCanRemoveTransfer(item)" :disabled="torrentTransferRemovingId===String(item.id)" @click.stop="torrentRemoveFailedTransfer(item)" x-text="torrentTransferRemovingId===String(item.id)?'Removing…':'Remove failed transfer'"></button></article></template></div>
             <div class="torrentMobileV2Empty" x-show="!torrentMobileTransferItems().length">No active torrents. New downloads appear here while Transmission and PiMedia work.</div>
           </section>
 
@@ -2038,7 +2038,7 @@
           <main class="torrentDesktopV3Body">
             <section x-show="desktopTorrentSection==='discover' && section!=='detail'" x-cloak>
               <section class="torrentDesktopV3Hero">
-                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form></div>
+                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><div class="torrentDesktopV3HeroSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-hero')"><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')" @keydown.escape.stop="closeTorrentSeedSearch('desktop-hero')"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form><section class="torrentDesktopV3TopDropdown torrentDesktopV3HeroDropdown" x-show="torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><p x-show="torrentSeedLoading"><span class="spinner sm"></span> Searching titles…</p><template x-for="seed in torrentSeedResults.slice(0,8)" :key="'torrent-hero-seed-'+(seed.id||seed.title)"><button type="button" @mousedown.prevent @click="torrentDesktopChooseSeedSuggestion(seed)"><span><img :src="torrentCinemaPoster(seed)||torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><b><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></b><i x-text="torrentMediaKind(seed)==='movie'?'Movie':(torrentMediaKind(seed)==='anime'?'Anime':'Series')"></i></button></template><button class="torrentDesktopV3TopManual" type="button" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><b><strong>Manual Pirate Bay search</strong><small x-text="'Use the exact words “'+torrentSeedQuery.trim()+'”'"></small></b><i>Bypass ›</i></button><p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p></section></div></div>
                 <div class="torrentDesktopV3HeroArt"><template x-for="(item,index) in [...torrentCinemaRecommendationItems('tv',1),...torrentCinemaRecommendationItems('anime',1),...torrentCinemaRecommendationItems('movie',1)]" :key="'torrent-v3-hero-'+index"><span :style="'background-image:url(&quot;'+(torrentCinemaPoster(item)||item.fallbackPosterUrl)+'&quot;)'" :aria-label="torrentCinemaTitle(item)"></span></template></div>
               </section>
               <p class="torrentDesktopV3Personal"><i></i><span x-text="'Private to ' + ($store.app.user?.username || 'this account') + ' · shaped by Jellyfin watch history and PiMedia downloads'"></span></p>
@@ -2090,7 +2090,7 @@
               <div class="torrentDesktopV3Stats"><article><strong x-text="torrentCinemaActiveItems().length"></strong><small>Downloading</small></article><article><strong x-text="torrentDesktopImportingItems().length"></strong><small>Importing</small></article><article><strong x-text="torrentCinemaReadyItems(0).length"></strong><small>Needs review</small></article><article><strong x-text="torrentCinemaFailedItems().length ? torrentCinemaFailedItems().length+' retrying' : '100%' "></strong><small>Automation status</small></article></div>
               <div class="torrentAutomationNotices desktop" x-show="torrentAutomationNotices().length" x-cloak><template x-for="notice in torrentAutomationNotices()" :key="'torrent-desktop-notice:'+notice.id"><article><i>!</i><span><strong x-text="notice.title"></strong><small x-text="notice.message+(notice.reason?' · '+notice.reason:'')"></small></span></article></template></div>
               <header class="torrentDesktopV3SectionHead"><div><small>In progress</small><h2>Current transfers</h2></div><button type="button" @click="$store.queue.poll();$store.queue.loadTorrentExtras()">Refresh</button></header>
-              <div class="torrentDesktopV3Transfers"><template x-for="item in torrentDesktopTransferItems()" :key="'torrent-v3-transfer-'+item.id"><button type="button" @click="torrentDesktopOpenTransfer(item)"><header><span><h3 x-text="item.title||item.name||'Torrent transfer'"></h3><p x-text="item.automation_message||item.status_message||torrentCinemaQueueMeta(item)||'PiMedia is preparing this download for Jellyfin.'"></p></span><i :class="torrentDesktopTransferTone(item)" x-text="torrentDesktopTransferLabel(item)"></i></header><span class="torrentDesktopV3Progress"><i :style="'width:'+Math.max(2,Number(item.progress||0))+'%'"></i></span></button></template><div class="torrentDesktopV3Empty" x-show="!torrentDesktopTransferItems().length">No active transfers. New downloads appear here while Transmission and PiMedia work.</div></div>
+              <div class="torrentDesktopV3Transfers"><template x-for="item in torrentDesktopTransferItems()" :key="'torrent-v3-transfer-'+item.id"><article><button type="button" class="torrentDesktopV3TransferMain" @click="torrentDesktopOpenTransfer(item)"><header><span><h3 x-text="item.title||item.name||'Torrent transfer'"></h3><p x-text="item.automation_message||item.status_message||torrentCinemaQueueMeta(item)||'PiMedia is preparing this download for Jellyfin.'"></p></span><i :class="torrentDesktopTransferTone(item)" x-text="torrentDesktopTransferLabel(item)"></i></header><span class="torrentDesktopV3Progress"><i :style="'width:'+Math.max(2,Number(item.progress||0))+'%'"></i></span></button><button type="button" class="torrentDesktopV3TransferRemove" x-show="torrentCanRemoveTransfer(item)" :disabled="torrentTransferRemovingId===String(item.id)" @click.stop="torrentRemoveFailedTransfer(item)" x-text="torrentTransferRemovingId===String(item.id)?'Removing…':'Remove'"></button></article></template><div class="torrentDesktopV3Empty" x-show="!torrentDesktopTransferItems().length">No active transfers. New downloads appear here while Transmission and PiMedia work.</div></div>
               <header class="torrentDesktopV3SectionHead"><div><small>Needs you</small><h2 x-text="torrentCinemaReadyItems(0).length ? torrentCinemaReadyItems(0).length+' decision'+(torrentCinemaReadyItems(0).length===1?'':'s')+' waiting' : 'No decisions waiting'"></h2></div></header><div class="torrentDesktopV3Empty" x-show="!torrentCinemaReadyItems(0).length">If PiMedia cannot confidently match a season, episode or movie, it pauses safely and explains the choice here.</div>
             </section>
 
@@ -4950,11 +4950,21 @@
   <!-- ════════════════════════════════════════════════════════
        QUEUE TAB
   ════════════════════════════════════════════════════════ -->
-  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap">
-    <div class="pageHdr">
-      <h1 class="pageHdrTitle">Download Center</h1>
-      <p class="pageHdrSub">Needs action, active downloads, review, and history in one place</p>
-    </div>
+  <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap queueV2">
+    <section class="queueV2Hero">
+      <div class="queueV2HeroCopy">
+        <span>Download centre · live</span>
+        <h1>Everything moving,<br/>in one clear view.</h1>
+        <p>Follow downloads from request to library, resolve the few that need you, and keep healthy work out of the way.</p>
+        <div><button type="button" class="primary" @click="refreshQueueAndActivity()">Refresh transfers</button><button type="button" @click="runFullCheck()" :disabled="isBusy('queue-full-check')" x-text="isBusy('queue-full-check') ? 'Checking…' : 'Run full check'"></button></div>
+      </div>
+      <div class="queueV2HeroStats">
+        <button type="button" :class="{attention:queueStats.needsAction>0}" @click="setDownloadCenterSection('action')"><small>Needs you</small><strong x-text="queueStats.needsAction"></strong><span>Failed or blocked</span></button>
+        <button type="button" @click="setDownloadCenterSection('downloading')"><small>In motion</small><strong x-text="queueStats.active"></strong><span>Downloading now</span></button>
+        <button type="button" @click="setDownloadCenterSection('review')"><small>Ready</small><strong x-text="queueStats.review"></strong><span>Waiting for review</span></button>
+        <button type="button" @click="setDownloadCenterSection('history')"><small>Recent</small><strong x-text="queueStats.history"></strong><span>Finished requests</span></button>
+      </div>
+    </section>
 
     <!-- Filter bar -->
     <div id="queueFilterBar" class="queueFilterBar">
@@ -4991,8 +5001,8 @@
       <article class="queueHealthCard" :class="healthToneClass(torrentHealth.tone)">
         <div class="queueOpsHead">
           <div>
-            <h2 class="title">System Health</h2>
-            <p class="hint" x-text="torrentHealth.summary || 'Queue health is loading.'"></p>
+            <h2 class="title">Transfer health</h2>
+            <p class="hint" x-text="torrentHealth.summary || 'Checking storage and download services.'"></p>
           </div>
           <button class="btn sm" @click="refreshQueueExtras()">Check</button>
         </div>
@@ -5072,8 +5082,8 @@
       <article class="queueProfilesCard">
         <div class="queueOpsHead">
           <div>
-            <h2 class="title">Download Profiles</h2>
-            <p class="hint">Profiles define destination, scan target, and cleanup expectations.</p>
+            <h2 class="title">Delivery profiles</h2>
+            <p class="hint">Where each type lands and which library is refreshed afterwards.</p>
           </div>
           <button class="btn sm" @click="profilesOpen = !profilesOpen" x-text="profilesOpen ? 'Hide' : 'Show'"></button>
         </div>
@@ -5090,8 +5100,8 @@
       <article class="queueDiagnosticsCard">
         <div class="queueOpsHead">
           <div>
-            <h2 class="title">App Diagnostics</h2>
-            <p class="hint">PWA, cache, realtime, and queue state for mobile troubleshooting.</p>
+            <h2 class="title">Support diagnostics</h2>
+            <p class="hint">App, cache and live-connection details when something feels wrong.</p>
           </div>
           <button class="btn sm" @click="diagnosticsOpen = !diagnosticsOpen; refreshDiagnostics()" x-text="diagnosticsOpen ? 'Hide' : 'Show'"></button>
         </div>
@@ -5148,8 +5158,8 @@
     <section class="card unifiedQueuePanel">
       <div class="unifiedQueueHead">
         <div>
-          <h2 class="title">Download Center</h2>
-          <p class="hint">Use this as the main queue view. Open detailed queues only when you need the full torrent, music, or video breakdown.</p>
+          <h2 class="title">Your transfers</h2>
+          <p class="hint">The useful answer first. Open detailed queues only when you need the underlying torrent, music, or video job.</p>
         </div>
         <div class="downloadCenterActions">
           <button class="btn sm" @click="toggleQueueNotifications()" x-text="queueNotificationLabel()"></button>
@@ -12559,8 +12569,8 @@
 <script defer src="/js/api.js?v=429"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=426"></script>
-<script defer src="/js/views/activity.js?v=432"></script>
-<script defer src="/js/views/torrents.js?v=429"></script>
+<script defer src="/js/views/activity.js?v=433"></script>
+<script defer src="/js/views/torrents.js?v=433"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
 <script defer src="/js/views/files.js?v=426"></script>
