@@ -368,6 +368,15 @@ def get_chapters(source: str, source_id: str) -> list[dict[str, Any]]:
     return [_row_chapter(row) for row in rows]
 
 
+def get_chapter(source: str, chapter_id: str) -> dict[str, Any] | None:
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM manga_chapters WHERE source=? AND source_id=?",
+            (source, chapter_id),
+        ).fetchone()
+    return _row_chapter(row) if row else None
+
+
 def get_source_mappings(canonical_source: str, canonical_source_id: str) -> list[dict[str, Any]]:
     with _conn() as conn:
         rows = conn.execute(
@@ -379,6 +388,59 @@ def get_source_mappings(canonical_source: str, canonical_source_id: str) -> list
             (canonical_source, canonical_source_id),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def get_related_source_mappings(source: str, source_id: str) -> list[dict[str, Any]]:
+    """Return cached sibling series whether this series is canonical or mapped."""
+    with _conn() as conn:
+        direct = conn.execute(
+            """
+            SELECT source, source_id, title, confidence, updated_at
+            FROM manga_source_mappings
+            WHERE canonical_source=? AND canonical_source_id=?
+            ORDER BY confidence DESC, updated_at DESC
+            """,
+            (source, source_id),
+        ).fetchall()
+        roots = conn.execute(
+            """
+            SELECT canonical_source, canonical_source_id, title, confidence, updated_at
+            FROM manga_source_mappings
+            WHERE source=? AND source_id=?
+            ORDER BY confidence DESC, updated_at DESC
+            """,
+            (source, source_id),
+        ).fetchall()
+        siblings: list[sqlite3.Row] = []
+        for root in roots:
+            siblings.extend(conn.execute(
+                """
+                SELECT source, source_id, title, confidence, updated_at
+                FROM manga_source_mappings
+                WHERE canonical_source=? AND canonical_source_id=?
+                ORDER BY confidence DESC, updated_at DESC
+                """,
+                (root["canonical_source"], root["canonical_source_id"]),
+            ).fetchall())
+
+    rows: list[dict[str, Any]] = [dict(row) for row in direct]
+    rows.extend({
+        "source": row["canonical_source"],
+        "source_id": row["canonical_source_id"],
+        "title": row["title"],
+        "confidence": row["confidence"],
+        "updated_at": row["updated_at"],
+    } for row in roots)
+    rows.extend(dict(row) for row in siblings)
+    unique: list[dict[str, Any]] = []
+    seen = {(source, source_id)}
+    for row in rows:
+        key = (str(row.get("source") or ""), str(row.get("source_id") or ""))
+        if not all(key) or key in seen:
+            continue
+        seen.add(key)
+        unique.append(row)
+    return unique
 
 
 def upsert_source_mapping(

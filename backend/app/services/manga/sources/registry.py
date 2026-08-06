@@ -8,6 +8,9 @@ import re
 import time
 from difflib import SequenceMatcher
 from typing import Any
+from urllib.parse import urlparse
+
+import httpx
 
 from app.services.manga.schemas import MangaChapter, MangaSearchResult
 from app.services.manga.sources.base import MangaSource
@@ -32,6 +35,8 @@ SOURCES: dict[str, MangaSource] = {
 _RECOMMENDATION_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _RECOMMENDATION_CACHE_TTL_SECONDS = 10 * 60
 _POPULAR_SOURCE_TIMEOUT_SECONDS = 3.5
+_PAGE_HOST_FAILURES: dict[str, float] = {}
+_PAGE_HOST_FAILURE_TTL_SECONDS = 5 * 60
 
 
 def _recommendation_cache_path(key: str):
@@ -607,10 +612,150 @@ async def check_latest_for_mapping(source: str, source_id: str) -> dict[str, Any
     }
 
 
+def _page_url(page: dict[str, Any]) -> str:
+    return str(page.get("url") or page.get("src") or page.get("image_url") or "").strip()
+
+
+def _page_headers(url: str) -> dict[str, str]:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    referer = f"{parsed.scheme}://{parsed.netloc}/"
+    if host == "imgsrv4.com" or host.endswith(".imgsrv4.com") or host.endswith(".mgeko.cc"):
+        referer = "https://www.mgeko.cc/"
+    elif host.endswith(".mangakatana.com") or host == "mangakatana.com":
+        referer = "https://mangakatana.com/"
+    elif host.endswith(".asurascans.com") or host == "asurascans.com":
+        referer = "https://asurascans.com/"
+    elif host.endswith(".hivetoons.org") or host == "hivetoons.org":
+        referer = "https://hivetoons.org/"
+    return {
+        "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        "Referer": referer,
+        "User-Agent": "Mozilla/5.0 PiMedia Manga Reader/1.0 (+self-hosted)",
+    }
+
+
+def _looks_like_image(url: str, content_type: str, first_bytes: bytes) -> bool:
+    kind = (content_type or "").split(";", 1)[0].strip().lower()
+    if kind.startswith("image/"):
+        return True
+    extension = urlparse(url).path.rsplit(".", 1)[-1].lower() if "." in urlparse(url).path else ""
+    if kind in {"", "application/octet-stream", "binary/octet-stream"} and extension in {
+        "avif", "gif", "jpeg", "jpg", "png", "webp",
+    }:
+        return True
+    return first_bytes.startswith((b"\xff\xd8\xff", b"\x89PNG", b"GIF8", b"RIFF"))
+
+
+async def _page_image_available(url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in {"http", "https"} or not host:
+        return False
+    failed_at = _PAGE_HOST_FAILURES.get(host)
+    if failed_at and time.monotonic() - failed_at < _PAGE_HOST_FAILURE_TTL_SECONDS:
+        return False
+    try:
+        timeout = httpx.Timeout(5.0, connect=4.0)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, trust_env=False) as client:
+            async with client.stream("GET", url, headers=_page_headers(url)) as response:
+                response.raise_for_status()
+                first_bytes = b""
+                async for chunk in response.aiter_bytes():
+                    first_bytes = chunk[:16]
+                    break
+                if _looks_like_image(url, response.headers.get("content-type", ""), first_bytes):
+                    _PAGE_HOST_FAILURES.pop(host, None)
+                    return True
+    except Exception as exc:
+        logger.info("manga page host unavailable host=%s: %s", host, exc)
+    _PAGE_HOST_FAILURES[host] = time.monotonic()
+    return False
+
+
+def _same_chapter(candidate: dict[str, Any], requested: dict[str, Any]) -> bool:
+    left = _chapter_value(candidate.get("chapter_number") if candidate.get("chapter_number") not in (None, "") else candidate.get("chapter"))
+    right = _chapter_value(requested.get("chapter_number") if requested.get("chapter_number") not in (None, "") else requested.get("chapter"))
+    if left >= 0 and right >= 0:
+        return abs(left - right) < 0.0001
+    return _chapter_key(candidate) == _chapter_key(requested)
+
+
+async def _fallback_chapter_pages(
+    source: str,
+    chapter_id: str,
+    data_saver: bool,
+) -> dict[str, Any] | None:
+    requested = store.get_chapter(source, chapter_id)
+    if not requested:
+        return None
+    series_id = str(requested.get("series_source_id") or "")
+    for mapping in store.get_related_source_mappings(source, series_id):
+        candidate_source = str(mapping.get("source") or "")
+        candidate_series_id = str(mapping.get("source_id") or "")
+        if candidate_source not in SOURCES or candidate_source == source:
+            continue
+        try:
+            chapter_data = await get_chapters(candidate_source, candidate_series_id, limit=2000)
+            matching = next(
+                (row for row in chapter_data.get("chapters") or [] if _same_chapter(row, requested)),
+                None,
+            )
+            if not matching:
+                continue
+            payload = await SOURCES[candidate_source].get_chapter_pages(
+                str(matching.get("source_id") or ""),
+                data_saver=data_saver,
+            )
+            pages = payload.get("pages") or []
+            first_url = _page_url(pages[0]) if pages else ""
+            if not first_url or not await _page_image_available(first_url):
+                continue
+            return {
+                **payload,
+                "requested_source": source,
+                "requested_chapter_id": chapter_id,
+                "fallback": True,
+                "fallback_source": candidate_source,
+                "fallback_chapter_id": matching.get("source_id") or "",
+                "fallback_reason": "The original image provider is unavailable.",
+            }
+        except Exception as exc:
+            logger.info(
+                "manga page fallback skipped requested=%s:%s candidate=%s:%s: %s",
+                source,
+                chapter_id,
+                candidate_source,
+                candidate_series_id,
+                exc,
+            )
+    return None
+
+
 async def get_chapter_pages(source: str, chapter_id: str, data_saver: bool = True) -> dict[str, Any]:
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")
-    return await SOURCES[source].get_chapter_pages(chapter_id, data_saver=data_saver)
+    primary_error: Exception | None = None
+    primary: dict[str, Any] = {}
+    try:
+        primary = await SOURCES[source].get_chapter_pages(chapter_id, data_saver=data_saver)
+        pages = primary.get("pages") or []
+        first_url = _page_url(pages[0]) if pages else ""
+        if first_url and await _page_image_available(first_url):
+            return primary
+    except Exception as exc:
+        primary_error = exc
+        logger.info("manga primary chapter pages failed source=%s chapter=%s: %s", source, chapter_id, exc)
+
+    fallback = await _fallback_chapter_pages(source, chapter_id, data_saver)
+    if fallback:
+        return fallback
+    if primary_error:
+        raise primary_error
+    return {
+        **primary,
+        "image_warning": "The chapter image provider is currently unavailable and no alternate source was found.",
+    }
 
 
 def _excluded_titles(*groups: list[dict[str, Any]]) -> set[str]:
