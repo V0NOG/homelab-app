@@ -102,3 +102,11 @@ def test_paged_reader_turns_pages_before_chapters():
     assert "return forward ? this.nextCinemaReaderPage() : this.prevCinemaReaderPage()" in cinema_js
     assert "if (next < this.readerPages.length) this.setCinemaReaderPage(next)" in cinema_js
     assert "else this.readAdjacent(1)" in cinema_js
+
+
+def test_torrent_desktop_hero_dropdown_can_escape_its_card():
+    html = (ROOT / "frontend" / "index.html").read_text()
+    css = (ROOT / "frontend" / "css" / "app.css").read_text()
+
+    assert "{'dropdown-open': torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen}" in html
+    assert ".torrentDesktopV3Hero.dropdown-open { z-index:30; overflow:visible; }" in css

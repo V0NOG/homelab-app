@@ -25754,3 +25754,4 @@ body:has(.migration-shell) {
 .torrentDesktopV3HeroSearchWrap { position:relative; z-index:4; max-width:760px; margin-top:25px; }
 .torrentDesktopV3HeroSearchWrap form { margin-top:0; }
 .torrentDesktopV3HeroSearchWrap .torrentDesktopV3HeroDropdown { top:calc(100% + 8px); }
+.torrentDesktopV3Hero.dropdown-open { z-index:30; overflow:visible; }
