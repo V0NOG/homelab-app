@@ -1844,18 +1844,37 @@ function torrentsView() {
     },
 
     torrentEpisodeCandidateMatches(item, season, episode) {
-      const raw = String(item?.title || item?.torrentTitle || '');
-      const text = raw.replace(/[._-]+/g, ' ');
-      const matches = [...text.matchAll(/\bS(\d{1,2})\s*E(\d{1,3})\b/gi)];
-      if (matches.length) {
-        return matches.length === 1
-          && Number(matches[0][1]) === Number(season)
-          && Number(matches[0][2]) === Number(episode);
+      const wantedSeason = Number(season);
+      const wantedEpisode = Number(episode);
+      const releaseNames = [item?.torrentTitle, item?.releaseTitle, item?.name, item?.title]
+        .map(value => String(value || '').trim())
+        .filter((value, index, values) => value && values.indexOf(value) === index);
+      const explicitEpisodes = new Set();
+
+      for (const raw of releaseNames) {
+        const text = raw.replace(/[._-]+/g, ' ');
+        for (const match of text.matchAll(/\bS(\d{1,2})\s*E(\d{1,3})\b/gi)) {
+          explicitEpisodes.add(`${Number(match[1])}:${Number(match[2])}`);
+        }
+        for (const match of text.matchAll(/\b(\d{1,2})x(\d{1,3})\b/gi)) {
+          explicitEpisodes.add(`${Number(match[1])}:${Number(match[2])}`);
+        }
       }
-      const alternate = text.match(/\b(\d{1,2})x(\d{1,3})\b/i);
-      if (alternate) return Number(alternate[1]) === Number(season) && Number(alternate[2]) === Number(episode);
-      const animeNumber = raw.match(/\s-\s0*(\d{1,3})(?:v\d+)?\b/i);
-      return Number(season) === 1 && Number(animeNumber?.[1] || 0) === Number(episode);
+
+      // An episode download must not silently accept a pack or range, even if
+      // its first episode happens to match the requested one.
+      const coverage = this.torrentCandidateEpisodeCoverage(item, wantedSeason);
+      if (coverage && coverage.start !== coverage.end) return false;
+      if (explicitEpisodes.size) {
+        return explicitEpisodes.size === 1
+          && explicitEpisodes.has(`${wantedSeason}:${wantedEpisode}`);
+      }
+
+      for (const raw of releaseNames) {
+        const animeNumber = raw.match(/\s-\s0*(\d{1,3})(?:v\d+)?\b/i);
+        if (animeNumber) return wantedSeason === 1 && Number(animeNumber[1]) === wantedEpisode;
+      }
+      return false;
     },
 
     torrentSeasonPlanReady() {

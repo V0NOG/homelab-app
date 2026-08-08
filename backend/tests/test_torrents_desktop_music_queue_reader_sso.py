@@ -51,6 +51,23 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert "async def played_items(user_id: str" in jellyfin
 
 
+def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_shell():
+    html = (ROOT / "frontend/index.html").read_text()
+    css = (ROOT / "frontend/css/app.css").read_text()
+    view = (ROOT / "frontend/js/views/torrents.js").read_text()
+
+    assert "[item?.torrentTitle, item?.releaseTitle, item?.name, item?.title]" in view
+    assert "explicitEpisodes.has(`${wantedSeason}:${wantedEpisode}`)" in view
+    assert "coverage.start !== coverage.end" in view
+    assert "item?.title || item?.torrentTitle" not in view[view.index("torrentEpisodeCandidateMatches"):view.index("torrentSeasonPlanReady")]
+    assert "'queue-modern-shell-active':" in html
+    assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
+    assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
+    assert "PIMEDIA / DOWNLOAD CENTER" in html
+    assert "body.queue-modern-shell-active .migrationTopbar" in css
+    assert "app.css?v=435" in html and "torrents.js?v=435" in html
+
+
 def test_torrent_mobile_detail_and_home_desktop_mocks_cover_the_new_flows():
     mobile = (ROOT / "mockups/pimedia-torrents-mobile-series-detail-redesign.html").read_text()
     home = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.html").read_text()

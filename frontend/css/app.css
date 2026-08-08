@@ -321,7 +321,26 @@
   --qv2-blue:#72b8ff; --qv2-cyan:#61e6d0; --qv2-green:#72e8a8;
   --qv2-orange:#ffbd78; --qv2-red:#ff7f92; --qv2-text:#edf5fd;
   --qv2-muted:#8ea0b2; --qv2-line:rgba(150,177,204,.17);
+  --ud-bg:#080d13; --ud-side:#0c1219; --ud-panel:#111820;
+  --ud-line:#263341; --ud-text:#f5f7fa; --ud-muted:#8997a7;
+  --ud-blue:#72b8ff; --ud-green:#72e8a8;
   color:var(--qv2-text);
+}
+.queueDesktopV3Side,.queueDesktopV3Top { display:none; }
+@media(min-width:761px) {
+  body.queue-modern-shell-active { overflow-x:hidden; background:#080d13; }
+  body.queue-modern-shell-active .migrationTopbar { display:none!important; }
+  body.queue-modern-shell-active .migration-shell .app-main { width:100%; margin-left:0; padding-top:0!important; }
+  body.queue-modern-shell-active .migration-shell .app-main>.wrap.queueV2 {
+    width:100%; max-width:none; min-height:100dvh; margin:0; padding:106px 30px 90px 276px;
+    background:radial-gradient(circle at 82% 4%,rgba(114,184,255,.07),transparent 28%),#080d13;
+  }
+  .queueV2 .queueDesktopV3Side,.queueV2 .queueDesktopV3Top { display:flex; }
+  .queueV2 .queueDesktopV3Top { display:grid; }
+  .queueV2 .queueDesktopV3Side { color:var(--qv2-text); }
+  .queueV2 .queueDesktopV3Top { color:var(--qv2-text); }
+  .queueV2 .queueDesktopV3Top>form button { min-width:58px; }
+  .queueV2 .queueFilterBar { top:86px; }
 }
 .queueV2Hero { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr); gap:24px; min-height:310px; margin-bottom:18px; padding:34px; overflow:hidden; border:1px solid var(--qv2-line); border-radius:28px; background:radial-gradient(circle at 88% 8%,rgba(114,184,255,.2),transparent 35%),linear-gradient(145deg,#131d28,#0a1017); box-shadow:0 24px 70px rgba(0,0,0,.28); }
 .queueV2HeroCopy { align-self:center; }
@@ -390,6 +409,7 @@
   .queueV2 .queueFilterSearch { grid-column:1; }
 }
 @media(min-width:761px) and (max-width:1050px) {
+  body.queue-modern-shell-active .migration-shell .app-main>.wrap.queueV2 { padding-right:22px; padding-left:234px; }
   .queueV2Hero { grid-template-columns:1fr; }
   .queueV2HeroStats { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
