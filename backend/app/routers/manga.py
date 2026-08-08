@@ -16,6 +16,7 @@ from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import user_lists
 from app.services.manga import store, updater
+from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources import registry
 
 router = APIRouter()
@@ -82,9 +83,10 @@ def _owner(claims: dict) -> str:
 
 def _allowed_image_host(hostname: str) -> bool:
     host = (hostname or "").lower().strip(".")
+    if is_mgeko_image_cdn(host):
+        return True
     suffixes = (
         "mgeko.cc",
-        "imgsrv4.com",
         "mgekocdn.com",
         "mangageko.com",
         "hivetoons.org",
@@ -99,7 +101,7 @@ def _allowed_image_host(hostname: str) -> bool:
 
 def _image_referer(parsed) -> str:
     host = (parsed.hostname or "").lower().strip(".")
-    if host == "mgeko.cc" or host.endswith(".mgeko.cc"):
+    if is_mgeko_image_cdn(host) or host == "mgeko.cc" or host.endswith(".mgeko.cc"):
         return "https://www.mgeko.cc/"
     if host == "hivetoons.org" or host.endswith(".hivetoons.org"):
         return "https://hivetoons.org/"

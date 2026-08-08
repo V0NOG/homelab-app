@@ -1,6 +1,9 @@
 import asyncio
+from urllib.parse import urlparse
 
 from app.services.manga import store
+from app.routers import manga as manga_router
+from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources import registry
 
 
@@ -17,6 +20,17 @@ class _PageSource:
             "data_saver": data_saver,
             "pages": [{"index": 0, "url": self.url}],
         }
+
+
+def test_numbered_mgeko_image_hosts_are_allowed_with_the_mgeko_referer():
+    for host in ("imgsrv4.com", "imgsrv5.com", "imgsrv27.com"):
+        assert is_mgeko_image_cdn(host)
+        assert manga_router._allowed_image_host(host)
+        assert manga_router._image_referer(urlparse(f"https://{host}/chapter/1.jpg")) == "https://www.mgeko.cc/"
+        assert registry._page_headers(f"https://{host}/chapter/1.jpg")["Referer"] == "https://www.mgeko.cc/"
+
+    assert not is_mgeko_image_cdn("imgsrv.com")
+    assert not manga_router._allowed_image_host("imgsrv5.com.example.org")
 
 
 def test_chapter_pages_use_working_primary_source(monkeypatch):

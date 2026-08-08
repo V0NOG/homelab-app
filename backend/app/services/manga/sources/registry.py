@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.services.manga.schemas import MangaChapter, MangaSearchResult
+from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources.base import MangaSource
 from app.services.manga.sources.asurascans import AsuraScansSource
 from app.services.manga.sources.comick import ComickSource
@@ -620,7 +621,7 @@ def _page_headers(url: str) -> dict[str, str]:
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     referer = f"{parsed.scheme}://{parsed.netloc}/"
-    if host == "imgsrv4.com" or host.endswith(".imgsrv4.com") or host.endswith(".mgeko.cc"):
+    if is_mgeko_image_cdn(host) or host.endswith(".mgeko.cc"):
         referer = "https://www.mgeko.cc/"
     elif host.endswith(".mangakatana.com") or host == "mangakatana.com":
         referer = "https://mangakatana.com/"
