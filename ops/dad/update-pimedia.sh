@@ -34,23 +34,29 @@ case "$media_host_path" in
     exit 1
     ;;
 esac
-mkdir -p \
-  "$media_host_path/Downloads/Torrents/complete" \
-  "$media_host_path/Downloads/Torrents/incomplete"
+if ! timeout --kill-after=2s 10s mkdir -p \
+    "$media_host_path/Downloads/Torrents/complete" \
+    "$media_host_path/Downloads/Torrents/incomplete"; then
+  log "NAS media path is unavailable; leaving the current deployment untouched"
+  exit 1
+fi
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   log "Tracked files are modified; refusing automatic deployment"
   exit 1
 fi
 
-git fetch --quiet origin dad-stable
+if ! timeout --kill-after=5s 120s git fetch --quiet origin dad-stable; then
+  log "Could not fetch dad-stable within 120 seconds; leaving the current deployment untouched"
+  exit 1
+fi
 target_commit="$(git rev-parse "$STABLE_REF")"
 current_commit="$(git rev-parse HEAD)"
 
 if [ "$target_commit" = "$current_commit" ]; then
-  if curl -fsS "$HEALTH_URL" >/dev/null \
-      && curl -fsS "$WORKOUT_HEALTH_URL" >/dev/null \
-      && curl -fsS "$WORKOUT_WEB_URL" >/dev/null; then
+  if curl --connect-timeout 2 --max-time 5 -fsS "$HEALTH_URL" >/dev/null \
+      && curl --connect-timeout 2 --max-time 5 -fsS "$WORKOUT_HEALTH_URL" >/dev/null \
+      && curl --connect-timeout 2 --max-time 5 -fsS "$WORKOUT_WEB_URL" >/dev/null; then
     log "Already running healthy stable commit ${current_commit:0:12}"
     exit 0
   fi
@@ -84,9 +90,9 @@ if ! docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d transmission
 fi
 
 for _ in $(seq 1 30); do
-  if curl -fsS "$HEALTH_URL" >/dev/null \
-      && curl -fsS "$WORKOUT_HEALTH_URL" >/dev/null \
-      && curl -fsS "$WORKOUT_WEB_URL" >/dev/null; then
+  if curl --connect-timeout 2 --max-time 5 -fsS "$HEALTH_URL" >/dev/null \
+      && curl --connect-timeout 2 --max-time 5 -fsS "$WORKOUT_HEALTH_URL" >/dev/null \
+      && curl --connect-timeout 2 --max-time 5 -fsS "$WORKOUT_WEB_URL" >/dev/null; then
     log "Deployment healthy at ${target_commit:0:12}"
     exit 0
   fi

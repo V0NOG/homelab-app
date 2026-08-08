@@ -174,6 +174,12 @@ def test_home_and_dad_compose_include_the_complete_workout_stack():
     assert "WORKOUT_ADMIN_URL: http://workout-api:5050" in dad
     assert "workout-api workout-web" in updater
     assert "WORKOUT_HEALTH_URL" in updater
+    assert "timeout --kill-after=2s 10s mkdir -p" in updater
+    assert "timeout --kill-after=5s 120s git fetch" in updater
+    assert "curl --connect-timeout 2 --max-time 5" in updater
+
+    pimedia_image = (ROOT / "ops/pimedia/Dockerfile").read_text()
+    assert "curl --connect-timeout 1 --max-time 3 -fsS" in pimedia_image
 
 
 def test_frontend_uses_reliable_workout_navigation_and_shared_settings_icon():
