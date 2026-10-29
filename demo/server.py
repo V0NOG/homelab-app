@@ -285,18 +285,23 @@ class DemoData:
         if path == "/api/v1/manga/library": return 200, {"items": MANGA[:4]}
         if path == "/api/v1/manga/recommendations": return 200, {"items": MANGA, "errors": []}
         if path == "/api/v1/manga/recommendations/seeds" or path == "/api/v1/manga/search": return 200, {"items": MANGA, "results": MANGA}
-        if path.endswith("/chapters") and "/api/v1/manga/series/" in path:
-            chapters = [{"id": f"chapter-{n}", "source_id": f"chapter-{n}", "source": "mangakatana", "chapter": str(n), "title": f"Chapter {n}", "published_at": NOW - (190-n)*86400} for n in range(190, 179, -1)]
-            return 200, {"chapters": chapters, "cached": True, "chapter_status": {"min_chapter": "1", "max_chapter": "190", "merged_sources": [{"source": "mangakatana", "chapter_count": 190}]}}
-        if "/api/v1/manga/series/" in path: return 200, {**MANGA[0], "chapters": []}
+        if "/api/v1/manga/series/" in path:
+            # Every chapter from 1, merged from two sources, like the real reader.
+            chapters = [{"id": f"chapter-{n}", "source_id": f"chapter-{n}", "source": "mangakatana" if n > 40 else "mgeko", "chapter": str(n), "chapter_number": n, "title": f"Chapter {n}", "pages": 6, "published_at": NOW - (190-n)*86400} for n in range(190, 0, -1)]
+            status = {"count": 190, "min_chapter": "1", "max_chapter": "190", "has_gap": False, "missing_ranges": [], "merged_sources": [{"source": "mangakatana", "chapter_count": 150}, {"source": "mgeko", "chapter_count": 190}]}
+            if path.endswith("/chapters"): return 200, {"chapters": chapters, "cached": True, "chapter_status": status}
+            return 200, {**MANGA[0], "chapters": chapters, "chapter_status": status}
+        if path.startswith("/api/v1/manga/chapters/") and path.endswith("/pages"):
+            chapter = path.split("/")[-2]
+            return 200, {"source": "mangakatana", "chapter_id": chapter, "pages": [{"index": i, "url": art(f"{chapter} page {i + 1}")} for i in range(6)]}
         if path == "/api/v1/manga/history/duplicates": return 200, {"groups": []}
 
         if path == "/api/v1/files/roots": return 200, {"roots": [{"name": "media", "label": "All Media", "path": "/demo-media"}, {"name": "books", "label": "Books", "path": "/demo-media/Books"}, {"name": "my-files", "label": "My Files", "path": "/demo-media/Users/demo"}]}
         if path == "/api/v1/files/list": return 200, self.file_listing(query.get("path", [""])[0], query.get("root", ["media"])[0])
         if path == "/api/v1/files/search": return 200, {"items": self.file_listing("", "media")["items"], "results": self.file_listing("", "media")["items"]}
 
-        if path == "/api/services/health": return 200, {"ok": True, "services": {card["id"]: {"ok": True, "message": "Online", "latency_ms": 10 + i * 4} for i, card in enumerate(self.service_cards())}, "checked_at": NOW, "demo": True}
-        if path == "/api/services/storage": return 200, {"path": "/demo-media", "total": 8_000_000_000_000, "used": 5_120_000_000_000, "free": 2_880_000_000_000, "percent": 64, "mount": "pinas.local:/media", "ok": True}
+        if path == "/api/services/health": return 200, {"ok": True, "services": {card["id"]: {"ok": True, "status": 200, "message": "Online", "latency_ms": 10 + i * 4} for i, card in enumerate(self.service_cards())}, "checked_at": NOW, "demo": True}
+        if path == "/api/services/storage": return 200, {"media": {"total_gb": 8000.0, "used_gb": 5120.0, "free_gb": 2880.0, "used_pct": 64.0, "paths": ["media", "music", "movies", "tv", "books"]}, "youtube": {"total_gb": 2000.0, "used_gb": 410.0, "free_gb": 1590.0, "used_pct": 20.5, "paths": ["youtube", "audiobooks"]}}
         if path == "/api/services/storage/categories": return 200, {"total_bytes": 5_120_000_000_000, "items": [{"name": "Movies", "bytes": 2_450_000_000_000, "count": 248}, {"name": "TV", "bytes": 1_780_000_000_000, "count": 1824}, {"name": "Music", "bytes": 520_000_000_000, "count": 14820}, {"name": "Books & Manga", "bytes": 370_000_000_000, "count": 912}]}
         if path == "/api/services/setup-info": return 200, {"services": [{**card, "url": f"http://pimedia.local:{port}"} for card, port in zip(self.service_cards(), [8096, 4533, 9091, 13378, 2283, 5050])], "tailscale": {"enabled": True, "hostname": "pimedia", "url": "http://pimedia:8009"}, "addresses": {"lan": "http://pimedia.local:8009", "demo": "http://127.0.0.1:8009"}}
         if path == "/api/v1/admin/users": return 200, {"items": [{"username": "demo", "display_name": "Demo Admin", "is_admin": True, "enabled": True, "services": {"jellyfin": True, "navidrome": True, "audiobookshelf": True, "immich": True}}, {"username": "alex", "display_name": "Alex", "is_admin": False, "enabled": True, "services": {"jellyfin": True, "navidrome": True}}, {"username": "sam", "display_name": "Sam", "is_admin": False, "enabled": True, "services": {"jellyfin": True, "audiobookshelf": True}}]}

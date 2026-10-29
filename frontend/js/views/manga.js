@@ -921,7 +921,9 @@ function mangaView() {
       ];
       return candidates.find(url => {
         const lowered = String(url || '').toLowerCase();
-        return url && !lowered.includes('default-placeholder') && !lowered.includes('/placeholder');
+        let decoded = lowered;
+        try { decoded = decodeURIComponent(lowered); } catch {}
+        return url && !decoded.includes('default-placeholder') && !decoded.includes('/placeholder') && !decoded.includes('/og-image/');
       }) || '';
     },
 

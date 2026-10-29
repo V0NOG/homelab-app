@@ -304,7 +304,7 @@ class MangaKatanaSource(MangaSource):
     async def get_chapters(self, source_id: str, limit: int = 200) -> list[MangaChapter]:
         slug = _series_slug(source_id)
         html = await _get_text(f"/manga/{slug}")
-        return await asyncio.to_thread(_parse_chapters, slug, html, max(1, min(limit, 1000)))
+        return await asyncio.to_thread(_parse_chapters, slug, html, max(1, min(limit, 2000)))
 
     async def popular(self, limit: int = 20) -> list[MangaSearchResult]:
         html = await _get_text("/latest")

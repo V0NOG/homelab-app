@@ -68,7 +68,7 @@ function activityView() {
         this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v2') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
       try {
-        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v3') || '{}');
+        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v5') || '{}');
         if (Array.isArray(cached.items) && cached.items.length && Date.now() - Number(cached.savedAt || 0) < 6 * 60 * 60 * 1000) {
           this.homeRecommendations = cached.items.slice(0, 12);
           this._homeRecommendationsCachedAt = Number(cached.savedAt || 0);
@@ -78,9 +78,13 @@ function activityView() {
       // x-data is initialized while the sign-in view is still mounted. Do not
       // start a failing set of protected requests before a token exists.
       window.addEventListener('pimedia:queue-updated', () => {
+        this.refreshReviewSoon();
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
       });
-      window.addEventListener('pimedia:activity-refresh', () => this.queueRefresh());
+      window.addEventListener('pimedia:activity-refresh', () => {
+        this.refreshReviewSoon();
+        this.queueRefresh();
+      });
       if (!Alpine.store('app').token) return;
       await this.refreshAll();
     },
@@ -98,6 +102,38 @@ function activityView() {
     queueRefresh() {
       clearTimeout(this._refreshQueued);
       this._refreshQueued = setTimeout(() => this.refreshAll(false), 250);
+    },
+
+    // The dashboard refresh is throttled to 10s, so a transfer that PiMedia
+    // auto-moves right after Home loads would otherwise stay in "Needs you".
+    // The review list is cheap, so refetch it on every queue change.
+    refreshReviewSoon() {
+      if (!Alpine.store('app').token) return;
+      clearTimeout(this._reviewRefreshTimer);
+      this._reviewRefreshTimer = setTimeout(async () => {
+        try {
+          await this._refreshPromise;
+          this.reviewItems = (await API.activityNeedsReview()).items || [];
+        } catch {}
+      }, 300);
+    },
+
+    // Drop review rows whose torrent the live queue already shows as moved,
+    // failed or removed, so Home never asks to review finished work.
+    liveReviewItems() {
+      const rows = this.reviewItems || [];
+      const queue = Alpine.store('queue');
+      const torrents = queue?.torrentItems || [];
+      if (!torrents.length) return rows;
+      const byId = new Map(torrents.map(row => [String(row.id), row]));
+      return rows.filter(item => {
+        if (item?.source !== 'torrent' && item?.action !== 'review_torrent') return true;
+        const id = String(item?.item?.id || String(item?.id || '').replace(/^torrent:/, ''));
+        const live = byId.get(id);
+        if (!live) return true;
+        if (live.archived_at) return false;
+        return !live.queue_group || live.queue_group === 'ready';
+      });
     },
 
     refreshAll(showSpinner = true) {
@@ -259,6 +295,63 @@ function activityView() {
         { tab: 'offline', label: 'Offline', sub: 'Ready on this device' },
         { tab: 'files', label: 'Files', sub: counts.files ? `${counts.files} indexed files` : 'Browse PiNAS' },
       ];
+    },
+
+    // ── Glass Home (overview) ─────────────────────────────────────────
+    // The feature card shows what to continue first, otherwise a pick.
+    gsHomeHero() {
+      const resume = this.continueItems()[0];
+      if (resume) return { kind: 'continue', item: resume };
+      const pick = this.homeMobileHeroItem();
+      if (pick) return { kind: 'pick', item: pick };
+      return { kind: 'none', item: null };
+    },
+
+    gsHomeHeroImage() {
+      const item = this.gsHomeHero().item;
+      return this.normalizeArtworkUrl(item?.image || item?.posterUrl || item?.coverUrl || item?.artworkUrl || '') || '';
+    },
+
+    gsHomeFeatureStyle() {
+      const image = this.gsHomeHeroImage() || this.homeFallbackHeroImage();
+      return `--gs-feature-image:url("${String(image).replace(/"/g, '%22')}")`;
+    },
+
+    gsHomeKicker() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') {
+        return { music: 'Continue listening', audiobooks: 'Continue listening', books: 'Continue reading', manga: 'Continue reading' }[hero.item.target] || 'Continue watching';
+      }
+      if (hero.kind === 'pick') return `Picked for you · ${this.recommendationTargetLabel(hero.item.target)}`;
+      return `${this.homeTimeGreeting()}, ${Alpine.store('app')?.user?.username || 'there'}`;
+    },
+
+    gsHomeTitle() {
+      const hero = this.gsHomeHero();
+      return hero.item ? hero.item.title : 'Everything in one place.';
+    },
+
+    gsHomeText() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') return hero.item.sub || this.recommendationTargetLabel(hero.item.target);
+      if (hero.kind === 'pick') return hero.item.overview || this.homeSearchRowDetail({ ...hero.item, subtitle: hero.item.meta });
+      return 'Search every library, or open an app to start watching, reading or listening.';
+    },
+
+    gsHomeOpenHero() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') return this.openContinueItem(hero.item);
+      if (hero.kind === 'pick') return this.openHomeRecommendation(hero.item);
+      return this.focusHomeSearch();
+    },
+
+    gsAgo(ts) {
+      const seconds = Math.max(0, Date.now() / 1000 - Number(ts || 0));
+      if (!ts) return '';
+      if (seconds < 60) return 'Just now';
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+      if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+      return `${Math.floor(seconds / 86400)}d ago`;
     },
 
     homeDesktopHeroItem() {
@@ -483,6 +576,23 @@ function activityView() {
       } finally {
         if (seq === this._homeSearchSeq) this.homeSearchLoading = false;
       }
+    },
+
+    // One short detail line for a search row: the kind already shows as a tag,
+    // so drop it and any repeated parts from the subtitle.
+    homeSearchRowDetail(item) {
+      const kind = String(this.recommendationTargetLabel(item?.target) || '').toLowerCase();
+      const skip = new Set([kind, 'movie', 'tv', 'movies', 'track', 'music', 'result']);
+      const seen = new Set();
+      const parts = String(item?.subtitle || item?.meta || '').split(' · ')
+        .map(part => part.trim())
+        .filter(part => {
+          const key = part.toLowerCase();
+          if (!part || skip.has(key) || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      return parts.slice(0, 3).join(' · ') || this.recommendationTargetLabel(item?.target);
     },
 
     homeSearchDropdownItems() {
@@ -722,7 +832,7 @@ function activityView() {
         sourceId: item?.source_id || item?.sourceId || item?.id || '',
         subtitle,
         overview: item?.overview || item?.description || item?.summary || '',
-        image: this.normalizeArtworkUrl(item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || item?.artworkUrl || item?.imageUrl || item?.image || ''),
+        image: (target === 'manga' ? (url => this.mangaArtworkUrl(url)) : (url => this.normalizeArtworkUrl(url)))(item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || item?.artworkUrl || item?.imageUrl || item?.image || ''),
         raw: item,
       };
     },
@@ -898,6 +1008,7 @@ function activityView() {
     async loadHomeRecommendations(refresh = false) {
       if (this.homeRecommendationsLoading) return;
       if (!refresh && this._homeRecommendationsCachedAt && Date.now() - this._homeRecommendationsCachedAt < 30 * 60 * 1000) return;
+      if (refresh) API.invalidateCache?.('/api/v1/manga/recommendations');
       const showLoading = refresh || !this.homeRecommendations.length;
       this.homeRecommendationsLoading = showLoading;
       this.homeRecommendationsStatus = refresh
@@ -932,7 +1043,7 @@ function activityView() {
         this.startHomeHeroTimer();
         if (next.length) {
           this._homeRecommendationsCachedAt = Date.now();
-          try { localStorage.setItem('hl_home_recommendations_v3', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
+          try { localStorage.setItem('hl_home_recommendations_v5', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
         }
       };
       try {
@@ -983,11 +1094,21 @@ function activityView() {
 	      // Local music recommendations already carry the Navidrome album ID,
 	      // even when their serialized artworkUrl is empty. Use the authenticated
 	      // cached cover route instead of showing an unadorned music card.
-	      const image = suppliedArtwork || (
+	      // Manga: use the same cover order as the Manga app (stored cover,
+	      // then each source's cover) and keep the others as fallbacks, since
+	      // a single manga CDN often refuses a cover.
+	      const mangaCovers = target === 'manga'
+	        ? [...new Set([
+	          item?.cover_object_url, item?.cover_url, item?.coverUrl,
+	          ...(item?.available_sources || []).map(src => src?.cover_url || src?.coverUrl || ''),
+	        ].map(url => this.mangaArtworkUrl(url)).filter(Boolean))]
+	        : [];
+	      const rawImage = target === 'manga' ? (mangaCovers[0] || '') : (suppliedArtwork || (
 	        target === 'music' && item?.album?.id && typeof API !== 'undefined' && API.naviCoverUrl
 	          ? API.naviCoverUrl(item.album.id)
 	          : ''
-	      );
+	      ));
+	      const image = rawImage;
       const meta = [
         section,
         target === 'torrents' ? (item?.type === 'tv' ? 'TV' : 'Movie') : '',
@@ -1004,6 +1125,7 @@ function activityView() {
         meta,
         overview: item?.overview || item?.description || item?.summary || '',
 	        image: this.normalizeArtworkUrl(image),
+        imageAlternates: mangaCovers.slice(1, 3),
         query: item?.searchQuery || title,
         raw: item,
       };
@@ -1173,6 +1295,24 @@ function activityView() {
       const image = this.normalizeArtworkUrl(value || '');
       if (!image) return '';
       return image.replace(/\/t\/p\/(?:w185|w342|w500)\//, '/t/p/w780/');
+    },
+
+    // Manga hosts refuse hotlinked covers, so remote manga art goes through
+    // the same allow-listed image proxy the Manga app uses.
+    mangaArtworkUrl(value) {
+      const raw = String(value || '').trim();
+      // Placeholders and og:image share cards (wide banners with the title
+      // printed on them) are not covers.
+      let decoded = raw;
+      try { decoded = decodeURIComponent(raw); } catch {}
+      if (!raw || /default-placeholder|\/placeholder|\/og-image\/|\/api\/og/i.test(decoded)) return '';
+      try {
+        const url = new URL(raw, window.location.origin);
+        if (url.origin === window.location.origin || !/^https?:$/.test(url.protocol)) return url.href;
+        return `/api/v1/manga/image?url=${encodeURIComponent(url.href)}`;
+      } catch {
+        return raw;
+      }
     },
 
     normalizeArtworkUrl(value) {
@@ -1521,14 +1661,13 @@ function activityView() {
       const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'PiMedia').trim();
       const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
       const safeTitle = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r"><stop stop-color="white" stop-opacity=".24"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" rx="34" fill="url(#g)"/><circle cx="390" cy="110" r="230" fill="url(#r)"/><path d="M-30 560 510 280v260L-30 720Z" fill="white" opacity=".08"/><text x="42" y="112" fill="white" opacity=".72" font-family="system-ui" font-size="26" font-weight="800" letter-spacing="7">PIMEDIA</text><text x="42" y="350" fill="white" font-family="system-ui" font-size="128" font-weight="900">${initials}</text><text x="42" y="620" fill="white" font-family="system-ui" font-size="30" font-weight="800">${safeTitle.slice(0, 24)}</text></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r" cx=".5" cy=".38" r=".6"><stop stop-color="white" stop-opacity=".22"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" fill="url(#g)"/><rect width="480" height="720" fill="url(#r)"/><text x="240" y="330" text-anchor="middle" fill="white" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="132" font-weight="800">${initials}</text><text x="240" y="430" text-anchor="middle" fill="white" fill-opacity=".86" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="30" font-weight="700">${safeTitle.slice(0, 22)}</text></svg>`;
       const fallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
       // A generated title cover is always the final image layer. If an
       // upstream cover disappears, the card never becomes blank or exposes
       // the browser's broken-image/question-mark treatment.
-      const layers = image
-        ? `url("${String(image).replace(/"/g, '%22')}"),url("${fallback}")`
-        : `url("${fallback}")`;
+      const urls = [image, ...(item?.imageAlternates || [])].filter(Boolean);
+      const layers = [...urls.map(url => `url("${String(url).replace(/"/g, '%22')}")`), `url("${fallback}")`].join(',');
       return `--home-cover-image:${layers};--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
     },
 
@@ -1565,7 +1704,7 @@ function activityView() {
         kind: 'alert',
         raw: alert,
       }));
-      const review = (this.reviewItems || []).map(item => ({
+      const review = this.liveReviewItems().map(item => ({
         id: item.id,
         title: item.title,
         message: item.message || (item.source === 'music' ? 'Music import needs repair' : 'Ready to review and move'),
@@ -1583,7 +1722,7 @@ function activityView() {
     },
 
     reviewTorrentItems() {
-      return (this.reviewItems || [])
+      return this.liveReviewItems()
         .filter(item => item?.action === 'review_torrent' || item?.source === 'torrent' || item?.item?.id)
         .map(item => item.item ? { ...item.item, _reviewTitle: item.title || item.item.title, _reviewMessage: item.message || '' } : item)
         .slice(0, 5);
@@ -2162,6 +2301,23 @@ function activityView() {
         maintenance: 'R',
         lists: 'L',
       }[kind] || 'i';
+    },
+
+    // Line icons for activity rows; eventIcon() stays as the text fallback.
+    eventIconSvg(kind) {
+      const paths = {
+        torrent: '<path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/>',
+        music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+        kindle: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/>',
+        kobo: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/>',
+        duplicates: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+        recommendations: '<path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7Z"/>',
+        schedule: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        maintenance: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/>',
+        lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+      };
+      const body = paths[kind] || '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
+      return `<svg class="gsEvIco" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
     },
 
     fmtWhen(ts) {

@@ -11,15 +11,15 @@ document.addEventListener('alpine:init', () => {
      so they're safe to define before Alpine initialises views.        */
 
   const NAV = [
-    { id: 'nav-activity',        label: 'Home',              badge: 'New', hint: 'Dashboard, alerts and review queue', icon: 'queue',      tab: 'activity' },
-    { id: 'nav-torrent-cinema',  label: 'Torrent',           badge: 'New', hint: 'New torrent discovery, detail, queue and review pages', icon: 'torrents', tab: 'torrent_cinema' },
-    { id: 'nav-music-cinema',    label: 'Music',             badge: 'New', hint: 'New music discovery, details, queue, library and repair pages', icon: 'music', tab: 'music_cinema' },
-    { id: 'nav-books',           label: 'Books',             badge: 'New', hint: 'New books, audiobooks, reader, lists and delivery pages', icon: 'books', tab: 'books' },
-    { id: 'nav-manga-cinema',    label: 'Manga',             badge: 'New', hint: 'New manga discovery, library, details and reader pages', icon: 'manga', tab: 'manga_cinema' },
-    { id: 'nav-offline',         label: 'Offline',           badge: 'Tool', hint: 'Saved movies, books, manga, and offline downloads', icon: 'offline', tab: 'offline' },
-    { id: 'nav-files',           label: 'Files',             badge: 'Tool', hint: 'Browse and manage media files', icon: 'files', tab: 'files' },
-    { id: 'nav-queue',           label: 'Queue',             badge: 'Tool', hint: 'Active downloads and requests', icon: 'queue', tab: 'queue' },
-    { id: 'nav-settings',        label: 'Settings',          badge: 'Tool', hint: 'Services, storage, account', icon: 'settings', tab: 'settings' },
+    { id: 'nav-activity',        label: 'Home',              hint: 'Overview, picks and activity', icon: 'queue',      tab: 'activity' },
+    { id: 'nav-torrent-cinema',  label: 'Watch',             hint: 'Movies, TV and anime', icon: 'torrents', tab: 'torrent_cinema' },
+    { id: 'nav-music-cinema',    label: 'Music',             hint: 'Songs, albums and playlists', icon: 'music', tab: 'music_cinema' },
+    { id: 'nav-books',           label: 'Books',             hint: 'Books, audiobooks and the reader', icon: 'books', tab: 'books' },
+    { id: 'nav-manga-cinema',    label: 'Manga',             hint: 'Library, updates and the reader', icon: 'manga', tab: 'manga_cinema' },
+    { id: 'nav-offline',         label: 'Offline',           hint: 'Saved on this device', icon: 'offline', tab: 'offline' },
+    { id: 'nav-files',           label: 'Files',             hint: 'Browse your server files', icon: 'files', tab: 'files' },
+    { id: 'nav-queue',           label: 'Downloads',         hint: 'Transfers and imports', icon: 'queue', tab: 'queue' },
+    { id: 'nav-settings',        label: 'Settings',          hint: 'Services, storage and account', icon: 'settings', tab: 'settings' },
   ];
 
   const ACTIONS = [

@@ -16,7 +16,6 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
 
     assert "torrent-mobile-shell-active" in html
     assert 'class="torrentMobileV2"' in html
-    assert 'class="torrentCinemaShell torrentShell"' in html
     assert ".torrentCinemaMobilePage .torrentMobileV2 { display: none; }" in css
     assert "@media (max-width: 760px)" in css
     assert ".torrentCinemaMobilePage .torrentCinemaFrame > .torrentCinemaShell { display: none !important; }" in css
@@ -49,7 +48,7 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert "this.mobileTorrentScope === 'missing';" in js
     assert "{ force: true }" in js
     assert "All '+torrentMobileBundleSeasons().length+' seasons" in html
-    assert '>Release</span><select' not in html[html.index('class="torrentMobileV2"'):html.index('class="torrentCinemaShell torrentShell"')]
+    assert '>Release</span><select' not in html[html.index('class="torrentMobileV2"'):html.index('class="torrentDesktopV3"')]
     assert "Exact torrent search" in html
     assert "Every provider" in html
     assert "manualTorrentCandidateRows()" in html

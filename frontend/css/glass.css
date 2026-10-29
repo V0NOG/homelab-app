@@ -1,0 +1,654 @@
+/* ════════════════════════════════════════════════════════════════════════
+   PiMedia liquid glass
+   Loaded after app.css. Everything here is scoped to html.gs-glass, which
+   js/glass-shell.js sets from Settings › Appearance (hl_glass: vivid, soft or
+   off). With "off" the app falls back to the previous opaque look.
+
+   Layers, back to front:
+     #gsScene        fixed wallpaper + veil, behind the whole app
+     area content    translucent surfaces (glass-sweep.css swaps opaque fills)
+     .gsSide         one floating glass sidebar for every app, ≥761px
+   Breakpoints follow the approved mock: phone ≤760 (existing mobile shells),
+   tablet 761–1023 (icon rail), laptop 1024–1279 (compact sidebar), desktop ≥1280.
+   ════════════════════════════════════════════════════════════════════════ */
+
+html.gs-glass {
+  --gs-ink: #f6f9fc;
+  --gs-ink-soft: #dbe5ec;
+  --gs-ink-mute: #aebdc8;
+  --gs-ink-on-lens: #0f1e2d;
+  --gs-deep: rgba(8, 14, 22, .34);
+  --gs-fill: rgba(28, 42, 56, .44);
+  --gs-fill-2: rgba(255, 255, 255, .075);
+  --gs-fill-3: rgba(255, 255, 255, .11);
+  --gs-tint: rgba(58, 82, 100, .38);
+  --gs-tint-panel: rgba(30, 46, 60, .5);
+  --gs-tint-strong: rgba(20, 32, 44, .84);
+  --gs-line: rgba(232, 244, 255, .12);
+  --gs-edge: rgba(232, 244, 255, .24);
+  --gs-edge-soft: rgba(232, 244, 255, .13);
+  --gs-hover: rgba(255, 255, 255, .085);
+  --gs-sheen: linear-gradient(140deg, rgba(255,255,255,.17), rgba(255,255,255,.035) 42%, rgba(255,255,255,.012) 64%, rgba(190,220,240,.08));
+  --gs-depth: inset 0 1px 1px rgba(255,255,255,.34), inset 0 -1px 1px rgba(255,255,255,.06), 0 12px 36px rgba(4,16,28,.28);
+  --gs-lens: linear-gradient(140deg, rgba(248,252,255,.97), rgba(218,234,244,.93));
+  --gs-lens-glow: 0 0 18px rgba(214,238,255,.36);
+  --gs-veil: rgba(10, 18, 26, .56);
+  --gs-blur: 26px;
+  --gs-spring: cubic-bezier(.34, 1.4, .64, 1);
+  --gs-ease: cubic-bezier(.22, .8, .25, 1);
+  /* Width of the column the glass sidebar occupies, gaps included. */
+  --gs-col: 0px;
+  background: #1b2a35;
+}
+html.gs-glass.gs-soft { --gs-veil: rgba(10, 18, 26, .64); }
+/* Readability: the legacy muted text tokens (.34 / .60 alpha) were tuned for
+   an opaque black page and fall below 4.5:1 over glass. Lift them and thicken
+   panel fills a little so text never fights the wallpaper. */
+html.gs-glass:not([data-theme="light"]) {
+  --text-2: rgba(236, 242, 247, .8);
+  --text-3: rgba(226, 235, 242, .66);
+  --muted: rgba(226, 235, 242, .66);
+  --gs-fill: rgba(24, 37, 50, .56);
+  --gs-tint-panel: rgba(26, 41, 55, .6);
+}
+html.gs-glass body { background: transparent !important; }
+
+@media (min-width: 761px)  { html.gs-glass { --gs-col: 96px; } }
+@media (min-width: 1024px) { html.gs-glass { --gs-col: 244px; } }
+@media (min-width: 1280px) { html.gs-glass { --gs-col: 276px; } }
+
+/* ── Scene ─────────────────────────────────────────────────────────────── */
+#gsScene { display: none; }
+html.gs-glass #gsScene { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #22394a; }
+#gsScene .gsSceneLayer { position: absolute; inset: -4%; background: center / cover no-repeat; opacity: 0; transition: opacity 900ms var(--gs-ease), filter 700ms var(--gs-ease); }
+#gsScene .gsSceneLayer.is-on { opacity: 1; }
+html.gs-soft #gsScene .gsSceneLayer { filter: blur(22px) saturate(125%); }
+#gsScene .gsSceneVeil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,18,26,.18), transparent 30%), var(--gs-veil); transition: background 600ms; }
+
+/* Area roots become see-through so the scene shows behind every app. */
+html.gs-glass .app-shell,
+html.gs-glass .app-main,
+html.gs-glass .homeDesktopV2,
+html.gs-glass .torrentDesktopV3,
+html.gs-glass .musicCinemaPage .musicDesktopV2,
+html.gs-glass .booksCinemaPage .booksDesktopV2,
+html.gs-glass .mangaDesktopV2,
+html.gs-glass .torrentCinemaFrame,
+html.gs-glass .torrentCinemaShell,
+html.gs-glass .torrentCinemaMain,
+html.gs-glass .offlinePage,
+html.gs-glass .filesPage,
+html.gs-glass .homeDesktopV2Workspace,
+html.gs-glass .booksDesktopV2Workspace,
+html.gs-glass .booksDesktopV2Main,
+html.gs-glass [class*="MobileV2"][class$="Shell"],
+html.gs-glass .pmMobileUtility { background: transparent !important; }
+
+/* ── Materials ─────────────────────────────────────────────────────────── */
+html.gs-glass .gsGlass {
+  border: 1px solid var(--gs-edge);
+  background: var(--gs-sheen), var(--gs-tint);
+  box-shadow: var(--gs-depth);
+  -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(165%);
+  backdrop-filter: blur(var(--gs-blur)) saturate(165%);
+}
+
+/* Big panels get real frost; smaller cards stay as tints for performance. */
+html.gs-glass .torrentDesktopV3Hero,
+html.gs-glass .musicDesktopV2Hero,
+html.gs-glass .booksDesktopV2Hero,
+html.gs-glass .utilityV3Hero,
+html.gs-glass .utilityV3Panel,
+html.gs-glass .settingsQuickPanel,
+html.gs-glass .torrentDetailHero,
+html.gs-glass .mangaDetailHero,
+html.gs-glass .pmMobileHero {
+  -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(150%);
+  backdrop-filter: blur(var(--gs-blur)) saturate(150%);
+  box-shadow: var(--gs-depth);
+  border-color: var(--gs-edge-soft) !important;
+}
+
+/* ── Unified glass sidebar (≥761px) ───────────────────────────────────── */
+.gsSide { display: none; }
+@media (min-width: 761px) {
+  html.gs-glass .gsSide {
+    position: fixed; z-index: 60; top: 12px; bottom: 12px; left: 12px;
+    width: calc(var(--gs-col) - 24px);
+    display: flex; flex-direction: column;
+    padding: 14px 10px 10px;
+    border-radius: 26px;
+    color: var(--gs-ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+    transition: width 420ms var(--gs-spring);
+  }
+  /* Hide every app's own sidebar but keep its grid column, now sized to ours. */
+  html.gs-glass .homeDesktopV2Side,
+  html.gs-glass .torrentDesktopV3Side,
+  html.gs-glass .musicDesktopV2Side,
+  html.gs-glass .booksDesktopV2Side,
+  html.gs-glass .mangaDesktopV2Side,
+  html.gs-glass .utilityDesktopV2Side { visibility: hidden !important; pointer-events: none !important; }
+  html.gs-glass .homeDesktopV2,
+  html.gs-glass .torrentDesktopV3,
+  html.gs-glass .musicCinemaPage .musicDesktopV2,
+  html.gs-glass .booksCinemaPage .booksDesktopV2,
+  html.gs-glass .torrentCinemaShell.mangaDesktopV2 { grid-template-columns: var(--gs-col) minmax(0, 1fr) !important; }
+  html.gs-glass .homeDesktopV2Side,
+  html.gs-glass .torrentDesktopV3Side,
+  html.gs-glass .musicDesktopV2Side,
+  html.gs-glass .booksDesktopV2Side,
+  html.gs-glass .mangaDesktopV2Side { width: var(--gs-col) !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }
+  html.gs-glass .utilityDesktopV2Side { width: var(--gs-col) !important; }
+  html.gs-glass .utilityDesktopV2Top { left: var(--gs-col) !important; }
+  /* Files and Offline are fixed full-screen pages stacked above the sidebar;
+     start them beside it so the sidebar stays clickable. */
+  html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage) { left: var(--gs-col) !important; right: 0 !important; width: auto !important; }
+  html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage):not(.pmDetailActive) { padding-left: 30px !important; }
+  
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  /* Tablet/laptop: let the search column give way so actions never clip. */
+  html.gs-glass .homeDesktopV2Top,
+  html.gs-glass .torrentDesktopV3Top,
+  html.gs-glass .musicDesktopV2Top,
+  html.gs-glass .booksDesktopV2Top,
+  html.gs-glass .mangaDesktopV2Top,
+  html.gs-glass .utilityDesktopV2Top {
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 360px) auto !important;
+    gap: 12px !important; padding-left: 20px !important; padding-right: 20px !important;
+  }
+}
+
+.gsBrand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 12px; border-radius: 14px; text-align: left; }
+.gsBrand img { width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 1px 1px #fff, 0 4px 12px rgba(0,0,0,.2); flex: none; }
+.gsBrand strong { font-size: 17px; font-weight: 650; letter-spacing: -.03em; flex: 1; }
+.gsBrand small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gs-ink-mute); }
+
+.gsSearch { display: flex; align-items: center; gap: 9px; width: 100%; height: 38px; margin: 0 0 6px; padding: 0 8px 0 12px; border-radius: 999px; border: 1px solid var(--gs-edge-soft); background: rgba(8,18,28,.25); color: var(--gs-ink-mute); font-size: 13.5px; text-align: left; transition: background 160ms, color 160ms; }
+.gsSearch:hover { background: var(--gs-hover); color: var(--gs-ink); }
+.gsSearch span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsSearch kbd { font: 600 11px/1 inherit; font-family: inherit; padding: 3px 7px; border-radius: 7px; border: 1px solid var(--gs-edge-soft); color: var(--gs-ink-mute); }
+
+.gsScroll { flex: 1; overflow: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px; }
+.gsScroll::-webkit-scrollbar { display: none; }
+.gsGroup { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--gs-ink-mute); padding: 14px 10px 6px; }
+.gsNav { position: relative; display: grid; gap: 1px; }
+.gsLens { position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: 38px; border-radius: 13px; background: var(--gs-lens); box-shadow: inset 0 1px 2px #fff, var(--gs-lens-glow); pointer-events: none; transition: transform 460ms var(--gs-spring), height 460ms var(--gs-spring), opacity 200ms; }
+.gsLens.is-gone { opacity: 0; }
+.gsLens.is-moving { animation: gsSquish 460ms var(--gs-ease); }
+@keyframes gsSquish { 35% { scale: 1.06 .86; } 70% { scale: .98 1.03; } }
+.gsApp { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; width: 100%; height: 38px; padding: 0 10px; border-radius: 13px; font-size: 14.5px; font-weight: 500; color: var(--gs-ink-soft); text-align: left; transition: color 200ms, background 160ms; }
+.gsApp svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gsApp:hover { background: var(--gs-hover); }
+.gsApp.is-current { color: var(--gs-ink-on-lens); }
+.gsApp.is-current:hover { background: transparent; }
+.gsApp .gsLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsBadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f2705d; color: #fff; font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.gsApp kbd { font-family: inherit; font-size: 11px; color: var(--gs-ink-mute); opacity: 0; transition: opacity 200ms; }
+.gsSide:hover .gsApp:not(.is-current) kbd { opacity: .8; }
+.gsSubs { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows 420ms var(--gs-ease); }
+.gsSubs.is-open { grid-template-rows: 1fr; }
+.gsSubs > div { min-height: 0; display: grid; gap: 1px; padding-left: 30px; }
+.gsSubs.is-open > div { padding-top: 2px; padding-bottom: 6px; }
+.gsSub { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 10px; border-radius: 10px; font-size: 13.5px; color: var(--gs-ink-mute); text-align: left; transition: color 160ms, background 160ms; }
+.gsSub:hover { background: var(--gs-hover); color: var(--gs-ink); }
+.gsSub.is-on { color: var(--gs-ink); background: var(--gs-hover); font-weight: 600; }
+.gsSub.is-on::before { content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--gs-ink); }
+.gsSub .gsLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.gsFoot { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--gs-line); }
+
+
+
+
+
+
+.gsMe { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 14px; text-align: left; transition: background 160ms; }
+.gsMe:hover { background: var(--gs-hover); }
+.gsAvatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: linear-gradient(140deg, #ffd9a8, #f08a6e); color: #3a1608; flex: none; }
+.gsMe div { flex: 1; min-width: 0; display: grid; }
+.gsMe strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsMe small { font-size: 12px; color: var(--gs-ink-mute); }
+.gsSide button, .gsTabs button { font: inherit; color: inherit; background: none; border: 0; box-shadow: none; cursor: pointer; margin: 0; min-width: 0; }
+.gsSide svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.gsSide [hidden], .gsTabs[hidden], .gsSide[hidden] { display: none !important; }
+.gsSide .gsSearch { border: 1px solid var(--gs-edge-soft); background: rgba(8,18,28,.25); }
+
+.gsSide :focus-visible { outline: 2px solid #a9d6ff; outline-offset: 2px; }
+
+/* Laptop: compact labels, no keyboard hints. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .gsApp kbd { display: none; }
+  .gsSubs > div { padding-left: 26px; }
+}
+/* Tablet: icon rail. Sections move into the app's own top bar tabs. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass .gsSide { padding: 12px 8px 8px; align-items: stretch; }
+  .gsBrand { justify-content: center; padding: 2px 0 10px; }
+  .gsBrand > div, .gsSearch span, .gsSearch kbd, .gsGroup, .gsApp .gsLabel, .gsApp kbd, .gsSubs, .gsMe div { display: none !important; }
+  .gsSearch { width: 44px; height: 44px; margin: 0 auto 6px; padding: 0; justify-content: center; }
+  .gsApp { justify-content: center; height: 44px; padding: 0; }
+  .gsLens { height: 44px; }
+  .gsApp .gsBadge { position: absolute; top: 1px; right: 4px; min-width: 18px; height: 18px; font-size: 10.5px; }
+  .gsGroup + .gsNav { margin-top: 0; }
+  .gsNav + .gsGroup { height: 1px; padding: 0; margin: 8px 10px; background: var(--gs-line); font-size: 0; display: block !important; }
+  .gsMe { justify-content: center; padding: 6px 0; }
+  
+}
+
+/* Tablet section strip (rendered by glass-shell.js under the top bar). */
+.gsTabs { display: none; }
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass .gsTabs.is-on {
+    position: fixed; z-index: 55; left: calc(var(--gs-col) + 4px); right: 16px; bottom: 16px;
+    display: flex; justify-content: center; pointer-events: none;
+  }
+  .gsTabsInner { position: relative; display: flex; gap: 2px; padding: 4px; border-radius: 999px; max-width: 100%; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+  .gsTabsInner::-webkit-scrollbar { display: none; }
+  .gsTabsInner .gsLens { top: 4px; height: 34px; left: 0; right: auto; border-radius: 999px; transition: transform 460ms var(--gs-spring), width 460ms var(--gs-spring), opacity 200ms; }
+  .gsTabsInner button { position: relative; z-index: 1; height: 34px; padding: 0 15px; border-radius: 999px; font-size: 13.5px; font-weight: 500; color: var(--gs-ink-soft); white-space: nowrap; transition: color 200ms; }
+  .gsTabsInner button.is-on { color: var(--gs-ink-on-lens); }
+  html.gs-glass body.gs-has-tabs .miniPlayer { bottom: 76px !important; }
+}
+
+/* ── Phone (≤760px): glass dock, top bars and sheets on the existing shells ── */
+@media (max-width: 760px) {
+  html.gs-glass .mobileDock {
+    border: 1px solid var(--gs-edge) !important;
+    background: var(--gs-sheen), rgba(40, 60, 76, .42) !important;
+    box-shadow: var(--gs-depth) !important;
+    -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+    backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+  }
+  html.gs-glass .homeMobileV2Top,
+  html.gs-glass .torrentMobileV2Top,
+  html.gs-glass .musicMobileV2Top,
+  html.gs-glass .mangaMobileV2Top,
+  html.gs-glass .pmMobileTop {
+    /* Content scrolls under these bars, so they need a real frosted base. */
+    background: linear-gradient(180deg, rgba(14,24,34,.8), rgba(14,24,34,.66)) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+    backdrop-filter: blur(24px) saturate(160%) !important;
+    border-bottom: 1px solid var(--gs-line) !important;
+  }
+}
+
+/* Mini player floats as glass everywhere. */
+html.gs-glass .miniPlayer {
+  border: 1px solid var(--gs-edge) !important;
+  background: var(--gs-sheen), rgba(36, 54, 68, .5) !important;
+  box-shadow: var(--gs-depth) !important;
+  -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(165%) !important;
+  backdrop-filter: blur(var(--gs-blur)) saturate(165%) !important;
+}
+@media (min-width: 761px) {
+  /* The sidebar dock now shows what's playing, so keep the floating player off the rail. */
+  html.gs-glass .miniPlayer { left: auto !important; }
+}
+
+/* Palette (⌘K) and toasts. */
+html.gs-glass .paletteBackdrop { background: rgba(6, 12, 18, .38) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html.gs-glass .palette,
+html.gs-glass .toast {
+  border: 1px solid var(--gs-edge) !important;
+  background: var(--gs-sheen), var(--gs-tint-strong) !important;
+  box-shadow: var(--gs-depth), 0 30px 80px rgba(0,0,0,.35) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
+  backdrop-filter: blur(30px) saturate(170%) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsLens, .gsSubs, #gsScene .gsSceneLayer, html.gs-glass .gsSide { transition: none !important; animation: none !important; }
+}
+
+/* ── Settings page: sits beside the glass sidebar instead of under it ── */
+@media (min-width: 761px) {
+  html.gs-glass .wrap.settingsPageOverlay {
+    background: linear-gradient(180deg, rgba(10,18,26,.2), rgba(10,18,26,.05)) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  html.gs-glass .settingsPageOverlay > .pageHdr {
+    background: linear-gradient(180deg, rgba(14,24,34,.5), rgba(14,24,34,.28)) !important;
+    border-bottom: 1px solid var(--gs-line);
+    -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+    backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+  }
+  html.gs-glass .settingsPageOverlay .settingsSidebar {
+    background: var(--gs-sheen), var(--gs-tint) !important;
+    border-right: 1px solid var(--gs-line);
+    -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(160%);
+    backdrop-filter: blur(var(--gs-blur)) saturate(160%);
+  }
+  html.gs-glass .settingsPageOverlay .settingsContent { background: transparent !important; }
+  html.gs-glass .settingsPageOverlay .settingsNavBtn.active { background: var(--gs-lens) !important; color: var(--gs-ink-on-lens) !important; box-shadow: inset 0 1px 2px #fff, var(--gs-lens-glow); }
+}
+@media (min-width: 761px) {
+  html.gs-glass .wrap.settingsPageOverlay { left: var(--gs-col) !important; right: 0 !important; width: auto !important; }
+}
+@media (min-width: 1024px) {
+  /* The glass sidebar lists the settings sections, so the page drops its own. */
+  html.gs-glass .wrap.settingsPageOverlay { grid-template-columns: 0 minmax(0, 1fr) !important; }
+  html.gs-glass .settingsPageOverlay .settingsSidebar { display: none !important; }
+  html.gs-glass .settingsPageOverlay > .pageHdr { padding-left: 30px !important; }
+  html.gs-glass .settingsPageOverlay > .pageHdr::before,
+  html.gs-glass .settingsPageOverlay > .pageHdr::after { display: none !important; }
+}
+
+
+/* ════════════════════════════════════════════════════════════════════════
+   Top bars + search fields
+   Each app's top bar floats as one rounded glass toolbar beside the sidebar,
+   with the same search field everywhere: icon, roomy input, one quiet action.
+   ════════════════════════════════════════════════════════════════════════ */
+html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .booksDesktopV2Top, .mangaDesktopV2Top, .utilityDesktopV2Top) {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+  color: var(--gs-ink);
+}
+@media (min-width: 761px) {
+  html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .booksDesktopV2Top, .mangaDesktopV2Top, .utilityDesktopV2Top) {
+    height: 64px !important; margin: 12px 16px 0 4px !important; padding: 0 12px 0 22px !important;
+    border: 1px solid var(--gs-edge-soft) !important; border-radius: 22px !important;
+    background: var(--gs-sheen), rgba(40, 60, 76, .46) !important;
+    box-shadow: var(--gs-depth) !important;
+    -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+    backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
+  }
+  html.gs-glass :is(.torrentDesktopV3Top, .mangaDesktopV2Top) { top: 12px !important; }
+  html.gs-glass .mangaDesktopV2Top { margin-left: -18px !important; margin-right: -6px !important; }
+  html.gs-glass .utilityDesktopV2Top { top: 12px !important; right: 16px !important; left: calc(var(--gs-col) + 4px) !important; width: auto !important; margin: 0 !important; }
+}
+/* Page title on the left of the bar */
+html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .booksDesktopV2Top, .mangaDesktopV2Top, .utilityDesktopV2Top) > :first-child small {
+  display: block; color: var(--gs-ink-mute) !important; font-size: 10.5px !important; font-weight: 600 !important; letter-spacing: .1em !important; text-transform: uppercase;
+}
+html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .booksDesktopV2Top, .mangaDesktopV2Top, .utilityDesktopV2Top) > :first-child strong {
+  display: block; margin-top: 2px !important; color: var(--gs-ink) !important; font-size: 18px !important; font-weight: 650 !important; letter-spacing: -.02em !important;
+}
+
+/* The search field */
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) {
+  display: flex !important; align-items: center !important; gap: 10px !important;
+  height: 42px !important; min-width: 0; padding: 0 5px 0 15px !important;
+  border: 1px solid rgba(232, 244, 255, .14) !important; border-radius: 999px !important;
+  background: rgba(255, 255, 255, .075) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), inset 0 -1px 0 rgba(0, 0, 0, .08) !important;
+  transition: background 180ms, border-color 180ms, box-shadow 180ms;
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form):hover { background: rgba(255, 255, 255, .1) !important; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form):focus-within {
+  background: rgba(255, 255, 255, .12) !important; border-color: rgba(100, 170, 255, .7) !important;
+  box-shadow: 0 0 0 4px rgba(10, 132, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > svg {
+  flex: none; width: 17px !important; height: 17px !important; fill: none !important; stroke: var(--gs-ink-mute) !important; stroke-width: 2 !important; stroke-linecap: round;
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > .themedSearchInput { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) input {
+  flex: 1; min-width: 0; width: 100%; height: 100% !important; padding: 0 !important;
+  border: 0 !important; outline: 0 !important; background: transparent !important; box-shadow: none !important;
+  color: var(--gs-ink) !important; font: 400 14.5px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif !important; letter-spacing: -.005em;
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) input::placeholder { color: rgba(222, 234, 244, .52) !important; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) input::-webkit-search-cancel-button { display: none; }
+/* Buttons inside the field: a quiet capsule, the main one in system blue */
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button {
+  flex: none; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
+  height: 32px !important; min-width: 32px; padding: 0 14px !important; margin: 0 !important;
+  border: 0 !important; border-radius: 999px !important;
+  background: rgba(255, 255, 255, .1) !important; color: var(--gs-ink) !important; box-shadow: none !important;
+  font: 600 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important;
+  cursor: pointer; transition: background 160ms, opacity 160ms, transform 200ms var(--gs-spring);
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:is([type="submit"], :last-of-type) {
+  background: var(--gs-lens) !important; color: var(--gs-ink-on-lens) !important;
+  box-shadow: var(--gs-depth) !important;
+}
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:hover:not(:disabled) { box-shadow: var(--gs-depth), var(--gs-lens-glow) !important; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:active { transform: scale(.94); }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:disabled { opacity: .4; box-shadow: none !important; cursor: default; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:has(> svg:only-child) { width: 32px; padding: 0 !important; }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button svg { width: 15px !important; height: 15px !important; fill: none !important; stroke: currentColor !important; stroke-width: 2.2 !important; stroke-linecap: round; stroke-linejoin: round; }
+html.gs-glass .torrentDesktopV3TopSearch > button.manual { background: transparent !important; color: var(--gs-ink-mute) !important; box-shadow: none !important; padding: 0 10px !important; }
+html.gs-glass .torrentDesktopV3TopSearch > button.manual:hover { color: var(--gs-ink) !important; background: rgba(255, 255, 255, .08) !important; }
+
+/* Round icon buttons on the right of the bar */
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) { display: flex !important; align-items: center; gap: 8px !important; }
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) > button {
+  position: relative; display: grid !important; place-items: center; flex: none;
+  width: 40px !important; height: 40px !important; min-width: 0 !important; padding: 0 !important;
+  border: 1px solid var(--gs-edge-soft) !important; border-radius: 50% !important;
+  background: rgba(255, 255, 255, .08) !important; color: var(--gs-ink) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14) !important;
+  transition: background 160ms, transform 240ms var(--gs-spring) !important;
+}
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) > button:hover { background: rgba(255, 255, 255, .15) !important; }
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) > button:active { transform: scale(.9); }
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) > button svg { width: 18px !important; height: 18px !important; fill: none !important; stroke: currentColor !important; stroke-width: 1.8 !important; stroke-linecap: round; stroke-linejoin: round; }
+html.gs-glass :is(.homeDesktopV2TopActions, .torrentDesktopV3TopActions, .booksDesktopV2TopActions, .mangaDesktopV2TopActions, .musicDesktopV2Top > nav, .utilityDesktopV2Top > span) > button > i {
+  position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: #ff453a !important; color: #fff !important; font: 700 10px/17px -apple-system, system-ui, sans-serif !important; font-style: normal !important; text-align: center; box-shadow: 0 0 0 2px rgba(20, 30, 40, .6);
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .booksDesktopV2Top, .mangaDesktopV2Top, .utilityDesktopV2Top) {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 380px) auto !important; gap: 12px !important;
+  }
+}
+
+/* Sidebar search: a macOS-style field that opens ⌘K */
+html.gs-glass .gsSide .gsSearch {
+  height: 36px; margin: 2px 0 10px; padding: 0 6px 0 11px; gap: 8px;
+  border: 1px solid rgba(232, 244, 255, .12); border-radius: 11px;
+  background: rgba(255, 255, 255, .07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  color: rgba(222, 234, 244, .58); font-size: 14px; font-weight: 400; cursor: text;
+}
+html.gs-glass .gsSide .gsSearch:hover { background: rgba(255, 255, 255, .11); color: rgba(235, 244, 252, .8); }
+html.gs-glass .gsSide .gsSearch:focus-visible { outline: 0; border-color: rgba(100, 170, 255, .7); box-shadow: 0 0 0 4px rgba(10, 132, 255, .22); }
+html.gs-glass .gsSide .gsSearch svg { width: 15px; height: 15px; flex: none; stroke: currentColor; stroke-width: 2; fill: none; }
+html.gs-glass .gsSide .gsSearch kbd {
+  padding: 0 6px; height: 22px; display: inline-flex; align-items: center; border-radius: 6px;
+  border: 1px solid rgba(232, 244, 255, .14); background: rgba(255, 255, 255, .06);
+  color: rgba(222, 234, 244, .6); font: 500 11.5px/1 -apple-system, system-ui, sans-serif;
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass .gsSide .gsSearch { width: 44px; height: 44px; margin: 0 auto 8px; padding: 0; border-radius: 14px; justify-content: center; cursor: pointer; }
+}
+
+/* Settings › Account › Appearance */
+.gsAppearance { display: grid; gap: 10px; margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--gs-line, rgba(255,255,255,.1)); }
+.gsAppearance .title { margin: 0; }
+.gsSeg { display: inline-flex; gap: 2px; width: max-content; max-width: 100%; padding: 4px; border-radius: 999px; border: 1px solid rgba(232,244,255,.16); background: rgba(255,255,255,.05); }
+.gsSeg button { height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; transition: background 200ms, color 200ms; }
+.gsSeg button.active { background: linear-gradient(140deg, rgba(248,252,255,.97), rgba(218,234,244,.93)); color: #0f1e2d; box-shadow: inset 0 1px 2px #fff, 0 0 18px rgba(214,238,255,.3); }
+.gsWallpapers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.gsWallpapers button { position: relative; aspect-ratio: 16 / 10; max-width: 100%; border: 2px solid transparent; border-radius: 14px; background: center / cover; cursor: pointer; overflow: hidden; }
+.gsWallpapers button.active { border-color: #f6f9fc; box-shadow: 0 0 0 3px rgba(169,214,255,.35); }
+.gsWallpapers span { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Search, Spotlight style
+   Every app's search dropdown and the ⌘K palette share one material: a dense
+   frosted popover with compact rows (art, one-line title, one-line detail,
+   a quiet kind tag) and a rounded highlight.
+   ════════════════════════════════════════════════════════════════════════ */
+html.gs-glass .homeDesktopV2SearchResults,
+html.gs-glass .torrentDesktopV3TopDropdown,
+html.gs-glass .musicDesktopV2Typeahead, .musicDesktopV2Global > div,
+html.gs-glass .booksDesktopV2GlobalSearch > section,
+html.gs-glass .booksDesktopV2HeroSuggestions,
+html.gs-glass .mangaDesktopV2GlobalSearch > section,
+html.gs-glass .torrentCinemaSuggestionDropdown,
+html.gs-glass .homeMobileV2Typeahead,
+html.gs-glass .torrentMobileV2Typeahead,
+html.gs-glass .musicMobileV2Typeahead,
+html.gs-glass .booksMobileV2Suggestions,
+html.gs-glass .mangaMobileV2Suggestions,
+html.gs-glass .homeSearchDropdown,
+html.gs-glass .booksAudioSuggestions,
+html.gs-glass .booksMobileV2AudioSuggestions {
+  display: grid !important; align-content: start !important; gap: 1px !important;
+  padding: 6px !important;
+  border: 1px solid var(--gs-edge) !important;
+  border-radius: 18px !important;
+  background: var(--gs-sheen), rgba(24, 36, 48, .9) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.22), 0 24px 60px rgba(2, 10, 18, .45) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  backdrop-filter: blur(40px) saturate(180%) !important;
+  max-height: min(460px, 62vh) !important; overflow-y: auto !important; overscroll-behavior: contain;
+  scrollbar-width: thin;
+  animation: gsPop 220ms var(--gs-ease) both;
+  color: var(--gs-ink) !important;
+}
+@keyframes gsPop { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button {
+  display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center !important; gap: 12px !important;
+  width: 100% !important; min-height: 48px !important; height: auto !important; margin: 0 !important;
+  padding: 6px 10px 6px 6px !important;
+  border: 0 !important; border-radius: 12px !important;
+  background: transparent !important; box-shadow: none !important;
+  color: inherit !important; text-align: left !important;
+  transition: background 140ms !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button:is(:hover, :focus-visible, .active, .selected, [aria-selected="true"]) {
+  background: rgba(255, 255, 255, .1) !important; outline: none !important;
+}
+/* Artwork: one consistent rounded thumbnail. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :first-child {
+  width: 36px !important; height: 36px !important; min-width: 36px !important; flex: none !important;
+  margin: 0 !important; border-radius: 8px !important; overflow: hidden !important;
+  background-size: cover !important; background-position: center !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important;
+  display: grid !important; place-items: center !important; font-size: 12px !important; font-weight: 700 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :first-child img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+/* Title and one line of detail. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) {
+  display: grid !important; gap: 2px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) > :is(strong, b, span:first-child) {
+  display: block !important; margin: 0 !important; font-size: 14px !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -.01em !important;
+  color: var(--gs-ink) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) > :is(small, em, span:not(:first-child)) {
+  display: block !important; margin: 0 !important; font-size: 12px !important; font-weight: 400 !important; font-style: normal !important; line-height: 1.3 !important; letter-spacing: 0 !important; text-transform: none !important;
+  color: var(--gs-ink-mute) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+/* Kind tag: quiet capsule on the right. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(3):last-child {
+  justify-self: end !important; align-self: center !important;
+  width: auto !important; height: auto !important; margin: 0 !important; padding: 3px 8px !important;
+  border: 0 !important; border-radius: 999px !important;
+  background: rgba(255, 255, 255, .08) !important; box-shadow: none !important;
+  color: var(--gs-ink-mute) !important; font-size: 11px !important; font-weight: 600 !important; font-style: normal !important; letter-spacing: 0 !important; text-transform: none !important; white-space: nowrap !important;
+}
+/* Status lines (searching, empty, headers) inside the dropdowns. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown) > :is(p, div:not([class*="Skeleton"]), header) {
+  display: flex; align-items: center; gap: 8px; margin: 0 !important; padding: 8px 10px !important;
+  background: transparent !important; border: 0 !important;
+  color: var(--gs-ink-mute) !important; font-size: 12.5px !important;
+}
+html.gs-glass .mangaSmartDropdownHeader { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important; }
+
+/* ⌘K palette */
+html.gs-glass .paletteOverlay { background: rgba(6, 12, 18, .34) !important; -webkit-backdrop-filter: blur(4px) !important; backdrop-filter: blur(4px) !important; }
+html.gs-glass .palette {
+  width: min(640px, calc(100vw - 32px)) !important; border-radius: 22px !important; overflow: hidden !important;
+  border: 1px solid var(--gs-edge) !important;
+  background: var(--gs-sheen), rgba(24, 36, 48, .88) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.24), 0 30px 80px rgba(2, 10, 18, .5) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(180%) !important; backdrop-filter: blur(44px) saturate(180%) !important;
+  color: var(--gs-ink) !important;
+  animation: gsPop 240ms var(--gs-ease) both;
+}
+html.gs-glass .paletteInputRow { gap: 12px !important; padding: 14px 16px !important; border-bottom: 1px solid var(--gs-line) !important; background: transparent !important; }
+html.gs-glass .paletteInputIcon { width: 20px !important; height: 20px !important; color: var(--gs-ink-mute) !important; }
+html.gs-glass .paletteInput {
+  height: 34px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none !important;
+  color: var(--gs-ink) !important; font-size: 19px !important; font-weight: 400 !important; letter-spacing: -.01em !important;
+}
+html.gs-glass .paletteInput::placeholder { color: var(--gs-ink-mute) !important; opacity: .85; }
+html.gs-glass .paletteKbd, html.gs-glass .palette kbd {
+  border: 1px solid var(--gs-edge-soft) !important; border-radius: 7px !important; background: rgba(255,255,255,.06) !important;
+  color: var(--gs-ink-mute) !important; box-shadow: none !important; font-family: inherit !important; font-size: 11px !important;
+}
+html.gs-glass .paletteResults { padding: 6px !important; max-height: min(460px, 60vh) !important; }
+html.gs-glass .paletteSectionLabel { padding: 10px 10px 4px !important; font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important; color: var(--gs-ink-mute) !important; }
+html.gs-glass .paletteItem {
+  display: flex !important; align-items: center !important; gap: 12px !important;
+  min-height: 46px !important; padding: 6px 10px !important; margin: 0 !important;
+  border: 0 !important; border-radius: 12px !important; background: transparent !important; box-shadow: none !important;
+  color: var(--gs-ink) !important; transition: background 120ms !important;
+}
+html.gs-glass .paletteItem.selected { background: rgba(10, 132, 255, .78) !important; color: #fff !important; }
+html.gs-glass .paletteItem.selected .paletteItemHint { color: rgba(255,255,255,.82) !important; }
+html.gs-glass .paletteItem.selected .paletteItemIcon { background: rgba(255,255,255,.2) !important; color: #fff !important; }
+html.gs-glass .paletteItemIcon {
+  width: 30px !important; height: 30px !important; flex: none !important; display: grid !important; place-items: center !important;
+  border: 0 !important; border-radius: 8px !important; background: rgba(255,255,255,.09) !important; color: var(--gs-ink-soft) !important;
+}
+html.gs-glass .paletteItemIcon svg { width: 16px !important; height: 16px !important; }
+html.gs-glass .paletteMediaArt { width: 36px !important; height: 36px !important; flex: none !important; border-radius: 8px !important; overflow: hidden !important; }
+html.gs-glass .paletteMediaArt img { width: 100%; height: 100%; object-fit: cover; }
+html.gs-glass .paletteItemText { display: grid !important; gap: 1px !important; min-width: 0 !important; flex: 1 !important; }
+html.gs-glass .paletteItemLabel { font-size: 14px !important; font-weight: 500 !important; color: inherit !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .paletteItemHint { font-size: 12px !important; color: var(--gs-ink-mute) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .paletteItemHint + .paletteItemHint { display: none !important; }
+html.gs-glass .paletteItemBadge:not(.is-new) { display: none !important; }
+html.gs-glass .paletteItemBadge { border: 0 !important; border-radius: 999px !important; background: rgba(255,255,255,.1) !important; color: inherit !important; font-size: 11px !important; font-weight: 600 !important; padding: 2px 8px !important; }
+html.gs-glass .paletteItemArrow { opacity: 0; transition: opacity 120ms; }
+html.gs-glass .paletteItem.selected .paletteItemArrow { opacity: .9; }
+html.gs-glass .palette > :last-child:not(.paletteResults) { border-top: 1px solid var(--gs-line) !important; background: transparent !important; color: var(--gs-ink-mute) !important; }
+
+/* Dropdowns sit inside frosted top bars, where a nested backdrop can only
+   sample the bar, so keep the popover nearly opaque. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .booksDesktopV2GlobalSearch > section, .mangaDesktopV2GlobalSearch > section) {
+  background: var(--gs-sheen), rgba(22, 33, 45, .965) !important;
+}
+html.gs-glass .gsDropHead {
+  display: block !important; margin: 0 !important; padding: 8px 10px 4px !important;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important;
+  color: var(--gs-ink-mute) !important; background: none !important; border: 0 !important;
+}
+/* Rows without artwork (e.g. "Search for …") keep text on the left. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) {
+  grid-template-columns: minmax(0, 1fr) auto !important; padding-left: 10px !important; min-height: 44px !important;
+  border-top: 1px solid var(--gs-line) !important; border-radius: 0 0 12px 12px !important; margin-top: 4px !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child {
+  width: auto !important; height: auto !important; min-width: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: none !important;
+  display: grid !important; place-items: initial !important; gap: 2px !important; text-align: left !important; font-weight: 400 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child strong { font-size: 14px; font-weight: 600; color: var(--gs-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child small { font-size: 12px; color: var(--gs-ink-mute); }
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :last-child {
+  display: block !important; min-width: 0 !important; background: none !important; padding: 0 !important; width: auto !important; height: auto !important; color: var(--gs-ink-mute) !important; font-style: normal !important;
+}
+
+/* ── Phone and tablet bottom stack ─────────────────────────────────────
+   One order on every phone page: app tab bar on the bottom edge, mini player
+   floating just above it, toasts at the top so they never cover either. */
+@media (max-width: 760px) {
+  html.gs-glass body.has-mini-player .homeMobileV2Nav,
+  html.gs-glass body.has-mini-player .torrentMobileV2Nav { bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
+  html.gs-glass body.has-mini-player:is(.home-mobile-shell-active, .torrent-mobile-shell-active, .music-mobile-shell-active, .books-mobile-shell-active, .manga-mobile-shell-active, .utility-mobile-shell-active) .miniPlayer {
+    z-index: 126; left: 12px !important; right: 12px !important; width: auto !important; max-width: 406px; margin: auto;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; min-height: 56px; border-radius: 18px !important;
+  }
+  html.gs-glass body.has-mini-player:is(.settings-page-active, .queue-modern-shell-active) .miniPlayer { bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important; }
+  html.gs-glass .toastHost,
+  html.gs-glass body.has-mini-player .toastHost {
+    top: calc(env(safe-area-inset-top, 0px) + 10px); bottom: auto !important; left: 12px; right: 12px; align-items: stretch;
+  }
+  html.gs-glass .miniPlayerBadge { color: #8cc4ff !important; }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  /* Tablet: toasts sit top-right, clear of the section strip and player. */
+  html.gs-glass .toastHost, html.gs-glass body.has-mini-player .toastHost { top: 92px; bottom: auto !important; }
+  html.gs-glass .miniPlayerBadge { color: #8cc4ff !important; }
+}
+
+/* Alpine's x-show hides with an inline display:none. Several glass rules above
+   force a display value with !important, so restore the hide for them. */
+/* :not(#gsNone) lifts this above every class-based rule here. */
+html.gs-glass [style*="display: none"]:not(#gsNone) { display: none !important; }

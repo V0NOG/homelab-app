@@ -289,9 +289,20 @@ function filesView() {
     },
 
     get rootOptions() {
-      const isMobile = window.matchMedia?.('(max-width: 600px)').matches;
-      const isAdmin = !!Alpine.store('app')?.isAdmin;
-      return this.roots.filter(r => r && r.name && !(isMobile && !isAdmin && r.name === 'my-files'));
+      return this.roots.filter(r => r && r.name);
+    },
+
+    // Non-admins can only change files in their own "my-files" root; the
+    // server returns 403 for shared roots, so hide those actions there.
+    canWriteRoot(item = null) {
+      if (Alpine.store('app')?.isAdmin) return true;
+      return this.rootNameForItem(item) === 'my-files';
+    },
+
+    guardWrite(item = null) {
+      if (this.canWriteRoot(item)) return true;
+      Alpine.store('app').toast('Shared folders are read-only. Use My files to upload or change files.', 'warn');
+      return false;
     },
 
     rootSwitcherStyle() {
@@ -525,6 +536,7 @@ function filesView() {
     },
 
     openRename(item, e) {
+      if (!this.guardWrite(item)) return;
       e?.stopPropagation();
       this.renameItem = item;
       this.renameValue = item.name;
@@ -549,6 +561,7 @@ function filesView() {
     },
 
     openDelete(item, e) {
+      if (!this.guardWrite(item)) return;
       e?.stopPropagation();
       this.deleteItem = item;
       this.deleteOpen = true;
@@ -570,6 +583,7 @@ function filesView() {
     },
 
     openMkdir() {
+      if (!this.guardWrite()) return;
       this.mkdirName = '';
       this.mkdirError = '';
       this.mkdirOpen = true;
@@ -799,6 +813,7 @@ function filesView() {
     },
 
     triggerUpload() {
+      if (!this.guardWrite()) return;
       const useMobileInput = window.matchMedia?.('(max-width: 760px)').matches;
       const input = useMobileInput
         ? (this.$refs.mobileUploadInput || this.$refs.uploadInput)

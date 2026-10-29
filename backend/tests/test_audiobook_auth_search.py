@@ -206,17 +206,6 @@ def test_books_audiobook_download_normalises_hash_only_sources():
     assert ':disabled="!audioDownloadSource() || audioDownloadBusy()"' in html
 
 
-def test_desktop_universal_back_button_precedes_brand():
-    root = repo_root()
-    html = (root / "frontend/index.html").read_text()
-    css = (root / "frontend/css/app.css").read_text()
-    cluster = html.split('<div class="migrationBrandCluster">', 1)[1].split("</div>", 1)[0]
-
-    assert cluster.index('class="universalBackBtn"') < cluster.index('class="migrationBrand"')
-    assert ".migrationBrandCluster .migrationBrand {\n    order: 2;" in css
-    assert ".migrationBrandCluster > .universalBackBtn {\n    order: 1;" in css
-
-
 def test_frontend_api_uses_current_origin_and_no_built_in_token_secret():
     repo = repo_root()
     api = (repo / "frontend/js/api.js").read_text()

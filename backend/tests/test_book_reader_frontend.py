@@ -165,7 +165,9 @@ def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists()
     css = (ROOT / "frontend/css/app.css").read_text()
     mock = (ROOT / "mockups/pimedia-books-mobile-flow-redesign.html").read_text()
 
-    assert html.count('class="torrentSideSticky"') == 4
+    # Only the Books reader shell still uses the legacy side rail; the old Watch
+    # and Music shells were removed with the glass rebuild.
+    assert html.count('class="torrentSideSticky"') == 2
     assert ".torrentCinemaPage .torrentSideSticky" in css
     assert "top: calc(var(--migration-topbar-h)" in css
     assert "align-self: stretch" in css
@@ -221,7 +223,6 @@ def test_books_mobile_shell_is_full_bleed_and_uses_consistent_icons_and_feedback
     css = (ROOT / "frontend/css/app.css").read_text()
 
     assert "books-mobile-shell-active" in html
-    assert "body.books-mobile-shell-active .migrationTopbar { display: none !important; }" in css
     assert "body.books-mobile-shell-active .booksCinemaPage .torrentCinemaFrame" in css
     assert "border-radius: 0" in css
     assert 'aria-label="Open settings"' in html
@@ -355,5 +356,4 @@ def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
     assert "mangaMobileOfflineGroups()" in manga
     assert "restoreSeriesReaderScale(chapter)" in manga
     assert "getMangaChapter" in manga
-    assert "body.manga-mobile-shell-active .migrationTopbar" in css
     assert ".mangaCinemaPage.mangaMobileReaderActive .torrentCinemaFrame > .torrentCinemaShell" in css

@@ -142,10 +142,20 @@ class ComickSource(MangaSource):
         return _parse_series(row)
 
     async def get_chapters(self, source_id: str, limit: int = 200) -> list[MangaChapter]:
-        data = await asyncio.to_thread(_comick_get, f"/comic/{source_id}/chapters", {"lang": "en", "limit": max(1, min(limit, 1000)), "page": 1})
-        rows = data.get("chapters") if isinstance(data, dict) else data
+        wanted = max(1, min(limit, 2000))
+        per_page = min(wanted, 300)
+        rows: list[Any] = []
+        # Comick pages its chapter list; keep reading until a short page so
+        # long series include chapter 1 instead of only the newest page.
+        for page in range(1, 12):
+            data = await asyncio.to_thread(_comick_get, f"/comic/{source_id}/chapters", {"lang": "en", "limit": per_page, "page": page})
+            batch = data.get("chapters") if isinstance(data, dict) else data
+            batch = [row for row in (batch or []) if isinstance(row, dict)]
+            rows.extend(batch)
+            if len(batch) < per_page or len(rows) >= wanted:
+                break
         chapters: list[MangaChapter] = []
-        for row in rows or []:
+        for row in rows[:wanted]:
             if not isinstance(row, dict):
                 continue
             hid = str(row.get("hid") or row.get("id") or "")

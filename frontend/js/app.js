@@ -1,5 +1,9 @@
 const PiMediaScriptLoads = new Map();
 
+// Line icons for the phone Settings list, keyed by settings section.
+const PiMediaSettingIcons = {account:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',ereaders:'<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/></svg>',health:'<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',storage:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',library:'<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.5-1 2 15.5-3.5 1z"/></svg>',manga:'<svg viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H2zM22 5h-7a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>',navidrome:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>'};
+window.pmSettingIcon = key => PiMediaSettingIcons[key] || '';
+
 window.PiMediaLoadScript = (src, globalName = '') => {
   if (globalName && window[globalName]) return Promise.resolve(window[globalName]);
   if (PiMediaScriptLoads.has(src)) return PiMediaScriptLoads.get(src);
@@ -117,7 +121,6 @@ document.addEventListener('alpine:init', () => {
     activitySummary: { alerts: 0, needs_review: 0 },
     realtimeState: 'idle',
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
-    classicNavOpen: false,
     _helperTimer: null,
     _lastAlertCheck: 0,
     _eventSource: null,
@@ -341,6 +344,12 @@ document.addEventListener('alpine:init', () => {
     },
 
     logout(reason = '') {
+      // Revoke the token server-side too. Fire-and-forget; an expired token
+      // is already dead, so skip the call then.
+      const token = this.token || localStorage.getItem('hl_token') || '';
+      if (token && reason !== 'expired') {
+        fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+      }
       clearTimeout(this._authExpiryTimer);
       this._authExpiryTimer = null;
       this.token = '';
@@ -366,14 +375,18 @@ document.addEventListener('alpine:init', () => {
         this.logout('expired');
         return;
       }
-      this._authExpiryTimer = setTimeout(() => this.logout('expired'), delay);
+      // setTimeout fires at once for delays over 2^31-1 ms (~24.8 days), so long
+      // tokens re-check in steps instead of logging out immediately.
+      const MAX_DELAY = 2147483647;
+      this._authExpiryTimer = delay > MAX_DELAY
+        ? setTimeout(() => this._scheduleAuthExpiry(), MAX_DELAY)
+        : setTimeout(() => this.logout('expired'), delay);
     },
 
     showTab(tab) {
       tab = PIMEDIA_TAB_ALIASES[tab] || tab;
       if (!this.allowedTabs.includes(tab)) return;
       localStorage.setItem('hl_active_tab', tab);
-      this.classicNavOpen = false;
       this.settingsOverlayOpen = false;
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
@@ -395,14 +408,6 @@ document.addEventListener('alpine:init', () => {
       });
     },
 
-    openClassicNav() {
-      this.classicNavOpen = true;
-    },
-
-    closeClassicNav() {
-      this.classicNavOpen = false;
-    },
-
     openSettingsOverlay() {
       if (!this.authed) return;
       if (window.matchMedia?.('(max-width: 760px)').matches) {
@@ -410,7 +415,6 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       this.settingsOverlayOpen = true;
-      this.classicNavOpen = false;
     },
 
     closeSettingsOverlay() {
@@ -425,6 +429,7 @@ document.addEventListener('alpine:init', () => {
         books: '<path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/>',
         manga_cinema: '<rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/><path d="M7 7h.01M17 7h.01M7 17h.01M17 17h.01"/>',
         offline: '<path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/>',
+        queue: '<path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0-3 3m3-3 3 3"/>',
         files: '<path d="M3 7.5h7l2-3h9v15H3Z"/><path d="M3 8h18"/>',
         workout: '<path d="M20.8 5.8a5.4 5.4 0 0 0-7.7 0L12 7l-1.1-1.2a5.4 5.4 0 0 0-7.7 7.6L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z"/><path d="M6.5 12h3l1.2-2.5 2.1 5 1.2-2.5h3.5"/>',
         settings: '<path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/>',
@@ -459,10 +464,6 @@ document.addEventListener('alpine:init', () => {
       this.settingsOverlayOpen = false;
       if (this.activeTab !== 'settings') return;
       if (!this.goBack()) this.showTab('activity');
-    },
-
-    toggleClassicNav() {
-      this.classicNavOpen = !this.classicNavOpen;
     },
 
     goBack() {

@@ -22,7 +22,10 @@ from app.config import (
     Settings,
     env_overrides_path,
     get_settings,
+    is_setup_only,
     load_env_overrides,
+    setup_complete,
+    setup_marker_path,
 )
 from app.routers.admin import _rate_limit, _require_verified_admin
 
@@ -98,9 +101,14 @@ def _source(name: str, overrides: dict[str, str]) -> str:
     return "default"
 
 
+def _locked(name: str, finished: bool) -> bool:
+    return name in ENV_OVERRIDE_LOCKED or (finished and is_setup_only(name))
+
+
 def _entries(reveal: Optional[str] = None) -> list[dict]:
     current = get_settings()
     overrides = load_env_overrides()
+    finished = setup_complete()
     out = []
     for name, field in Settings.model_fields.items():
         value = _display(getattr(current, name))
@@ -114,7 +122,7 @@ def _entries(reveal: Optional[str] = None) -> list[dict]:
             "value": _MASK if (secret and value and name != reveal) else value,
             "default": "" if secret else _display(field.default),
             "source": _source(name, overrides),
-            "locked": name in ENV_OVERRIDE_LOCKED,
+            "locked": _locked(name, finished),
         })
     return out
 
@@ -131,6 +139,7 @@ async def list_env(_: dict = Depends(_require_verified_admin)):
         "items": _entries(),
         "overrides_file": str(env_overrides_path()),
         "pending_restart": _pending_restart(),
+        "setup_complete": setup_complete(),
     }
 
 
@@ -149,11 +158,12 @@ async def reveal_env(key: str, req: Request, _: dict = Depends(_require_verified
 async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_verified_admin)):
     _rate_limit(req)
     overrides = load_env_overrides()
+    finished = setup_complete()
     for key, value in body.values.items():
         name = key.lower()
         if name not in Settings.model_fields:
             raise HTTPException(status_code=400, detail=f"Unknown setting {key}")
-        if name in ENV_OVERRIDE_LOCKED:
+        if _locked(name, finished):
             raise HTTPException(status_code=400, detail=f"{key.upper()} can only be changed in the host environment")
         if value is None:
             overrides.pop(name, None)
@@ -176,6 +186,17 @@ async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_v
     _mark_pending_restart()
     logger.info("env overrides updated keys=%s", ",".join(k.upper() for k in body.values))
     return {"ok": True, "items": _entries(), "pending_restart": True}
+
+
+@router.post("/api/v1/admin/env/finish-setup")
+async def finish_setup(req: Request, _: dict = Depends(_require_verified_admin)):
+    """Lock service URLs and media paths from the UI from now on."""
+    _rate_limit(req)
+    marker = setup_marker_path()
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{int(time.time())}\n")
+    logger.info("setup marked complete; service URLs and paths are now host-only")
+    return {"ok": True, "setup_complete": True, "items": _entries()}
 
 
 _RESTART_GRACE_SECONDS = 4.0

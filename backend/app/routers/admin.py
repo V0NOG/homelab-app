@@ -6,8 +6,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
-from app.auth import user_preferences
+from app.auth import revocation, user_preferences
 from app.auth.jellyfin import is_jellyfin_admin
+from app.services.client_ip import client_ip
 from app.services.media import user_management
 
 logger = logging.getLogger("routers.admin")
@@ -28,7 +29,7 @@ async def _require_verified_admin(req: Request) -> dict:
 
 
 def _rate_limit(req: Request) -> None:
-    ip = req.client.host if req.client else "unknown"
+    ip = client_ip(req)
     now = time.time()
     with _mutation_lock:
         hits = [t for t in _mutation_hits.get(ip, []) if now - t < _WINDOW_SEC]
@@ -96,6 +97,7 @@ async def admin_change_password(username: str, req: Request):
     try:
         body = await req.json()
         result = await user_management.change_password(username, body.get("password") or "")
+        revocation.revoke_user(username)
         return JSONResponse(_scrub(result))
     except KeyError:
         raise HTTPException(status_code=404, detail="User not found")
@@ -109,7 +111,10 @@ async def admin_set_enabled(username: str, req: Request):
     _rate_limit(req)
     try:
         body = await req.json()
-        result = await user_management.set_enabled(username, bool(body.get("enabled", True)))
+        enabled = bool(body.get("enabled", True))
+        result = await user_management.set_enabled(username, enabled)
+        if not enabled:
+            revocation.revoke_user(username)
         return JSONResponse(_scrub(result))
     except KeyError:
         raise HTTPException(status_code=404, detail="User not found")
@@ -143,6 +148,7 @@ async def admin_delete_user(username: str, req: Request):
         body = {}
     try:
         result = await user_management.delete_user(username, claims.get("jellyfin_id") or "", body.get("confirm") or "")
+        revocation.revoke_user(username)
         return JSONResponse(_scrub(result))
     except PermissionError as e:
         raise HTTPException(status_code=409, detail=str(e))

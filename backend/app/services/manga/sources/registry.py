@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -42,19 +43,23 @@ _PAGE_HOST_FAILURE_TTL_SECONDS = 5 * 60
 
 def _recommendation_cache_path(key: str):
     digest = hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()
-    return get_settings().app_user_data_dir / "manga" / "recommendation-cache-v1" / f"{digest}.json"
+    return get_settings().app_user_data_dir / "manga" / "recommendation-cache-v2" / f"{digest}.json"
 
 
 def _recommendation_cache_get(key: str) -> dict[str, Any] | None:
     cached = _RECOMMENDATION_CACHE.get(key)
-    if cached and time.time() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS:
+    if cached and time.time() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS and not _has_share_card_covers(cached[1]):
         return cached[1]
     try:
         path = _recommendation_cache_path(key)
         row = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         saved_at = float(row.get("saved_at") or 0)
         payload = row.get("payload")
-        if isinstance(payload, dict) and time.time() - saved_at < _RECOMMENDATION_CACHE_TTL_SECONDS:
+        if (
+            isinstance(payload, dict)
+            and time.time() - saved_at < _RECOMMENDATION_CACHE_TTL_SECONDS
+            and not _has_share_card_covers(payload)
+        ):
             _RECOMMENDATION_CACHE[key] = (saved_at, payload)
             return payload
     except Exception:
@@ -206,6 +211,10 @@ def _cover_url(row: dict[str, Any]) -> str:
     url = str(row.get("cover_url") or row.get("coverUrl") or "").strip()
     lowered = url.lower()
     if not url or "default-placeholder" in lowered or "/placeholder" in lowered:
+        return ""
+    # og:image share cards are wide banners with the title printed on them,
+    # not covers. Older cached rows can still carry one.
+    if "/og-image/" in lowered or "/api/og" in lowered:
         return ""
     return url
 
@@ -364,7 +373,9 @@ async def get_series(source: str, source_id: str, refresh: bool = False) -> dict
         or cached.get("aliases")
         or cached.get("tags")
     ))
-    if cached and cache_has_details and not refresh:
+    # A cached share-card cover means the row predates the cover fix: refetch.
+    cache_cover_ok = bool(cached) and (_cover_url(cached) or not cached.get("cover_url"))
+    if cached and cache_has_details and cache_cover_ok and not refresh:
         return cached
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")
@@ -386,7 +397,7 @@ def _chapter_cache_is_stale(source: str, source_id: str, cached: list[dict[str, 
         return True
     if listed_count > len(cached):
         return True
-    if limit > len(cached) and len(cached) in {100, 200, 500}:
+    if limit > len(cached) and len(cached) in {100, 200, 300, 500, 1000}:
         return True
     if limit > len(cached) and status.get("has_gap") and len(cached) < min(limit, 2000):
         return True
@@ -495,16 +506,21 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
     if not title:
         return candidates
 
-    for key in enabled_source_keys():
-        if key == source:
-            continue
-        if any(row.get("source") == key for row in candidates):
-            continue
+    search_keys = [
+        key for key in enabled_source_keys()
+        if key != source and key in SOURCES and not any(row.get("source") == key for row in candidates)
+    ]
+
+    async def search_source(key: str) -> tuple[str, list[Any]]:
         try:
-            matches = await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
+            return key, await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
         except Exception as exc:
             logger.info("manga merge search skipped source=%s title=%r: %s", key, title, exc)
-            continue
+            return key, []
+
+    # Search every other source at once: one slow catalogue must not push the
+    # merged chapter list past the reader's request timeout.
+    for key, matches in await asyncio.gather(*(search_source(key) for key in search_keys)):
         for match in matches:
             payload = match.asdict()
             if not _same_work(payload, [primary], title):
@@ -549,10 +565,9 @@ async def get_series_with_chapters(source: str, source_id: str, refresh: bool = 
         data = await get_chapters(candidate.get("source") or "", candidate.get("source_id") or "", refresh=refresh, limit=limit)
         return candidate, data.get("chapters") or [], data.get("chapter_status") or {}
 
-    loaded: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = []
-    for candidate in candidates:
+    async def safe_load(candidate: dict[str, Any]):
         try:
-            loaded.append(await load(candidate))
+            return await load(candidate)
         except Exception as exc:
             logger.info(
                 "manga candidate chapters skipped source=%s source_id=%s: %s",
@@ -560,6 +575,11 @@ async def get_series_with_chapters(source: str, source_id: str, refresh: bool = 
                 candidate.get("source_id"),
                 exc,
             )
+            return None
+
+    loaded: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = [
+        row for row in await asyncio.gather(*(safe_load(candidate) for candidate in candidates)) if row
+    ]
 
     grouped = [(series, chapters) for series, chapters, _status in loaded if chapters]
     chapters = _merge_chapter_rows(grouped, primary.get("source") or source)[:limit] if grouped else []
@@ -862,6 +882,37 @@ async def _query_recommendations(
     }
 
 
+def _has_share_card_covers(payload: dict[str, Any]) -> bool:
+    """True when a cached payload still carries a share card, or was already
+    blanked by an older clean_covers, so it must be rebuilt, not served."""
+    rows = [row for row in payload.get("items") or [] if isinstance(row, dict)]
+    for section in payload.get("sections") or []:
+        if isinstance(section, dict):
+            rows.extend(row for row in section.get("items") or [] if isinstance(row, dict))
+    if not rows:
+        return False
+    if any(row.get("cover_url") and not _cover_url(row) for row in rows):
+        return True
+    return sum(1 for row in rows if not _cover_url(row)) * 2 > len(rows)
+
+
+def clean_covers(payload: dict[str, Any]) -> dict[str, Any]:
+    """Drop share-card covers from rows, including ones read from caches.
+    Works on a copy so the in-memory recommendation cache is never blanked."""
+    payload = copy.deepcopy(payload)
+    _clean_covers_in_place(payload)
+    return payload
+
+
+def _clean_covers_in_place(payload: dict[str, Any]) -> None:
+    for row in payload.get("items") or []:
+        if isinstance(row, dict) and row.get("cover_url") and not _cover_url(row):
+            row["cover_url"] = ""
+            row["coverUrl"] = ""
+    for section in payload.get("sections") or []:
+        _clean_covers_in_place(section if isinstance(section, dict) else {})
+
+
 async def recommendations(
     library_items: list[dict[str, Any]],
     limit: int = 16,
@@ -888,6 +939,7 @@ async def recommendations(
             payload = row.asdict()
             if _is_excluded(payload, seen_library):
                 continue
+            payload["cover_url"] = _cover_url(payload)
             payload["reason"] = reason
             store.upsert_series(payload)
             rows.append(payload)
