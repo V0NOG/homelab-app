@@ -5,7 +5,7 @@
    show only in the Classic look, the new blocks only with glass on.
    ════════════════════════════════════════════════════════════════════════ */
 html:not(.gs-glass) .gsHome { display: none !important; }
-html.gs-glass .gsLegacy { display: none !important; }
+
 
 /* ── Shared components ─────────────────────────────────────────────────── */
 html.gs-glass .gsPanel {
@@ -346,13 +346,7 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
 .homeSearchDropdownCover { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
 
 /* Covers everywhere: every image layer fills the frame and sits centred */
-:is(.gsCardArt, .homeMobileV2Cover, .homeMobileV2TinyCover, .homeSearchDropdownCover,
-    .booksDesktopV2Cover, .booksDesktopV2InspectorCover, .booksDesktopV2AudioArt, .booksDesktopV2TinyCover,
-    .mangaDesktopContinueCover, .mangaCoverArt, .mangaDesktopLibraryCover, .mangaDesktopLibraryInspectorCover,
-    .mangaDesktopRowCover, .mangaDesktopInspectorCover, .mangaMobileV2Cover, .mangaDesktopHeroVisual > span,
-    .musicMobileV2Art, .homeDesktopV2Recommendations button > span, .homeDesktopV2Continue > button > span, .homeDesktopV2Resume > span) {
-  background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important;
-}
+
 :is(.mangaDesktopV2, .mangaCinemaPage, .booksCinemaPage, .homeDesktopV2, .homeMobileV2) img:is([class*="Cover"], [class*="cover"], [class*="Poster"]) { object-fit: cover; object-position: center; }
 
 /* ── Tablet (761–1023): app heroes ─────────────────────────────────────
@@ -397,13 +391,13 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
 @media (min-width: 761px) and (max-width: 1023px) {
   html.gs-glass .queueV2 .queueFilterBar { position: static !important; grid-template-columns: minmax(0, 1fr) !important; }
   html.gs-glass .queueV2 .queueFilterBar .queueFilterSearch { grid-column: 1 !important; }
-  html.gs-glass .queueV2 .queueFilterBar :is(.segGroup, .seg, [role="tablist"]) { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  
 }
 
 /* ── Downloads on phone: the glass page header replaces the old top bar ── */
 .gsQueuePhoneTop { display: none !important; }
 @media (max-width: 760px) {
-  html.gs-glass body.queue-modern-shell-active .migrationTopbar { display: none !important; }
+  
   html.gs-glass body.queue-modern-shell-active .migration-shell .app-main { padding-top: 0 !important; }
   html.gs-glass body.queue-modern-shell-active .migration-shell .app-main > .wrap.queueV2 { padding-top: 0 !important; }
   html.gs-glass .gsQueuePhoneTop {
@@ -501,7 +495,7 @@ html.gs-glass .gsTools .gsBtn.is-danger { border-color: rgba(255,120,110,.4); ba
 .gsFormGrid input, .gsFormGrid select { width: 100%; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--gs-edge-soft, rgba(255,255,255,.13)); background: rgba(8,18,28,.32); color: inherit; font: inherit; font-size: 14px; }
 .gsBtnRow { display: flex; flex-wrap: wrap; gap: 8px; }
 .musicDesktopV2Playlists main nav button.is-danger { color: #ffb4aa; }
-:is(.musicDesktopV2SongMenu, .musicMobileV2SongMenu, [class*="SongMenu"]) button.is-danger { color: #ffb4aa; }
+
 @media (max-width: 1100px) {
   .gsRepair { grid-template-columns: minmax(0,1fr); }
   .gsRepairInspector { position: static; }

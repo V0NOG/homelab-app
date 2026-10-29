@@ -64,8 +64,7 @@ def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_s
     assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
     assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
     assert "PIMEDIA / DOWNLOAD CENTER" in html
-    assert "body.queue-modern-shell-active .migrationTopbar" in css
-    assert "app.css?v=441" in html and "torrents.js?v=444" in html
+    assert "app.css?v=454" in html and "torrents.js?v=444" in html
 
 
 def test_torrent_mobile_detail_and_home_desktop_mocks_cover_the_new_flows():

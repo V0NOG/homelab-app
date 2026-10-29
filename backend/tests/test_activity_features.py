@@ -484,7 +484,7 @@ def test_frontend_activity_contract():
     assert "Action list" in html and "Live Work" in html and "Recent Activity" in html
     assert "Admin Controls" in html and "Recommendation Tuning" in html and "Backup / Export" in html
     assert "Schedules" in html and "Notifications" in html and "PWA notifications" in services_js
-    assert "activityShortcut--search" in css and "mediaDetailSheet" in html
+    assert "mediaDetailSheet" in html
     assert "activityMaintenanceRun" in api and "notificationPreferencesSave" in api
     assert "activityDismissAttention" in api
     assert "activityRequestCreate" in api and "settingsRestorePreview" in api
@@ -502,12 +502,12 @@ def test_frontend_activity_contract():
     assert "Mark Queued" in activity_js
     assert "Stuck Resolver" in html and "Restore" in html
     assert "Scan Navidrome" in (root / "frontend/js/palette.js").read_text()
-    assert ".homeHero" in css and ".attentionItem" in css and ".adminControlGrid" in css
+    assert ".adminControlGrid" in css
     assert ".requestMediaForm" in css and ".restorePanel" in css and ".activityServiceGrid" in css and ".activityAuditList" in css
     assert "window.PiMediaLists" in app_js
     assert "showBrowserNotification" in app_js and "SKIP_WAITING" in app_js
     assert "sidebar-collapsed" in html and "toggleSidebar" in app_js
-    assert ".mediaDetailSheet" in css and ".navAttentionBadge" in css
+    assert ".mediaDetailSheet" in css
     assert "item.visibility" in html
     assert "health_detail" in activity_js
     assert "realtimeStatus" in html and "EventSource" in app_js

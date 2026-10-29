@@ -223,7 +223,6 @@ def test_books_mobile_shell_is_full_bleed_and_uses_consistent_icons_and_feedback
     css = (ROOT / "frontend/css/app.css").read_text()
 
     assert "books-mobile-shell-active" in html
-    assert "body.books-mobile-shell-active .migrationTopbar { display: none !important; }" in css
     assert "body.books-mobile-shell-active .booksCinemaPage .torrentCinemaFrame" in css
     assert "border-radius: 0" in css
     assert 'aria-label="Open settings"' in html
@@ -357,5 +356,4 @@ def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
     assert "mangaMobileOfflineGroups()" in manga
     assert "restoreSeriesReaderScale(chapter)" in manga
     assert "getMangaChapter" in manga
-    assert "body.manga-mobile-shell-active .migrationTopbar" in css
     assert ".mangaCinemaPage.mangaMobileReaderActive .torrentCinemaFrame > .torrentCinemaShell" in css

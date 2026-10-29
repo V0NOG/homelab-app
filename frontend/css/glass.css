@@ -78,7 +78,6 @@ html.gs-glass .torrentCinemaShell,
 html.gs-glass .torrentCinemaMain,
 html.gs-glass .offlinePage,
 html.gs-glass .filesPage,
-html.gs-glass .queuePage,
 html.gs-glass .homeDesktopV2Workspace,
 html.gs-glass .booksDesktopV2Workspace,
 html.gs-glass .booksDesktopV2Main,
@@ -95,13 +94,11 @@ html.gs-glass .gsGlass {
 }
 
 /* Big panels get real frost; smaller cards stay as tints for performance. */
-html.gs-glass .homeDesktopV2Hero,
 html.gs-glass .torrentDesktopV3Hero,
 html.gs-glass .musicDesktopV2Hero,
 html.gs-glass .booksDesktopV2Hero,
 html.gs-glass .utilityV3Hero,
 html.gs-glass .utilityV3Panel,
-html.gs-glass .settingsPageOverlay .settingsShell,
 html.gs-glass .settingsQuickPanel,
 html.gs-glass .torrentDetailHero,
 html.gs-glass .mangaDetailHero,
@@ -148,8 +145,7 @@ html.gs-glass .pmMobileHero {
      start them beside it so the sidebar stays clickable. */
   html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage) { left: var(--gs-col) !important; right: 0 !important; width: auto !important; }
   html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage):not(.pmDetailActive) { padding-left: 30px !important; }
-  html.gs-glass .queueDesktopV3Shell,
-  html.gs-glass .queuePage { padding-left: var(--gs-col); }
+  
 }
 @media (min-width: 761px) and (max-width: 1100px) {
   /* Tablet/laptop: let the search column give way so actions never clip. */
@@ -202,12 +198,12 @@ html.gs-glass .pmMobileHero {
 .gsSub .gsLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .gsFoot { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid var(--gs-line); }
-.gsDock { display: none; align-items: center; gap: 10px; width: 100%; padding: 7px; border-radius: 16px; background: var(--gs-hover); text-align: left; }
-.gsDock.is-on { display: flex; }
-.gsDock img, .gsDock .gsDockArt { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex: none; background: rgba(255,255,255,.1); }
-.gsDock div { flex: 1; min-width: 0; display: grid; }
-.gsDock strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gsDock small { font-size: 12px; color: var(--gs-ink-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+
+
+
+
+
 .gsMe { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 14px; text-align: left; transition: background 160ms; }
 .gsMe:hover { background: var(--gs-hover); }
 .gsAvatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: linear-gradient(140deg, #ffd9a8, #f08a6e); color: #3a1608; flex: none; }
@@ -218,7 +214,7 @@ html.gs-glass .pmMobileHero {
 .gsSide svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .gsSide [hidden], .gsTabs[hidden], .gsSide[hidden] { display: none !important; }
 .gsSide .gsSearch { border: 1px solid var(--gs-edge-soft); background: rgba(8,18,28,.25); }
-.gsSide .gsDock { background: var(--gs-hover); }
+
 .gsSide :focus-visible { outline: 2px solid #a9d6ff; outline-offset: 2px; }
 
 /* Laptop: compact labels, no keyboard hints. */
@@ -230,15 +226,15 @@ html.gs-glass .pmMobileHero {
 @media (min-width: 761px) and (max-width: 1023px) {
   html.gs-glass .gsSide { padding: 12px 8px 8px; align-items: stretch; }
   .gsBrand { justify-content: center; padding: 2px 0 10px; }
-  .gsBrand > div, .gsSearch span, .gsSearch kbd, .gsGroup, .gsApp .gsLabel, .gsApp kbd, .gsSubs, .gsMe div, .gsDock div { display: none !important; }
+  .gsBrand > div, .gsSearch span, .gsSearch kbd, .gsGroup, .gsApp .gsLabel, .gsApp kbd, .gsSubs, .gsMe div { display: none !important; }
   .gsSearch { width: 44px; height: 44px; margin: 0 auto 6px; padding: 0; justify-content: center; }
   .gsApp { justify-content: center; height: 44px; padding: 0; }
   .gsLens { height: 44px; }
   .gsApp .gsBadge { position: absolute; top: 1px; right: 4px; min-width: 18px; height: 18px; font-size: 10.5px; }
   .gsGroup + .gsNav { margin-top: 0; }
   .gsNav + .gsGroup { height: 1px; padding: 0; margin: 8px 10px; background: var(--gs-line); font-size: 0; display: block !important; }
-  .gsMe, .gsDock { justify-content: center; padding: 6px 0; }
-  .gsDock img, .gsDock .gsDockArt { width: 36px; height: 36px; }
+  .gsMe { justify-content: center; padding: 6px 0; }
+  
 }
 
 /* Tablet section strip (rendered by glass-shell.js under the top bar). */
@@ -292,11 +288,8 @@ html.gs-glass .miniPlayer {
 }
 
 /* Palette (⌘K) and toasts. */
-html.gs-glass .paletteBackdrop,
-html.gs-glass .palette-backdrop { background: rgba(6, 12, 18, .38) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+html.gs-glass .paletteBackdrop { background: rgba(6, 12, 18, .38) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 html.gs-glass .palette,
-html.gs-glass .paletteBox,
-html.gs-glass .paletteModal,
 html.gs-glass .toast {
   border: 1px solid var(--gs-edge) !important;
   background: var(--gs-sheen), var(--gs-tint-strong) !important;
