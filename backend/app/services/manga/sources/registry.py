@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -47,14 +48,18 @@ def _recommendation_cache_path(key: str):
 
 def _recommendation_cache_get(key: str) -> dict[str, Any] | None:
     cached = _RECOMMENDATION_CACHE.get(key)
-    if cached and time.time() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS:
+    if cached and time.time() - cached[0] < _RECOMMENDATION_CACHE_TTL_SECONDS and not _has_share_card_covers(cached[1]):
         return cached[1]
     try:
         path = _recommendation_cache_path(key)
         row = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         saved_at = float(row.get("saved_at") or 0)
         payload = row.get("payload")
-        if isinstance(payload, dict) and time.time() - saved_at < _RECOMMENDATION_CACHE_TTL_SECONDS:
+        if (
+            isinstance(payload, dict)
+            and time.time() - saved_at < _RECOMMENDATION_CACHE_TTL_SECONDS
+            and not _has_share_card_covers(payload)
+        ):
             _RECOMMENDATION_CACHE[key] = (saved_at, payload)
             return payload
     except Exception:
@@ -877,15 +882,35 @@ async def _query_recommendations(
     }
 
 
+def _has_share_card_covers(payload: dict[str, Any]) -> bool:
+    """True when a cached payload still carries a share card, or was already
+    blanked by an older clean_covers, so it must be rebuilt, not served."""
+    rows = [row for row in payload.get("items") or [] if isinstance(row, dict)]
+    for section in payload.get("sections") or []:
+        if isinstance(section, dict):
+            rows.extend(row for row in section.get("items") or [] if isinstance(row, dict))
+    if not rows:
+        return False
+    if any(row.get("cover_url") and not _cover_url(row) for row in rows):
+        return True
+    return sum(1 for row in rows if not _cover_url(row)) * 2 > len(rows)
+
+
 def clean_covers(payload: dict[str, Any]) -> dict[str, Any]:
-    """Drop share-card covers from rows, including ones read from caches."""
+    """Drop share-card covers from rows, including ones read from caches.
+    Works on a copy so the in-memory recommendation cache is never blanked."""
+    payload = copy.deepcopy(payload)
+    _clean_covers_in_place(payload)
+    return payload
+
+
+def _clean_covers_in_place(payload: dict[str, Any]) -> None:
     for row in payload.get("items") or []:
         if isinstance(row, dict) and row.get("cover_url") and not _cover_url(row):
             row["cover_url"] = ""
             row["coverUrl"] = ""
     for section in payload.get("sections") or []:
-        clean_covers(section if isinstance(section, dict) else {})
-    return payload
+        _clean_covers_in_place(section if isinstance(section, dict) else {})
 
 
 async def recommendations(

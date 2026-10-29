@@ -78,9 +78,13 @@ function activityView() {
       // x-data is initialized while the sign-in view is still mounted. Do not
       // start a failing set of protected requests before a token exists.
       window.addEventListener('pimedia:queue-updated', () => {
+        this.refreshReviewSoon();
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
       });
-      window.addEventListener('pimedia:activity-refresh', () => this.queueRefresh());
+      window.addEventListener('pimedia:activity-refresh', () => {
+        this.refreshReviewSoon();
+        this.queueRefresh();
+      });
       if (!Alpine.store('app').token) return;
       await this.refreshAll();
     },
@@ -98,6 +102,38 @@ function activityView() {
     queueRefresh() {
       clearTimeout(this._refreshQueued);
       this._refreshQueued = setTimeout(() => this.refreshAll(false), 250);
+    },
+
+    // The dashboard refresh is throttled to 10s, so a transfer that PiMedia
+    // auto-moves right after Home loads would otherwise stay in "Needs you".
+    // The review list is cheap, so refetch it on every queue change.
+    refreshReviewSoon() {
+      if (!Alpine.store('app').token) return;
+      clearTimeout(this._reviewRefreshTimer);
+      this._reviewRefreshTimer = setTimeout(async () => {
+        try {
+          await this._refreshPromise;
+          this.reviewItems = (await API.activityNeedsReview()).items || [];
+        } catch {}
+      }, 300);
+    },
+
+    // Drop review rows whose torrent the live queue already shows as moved,
+    // failed or removed, so Home never asks to review finished work.
+    liveReviewItems() {
+      const rows = this.reviewItems || [];
+      const queue = Alpine.store('queue');
+      const torrents = queue?.torrentItems || [];
+      if (!torrents.length) return rows;
+      const byId = new Map(torrents.map(row => [String(row.id), row]));
+      return rows.filter(item => {
+        if (item?.source !== 'torrent' && item?.action !== 'review_torrent') return true;
+        const id = String(item?.item?.id || String(item?.id || '').replace(/^torrent:/, ''));
+        const live = byId.get(id);
+        if (!live) return true;
+        if (live.archived_at) return false;
+        return !live.queue_group || live.queue_group === 'ready';
+      });
     },
 
     refreshAll(showSpinner = true) {
@@ -972,6 +1008,7 @@ function activityView() {
     async loadHomeRecommendations(refresh = false) {
       if (this.homeRecommendationsLoading) return;
       if (!refresh && this._homeRecommendationsCachedAt && Date.now() - this._homeRecommendationsCachedAt < 30 * 60 * 1000) return;
+      if (refresh) API.invalidateCache?.('/api/v1/manga/recommendations');
       const showLoading = refresh || !this.homeRecommendations.length;
       this.homeRecommendationsLoading = showLoading;
       this.homeRecommendationsStatus = refresh
@@ -1667,7 +1704,7 @@ function activityView() {
         kind: 'alert',
         raw: alert,
       }));
-      const review = (this.reviewItems || []).map(item => ({
+      const review = this.liveReviewItems().map(item => ({
         id: item.id,
         title: item.title,
         message: item.message || (item.source === 'music' ? 'Music import needs repair' : 'Ready to review and move'),
@@ -1685,7 +1722,7 @@ function activityView() {
     },
 
     reviewTorrentItems() {
-      return (this.reviewItems || [])
+      return this.liveReviewItems()
         .filter(item => item?.action === 'review_torrent' || item?.source === 'torrent' || item?.item?.id)
         .map(item => item.item ? { ...item.item, _reviewTitle: item.title || item.item.title, _reviewMessage: item.message || '' } : item)
         .slice(0, 5);

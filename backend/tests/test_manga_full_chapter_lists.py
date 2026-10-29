@@ -70,3 +70,22 @@ def test_share_card_covers_are_dropped_from_recommendations():
     cleaned = registry.clean_covers(payload)
     assert cleaned["items"][0]["cover_url"] == ""
     assert cleaned["items"][1]["cover_url"].endswith("b.webp")
+
+
+def test_clean_covers_never_blanks_the_cached_payload():
+    payload = {"items": [{"title": "A", "cover_url": "https://hivetoons.org/api/og-image/series/a/x.webp"}]}
+    registry.clean_covers(payload)
+    assert payload["items"][0]["cover_url"].endswith("x.webp")
+
+
+def test_cached_recommendations_with_share_cards_or_blank_covers_are_rebuilt(monkeypatch):
+    share = {"items": [{"title": "A", "cover_url": "https://hivetoons.org/api/og-image/series/a/x.webp"}]}
+    blank = {"items": [{"title": "A", "cover_url": ""}, {"title": "B", "cover_url": ""}]}
+    good = {"items": [{"title": "B", "cover_url": "https://storage.hivetoon.com/public/upload/b.webp"}]}
+    now = registry.time.time()
+    for key, payload in (("share", share), ("blank", blank), ("good", good)):
+        monkeypatch.setitem(registry._RECOMMENDATION_CACHE, key, (now, payload))
+    monkeypatch.setattr(registry, "_recommendation_cache_path", lambda key: __import__("pathlib").Path("/nonexistent") / key)
+    assert registry._recommendation_cache_get("share") is None
+    assert registry._recommendation_cache_get("blank") is None
+    assert registry._recommendation_cache_get("good") is good
