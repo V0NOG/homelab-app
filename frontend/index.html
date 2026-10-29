@@ -25,8 +25,8 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
   <link rel="stylesheet" href="/css/glass.css?v=10" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=12" />
-  <script>window.PIMEDIA_ASSET_VERSION = '455';</script>
+  <link rel="stylesheet" href="/css/glass-pages.css?v=13" />
+  <script>window.PIMEDIA_ASSET_VERSION = '456';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -38,7 +38,7 @@
 ════════════════════════════════════════════════════════ -->
 <template x-if="!$store.app.authed">
 <div class="loginScreen"
-     x-data="{u:'',p:'',err:'',loading:false,
+     x-data="{u:(()=>{try{return localStorage.getItem('hl_last_username')||''}catch(_){return ''}})(),p:'',err:'',loading:false,
        async submit(){
          if(this.loading||!this.u||!this.p)return;
          this.err='';this.loading=true;
@@ -52,7 +52,74 @@
          finally{ this.loading=false; }
        }
      }">
-  <form class="loginBox" @submit.prevent="submit()" autocomplete="on">
+  <div x-data="setupWizard()" class="gsSetupHost" :class="{'is-active': checked && needsSetup}">
+  <section class="gsSetup" x-show="checked && needsSetup" x-cloak aria-labelledby="gsSetupTitle">
+    <header class="gsSetupHead">
+      <img src="/img/logo.svg" alt="" width="40" height="40">
+      <span><small>FIRST-RUN SETUP</small><h1 id="gsSetupTitle">Set up PiMedia</h1></span>
+    </header>
+    <ol class="gsSetupSteps" aria-label="Setup progress">
+      <template x-for="(name, i) in ['Code','Account','Music & books','Extras','Finish']" :key="name">
+        <li :class="{'is-done': i < stepIndex(), 'is-now': i === stepIndex()}" :aria-current="i === stepIndex() ? 'step' : null"><b x-text="i < stepIndex() ? '✓' : i + 1"></b><span x-text="name"></span></li>
+      </template>
+    </ol>
+
+    <form x-show="step==='code'" @submit.prevent="submitCode()" class="gsSetupPane">
+      <h2>Enter your setup code</h2>
+      <p>The installer printed an eight-character code when it finished. You can also find it in PiMedia's log: <code>docker logs pimedia</code>.</p>
+      <label class="gsSetupField"><span>Setup code</span><input x-model="code" placeholder="ABCD-EFGH" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" class="is-code"></label>
+      <button type="submit" class="gsSetupPrimary" :disabled="busy || code.replace(/[^a-z0-9]/gi,'').length < 8" x-text="busy ? 'Checking…' : 'Continue'"></button>
+    </form>
+
+    <form x-show="step==='account'" x-cloak @submit.prevent="submitAccount()" class="gsSetupPane">
+      <h2 x-text="existingJellyfin ? 'Connect your Jellyfin' : 'Create your admin account'"></h2>
+      <p x-show="!existingJellyfin">This account signs you in to PiMedia, and it's also used for Jellyfin, Navidrome and Audiobookshelf, so there's only one password to remember. You can add family accounts afterwards in Settings.</p>
+      <p x-show="existingJellyfin" x-cloak>Sign in with an administrator account on your Jellyfin server. PiMedia makes its own API key and signs everyone in through Jellyfin.</p>
+      <label class="gsSetupToggle"><input type="checkbox" x-model="existingJellyfin"><span>I already run my own Jellyfin server</span></label>
+      <label class="gsSetupField" x-show="existingJellyfin" x-cloak><span>Jellyfin address</span><input x-model="jellyfinUrl" placeholder="http://192.168.1.20:8096" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+      <label class="gsSetupField"><span>Username</span><input x-model="username" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label class="gsSetupField"><span>Password</span><input x-model="password" type="password" :autocomplete="existingJellyfin ? 'current-password' : 'new-password'"></label>
+      <label class="gsSetupField" x-show="!existingJellyfin"><span>Confirm password</span><input x-model="confirm" type="password" autocomplete="new-password"></label>
+      <button type="submit" class="gsSetupPrimary" :disabled="busy" x-text="busy ? (existingJellyfin ? 'Connecting to Jellyfin…' : 'Setting up Jellyfin…') : 'Continue'"></button>
+    </form>
+
+    <form x-show="step==='media'" x-cloak @submit.prevent="submitMedia()" class="gsSetupPane">
+      <h2>Music and audiobooks</h2>
+      <p x-show="jellyfin" x-text="jellyfin ? `Jellyfin is ready${jellyfin.libraries_added?.length ? ` with ${jellyfin.libraries_added.join(', ')} libraries` : ''}.` : ''" class="gsSetupOk"></p>
+      <p>PiMedia plays music through Navidrome and audiobooks through Audiobookshelf. It will sign in to each with the account you just made.</p>
+      <template x-for="svc in [{key:'navidrome', name:'Navidrome', what:'Music', state: music}, {key:'audiobookshelf', name:'Audiobookshelf', what:'Audiobooks', state: books}]" :key="svc.key">
+        <div class="gsSetupService" :class="{'is-off': !svc.state.use}">
+          <label class="gsSetupToggle"><input type="checkbox" x-model="svc.state.use"><span><strong x-text="svc.what + ' · ' + svc.name"></strong><small x-text="svc.state.done ? 'Connected' : (services?.[svc.key]?.reachable ? 'Found on this server' : 'Not found yet. Enter its address.')"></small></span></label>
+          <label class="gsSetupField" x-show="svc.state.use"><span x-text="svc.name + ' address'"></span><input x-model="svc.state.url" placeholder="http://192.168.1.20:4533" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+          <p class="gsSetupError" x-show="svc.state.err" x-text="svc.state.err"></p>
+        </div>
+      </template>
+      <div class="gsSetupRow"><button type="button" class="gsSetupGhost" @click="back()">Back</button><button type="submit" class="gsSetupPrimary" :disabled="busy" x-text="busy ? 'Connecting…' : ((music.use || books.use) ? 'Connect and continue' : 'Skip for now')"></button></div>
+    </form>
+
+    <form x-show="step==='extras'" x-cloak @submit.prevent="submitExtras()" class="gsSetupPane">
+      <h2>Posters and details (optional)</h2>
+      <p>A free TMDB key gives Watch its posters, cast and descriptions. Get one at themoviedb.org → Settings → API, or skip this and add it later in Settings → Environment.</p>
+      <label class="gsSetupField"><span>TMDB API key</span><input x-model="tmdbKey" autocapitalize="none" spellcheck="false" placeholder="Optional"></label>
+      <div class="gsSetupRow"><button type="button" class="gsSetupGhost" @click="back()">Back</button><button type="submit" class="gsSetupPrimary" :disabled="busy" x-text="tmdbKey.trim() ? 'Save and continue' : 'Skip'"></button></div>
+    </form>
+
+    <div x-show="step==='finish'" x-cloak class="gsSetupPane">
+      <h2 x-text="restarting ? 'Restarting PiMedia…' : 'Ready to go'"></h2>
+      <ul class="gsSetupSummary" x-show="!restarting">
+        <li class="is-ok">Jellyfin<span x-text="jellyfin?.server_name || 'Connected'"></span></li>
+        <li :class="music.done ? 'is-ok' : ''">Music<span x-text="music.done ? 'Navidrome connected' : 'Not connected'"></span></li>
+        <li :class="books.done ? 'is-ok' : ''">Audiobooks<span x-text="books.done ? 'Audiobookshelf connected' : 'Not connected'"></span></li>
+        <li :class="tmdbKey.trim() ? 'is-ok' : ''">Posters<span x-text="tmdbKey.trim() ? 'TMDB key saved' : 'Skipped'"></span></li>
+      </ul>
+      <p x-show="!restarting">Finishing locks the service addresses so they can only be changed on the server itself. PiMedia restarts once, then you sign in as <b x-text="username"></b>.</p>
+      <p x-show="restarting" x-cloak>This takes a few seconds. The sign-in page opens by itself.</p>
+      <div class="gsSetupRow" x-show="!restarting"><button type="button" class="gsSetupGhost" @click="back()">Back</button><button type="button" class="gsSetupPrimary" @click="finish()" :disabled="busy" x-text="busy ? 'Finishing…' : 'Finish setup'"></button></div>
+    </div>
+
+    <p class="gsSetupError" role="alert" x-show="setupErr" x-text="setupErr"></p>
+  </section>
+  <form class="loginBox" x-show="checked && !needsSetup" x-cloak @submit.prevent="submit()" autocomplete="on">
     <div class="brand" style="margin-bottom:24px;">
       <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:44px;height:44px;border-radius:14px;" />
       <div>
@@ -80,6 +147,7 @@
       <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
     </button>
   </form>
+  </div>
 </div>
 </template>
 
@@ -11304,6 +11372,7 @@
 <script defer src="/js/views/torrents.js?v=444"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=455"></script>
+<script defer src="/js/views/setup.js?v=1"></script>
 <script defer src="/js/views/files.js?v=449"></script>
 <script defer src="/js/views/env-settings.js?v=1"></script>
 <script defer src="/js/views/services.js?v=385"></script>

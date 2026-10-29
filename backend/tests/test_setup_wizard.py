@@ -183,3 +183,16 @@ def test_wizard_options_only_take_whitelisted_keys(env):
     assert client.put("/api/v1/setup/options", headers=headers,
                       json={"values": {"TMDB_API_KEY": "abc"}}).status_code == 200
     assert config.get_settings().tmdb_api_key == "abc"
+
+
+def test_sign_in_screen_hosts_the_wizard():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    html = (root / "index.html").read_text()
+    js = (root / "js" / "views" / "setup.js").read_text()
+    assert 'x-data="setupWizard()"' in html and "/js/views/setup.js?v=" in html
+    assert html.index("/js/views/setup.js") < html.index("/vendor/alpine-")
+    assert 'x-show="checked && !needsSetup"' in html
+    # The setup session lives only in memory, never in storage.
+    assert "localStorage.setItem('hl_token'" not in js and "sessionStorage" not in js
+    assert "'/js/views/setup.js'" in (root / "sw.js").read_text()
