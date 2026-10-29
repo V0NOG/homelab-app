@@ -910,7 +910,8 @@ async def music_library_metadata(req: Request, file_id: str):
 
 @router.delete("/library/{file_id}")
 def music_library_delete(req: Request, file_id: str):
-    claims = require_auth(req)
+    # Shared library: same rule as quarantining a duplicate.
+    claims = require_admin(req)
     try:
         result = music_dupes.quarantine_duplicate(file_id)
     except FileNotFoundError as e:

@@ -6,6 +6,7 @@ import secrets as _secrets
 import time
 from typing import Any, Optional
 
+from app.auth import revocation
 from app.config import get_settings
 
 
@@ -61,6 +62,8 @@ def verify_token(token: str) -> Optional[dict[str, Any]]:
             return None
         claims = json.loads(_b64url_decode(body_b64).decode("utf-8"))
         if int(time.time()) > claims.get("exp", 0):
+            return None
+        if revocation.is_revoked(claims):
             return None
         return claims
     except Exception:

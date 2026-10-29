@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from app.auth.deps import require_auth
+from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
 from app.services import net_safety, user_lists
 from app.services.manga import store, updater
@@ -221,7 +221,7 @@ async def manga_sources(_claims=Depends(require_auth)):
 
 
 @router.post("/sources")
-async def manga_save_sources(body: dict, _claims=Depends(require_auth)):
+async def manga_save_sources(body: dict, _claims=Depends(require_admin)):
     rows = body.get("sources") if isinstance(body.get("sources"), list) else []
     store.set_source_settings(rows)
     return {"sources": registry.list_sources()}
