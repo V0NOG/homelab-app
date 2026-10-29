@@ -68,7 +68,7 @@ function activityView() {
         this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v2') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
       try {
-        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v3') || '{}');
+        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v4') || '{}');
         if (Array.isArray(cached.items) && cached.items.length && Date.now() - Number(cached.savedAt || 0) < 6 * 60 * 60 * 1000) {
           this.homeRecommendations = cached.items.slice(0, 12);
           this._homeRecommendationsCachedAt = Number(cached.savedAt || 0);
@@ -1006,7 +1006,7 @@ function activityView() {
         this.startHomeHeroTimer();
         if (next.length) {
           this._homeRecommendationsCachedAt = Date.now();
-          try { localStorage.setItem('hl_home_recommendations_v3', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
+          try { localStorage.setItem('hl_home_recommendations_v4', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
         }
       };
       try {
@@ -1266,7 +1266,9 @@ function activityView() {
       const raw = String(value || '').trim();
       // Placeholders and og:image share cards (wide banners with the title
       // printed on them) are not covers.
-      if (!raw || /default-placeholder|\/placeholder|\/og-image\/|\/api\/og/i.test(raw)) return '';
+      let decoded = raw;
+      try { decoded = decodeURIComponent(raw); } catch {}
+      if (!raw || /default-placeholder|\/placeholder|\/og-image\/|\/api\/og/i.test(decoded)) return '';
       try {
         const url = new URL(raw, window.location.origin);
         if (url.origin === window.location.origin || !/^https?:$/.test(url.protocol)) return url.href;

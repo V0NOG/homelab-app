@@ -42,7 +42,7 @@ _PAGE_HOST_FAILURE_TTL_SECONDS = 5 * 60
 
 def _recommendation_cache_path(key: str):
     digest = hashlib.sha256(key.encode("utf-8", errors="ignore")).hexdigest()
-    return get_settings().app_user_data_dir / "manga" / "recommendation-cache-v1" / f"{digest}.json"
+    return get_settings().app_user_data_dir / "manga" / "recommendation-cache-v2" / f"{digest}.json"
 
 
 def _recommendation_cache_get(key: str) -> dict[str, Any] | None:
