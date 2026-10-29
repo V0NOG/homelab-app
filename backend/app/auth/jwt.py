@@ -41,7 +41,9 @@ def create_token(payload: dict[str, Any], expire_minutes: Optional[int] = None) 
     return f"{header}.{body}.{_b64url_encode(sig)}"
 
 
-def verify_token(token: str) -> Optional[dict[str, Any]]:
+def verify_token(token: str, *, scope: Optional[str] = None) -> Optional[dict[str, Any]]:
+    """Verify a token. Sign-in tokens carry no scope; a first-run setup
+    session (scope="setup") is only accepted where scope="setup" is asked for."""
     settings = get_settings()
     if not settings.jwt_secret:
         return None
@@ -64,6 +66,8 @@ def verify_token(token: str) -> Optional[dict[str, Any]]:
         if int(time.time()) > claims.get("exp", 0):
             return None
         if revocation.is_revoked(claims):
+            return None
+        if claims.get("scope") != scope:
             return None
         return claims
     except Exception:

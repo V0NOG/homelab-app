@@ -400,6 +400,17 @@ const API = (() => {
       }
       return `/api/v1/music/preview/${encodeURIComponent(id)}`;
     },
+    musicCsvPreview: (formData)      => {
+      return fetch('/api/v1/music/requests/csv/preview', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token()}` },
+        body: formData,
+      }).then(async r => {
+        if (r.status === 401) { Alpine.store('app').logout('expired'); throw authError(); }
+        if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.detail || r.statusText); }
+        return r.json();
+      });
+    },
     musicCsvUpload: (formData)       => {
       return fetch('/api/v1/music/requests/csv', {
         method: 'POST',
@@ -447,6 +458,7 @@ const API = (() => {
     musicLibraryRepairStatus: (id)  => get(`/api/v1/music/library/${encodeURIComponent(id)}/repair`),
     musicLibraryMetadata: (id, body) => post(`/api/v1/music/library/${encodeURIComponent(id)}/metadata`, body),
     musicLibraryDelete: (id) => del(`/api/v1/music/library/${encodeURIComponent(id)}`),
+    musicLibraryDeleteByPath: (path) => del(`/api/v1/music/library/by-path?path=${encodeURIComponent(path)}`),
     musicCoverIssues: (limit = 80, refresh = false, include_ignored = false) =>
       get('/api/v1/music/library/cover-issues?' + qs({ limit, refresh, include_ignored })),
     musicArtworkHistory: (limit = 12) =>

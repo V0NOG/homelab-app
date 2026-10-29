@@ -1,0 +1,9 @@
+# Build PiMedia from this checkout instead of pulling the published image.
+# install.sh adds this file when run with --build (or when the image can't be
+# pulled and the source is here).
+services:
+  pimedia:
+    build:
+      context: ../..
+      dockerfile: ops/pimedia/Dockerfile
+    image: pimedia:local

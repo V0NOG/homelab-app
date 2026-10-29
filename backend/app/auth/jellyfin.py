@@ -9,6 +9,12 @@ _EMBY_AUTH = (
 )
 
 
+def _api_headers(key: str) -> dict[str, str]:
+    # Jellyfin 12 only honours X-Emby-Token with EnableLegacyAuthorization on;
+    # the token inside the Authorization header works everywhere.
+    return {"Authorization": f'{_EMBY_AUTH}, Token="{key}"', "X-Emby-Token": key}
+
+
 async def authenticate_jellyfin(username: str, password: str) -> dict[str, Any]:
     """
     Authenticate against Jellyfin /Users/AuthenticateByName.
@@ -63,7 +69,7 @@ async def get_jellyfin_users() -> list:
         async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
             r = await client.get(
                 f"{settings.jellyfin_url.rstrip('/')}/Users",
-                headers={"X-Emby-Token": settings.jellyfin_api_key},
+                headers=_api_headers(settings.jellyfin_api_key),
             )
             return r.json() if r.status_code < 400 else []
     except Exception:
@@ -78,7 +84,7 @@ async def get_jellyfin_user(user_id: str) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
             r = await client.get(
                 f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}",
-                headers={"X-Emby-Token": settings.jellyfin_api_key},
+                headers=_api_headers(settings.jellyfin_api_key),
             )
             return r.json() if r.status_code < 400 else {}
     except Exception:
@@ -97,7 +103,7 @@ async def create_jellyfin_user(username: str, password: str) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
         r = await client.post(
             f"{settings.jellyfin_url.rstrip('/')}/Users/New",
-            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            headers=_api_headers(settings.jellyfin_api_key),
             json={"Name": username, "Password": password},
         )
     if r.status_code >= 400:
@@ -112,7 +118,7 @@ async def set_jellyfin_password(user_id: str, password: str) -> None:
     async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
         r = await client.post(
             f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}/Password",
-            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            headers=_api_headers(settings.jellyfin_api_key),
             json={"NewPw": password, "ResetPassword": False},
         )
     if r.status_code >= 400:
@@ -128,7 +134,7 @@ async def update_jellyfin_policy(user_id: str, policy: dict[str, Any]) -> None:
     async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
         r = await client.post(
             f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}/Policy",
-            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            headers=_api_headers(settings.jellyfin_api_key),
             json=merged,
         )
     if r.status_code >= 400:
@@ -142,7 +148,7 @@ async def delete_jellyfin_user(user_id: str) -> None:
     async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
         r = await client.delete(
             f"{settings.jellyfin_url.rstrip('/')}/Users/{user_id}",
-            headers={"X-Emby-Token": settings.jellyfin_api_key},
+            headers=_api_headers(settings.jellyfin_api_key),
         )
     if r.status_code >= 400:
         raise RuntimeError(f"Jellyfin returned HTTP {r.status_code}")

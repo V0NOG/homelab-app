@@ -66,6 +66,7 @@ function musicCinemaView() {
     csvLoading: false,
     csvHint: '',
     csvSkipped: [],
+    csvPreview: null,
     csvMakePlaylist: true,
     repairItems: [],
     repairSelected: null,
@@ -726,7 +727,8 @@ function musicCinemaView() {
 
     songMenuCanRemove() {
       const item = this.songMenuItem || this.songMenuTarget;
-      return !!(item?.file_id || (item && item.source !== 'navidrome' && item.id));
+      if (!Alpine.store('app').isAdmin) return false; // removing is admin-only server-side
+      return !!(item?.file_id || item?.path || (item && item.source !== 'navidrome' && item.id));
     },
 
     // Moves the song's file to quarantine after the existing confirm modal.
@@ -2284,6 +2286,7 @@ function musicCinemaView() {
       const file = event?.target?.files?.[0];
       if (!file) return;
       this.csvFile = file;
+      this.csvPreview = null;
       this.csvFileName = file.name || '';
       if (!this.playlistFormName || this.playlistFormName === 'Imported playlist') {
         this.playlistFormName = this.csvFileName.replace(/\.[^.]+$/, '') || this.playlistFormName;
@@ -2297,32 +2300,71 @@ function musicCinemaView() {
       this.csvFile = null;
       this.csvFileName = '';
       this.csvSkipped = [];
+      this.csvPreview = null;
+      this.csvHint = '';
     },
 
+    // Step 1: match the CSV against the library. Nothing is queued or created.
     async uploadCsv() {
       if (!this.csvFile) {
         Alpine.store('app').toast('Choose a CSV file first', 'warn');
         return;
       }
       this.csvLoading = true;
-      this.csvHint = 'Uploading playlist...';
+      this.csvHint = 'Matching songs…';
       this.csvSkipped = [];
+      this.csvPreview = null;
+      const fd = new FormData();
+      fd.append('file', this.csvFile);
+      try {
+        if (!this.libraryItems.length && !this.libraryLoading) await this.loadLibrary(false);
+        const data = await API.musicCsvPreview(fd);
+        // The server only knows files it indexed itself; songs Navidrome
+        // already has count as in the library too.
+        const tracks = (data.tracks || []).map(t => {
+          const inNavidrome = t.download && this.libraryHasRecommendation({ title: t.title, artist: t.artist });
+          return { ...t, inLibrary: !t.download || inNavidrome, matchedHere: inNavidrome };
+        });
+        this.csvPreview = { tracks, skipped: data.skipped || [] };
+        this.csvSkipped = data.skipped || [];
+        const missing = tracks.filter(t => !t.inLibrary).length;
+        this.csvHint = `${tracks.length} songs: ${tracks.length - missing} already in your library, ${missing} to download. Nothing has changed yet.`;
+      } catch (e) {
+        this.csvHint = e.message || 'Could not read that CSV';
+        Alpine.store('app').toast(this.csvHint, 'bad');
+      } finally {
+        this.csvLoading = false;
+      }
+    },
+
+    csvPreviewMissing() {
+      return (this.csvPreview?.tracks || []).filter(t => !t.inLibrary).length;
+    },
+
+    // Step 2: the person reviewed the matches and starts the import.
+    async startCsvImport() {
+      if (!this.csvFile || !this.csvPreview) return;
+      this.csvLoading = true;
+      this.csvHint = 'Starting import…';
       const fd = new FormData();
       fd.append('file', this.csvFile);
       fd.append('playlist_name', String(this.csvPlaylistName || this.playlistFormName || 'Imported playlist').trim() || 'Imported playlist');
-      if (this.csvMakePlaylist) fd.append('make_navidrome_playlist', 'true');
+      fd.append('make_navidrome_playlist', this.csvMakePlaylist ? 'true' : 'false');
+      const exclude = this.csvPreview.tracks.filter(t => t.matchedHere).map(t => ({ artist: t.artist, title: t.title }));
+      if (exclude.length) fd.append('exclude', JSON.stringify(exclude));
       try {
         const data = await API.musicCsvUpload(fd);
-        this.csvHint = `Queued ${data.queued || 0} missing tracks${data.skipped?.length ? `, ${data.skipped.length} already handled` : ''}.`;
-        this.csvSkipped = data.skipped || [];
+        const queued = data.queued || 0;
+        this.csvHint = queued
+          ? `Downloading ${queued} missing song${queued === 1 ? '' : 's'}.${this.csvMakePlaylist ? ' The playlist appears in Navidrome when they finish.' : ''}`
+          : (this.csvMakePlaylist ? 'Every song is already in your library. The playlist will appear in Navidrome shortly.' : 'Every song is already in your library. Nothing to download.');
+        this.csvSkipped = [];
+        this.csvPreview = null;
         this.csvFile = null;
         this.csvFileName = '';
-        Alpine.store('app').toast('Playlist import queued', 'ok');
+        Alpine.store('app').toast(queued ? 'Playlist import started' : 'Nothing to download', 'ok');
         Alpine.store('queue')?.poll?.();
         await this.loadQueue();
-        if (this.csvMakePlaylist) {
-          this.playlistStatus = 'Playlist will appear after the import worker finishes adding tracks to Navidrome.';
-        }
       } catch (e) {
         this.csvHint = e.message || 'CSV import failed';
         Alpine.store('app').toast(this.csvHint, 'bad');
@@ -2409,7 +2451,8 @@ function musicCinemaView() {
       const item = this.librarySelected || this.selected;
       if (!item || this.libraryDeleteLoading) return;
       const fileId = item.file_id || (item.source !== 'navidrome' ? item.id : '');
-      if (!fileId) {
+      const libPath = fileId ? '' : String(item.path || '');
+      if (!fileId && !libPath) {
         Alpine.store('app').toast('This Navidrome song is not matched to a local file yet. Refresh the library scan first.', 'warn', 7000);
         return;
       }
@@ -2421,8 +2464,9 @@ function musicCinemaView() {
       this.musicLibraryConfirmOpen = false;
       this.libraryDeleteLoading = true;
       try {
-        await API.musicLibraryDelete(fileId);
-        this.libraryItems = this.libraryItems.filter(row => (row.file_id || row.id) !== fileId);
+        if (fileId) await API.musicLibraryDelete(fileId);
+        else await API.musicLibraryDeleteByPath(libPath);
+        this.libraryItems = this.libraryItems.filter(row => fileId ? (row.file_id || row.id) !== fileId : row !== item && row.id !== item.id);
         this.cacheLibrary(this.libraryItems);
         this.librarySelected = this.filteredLibraryItems()[0] || null;
         this.selected = this.librarySelected;

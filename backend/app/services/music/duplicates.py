@@ -1307,8 +1307,31 @@ def resolve_file_id(file_id: str) -> Path | None:
     return None
 
 
-def quarantine_duplicate(file_id: str) -> dict[str, Any]:
-    path = resolve_file_id(file_id)
+def resolve_library_path(rel_path: str) -> Path | None:
+    """A Navidrome song path (relative to its music folder, or an absolute
+    path under Navidrome's /music mount) mapped onto PiMedia's music roots.
+    Anything that escapes a root or isn't an audio file is refused."""
+    rel = (rel_path or "").strip().replace("\\", "/")
+    if not rel or "\x00" in rel:
+        return None
+    if rel.startswith("/music/"):
+        rel = rel[len("/music/"):]
+    for root in _safe_roots():
+        candidate = (root / rel.lstrip("/")).resolve() if not rel.startswith("/") else Path(rel).resolve()
+        if _is_under(candidate, root) and candidate.is_file() and _is_audio_candidate(candidate):
+            return candidate
+    return None
+
+
+def quarantine_library_path(rel_path: str) -> dict[str, Any]:
+    path = resolve_library_path(rel_path)
+    if not path:
+        raise FileNotFoundError("Song file not found in the music library")
+    return quarantine_duplicate(_file_id(path), path=path)
+
+
+def quarantine_duplicate(file_id: str, path: Path | None = None) -> dict[str, Any]:
+    path = path or resolve_file_id(file_id)
     if not path or not path.exists() or not path.is_file():
         raise FileNotFoundError("Duplicate file not found")
     settings = get_settings()

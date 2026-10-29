@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, torrents, youtube
+from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -28,6 +28,8 @@ logger = logging.getLogger("main")
 async def lifespan(app: FastAPI):
     settings = get_settings()
     logger.info("Homelab starting — docs=%s", settings.enable_docs)
+    from app.services import setup_wizard
+    setup_wizard.announce_setup_code()
     from app.services import events as event_service
     event_service.set_loop(asyncio.get_running_loop())
 
@@ -186,6 +188,7 @@ def create_app() -> FastAPI:
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
     app.include_router(services.router, tags=["services"])
     app.include_router(env_settings.router, tags=["admin"])
+    app.include_router(setup.router)
 
     # Serve frontend (built last so it doesn't shadow API routes)
     frontend_dir = Path(__file__).parent.parent / "frontend"

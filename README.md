@@ -2,6 +2,20 @@
 
 This guide walks through installing the homelab app on a fresh **pimedia** setup. The app runs on **pimedia**, and all media storage lives on **pinas** (the NAS). Every command is shown exactly as you need to type it.
 
+## Quick install (recommended)
+
+On any computer with Docker:
+
+```sh
+mkdir -p ~/pimedia-installer && docker run --rm ghcr.io/v0nog/pimedia installer \
+  | tar -xz -C ~/pimedia-installer && ~/pimedia-installer/install.sh
+```
+
+It starts PiMedia with Jellyfin, Navidrome, Audiobookshelf and Transmission,
+then prints an address and a setup code for the first-run wizard. See
+[ops/install/README.md](ops/install/README.md). The step-by-step Raspberry Pi
+guide below is the manual route.
+
 ## Local showcase demo (no homelab required)
 
 To show the complete PiMedia interface on a Mac while the Pi and NAS are

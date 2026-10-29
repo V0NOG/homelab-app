@@ -154,6 +154,9 @@ ENV_OVERRIDE_LOCKED = frozenset({
 # the host environment, so a stolen admin session can't point Jellyfin logins
 # or the file browser somewhere else.
 SETUP_MARKER_FILENAME = "setup_complete"
+# Written by the installer so a fresh install runs the first-run wizard even
+# though its compose file already points JELLYFIN_URL at the bundled Jellyfin.
+SETUP_PENDING_FILENAME = "setup_pending"
 
 
 def is_setup_only(name: str) -> bool:
@@ -172,11 +175,19 @@ def setup_marker_path(base: Settings | None = None) -> Path:
     return Path(base.app_user_data_dir) / "_system" / SETUP_MARKER_FILENAME
 
 
+def setup_pending_path(base: Settings | None = None) -> Path:
+    base = base or Settings()
+    return Path(base.app_user_data_dir) / "_system" / SETUP_PENDING_FILENAME
+
+
 def setup_complete(base: Settings | None = None) -> bool:
     """Setup counts as finished once an admin finishes it in the UI, or when
-    the host already configures Jellyfin (every existing install does)."""
+    the host already configures Jellyfin (every existing install does) and
+    the installer hasn't asked for the first-run wizard."""
     base = base or Settings()
-    return setup_marker_path(base).exists() or bool(base.jellyfin_url)
+    if setup_marker_path(base).exists():
+        return True
+    return bool(base.jellyfin_url) and not setup_pending_path(base).exists()
 
 
 def env_overrides_path(base: Settings | None = None) -> Path:
