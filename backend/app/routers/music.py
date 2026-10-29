@@ -616,32 +616,18 @@ async def music_recommendation_preview_select(req: Request, recommendation_id: s
     return JSONResponse({"preview": preview})
 
 
-@router.post("/requests/csv")
-async def upload_csv(
-    req: Request,
-    file: UploadFile = File(...),
-    playlist_name: str = Form("Uploaded CSV Playlist"),
-    make_navidrome_playlist: Optional[str] = Form(None),
-):
-    claims = require_auth(req)
-    jellyfin_id = claims.get("jellyfin_id") or ""
-    username = claims.get("sub") or ""
+def _csv_key(artist: str, title: str) -> tuple[str, str]:
+    return (" ".join(str(artist or "").lower().split()), " ".join(str(title or "").lower().split()))
 
-    mq.ensure_dirs()
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="empty file")
 
-    nav_user = nav_pass = ""
-    if jellyfin_id:
-        creds = get_credentials(jellyfin_id)
-        if creds:
-            nav_user, nav_pass = creds
+async def _classify_csv(content: bytes, exclude: set[tuple[str, str]] | None = None):
+    """Split a playlist CSV into (playlist_tracks, to_download, skipped).
 
-    rid = f"csv_{secrets.token_hex(6)}"
-    pl_name = mq.safe_playlist_name(playlist_name)
-    dirs = mq._dirs()
-
+    Nothing is written. Tracks in `exclude` (artist, title) are kept in the
+    playlist but not downloaded, because the person said they already have
+    them (for example a Navidrome song the local index doesn't know about).
+    """
+    exclude = exclude or set()
     # Normalize common Spotify and playlist-converter exports before queueing.
     # Match selection belongs in the sequential worker so a large playlist
     # cannot launch hundreds of yt-dlp subprocesses during one HTTP request.
@@ -674,7 +660,10 @@ async def upload_csv(
         seen.add(song_key)
         playlist_track = {**track, "download": "1"}
         matched_path = str(identity.get("matched_path") or "")
-        if identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
+        if _csv_key(a, t) in exclude:
+            skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": "exact_duplicate"})
+            playlist_track["download"] = "0"
+        elif identity["status"] in ("exact_duplicate", "possible_duplicate") and (not matched_path or Path(matched_path).exists()):
             skipped.append({"artist": a, "title": t, "reason": "Already in your music library", "duplicate_status": identity["status"]})
             playlist_track["download"] = "0"
         elif queued["status"] in ("exact_duplicate", "possible_duplicate"):
@@ -683,6 +672,66 @@ async def upload_csv(
         else:
             accepted.append(playlist_track)
         playlist_tracks.append(playlist_track)
+    return playlist_tracks, accepted, skipped
+
+
+def _parse_exclude(raw: Optional[str]) -> set[tuple[str, str]]:
+    if not raw:
+        return set()
+    try:
+        rows = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="exclude must be a JSON list")
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=400, detail="exclude must be a JSON list")
+    return {_csv_key(r.get("artist", ""), r.get("title", "")) for r in rows[:5000] if isinstance(r, dict)}
+
+
+@router.post("/requests/csv/preview")
+async def preview_csv(req: Request, file: UploadFile = File(...)):
+    """What an import would do, without queueing or creating anything."""
+    require_auth(req)
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+    playlist_tracks, accepted, skipped = await _classify_csv(content)
+    return JSONResponse({
+        "ok": True,
+        "tracks": [{"artist": t.get("artist", ""), "title": t.get("title", ""), "album": t.get("album", ""),
+                    "download": t.get("download") == "1"} for t in playlist_tracks],
+        "to_download": len(accepted),
+        "skipped": skipped,
+    })
+
+
+@router.post("/requests/csv")
+async def upload_csv(
+    req: Request,
+    file: UploadFile = File(...),
+    playlist_name: str = Form("Uploaded CSV Playlist"),
+    make_navidrome_playlist: Optional[str] = Form(None),
+    exclude: Optional[str] = Form(None),
+):
+    claims = require_auth(req)
+    jellyfin_id = claims.get("jellyfin_id") or ""
+    username = claims.get("sub") or ""
+
+    mq.ensure_dirs()
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+
+    nav_user = nav_pass = ""
+    if jellyfin_id:
+        creds = get_credentials(jellyfin_id)
+        if creds:
+            nav_user, nav_pass = creds
+
+    rid = f"csv_{secrets.token_hex(6)}"
+    pl_name = mq.safe_playlist_name(playlist_name)
+    dirs = mq._dirs()
+
+    playlist_tracks, accepted, skipped = await _classify_csv(content, _parse_exclude(exclude))
 
     content = csv_import.serialize_tracks(playlist_tracks)
 
@@ -905,6 +954,18 @@ async def music_library_metadata(req: Request, file_id: str):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     activity.log_event(user_lists.owner_key(claims), "music", "Library metadata updated", result.get("item", {}).get("filename") or file_id, "ok")
+    return JSONResponse(result)
+
+
+@router.delete("/library/by-path")
+def music_library_delete_by_path(req: Request, path: str = ""):
+    """Remove a Navidrome song PiMedia hasn't indexed, by its library path."""
+    claims = require_admin(req)
+    try:
+        result = music_dupes.quarantine_library_path(path)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    activity.log_event(user_lists.owner_key(claims), "music", "Library song moved to quarantine", result.get("filename") or path, "warn")
     return JSONResponse(result)
 
 
