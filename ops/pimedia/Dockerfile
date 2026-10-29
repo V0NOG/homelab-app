@@ -34,6 +34,11 @@ RUN useradd --uid 1000 --create-home --home-dir /home/von von \
 
 COPY backend /app/backend
 COPY frontend /app/frontend
+# The installer ships inside the image, so a new user needs nothing but Docker:
+#   docker run --rm ghcr.io/v0nog/pimedia installer | tar -xz -C ~/pimedia-installer
+COPY ops/install/install.sh ops/install/docker-compose.yml ops/install/README.md /app/ops/install/
+RUN printf '#!/bin/sh\nexec tar -C /app/ops/install -czf - install.sh docker-compose.yml README.md\n' > /usr/local/bin/installer \
+    && chmod 755 /usr/local/bin/installer /app/ops/install/install.sh
 
 WORKDIR /app/backend
 EXPOSE 8009

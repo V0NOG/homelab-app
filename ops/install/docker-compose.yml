@@ -3,16 +3,13 @@
 # service sits in a profile, so the installer leaves out the ones you already
 # run elsewhere (COMPOSE_PROFILES in .env).
 #
-#   ./ops/install/install.sh                 # first install
-#   docker compose --env-file ~/pimedia/.env -f ops/install/docker-compose.yml up -d --build   # update
+#   ./install.sh            # first install, and again to update
 name: pimedia
 
 services:
   pimedia:
-    build:
-      context: ../..
-      dockerfile: ops/pimedia/Dockerfile
-    image: pimedia:local
+    # The published image; docker-compose.build.yml builds from source instead.
+    image: ${PIMEDIA_IMAGE:-ghcr.io/v0nog/pimedia:latest}
     container_name: pimedia
     restart: unless-stopped
     ports:

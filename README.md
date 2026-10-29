@@ -7,7 +7,8 @@ This guide walks through installing the homelab app on a fresh **pimedia** setup
 On any computer with Docker:
 
 ```sh
-./ops/install/install.sh
+mkdir -p ~/pimedia-installer && docker run --rm ghcr.io/v0nog/pimedia installer \
+  | tar -xz -C ~/pimedia-installer && ~/pimedia-installer/install.sh
 ```
 
 It starts PiMedia with Jellyfin, Navidrome, Audiobookshelf and Transmission,

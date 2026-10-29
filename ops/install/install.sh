@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# PiMedia installer: one command from a fresh checkout to a running server.
+# PiMedia installer: one command from Docker to a running server.
 #
-#   ./ops/install/install.sh                      # asks a few questions
-#   ./ops/install/install.sh --yes                # accept every default
-#   ./ops/install/install.sh --media /mnt/nas --existing jellyfin
+#   mkdir -p ~/pimedia-installer && docker run --rm ghcr.io/v0nog/pimedia installer \
+#     | tar -xz -C ~/pimedia-installer && ~/pimedia-installer/install.sh
+#
+#   ./install.sh --yes                # accept every default
+#   ./install.sh --media /mnt/nas --existing jellyfin
 #
 # It checks Docker, picks folders, generates secrets, starts PiMedia with
 # Jellyfin, Navidrome, Audiobookshelf and Transmission (minus any you already
@@ -11,8 +13,13 @@
 # Re-running it keeps your secrets and data and just updates the containers.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-COMPOSE_FILE="$REPO/ops/install/docker-compose.yml"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+COMPOSE_FILE="$SCRIPT_DIR/docker-compose.yml"
+# Run from a source checkout (ops/install/), PiMedia can also be built here.
+BUILD_FILE="$SCRIPT_DIR/docker-compose.build.yml"
+SOURCE_CHECKOUT=0
+[ -f "$SCRIPT_DIR/../pimedia/Dockerfile" ] && [ -f "$BUILD_FILE" ] && SOURCE_CHECKOUT=1
+BUILD=0
 HOME_DIR="${PIMEDIA_HOME:-$HOME/pimedia}"
 MEDIA_DIR=""
 EXISTING=""
@@ -37,6 +44,8 @@ Options:
                     (or "none" to bundle everything without asking)
   --yes             don't ask; use the defaults and the flags given
   --no-start        write the settings but don't start anything
+  --build           build PiMedia from this source checkout instead of
+                    downloading the published image
 EOF
 }
 
@@ -47,6 +56,7 @@ while [ $# -gt 0 ]; do
     --existing) EXISTING="$2"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --no-start) START=0; shift ;;
+    --build) BUILD=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option $1 (try --help)" ;;
   esac
@@ -240,15 +250,59 @@ if [ ! -f "$SYSTEM_DIR/setup_complete" ]; then
 fi
 info "✓ Settings saved to $ENV_FILE"
 
+[ "$BUILD" = 1 ] && [ "$SOURCE_CHECKOUT" = 0 ] && die "--build needs the PiMedia source code; run it from ops/install/ in a checkout."
+
+# Keep a copy of the installer with the install, so updating is always
+# "~/pimedia/install.sh" whichever way PiMedia was first installed.
+if [ "$SCRIPT_DIR" != "$HOME_DIR" ] && [ "$SOURCE_CHECKOUT" = 0 ]; then
+  cp "$SCRIPT_DIR/install.sh" "$SCRIPT_DIR/docker-compose.yml" "$HOME_DIR/"
+  [ -f "$SCRIPT_DIR/README.md" ] && cp "$SCRIPT_DIR/README.md" "$HOME_DIR/INSTALL.md"
+  chmod 755 "$HOME_DIR/install.sh"
+  COMPOSE_FILE="$HOME_DIR/docker-compose.yml"
+fi
+
+IMAGE="$(env_get PIMEDIA_IMAGE "$ENV_FILE")"; IMAGE="${IMAGE:-ghcr.io/v0nog/pimedia:latest}"
+# Updating an image install: take the installer and compose file from the new
+# image, so new services and settings arrive with it. mv swaps the files
+# without touching the copy of this script that is running now.
+if [ "$START" = 1 ] && [ "$SOURCE_CHECKOUT" = 0 ] && [ "$FIRST_INSTALL" = 0 ]; then
+  fresh="$(mktemp -d)"
+  if docker run --rm --pull always "$IMAGE" installer 2>/dev/null | tar -xz -C "$fresh" 2>/dev/null \
+     && [ -s "$fresh/docker-compose.yml" ]; then
+    mv "$fresh/docker-compose.yml" "$HOME_DIR/docker-compose.yml"
+    mv "$fresh/install.sh" "$HOME_DIR/install.sh" && chmod 755 "$HOME_DIR/install.sh"
+    [ -f "$fresh/README.md" ] && mv "$fresh/README.md" "$HOME_DIR/INSTALL.md"
+    info "✓ Installer files updated from the latest PiMedia"
+  fi
+  rm -rf "$fresh"
+fi
+
+COMPOSE=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+if [ "$BUILD" = 1 ]; then COMPOSE+=(-f "$BUILD_FILE"); fi
+
 if [ "$START" = 0 ]; then
   bold "Done. Start it with:"
-  info "docker compose --env-file \"$ENV_FILE\" -f \"$COMPOSE_FILE\" up -d --build"
+  info "${COMPOSE[*]} up -d"
   exit 0
 fi
 
 # ── 5. Start ───────────────────────────────────────────────────────────────
-bold "Starting PiMedia (the first build takes a few minutes)…"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --build --remove-orphans
+if [ "$BUILD" = 1 ]; then
+  bold "Building PiMedia from source (a few minutes the first time)…"
+  "${COMPOSE[@]}" build pimedia
+else
+  bold "Downloading PiMedia and the services it needs…"
+  if ! "${COMPOSE[@]}" pull --quiet; then
+    if [ "$SOURCE_CHECKOUT" = 1 ]; then
+      warn "Couldn't download the published image; building it from this checkout instead."
+      COMPOSE+=(-f "$BUILD_FILE")
+      "${COMPOSE[@]}" build pimedia
+    else
+      die "Couldn't download PiMedia. Check your internet connection and try again."
+    fi
+  fi
+fi
+"${COMPOSE[@]}" up -d --remove-orphans
 
 info "Waiting for PiMedia to answer…"
 ok=0
@@ -297,4 +351,4 @@ has transmission && info "  Transmission    http://localhost:$TRANSMISSION_WEB_P
 has transmission && info "  BitTorrent peers on port $TORRENT_PEER_PORT$(moved "$TORRENT_PEER_PORT" 51413)"
 echo
 info "Your media goes in $MEDIA_DIR (Movies, TV, Music, Audiobooks, Books)."
-info "To update later, run this installer again."
+info "To update later, run: $( [ "$SOURCE_CHECKOUT" = 1 ] && echo "git pull && $SCRIPT_DIR/install.sh" || echo "$HOME_DIR/install.sh" )"

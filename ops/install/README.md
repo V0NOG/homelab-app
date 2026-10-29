@@ -5,10 +5,13 @@ One command takes a computer with Docker to a working PiMedia, with Jellyfin
 (downloads) set up for you.
 
 ```sh
-git clone https://github.com/V0NOG/homelab-app.git
-cd homelab-app
-./ops/install/install.sh
+mkdir -p ~/pimedia-installer && docker run --rm ghcr.io/v0nog/pimedia installer \
+  | tar -xz -C ~/pimedia-installer && ~/pimedia-installer/install.sh
 ```
+
+That needs nothing but Docker. From a source checkout you can run
+`./ops/install/install.sh` instead, and add `--build` to build PiMedia from
+your copy of the code.
 
 The installer:
 
@@ -44,6 +47,7 @@ finished.
 | `--existing jellyfin,navidrome` | Don't start these; the wizard asks for their addresses |
 | `--yes` | Don't ask questions; use the defaults and flags |
 | `--no-start` | Write the settings but don't start anything |
+| `--build` | Build PiMedia from a source checkout instead of downloading it |
 
 If a port is taken, the bundled service moves to the next free port.
 PiMedia itself uses 8009.
@@ -51,12 +55,21 @@ PiMedia itself uses 8009.
 ## Updating
 
 ```sh
-git pull
-./ops/install/install.sh
+~/pimedia/install.sh
 ```
 
-Re-running keeps your secrets, your service choices and any lines you added
-to `~/pimedia/.env`, then rebuilds and restarts the containers.
+This downloads the latest PiMedia and the latest installer files, keeps
+your secrets, your service choices and any lines you added to
+`~/pimedia/.env`, and restarts the containers. From a source checkout, run
+`git pull && ./ops/install/install.sh` instead.
+
+## Publishing (maintainers)
+
+`.github/workflows/publish-image.yml` builds `ghcr.io/v0nog/pimedia` for
+amd64 and arm64 on every push to `main` and on `v*` tags. Tags are `latest`,
+the version and the commit. The package must be set to **Public** once, under
+GitHub → Packages → pimedia → Package settings, before people outside the
+repository can pull it.
 
 ## Ports
 

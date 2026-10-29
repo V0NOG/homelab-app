@@ -63,3 +63,35 @@ def test_finished_setup_is_not_reopened_by_a_rerun(tmp_path):
     (system / "setup_complete").write_text("1\n")
     assert _run(tmp_path).returncode == 0
     assert not (system / "setup_pending").exists()
+
+
+def test_installer_from_the_image_bundle_keeps_a_copy_with_the_install(tmp_path):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    for name in ("install.sh", "docker-compose.yml", "README.md"):
+        (bundle / name).write_bytes((INSTALL.parent / name).read_bytes())
+    fakebin = tmp_path / "bin"
+    fakebin.mkdir()
+    (fakebin / "docker").write_text('#!/bin/sh\ncase "$1" in version) echo 27.0;; esac\nexit 0\n')
+    (fakebin / "docker").chmod(0o755)
+    env = {**os.environ, "PATH": f"{fakebin}:{os.environ['PATH']}"}
+    res = subprocess.run(["bash", str(bundle / "install.sh"), "--yes", "--no-start", "--dir", str(tmp_path / "pm")],
+                         env=env, capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr
+    assert (tmp_path / "pm" / "install.sh").exists() and (tmp_path / "pm" / "docker-compose.yml").exists()
+    assert str(tmp_path / "pm" / "docker-compose.yml") in res.stdout
+    # The image bundle can't build from source.
+    res = subprocess.run(["bash", str(bundle / "install.sh"), "--yes", "--no-start", "--build", "--dir", str(tmp_path / "pm")],
+                         env=env, capture_output=True, text=True, timeout=60)
+    assert res.returncode != 0 and "source" in res.stderr
+
+
+def test_compose_uses_the_published_image_and_the_build_file_builds():
+    yaml = pytest.importorskip("yaml")
+    compose = yaml.safe_load((INSTALL.parent / "docker-compose.yml").read_text())
+    assert compose["services"]["pimedia"]["image"].startswith("${PIMEDIA_IMAGE:-ghcr.io/v0nog/pimedia")
+    assert "build" not in compose["services"]["pimedia"]
+    build = yaml.safe_load((INSTALL.parent / "docker-compose.build.yml").read_text())
+    assert build["services"]["pimedia"]["build"]["dockerfile"] == "ops/pimedia/Dockerfile"
+    dockerfile = (ROOT / "ops" / "pimedia" / "Dockerfile").read_text()
+    assert "/usr/local/bin/installer" in dockerfile and "COPY ops/install/install.sh" in dockerfile
