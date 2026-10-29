@@ -3,7 +3,9 @@ Transmission torrent client — wraps transmission-remote CLI.
 All disk I/O via asyncio.to_thread to avoid blocking the event loop.
 """
 import asyncio
+import base64
 import json
+import os
 import math
 import re
 import subprocess
@@ -14,14 +16,29 @@ from urllib.request import Request, urlopen
 from app.config import get_settings
 
 
+def _auth() -> str:
+    settings = get_settings()
+    if not (settings.transmission_username and settings.transmission_password):
+        return ""
+    return f"{settings.transmission_username}:{settings.transmission_password}"
+
+
 def _run(*args: str) -> str:
     """Run transmission-remote and return combined stdout+stderr."""
+    cmd = list(args)
+    env = None
+    auth = _auth()
+    if auth and cmd[:1] == ["transmission-remote"] and len(cmd) > 1:
+        # -ne reads the login from TR_AUTH, keeping it out of the process list.
+        cmd.insert(2, "-ne")
+        env = {**os.environ, "TR_AUTH": auth}
     result = subprocess.run(
-        list(args),
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         check=False,
+        env=env,
     )
     return result.stdout or ""
 
@@ -39,6 +56,9 @@ def _rpc_sync(method: str, arguments: Optional[dict[str, Any]] = None) -> dict[s
     session_id = ""
     for _ in range(2):
         headers = {"Content-Type": "application/json"}
+        auth = _auth()
+        if auth:
+            headers["Authorization"] = "Basic " + base64.b64encode(auth.encode("utf-8")).decode("ascii")
         if session_id:
             headers["X-Transmission-Session-Id"] = session_id
         try:

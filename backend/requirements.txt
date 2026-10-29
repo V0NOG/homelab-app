@@ -1,9 +1,12 @@
-fastapi>=0.115
-uvicorn[standard]
-httpx[socks]
-pydantic-settings
-py1337x
-python-multipart
-mutagen
-curl_cffi>=0.15
-beautifulsoup4>=4.12
+# Pinned so every build gets the same code. Update deliberately: bump a pin,
+# run the tests, then refresh constraints.txt with:
+#   pip install -r requirements.txt && pip freeze > constraints.txt
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+httpx[socks]==0.28.1
+pydantic-settings==2.16.2
+py1337x==0.3
+python-multipart==0.0.32
+mutagen==1.48.1
+curl_cffi==0.17.0
+beautifulsoup4==4.15.0

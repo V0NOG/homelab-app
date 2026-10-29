@@ -22,35 +22,45 @@ from app.auth.deps import require_auth
 from app.auth.jellyfin import authenticate_jellyfin
 from app.auth.jwt import create_token
 from app.auth.navidrome_store import is_linked, link as nav_link, unlink as nav_unlink
-from app.auth import kindle_store
+from app.auth import kindle_store, revocation
 from app.services import kindle as kindle_service
+from app.services.client_ip import client_ip
 
 logger = logging.getLogger("routers.auth")
 router = APIRouter()
 
-# ── Login rate limiting (per IP) ─────────────────────────────────────────────
+# ── Login rate limiting ──────────────────────────────────────────────────────
+# Failed-guess budget per (client IP, username), plus a looser ceiling per IP,
+# so one person mistyping (or an attacker) can't lock out everyone else.
 _LOGIN_WINDOW_SEC = 300
 _LOGIN_MAX_ATTEMPTS = 10
+_LOGIN_MAX_PER_IP = 50
 _login_attempts: dict = {}
 _login_lock = threading.Lock()
 
 
-def _check_login_rate(ip: str) -> bool:
+def _hit(key, limit: int, now: float) -> bool:
+    times = [t for t in _login_attempts.get(key, []) if now - t < _LOGIN_WINDOW_SEC]
+    if len(times) >= limit:
+        _login_attempts[key] = times
+        return False
+    times.append(now)
+    _login_attempts[key] = times
+    return True
+
+
+def _check_login_rate(ip: str, username: str = "") -> bool:
     now = time.time()
     with _login_lock:
-        # Prune expired entries for all IPs to prevent unbounded growth
+        # Prune expired entries to prevent unbounded growth
         if len(_login_attempts) > 5000:
             expired = [k for k, v in _login_attempts.items()
                        if not any(now - t < _LOGIN_WINDOW_SEC for t in v)]
             for k in expired:
                 del _login_attempts[k]
-        times = [t for t in _login_attempts.get(ip, []) if now - t < _LOGIN_WINDOW_SEC]
-        if len(times) >= _LOGIN_MAX_ATTEMPTS:
-            _login_attempts[ip] = times
+        if not _hit(("ip", ip), _LOGIN_MAX_PER_IP, now):
             return False
-        times.append(now)
-        _login_attempts[ip] = times
-    return True
+        return _hit(("user", ip, username.casefold()), _LOGIN_MAX_ATTEMPTS, now)
 # ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -69,9 +79,9 @@ async def login(req: Request):
     if len(username) > 128 or len(password) > 512:
         raise HTTPException(status_code=400, detail="Input too long")
 
-    client_ip = req.client.host if req.client else "unknown"
-    if not _check_login_rate(client_ip):
-        logger.warning("Login rate limit hit for IP %s", client_ip)
+    ip = client_ip(req)
+    if not _check_login_rate(ip, username):
+        logger.warning("Login rate limit hit for IP %s user %s", ip, username)
         raise HTTPException(status_code=429, detail="Too many login attempts. Try again in a few minutes.")
 
     try:
@@ -126,7 +136,14 @@ async def me(req: Request):
 
 
 @router.post("/logout")
-async def logout():
+async def logout(req: Request):
+    """End this session on the server too, so a copied token stops working."""
+    try:
+        claims = require_auth(req)
+    except HTTPException:
+        claims = None
+    if claims:
+        revocation.revoke_token(claims)
     return JSONResponse({"success": True, "message": "Logged out"})
 
 

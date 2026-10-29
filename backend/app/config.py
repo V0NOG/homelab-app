@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # Transmission
     transmission_host: str = "localhost"
     transmission_port: int = 9091
+    # Optional RPC login; set the same values as Transmission's USER/PASS.
+    transmission_username: str = ""
+    transmission_password: str = ""
 
     # TMDB
     tmdb_api_key: str = ""
@@ -116,7 +119,13 @@ class Settings(BaseSettings):
     kepubify_path: str = ""
 
     # App
-    cors_origins: str = "*"
+    # Comma-separated origins allowed to call the API from another site (for
+    # example a packaged mobile app). Empty means same-origin only.
+    cors_origins: str = ""
+    # Reverse proxies (hostnames or IPs, comma-separated) whose
+    # X-Forwarded-For header is trusted for the client address, e.g. "proxy"
+    # for the Caddy container in ops/mac. Empty trusts no one.
+    trusted_proxies: str = ""
     enable_docs: bool = False
     min_free_gb: int = 20
 
@@ -127,8 +136,47 @@ class Settings(BaseSettings):
 # data and win over the process environment, so an admin can change a key
 # without editing .env.docker on the host.
 ENV_OVERRIDES_FILENAME = "env_overrides.json"
-# Never editable from the UI: moving this would hide the overrides file itself.
-ENV_OVERRIDE_LOCKED = frozenset({"app_user_data_dir"})
+# Never editable from the UI: moving app_user_data_dir would hide the overrides
+# file itself, and the binary paths are programs PiMedia executes, so letting
+# the web UI point them anywhere would turn a stolen admin session into shell
+# access on the host.
+ENV_OVERRIDE_LOCKED = frozenset({
+    "app_user_data_dir",
+    "musicreq_ytdlp",
+    "musicreq_beets",
+    "music_beet_bin",
+    "kepubify_path",
+})
+
+
+# Where PiMedia's services and media live. These can be set from the UI
+# while the server is being set up; once setup is finished they change only in
+# the host environment, so a stolen admin session can't point Jellyfin logins
+# or the file browser somewhere else.
+SETUP_MARKER_FILENAME = "setup_complete"
+
+
+def is_setup_only(name: str) -> bool:
+    field = Settings.model_fields.get(name)
+    if field is None:
+        return False
+    return (
+        name.endswith(("_url", "_dir", "_root"))
+        or field.annotation is Path
+        or name in {"transmission_host", "transmission_port", "trusted_proxies", "cors_origins"}
+    )
+
+
+def setup_marker_path(base: Settings | None = None) -> Path:
+    base = base or Settings()
+    return Path(base.app_user_data_dir) / "_system" / SETUP_MARKER_FILENAME
+
+
+def setup_complete(base: Settings | None = None) -> bool:
+    """Setup counts as finished once an admin finishes it in the UI, or when
+    the host already configures Jellyfin (every existing install does)."""
+    base = base or Settings()
+    return setup_marker_path(base).exists() or bool(base.jellyfin_url)
 
 
 def env_overrides_path(base: Settings | None = None) -> Path:

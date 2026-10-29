@@ -144,10 +144,16 @@ async def list_dir(root: Path, rel: str = "") -> list[dict]:
     return items
 
 
+def _reject_root(roots: list[Path], p: Path) -> None:
+    if any(p == root.resolve() for root in roots):
+        raise ValueError("A top-level folder cannot be renamed or deleted")
+
+
 def rename(roots: list[Path], rel: str, new_name: str) -> str:
     """Rename a file/directory. Returns new relative path."""
     new_name = validate_name(new_name)
     p = resolve_safe(roots, rel)
+    _reject_root(roots, p)
     if not p.exists():
         raise FileNotFoundError(f"Not found: {rel!r}")
     dest = p.parent / new_name
@@ -165,6 +171,7 @@ def rename(roots: list[Path], rel: str, new_name: str) -> str:
 
 def delete(roots: list[Path], rel: str) -> None:
     p = resolve_safe(roots, rel)
+    _reject_root(roots, p)
     if not p.exists():
         raise FileNotFoundError(f"Not found: {rel!r}")
     if p.is_dir():
