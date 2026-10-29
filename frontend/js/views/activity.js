@@ -68,7 +68,7 @@ function activityView() {
         this._homeSearchCache = JSON.parse(localStorage.getItem('hl_home_search_cache_v2') || '{}') || {};
       } catch { this._homeSearchCache = {}; }
       try {
-        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v4') || '{}');
+        const cached = JSON.parse(localStorage.getItem('hl_home_recommendations_v5') || '{}');
         if (Array.isArray(cached.items) && cached.items.length && Date.now() - Number(cached.savedAt || 0) < 6 * 60 * 60 * 1000) {
           this.homeRecommendations = cached.items.slice(0, 12);
           this._homeRecommendationsCachedAt = Number(cached.savedAt || 0);
@@ -1043,7 +1043,7 @@ function activityView() {
         this.startHomeHeroTimer();
         if (next.length) {
           this._homeRecommendationsCachedAt = Date.now();
-          try { localStorage.setItem('hl_home_recommendations_v4', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
+          try { localStorage.setItem('hl_home_recommendations_v5', JSON.stringify({ savedAt: this._homeRecommendationsCachedAt, items: next })); } catch {}
         }
       };
       try {
