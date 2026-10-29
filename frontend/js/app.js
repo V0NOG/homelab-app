@@ -366,7 +366,12 @@ document.addEventListener('alpine:init', () => {
         this.logout('expired');
         return;
       }
-      this._authExpiryTimer = setTimeout(() => this.logout('expired'), delay);
+      // setTimeout fires at once for delays over 2^31-1 ms (~24.8 days), so long
+      // tokens re-check in steps instead of logging out immediately.
+      const MAX_DELAY = 2147483647;
+      this._authExpiryTimer = delay > MAX_DELAY
+        ? setTimeout(() => this._scheduleAuthExpiry(), MAX_DELAY)
+        : setTimeout(() => this.logout('expired'), delay);
     },
 
     showTab(tab) {

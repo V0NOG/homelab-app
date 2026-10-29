@@ -21,9 +21,12 @@
   <link rel="icon" href="/icons/favicon-32.png?v=433" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=433" />
-  <link rel="stylesheet" href="/css/app.css?v=438" />
+  <link rel="stylesheet" href="/css/app.css?v=439" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '438';</script>
+  <link rel="stylesheet" href="/css/glass-sweep.css?v=1" />
+  <link rel="stylesheet" href="/css/glass.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '439';</script>
+  <script>try{if((localStorage.getItem('hl_glass')||'soft')!=='off'){document.documentElement.classList.add('gs-glass');if((localStorage.getItem('hl_glass')||'soft')==='soft')document.documentElement.classList.add('gs-soft');}}catch(e){document.documentElement.classList.add('gs-glass','gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -8322,6 +8325,20 @@
             </div>
             <button class="btn" style="margin-top:16px;border-color:rgba(255,69,58,.35);color:var(--red);"
                     @click="$store.app.logout()">Sign Out</button>
+            <section class="gsAppearance" x-data="{ g: window.PiMediaGlass, mode: window.PiMediaGlass?.mode || 'soft', wp: window.PiMediaGlass?.wallpaper || '' }">
+              <h2 class="title">Appearance</h2>
+              <p class="mini">Liquid glass on this device. Soft blurs the scenery so lists stay readable; Classic restores the previous solid look.</p>
+              <div class="gsSeg" role="radiogroup" aria-label="Glass look">
+                <template x-for="m in [['soft','Soft glass'],['vivid','Vivid glass'],['off','Classic']]" :key="m[0]">
+                  <button type="button" role="radio" :aria-checked="mode===m[0]" :class="{active: mode===m[0]}" @click="g && g.setMode(m[0]); mode=m[0]" x-text="m[1]"></button>
+                </template>
+              </div>
+              <div class="gsWallpapers" x-show="mode!=='off'">
+                <template x-for="w in (g ? g.WALLPAPERS : [])" :key="w[0]">
+                  <button type="button" :class="{active: wp===w[0]}" :style="'background-image:url(/img/glass/wp-'+w[0]+'.jpg)'" @click="g.setWallpaper(w[0]); wp=w[0]" :aria-pressed="wp===w[0]"><span x-text="w[1]"></span></button>
+                </template>
+              </div>
+            </section>
           </div>
 
           <div class="settingsActionDialog" x-show="settingsActionDialog.open" x-cloak @click.self="closeSettingsActionDialog()" @keydown.escape.window="settingsActionDialog.open && closeSettingsActionDialog()">
@@ -12656,7 +12673,7 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=431"></script>
 <script defer src="/js/offline.js?v=415"></script>
-<script defer src="/js/app.js?v=426"></script>
+<script defer src="/js/app.js?v=439"></script>
 <script defer src="/js/views/activity.js?v=433"></script>
 <script defer src="/js/views/torrents.js?v=437"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
@@ -12670,6 +12687,7 @@
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=426"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
+<script defer src="/js/glass-shell.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
