@@ -1,0 +1,101 @@
+# PiMedia full stack, written for ops/install/install.sh. Everything lives
+# under PIMEDIA_HOME (app data) and PIMEDIA_MEDIA (your library). Each bundled
+# service sits in a profile, so the installer leaves out the ones you already
+# run elsewhere (COMPOSE_PROFILES in .env).
+#
+#   ./ops/install/install.sh                 # first install
+#   docker compose --env-file ~/pimedia/.env -f ops/install/docker-compose.yml up -d --build   # update
+name: pimedia
+
+services:
+  pimedia:
+    build:
+      context: ../..
+      dockerfile: ops/pimedia/Dockerfile
+    image: pimedia:local
+    container_name: pimedia
+    restart: unless-stopped
+    ports:
+      - "${PIMEDIA_PORT:-8009}:8009/tcp"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file:
+      - path: ${PIMEDIA_HOME}/.env
+        required: true
+    environment:
+      HOME: /home/von
+      XDG_CONFIG_HOME: /home/von/.config
+      APP_USER_DATA_DIR: /data/user_data
+      MUSICREQ_BASE_DIR: /data/music-requests
+      SEARCH_JOBS_DIR: /data/runtime/search_jobs
+    volumes:
+      - ${PIMEDIA_HOME}/appdata/pimedia/user_data:/data/user_data
+      - ${PIMEDIA_HOME}/appdata/pimedia/runtime:/data/runtime
+      - ${PIMEDIA_HOME}/appdata/pimedia/music-requests:/data/music-requests
+      - ${PIMEDIA_HOME}/appdata/pimedia/beets:/home/von/.config/beets
+      - ${PIMEDIA_MEDIA}:/mnt/media
+
+  jellyfin:
+    profiles: [jellyfin]
+    image: jellyfin/jellyfin:12.4
+    container_name: pimedia-jellyfin
+    restart: unless-stopped
+    ports:
+      - "${JELLYFIN_PORT:-8096}:8096/tcp"
+    volumes:
+      - ${PIMEDIA_HOME}/appdata/jellyfin/config:/config
+      - ${PIMEDIA_HOME}/appdata/jellyfin/cache:/cache
+      - ${PIMEDIA_MEDIA}:/media:ro
+
+  transmission:
+    profiles: [transmission]
+    image: lscr.io/linuxserver/transmission:4.1.3
+    container_name: pimedia-transmission
+    restart: unless-stopped
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: ${TZ:-Etc/UTC}
+      PEERPORT: "51413"
+      USER: ${TRANSMISSION_USERNAME:-}
+      PASS: ${TRANSMISSION_PASSWORD:-}
+    volumes:
+      - ${PIMEDIA_HOME}/appdata/transmission:/config
+      - ${PIMEDIA_MEDIA}:/mnt/media
+      - ${PIMEDIA_MEDIA}/Downloads/Torrents:/downloads
+    ports:
+      # Web UI on this machine only; PiMedia talks to it over the compose network.
+      - "127.0.0.1:9091:9091/tcp"
+      - "51413:51413/tcp"
+      - "51413:51413/udp"
+
+  navidrome:
+    profiles: [navidrome]
+    image: deluan/navidrome:0.63.2
+    container_name: pimedia-navidrome
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+      ND_SCANSCHEDULE: 1h
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+    volumes:
+      - ${PIMEDIA_HOME}/appdata/navidrome:/data
+      - ${PIMEDIA_MEDIA}/Music:/music:ro
+    ports:
+      - "${NAVIDROME_PORT:-4533}:4533/tcp"
+
+  audiobookshelf:
+    profiles: [audiobookshelf]
+    image: ghcr.io/advplyr/audiobookshelf:2.36.0
+    container_name: pimedia-audiobookshelf
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ${PIMEDIA_HOME}/appdata/audiobookshelf/config:/config
+      - ${PIMEDIA_HOME}/appdata/audiobookshelf/metadata:/metadata
+      - ${PIMEDIA_MEDIA}/Audiobooks:/audiobooks
+      - ${PIMEDIA_MEDIA}/Books:/books
+    ports:
+      - "${AUDIOBOOKSHELF_PORT:-13378}:80/tcp"

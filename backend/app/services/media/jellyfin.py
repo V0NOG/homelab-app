@@ -22,10 +22,12 @@ _EMBY_AUTH = 'MediaBrowser Client="Homelab", Device="Server", DeviceId="homelab-
 
 def _headers(token: Optional[str] = None) -> dict:
     settings = get_settings()
-    h = {"Authorization": _EMBY_AUTH}
-    if token or settings.jellyfin_api_key:
-        h["X-Emby-Token"] = token or settings.jellyfin_api_key
-    return h
+    key = token or settings.jellyfin_api_key
+    if not key:
+        return {"Authorization": _EMBY_AUTH}
+    # Jellyfin 12 only honours X-Emby-Token with EnableLegacyAuthorization on;
+    # the token inside the Authorization header works everywhere.
+    return {"Authorization": f'{_EMBY_AUTH}, Token="{key}"', "X-Emby-Token": key}
 
 
 def _base() -> str:
