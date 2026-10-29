@@ -261,6 +261,63 @@ function activityView() {
       ];
     },
 
+    // ── Glass Home (overview) ─────────────────────────────────────────
+    // The feature card shows what to continue first, otherwise a pick.
+    gsHomeHero() {
+      const resume = this.continueItems()[0];
+      if (resume) return { kind: 'continue', item: resume };
+      const pick = this.homeMobileHeroItem();
+      if (pick) return { kind: 'pick', item: pick };
+      return { kind: 'none', item: null };
+    },
+
+    gsHomeHeroImage() {
+      const item = this.gsHomeHero().item;
+      return this.normalizeArtworkUrl(item?.image || item?.posterUrl || item?.coverUrl || item?.artworkUrl || '') || '';
+    },
+
+    gsHomeFeatureStyle() {
+      const image = this.gsHomeHeroImage() || this.homeFallbackHeroImage();
+      return `--gs-feature-image:url("${String(image).replace(/"/g, '%22')}")`;
+    },
+
+    gsHomeKicker() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') {
+        return { music: 'Continue listening', audiobooks: 'Continue listening', books: 'Continue reading', manga: 'Continue reading' }[hero.item.target] || 'Continue watching';
+      }
+      if (hero.kind === 'pick') return `Picked for you · ${this.recommendationTargetLabel(hero.item.target)}`;
+      return `${this.homeTimeGreeting()}, ${Alpine.store('app')?.user?.username || 'there'}`;
+    },
+
+    gsHomeTitle() {
+      const hero = this.gsHomeHero();
+      return hero.item ? hero.item.title : 'Everything in one place.';
+    },
+
+    gsHomeText() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') return hero.item.sub || this.recommendationTargetLabel(hero.item.target);
+      if (hero.kind === 'pick') return hero.item.overview || this.homeSearchRowDetail({ ...hero.item, subtitle: hero.item.meta });
+      return 'Search every library, or open an app to start watching, reading or listening.';
+    },
+
+    gsHomeOpenHero() {
+      const hero = this.gsHomeHero();
+      if (hero.kind === 'continue') return this.openContinueItem(hero.item);
+      if (hero.kind === 'pick') return this.openHomeRecommendation(hero.item);
+      return this.focusHomeSearch();
+    },
+
+    gsAgo(ts) {
+      const seconds = Math.max(0, Date.now() / 1000 - Number(ts || 0));
+      if (!ts) return '';
+      if (seconds < 60) return 'Just now';
+      if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+      if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
+      return `${Math.floor(seconds / 86400)}d ago`;
+    },
+
     homeDesktopHeroItem() {
       return this.continueItems()[0] || null;
     },
