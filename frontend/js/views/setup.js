@@ -22,6 +22,7 @@ function setupWizard() {
     books: { use: true, existing: false, url: '', done: null, err: '' },
     tmdbKey: '',
     restarting: false,
+    resumed: false,
 
     async init() {
       try {
@@ -78,6 +79,20 @@ function setupWizard() {
         this.books.url = this.services?.audiobookshelf?.url || '';
         this.music.use = !!this.services?.navidrome?.reachable;
         this.books.use = !!this.services?.audiobookshelf?.reachable;
+        const progress = this.services?.progress || {};
+        if (jf.connected && progress.jellyfin_done) {
+          // Reloaded after the account step: pick up where it stopped. The
+          // password isn't kept anywhere, so Music & books asks for it again.
+          this.resumed = true;
+          this.username = progress.username || '';
+          this.existingJellyfin = !jf.bundled;
+          this.jellyfin = { server_name: jf.server_name, bundled: jf.bundled, url: jf.url,
+                            libraries_added: progress.libraries_added || [] };
+          if (progress.navidrome_done) { this.music.done = { url: this.music.url }; }
+          if (progress.audiobookshelf_done) { this.books.done = { url: this.books.url }; }
+          this.step = 'media';
+          return;
+        }
         this.step = 'account';
       });
     },
@@ -120,7 +135,21 @@ function setupWizard() {
       }
     },
 
+    jellyfinLabel() {
+      const jf = this.jellyfin || {};
+      if (jf.bundled) return 'Bundled · ready';
+      try { return `${new URL(jf.url || this.jellyfinUrl).host} · connected`; } catch (_) { return 'Connected'; }
+    },
+
+    needsPasswordAgain() {
+      return this.resumed && ((this.music.use && !this.music.done) || (this.books.use && !this.books.done));
+    },
+
     submitMedia() {
+      if (this.needsPasswordAgain() && this.password.length < 8) {
+        this.setupErr = 'Enter your admin password so PiMedia can sign in to these services';
+        return;
+      }
       return this.run(async () => {
         const results = await Promise.allSettled([this.connectOne('navidrome'), this.connectOne('audiobookshelf')]);
         if (results.some(r => r.status === 'rejected')) {
@@ -162,6 +191,8 @@ function setupWizard() {
     },
 
     back() {
+      // A resumed wizard can't redo the account step; Jellyfin is already set up.
+      if (this.resumed && this.step === 'media') return;
       const i = this.stepIndex();
       if (i > 1) this.step = this.steps[i - 1];
       this.setupErr = '';

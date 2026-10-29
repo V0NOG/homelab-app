@@ -174,6 +174,17 @@ NAVIDROME_PORT="$(pick_port NAVIDROME_PORT 4533)"
 AUDIOBOOKSHELF_PORT="$(pick_port AUDIOBOOKSHELF_PORT 13378)"
 TRANSMISSION_WEB_PORT="$(pick_port TRANSMISSION_WEB_PORT 9091)"
 TORRENT_PEER_PORT="$(pick_port TORRENT_PEER_PORT 51413)"
+for pair in "jellyfin:Jellyfin:$JELLYFIN_PORT:8096" "navidrome:Navidrome:$NAVIDROME_PORT:4533" \
+            "audiobookshelf:Audiobookshelf:$AUDIOBOOKSHELF_PORT:13378" \
+            "transmission:Transmission web:$TRANSMISSION_WEB_PORT:9091" "transmission:BitTorrent peers:$TORRENT_PEER_PORT:51413"; do
+  IFS=: read -r svc name now usual <<EOF2
+$pair
+EOF2
+  case ",$COMPOSE_PROFILES," in *",$svc,"*) ;; *) continue ;; esac
+  if [ "$FIRST_INSTALL" = 1 ] && [ "$now" != "$usual" ]; then
+    warn "Port $usual is in use; $name will use $now instead."
+  fi
+done
 
 TZ_NAME="$(env_get TZ "$ENV_FILE")"
 if [ -z "$TZ_NAME" ]; then
@@ -275,6 +286,15 @@ if [ -n "$CODE" ] && [ ! -f "$SYSTEM_DIR/setup_complete" ]; then
   bold "Your setup code:  $CODE"
   info "Enter it in the browser to create your account and finish setup."
 fi
+ADDR="${LAN_IP:-localhost}"
+moved() { [ "$1" != "$2" ] && echo " (moved from $2, which was in use)" || true; }
+echo
+info "The services PiMedia started:"
+has jellyfin && info "  Jellyfin        http://$ADDR:$JELLYFIN_PORT$(moved "$JELLYFIN_PORT" 8096)"
+has navidrome && info "  Navidrome       http://$ADDR:$NAVIDROME_PORT$(moved "$NAVIDROME_PORT" 4533)"
+has audiobookshelf && info "  Audiobookshelf  http://$ADDR:$AUDIOBOOKSHELF_PORT$(moved "$AUDIOBOOKSHELF_PORT" 13378)"
+has transmission && info "  Transmission    http://localhost:$TRANSMISSION_WEB_PORT (this computer only)$(moved "$TRANSMISSION_WEB_PORT" 9091)"
+has transmission && info "  BitTorrent peers on port $TORRENT_PEER_PORT$(moved "$TORRENT_PEER_PORT" 51413)"
 echo
 info "Your media goes in $MEDIA_DIR (Movies, TV, Music, Audiobooks, Books)."
 info "To update later, run this installer again."

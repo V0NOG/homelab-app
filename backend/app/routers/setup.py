@@ -128,8 +128,10 @@ async def jellyfin_connect(body: JellyfinBody, _: dict = Depends(require_setup))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     _save({"JELLYFIN_URL": result["url"], "JELLYFIN_API_KEY": result["api_key"]})
+    setup_wizard.save_progress(jellyfin_done=True, username=body.username.strip(),
+                               libraries_added=result["libraries_added"])
     logger.info("setup: jellyfin connected created_admin=%s", result["created_admin"])
-    return {k: v for k, v in result.items() if k != "api_key"}
+    return {**{k: v for k, v in result.items() if k != "api_key"}, "bundled": setup_wizard._is_bundled(result["url"])}
 
 
 @router.post("/navidrome")
@@ -144,6 +146,7 @@ async def navidrome_connect(body: AccountBody, _: dict = Depends(require_setup))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Couldn't reach Navidrome ({type(exc).__name__})")
     user = body.username.strip()
+    setup_wizard.save_progress(navidrome_done=True)
     _save({"NAVIDROME_URL": result["url"], "NAVIDROME_USER": user, "NAVIDROME_PASSWORD": body.password,
            "NAVIDROME_ADMIN_USERNAME": user, "NAVIDROME_ADMIN_PASSWORD": body.password})
     return result
@@ -160,6 +163,7 @@ async def audiobookshelf_connect(body: AccountBody, _: dict = Depends(require_se
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"Couldn't reach Audiobookshelf ({type(exc).__name__})")
+    setup_wizard.save_progress(audiobookshelf_done=True)
     _save({"AUDIOBOOKSHELF_URL": result["url"], "AUDIOBOOKSHELF_API_TOKEN": result["api_token"],
            "AUDIOBOOKSHELF_LIBRARY_ID": result["library_id"]})
     return {k: v for k, v in result.items() if k != "api_token"}

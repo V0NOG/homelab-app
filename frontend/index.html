@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
   <link rel="stylesheet" href="/css/glass.css?v=10" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=13" />
-  <script>window.PIMEDIA_ASSET_VERSION = '456';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '457';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -86,15 +86,16 @@
     <form x-show="step==='media'" x-cloak @submit.prevent="submitMedia()" class="gsSetupPane">
       <h2>Music and audiobooks</h2>
       <p x-show="jellyfin" x-text="jellyfin ? `Jellyfin is ready${jellyfin.libraries_added?.length ? ` with ${jellyfin.libraries_added.join(', ')} libraries` : ''}.` : ''" class="gsSetupOk"></p>
-      <p>PiMedia plays music through Navidrome and audiobooks through Audiobookshelf. It will sign in to each with the account you just made.</p>
-      <template x-for="svc in [{key:'navidrome', name:'Navidrome', what:'Music', state: music}, {key:'audiobookshelf', name:'Audiobookshelf', what:'Audiobooks', state: books}]" :key="svc.key">
+      <p x-text="resumed ? `Welcome back. PiMedia signs in to these with your admin account, ${username}.` : 'PiMedia plays music through Navidrome and audiobooks through Audiobookshelf. It will sign in to each with the account you just made.'"></p>
+      <label class="gsSetupField" x-show="needsPasswordAgain()" x-cloak><span x-text="`Password for ${username}`"></span><input x-model="password" type="password" autocomplete="current-password"></label>
+      <template x-for="svc in [{key:'navidrome', name:'Navidrome', what:'Music', example:'http://192.168.1.20:4533', state: music}, {key:'audiobookshelf', name:'Audiobookshelf', what:'Audiobooks', example:'http://192.168.1.20:13378', state: books}]" :key="svc.key">
         <div class="gsSetupService" :class="{'is-off': !svc.state.use}">
           <label class="gsSetupToggle"><input type="checkbox" x-model="svc.state.use"><span><strong x-text="svc.what + ' · ' + svc.name"></strong><small x-text="svc.state.done ? 'Connected' : (services?.[svc.key]?.reachable ? 'Found on this server' : 'Not found yet. Enter its address.')"></small></span></label>
-          <label class="gsSetupField" x-show="svc.state.use"><span x-text="svc.name + ' address'"></span><input x-model="svc.state.url" placeholder="http://192.168.1.20:4533" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+          <label class="gsSetupField" x-show="svc.state.use"><span x-text="svc.name + ' address'"></span><input x-model="svc.state.url" :placeholder="svc.example" inputmode="url" autocapitalize="none" spellcheck="false"></label>
           <p class="gsSetupError" x-show="svc.state.err" x-text="svc.state.err"></p>
         </div>
       </template>
-      <div class="gsSetupRow"><button type="button" class="gsSetupGhost" @click="back()">Back</button><button type="submit" class="gsSetupPrimary" :disabled="busy" x-text="busy ? 'Connecting…' : ((music.use || books.use) ? 'Connect and continue' : 'Skip for now')"></button></div>
+      <div class="gsSetupRow"><button type="button" class="gsSetupGhost" x-show="!resumed" @click="back()">Back</button><button type="submit" class="gsSetupPrimary" :disabled="busy" x-text="busy ? 'Connecting…' : ((music.use || books.use) ? 'Connect and continue' : 'Skip for now')"></button></div>
     </form>
 
     <form x-show="step==='extras'" x-cloak @submit.prevent="submitExtras()" class="gsSetupPane">
@@ -107,7 +108,7 @@
     <div x-show="step==='finish'" x-cloak class="gsSetupPane">
       <h2 x-text="restarting ? 'Restarting PiMedia…' : 'Ready to go'"></h2>
       <ul class="gsSetupSummary" x-show="!restarting">
-        <li class="is-ok">Jellyfin<span x-text="jellyfin?.server_name || 'Connected'"></span></li>
+        <li class="is-ok">Jellyfin<span x-text="jellyfinLabel()"></span></li>
         <li :class="music.done ? 'is-ok' : ''">Music<span x-text="music.done ? 'Navidrome connected' : 'Not connected'"></span></li>
         <li :class="books.done ? 'is-ok' : ''">Audiobooks<span x-text="books.done ? 'Audiobookshelf connected' : 'Not connected'"></span></li>
         <li :class="tmdbKey.trim() ? 'is-ok' : ''">Posters<span x-text="tmdbKey.trim() ? 'TMDB key saved' : 'Skipped'"></span></li>
@@ -11372,7 +11373,7 @@
 <script defer src="/js/views/torrents.js?v=444"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=455"></script>
-<script defer src="/js/views/setup.js?v=1"></script>
+<script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=449"></script>
 <script defer src="/js/views/env-settings.js?v=1"></script>
 <script defer src="/js/views/services.js?v=385"></script>

@@ -196,3 +196,29 @@ def test_sign_in_screen_hosts_the_wizard():
     # The setup session lives only in memory, never in storage.
     assert "localStorage.setItem('hl_token'" not in js and "sessionStorage" not in js
     assert "'/js/views/setup.js'" in (root / "sw.js").read_text()
+
+
+def test_setup_code_expires_after_a_day(env):
+    client, tmp_path, _ = env
+    client.get("/api/v1/setup/status")
+    path = tmp_path / "_system" / "setup_code"
+    old = path.read_text().strip()
+    day_ago = path.stat().st_mtime - setup_wizard.CODE_TTL_SECONDS - 5
+    os.utime(path, (day_ago, day_ago))
+    assert client.post("/api/v1/setup/session", json={"code": old}).status_code == 403
+    assert path.read_text().strip() != old
+
+
+def test_reloaded_wizard_can_resume_after_jellyfin(env, monkeypatch):
+    client, tmp_path, _ = env
+    _fake(monkeypatch, FakeJellyfin())
+    headers = _session(client, tmp_path)
+    res = client.post("/api/v1/setup/jellyfin", headers=headers, json={
+        "url": "http://jellyfin:8096", "username": "owner", "password": "correct-horse"})
+    assert res.json()["bundled"] is True
+    # A fresh session (as after a reload) sees what's already done, minus secrets.
+    services = client.get("/api/v1/setup/services", headers=_session(client, tmp_path)).json()
+    assert services["progress"]["jellyfin_done"] is True
+    assert services["progress"]["username"] == "owner"
+    assert services["jellyfin"]["connected"] is True and services["jellyfin"]["bundled"] is True
+    assert "correct-horse" not in json.dumps(services) and "minted-api-key" not in json.dumps(services)

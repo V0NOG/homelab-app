@@ -7,11 +7,15 @@ Jellyfin admin, its libraries and an API key, then signs the same admin into
 Navidrome and Audiobookshelf. Finishing setup deletes the code for good.
 """
 import hmac
+import json
 import logging
 import os
 import secrets
+import time
 from pathlib import Path
 from typing import Any, Optional
+
+from urllib.parse import urlparse
 
 import httpx
 
@@ -20,6 +24,10 @@ from app.config import Settings, get_settings, setup_complete
 logger = logging.getLogger("services.setup_wizard")
 
 SETUP_CODE_FILENAME = "setup_code"
+SETUP_STATE_FILENAME = "setup_state.json"
+# A code that sat unused this long is replaced (and the new one logged), so an
+# old log line or screenshot stops working.
+CODE_TTL_SECONDS = 24 * 60 * 60
 # No 0/O, 1/I/L: the code is read off a terminal and typed on a phone.
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 _MAX_FAILURES = 20
@@ -59,8 +67,11 @@ def ensure_setup_code() -> Optional[str]:
     path = setup_code_path()
     try:
         code = path.read_text().strip()
-        if _normalise(code) == code:
+        fresh = time.time() - path.stat().st_mtime < CODE_TTL_SECONDS
+        if _normalise(code) == code and fresh:
             return code
+        if not fresh:
+            logger.warning("setup code expired; making a new one")
     except FileNotFoundError:
         pass
     except OSError:
@@ -71,11 +82,16 @@ def ensure_setup_code() -> Optional[str]:
     tmp.write_text(code + "\n")
     os.chmod(tmp, 0o600)
     tmp.replace(path)
+    # Startup logs the code itself; one made later (expiry, too many wrong
+    # guesses) is logged here so the owner can still find it.
+    if _state.get("announced"):
+        logger.warning("PiMedia is not set up yet. Open PiMedia in a browser and enter setup code %s", code)
     return code
 
 
 def announce_setup_code() -> None:
     code = ensure_setup_code()
+    _state["announced"] = True
     if code:
         logger.warning("PiMedia is not set up yet. Open PiMedia in a browser and enter setup code %s", code)
 
@@ -94,12 +110,33 @@ def check_setup_code(code: str) -> bool:
         # new one from the logs or the installer.
         setup_code_path().unlink(missing_ok=True)
         _state["failures"] = 0
-        announce_setup_code()
+        ensure_setup_code()
     return False
 
 
 def clear_setup_code() -> None:
     setup_code_path().unlink(missing_ok=True)
+    _state_path().unlink(missing_ok=True)
+
+
+def _state_path() -> Path:
+    return setup_code_path().with_name(SETUP_STATE_FILENAME)
+
+
+def load_progress() -> dict[str, Any]:
+    """Non-secret wizard progress, so a reloaded wizard can resume."""
+    try:
+        data = json.loads(_state_path().read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_progress(**values: Any) -> None:
+    data = {**load_progress(), **values}
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
 
 
 # ── Jellyfin ────────────────────────────────────────────────────────────────
@@ -234,6 +271,10 @@ async def connect_jellyfin(url: str, username: str, password: str, media_path: s
 
 # ── Navidrome and Audiobookshelf ───────────────────────────────────────────
 
+def _is_bundled(url: str) -> bool:
+    return (urlparse(url or "").hostname or "") == "jellyfin"
+
+
 async def probe_url(url: str, path: str = "/") -> bool:
     if not url:
         return False
@@ -293,7 +334,9 @@ async def service_overview() -> dict[str, Any]:
     s = get_settings()
     jellyfin = await probe_jellyfin(s.jellyfin_url) if s.jellyfin_url else {"reachable": False}
     return {
-        "jellyfin": {"url": s.jellyfin_url, **jellyfin, "connected": bool(s.jellyfin_url and s.jellyfin_api_key)},
+        "progress": load_progress(),
+        "jellyfin": {"url": s.jellyfin_url, **jellyfin, "connected": bool(s.jellyfin_url and s.jellyfin_api_key),
+                     "bundled": _is_bundled(s.jellyfin_url)},
         "navidrome": {"url": s.navidrome_url, "reachable": await probe_url(s.navidrome_url, "/ping"),
                       "connected": bool(s.navidrome_user and s.navidrome_password)},
         "audiobookshelf": {"url": s.audiobookshelf_url, "reachable": await probe_url(s.audiobookshelf_url, "/healthcheck"),
