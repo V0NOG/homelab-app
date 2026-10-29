@@ -1,0 +1,27 @@
+# Routes the friendly .local names (published by mdns-aliases.sh) to services.
+{
+	auto_https off
+}
+
+http://pimedia.local {
+	reverse_proxy pimedia:8009
+}
+
+http://jellyfin.local {
+	reverse_proxy jellyfin:8096
+}
+
+http://navidrome.local {
+	reverse_proxy navidrome:4533
+}
+
+http://audiobookshelf.local {
+	reverse_proxy audiobookshelf:80
+}
+
+http://immich.local {
+	request_body {
+		max_size 50GB
+	}
+	reverse_proxy immich-server:2283
+}
