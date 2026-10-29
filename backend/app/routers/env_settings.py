@@ -26,6 +26,7 @@ from app.config import (
     load_env_overrides,
     setup_complete,
     setup_marker_path,
+    setup_pending_path,
 )
 from app.routers.admin import _rate_limit, _require_verified_admin
 
@@ -154,17 +155,19 @@ async def reveal_env(key: str, req: Request, _: dict = Depends(_require_verified
     return {"key": item["key"], "value": item["value"]}
 
 
-@router.put("/api/v1/admin/env")
-async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_verified_admin)):
-    _rate_limit(req)
+def save_overrides(values: dict[str, Optional[str]]) -> None:
+    """Validate and persist KEY -> value overrides (None drops one).
+
+    Raises ValueError with a user-facing message; nothing is written then.
+    """
     overrides = load_env_overrides()
     finished = setup_complete()
-    for key, value in body.values.items():
+    for key, value in values.items():
         name = key.lower()
         if name not in Settings.model_fields:
-            raise HTTPException(status_code=400, detail=f"Unknown setting {key}")
+            raise ValueError(f"Unknown setting {key}")
         if _locked(name, finished):
-            raise HTTPException(status_code=400, detail=f"{key.upper()} can only be changed in the host environment")
+            raise ValueError(f"{key.upper()} can only be changed in the host environment")
         if value is None:
             overrides.pop(name, None)
         else:
@@ -174,7 +177,7 @@ async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_v
     except ValidationError as exc:
         first = exc.errors()[0]
         field = str(first.get("loc", ["?"])[0]).upper()
-        raise HTTPException(status_code=400, detail=f"{field}: {first.get('msg', 'invalid value')}")
+        raise ValueError(f"{field}: {first.get('msg', 'invalid value')}")
 
     path = env_overrides_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -184,7 +187,16 @@ async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_v
     tmp.replace(path)
     get_settings.cache_clear()
     _mark_pending_restart()
-    logger.info("env overrides updated keys=%s", ",".join(k.upper() for k in body.values))
+    logger.info("env overrides updated keys=%s", ",".join(k.upper() for k in values))
+
+
+@router.put("/api/v1/admin/env")
+async def update_env(body: EnvUpdate, req: Request, _: dict = Depends(_require_verified_admin)):
+    _rate_limit(req)
+    try:
+        save_overrides(body.values)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, "items": _entries(), "pending_restart": True}
 
 
@@ -195,6 +207,7 @@ async def finish_setup(req: Request, _: dict = Depends(_require_verified_admin))
     marker = setup_marker_path()
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(f"{int(time.time())}\n")
+    setup_pending_path().unlink(missing_ok=True)
     logger.info("setup marked complete; service URLs and paths are now host-only")
     return {"ok": True, "setup_complete": True, "items": _entries()}
 
@@ -215,6 +228,12 @@ def _pending_restart() -> bool:
 async def restart(req: Request, _: dict = Depends(_require_verified_admin)):
     _rate_limit(req)
     logger.warning("restart requested from Settings → Environment")
+    schedule_restart()
+    return {"ok": True, "restarting": True}
+
+
+def schedule_restart() -> None:
+    """Exit shortly so Docker's restart policy brings PiMedia back."""
 
     def _stop() -> None:
         time.sleep(1.0)
@@ -225,4 +244,3 @@ async def restart(req: Request, _: dict = Depends(_require_verified_admin)):
         os._exit(0)
 
     threading.Thread(target=_stop, daemon=True).start()
-    return {"ok": True, "restarting": True}
