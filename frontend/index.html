@@ -1148,10 +1148,11 @@
             </div>
             <div class="homeMobileV2Typeahead" x-show="homeSearchFocused && (homeSearchLoading || homeSearchDropdownItems().length || homeSearchQuery.trim())" x-cloak>
               <div class="homeMobileV2Loading" x-show="homeSearchLoading"><span class="spinner sm"></span> Finding matches…</div>
+              <p class="gsDropHead" x-show="!homeSearchLoading && homeSearchDropdownItems().length" x-text="homeSearchQuery.trim() ? 'Top hits' : 'Suggested for you'"></p>
               <template x-for="item in homeSearchDropdownItems()" :key="item.target + ':' + item.id">
                 <button type="button" @click="openHomeSearchResult(item)">
                   <span class="homeMobileV2TinyCover" :style="coverStyle(item)"></span>
-                  <span><strong x-text="item.title"></strong><small x-text="item.subtitle || item.meta || recommendationTargetLabel(item.target)"></small></span>
+                  <span><strong x-text="item.title"></strong><small x-text="homeSearchRowDetail(item)"></small></span>
                   <i x-text="recommendationTargetLabel(item.target)"></i>
                 </button>
               </template>
@@ -1301,8 +1302,8 @@
               <input x-model="homeSearchQuery" placeholder="Search every app, title, song or file" @focus="openHomeSearchDropdown()" @input="handleHomeSearchInput()" data-main-search />
               <button type="submit" :disabled="!homeSearchQuery.trim()" x-text="homeSearchLoading ? 'Searching…' : 'Search'"></button>
               <div class="homeDesktopV2SearchResults" x-show="homeSearchFocused &amp;&amp; (homeSearchLoading || homeSearchDropdownItems().length || homeSearchQuery.trim())" x-cloak>
-                <div x-show="homeSearchLoading"><span class="spinner sm"></span><strong>Finding matches…</strong></div>
-                <template x-for="item in homeSearchDropdownItems()" :key="'home-desktop-search:'+item.target+':'+item.id"><button type="button" @click="openHomeSearchResult(item)"><span :style="coverStyle(item)"></span><b><strong x-text="item.title"></strong><small x-text="item.subtitle || item.meta || recommendationTargetLabel(item.target)"></small></b><i x-text="recommendationTargetLabel(item.target)"></i></button></template>
+                <div x-show="homeSearchLoading"><span class="spinner sm"></span><strong>Finding matches…</strong></div><p class="gsDropHead" x-show="!homeSearchLoading &amp;&amp; homeSearchDropdownItems().length" x-text="homeSearchQuery.trim() ? 'Top hits' : 'Suggested for you'"></p>
+                <template x-for="item in homeSearchDropdownItems()" :key="'home-desktop-search:'+item.target+':'+item.id"><button type="button" @click="openHomeSearchResult(item)"><span :style="coverStyle(item)"></span><b><strong x-text="item.title"></strong><small x-text="homeSearchRowDetail(item)"></small></b><i x-text="recommendationTargetLabel(item.target)"></i></button></template>
               </div>
             </form>
             <div class="homeDesktopV2TopActions"><button type="button" @click="homeDesktopAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></div>
@@ -12361,7 +12362,7 @@
 
       <!-- Section: Media Search -->
       <div x-show="$store.palette.query.trim().length >= 2">
-        <div class="paletteSectionLabel">Media Search</div>
+        <div class="paletteSectionLabel">Top hits</div>
         <div class="paletteLoadingRow" x-show="$store.palette.mediaLoading && !$store.palette.mediaResults.length">
           <span class="skel poster"></span>
           <span><i class="skel skel-line lg"></i><i class="skel skel-line"></i></span>
@@ -12391,7 +12392,7 @@
 
       <!-- Section: Navigation -->
       <div x-show="$store.palette.filtered.some(i => i.type === 'nav')">
-        <div class="paletteSectionLabel">Navigation</div>
+        <div class="paletteSectionLabel">Go to</div>
         <template x-for="(item, idx) in $store.palette.filtered.filter(i => i.type === 'nav')" :key="item.id">
           <button class="paletteItem"
                   :class="{ selected: $store.palette.filtered.indexOf(item) === $store.palette.selectedIdx }"
@@ -12674,7 +12675,7 @@
 <script defer src="/js/api.js?v=431"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=439"></script>
-<script defer src="/js/views/activity.js?v=433"></script>
+<script defer src="/js/views/activity.js?v=439"></script>
 <script defer src="/js/views/torrents.js?v=437"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
@@ -12685,7 +12686,7 @@
 <script defer src="/js/views/manga-cinema.js?v=415"></script>
 <script defer src="/js/views/books.js?v=432"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
-<script defer src="/js/palette.js?v=426"></script>
+<script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=1"></script>
 

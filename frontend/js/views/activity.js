@@ -485,6 +485,23 @@ function activityView() {
       }
     },
 
+    // One short detail line for a search row: the kind already shows as a tag,
+    // so drop it and any repeated parts from the subtitle.
+    homeSearchRowDetail(item) {
+      const kind = String(this.recommendationTargetLabel(item?.target) || '').toLowerCase();
+      const skip = new Set([kind, 'movie', 'tv', 'movies', 'track', 'music', 'result']);
+      const seen = new Set();
+      const parts = String(item?.subtitle || item?.meta || '').split(' · ')
+        .map(part => part.trim())
+        .filter(part => {
+          const key = part.toLowerCase();
+          if (!part || skip.has(key) || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      return parts.slice(0, 3).join(' · ') || this.recommendationTargetLabel(item?.target);
+    },
+
     homeSearchDropdownItems() {
       if (this.homeSearchQuery.trim()) {
         return (this.homeSearchResults || []).slice(0, 8).map(item => ({ ...item, sourceLabel: 'Result' }));

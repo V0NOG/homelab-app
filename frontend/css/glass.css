@@ -388,3 +388,164 @@ html.gs-glass .utilityDesktopV2Top > form input {
 .gsWallpapers button { position: relative; aspect-ratio: 16 / 10; max-width: 100%; border: 2px solid transparent; border-radius: 14px; background: center / cover; cursor: pointer; overflow: hidden; }
 .gsWallpapers button.active { border-color: #f6f9fc; box-shadow: 0 0 0 3px rgba(169,214,255,.35); }
 .gsWallpapers span { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Search, Spotlight style
+   Every app's search dropdown and the ⌘K palette share one material: a dense
+   frosted popover with compact rows (art, one-line title, one-line detail,
+   a quiet kind tag) and a rounded highlight.
+   ════════════════════════════════════════════════════════════════════════ */
+html.gs-glass .homeDesktopV2SearchResults,
+html.gs-glass .torrentDesktopV3TopDropdown,
+html.gs-glass .musicDesktopV2Typeahead,
+html.gs-glass .booksDesktopV2GlobalSearch > section,
+html.gs-glass .booksDesktopV2HeroSuggestions,
+html.gs-glass .mangaDesktopV2GlobalSearch > section,
+html.gs-glass .torrentCinemaSuggestionDropdown,
+html.gs-glass .homeMobileV2Typeahead,
+html.gs-glass .torrentMobileV2Typeahead,
+html.gs-glass .musicMobileV2Typeahead,
+html.gs-glass .booksMobileV2Suggestions,
+html.gs-glass .mangaMobileV2Suggestions,
+html.gs-glass .homeSearchDropdown,
+html.gs-glass .booksAudioSuggestions,
+html.gs-glass .booksMobileV2AudioSuggestions {
+  display: grid !important; align-content: start !important; gap: 1px !important;
+  padding: 6px !important;
+  border: 1px solid var(--gs-edge) !important;
+  border-radius: 18px !important;
+  background: var(--gs-sheen), rgba(24, 36, 48, .9) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.22), 0 24px 60px rgba(2, 10, 18, .45) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  backdrop-filter: blur(40px) saturate(180%) !important;
+  max-height: min(460px, 62vh) !important; overflow-y: auto !important; overscroll-behavior: contain;
+  scrollbar-width: thin;
+  animation: gsPop 220ms var(--gs-ease) both;
+  color: var(--gs-ink) !important;
+}
+@keyframes gsPop { from { opacity: 0; transform: translateY(-4px) scale(.985); } }
+
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button {
+  display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto !important; align-items: center !important; gap: 12px !important;
+  width: 100% !important; min-height: 48px !important; height: auto !important; margin: 0 !important;
+  padding: 6px 10px 6px 6px !important;
+  border: 0 !important; border-radius: 12px !important;
+  background: transparent !important; box-shadow: none !important;
+  color: inherit !important; text-align: left !important;
+  transition: background 140ms !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button:is(:hover, :focus-visible, .active, .selected, [aria-selected="true"]) {
+  background: rgba(255, 255, 255, .1) !important; outline: none !important;
+}
+/* Artwork: one consistent rounded thumbnail. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :first-child {
+  width: 36px !important; height: 36px !important; min-width: 36px !important; flex: none !important;
+  margin: 0 !important; border-radius: 8px !important; overflow: hidden !important;
+  background-size: cover !important; background-position: center !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important;
+  display: grid !important; place-items: center !important; font-size: 12px !important; font-weight: 700 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :first-child img { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+/* Title and one line of detail. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) {
+  display: grid !important; gap: 2px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) > :is(strong, b, span:first-child) {
+  display: block !important; margin: 0 !important; font-size: 14px !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -.01em !important;
+  color: var(--gs-ink) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(2) > :is(small, em, span:not(:first-child)) {
+  display: block !important; margin: 0 !important; font-size: 12px !important; font-weight: 400 !important; font-style: normal !important; line-height: 1.3 !important; letter-spacing: 0 !important; text-transform: none !important;
+  color: var(--gs-ink-mute) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+/* Kind tag: quiet capsule on the right. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown, .booksAudioSuggestions, .booksMobileV2AudioSuggestions) > button > :nth-child(3):last-child {
+  justify-self: end !important; align-self: center !important;
+  width: auto !important; height: auto !important; margin: 0 !important; padding: 3px 8px !important;
+  border: 0 !important; border-radius: 999px !important;
+  background: rgba(255, 255, 255, .08) !important; box-shadow: none !important;
+  color: var(--gs-ink-mute) !important; font-size: 11px !important; font-weight: 600 !important; font-style: normal !important; letter-spacing: 0 !important; text-transform: none !important; white-space: nowrap !important;
+}
+/* Status lines (searching, empty, headers) inside the dropdowns. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .booksDesktopV2HeroSuggestions, .mangaDesktopV2GlobalSearch > section, .torrentCinemaSuggestionDropdown, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .booksMobileV2Suggestions, .mangaMobileV2Suggestions, .homeSearchDropdown) > :is(p, div:not([class*="Skeleton"]), header) {
+  display: flex; align-items: center; gap: 8px; margin: 0 !important; padding: 8px 10px !important;
+  background: transparent !important; border: 0 !important;
+  color: var(--gs-ink-mute) !important; font-size: 12.5px !important;
+}
+html.gs-glass .mangaSmartDropdownHeader { font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important; }
+
+/* ⌘K palette */
+html.gs-glass .paletteOverlay { background: rgba(6, 12, 18, .34) !important; -webkit-backdrop-filter: blur(4px) !important; backdrop-filter: blur(4px) !important; }
+html.gs-glass .palette {
+  width: min(640px, calc(100vw - 32px)) !important; border-radius: 22px !important; overflow: hidden !important;
+  border: 1px solid var(--gs-edge) !important;
+  background: var(--gs-sheen), rgba(24, 36, 48, .88) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.24), 0 30px 80px rgba(2, 10, 18, .5) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(180%) !important; backdrop-filter: blur(44px) saturate(180%) !important;
+  color: var(--gs-ink) !important;
+  animation: gsPop 240ms var(--gs-ease) both;
+}
+html.gs-glass .paletteInputRow { gap: 12px !important; padding: 14px 16px !important; border-bottom: 1px solid var(--gs-line) !important; background: transparent !important; }
+html.gs-glass .paletteInputIcon { width: 20px !important; height: 20px !important; color: var(--gs-ink-mute) !important; }
+html.gs-glass .paletteInput {
+  height: 34px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important; outline: none !important;
+  color: var(--gs-ink) !important; font-size: 19px !important; font-weight: 400 !important; letter-spacing: -.01em !important;
+}
+html.gs-glass .paletteInput::placeholder { color: var(--gs-ink-mute) !important; opacity: .85; }
+html.gs-glass .paletteKbd, html.gs-glass .palette kbd {
+  border: 1px solid var(--gs-edge-soft) !important; border-radius: 7px !important; background: rgba(255,255,255,.06) !important;
+  color: var(--gs-ink-mute) !important; box-shadow: none !important; font-family: inherit !important; font-size: 11px !important;
+}
+html.gs-glass .paletteResults { padding: 6px !important; max-height: min(460px, 60vh) !important; }
+html.gs-glass .paletteSectionLabel { padding: 10px 10px 4px !important; font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important; color: var(--gs-ink-mute) !important; }
+html.gs-glass .paletteItem {
+  display: flex !important; align-items: center !important; gap: 12px !important;
+  min-height: 46px !important; padding: 6px 10px !important; margin: 0 !important;
+  border: 0 !important; border-radius: 12px !important; background: transparent !important; box-shadow: none !important;
+  color: var(--gs-ink) !important; transition: background 120ms !important;
+}
+html.gs-glass .paletteItem.selected { background: rgba(10, 132, 255, .78) !important; color: #fff !important; }
+html.gs-glass .paletteItem.selected .paletteItemHint { color: rgba(255,255,255,.82) !important; }
+html.gs-glass .paletteItem.selected .paletteItemIcon { background: rgba(255,255,255,.2) !important; color: #fff !important; }
+html.gs-glass .paletteItemIcon {
+  width: 30px !important; height: 30px !important; flex: none !important; display: grid !important; place-items: center !important;
+  border: 0 !important; border-radius: 8px !important; background: rgba(255,255,255,.09) !important; color: var(--gs-ink-soft) !important;
+}
+html.gs-glass .paletteItemIcon svg { width: 16px !important; height: 16px !important; }
+html.gs-glass .paletteMediaArt { width: 36px !important; height: 36px !important; flex: none !important; border-radius: 8px !important; overflow: hidden !important; }
+html.gs-glass .paletteMediaArt img { width: 100%; height: 100%; object-fit: cover; }
+html.gs-glass .paletteItemText { display: grid !important; gap: 1px !important; min-width: 0 !important; flex: 1 !important; }
+html.gs-glass .paletteItemLabel { font-size: 14px !important; font-weight: 500 !important; color: inherit !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .paletteItemHint { font-size: 12px !important; color: var(--gs-ink-mute) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .paletteItemHint + .paletteItemHint { display: none !important; }
+html.gs-glass .paletteItemBadge:not(.is-new) { display: none !important; }
+html.gs-glass .paletteItemBadge { border: 0 !important; border-radius: 999px !important; background: rgba(255,255,255,.1) !important; color: inherit !important; font-size: 11px !important; font-weight: 600 !important; padding: 2px 8px !important; }
+html.gs-glass .paletteItemArrow { opacity: 0; transition: opacity 120ms; }
+html.gs-glass .paletteItem.selected .paletteItemArrow { opacity: .9; }
+html.gs-glass .palette > :last-child:not(.paletteResults) { border-top: 1px solid var(--gs-line) !important; background: transparent !important; color: var(--gs-ink-mute) !important; }
+
+/* Dropdowns sit inside frosted top bars, where a nested backdrop can only
+   sample the bar, so keep the popover nearly opaque. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .booksDesktopV2GlobalSearch > section, .mangaDesktopV2GlobalSearch > section) {
+  background: var(--gs-sheen), rgba(22, 33, 45, .965) !important;
+}
+html.gs-glass .gsDropHead {
+  display: block !important; margin: 0 !important; padding: 8px 10px 4px !important;
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em !important; text-transform: uppercase !important;
+  color: var(--gs-ink-mute) !important; background: none !important; border: 0 !important;
+}
+/* Rows without artwork (e.g. "Search for …") keep text on the left. */
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) {
+  grid-template-columns: minmax(0, 1fr) auto !important; padding-left: 10px !important; min-height: 44px !important;
+  border-top: 1px solid var(--gs-line) !important; border-radius: 0 0 12px 12px !important; margin-top: 4px !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child {
+  width: auto !important; height: auto !important; min-width: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: none !important;
+  display: grid !important; place-items: initial !important; gap: 2px !important; text-align: left !important; font-weight: 400 !important;
+}
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child strong { font-size: 14px; font-weight: 600; color: var(--gs-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child small { font-size: 12px; color: var(--gs-ink-mute); }
+html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :last-child {
+  display: block !important; min-width: 0 !important; background: none !important; padding: 0 !important; width: auto !important; height: auto !important; color: var(--gs-ink-mute) !important; font-style: normal !important;
+}
