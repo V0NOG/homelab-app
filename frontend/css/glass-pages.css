@@ -360,10 +360,13 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
    field ~110px wide on a tablet. Give the copy the room, shrink the art and
    let the search field fill its column. */
 @media (min-width: 761px) and (max-width: 1023px) {
+  /* One column on a tablet: the artwork goes, the search gets the full card. */
   html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) {
-    grid-template-columns: minmax(0, 1fr) minmax(170px, 34%) !important;
-    gap: 20px !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 20px !important; min-height: 0 !important;
   }
+  html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) > :not(:first-child) { display: none !important; }
+  html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) > :first-child { max-width: none !important; width: 100% !important; container-type: normal !important; }
   html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) h1 {
     font-size: clamp(34px, 5.4vw, 46px) !important; line-height: 1.04 !important;
   }
@@ -373,8 +376,9 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
   html.gs-glass :is(.torrentDesktopV3HeroSearchWrap, .musicDesktopV2HeroSearch, .booksDesktopV2HeroSearch, .torrentCinemaHero .torrentCinemaSearchWrap) form {
     grid-template-columns: minmax(0, 1fr) auto !important; width: 100% !important;
   }
-  html.gs-glass .torrentDesktopV3HeroSearchWrap form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
-  html.gs-glass .torrentDesktopV3HeroSearchWrap form input { grid-column: 1 / -1; }
+  html.gs-glass .torrentDesktopV3HeroSearchWrap form { grid-template-columns: minmax(0, 1fr) auto auto !important; }
+  html.gs-glass .torrentDesktopV3HeroSearchWrap form input { grid-column: auto !important; }
+  html.gs-glass .torrentDesktopV3HeroSearchWrap form > * { grid-row: 1 !important; }
 }
 
 /* ── Downloads (queueV2) on tablet and laptop ─────────────────────────
@@ -428,3 +432,19 @@ html.gs-glass .settingsPageOverlay .settingsNavLabel { color: var(--gs-ink-mute)
   html.gs-glass body.gs-has-tabs .app-main > .wrap::after { content: ""; display: block; height: 132px; grid-column: 1 / -1; }
 }
 .gsEvIco { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Downloads on phone: its own section bar, so there's always a way back Home. */
+.gsQueuePhoneNav { display: none !important; }
+@media (max-width: 760px) {
+  html.gs-glass .gsQueuePhoneNav {
+    --pm-accent: #8cc4ff; display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr));
+    border: 1px solid var(--gs-edge) !important; background: var(--gs-sheen), rgba(20, 32, 44, .72) !important;
+    -webkit-backdrop-filter: blur(var(--gs-blur)) saturate(165%); backdrop-filter: blur(var(--gs-blur)) saturate(165%);
+  }
+  html.gs-glass .gsQueuePhoneNav button { display: grid; justify-items: center; gap: 3px; color: var(--gs-ink-mute); }
+  html.gs-glass .gsQueuePhoneNav button.active { color: #fff; }
+  html.gs-glass .gsQueuePhoneNav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass body.queue-modern-shell-active .wrap.queueV2 { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)) !important; }
+  html.gs-glass body.has-mini-player.queue-modern-shell-active .miniPlayer { bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; }
+  /* Files nav: hidden write buttons for non-admins must not leave empty slots. */
+  html.gs-glass .pmFilesMobileNav { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}

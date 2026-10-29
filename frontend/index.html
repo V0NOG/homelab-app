@@ -23,10 +23,10 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=433" />
   <link rel="stylesheet" href="/css/app.css?v=441" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <link rel="stylesheet" href="/css/glass-sweep.css?v=3" />
-  <link rel="stylesheet" href="/css/glass.css?v=8" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=8" />
-  <script>window.PIMEDIA_ASSET_VERSION = '450';</script>
+  <link rel="stylesheet" href="/css/glass-sweep.css?v=4" />
+  <link rel="stylesheet" href="/css/glass.css?v=9" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=9" />
+  <script>window.PIMEDIA_ASSET_VERSION = '451';</script>
   <script>try{if((localStorage.getItem('hl_glass')||'soft')!=='off'){document.documentElement.classList.add('gs-glass');if((localStorage.getItem('hl_glass')||'soft')==='soft')document.documentElement.classList.add('gs-soft');}}catch(e){document.documentElement.classList.add('gs-glass','gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -129,37 +129,6 @@
     <span x-text="$store.app.realtimeState === 'connecting' ? 'Connecting live updates' : 'Reconnecting live updates'"></span>
   </div>
 
-  <header class="migrationTopbar">
-    <div class="migrationBrandCluster">
-      <button type="button" class="universalBackBtn" @click="$store.app.goBackOrHome()" :disabled="!$store.app.canGoBack" aria-label="Go back" title="Back">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-      </button>
-      <button type="button" class="migrationBrand" @click="$store.app.showTab('activity')" aria-label="Go to Home">
-        <img src="/img/logo.svg" alt="PiMedia" class="migrationLogo" />
-        <span class="migrationBrandText"><strong>PiMedia</strong><small>Home Server</small></span>
-      </button>
-    </div>
-    <nav class="migrationNav" aria-label="Primary navigation">
-      <button type="button" :class="{active:$store.app.activeTab==='activity'}" @click="$store.app.showTab('activity')">Home</button>
-      <button type="button" :class="{active:$store.app.activeTab==='torrent_cinema'}" @click="$store.app.showTab('torrent_cinema')">Torrent</button>
-      <button type="button" :class="{active:$store.app.activeTab==='music_cinema'}" @click="$store.app.showTab('music_cinema')">Music</button>
-      <button type="button" :class="{active:$store.app.activeTab==='books'}" @click="$store.app.showTab('books')">Books</button>
-      <button type="button" :class="{active:$store.app.activeTab==='manga_cinema'}" @click="$store.app.showTab('manga_cinema')">Manga</button>
-    </nav>
-    <div class="migrationActions">
-      <button type="button" class="migrationSyncBtn" @click="$store.app.reloadForUpdate()" title="Reload the PWA shell">Sync PWA</button>
-      <button type="button" class="migrationIconBtn" @click="$store.palette.toggle()" title="Search & Commands" aria-label="Search and commands">
-        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-      </button>
-      <button type="button" class="migrationIconBtn" @click="$store.app.openSettingsOverlay()" title="Settings" aria-label="Settings">
-        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/>
-        </svg>
-      </button>
-    </div>
-  </header>
   <button type="button" class="classicNavBackdrop" x-show="$store.app.classicNavOpen" x-transition.opacity @click="$store.app.closeClassicNav()" aria-label="Close old navigation" x-cloak></button>
 
   <!-- ════════════════════════════════════════════════════════
@@ -325,58 +294,6 @@
   <div class="app-main">
 
   <!-- ── Mobile topbar (hidden on desktop) ── -->
-  <div class="topbar">
-    <div class="wrap">
-      <div class="brand">
-        <button type="button" class="universalBackBtn universalBackBtnMobile" @click="$store.app.goBackOrHome()" :disabled="!$store.app.canGoBack" aria-label="Go back" title="Back">
-          <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-        </button>
-        <img src="/img/logo.svg" alt="PiMedia" class="logo-img" style="width:30px;height:30px;border-radius:8px;" />
-        <div>
-          <h1>PiMedia</h1>
-        </div>
-      </div>
-      <div class="actions">
-        <!-- ⌘K palette trigger -->
-        <button class="btn topbarPaletteBtn" @click="$store.palette.toggle()" title="Command Palette (⌘K)" style="padding:0 9px;">
-          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-          </svg>
-        </button>
-        <!-- Compact glass theme toggle for topbar -->
-        <div class="lgs-track" style="height:32px;min-width:76px;">
-          <div class="lgs-pill" :class="$store.app.theme === 'dark' ? 'dark' : ''"></div>
-          <button class="lgs-opt" :class="{active: $store.app.theme === 'light'}"
-                  @click="$store.app.setTheme('light')" title="Light" style="height:26px;padding:0 8px;font-size:11px;">
-            <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="5"/>
-              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-            </svg>
-          </button>
-          <button class="lgs-opt" :class="{active: $store.app.theme === 'dark'}"
-                  @click="$store.app.setTheme('dark')" title="Dark" style="height:26px;padding:0 8px;font-size:11px;">
-            <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path d="M21 12.79A9 9 0 1111.21 3a7 7 0 109.79 9.79z"/>
-            </svg>
-          </button>
-        </div>
-        <div class="userDropdown" x-data="{open:false}" @click.outside="open=false">
-          <button class="btn userDropdownTrigger" @click="open=!open" style="padding:0 9px;">
-            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-            </svg>
-            <span x-text="$store.app.user?.username || $store.app.user?.sub || 'User'"></span>
-          </button>
-          <div class="userDropdownMenu" :class="{open}">
-            <button class="userDropdownItem" @click="open=false; $store.app.showTab('settings')">Settings</button>
-            <button class="userDropdownItem" @click="open=false; $store.app.logout()">Sign Out</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- ════════════════════════════════════════════════════════
        OFFLINE TAB
@@ -1405,21 +1322,6 @@
               </section>
             </div>
 
-            <div class="gsLegacy" x-show="homeDesktopSection==='overview'" x-cloak>
-              <section class="homeDesktopV2Hero">
-                <div><span class="homeDesktopV2Eyebrow" x-text="new Intl.DateTimeFormat(undefined,{weekday:'long'}).format(new Date()) + ' · your private dashboard'"></span><h1 x-text="homeTimeGreeting() + ', ' + ($store.app.user?.username || 'there') + '.'"></h1><p>Pick up where you stopped, see what needs attention, or move between your libraries without losing your place.</p><div><button type="button" class="primary" @click="homeDesktopHeroItem() ? openContinueItem(homeDesktopHeroItem()) : focusHomeSearch()" x-text="homeDesktopHeroItem() ? 'Continue now' : 'Search PiMedia'"></button><button type="button" @click="homeDesktopAppSwitcherOpen=true">Open an app</button></div></div>
-                <article class="homeDesktopV2Resume" x-show="homeDesktopHeroItem()" @click="openContinueItem(homeDesktopHeroItem())"><span :style="coverStyle(homeDesktopHeroItem())"></span><div><small>Continue where you left off</small><strong x-text="homeDesktopHeroItem()?.title"></strong><p x-text="homeDesktopHeroItem()?.sub || recommendationTargetLabel(homeDesktopHeroItem()?.target)"></p><div class="homeDesktopV2Progress"><i :style="'width:'+Math.max(1,Number(homeDesktopHeroItem()?.progress||0))+'%'"></i></div><button type="button">Resume</button></div></article>
-                <article class="homeDesktopV2Resume empty" x-show="!homeDesktopHeroItem()"><div><small>Your next pick</small><strong>Everything starts here</strong><p>Search across every connected PiMedia library.</p><button type="button" @click="focusHomeSearch()">Start searching</button></div></article>
-              </section>
-
-              <header class="homeDesktopV2SectionHead"><span><small>Continue across PiMedia</small><h2>Your place is waiting</h2></span><button type="button" @click="refreshAll()" :disabled="loading" x-text="loading ? 'Refreshing…' : 'Refresh'"></button></header>
-              <section class="homeDesktopV2Continue" x-show="continueItems().length"><template x-for="item in continueItems().slice(0,4)" :key="'home-desktop-continue:'+item.target+':'+item.id"><button type="button" @click="openContinueItem(item)"><span :style="coverStyle(item)"></span><b><strong x-text="item.title"></strong><small x-text="item.sub || recommendationTargetLabel(item.target)"></small><div class="homeDesktopV2Progress"><i :style="'width:'+Math.max(1,Number(item.progress||0))+'%'"></i></div></b></button></template></section>
-              <button type="button" class="homeDesktopV2Empty" x-show="!continueItems().length" @click="focusHomeSearch()"><strong>No unfinished media yet</strong><small>Search PiMedia to start watching, reading or listening.</small></button>
-
-              <div class="homeDesktopV2Layout"><section><header class="homeDesktopV2SectionHead"><span><small>Your apps</small><h2>Everything in one place</h2></span><button type="button" @click="homeDesktopAppSwitcherOpen=true">All apps</button></header><div class="homeDesktopV2Apps"><template x-for="app in homeDesktopApps()" :key="app.tab"><button type="button" @click="homeDesktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.sub"></small></b><i></i></button></template></div>
-                <header class="homeDesktopV2SectionHead"><span><small>Recent activity</small><h2>What changed</h2></span><button type="button" @click="homeDesktopSetSection('activity')">View all</button></header><div class="homeDesktopV2Activity"><template x-for="event in recentActivityItems().slice(0,3)" :key="'home-desktop-event:'+(event.id || event.title+event.ts)"><button type="button" @click="openRecentEvent(event)"><span x-html="eventIconSvg(event.kind)"></span><b><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || event.status || 'Updated successfully'"></small></b><time x-text="fmtWhen(event.ts)"></time></button></template><button type="button" class="empty" x-show="!recentActivityItems().length"><span>✓</span><b><strong>No recent changes</strong><small>New downloads and playback updates will appear here.</small></b></button></div></section>
-                <aside><header class="homeDesktopV2SectionHead"><span><small>Needs attention</small><h2 x-text="attentionItems().length ? attentionItems().length + ' useful action' + (attentionItems().length===1?'':'s') : 'Nothing waiting'"></h2></span></header><div class="homeDesktopV2Attention"><template x-for="(item,index) in attentionItems().slice(0,3)" :key="'home-desktop-attention:'+item.id"><button type="button" @click="openAttentionItem(item)"><span x-text="index+1"></span><b><strong x-text="item.title"></strong><small x-text="item.message || 'Open to review this item'"></small></b><i>Open</i></button></template><button type="button" x-show="!attentionItems().length"><span class="ok">✓</span><b><strong>Everything looks calm</strong><small>No stalled work or review is waiting.</small></b><i class="ok">Clear</i></button></div><header class="homeDesktopV2SectionHead"><span><small>System</small><h2>Everything connected</h2></span></header><div class="homeDesktopV2Attention"><button type="button" @click="$store.app.openSettingsSection('health')"><span class="ok">✓</span><b><strong>Core services</strong><small x-text="homeMobileServiceHealth() + ' connected services healthy'"></small></b><i class="ok">Live</i></button></div></aside></div>
-            </div>
 
             <div class="homeDesktopV2ForYou" x-show="homeDesktopSection==='for-you'" x-cloak><header class="homeDesktopV2PageIntro"><span><small>PERSONALISED ACROSS PIMEDIA</small><h1>Picked for you</h1><p>Recommendations use what you watch, read, save and listen to while excluding items already in your libraries.</p></span><button type="button" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading" x-text="homeRecommendationsLoading ? 'Refreshing…' : 'Refresh picks'"></button></header><div class="homeDesktopV2Recommendations"><template x-for="item in homeMobileRecommendations(18)" :key="'home-desktop-rec:'+item.target+':'+item.id"><button type="button" @click="openHomeRecommendation(item)"><span :style="coverStyle(item)"><i x-text="recommendationTargetLabel(item.target)"></i></span><strong x-text="item.title"></strong><small x-text="item.meta || item.subtitle || recommendationTargetLabel(item.target)"></small></button></template></div><button type="button" class="homeDesktopV2Empty" x-show="!homeMobileRecommendations(18).length" @click="loadHomeRecommendations(true)"><span class="spinner sm" x-show="homeRecommendationsLoading"></span><strong x-text="homeRecommendationsLoading ? 'Building your recommendations…' : 'No recommendations loaded yet'"></strong><small>Try every connected catalogue again.</small></button></div>
 
@@ -1431,28 +1333,6 @@
       </section>
 
       <section class="homeCinemaShell">
-        <header class="homeCinemaTopbar glassPanel" aria-hidden="true">
-          <div class="homeCinemaBrand">
-            <span class="homeCinemaLogo"><img src="/img/logo.svg" alt="PiMedia" /></span>
-            <span>PiMedia</span>
-          </div>
-          <nav class="homeCinemaNav" aria-label="Home shortcuts">
-            <template x-for="mode in homeModeOptions()" :key="mode.id">
-              <button type="button"
-                      :class="{active: homeMode === mode.id}"
-                      :aria-pressed="homeMode === mode.id"
-                      @click="chooseHomeMode(mode.id)"
-                      x-text="mode.label"></button>
-            </template>
-          </nav>
-          <div class="homeCinemaTopActions">
-            <span class="pill sm" :class="attentionItems().length ? 'warn' : 'ok'" x-text="homeGreeting()"></span>
-            <button class="btn sm" @click="refreshAll()" :disabled="loading">
-              <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
-              <span x-text="loading ? 'Refreshing…' : 'Refresh'"></span>
-            </button>
-          </div>
-        </header>
 
         <div class="homeCinemaGrid" x-show="true" x-cloak>
           <main class="homeCinemaMain" :style="homeHeroStyle()">
@@ -5050,6 +4930,7 @@
        QUEUE TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='queue'" x-data="queueView()" x-init="PiMediaLazyInit($data, 'queue')" class="wrap queueV2">
+    <nav class="pmMobileNav gsQueuePhoneNav" aria-label="Downloads sections"><button type="button" @click="$store.app.showTab('activity')"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Home</span></button><button type="button" :class="{active:filterStatus==='all'}" @click="setDownloadCenterSection('all')"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>All</span></button><button type="button" :class="{active:filterStatus==='failed'}" @click="setDownloadCenterSection('action')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg><span>Needs you</span></button><button type="button" :class="{active:filterStatus==='active'}" @click="setDownloadCenterSection('downloading')"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg><span>Moving</span></button><button type="button" :class="{active:filterStatus==='done'}" @click="setDownloadCenterSection('history')"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>Done</span></button></nav>
     <header class="pmMobileTop gsQueuePhoneTop"><button class="pmMobileBrand" type="button" @click="$store.palette.toggle()"><small x-text="queueStats.active ? queueStats.active + ' moving · ' + (queueStats.needsAction || 0) + ' need you' : 'Transfers & imports'"></small><strong>Downloads</strong></button><span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="$store.palette.toggle()" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Open settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8a8.5 8.5 0 0 1 1.7.7L18 3.6l2.8 2.8-.9 1.8c.3.5.5 1.1.7 1.7l1.9.6v4l-1.9.5a8.5 8.5 0 0 1-.7 1.7l.9 1.8-2.8 2.8-1.8-.9a8.5 8.5 0 0 1-1.7.7L14 22h-4l-.5-1.9a8.5 8.5 0 0 1-1.7-.7l-1.8.9-2.8-2.8.9-1.8a8.5 8.5 0 0 1-.7-1.7l-1.9-.5v-4l1.9-.6c.2-.6.4-1.2.7-1.7l-.9-1.8L6 3.6l1.8.9a8.5 8.5 0 0 1 1.7-.7Z"/><circle cx="12" cy="12" r="3"/></svg></button></span></header>
     <aside class="utilityDesktopV2Side queueDesktopV3Side" aria-label="PiMedia navigation">
       <button class="utilityDesktopV2Brand" type="button" @click="$store.palette.toggle()" aria-label="Open PiMedia apps"><span><img src="/img/logo.svg" alt="" /></span><b><strong>PiMedia</strong><small>Download Center</small></b></button>
@@ -12560,36 +12441,6 @@
      @click.self="$store.app.closeSettingsOverlay()"
      @keydown.escape.window="$store.app.settingsOverlayOpen && $store.app.closeSettingsOverlay()">
   <aside class="settingsQuickPanel" role="dialog" aria-modal="true" aria-label="Settings">
-    <div class="settingsQuickHead gsLegacy">
-      <div>
-        <h2>Settings</h2>
-        <p>Open service, storage, library, and account settings.</p>
-      </div>
-      <button class="iconBtn" type="button" @click="$store.app.closeSettingsOverlay()" aria-label="Close settings">
-        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="settingsQuickGrid gsLegacy">
-      <button type="button" @click="$store.app.openSettingsSection('health')"><strong>Health</strong><span>Services and uptime</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('storage')"><strong>Storage</strong><span>NAS and cleanup</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('library')"><strong>Library</strong><span>Media scan settings</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('manga')"><strong>Manga</strong><span>Source settings</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('navidrome')"><strong>Navidrome</strong><span>Music repairs</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('ereaders')"><strong>E-Readers</strong><span>Kindle and Kobo</span></button>
-      <button type="button" @click="$store.nowPlaying.jellyfinHidden ? $store.nowPlaying.showJellyfin() : $store.nowPlaying.hideJellyfin()">
-        <strong x-text="$store.nowPlaying.jellyfinHidden ? 'Show Jellyfin Now Playing' : 'Hide Jellyfin Now Playing'"></strong>
-        <span x-text="$store.nowPlaying.jellyfinHidden ? 'Watching status hidden' : 'Watching status visible'"></span>
-      </button>
-      <button type="button" x-show="$store.app.isAdmin" @click="$store.app.openSettingsSection('users')"><strong>Users</strong><span>Accounts and access</span></button>
-      <button type="button" @click="$store.app.openSettingsSection('account')"><strong>Account</strong><span>Session and profile</span></button>
-    </div>
-    <div class="settingsQuickActions gsLegacy">
-      <button type="button" class="btn primary settingsQuickFull" @click="$store.app.openSettingsSection('health')">Open full settings</button>
-      <button type="button" class="btn settingsQuickLogout" @click="$store.app.closeSettingsOverlay(); $store.app.logout()">
-        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
-        Sign out
-      </button>
-    </div>
     <div class="gsQuick" x-data="{ gmode: window.PiMediaGlass?.mode || 'soft' }">
       <header class="gsQHead">
         <span class="gsQAvatar" x-text="String($store.app.user?.display_name || $store.app.user?.username || 'P').slice(0,1).toUpperCase()"></span>

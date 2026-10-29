@@ -34,7 +34,7 @@ VAR_SURFACE = re.compile(r'^--[a-z0-9-]*(bg|panel|surface|card|raised|deep|elev|
 TYPE_PREFIX = ':where(html.gs-glass)'
 FONT_PX = re.compile(r'(?<![\w.-])(\d+(?:\.\d+)?)px\b')
 # Tiny counters (badge digits) get a smaller lift so they still fit their dot.
-TYPE_FLOOR = [(7.5, 1.5), (8.5, 10.5), (9.5, 11), (10.25, 11.5), (11, 12)]
+TYPE_FLOOR = [(7.5, 2.5), (8.5, 10.5), (9.5, 11), (10.25, 11.5), (11, 12)]
 
 
 def floor_px(px):

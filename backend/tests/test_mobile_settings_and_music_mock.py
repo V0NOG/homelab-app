@@ -13,8 +13,8 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
     assert 'app.css?v=441' in html
-    assert "PIMEDIA_ASSET_VERSION = '450'" in html
-    assert "pimedia-shell-v450" in sw
+    assert "PIMEDIA_ASSET_VERSION = '451'" in html
+    assert "pimedia-shell-v451" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():

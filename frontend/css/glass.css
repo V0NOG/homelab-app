@@ -234,7 +234,7 @@ html.gs-glass .pmMobileHero {
   .gsSearch { width: 44px; height: 44px; margin: 0 auto 6px; padding: 0; justify-content: center; }
   .gsApp { justify-content: center; height: 44px; padding: 0; }
   .gsLens { height: 44px; }
-  .gsApp .gsBadge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; font-size: 9.5px; }
+  .gsApp .gsBadge { position: absolute; top: 1px; right: 4px; min-width: 18px; height: 18px; font-size: 10.5px; }
   .gsGroup + .gsNav { margin-top: 0; }
   .gsNav + .gsGroup { height: 1px; padding: 0; margin: 8px 10px; background: var(--gs-line); font-size: 0; display: block !important; }
   .gsMe, .gsDock { justify-content: center; padding: 6px 0; }
