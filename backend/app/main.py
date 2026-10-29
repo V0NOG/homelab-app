@@ -98,9 +98,10 @@ def create_app() -> FastAPI:
     )
 
     cors_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
-    if not cors_origins:
-        cors_origins = ["*"]
-        logger.warning("CORS_ORIGINS not set — allowing all origins. Set CORS_ORIGINS in production.")
+    if "*" in cors_origins:
+        logger.warning("CORS_ORIGINS allows every origin. List the app's origins instead.")
+    elif not cors_origins:
+        logger.info("CORS_ORIGINS not set; the API only accepts same-origin browser requests.")
 
     class KoboPublicHostGuardMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request: StarletteRequest, call_next):
@@ -138,6 +139,10 @@ def create_app() -> FastAPI:
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+            # Routes that serve user files or proxied images set a stricter
+            # sandbox policy of their own; keep it.
+            if "content-security-policy" in response.headers:
+                return response
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "

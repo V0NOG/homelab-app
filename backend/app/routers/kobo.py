@@ -22,6 +22,7 @@ from urllib.parse import quote, urlparse
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
+from app.services.client_ip import client_ip
 from app.auth import kobo_store
 from app.auth.deps import require_auth
 from app.config import get_settings
@@ -294,7 +295,7 @@ async def kobo_pair(request: Request):
     want_kepub = bool(body.get("kepubify", False))
     if not code:
         raise HTTPException(status_code=400, detail="Enter the code shown on your Kobo")
-    ip = request.client.host if request.client else "unknown"
+    ip = client_ip(request)
     try:
         token = kobo_receiver.claim_code(code, ip)
     except ValueError as e:

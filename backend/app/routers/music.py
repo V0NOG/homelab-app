@@ -35,7 +35,7 @@ from app.auth.deps import require_admin, require_auth
 from app.auth.jwt import verify_token
 from app.auth.navidrome_store import get_credentials
 from app.config import get_settings
-from app.services import activity, events, user_lists
+from app.services import activity, events, net_safety, user_lists
 from app.services.media import navidrome as nav
 from app.services.music import queue as mq
 from app.services.music import duplicates as music_dupes
@@ -224,6 +224,8 @@ async def music_resolve(req: Request, url: str = ""):
     _p = _up.urlparse(url)
     if _p.scheme not in ("http", "https") or not _p.netloc:
         raise HTTPException(status_code=400, detail="url must be an http/https URL")
+    if not await net_safety.url_is_public_async(url):
+        raise HTTPException(status_code=400, detail="url must point to a public website")
     info = await ytdlp.resolve_url(url)
     if not info:
         raise HTTPException(status_code=502, detail="Could not resolve URL")
@@ -376,6 +378,8 @@ async def request_track(req: Request):
         _parsed = _up.urlparse(url)
         if _parsed.scheme not in ("http", "https") or not _parsed.netloc:
             raise HTTPException(status_code=400, detail="url must be an http/https URL")
+        if not await net_safety.url_is_public_async(url):
+            raise HTTPException(status_code=400, detail="url must point to a public website")
     else:
         raise HTTPException(status_code=400, detail="Provider is not available")
 
@@ -906,7 +910,8 @@ async def music_library_metadata(req: Request, file_id: str):
 
 @router.delete("/library/{file_id}")
 def music_library_delete(req: Request, file_id: str):
-    claims = require_auth(req)
+    # Shared library: same rule as quarantining a duplicate.
+    claims = require_admin(req)
     try:
         result = music_dupes.quarantine_duplicate(file_id)
     except FileNotFoundError as e:

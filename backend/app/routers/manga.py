@@ -6,15 +6,15 @@ import hashlib
 import json
 from pathlib import Path
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from app.auth.deps import require_auth
+from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
-from app.services import user_lists
+from app.services import net_safety, user_lists
 from app.services.manga import store, updater
 from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources import registry
@@ -137,6 +137,52 @@ def _image_content_type(parsed, header: str) -> str:
     return content_type
 
 
+# SVG and other scriptable formats would run in PiMedia's origin if a user
+# opened the proxied URL directly, so only plain raster types pass through.
+_SAFE_IMAGE_TYPES = frozenset({"image/avif", "image/webp", "image/jpeg", "image/png", "image/gif", "image/bmp"})
+_IMAGE_RESPONSE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Content-Disposition": "inline",
+}
+_MAX_IMAGE_REDIRECTS = 3
+
+
+def _image_url_allowed(url: str) -> bool:
+    parsed = urlparse(url)
+    return parsed.scheme in {"http", "https"} and _allowed_image_host(parsed.hostname or "")
+
+
+async def _host_is_public(url: str) -> bool:
+    return await net_safety.url_is_public_async(url)
+
+
+def _image_response(content: bytes, media_type: str, cache_state: str) -> Response:
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
+            "X-PiMedia-Image-Cache": cache_state,
+            **_IMAGE_RESPONSE_HEADERS,
+        },
+    )
+
+
+async def _fetch_image(url: str):
+    """GET an image, following redirects only to allow-listed public hosts."""
+    async with httpx.AsyncClient(timeout=4.5, follow_redirects=False, trust_env=False) as client:
+        for _ in range(_MAX_IMAGE_REDIRECTS + 1):
+            if not _image_url_allowed(url) or not await _host_is_public(url):
+                raise HTTPException(status_code=400, detail="Unsupported manga image host")
+            res = await client.get(url, headers=_image_headers(urlparse(url)))
+            location = res.headers.get("location") if 300 <= getattr(res, "status_code", 200) < 400 else None
+            if not location:
+                res.raise_for_status()
+                return res, urlparse(url)
+            url = urljoin(url, location)
+    raise HTTPException(status_code=502, detail="Image request redirected too many times")
+
+
 @router.get("/image")
 async def manga_image_proxy(url: str = Query("", max_length=2000)):
     global _IMAGE_CACHE_BYTES
@@ -144,44 +190,30 @@ async def manga_image_proxy(url: str = Query("", max_length=2000)):
     if parsed.scheme not in {"http", "https"} or not _allowed_image_host(parsed.hostname or ""):
         raise HTTPException(status_code=400, detail="Unsupported manga image host")
     cached = _IMAGE_CACHE.get(url)
-    if cached and time.monotonic() - cached[0] < _IMAGE_CACHE_TTL_SECONDS:
+    if cached and time.monotonic() - cached[0] < _IMAGE_CACHE_TTL_SECONDS and cached[2] in _SAFE_IMAGE_TYPES:
         _IMAGE_CACHE.move_to_end(url)
-        return Response(
-            content=cached[1],
-            media_type=cached[2],
-            headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "HIT"},
-        )
+        return _image_response(cached[1], cached[2], "HIT")
     if cached:
         _IMAGE_CACHE_BYTES -= len(cached[1])
         _IMAGE_CACHE.pop(url, None)
     disk = await _image_disk_read(url)
-    if disk:
+    if disk and disk[1] in _SAFE_IMAGE_TYPES:
         _remember_image(url, disk[0], disk[1])
-        return Response(
-            content=disk[0],
-            media_type=disk[1],
-            headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "DISK"},
-        )
-    headers = _image_headers(parsed)
+        return _image_response(disk[0], disk[1], "DISK")
     try:
-        async with httpx.AsyncClient(timeout=4.5, follow_redirects=True, trust_env=False, headers=headers) as client:
-            res = await client.get(url)
-            res.raise_for_status()
+        res, final = await _fetch_image(url)
+    except HTTPException:
+        raise
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Image request failed: {exc}")
-    content_type = _image_content_type(parsed, res.headers.get("content-type", ""))
-    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=502, detail=f"Image request failed: {type(exc).__name__}")
+    content_type = _image_content_type(final, res.headers.get("content-type", ""))
+    if content_type not in _SAFE_IMAGE_TYPES:
         raise HTTPException(status_code=502, detail="Provider returned a non-image response")
     payload = res.content
     if len(payload) <= 4 * 1024 * 1024:
         _remember_image(url, payload, content_type)
         await _image_disk_write(url, payload, content_type)
-    return Response(
-        content=payload,
-        media_type=content_type,
-        headers={"Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000", "X-PiMedia-Image-Cache": "MISS"},
-    )
-
+    return _image_response(payload, content_type, "MISS")
 
 @router.get("/sources")
 async def manga_sources(_claims=Depends(require_auth)):
@@ -189,7 +221,7 @@ async def manga_sources(_claims=Depends(require_auth)):
 
 
 @router.post("/sources")
-async def manga_save_sources(body: dict, _claims=Depends(require_auth)):
+async def manga_save_sources(body: dict, _claims=Depends(require_admin)):
     rows = body.get("sources") if isinstance(body.get("sources"), list) else []
     store.set_source_settings(rows)
     return {"sources": registry.list_sources()}
