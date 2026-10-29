@@ -34,6 +34,7 @@ Options:
                     Audiobooks and Books folders are created inside it
   --existing LIST   services you already run, comma-separated:
                     jellyfin,navidrome,audiobookshelf,transmission
+                    (or "none" to bundle everything without asking)
   --yes             don't ask; use the defaults and the flags given
   --no-start        write the settings but don't start anything
 EOF
@@ -171,6 +172,8 @@ pick_port() { # pick_port KEY DEFAULT
 JELLYFIN_PORT="$(pick_port JELLYFIN_PORT 8096)"
 NAVIDROME_PORT="$(pick_port NAVIDROME_PORT 4533)"
 AUDIOBOOKSHELF_PORT="$(pick_port AUDIOBOOKSHELF_PORT 13378)"
+TRANSMISSION_WEB_PORT="$(pick_port TRANSMISSION_WEB_PORT 9091)"
+TORRENT_PEER_PORT="$(pick_port TORRENT_PEER_PORT 51413)"
 
 TZ_NAME="$(env_get TZ "$ENV_FILE")"
 if [ -z "$TZ_NAME" ]; then
@@ -181,7 +184,7 @@ fi
 
 has() { case ",$COMPOSE_PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
-MANAGED_KEYS="PIMEDIA_HOME|PIMEDIA_MEDIA|PIMEDIA_EXISTING|COMPOSE_PROFILES|PIMEDIA_PORT|JELLYFIN_PORT|NAVIDROME_PORT|AUDIOBOOKSHELF_PORT|PUID|PGID|TZ|JWT_SECRET|TORRENT_API_KEY|JELLYFIN_URL|NAVIDROME_URL|AUDIOBOOKSHELF_URL|TRANSMISSION_HOST|TRANSMISSION_PORT|TRANSMISSION_USERNAME|TRANSMISSION_PASSWORD"
+MANAGED_KEYS="PIMEDIA_HOME|PIMEDIA_MEDIA|PIMEDIA_EXISTING|COMPOSE_PROFILES|PIMEDIA_PORT|JELLYFIN_PORT|NAVIDROME_PORT|AUDIOBOOKSHELF_PORT|TRANSMISSION_WEB_PORT|TORRENT_PEER_PORT|PUID|PGID|TZ|JWT_SECRET|TORRENT_API_KEY|JELLYFIN_URL|NAVIDROME_URL|AUDIOBOOKSHELF_URL|TRANSMISSION_HOST|TRANSMISSION_PORT|TRANSMISSION_USERNAME|TRANSMISSION_PASSWORD"
 umask 077
 {
   echo "# Written by ops/install/install.sh. Secrets live here only; keep this file private."
@@ -202,6 +205,8 @@ umask 077
   has navidrome && echo "NAVIDROME_URL=http://navidrome:4533"
   has audiobookshelf && echo "AUDIOBOOKSHELF_URL=http://audiobookshelf:80"
   if has transmission; then
+    echo "TRANSMISSION_WEB_PORT=$TRANSMISSION_WEB_PORT"
+    echo "TORRENT_PEER_PORT=$TORRENT_PEER_PORT"
     echo "TRANSMISSION_HOST=transmission"
     echo "TRANSMISSION_PORT=9091"
     echo "TRANSMISSION_USERNAME=$TR_USER"
