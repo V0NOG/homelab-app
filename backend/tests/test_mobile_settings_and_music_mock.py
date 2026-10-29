@@ -14,7 +14,7 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
     assert 'app.css?v=435' in html
     assert "PIMEDIA_ASSET_VERSION = '435'" in html
-    assert "pimedia-shell-v435" in sw
+    assert "pimedia-shell-v437" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -245,3 +245,9 @@ def test_mobile_music_prioritises_selected_playback():
     assert "this.queueArtworkResolution(item);\n      return url" not in music_js
     assert "const navId = isNavidrome ?" in music_js
     assert "[...(this.libraryItems || []), ...this.recommendationItems()]" in music_js
+
+
+def test_service_worker_leaves_cross_origin_artwork_to_the_browser():
+    # A worker fetch() of image.tmdb.org is blocked by connect-src and broke every poster.
+    sw = (Path(__file__).resolve().parents[2] / "frontend" / "sw.js").read_text()
+    assert "if (url.origin === self.location.origin && isArtworkRequest(request, url))" in sw

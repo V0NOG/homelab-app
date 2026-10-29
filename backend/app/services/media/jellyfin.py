@@ -22,7 +22,7 @@ _EMBY_AUTH = 'MediaBrowser Client="Homelab", Device="Server", DeviceId="homelab-
 
 def _headers(token: Optional[str] = None) -> dict:
     settings = get_settings()
-    h = {"X-Emby-Authorization": _EMBY_AUTH}
+    h = {"Authorization": _EMBY_AUTH}
     if token or settings.jellyfin_api_key:
         h["X-Emby-Token"] = token or settings.jellyfin_api_key
     return h
