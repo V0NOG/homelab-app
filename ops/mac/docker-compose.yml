@@ -3,6 +3,7 @@
 # (Jellyfin 8097, Navidrome 4534, Audiobookshelf 13379) so they do not clash
 # with the piTv test containers (octo-test) that use the default ports. All state lives under
 # HOMELAB_DATA (default ~/HomeLabData), media under ${HOMELAB_DATA}/media.
+# MOVIES_DIR / TV_DIR / MUSIC_DIR override where those libraries live.
 #
 #   cp ops/mac/env.example ops/mac/.env   # then fill in the two secrets
 #   docker compose --env-file ops/mac/.env -f ops/mac/docker-compose.yml up -d --build
@@ -21,6 +22,9 @@ services:
       - ${HOMELAB_DATA}/appdata/jellyfin/config:/config
       - ${HOMELAB_DATA}/appdata/jellyfin/cache:/cache
       - ${HOMELAB_DATA}/media:/media:ro
+      - ${MOVIES_DIR:-${HOMELAB_DATA}/media/Movies}:/media/Movies:ro
+      - ${TV_DIR:-${HOMELAB_DATA}/media/TV}:/media/TV:ro
+      - ${MUSIC_DIR:-${HOMELAB_DATA}/media/Music}:/media/Music:ro
 
   pimedia:
     build:
@@ -57,6 +61,9 @@ services:
       - ${HOMELAB_DATA}/appdata/pimedia/music-requests:/data/music-requests
       - ${HOMELAB_DATA}/appdata/pimedia/beets:/home/von/.config/beets
       - ${HOMELAB_DATA}/media:/mnt/media
+      - ${MOVIES_DIR:-${HOMELAB_DATA}/media/Movies}:/mnt/media/Movies
+      - ${TV_DIR:-${HOMELAB_DATA}/media/TV}:/mnt/media/TV
+      - ${MUSIC_DIR:-${HOMELAB_DATA}/media/Music}:/mnt/media/Music
 
   transmission:
     image: lscr.io/linuxserver/transmission:latest
@@ -70,6 +77,9 @@ services:
     volumes:
       - ${HOMELAB_DATA}/appdata/transmission:/config
       - ${HOMELAB_DATA}/media:/mnt/media
+      - ${MOVIES_DIR:-${HOMELAB_DATA}/media/Movies}:/mnt/media/Movies
+      - ${TV_DIR:-${HOMELAB_DATA}/media/TV}:/mnt/media/TV
+      - ${MUSIC_DIR:-${HOMELAB_DATA}/media/Music}:/mnt/media/Music
       - ${HOMELAB_DATA}/media/Downloads/Torrents:/downloads
       - ${HOMELAB_DATA}/appdata/transmission/watch:/watch
     ports:
@@ -89,7 +99,7 @@ services:
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
     volumes:
       - ${HOMELAB_DATA}/appdata/navidrome:/data
-      - ${HOMELAB_DATA}/media/Music:/music:ro
+      - ${MUSIC_DIR:-${HOMELAB_DATA}/media/Music}:/music:ro
     ports:
       - "4534:4533/tcp"
 
