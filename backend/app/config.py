@@ -1,3 +1,5 @@
+import json
+import logging
 from functools import lru_cache
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -121,6 +123,44 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
+# Values saved from Settings → Environment. They live next to the per-user
+# data and win over the process environment, so an admin can change a key
+# without editing .env.docker on the host.
+ENV_OVERRIDES_FILENAME = "env_overrides.json"
+# Never editable from the UI: moving this would hide the overrides file itself.
+ENV_OVERRIDE_LOCKED = frozenset({"app_user_data_dir"})
+
+
+def env_overrides_path(base: Settings | None = None) -> Path:
+    base = base or Settings()
+    return Path(base.app_user_data_dir) / "_system" / ENV_OVERRIDES_FILENAME
+
+
+def load_env_overrides(base: Settings | None = None) -> dict[str, str]:
+    try:
+        raw = json.loads(env_overrides_path(base).read_text())
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        logging.getLogger("config").warning("Ignoring unreadable env overrides file")
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    fields = Settings.model_fields
+    return {
+        k: str(v) for k, v in raw.items()
+        if k in fields and k not in ENV_OVERRIDE_LOCKED and v is not None
+    }
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    base = Settings()
+    overrides = load_env_overrides(base)
+    if not overrides:
+        return base
+    try:
+        return Settings(**overrides)
+    except Exception:
+        logging.getLogger("config").exception("Env overrides failed validation; using environment only")
+        return base

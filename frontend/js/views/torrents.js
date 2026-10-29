@@ -3928,6 +3928,10 @@ function torrentsView() {
 
     closeTorrentSeedSearch(owner = '') {
       if (!owner || this.torrentSeedSearchOwner === owner) {
+        // Drop any pending debounce/request so a late response cannot reopen it.
+        clearTimeout(this._torrentSeedTimer);
+        this._torrentSeedRequestSeq = (this._torrentSeedRequestSeq || 0) + 1;
+        this.torrentSeedLoading = false;
         this.torrentSeedOpen = false;
         this.torrentSeedSearchOwner = '';
       }

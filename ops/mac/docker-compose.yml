@@ -17,7 +17,7 @@ services:
     ports:
       - "8097:8096/tcp"
     environment:
-      JELLYFIN_PublishedServerUrl: http://localhost:8097
+      JELLYFIN_PublishedServerUrl: ${JELLYFIN_PUBLISHED_URL:-http://localhost:8097}
     volumes:
       - ${HOMELAB_DATA}/appdata/jellyfin/config:/config
       - ${HOMELAB_DATA}/appdata/jellyfin/cache:/cache

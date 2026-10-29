@@ -25775,3 +25775,45 @@ body:has(.migration-shell) {
 .torrentDesktopV3HeroSearchWrap form { margin-top:0; }
 .torrentDesktopV3HeroSearchWrap .torrentDesktopV3HeroDropdown { top:calc(100% + 8px); }
 .torrentDesktopV3Hero.dropdown-open { z-index:30; overflow:visible; }
+
+/* ── Settings → Environment ─────────────────────────────────────────── */
+.envPane { display:flex; flex-direction:column; gap:14px; padding-bottom:72px; }
+.envPane code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; }
+.envRestartBar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; border-radius:14px; border:1px solid rgba(255,189,120,.35); background:rgba(255,189,120,.09); }
+.envRestartBar span { display:flex; flex-direction:column; gap:2px; }
+.envRestartBar small { color:var(--text-2); }
+.envToolbar { display:flex; flex-direction:column; gap:10px; }
+.envToolbar .input { max-width:420px; }
+.envChips { display:flex; flex-wrap:wrap; gap:6px; }
+.envChip { border:1px solid var(--border); background:var(--glass-item); color:var(--text-2); border-radius:999px; padding:5px 11px; font-size:12.5px; cursor:pointer; }
+.envChip.active { color:var(--text); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 16%, transparent); }
+.envGroup { border:1px solid var(--border); border-radius:16px; background:var(--glass-2); overflow:hidden; }
+.envGroup > header { display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+.envGroup > header small { text-transform:uppercase; letter-spacing:.08em; font-weight:600; color:var(--text-2); }
+.envRow { display:grid; grid-template-columns:minmax(220px, 1fr) minmax(0, 1.6fr); gap:6px 16px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); }
+.envGroup > header + .envRow, .envGroup > template + .envRow { border-top:0; }
+.envRow.dirty { background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.envKey { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.envKey code { overflow-wrap:anywhere; color:var(--text); }
+.envBadges { display:flex; flex-wrap:wrap; gap:4px; }
+.envValue { display:flex; gap:8px; align-items:center; min-width:0; }
+.envValue .input { flex:1; min-width:0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px; }
+.envActions { display:flex; gap:4px; flex-shrink:0; }
+.envNote { grid-column:1 / -1; color:var(--text-3); }
+.envFile { color:var(--text-3); overflow-wrap:anywhere; }
+.envSaveBar { position:sticky; bottom:12px; z-index:var(--z-sticky); display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 14px; border-radius:14px; border:1px solid var(--gb-strong); background:var(--glass-3); box-shadow:0 12px 30px rgba(0,0,0,.35); }
+.envSaveBar > span:last-child { display:flex; gap:8px; }
+@media (max-width: 760px) {
+  .envRow { grid-template-columns:1fr; }
+  .envValue { flex-wrap:wrap; }
+  .envActions { width:100%; justify-content:flex-end; }
+}
+
+/* Discover hero search: the hero text column can be ~380px wide, where two
+   134px buttons squeezed the input to a sliver. Stack the buttons under it. */
+.torrentDesktopV3HeroSearchWrap { container-type:inline-size; }
+@container (max-width: 560px) {
+  .torrentDesktopV3HeroSearchWrap form { grid-template-columns:1fr 1fr; }
+  .torrentDesktopV3HeroSearchWrap form input { grid-column:1 / -1; }
+  .torrentDesktopV3HeroSearchWrap form button { height:40px; }
+}

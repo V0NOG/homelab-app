@@ -21,9 +21,9 @@
   <link rel="icon" href="/icons/favicon-32.png?v=433" type="image/png" sizes="32x32" />
   <link rel="alternate icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=433" />
-  <link rel="stylesheet" href="/css/app.css?v=435" />
+  <link rel="stylesheet" href="/css/app.css?v=438" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '435';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '438';</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
 <body x-data x-init="$store.app.start()"
@@ -2022,7 +2022,7 @@
             <div class="torrentDesktopV3TopSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-top')">
               <form class="torrentDesktopV3TopSearch" @submit.prevent="torrentDesktopSubmitSearch('desktop-top')">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-                <input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-top')" @input="scheduleTorrentSeedSearch('desktop-top')" @keydown.enter.prevent.stop="torrentDesktopSubmitSearch('desktop-top')" @keydown.escape.stop="closeTorrentSeedSearch('desktop-top')"/>
+                <input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-top')" @input="scheduleTorrentSeedSearch('desktop-top')" @keydown.enter.prevent.stop="torrentDesktopSubmitSearch('desktop-top')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-top'); $event.target.blur()"/>
                 <button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button>
               </form>
               <section class="torrentDesktopV3TopDropdown" x-show="torrentSeedSearchOwner==='desktop-top' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak>
@@ -2038,7 +2038,7 @@
           <main class="torrentDesktopV3Body">
             <section x-show="desktopTorrentSection==='discover' && section!=='detail'" x-cloak>
               <section class="torrentDesktopV3Hero" :class="{'dropdown-open': torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen}">
-                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><div class="torrentDesktopV3HeroSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-hero')"><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')" @keydown.escape.stop="closeTorrentSeedSearch('desktop-hero')"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form><section class="torrentDesktopV3TopDropdown torrentDesktopV3HeroDropdown" x-show="torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><p x-show="torrentSeedLoading"><span class="spinner sm"></span> Searching titles…</p><template x-for="seed in torrentSeedResults.slice(0,8)" :key="'torrent-hero-seed-'+(seed.id||seed.title)"><button type="button" @mousedown.prevent @click="torrentDesktopChooseSeedSuggestion(seed)"><span><img :src="torrentCinemaPoster(seed)||torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><b><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></b><i x-text="torrentMediaKind(seed)==='movie'?'Movie':(torrentMediaKind(seed)==='anime'?'Anime':'Series')"></i></button></template><button class="torrentDesktopV3TopManual" type="button" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><b><strong>Manual Pirate Bay search</strong><small x-text="'Use the exact words “'+torrentSeedQuery.trim()+'”'"></small></b><i>Bypass ›</i></button><p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p></section></div></div>
+                <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><div class="torrentDesktopV3HeroSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-hero')"><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-hero'); $event.target.blur()"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form><section class="torrentDesktopV3TopDropdown torrentDesktopV3HeroDropdown" x-show="torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><p x-show="torrentSeedLoading"><span class="spinner sm"></span> Searching titles…</p><template x-for="seed in torrentSeedResults.slice(0,8)" :key="'torrent-hero-seed-'+(seed.id||seed.title)"><button type="button" @mousedown.prevent @click="torrentDesktopChooseSeedSuggestion(seed)"><span><img :src="torrentCinemaPoster(seed)||torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><b><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></b><i x-text="torrentMediaKind(seed)==='movie'?'Movie':(torrentMediaKind(seed)==='anime'?'Anime':'Series')"></i></button></template><button class="torrentDesktopV3TopManual" type="button" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><b><strong>Manual Pirate Bay search</strong><small x-text="'Use the exact words “'+torrentSeedQuery.trim()+'”'"></small></b><i>Bypass ›</i></button><p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p></section></div></div>
                 <div class="torrentDesktopV3HeroArt"><template x-for="(item,index) in [...torrentCinemaRecommendationItems('tv',1),...torrentCinemaRecommendationItems('anime',1),...torrentCinemaRecommendationItems('movie',1)]" :key="'torrent-v3-hero-'+index"><span :style="'background-image:url(&quot;'+(torrentCinemaPoster(item)||item.fallbackPosterUrl)+'&quot;)'" :aria-label="torrentCinemaTitle(item)"></span></template></div>
               </section>
               <p class="torrentDesktopV3Personal"><i></i><span x-text="'Private to ' + ($store.app.user?.username || 'this account') + ' · shaped by Jellyfin watch history and PiMedia downloads'"></span></p>
@@ -6850,6 +6850,7 @@
           <small class="settingsNavLabel" x-show="isAdmin">Administration</small>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2-6 6-6s6 2 6 6M16 7a3 3 0 0 1 0 6M17 15c2.7.3 4 2 4 5"/></svg><span>Users</span></button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='admin'}" @click="switchSection('admin')"><svg viewBox="0 0 24 24"><path d="m12 2 8 4v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6Z"/><path d="m9 12 2 2 4-5"/></svg><span>Admin</span></button>
+          <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='env'}" @click="switchSection('env')"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></svg><span>Environment</span></button>
           <button class="settingsNavBtn" :class="{active:section==='updates'}" @click="switchSection('updates')"><svg viewBox="0 0 24 24"><path d="M12 3v12m0-12-4 4m4-4 4 4M5 15v5h14v-5"/></svg><span>Updates</span></button>
           <button class="settingsNavBtn" :class="{active:section==='help'}" @click="switchSection('help')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.2.9-1.2 1.8M12 17h.01"/></svg><span>Help</span></button>
           <small class="settingsNavLabel">Personal</small>
@@ -7239,6 +7240,72 @@
           </div>
 
           <!-- Updates -->
+          <!-- Environment keys (admin) -->
+          <div class="envPane" x-show="section==='env' && isAdmin" x-cloak x-data="envSettings()" x-effect="if (section==='env' && isAdmin) envLoad()">
+            <div class="settingsHeaderRow">
+              <div>
+                <h2 class="title" style="margin:0;">Environment</h2>
+                <p class="hint">Every key PiMedia reads at startup. Secrets stay hidden until you reveal one. Saved values override <code>.env</code> and apply after a restart.</p>
+              </div>
+              <button class="btn sm" type="button" @click="envLoad(true)" :disabled="envLoading" x-text="envLoading ? 'Loading…' : 'Refresh'"></button>
+            </div>
+            <div class="envRestartBar" x-show="envPendingRestart" x-cloak>
+              <span><strong>Restart needed</strong><small>Saved changes take effect after PiMedia restarts.</small></span>
+              <button class="btn sm primary" type="button" @click="envRestart()" :disabled="envRestarting" x-text="envRestarting ? 'Restarting…' : 'Restart PiMedia'"></button>
+            </div>
+            <div class="envToolbar">
+              <input class="input" type="search" placeholder="Search keys" x-model="envQuery" aria-label="Search environment keys" />
+              <div class="envChips">
+                <template x-for="g in envGroups()" :key="g">
+                  <button type="button" class="envChip" :class="{active: envGroup===g}" @click="envGroup=g" x-text="g"></button>
+                </template>
+              </div>
+            </div>
+            <p class="hint" x-show="envError" x-text="envError" style="color:var(--bad, #ff7f92);"></p>
+            <template x-for="sec in envSections()" :key="sec.group">
+              <section class="envGroup">
+                <header><small x-text="sec.group"></small><span class="mini" x-text="sec.items.length + ' keys'"></span></header>
+                <template x-for="item in sec.items" :key="item.key">
+                  <div class="envRow" :class="{dirty: envIsDirty(item.key)}">
+                    <div class="envKey">
+                      <code x-text="item.key"></code>
+                      <span class="envBadges">
+                        <span class="pill sm" :class="item.source==='override' ? 'info' : ''" x-text="envSourceLabel(item)"></span>
+                        <span class="pill sm warn" x-show="item.secret">Secret</span>
+                        <span class="pill sm" x-show="item.secret && !item.set">Not set</span>
+                      </span>
+                    </div>
+                    <div class="envValue">
+                      <template x-if="item.type==='bool'">
+                        <select class="input" :disabled="item.locked" :value="envShown(item)" @change="envEdit(item, $event.target.value)">
+                          <option value="true">true</option><option value="false">false</option>
+                        </select>
+                      </template>
+                      <template x-if="item.type!=='bool'">
+                        <input class="input" :type="envMasked(item) ? 'password' : 'text'" autocomplete="off" spellcheck="false"
+                               :disabled="item.locked" :value="envShown(item)" :placeholder="item.default ? 'Default: ' + item.default : 'Not set'"
+                               @focus="item.secret && envFocusSecret(item, $event.target)" @input="envEdit(item, $event.target.value)" />
+                      </template>
+                      <span class="envActions">
+                        <button class="btn sm ghost" type="button" x-show="item.secret && item.set" @click="envToggleReveal(item)" x-text="envRevealed[item.key] !== undefined ? 'Hide' : 'Reveal'"></button>
+                        <button class="btn sm ghost" type="button" x-show="item.set" @click="envCopy(item)">Copy</button>
+                        <button class="btn sm ghost" type="button" x-show="item.source==='override'" @click="envReset(item)" title="Remove the value saved here">Reset</button>
+                      </span>
+                    </div>
+                    <small class="envNote" x-show="item.locked">Change this one in the host environment file.</small>
+                  </div>
+                </template>
+              </section>
+            </template>
+            <p class="hint" x-show="!envLoading && envItems.length && !envSections().length">No keys match.</p>
+            <p class="hint envFile" x-show="envOverridesFile">Saved overrides: <code x-text="envOverridesFile"></code></p>
+            <div class="envSaveBar" x-show="envDirtyCount()" x-cloak>
+              <span x-text="envDirtyCount() + ' unsaved change' + (envDirtyCount()===1 ? '' : 's')"></span>
+              <span><button class="btn sm ghost" type="button" @click="envDiscard()">Discard</button>
+              <button class="btn sm primary" type="button" @click="envSave()" :disabled="envSaving" x-text="envSaving ? 'Saving…' : 'Save'"></button></span>
+            </div>
+          </div>
+
           <div x-show="section==='updates'">
             <div class="settingsHeaderRow">
               <div>
@@ -12587,14 +12654,15 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=430"></script>
+<script defer src="/js/api.js?v=431"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=426"></script>
 <script defer src="/js/views/activity.js?v=433"></script>
-<script defer src="/js/views/torrents.js?v=436"></script>
+<script defer src="/js/views/torrents.js?v=437"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
 <script defer src="/js/views/files.js?v=426"></script>
+<script defer src="/js/views/env-settings.js?v=1"></script>
 <script defer src="/js/views/services.js?v=385"></script>
 <script defer src="/js/views/manga.js?v=400"></script>
 <script defer src="/js/views/manga-cinema.js?v=415"></script>

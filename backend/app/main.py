@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, events, files, kobo, lists, manga, music, services, torrents, youtube
+from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, torrents, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -180,6 +180,7 @@ def create_app() -> FastAPI:
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
     app.include_router(services.router, tags=["services"])
+    app.include_router(env_settings.router, tags=["admin"])
 
     # Serve frontend (built last so it doesn't shadow API routes)
     frontend_dir = Path(__file__).parent.parent / "frontend"

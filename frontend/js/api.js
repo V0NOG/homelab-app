@@ -200,6 +200,7 @@ const API = (() => {
   }
   const post = (p, b, options) => req('POST', p, b, options);
   const del  = (p, b) => req('DELETE', p, b);
+  const put  = (p, b) => req('PUT', p, b);
   const qs   = (o)    => new URLSearchParams(
     Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
   ).toString();
@@ -590,6 +591,10 @@ const API = (() => {
     settingsRestoreApply: (payload) => post('/api/v1/activity/restore/apply', payload),
 
     // Admin
+    adminEnv: () => get('/api/v1/admin/env'),
+    adminEnvReveal: (key) => get(`/api/v1/admin/env/${encodeURIComponent(key)}/reveal`),
+    adminEnvSave: (values) => put('/api/v1/admin/env', { values }),
+    adminEnvRestart: () => post('/api/v1/admin/env/restart', {}),
     adminUsers: () => get('/api/v1/admin/users'),
     adminUserCreate: (body) => post('/api/v1/admin/users', body),
     adminWorkoutSync: () => post('/api/v1/admin/users/workout/sync', {}),
