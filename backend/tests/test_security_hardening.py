@@ -410,3 +410,33 @@ def test_cors_is_same_origin_unless_configured(monkeypatch):
         "Origin": "https://evil.example", "Access-Control-Request-Method": "GET"})
     assert "access-control-allow-origin" not in res.headers
     config.get_settings.cache_clear()
+
+
+def test_unknown_root_is_rejected_not_redirected(files_client):
+    client, media = files_client
+    res = client.post("/api/v1/files/upload?root=my-files", headers=_auth("admin", "admin"),
+                      files={"file": ("x.mp3", b"abc")})
+    assert res.status_code == 400
+    assert not (media / "Movies" / "x.mp3").exists()
+
+
+@pytest.mark.asyncio
+async def test_health_reports_rejected_credentials_as_down(monkeypatch):
+    from app.routers import services
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url, auth=None):
+            return type("R", (), {"status_code": 200 if auth == ("u", "p") else 401})()
+
+    monkeypatch.setattr(services.httpx, "AsyncClient", FakeClient)
+    assert (await services._probe("http://t/rpc"))["ok"] is False
+    assert (await services._probe("http://t/rpc", auth=("u", "p")))["ok"] is True

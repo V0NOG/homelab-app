@@ -130,7 +130,9 @@ def _named_roots(claims: dict) -> dict[str, Path]:
 
 def _selected_roots(claims: dict, root: str = "") -> list[Path]:
     named = _named_roots(claims)
-    if root and root in named:
+    if root:
+        if root not in named:
+            raise HTTPException(status_code=400, detail=f"Unknown folder {root!r}")
         return [named[root]]
     return fm.allowed_roots(claims)
 

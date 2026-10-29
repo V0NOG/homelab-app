@@ -154,11 +154,12 @@ async def health():
 
 # ── Authenticated service health ──────────────────────────────────────────────
 
-async def _probe(url: str, timeout: float = 5.0) -> dict:
+async def _probe(url: str, timeout: float = 5.0, auth: tuple[str, str] | None = None) -> dict:
     try:
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-            r = await client.get(url)
-        ok = r.status_code < 500 or r.status_code == 409
+            r = await client.get(url, auth=auth)
+        # 401/403 means PiMedia can't use the service (e.g. a wrong password).
+        ok = (r.status_code < 500 and r.status_code not in (401, 403)) or r.status_code == 409
         return {"ok": ok, "status": r.status_code}
     except Exception as e:
         return {"ok": False, "status": None, "error": type(e).__name__}
@@ -177,7 +178,8 @@ async def _build_services_health() -> dict:
         return {"ok": False, "error": "not configured"}
 
     results = await asyncio.gather(
-        _probe(transmission_url),
+        _probe(transmission_url, auth=(settings.transmission_username, settings.transmission_password)
+               if settings.transmission_username and settings.transmission_password else None),
         _probe(jellyfin_url) if jellyfin_url else _not_configured(),
         _probe(navidrome_url) if navidrome_url else _not_configured(),
         abs.health(),
