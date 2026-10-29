@@ -724,6 +724,21 @@ function musicCinemaView() {
       if (target && Alpine.store('previewPlayer')?.enqueue(target, 'end')) Alpine.store('app').toast('Added to playback queue', 'ok');
     },
 
+    songMenuCanRemove() {
+      const item = this.songMenuItem || this.songMenuTarget;
+      return !!(item?.file_id || (item && item.source !== 'navidrome' && item.id));
+    },
+
+    // Moves the song's file to quarantine after the existing confirm modal.
+    songMenuRemoveFromLibrary() {
+      const item = this.songMenuItem || this.songMenuTarget;
+      this.closeSongMenu();
+      if (!item) return;
+      this.librarySelected = item;
+      this.selected = item;
+      this.deleteLibrarySelected();
+    },
+
     async songMenuAddPlaylist() {
       const track = this.libraryTrackFor(this.songMenuItem || this.songMenuTarget);
       this.closeSongMenu();

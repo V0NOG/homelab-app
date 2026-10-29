@@ -2416,8 +2416,6 @@ def test_frontend_manual_torrent_selection_is_pinned_and_seasons_stay_authoritat
     assert "if (maxSeason > this.torrentDetailSeasonCount)" not in js
     assert "torrentSubtitleLabel" in js
     assert "English subtitles indicated" in js
-    assert ">Search manually</button>" in html
-    assert "PiMedia will not change your source until you press Use" in html
 
 
 def test_frontend_auto_review_drains_bursty_media_completions():

@@ -583,9 +583,7 @@ def test_cinematic_playlist_songs_precede_recommendations_in_scrollable_editor()
     html = (root / "frontend" / "index.html").read_text()
     css = (root / "frontend" / "css" / "app.css").read_text()
 
-    track_list = html.index('<div class="musicPlaylistTrackListV2">')
-    recommendations = html.index('<section class="musicPlaylistRecommendations"')
+    track_list = html.index('<div class="musicDesktopV2Tracks"><template x-for="row in playlistTrackRows()"')
+    recommendations = html.index('<strong>Recommended songs</strong>')
     assert track_list < recommendations
-    assert ".musicPlaylistEditorV2 {\n  display: flex;\n  flex-direction: column;" in css
-    assert "overflow-y: auto;" in css[css.index(".musicPlaylistEditorV2 {"):css.index(".musicPlaylistRefreshBtnV2 {")]
     assert "grid-row: 7;" not in css

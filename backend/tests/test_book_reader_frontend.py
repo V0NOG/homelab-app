@@ -165,7 +165,9 @@ def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists()
     css = (ROOT / "frontend/css/app.css").read_text()
     mock = (ROOT / "mockups/pimedia-books-mobile-flow-redesign.html").read_text()
 
-    assert html.count('class="torrentSideSticky"') == 4
+    # Only the Books reader shell still uses the legacy side rail; the old Watch
+    # and Music shells were removed with the glass rebuild.
+    assert html.count('class="torrentSideSticky"') == 2
     assert ".torrentCinemaPage .torrentSideSticky" in css
     assert "top: calc(var(--migration-topbar-h)" in css
     assert "align-self: stretch" in css

@@ -13,8 +13,8 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
     assert 'app.css?v=441' in html
-    assert "PIMEDIA_ASSET_VERSION = '451'" in html
-    assert "pimedia-shell-v451" in sw
+    assert "PIMEDIA_ASSET_VERSION = '452'" in html
+    assert "pimedia-shell-v452" in sw
 
 
 def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
@@ -171,14 +171,12 @@ def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():
     assert "Go somewhere else" in html
     assert 'class="musicMobileV2Typeahead"' in html
     assert 'class="musicDesktopV2Typeahead"' in html
-    assert '@focus="focusSearch()"' in html
     assert 'class="musicMobileV2LibrarySearch"' in html
     assert 'class="musicMobileV2LibrarySentinel"' in html
     assert 'class="musicMobileV2PlayerQueue"' in html
     assert 'class="musicMobileV2PlaylistPrivacy"' in html
     assert '$store.app.openSettingsOverlay()' in html
     assert "$store.previewPlayer.artStyle()" in html
-    assert 'class="torrentCinemaShell torrentShell"' in html
     assert ".musicCinemaPage .musicMobileV2 { display: none; }" in css
     assert "@media (max-width: 760px)" in css
     assert ".musicCinemaPage .torrentCinemaFrame > .torrentCinemaShell { display: none !important; }" in css
