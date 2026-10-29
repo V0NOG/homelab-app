@@ -3,30 +3,74 @@
 :where(html.gs-glass:not([data-theme="light"])) body.music-mobile-shell-active .musicCinemaPage .torrentCinemaFrame{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicCinemaPage .musicDesktopV2{--md-bg:var(--gs-deep);--md-panel:var(--gs-fill);background:radial-gradient(circle at 56% -12%,rgba(255,128,184,.12),transparent 30%),linear-gradient(145deg,var(--gs-fill),var(--gs-deep) 58%)}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Side{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Brand small{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2SideLabel{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Nav small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Nav>button>i{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2SideFoot small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SideFoot>button>span{background:linear-gradient(145deg,#6d4460,var(--gs-fill-2))}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Top>span small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Global form{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Global input{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Global>div{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2Global strong{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2Global small{font-size:10.5px}
+:where(html.gs-glass) .musicDesktopV2Global>div i{font-size:10.5px}
+:where(html.gs-glass) .musicDesktopV2Global>div p{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Top>nav i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Hero{background:radial-gradient(circle at 76% 10%,rgba(255,128,184,.16),transparent 30%),linear-gradient(135deg,var(--gs-fill),var(--gs-fill) 58%,var(--gs-fill))}
+:where(html.gs-glass) .musicDesktopV2Hero small, :where(html.gs-glass) .musicDesktopV2SectionHead small, :where(html.gs-glass) .musicDesktopV2Title small, :where(html.gs-glass) .musicDesktopV2SearchHero>small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Hero input{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Hero form button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Hero>div:last-child>i{background:repeating-radial-gradient(circle,var(--gs-fill) 0 8px,var(--gs-deep) 9px 13px)}
+:where(html.gs-glass) .musicDesktopV2Continue b>i{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2SectionHead p, :where(html.gs-glass) .musicDesktopV2Title p{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2SectionHead>button, :where(html.gs-glass) .musicDesktopV2Title button, :where(html.gs-glass) .musicDesktopV2Title form button, :where(html.gs-glass) .musicDesktopV2More{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2SectionHead>i{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Title form input{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Title form input{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2AlbumGrid strong{font-size:12px}
+:where(html.gs-glass) .musicDesktopV2AlbumGrid small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Tracks strong{font-size:12px}
+:where(html.gs-glass) .musicDesktopV2Tracks b small, :where(html.gs-glass) .musicDesktopV2Tracks>button>em, :where(html.gs-glass) .musicDesktopV2Tracks>button>small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Tracks>button>i{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SearchHero{background:radial-gradient(circle at 82% 30%,rgba(255,128,184,.18),transparent 28%),linear-gradient(135deg,var(--gs-fill),var(--gs-fill) 58%,var(--gs-fill))}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SearchHero input{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Stats small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Toolbar label{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Toolbar input, :where(html.gs-glass) .musicDesktopV2Toolbar select{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Toolbar option{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2Segments button{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2Playlists small{font-size:10.5px}
+:where(html.gs-glass) .musicDesktopV2Playlists p{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2Playlists main nav button{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2Transfers small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Transfers header i{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Apps, :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2PlaylistPicker{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Apps>section{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2Apps p{font-size:11.5px}
+:where(html.gs-glass) .musicDesktopV2Apps small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2PlaylistPicker>section{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2PlaylistPicker small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2PlaylistPicker>section>button>i{font-size:11.5px}
 }
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2PlaylistName{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Detail{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Detail>aside{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2Detail button{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Detail>aside>i{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Detail>aside>p{font-size:12px}
+:where(html.gs-glass) .musicDesktopV2Detail section small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Detail section header>i{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2DownloadRing{background:conic-gradient(var(--bd-green) var(--progress),var(--gs-deep) 0)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2DownloadRing::after{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .musicSongMenu{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .musicSongMenu>header small{font-size:11.5px}
+:where(html.gs-glass) .musicSongMenu nav small{font-size:11px}
 @media(min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .musicSongMenu.desktop{background:var(--gs-fill-2)}
+:where(html.gs-glass) .musicSongMenu.desktop nav small{font-size:10.5px}
 }
 @media (min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) body.books-mobile-shell-active .booksDesktopV2AudioResults{background:linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
@@ -34,7 +78,14 @@
 @media (min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .offlinePage, :where(html.gs-glass:not([data-theme="light"])) .filesPage{--ud-bg:var(--gs-deep);--ud-side:var(--gs-fill);--ud-panel:var(--gs-fill);--ud-line:var(--gs-line)}
 :where(html.gs-glass:not([data-theme="light"])) .utilityDesktopV2Side{background:var(--gs-fill)}
+:where(html.gs-glass) .utilityDesktopV2Brand small, :where(html.gs-glass) .utilityDesktopV2Label{font-size:11px}
+:where(html.gs-glass) .utilityDesktopV2Side strong{font-size:12px}
+:where(html.gs-glass) .utilityDesktopV2Side nav small, :where(html.gs-glass) .utilityDesktopV2Bottom small{font-size:10.5px}
+:where(html.gs-glass) .utilityDesktopV2Side nav i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .utilityDesktopV2Top > div small{font-size:11px}
+:where(html.gs-glass) .utilityDesktopV2Top > form input{font-size:12px}
+:where(html.gs-glass) .utilityDesktopV2Top > form button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .offlinePage > .pageHdr, :where(html.gs-glass:not([data-theme="light"])) .filesPage > .pageHdr{background:radial-gradient(circle at 88% 12%,rgba(114,184,255,.15),transparent 30%),linear-gradient(145deg,var(--gs-fill),var(--gs-fill))}
 :where(html.gs-glass:not([data-theme="light"])) .offlinePage .card, :where(html.gs-glass:not([data-theme="light"])) .filesPage .card, :where(html.gs-glass:not([data-theme="light"])) .offlinePage .offlinePanel{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .offlinePage .offlineManagerHero{background:radial-gradient(circle at 90% 12%,rgba(114,232,168,.13),transparent 32%),linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
@@ -42,6 +93,10 @@
 :where(html.gs-glass:not([data-theme="light"])) .filesPage input, :where(html.gs-glass:not([data-theme="light"])) .offlinePage input, :where(html.gs-glass:not([data-theme="light"])) .offlinePage select, :where(html.gs-glass:not([data-theme="light"])) .filesPage select{background-color:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .utilityDesktopV2Switcher{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .utilityDesktopV2Switcher > section{border:1px solid var(--gs-line);background:var(--gs-fill)}
+:where(html.gs-glass) .utilityDesktopV2Switcher header small{font-size:11px}
+:where(html.gs-glass) .utilityDesktopV2Switcher p{font-size:11.5px}
+:where(html.gs-glass) .utilityDesktopV2Switcher strong{font-size:11.5px}
+:where(html.gs-glass) .utilityDesktopV2Switcher button small{font-size:10.5px}
 }
 :where(html.gs-glass:not([data-theme="light"])) .queueV2{--ud-bg:var(--gs-deep);--ud-side:var(--gs-fill);--ud-panel:var(--gs-fill);--ud-line:var(--gs-line)}
 @media(min-width:761px){
@@ -49,131 +104,441 @@
 :where(html.gs-glass:not([data-theme="light"])) body.queue-modern-shell-active .migration-shell .app-main>.wrap.queueV2{background:radial-gradient(circle at 82% 4%,rgba(114,184,255,.07),transparent 28%),var(--gs-deep)}
 }
 :where(html.gs-glass:not([data-theme="light"])) .queueV2Hero{background:radial-gradient(circle at 88% 8%,rgba(114,184,255,.2),transparent 35%),linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .queueV2HeroCopy>span{font-size:11px}
+:where(html.gs-glass) .queueV2HeroCopy button{font-size:11px}
+:where(html.gs-glass) .queueV2HeroStats small{font-size:10.5px}
+:where(html.gs-glass) .queueV2HeroStats span{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .queueV2 .queueFilterBar{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .queueV2 .queueHealthCard, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .queueProfilesCard, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .queueDiagnosticsCard, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .unifiedQueuePanel, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .offlineDownloadsPanel, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .queueStuckPanel, :where(html.gs-glass:not([data-theme="light"])) .queueV2 .detailedQueueStack>.card{background:linear-gradient(145deg,var(--gs-fill),var(--gs-fill))}
+:where(html.gs-glass) .torrentDesktopV3TransferRemove{font-size:11px}
+@media(max-width:760px){
+:where(html.gs-glass) .torrentMobileV2Remove{font-size:11.5px}
+}
 @media (min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Resume > span, :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Continue > button > span, :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Recommendations button > span{background-image:var(--home-cover-image,none),linear-gradient(145deg,var(--home-cover-a,var(--gs-fill-3)),var(--home-cover-b,#5a4367)) !important}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Hero{border:1px solid var(--gs-line);background:radial-gradient(circle at 88% 8%,rgba(114,232,168,.16),transparent 37%),radial-gradient(circle at 56% 120%,rgba(114,184,255,.09),transparent 42%),linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Hero.files{background:radial-gradient(circle at 88% 8%,rgba(114,184,255,.19),transparent 37%),radial-gradient(circle at 58% 120%,rgba(155,140,255,.09),transparent 42%),linear-gradient(145deg,var(--gs-fill),var(--gs-fill))}
+:where(html.gs-glass) .utilityV3Hero small{font-size:11px}
+:where(html.gs-glass) .utilityV3HeroStats small{font-size:10.5px}
+:where(html.gs-glass) .utilityV3HeroStats button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Panel{border:1px solid var(--gs-line);background:linear-gradient(155deg,var(--gs-fill),var(--gs-fill))}
+:where(html.gs-glass) .utilityV3PanelHead small{font-size:10.5px}
+:where(html.gs-glass) .utilityV3PanelHead p{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Search{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3Search input{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Filters button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3Tabs button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3Back, :where(html.gs-glass:not([data-theme="light"])) .utilityV3BrowserBar > button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3Filters button, :where(html.gs-glass) .utilityV3Tabs button, :where(html.gs-glass) .utilityV3Back, :where(html.gs-glass) .utilityV3BrowserBar > button{font-size:11px}
+:where(html.gs-glass) .utilityV3Filters i{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3MediaGrid article{border:1px solid var(--gs-line)}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Cover{background-image:var(--utility-cover,none),linear-gradient(145deg,var(--utility-cover-a,#315777),var(--utility-cover-b,var(--gs-fill-2)))}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Cover > i{background:var(--gs-deep)}
+:where(html.gs-glass) .utilityV3Cover > i{font-size:8.5px}
+:where(html.gs-glass) .utilityV3Cover > span{font-size:8.5px}
+:where(html.gs-glass) .utilityV3MediaGrid article > div > small{font-size:10.5px}
+:where(html.gs-glass) .utilityV3MediaGrid p{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3MediaGrid footer button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3FileRows article > button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3ChapterLayout aside > button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3MangaDetail button, :where(html.gs-glass:not([data-theme="light"])) .utilityV3MangaSearch button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3MediaGrid footer button, :where(html.gs-glass) .utilityV3FileRows article > button, :where(html.gs-glass) .utilityV3ChapterLayout aside > button, :where(html.gs-glass) .utilityV3MangaDetail button, :where(html.gs-glass) .utilityV3MangaSearch button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3Empty{border:1px dashed var(--gs-line)}
+:where(html.gs-glass) .utilityV3Empty small{font-size:11px}
+:where(html.gs-glass) .utilityV3Path, :where(html.gs-glass) .filesV3Path{font-size:11px}
+:where(html.gs-glass) .utilityV3Path button, :where(html.gs-glass) .filesV3Path button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3FileRows article{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3FileRows strong{font-size:11.5px}
+:where(html.gs-glass) .utilityV3FileRows small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3MangaSearch input{border:1px solid var(--gs-line);background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3MangaDetail > header{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3MangaDetail p{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3DownloadRows article{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3DownloadRows strong{font-size:11.5px}
+:where(html.gs-glass) .utilityV3DownloadRows small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3DownloadRows div > b{background:var(--gs-fill-3)}
+:where(html.gs-glass) .utilityV3DownloadRows em{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .utilityV3DownloadRows article > button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .utilityV3DownloadRows article > button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Actions button, :where(html.gs-glass:not([data-theme="light"])) .filesV3Toolbar button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .filesV3Actions button, :where(html.gs-glass) .filesV3Toolbar button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Roots button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .filesV3Roots button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Toolbar{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .filesV3Loading strong{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Rows.list article{border-bottom-color:var(--gs-line)}
+:where(html.gs-glass) .filesV3Icon i{font-size:10.5px}
+:where(html.gs-glass) .filesV3Rows article > div strong{font-size:11.5px}
+:where(html.gs-glass) .filesV3Rows article > div small{font-size:10.5px}
+:where(html.gs-glass) .filesV3Status{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Rows article > button{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .filesV3Rows article > button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesV3Rows.grid article{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .filesQuick header small, :where(html.gs-glass) .filesOffline header small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesQuick > button:hover, :where(html.gs-glass:not([data-theme="light"])) .filesOffline > button:hover{border-color:var(--gs-line)}
+:where(html.gs-glass) .filesQuick strong, :where(html.gs-glass) .filesOffline strong{font-size:11px}
+:where(html.gs-glass) .filesQuick small, :where(html.gs-glass) .filesOffline small{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .filesPage .fmContextMenu, :where(html.gs-glass:not([data-theme="light"])) .filesPage .modal .box, :where(html.gs-glass:not([data-theme="light"])) .filesPage .fmSelectionToolbarInner, :where(html.gs-glass:not([data-theme="light"])) .offlinePage .modal .box{border:1px solid var(--gs-line);background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
 :where(html.gs-glass:not([data-theme="light"])) .filesPage .modal input, :where(html.gs-glass:not([data-theme="light"])) .offlinePage .modal input{border:1px solid var(--gs-line);background:var(--gs-fill)}
 }
 :where(html.gs-glass:not([data-theme="light"])) .pimediaExpandedAudio{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .pimediaExpandedAudioClose{background:var(--gs-fill)}
+:where(html.gs-glass) .pimediaExpandedAudioEyebrow{font-size:11.5px}
+:where(html.gs-glass) .pimediaExpandedAudioTimes{font-size:11.5px}
+:where(html.gs-glass) .pimediaExpandedAudioActions button{font-size:12px}
+:where(html.gs-glass) .pimediaExpandedAudioQueue > small{font-size:11px}
+:where(html.gs-glass) .pimediaExpandedAudioQueue strong{font-size:12px}
+:where(html.gs-glass) .pimediaExpandedAudioQueue small{font-size:11px}
 @media (min-width: 761px){
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksDesktopV2{--bd-bg:var(--gs-deep);--bd-panel:var(--gs-fill);--bd-panel-2:var(--gs-fill-2);background:radial-gradient(circle at 54% -12%,rgba(110,231,167,.12),transparent 30%),linear-gradient(145deg,var(--gs-fill),var(--gs-deep) 58%)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Side{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2Brand > strong small{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2SideLabel{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Side > nav > button small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Side > nav > button > i{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2Crumb small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2GlobalSearch{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch > input{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2GlobalSearch > section{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Hero{background:radial-gradient(circle at 74% 10%,rgba(110,231,167,.15),transparent 30%),linear-gradient(135deg,var(--gs-fill-2),var(--gs-fill) 55%,var(--gs-fill))}
+:where(html.gs-glass) .booksDesktopV2Hero > div:first-child > span{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Hero form input{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2Hero form button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2HeroSuggestions{background:var(--gs-fill)}
+:where(html.gs-glass) .booksDesktopV2HeroSuggestions>p{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2HeroSuggestions strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2HeroSuggestions small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2HeroVisual > span{background-color:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Continue{background:var(--gs-fill)}
+:where(html.gs-glass) .booksDesktopV2Continue > span:nth-child(2) small{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Continue > span:nth-child(2) strong{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Continue > b{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2SectionHead small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2SectionHead button, :where(html.gs-glass) .booksDesktopV2PageHead button{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2SourceGrid strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2SourceGrid small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2SourceGrid i{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2PageHead p{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Stats small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2PageActions label{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2ListRail > button strong{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2ListRail > button small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2ListRail > section{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2ListCreate label, :where(html.gs-glass) .booksDesktopV2ListRename label, :where(html.gs-glass) .booksDesktopV2ListInspectorActions label{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2ListCreate input, :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2ListRename input, :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2ListInspectorActions select{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2ListCreate input, :where(html.gs-glass) .booksDesktopV2ListRename input, :where(html.gs-glass) .booksDesktopV2ListInspectorActions select{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2ListCreate button, :where(html.gs-glass) .booksDesktopV2ListRename button{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2ListCreate > small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2ListContent header p{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2ListContent header button{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2ListInspector i{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2ListInspector button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2AudioHero{background:radial-gradient(circle at 84% 10%,rgba(185,154,255,.2),transparent 32%),linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .booksDesktopV2AudioHero > div:first-child > small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2AudioHero .booksDesktopV2AudioSearch input{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2AudioHero > article{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2AudioHero article small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2AudioHero article p{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2AudioHero article nav button{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2AudioEmpty{font-size:11.5px}
 }
 @media (min-width: 761px){
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .torrentCinemaFrame{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksDesktopV2{--bd-bg:var(--gs-deep);--bd-panel:var(--gs-fill);--bd-panel-2:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Side{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2Brand small{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Side nav button > i{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2SideStatus strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2SideStatus small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch > input{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch kbd{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2GlobalSearch > section{background:var(--gs-fill)}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch > section > p{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch section button strong, :where(html.gs-glass) .booksDesktopV2Recent strong, :where(html.gs-glass) .booksDesktopV2ListRows strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2GlobalSearch section button small, :where(html.gs-glass) .booksDesktopV2Recent small, :where(html.gs-glass) .booksDesktopV2ListRows small{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2TopActions button i{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Hero{background:radial-gradient(circle at 84% 8%,rgba(112,230,164,.15),transparent 38%),linear-gradient(135deg,var(--gs-fill),var(--gs-fill) 60%)}
+:where(html.gs-glass) .booksDesktopV2Hero > div > span, :where(html.gs-glass) .booksDesktopV2PageHead small, :where(html.gs-glass) .booksDesktopV2SectionHead small, :where(html.gs-glass) .booksDesktopV2ListInspector > div > small, :where(html.gs-glass) .booksDesktopV2Transfers aside > small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Hero form, :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2AudioSearch{background:var(--gs-deep)}
+:where(html.gs-glass) .booksDesktopV2Hero form input, :where(html.gs-glass) .booksDesktopV2Hero form select, :where(html.gs-glass) .booksDesktopV2AudioSearch input, :where(html.gs-glass) .booksDesktopV2AudioSearch select{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Hero form button, :where(html.gs-glass) .booksDesktopV2AudioSearch button, :where(html.gs-glass) .booksDesktopV2PageHead > button{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Continue small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Continue i{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Continue b{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2SectionHead button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Cover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill))}
+:where(html.gs-glass) .booksDesktopV2Cover > b{font-size:8.5px}
+:where(html.gs-glass) .booksDesktopV2BookGrid > button > strong, :where(html.gs-glass) .booksDesktopV2AudioGrid > button > strong, :where(html.gs-glass) .booksDesktopV2LibraryGrid > button > strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2BookGrid > button > small, :where(html.gs-glass) .booksDesktopV2AudioGrid > button > small, :where(html.gs-glass) .booksDesktopV2LibraryGrid > button > small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2TinyCover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass) .booksDesktopV2Empty{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2PageHead p{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Stats small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Toolbar label, :where(html.gs-glass) .booksDesktopV2Toolbar select{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2InspectorCover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass) .booksDesktopV2Inspector > small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2Inspector > p, :where(html.gs-glass) .booksDesktopV2ListInspector p, :where(html.gs-glass) .booksDesktopV2Transfers aside p{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Inspector > div{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Inspector > button, :where(html.gs-glass) .booksDesktopV2Transfers aside > button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2ListCovers{background:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2ListCovers i{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass) .booksDesktopV2ListGrid > button > small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Goodreads > div > span{background:var(--gs-fill-3)}
+:where(html.gs-glass) .booksDesktopV2Goodreads strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Goodreads small{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Goodreads label, :where(html.gs-glass) .booksDesktopV2Goodreads > button{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2AudioPlayer small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2AudioPlayer p{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2AudioTimes{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2Transfers > section > header strong, :where(html.gs-glass) .booksDesktopV2Transfers > section > header small{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Transfers > section > button strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Transfers > section > button small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Overlay{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Apps, :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Delivery{background:var(--gs-fill)}
+:where(html.gs-glass) .booksDesktopV2Apps header small, :where(html.gs-glass) .booksDesktopV2Delivery header small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2Apps header p, :where(html.gs-glass) .booksDesktopV2Delivery header p{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Apps > div > button strong{font-size:12px}
+:where(html.gs-glass) .booksDesktopV2Apps > div > button small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Detail{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2DetailHero > span{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass) .booksDesktopV2DetailHero small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2DetailHero p, :where(html.gs-glass) .booksDesktopV2DetailDescription{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Detail > section strong{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Detail > section small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2DetailButtons button{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Tracks button span, :where(html.gs-glass) .booksDesktopV2Tracks button i{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Tracks button strong{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Delivery > button strong{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2Delivery > button small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2Delivery > button > i{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2Delivery > p{font-size:11.5px}
+}
+@media (max-width: 760px){
+:where(html.gs-glass) .booksMobileV2AudiobookPlayer small{font-size:8.5px}
+:where(html.gs-glass) .booksMobileV2AudiobookPlayer p{font-size:10.5px}
+:where(html.gs-glass) .booksMobileV2AudiobookPlayer > div > span{font-size:8.5px}
+:where(html.gs-glass) .booksMobileV2AudiobookPlayer nav button{font-size:10.5px}
 }
 @media (min-width: 761px){
+:where(html.gs-glass) .booksDesktopV2PageHead > button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2FilterSearch, :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Select{background:var(--gs-deep) !important}
+:where(html.gs-glass) .booksDesktopV2FilterSearch input{font-size:12px !important}
+:where(html.gs-glass) .booksDesktopV2Select > span{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2Select select{font-size:11.5px !important}
 :where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Select select option{background:var(--gs-fill)}
+:where(html.gs-glass) .booksDesktopV2KeepShared{font-size:10.5px !important}
+:where(html.gs-glass) .booksAcquisitionFeedback strong{font-size:11.5px}
+:where(html.gs-glass) .booksAcquisitionFeedback p{font-size:10.5px}
+:where(html.gs-glass) .booksAcquisitionFeedback > button{font-size:10.5px}
 }
+:where(html.gs-glass) .pimediaExpandedAudioControls .is-skip svg text{font-size:11px}
+:where(html.gs-glass) .pimediaExpandedAudioQueue .pimediaExpandedChapterNumber{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage select{background-color:var(--gs-deep)}
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.home-mobile-shell-active{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .homePageWrap .homeMobileV2{--hm-bg:var(--gs-deep);--hm-panel:var(--gs-fill);--hm-panel-2:var(--gs-fill-2);background:radial-gradient(circle at 78% 0, rgba(105,167,255,.13), transparent 27%),
       linear-gradient(var(--gs-deep), var(--gs-deep) 48%)}
+:where(html.gs-glass) .homeMobileV2Brand small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Search > form{background:var(--gs-fill)}
+:where(html.gs-glass) .homeMobileV2Targets button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Typeahead{background:var(--gs-fill)}
+:where(html.gs-glass) .homeMobileV2Typeahead strong{font-size:12px}
+:where(html.gs-glass) .homeMobileV2Typeahead small{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Typeahead > button > i{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Loading{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Hero{background:linear-gradient(90deg, var(--gs-deep), rgba(7,10,16,.48) 72%, var(--gs-deep)),
       var(--home-mobile-hero-image,linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill))),
       radial-gradient(circle at 83% 27%,rgba(255,184,107,.35),transparent 22%),
       radial-gradient(circle at 78% 73%,rgba(185,154,255,.32),transparent 25%),
       linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill) 58%,var(--gs-fill))}
+:where(html.gs-glass) .homeMobileV2Eyebrow{font-size:11px}
+:where(html.gs-glass) .homeMobileV2Hero p{font-size:12px}
+:where(html.gs-glass) .homeMobileV2Hero button{font-size:11.5px}
+:where(html.gs-glass) .homeMobileV2Attention strong{font-size:12px}
+:where(html.gs-glass) .homeMobileV2Attention small{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Attention > i{font-size:11.5px}
+:where(html.gs-glass) .homeMobileV2SectionHead small{font-size:11px}
+:where(html.gs-glass) .homeMobileV2SectionHead button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Cover::after{background:linear-gradient(transparent,var(--gs-deep))}
+:where(html.gs-glass) .homeMobileV2MediaCard > strong{font-size:12px}
+:where(html.gs-glass) .homeMobileV2MediaCard > small{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Pulse small{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Rows strong{font-size:11.5px}
+:where(html.gs-glass) .homeMobileV2Rows small{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2RowIcon{font-size:11px}
+:where(html.gs-glass) .homeMobileV2Empty strong{font-size:12px}
+:where(html.gs-glass) .homeMobileV2Empty small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Nav{background:var(--gs-fill)}
+:where(html.gs-glass) .homeMobileV2Nav button{font-size:10.5px}
+:where(html.gs-glass) .homeMobileV2Nav i{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Sheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .homeMobileV2Sheet > section{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .homeMobileV2Sheet header small{font-size:11px}
+:where(html.gs-glass) .homeMobileV2Sheet header p{font-size:11.5px}
+:where(html.gs-glass) .homeMobileV2AppGrid strong{font-size:11px}
+:where(html.gs-glass) .homeMobileV2AppGrid small{font-size:8.5px}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.torrent-mobile-shell-active{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) body.torrent-mobile-shell-active .torrentCinemaMobilePage .torrentCinemaFrame{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaMobilePage .torrentMobileV2{--tom-bg:var(--gs-deep);--tom-panel:var(--gs-fill);background:radial-gradient(circle at 80% 0,rgba(255,184,107,.12),transparent 27%),linear-gradient(var(--gs-deep),var(--gs-deep) 48%)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentMobileV2Brand small{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Eyebrow{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Search{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Typeahead{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileV2Typeahead strong{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2Typeahead small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Typeahead .torrentDirectShortcut i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDirectResults.mobile{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentDirectResults.mobile p{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.mobile>header small{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.mobile>header button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDirectResults.mobile>form input{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentDirectResults.mobile>form input{font-size:11.5px}
+:where(html.gs-glass) .torrentDirectResults.mobile>form button{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.mobile article strong{font-size:11px}
+:where(html.gs-glass) .torrentDirectResults.mobile article small{font-size:8.5px}
+:where(html.gs-glass) .torrentDirectResults.mobile article button{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Loading{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2SourceStrip span{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2SectionHead small{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2SectionHead > button{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Poster{background:linear-gradient(145deg,var(--gs-fill-3),#bf764a)}
+:where(html.gs-glass) .torrentMobileV2Card small{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Row small, :where(html.gs-glass) .torrentMobileV2ReviewRow small, :where(html.gs-glass) .torrentMobileV2OfflineRow small{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2ReviewRow > span:first-child, :where(html.gs-glass) .torrentMobileV2OfflineRow > span:first-child{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Filters button{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2Stats small{font-size:10.5px}
+:where(html.gs-glass) .torrentAutomationNotices strong{font-size:11.5px}
+:where(html.gs-glass) .torrentAutomationNotices small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Transfers small, :where(html.gs-glass) .torrentMobileV2Transfers footer{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Empty{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2FolderBack{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2 .chip{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Nav{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileV2Nav button{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Nav button > i{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Detail, :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Subpage{background:radial-gradient(circle at 50% -5%,rgba(255,184,107,.22),transparent 34%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Detail > header, :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Subpage > header{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentMobileV2Detail > header button, :where(html.gs-glass) .torrentMobileV2Subpage > header button{font-size:12px}
+:where(html.gs-glass) .torrentMobileSeriesV3 > header>span small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2DetailHero small{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Eyebrow{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV3Chips i{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3Confirmed strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Confirmed small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV3Confirmed>b{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Intro, :where(html.gs-glass) .torrentMobileV2Subpage > p{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2Panel > header small{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Content>header>span>small, :where(html.gs-glass) .torrentMobileV3Plan>header>span>small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV3Content>header>i, :where(html.gs-glass) .torrentMobileV3Plan>header>i{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Release{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Release select{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileV2Release select{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2SeasonPills button, :where(html.gs-glass) .torrentMobileV2ModePills button{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Mapping, :where(html.gs-glass) .torrentMobileV2PlanStatus, :where(html.gs-glass) .torrentMobileV2Duplicate{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Episodes button{font-size:11px}
+:where(html.gs-glass) .torrentMobileV3Episodes button>span{font-size:11px}
+:where(html.gs-glass) .torrentMobileV3Episodes strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Episodes small{font-size:8.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV3Episodes button>i{border:1px solid var(--gs-line)}
+:where(html.gs-glass) .torrentMobileV3Episodes button>i{font-size:12px}
+:where(html.gs-glass) .torrentMobileV3Episodes button.owned>i{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3More{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV3Plan>button>i.torrentChoiceRadio{border:2px solid var(--gs-line)}
+:where(html.gs-glass) .torrentMobileV3Plan>button strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Plan>button small{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3Plan>article strong{font-size:11px}
+:where(html.gs-glass) .torrentMobileV3Plan>article small{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3Plan>article header b{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3Plan>article>div i{font-size:7.5px}
+:where(html.gs-glass) .torrentEpisodeOverride strong{font-size:11.5px}
+:where(html.gs-glass) .torrentEpisodeOverride small{font-size:10.5px}
+:where(html.gs-glass) .torrentEpisodeOverride button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV3Sticky{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileV3Sticky strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV3Sticky small{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileV3Sticky button{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Scopes strong{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2Scopes small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Scopes em{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Candidate strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2Candidate small{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Candidate button, :where(html.gs-glass) .torrentMobileV2Actions button, :where(html.gs-glass) .torrentMobileV2DetailActions button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2DetailActions{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileV2DetailActions button{font-size:12px}
+:where(html.gs-glass) .torrentMobileV2Files button{font-size:10.5px}
+:where(html.gs-glass) .torrentMobileV2Files strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2Files small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Paths span{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentMobileV2Paths span{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Sheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileV2Sheet > section{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .torrentMobileV2Sheet header small{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Sheet header p{font-size:11.5px}
+:where(html.gs-glass) .torrentManualExact label small{font-size:8.5px}
+:where(html.gs-glass) .torrentManualExact input{font-size:12px}
+:where(html.gs-glass) .torrentManualExact>button{font-size:11px}
+:where(html.gs-glass) .torrentManualProviders>button{font-size:10.5px}
+:where(html.gs-glass) .torrentManualStatus{font-size:10.5px}
+:where(html.gs-glass) .torrentManualMore{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2Candidates strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2Candidates small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentMobileSourceDownload{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentMobileSourceDownload strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileSourceDownload small{font-size:8.5px}
+:where(html.gs-glass) .torrentMobileSourceDownload button{font-size:11px}
+:where(html.gs-glass) .torrentMobileV2AppGrid strong{font-size:11.5px}
+:where(html.gs-glass) .torrentMobileV2AppGrid small{font-size:10.5px}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.music-mobile-shell-active{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) body.music-mobile-shell-active .musicCinemaPage .torrentCinemaFrame{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicCinemaPage .musicMobileV2{background:radial-gradient(circle at 80% 0,rgba(255,128,184,.11),transparent 27%),linear-gradient(var(--gs-deep),var(--gs-deep) 48%)}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .musicMobileV2Brand small{font-size:11px}
+:where(html.gs-glass) .musicMobileV2Eyebrow{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Search{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Typeahead{background:var(--gs-fill)}
+:where(html.gs-glass) .musicMobileV2Typeahead small{font-size:11px}
+:where(html.gs-glass) .musicMobileV2TypeaheadLoading, :where(html.gs-glass) .musicMobileV2TypeaheadEmpty{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2SourceStrip span{font-size:11px}
+:where(html.gs-glass) .musicMobileV2SectionHead small{font-size:11px}
+:where(html.gs-glass) .musicMobileV2SectionHead > button{font-size:12px}
+:where(html.gs-glass) .musicMobileV2RowCopy small{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2Album small{font-size:11px}
+:where(html.gs-glass) .musicMobileV2Chip{font-size:10.5px}
+:where(html.gs-glass) .musicMobileV2Empty{font-size:12px}
+:where(html.gs-glass) .musicMobileV2PlaylistPrivacy small{font-size:10.5px}
+:where(html.gs-glass) .musicMobileV2PlaylistPrivacy em{font-size:11px}
+:where(html.gs-glass) .musicMobileV2LibrarySentinel{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2LibraryHero p{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2LibraryStats small{font-size:8.5px}
+:where(html.gs-glass) .musicMobileV2Filters button{font-size:12px}
+:where(html.gs-glass) .musicMobileV2Stats small{font-size:10.5px}
+:where(html.gs-glass) .musicMobileV2Transfer p{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2TransferMeta{font-size:11px}
+:where(html.gs-glass) .musicMobileV2Issue > button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Nav{background:var(--gs-fill)}
+:where(html.gs-glass) .musicMobileV2Nav button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Detail{background:radial-gradient(circle at 50% -5%,rgba(255,128,184,.28),transparent 34%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2DetailTop{background:var(--gs-deep)}
+:where(html.gs-glass) .musicMobileV2SourceBox p{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2Actions button, :where(html.gs-glass) .musicMobileV2Edit button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2DetailActions{background:var(--gs-fill)}
+:where(html.gs-glass) .musicMobileV2DetailActions button{font-size:12px}
+:where(html.gs-glass) .musicMobileV2Edit label{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Seek output{background:var(--gs-deep)}
+:where(html.gs-glass) .musicMobileV2Seek output{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2Times{font-size:11px}
+:where(html.gs-glass) .musicMobileV2PlayerQueue > header small{font-size:10.5px}
+:where(html.gs-glass) .musicMobileV2PlayerQueue > header > span{font-size:11px}
+:where(html.gs-glass) .musicMobileV2PlayerQueue article strong{font-size:12px}
+:where(html.gs-glass) .musicMobileV2PlayerQueue article small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2Sheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicMobileV2SheetPanel{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .musicMobileV2SheetPanel > header p{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2SourceChoices article > button{font-size:11px}
+:where(html.gs-glass) .musicMobileV2AppGrid strong{font-size:11.5px}
+:where(html.gs-glass) .musicMobileV2AppGrid small{font-size:10.5px}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.utility-mobile-shell-active{background:var(--gs-deep)}
@@ -181,73 +546,269 @@
 :where(html.gs-glass:not([data-theme="light"])) .pmOfflineMobile{background:radial-gradient(circle at 50% -12%,rgba(39,103,73,.3),transparent 32%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .pmSettingsMobile{background:radial-gradient(circle at 50% -12%,rgba(87,61,130,.3),transparent 32%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileTop{background:var(--gs-deep)}
+:where(html.gs-glass) .pmMobileBrand small{font-size:11px}
+:where(html.gs-glass) .pmMobileHero > span, :where(html.gs-glass) .pmMobileSectionTitle small, :where(html.gs-glass) .pmMobileAppSheet header small, :where(html.gs-glass) .pmMobileSettingsGroup header small{font-size:11px}
+:where(html.gs-glass) .pmMobileStorage header > i{font-size:11px}
+:where(html.gs-glass) .pmMobileRow.single > i{font-size:11.5px}
+:where(html.gs-glass) .pmMobileRow small{font-size:11.5px}
+:where(html.gs-glass) .pmMobileRow > span:last-child button{font-size:11.5px}
+:where(html.gs-glass) .pmMobileHoldHint{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileSearch input{background:var(--gs-deep)}
+:where(html.gs-glass) .pmMobileQuickGrid small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileNav{background:var(--gs-fill)}
+:where(html.gs-glass) .pmMobileNav button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileAppSheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileAppSheet > div{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .pmMobileAppSheet header p{font-size:12px}
+:where(html.gs-glass) .pmMobileAppSheet .pimediaMobileAppGrid small{font-size:11px}
+:where(html.gs-glass) .pmMobileSettingsGroup small{font-size:11.5px}
+:where(html.gs-glass) .pmMobileSectionTitle > span{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .pmMobileSettingsDetailTop{background:var(--gs-deep)}
+:where(html.gs-glass) .pmMobileSettingsDetailTop small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay.pmSettingsDetail > .card{background:radial-gradient(circle at 50% -8%,rgba(87,61,130,.22),transparent 28%),var(--gs-deep)}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.manga-mobile-shell-active .mangaCinemaPage .torrentCinemaFrame{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaMobileV2{background:radial-gradient(circle at 50% -12%,rgba(72,48,110,.34),transparent 31%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaMobileV2Brand small{font-size:11px}
+:where(html.gs-glass) .mangaMobileV2Hero > span, :where(html.gs-glass) .mangaMobileV2SectionTitle small, :where(html.gs-glass) .mangaMobileV2Sheet header small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Search input, :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2ChapterTools input{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Suggestions{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaMobileV2Suggestions small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Cover{background-color:var(--gs-fill-3)}
+:where(html.gs-glass) .mangaMobileV2Continue small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2Card small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2Row small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2OfflineRow small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2OfflineStatus{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Nav{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaMobileV2Nav button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Detail{background:radial-gradient(circle at 50% -8%,var(--gs-fill-3),transparent 38%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Detail > header{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaMobileV2SourceBox header small, :where(html.gs-glass) .mangaMobileV2ChapterBox header small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2ChapterBox > article small{font-size:11.5px}
+:where(html.gs-glass) .mangaMobileV2ChapterBox > article > button:last-child{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Sheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaMobileV2Sheet > div{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .mangaMobileV2Sheet header p{font-size:12px}
+:where(html.gs-glass) .mangaMobileV2Sheet > div > div > button small{font-size:11px}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) body.books-mobile-shell-active .booksCinemaPage .torrentCinemaFrame{background:var(--gs-deep)}
 }
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Brand small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Hero > span, :where(html.gs-glass) .booksCinemaPage .booksMobileV2SectionTitle small, :where(html.gs-glass) .booksCinemaPage .booksMobileV2Sheet header small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Search input, :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2LibraryTools input, :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2ListCreate input{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2AudioSuggestions{background:var(--gs-fill)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioSuggestions small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioSuggestionLoading{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Suggestions{background:var(--gs-fill)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Suggestions small, :where(html.gs-glass) .booksCinemaPage .booksMobileV2Row small, :where(html.gs-glass) .booksCinemaPage .booksMobileV2SimpleRow small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Continue small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Card > span{background:var(--gs-fill-2)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Card small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2ListItemMain small, :where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioResultMain small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioGuide span{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioGuide b{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioPickerTrigger small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2AudioPickerMenu{background:var(--gs-fill)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioPickerMenu small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2AudioStatus{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Stats small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Transfer p{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Nav{background:var(--gs-fill)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Nav button{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Nav button > i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Detail{background:radial-gradient(circle at 50% -10%,var(--gs-fill-3),transparent 36%),var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Detail > header{background:var(--gs-deep)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Availability small{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Sources > header small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Sources > header > span:last-child{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Sources button small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2RemoveOffline small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2DetailActions{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Sheet{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileV2Sheet > div{background:linear-gradient(155deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Sheet header p{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Apps button small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2Destinations small{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksMobileV2SheetFoot{font-size:12px}
 }
 :where(html.gs-glass:not([data-theme="light"])) .booksAudioSuggestions{background:var(--gs-fill)}
+:where(html.gs-glass) .booksAudioSuggestion small{font-size:12px}
+:where(html.gs-glass) .booksAudioSourceChoice small{font-size:11.5px}
+:where(html.gs-glass) .booksAudioSourceCopy small, :where(html.gs-glass) .booksAudioSourceHealth small{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderChapterPill strong{font-size:13px}
+:where(html.gs-glass) .mangaReaderChapterPill small{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderOfflineBadge{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderToolRail button > small{font-size:11px}
+:where(html.gs-glass) .mangaReaderImageError button, :where(html.gs-glass) .mangaReaderChapterEnd button, :where(html.gs-glass) .mangaImmersiveEmpty button{font-size:12px}
+:where(html.gs-glass) .mangaReaderChapterEnd > span{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderPagedFooter button{font-size:12px}
+:where(html.gs-glass) .mangaReaderPagedFooter > span{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaImmersiveEmpty{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaReaderHiddenTip strong{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderHiddenTip span{font-size:11px}
+:where(html.gs-glass) .mangaReaderSettingsPanel header small, :where(html.gs-glass) .mangaReaderDrawerPanel header small, :where(html.gs-glass) .mangaReaderPagesPanel header small, :where(html.gs-glass) .mangaReaderReportPanel header small, :where(html.gs-glass) .mangaReaderShortcutsPanel header small{font-size:11px}
+:where(html.gs-glass) .mangaReaderSettingsTabs button{font-size:12px}
+:where(html.gs-glass) .mangaReaderSettingGroup > label{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderSettingHint{font-size:11px}
+:where(html.gs-glass) .mangaReaderChoiceGrid button, :where(html.gs-glass) .mangaReaderPositionChoices button{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderChoiceGrid button strong{font-size:12px}
+:where(html.gs-glass) .mangaReaderChoiceGrid button small{font-size:11px}
+:where(html.gs-glass) .mangaReaderSettingRow strong{font-size:12px}
+:where(html.gs-glass) .mangaReaderSettingRow small{font-size:11px}
+:where(html.gs-glass) .mangaReaderLimitControl input{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderLimitControl em{font-size:11px}
+:where(html.gs-glass) .mangaReaderChapterTools select, :where(html.gs-glass) .mangaReaderChapterTools button{font-size:11px}
+:where(html.gs-glass) .mangaReaderChapterDrawerList small{font-size:11px}
+:where(html.gs-glass) .mangaReaderChapterFlags em, :where(html.gs-glass) .mangaReaderChapterFlags b{font-size:10.5px}
+:where(html.gs-glass) .mangaReaderDrawerEmpty{font-size:12px}
+:where(html.gs-glass) .mangaReaderPageDrawerGrid button:first-child small{font-size:10.5px}
+:where(html.gs-glass) .mangaReaderShortcutList kbd{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderShortcutList em{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderShortcutsPanel > p{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderReportDetail > span{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderReportDetail > span small{font-size:10.5px}
+:where(html.gs-glass) .mangaReaderReportDetail textarea{font-size:12px}
+:where(html.gs-glass) .mangaReaderReportDetail > em{font-size:10.5px}
+:where(html.gs-glass) .mangaReaderReportSummary span{font-size:11px}
+:where(html.gs-glass) .mangaReaderReportSummary small{font-size:11px}
+:where(html.gs-glass) .mangaReaderReportActions button{font-size:11.5px}
+@media (max-width: 760px){
+:where(html.gs-glass) .mangaReaderChapterPill strong{font-size:12px}
+:where(html.gs-glass) .mangaReaderToolRail button > small{font-size:7.5px}
+}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaFrame{background:radial-gradient(920px 620px at 78% 0%, rgba(88,166,255,.2), transparent 70%),
     radial-gradient(760px 520px at 12% -8%, rgba(111,231,183,.12), transparent 62%),
     linear-gradient(135deg, var(--gs-fill), var(--gs-deep))}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaSuggestionDropdown{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentCinemaSuggestionDropdown .torrentDirectShortcut.desktop i{font-size:12px}
 :root:where(.gs-glass:not([data-theme="light"])){--bg:var(--gs-deep);--dropdown-bg:var(--gs-fill-2);--glass-sidebar:var(--gs-deep);--card-2:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .migrationTopbar{background:var(--gs-deep)}
+:where(html.gs-glass) .migrationBrandText small{font-size:12px}
+:where(html.gs-glass) .brand-sub{font-size:12px}
+:where(html.gs-glass) .navAttentionBadge{font-size:11.5px}
+:where(html.gs-glass) .app-shell.sidebar-collapsed .navAttentionBadge, :where(html.gs-glass) .app-shell.sidebar-collapsed .queueBadge{font-size:11px}
+:where(html.gs-glass) .brand .sub{font-size:12px}
+:where(html.gs-glass) .mini{font-size:12px}
+:where(html.gs-glass) .segBtn{font-size:12px}
+:where(html.gs-glass) .catOpt{font-size:12px}
+:where(html.gs-glass) .pill{font-size:12px}
+:where(html.gs-glass) .emptyStateTips span{font-size:12px}
+:where(html.gs-glass) .track .url{font-size:12px}
+:where(html.gs-glass) .queueDiagnosticSummary span, :where(html.gs-glass) .queueTruthStrip span{font-size:12px}
+:where(html.gs-glass) .queueDiagnosticRow span{font-size:12px}
+:where(html.gs-glass) .queueRecoveryResults small{font-size:12px}
+:where(html.gs-glass) .queueArchiveRow em{font-size:12px}
+:where(html.gs-glass) .unifiedStat small{font-size:12px}
+:where(html.gs-glass) .unifiedQueueTopline{font-size:12px}
+:where(html.gs-glass) .downloadCenterDetailRow span{font-size:12px}
+:where(html.gs-glass) .unifiedQueueMore{font-size:12px}
+:where(html.gs-glass) .queueStuckMain small{font-size:12px}
+:where(html.gs-glass) .queueBadge{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .modal{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .palette{background:linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035)),
     var(--gs-fill)}
+:where(html.gs-glass) .paletteKbd{font-size:12px}
+:where(html.gs-glass) .paletteSectionLabel{font-size:11.5px}
+:where(html.gs-glass) .paletteItemHint{font-size:12px}
+:where(html.gs-glass) .paletteItemBadge{font-size:11.5px}
+:where(html.gs-glass) .paletteFooter{font-size:12px}
+:where(html.gs-glass) .paletteFooter kbd{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .settingsQuickPanel{background:var(--gs-fill-2)}
+:where(html.gs-glass) .paletteKbdHint{font-size:12px}
+:where(html.gs-glass) .paletteKbdHint kbd{font-size:11.5px}
+:where(html.gs-glass) .miniPlayerSub{font-size:12px}
+:where(html.gs-glass) .miniPlayerBadge{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mediaDetailSheet{background:var(--gs-fill)}
+:where(html.gs-glass) .mediaDetailFact span{font-size:12px}
+:where(html.gs-glass) .mediaDetailFlowTitle, :where(html.gs-glass) .mediaDetailTimelineTitle{font-size:12px}
+:where(html.gs-glass) .fileRowDir{font-size:11.5px}
+:where(html.gs-glass) .fileRow .fs{font-size:12px}
+:where(html.gs-glass) .musicProviderItemState{font-size:12px}
+:where(html.gs-glass) .musicProviderStateChip{font-size:12px}
+:where(html.gs-glass) .musicRecSeedType{font-size:11px}
+:where(html.gs-glass) .musicRecPreviewState{font-size:12px}
+:where(html.gs-glass) .musicSourceProvider{font-size:11.5px}
+:where(html.gs-glass) .duplicateFileRow .musicSourceProvider{font-size:11px}
+:where(html.gs-glass) .coverChoiceBadge{font-size:11.5px}
+:where(html.gs-glass) .manualArtworkMeta small{font-size:12px}
+:where(html.gs-glass) .artworkHistoryRow small, :where(html.gs-glass) .artworkHistoryRow time{font-size:12px}
+:where(html.gs-glass) .artworkHistoryTrack em{font-size:12px}
+:where(html.gs-glass) .mqSummaryChip{font-size:11.5px}
+:where(html.gs-glass) .qualityBadge{font-size:12px}
+:where(html.gs-glass) .offlineFileIcon{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .offlineMediaStage{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .offlineMediaStage:fullscreen{background:var(--gs-deep)}
+:where(html.gs-glass) .offlineManagerOpen small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .offlineBookFrameWrap:fullscreen{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .offlineBookFrameWrap.is-fallback-fullscreen{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .offlineFullscreenExit{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDetailPoster{background:radial-gradient(180px 160px at 72% 18%, color-mix(in srgb, var(--blue) 34%, transparent), transparent 72%),
     linear-gradient(145deg, color-mix(in srgb, var(--blue) 24%, var(--glass-2)), color-mix(in srgb, var(--purple) 14%, var(--gs-deep)))}
+:where(html.gs-glass) .torrentDetailFacts span{font-size:12px}
+:where(html.gs-glass) .musicPreviewTime{font-size:11.5px}
+@media (max-width: 600px){
+:where(html.gs-glass) .musicPreviewTime{font-size:12px}
+}
+:where(html.gs-glass) .mqWorkflowGuide b{font-size:12px}
+:where(html.gs-glass) .mqWorkflowGuide small{font-size:11.5px}
+:where(html.gs-glass) .mqWorkflowGuide p{font-size:11.5px}
+:where(html.gs-glass) .mqGroupHeader{font-size:12px}
+:where(html.gs-glass) .mqGroupCount{font-size:11.5px}
+:where(html.gs-glass) .mqRowSub{font-size:12px}
+:where(html.gs-glass) .mqRowMsg{font-size:12px}
+:where(html.gs-glass) .musicProviderBadge{font-size:12px}
+:where(html.gs-glass) .tqDetailRow{font-size:12px}
+@media (max-width: 600px){
+:where(html.gs-glass) .mqRowSide::after{font-size:12px}
+:where(html.gs-glass) .unifiedQueueActions::after{font-size:12px}
+:where(html.gs-glass) .mqSummaryChip{font-size:12px}
+}
+:where(html.gs-glass) .queueItemPath{font-size:12px}
+:where(html.gs-glass) .svcTileName{font-size:12px}
+:where(html.gs-glass) .npStripLabel{font-size:12px}
+:where(html.gs-glass) .npStripCount{font-size:12px}
+:where(html.gs-glass) .npStripBadge{font-size:11px}
+:where(html.gs-glass) .npStripSub{font-size:12px}
+@media (max-width: 860px){
+:where(html.gs-glass) .npStripSub{font-size:12px}
+}
+:where(html.gs-glass) .fmMetaBar{font-size:12px}
+:where(html.gs-glass) .fmGridName{font-size:12px}
+:where(html.gs-glass) .fmGridMeta{font-size:11.5px}
+:where(html.gs-glass) .fmRenameInput.grid{font-size:12px}
+:where(html.gs-glass) .fmFilterPill .fmSearchCount{font-size:12px}
+:where(html.gs-glass) .storageCatSub{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mobileDock{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .dockItem .dockBadge{border:1.5px solid var(--gs-line)}
+:where(html.gs-glass) .dockItem .dockBadge{font-size:11px}
+@media (max-width: 600px){
+:where(html.gs-glass) .queueFilterBar .segBtn{font-size:12px}
+}
+@media (max-width: 480px){
+:where(html.gs-glass) .segBtn{font-size:12px}
+:where(html.gs-glass) .reviewDestTypeControl .segBtn{font-size:11px}
+:where(html.gs-glass) .catOpt{font-size:11.5px}
+}
 @supports not (backdrop-filter: blur(1px)){
 :where(html.gs-glass:not([data-theme="light"])) .sidebar, :where(html.gs-glass:not([data-theme="light"])) .topbar, :where(html.gs-glass:not([data-theme="light"])) .mobileDock{background:var(--gs-deep)}
 }
+@media (pointer: coarse){
+:where(html.gs-glass) .fmGridName{font-size:12px}
+}
+:where(html.gs-glass) .pill.sm{font-size:12px}
+:where(html.gs-glass) .userStatLbl{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .homeCinemaHero{background:linear-gradient(90deg, var(--gs-deep) 0%, rgba(5,6,10,.48) 58%, rgba(5,6,10,.20) 100%),
     var(--home-hero-image, radial-gradient(420px 320px at 76% 26%, rgba(255,255,255,.16), transparent 44%)),
     linear-gradient(135deg, color-mix(in srgb, var(--blue) 88%, var(--gs-fill-2) 12%), var(--gs-fill) 46%, var(--gs-deep) 78%)}
 :where(html.gs-glass:not([data-theme="light"])) .homeCinemaHero::after{background:linear-gradient(135deg, rgba(255,255,255,.18), transparent 44%),
     var(--home-hero-image, linear-gradient(155deg, color-mix(in srgb, var(--blue) 86%, white 14%), var(--gs-fill) 74%))}
+:where(html.gs-glass) .homeCinemaTypeChips button{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .homeSubpageHero{background:linear-gradient(90deg, var(--gs-deep) 0%, rgba(5,6,10,.50) 56%, rgba(5,6,10,.22) 100%),
     var(--home-subpage-hero-image, linear-gradient(135deg, transparent, transparent)),
     radial-gradient(420px 320px at 76% 25%, color-mix(in srgb, var(--home-subpage-accent) 28%, transparent), transparent 58%),
@@ -258,8 +819,19 @@
     var(--home-cover-image, linear-gradient(160deg, var(--home-cover-a, #0a84ff), var(--home-cover-b, var(--gs-fill))))}
 :where(html.gs-glass:not([data-theme="light"])) .homeInlineResultCover{background:linear-gradient(135deg, rgba(255,255,255,.16), transparent 46%),
     var(--home-cover-image, linear-gradient(160deg, var(--home-cover-a, #0a84ff), var(--home-cover-b, var(--gs-fill))))}
+:where(html.gs-glass) .homeSearchTarget span{font-size:11.5px}
+:where(html.gs-glass) .activityWorkStatus{font-size:12px}
+:where(html.gs-glass) .requestDetailGrid span, :where(html.gs-glass) .requestTimeline span{font-size:12px}
+:where(html.gs-glass) .restoreTextarea{font-size:12px}
+:where(html.gs-glass) .activityAuditKind{font-size:12px}
+:where(html.gs-glass) .activityExport{font-size:12px}
+:where(html.gs-glass) .glassDropdownHeader{font-size:12px}
+:where(html.gs-glass) .mangaSmartDropdownHeader span{font-size:12px}
+:where(html.gs-glass) .mangaCover.empty, :where(html.gs-glass) .mangaDetailCover.empty, :where(html.gs-glass) .mangaThumb.empty{font-size:12px}
+:where(html.gs-glass) .mangaOfflineBadge, :where(html.gs-glass) .mangaChapterSave{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaPageNav{background:color-mix(in srgb, var(--gs-deep) 48%, transparent)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaPageCount{background:color-mix(in srgb, var(--gs-deep) 55%, transparent)}
+:where(html.gs-glass) .mangaUpdateBadge{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .migration-shell{background:radial-gradient(900px 580px at 16% -10%, rgba(105,167,255,.22), transparent 68%),
     radial-gradient(760px 500px at 92% 0%, rgba(255,128,184,.14), transparent 64%),
     linear-gradient(180deg, var(--gs-deep), var(--gs-fill) 44%, var(--gs-deep))}
@@ -276,116 +848,367 @@
 :where(html.gs-glass:not([data-theme="light"])) .migration-shell .homePrototypePoster{background:linear-gradient(0deg, var(--gs-deep), transparent 66%),
     var(--home-cover-image, linear-gradient(145deg, var(--home-cover-a, #335d9d), var(--home-cover-b, var(--gs-fill-3))))}
 :where(html.gs-glass:not([data-theme="light"])) .migration-shell .homePrototypePoster::after{background:linear-gradient(0deg, var(--gs-deep), rgba(5,7,11,.08) 70%)}
+:where(html.gs-glass) .migration-shell .homePrototypePoster small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .migration-shell .homeInlineResultsPanel{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage .torrentCinemaFrame{background:linear-gradient(90deg, var(--gs-deep), rgba(5,7,11,.36) 52%, var(--gs-deep)),
     radial-gradient(760px 520px at 70% 0%, rgba(105,167,255,.2), transparent 70%),
     linear-gradient(135deg, var(--gs-fill), var(--gs-deep))}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage .torrentSuggestionDropdown{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentCinemaPage .torrentReleasePicker{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .torrentReleasePicker select{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .torrentSeasonPlanEpisode{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage .carouselActions .btn.icon{background:var(--gs-deep)}
+:where(html.gs-glass) .musicCinemaPage .musicPlaylistTrackCopy em{font-size:12px}
+:where(html.gs-glass) .musicCinemaPage .musicPlaylistTrackNumber{font-size:12px}
+:where(html.gs-glass) .musicCinemaPage .musicPlaylistCommandCopy small{font-size:11.5px}
+:where(html.gs-glass) .musicCinemaPage .musicPlaylistCommandCopy em{font-size:12px}
+:where(html.gs-glass) .musicCinemaPage .musicCsvUploadIcon{font-size:12px}
+:where(html.gs-glass) .musicCinemaPage .musicMediaCard .chip{font-size:11.5px}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryOverviewCopy small{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryStat span{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar input, :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar select, :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicPlaylistComposerV2 input, :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicPlaylistRenameBar input, :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicPlaylistTrackSearchV2, :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicCsvNameInputV2{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryFilePath{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicPlaylistCreateHint{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicPlaylistRecommendations{background:linear-gradient(135deg, rgba(105,167,255,.1), var(--gs-deep))}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicPlaylistRecommendationsHead small, :where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicPlaylistRecommendationRow small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicPlaylistSongResultsV2{background:var(--gs-deep)}
 @media (max-width: 680px){
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryStat span{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicLibraryMobileNav{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryMobileNav button{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage.musicCinemaPage .musicLibraryCommandBar{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentCinemaPage.musicCinemaPage .musicLibraryFilePath{font-size:11.5px}
 }
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksCinemaHero{background:linear-gradient(90deg, var(--gs-deep), rgba(5,7,11,.34)),
     radial-gradient(circle at 78% 32%, rgba(110,231,167,.24), transparent 34%),
     linear-gradient(135deg, rgba(105,167,255,.16), rgba(255,184,107,.12))}
+:where(html.gs-glass) .booksCinemaPage .booksLibraryRowFeedback{font-size:11.5px}
+:where(html.gs-glass) .booksReaderChapterDrawer > header span{font-size:11.5px}
+:where(html.gs-glass) .booksReaderChapterList > button small{font-size:11.5px}
+:where(html.gs-glass) .booksReaderIdentity small{font-size:11.5px}
+:where(html.gs-glass) .booksReaderDockButton{font-size:12px}
+:where(html.gs-glass) .booksReaderProgress small{font-size:11px}
+:where(html.gs-glass) .booksReaderTypeSize strong{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .bookDownloadShelfHeader small{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .bookDownloadGlyph{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryStat span{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryBookCopy .bookLibraryOwner{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivity > header > div > span{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivityGroups article strong{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivityGroups article small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivityTimeline strong{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivityTimeline small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .bookLibraryActivityTimeline time{font-size:11px}
+:where(html.gs-glass) .torrentCinemaPage .mediaCardBody small{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .reviewPayloadDecision{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .reviewPayloadFile small{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .reviewPayloadFile em{font-size:12px}
+:where(html.gs-glass) .torrentCinemaPage .torrentOfflineIcon{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .torrentCinemaFrame{background:radial-gradient(circle at 18% 0%, rgba(92,139,255,.18), transparent 34%),
     linear-gradient(145deg, var(--gs-deep), var(--gs-fill))}
 @media (min-width: 761px){
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .torrentCinemaFrame{background:radial-gradient(circle at 54% -12%,rgba(110,231,167,.12),transparent 30%),linear-gradient(145deg,var(--gs-fill),var(--gs-deep) 58%)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 > .torrentSide{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaDesktopV2Brand > strong small{font-size:11.5px}
+:where(html.gs-glass) .mangaDesktopV2SideLabel{font-size:11px}
+:where(html.gs-glass) .mangaDesktopV2Nav small{font-size:11px}
+:where(html.gs-glass) .mangaDesktopV2Nav > button > i{font-size:11px}
+:where(html.gs-glass) .mangaDesktopV2Storage header{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2Profile > span{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass) .mangaDesktopV2Profile strong{font-size:12px}
+:where(html.gs-glass) .mangaDesktopV2Profile small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaDesktopV2Crumb small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2GlobalSearch{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaDesktopV2GlobalSearch > input{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2GlobalSearch > section{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaDesktopV2GlobalSearch > section > p{font-size:11px}
+:where(html.gs-glass) .mangaDesktopV2GlobalSearch > section strong{font-size:11.5px}
+:where(html.gs-glass) .mangaDesktopV2GlobalSearch > section small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopTopResultCover{background-color:var(--gs-fill-2)}
+:where(html.gs-glass) .mangaDesktopV2TopActions > button > i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 .mangaCinemaHero{background:radial-gradient(circle at 74% 10%,rgba(110,231,167,.15),transparent 30%),linear-gradient(135deg,var(--gs-fill-2),var(--gs-fill) 55%,var(--gs-fill))}
+:where(html.gs-glass) .mangaCinemaPage .mangaDesktopV2 .mangaCinemaHero .chip{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 .torrentCinemaSearch input{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaCinemaPage .mangaDesktopV2 .torrentCinemaSearch input{font-size:12px}
+:where(html.gs-glass) .mangaCinemaPage .mangaDesktopV2 .torrentCinemaSearch > button[type="submit"]{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopHeroVisual > span{background-color:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopContinueStrip{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopContinueCover{background-color:var(--gs-fill-2)}
+:where(html.gs-glass) .mangaDesktopContinueStrip small{font-size:11px}
+:where(html.gs-glass) .mangaDesktopEyebrow, :where(html.gs-glass) .mangaDesktopFreshHead small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopFreshShelf > button > span{background-color:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopFreshShelf > button > span > b{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaDesktopFreshShelf > button > span > b{font-size:10.5px}
+:where(html.gs-glass) .mangaDesktopFreshShelf > button > small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 .torrentManualSearch input, :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 .torrentManualSearch select{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaCinemaPage .mangaDesktopV2 .torrentManualSearch input, :where(html.gs-glass) .mangaCinemaPage .mangaDesktopV2 .torrentManualSearch select{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 .torrentManualSearch select{background-color:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .mangaDesktopV2 select option{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopLibraryCover{background-color:var(--gs-fill-2)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopLibraryCover > i{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaDesktopLibraryCover > i{font-size:10.5px}
+:where(html.gs-glass) .mangaDesktopLibraryCard > strong{font-size:11.5px}
+:where(html.gs-glass) .mangaDesktopLibraryCard > small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopLibraryInspectorCover{background-color:var(--gs-fill-2)}
+:where(html.gs-glass) .mangaDesktopV2PageHead small{font-size:11px}
+:where(html.gs-glass) .mangaDesktopV2PageHead p{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopRowCover{background-color:var(--gs-fill-2)}
+:where(html.gs-glass) .mangaDesktopContextInspector > p{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopInspectorCover{background-color:var(--gs-fill-2)}
+:where(html.gs-glass) .mangaDesktopInspectorChapters > header small{font-size:11.5px}
+:where(html.gs-glass) .mangaDesktopInspectorChapters > article strong{font-size:12px}
+:where(html.gs-glass) .mangaDesktopInspectorChapters > article small{font-size:11px}
+:where(html.gs-glass) .mangaDesktopInspectorChapters > article i{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2Overlay{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .mangaDesktopV2Apps{background:var(--gs-fill)}
+:where(html.gs-glass) .mangaDesktopV2Apps header small{font-size:10.5px}
+:where(html.gs-glass) .mangaDesktopV2Apps header p{font-size:11.5px}
+:where(html.gs-glass) .mangaDesktopV2Apps > div > button strong{font-size:12px}
+:where(html.gs-glass) .mangaDesktopV2Apps > div > button small{font-size:10.5px}
 }
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaPage .torrentSide{background:linear-gradient(180deg, var(--gs-fill-2), var(--gs-deep))}
 :where(html.gs-glass:not([data-theme="light"])) .mangaCinemaHero{background:linear-gradient(90deg, var(--gs-deep), rgba(6,9,15,.42)),
     radial-gradient(circle at 82% 25%, rgba(97,147,255,.24), transparent 42%),
     linear-gradient(135deg, var(--gs-fill-3), var(--gs-deep))}
+:where(html.gs-glass) .mangaOfflineScopeField > span{font-size:12px}
+:where(html.gs-glass) .mangaOfflinePlannerStats small{font-size:11.5px}
+:where(html.gs-glass) .mangaOfflineSteps small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .mangaOfflineCinemaCover.is-empty{background:linear-gradient(145deg, rgba(92,139,255,.72), var(--gs-fill-2)) !important}
+:where(html.gs-glass) .mangaOfflineCinemaChapterMain small{font-size:12px}
+:where(html.gs-glass) .mangaReaderViewSwitch button small{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderSizeTitle small{font-size:11.5px}
+:where(html.gs-glass) .mangaReaderSizePresets button small{font-size:11px}
+:where(html.gs-glass) .mangaReaderSizeFine output{font-size:12px}
+:where(html.gs-glass) .mangaReaderFooterStatus{font-size:12px}
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage .torrentSide{background:var(--gs-deep)}
+:where(html.gs-glass) .mangaReaderFooterNav.is-scroll .mangaReaderNavBtn.is-previous strong::after{font-size:12px}
+:where(html.gs-glass) .mangaReaderFooterNav.is-scroll .mangaReaderNavBtn.is-next strong::before{font-size:12px}
 }
+@media (max-width: 760px){
+:where(html.gs-glass) .mangaOfflinePlannerStats small{font-size:11px}
+}
+@media (max-width: 360px){
+:where(html.gs-glass) .mangaCinemaPage .mangaReaderFooterStatus{font-size:11.5px}
+}
+:where(html.gs-glass) .booksCinemaPage .booksTransferSteps li > span{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferSteps strong{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferSteps small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferTarget small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferTargetIcon{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksQueueHeader p{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksQueueGlyph{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksQueueRowCopy small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksQueueCover{background:linear-gradient(155deg,#285e44,var(--gs-fill-3))}
+:where(html.gs-glass) .booksCinemaPage .booksQueueMetadataMatch{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksQueueCover small{font-size:8.5px}
+:where(html.gs-glass) .booksCinemaPage .booksQueueMoveGrid .field > span, :where(html.gs-glass) .booksCinemaPage .booksTransferPlan .field > span, :where(html.gs-glass) .booksCinemaPage .booksQueueDestination > small{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksTransferFilePicker{background:radial-gradient(circle at 100% 0,rgba(105,167,255,.1),transparent 38%), var(--gs-deep)}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileHeadCopy > span{font-size:10.5px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileHeadCopy small{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileCheck{font-size:12px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileType{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileCopy strong{font-size:11.5px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileCopy small, :where(html.gs-glass) .booksCinemaPage .booksTransferFileMeta small{font-size:10.5px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileMeta strong{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferFileFoot{font-size:11px}
+:where(html.gs-glass) .booksCinemaPage .booksTransferPlanStatus{font-size:12px}
 @media (max-width: 760px){
 :where(html.gs-glass:not([data-theme="light"])) .booksCinemaPage .booksMobileContextNav{background:var(--gs-fill)}
+:where(html.gs-glass) .booksCinemaPage .booksMobileContextNav button{font-size:12px}
+}
+@media (min-width: 761px){
+:where(html.gs-glass) .booksDesktopV2AudioResults > header small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2AudioResults > header p{font-size:11px}
+:where(html.gs-glass) .booksDesktopV2AudioResults article strong{font-size:11.5px}
+:where(html.gs-glass) .booksDesktopV2AudioResults article small{font-size:10.5px}
+:where(html.gs-glass) .booksDesktopV2AudioResults article button{font-size:10.5px}
 }
 @media (min-width: 761px){
 :where(html.gs-glass:not([data-theme="light"])) .wrap.settingsPageOverlay{--settings-panel:var(--gs-fill);background:radial-gradient(circle at 72% -8%,rgba(110,231,167,.12),transparent 30%),linear-gradient(145deg,var(--gs-fill),var(--gs-deep) 62%)}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay > .pageHdr{background:var(--gs-deep)}
+:where(html.gs-glass) .settingsPageOverlay .pageHdrSub{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsSidebar{background:var(--gs-deep)}
+:where(html.gs-glass) .settingsPageOverlay .settingsNavLabel{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .svcTile, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .settingGroup, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .settingsSection, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .previewBox, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .storageCatCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .storageStatRow{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent input, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent select, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent textarea{background:var(--gs-deep)}
 }
 @media (min-width:761px){
+:where(html.gs-glass) .settingsDesktopCrumb small{font-size:11px}
+:where(html.gs-glass) .settingsPageOverlay .pageHdrSub{font-size:11.5px}
+:where(html.gs-glass) .settingsDesktopBrand small{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .svcTile, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .settingGroup, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .settingsSection, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .previewBox, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .storageCatCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .storageStatRow, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .userCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .userStat, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .adminControlCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .helpCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .helpIntro, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .deviceCard, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .addDeviceForm, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .addUserPanel, :where(html.gs-glass:not([data-theme="light"])) .settingsPageOverlay .settingsContent .noticeRow{background:linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
 }
 :where(html.gs-glass:not([data-theme="light"])) .settingsActionDialog{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .settingsActionDialog form{background:linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .settingsActionDialog form > div > small{font-size:11px}
+:where(html.gs-glass) .settingsActionDialog label span{font-size:11.5px}
+:where(html.gs-glass) .settingsActionDialog footer button{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SourcePicker, :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2RepairPicker{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SourcePicker>section, :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2RepairPicker>section{background:var(--gs-fill)}
+:where(html.gs-glass) .musicDesktopV2SourcePicker p, :where(html.gs-glass) .musicDesktopV2RepairPicker p{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2SourcePicker input{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2SourcePicker article small{font-size:11px}
 @media (min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .musicDesktopV2Typeahead{background:var(--gs-deep)}
+:where(html.gs-glass) .musicDesktopV2Typeahead strong{font-size:12px}
+:where(html.gs-glass) .musicDesktopV2Typeahead small{font-size:11px}
+:where(html.gs-glass) .musicDesktopV2Typeahead em{font-size:10.5px}
+:where(html.gs-glass) .musicDesktopV2TypeaheadState{font-size:11.5px}
 }
 :where(html.gs-glass:not([data-theme="light"])) :is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select:not([multiple]){background-color:var(--gs-deep) !important}
 :where(html.gs-glass:not([data-theme="light"])) :is(.booksCinemaPage,.mangaCinemaPage,.musicCinemaPage,.torrentCinemaPage) select option{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaPage .torrentReleasePicker{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentCinemaPage .torrentReleasePicker{font-size:11px}
+:where(html.gs-glass) .torrentCinemaPage .torrentReleasePicker select{font-size:12px !important}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3{--td-bg:var(--gs-deep);--td-panel:var(--gs-fill);--td-line:var(--gs-line)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Side{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentDesktopV3Brand small, :where(html.gs-glass) .torrentDesktopV3SideLabel{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Side nav strong, :where(html.gs-glass) .torrentDesktopV3SideBottom strong{font-size:12px}
+:where(html.gs-glass) .torrentDesktopV3Side nav small, :where(html.gs-glass) .torrentDesktopV3SideBottom small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Side>nav button>i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Top{background:var(--gs-deep)}
+:where(html.gs-glass) .torrentDesktopV3Top>div:first-child small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3TopSearch input{font-size:12px}
+:where(html.gs-glass) .torrentDesktopV3TopSearch button, :where(html.gs-glass) .torrentDesktopV3TopActions button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3TopDropdown{background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3TopDropdown>button>span:first-child{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3TopDropdown strong{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3TopDropdown small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3TopDropdown>button>i{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3TopDropdown>p{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Hero{background:radial-gradient(circle at 85% 20%,rgba(114,184,255,.19),transparent 36%),linear-gradient(145deg,var(--gs-fill),var(--gs-fill))}
+:where(html.gs-glass) .torrentDesktopV3Eyebrow{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Hero form button, :where(html.gs-glass) .torrentDesktopV3Inspector .primary, :where(html.gs-glass) .torrentDesktopV3Download{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3HeroArt>span{background:linear-gradient(155deg,#525f77,var(--gs-fill-2)) center/cover}
+:where(html.gs-glass) .torrentDesktopV3Personal{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3RailSection>header small, :where(html.gs-glass) .torrentDesktopV3SectionHead small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3RailSection>header button, :where(html.gs-glass) .torrentDesktopV3SectionHead button, :where(html.gs-glass) .torrentDesktopV3Back{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Rail>button>span{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3Rail small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Overview small, :where(html.gs-glass) .torrentDesktopV3Stats small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3PageHead p{font-size:12px}
+:where(html.gs-glass) .torrentDesktopV3PageSearch button{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3Filters button{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3ResultTitle>small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Results>button>span{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3Results small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Results>button>i, :where(html.gs-glass) .torrentDesktopV3Transfers header>i, :where(html.gs-glass) .torrentDesktopV3History>button>i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDirectResults.desktop{background:linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .torrentDirectResults.desktop p{font-size:11px}
+:where(html.gs-glass) .torrentDirectResults.desktop>header small{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.desktop>header button{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.desktop>form input{font-size:12px}
+:where(html.gs-glass) .torrentDirectResults.desktop>form button{font-size:11px}
+:where(html.gs-glass) .torrentDirectResults.desktop article strong{font-size:11.5px}
+:where(html.gs-glass) .torrentDirectResults.desktop article small{font-size:10.5px}
+:where(html.gs-glass) .torrentDirectResults.desktop article button{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3InspectorPoster{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3Inspector p{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3Facts small{font-size:8.5px}
+:where(html.gs-glass) .torrentDesktopV3Facts strong{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3DetailHero>span{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3Chips i{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Status{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3SeasonPills button, :where(html.gs-glass) .torrentDesktopV3ModePills button{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Mapping{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3Episodes small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3SourcePanel small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3SourcePanel p{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3SourcePanel header>i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Plan>button>i{border:2px solid var(--gs-line)}
+:where(html.gs-glass) .torrentDesktopV3Plan>button small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3ManualWorkspace{background:linear-gradient(145deg,var(--gs-fill-2),var(--gs-fill))}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>header small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>header p{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>header>i{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>form input{font-size:12px}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>form button{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3ManualStatus{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3ReleaseList strong{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3ReleaseList small{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3ReleaseList>button>i b{border:2px solid var(--gs-line)}
+:where(html.gs-glass) .torrentDesktopV3ReleaseList>button>i em{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3ManualWorkspace>.torrentManualMore{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3PinnedRelease small{font-size:8.5px}
+:where(html.gs-glass) .torrentDesktopV3PinnedRelease strong{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3PinnedRelease span{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Manual input{background:var(--gs-fill)}
+:where(html.gs-glass) .torrentDesktopV3Manual input{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Manual form button{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Manual>small{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Manual strong{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Manual small{font-size:8.5px}
+:where(html.gs-glass) .torrentDesktopV3Manual>div:not(.torrentManualProviders)>button>i{font-size:10.5px}
+:where(html.gs-glass) .torrentManualProviders.desktop>button{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Manual .torrentManualMore{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Manual .torrentManualStatus.empty{font-size:10.5px}
+:where(html.gs-glass) .torrentDesktopV3Transfers p{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Empty{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3History>button>span{background:var(--gs-fill-2)}
+:where(html.gs-glass) .torrentDesktopV3History small{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Switcher{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .torrentDesktopV3Switcher>div{border:1px solid var(--gs-line);background:var(--gs-fill)}
+:where(html.gs-glass) .torrentDesktopV3Switcher p{font-size:11.5px}
+:where(html.gs-glass) .torrentDesktopV3Switcher small{font-size:10.5px}
 @media(min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .torrentCinemaMobilePage>.torrentCinemaFrame{background:var(--gs-deep)}
 }
+:where(html.gs-glass) .torrentAutomationNotices.desktop strong{font-size:12px}
+:where(html.gs-glass) .torrentAutomationNotices.desktop small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Detail .torrentEpisodeOverride small{font-size:11px}
+:where(html.gs-glass) .torrentDesktopV3Detail .torrentEpisodeOverride button{font-size:11px}
 @media (min-width:761px){
 :where(html.gs-glass:not([data-theme="light"])) .homePageWrap{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2{--hd-bg:var(--gs-deep);--hd-side:var(--gs-fill);--hd-panel:var(--gs-fill);--hd-line:var(--gs-line)}
+:where(html.gs-glass) .homeDesktopV2Brand small, :where(html.gs-glass) .homeDesktopV2SideLabel{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Side nav strong, :where(html.gs-glass) .homeDesktopV2SideBottom strong{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Side nav small, :where(html.gs-glass) .homeDesktopV2SideBottom small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Side nav i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Top{background:var(--gs-deep)}
+:where(html.gs-glass) .homeDesktopV2Top > div:first-child small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Search input{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Search > button, :where(html.gs-glass) .homeDesktopV2TopActions button{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2SearchResults{border:1px solid var(--gs-line);background:var(--gs-fill)}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2SearchResults > button > span{background-image:var(--home-cover-image,none),linear-gradient(145deg,var(--home-cover-a,var(--gs-fill-3)),var(--home-cover-b,#604c6a))}
+:where(html.gs-glass) .homeDesktopV2SearchResults strong{font-size:11.5px}
+:where(html.gs-glass) .homeDesktopV2SearchResults small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2SearchResults i{font-size:10.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Hero{background:radial-gradient(circle at 88% 14%,rgba(114,184,255,.19),transparent 35%),radial-gradient(circle at 55% 110%,rgba(97,230,208,.08),transparent 40%),linear-gradient(145deg,var(--gs-fill),var(--gs-fill))}
+:where(html.gs-glass) .homeDesktopV2Eyebrow{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Hero > div > div button{font-size:11.5px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Resume > span{background:linear-gradient(145deg,var(--gs-fill-3),#d67b4f) center/cover}
+:where(html.gs-glass) .homeDesktopV2Resume small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Resume p{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Resume button{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2SectionHead small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2SectionHead > button, :where(html.gs-glass) .homeDesktopV2PageIntro > button{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Continue strong{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Continue small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Empty small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Apps strong{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Apps small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Activity button > span{font-size:11.5px}
+:where(html.gs-glass) .homeDesktopV2Activity strong, :where(html.gs-glass) .homeDesktopV2Attention strong{font-size:11.5px}
+:where(html.gs-glass) .homeDesktopV2Activity small, :where(html.gs-glass) .homeDesktopV2Attention small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Activity time{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Attention i{font-size:8.5px}
+:where(html.gs-glass) .homeDesktopV2PageIntro small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2PageIntro p{font-size:12px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Recommendations button > span{background:linear-gradient(145deg,var(--gs-fill-3),#5a4367) center/cover}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Recommendations button > span i{background:var(--gs-deep)}
+:where(html.gs-glass) .homeDesktopV2Recommendations button > span i{font-size:8.5px}
+:where(html.gs-glass) .homeDesktopV2Recommendations strong{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Recommendations small{font-size:10.5px}
+:where(html.gs-glass) .homeDesktopV2Timeline > section > button > span{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Timeline strong{font-size:12px}
+:where(html.gs-glass) .homeDesktopV2Timeline small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Timeline time{font-size:11px}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Switcher{background:var(--gs-deep)}
 :where(html.gs-glass:not([data-theme="light"])) .homeDesktopV2Switcher > section{border:1px solid var(--gs-line);background:var(--gs-fill)}
+:where(html.gs-glass) .homeDesktopV2Switcher header small{font-size:11px}
+:where(html.gs-glass) .homeDesktopV2Switcher p{font-size:11.5px}
+:where(html.gs-glass) .homeDesktopV2Switcher strong{font-size:11.5px}
+:where(html.gs-glass) .homeDesktopV2Switcher button small{font-size:10.5px}
 }

@@ -354,3 +354,66 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
   background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important;
 }
 :is(.mangaDesktopV2, .mangaCinemaPage, .booksCinemaPage, .homeDesktopV2, .homeMobileV2) img:is([class*="Cover"], [class*="cover"], [class*="Poster"]) { object-fit: cover; object-position: center; }
+
+/* ── Tablet (761–1023): app heroes ─────────────────────────────────────
+   The desktop heroes split copy and artwork 50/50, which left the search
+   field ~110px wide on a tablet. Give the copy the room, shrink the art and
+   let the search field fill its column. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) {
+    grid-template-columns: minmax(0, 1fr) minmax(170px, 34%) !important;
+    gap: 20px !important;
+  }
+  html.gs-glass :is(.torrentDesktopV3Hero, .musicDesktopV2Hero, .booksDesktopV2Hero, .torrentCinemaHero) h1 {
+    font-size: clamp(34px, 5.4vw, 46px) !important; line-height: 1.04 !important;
+  }
+  html.gs-glass :is(.torrentDesktopV3HeroSearchWrap, .musicDesktopV2HeroSearch, .booksDesktopV2HeroSearch, .torrentCinemaHero .torrentCinemaSearchWrap) {
+    width: 100% !important; max-width: none !important;
+  }
+  html.gs-glass :is(.torrentDesktopV3HeroSearchWrap, .musicDesktopV2HeroSearch, .booksDesktopV2HeroSearch, .torrentCinemaHero .torrentCinemaSearchWrap) form {
+    grid-template-columns: minmax(0, 1fr) auto !important; width: 100% !important;
+  }
+  html.gs-glass .torrentDesktopV3HeroSearchWrap form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
+  html.gs-glass .torrentDesktopV3HeroSearchWrap form input { grid-column: 1 / -1; }
+}
+
+/* ── Downloads (queueV2) on tablet and laptop ─────────────────────────
+   app.css offsets the page for the old 234/276px sidebar. Glass uses the
+   sidebar column width instead, and stacks the filter bar on a tablet. */
+@media (min-width: 761px) {
+  html.gs-glass body.queue-modern-shell-active .migration-shell .app-main > .wrap.queueV2 {
+    padding-left: calc(var(--gs-col) + 14px) !important; padding-right: 20px !important; padding-top: 92px !important;
+  }
+  html.gs-glass .utilityDesktopV2Top > div:first-child { min-width: 0; }
+  html.gs-glass .utilityDesktopV2Top > div:first-child :is(strong, small) {
+    display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass .queueV2 .queueFilterBar { position: static !important; grid-template-columns: minmax(0, 1fr) !important; }
+  html.gs-glass .queueV2 .queueFilterBar .queueFilterSearch { grid-column: 1 !important; }
+  html.gs-glass .queueV2 .queueFilterBar :is(.segGroup, .seg, [role="tablist"]) { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+}
+
+/* ── Downloads on phone: the glass page header replaces the old top bar ── */
+.gsQueuePhoneTop { display: none !important; }
+@media (max-width: 760px) {
+  html.gs-glass body.queue-modern-shell-active .migrationTopbar { display: none !important; }
+  html.gs-glass body.queue-modern-shell-active .migration-shell .app-main { padding-top: 0 !important; }
+  html.gs-glass body.queue-modern-shell-active .migration-shell .app-main > .wrap.queueV2 { padding-top: 0 !important; }
+  html.gs-glass .gsQueuePhoneTop {
+    --pm-accent: #8cc4ff; --pm-line: var(--gs-edge-soft);
+    display: flex !important; margin: 0 -12px 12px;
+    background: linear-gradient(180deg, rgba(14,24,34,.62), rgba(14,24,34,.2)) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+    border-bottom: 1px solid var(--gs-line);
+  }
+  html.gs-glass .gsQueuePhoneTop > span > button { width: 40px; height: 40px; border-radius: 999px; background: var(--gs-fill-2); }
+  html.gs-glass .gsQueuePhoneTop svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+}
+/* Buttons don't inherit text colour, so these stat tiles showed black numbers. */
+html.gs-glass .queueV2HeroStats button { color: var(--gs-ink); }
+html.gs-glass .queueV2HeroStats button :is(small, span) { color: var(--gs-ink-mute); }
+html.gs-glass .settingsPageOverlay .settingsNavLabel { color: var(--gs-ink-mute) !important; }
+/* Files: write actions hide in roots this user can't change (see canWriteRoot). */
+.pmReadOnlyRoot [data-pm-write] { display: none !important; }

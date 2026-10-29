@@ -9,6 +9,10 @@ custom properties) and re-emits the same selector, inside the same @media
 block, prefixed with `:where(html.gs-glass:not([data-theme="light"]))`, with the colour
 swapped for a translucent glass tint. Readers and players keep their colours.
 
+It also applies a type floor: legacy shells set labels at 7-10px, which is
+unreadable over glass on phones and tablets, so every px font size under 11px
+is re-emitted larger (see TYPE_FLOOR).
+
 Run after editing app.css:  python3 tools/build_glass_sweep.py
 """
 import re, sys, pathlib
@@ -27,6 +31,46 @@ COLOR_PROPS = {'background', 'background-color', 'background-image', 'border', '
                'border-top', 'border-bottom', 'border-left', 'border-right', 'border-top-color',
                'border-bottom-color', 'border-left-color', 'border-right-color', 'outline-color'}
 VAR_SURFACE = re.compile(r'^--[a-z0-9-]*(bg|panel|surface|card|raised|deep|elev|soft|sheet|side|field|input|well|chip|tile|row|line|border|stroke|hair)[a-z0-9-]*$', re.I)
+TYPE_PREFIX = ':where(html.gs-glass)'
+FONT_PX = re.compile(r'(?<![\w.-])(\d+(?:\.\d+)?)px\b')
+# Tiny counters (badge digits) get a smaller lift so they still fit their dot.
+TYPE_FLOOR = [(7.5, 1.5), (8.5, 10.5), (9.5, 11), (10.25, 11.5), (11, 12)]
+
+
+def floor_px(px):
+    for limit, new in TYPE_FLOOR:
+        if px <= limit:
+            return px + new if limit == 7.5 else new
+    return None
+
+
+def font_px(prop, val):
+    """The px font size a declaration sets, or None."""
+    p = prop.strip().lower()
+    if p == 'font-size':
+        m = re.fullmatch(r'\s*(\d+(?:\.\d+)?)px\s*', val)
+    elif p == 'font':
+        m = re.search(r'(?:^|\s)(\d+(?:\.\d+)?)px(?=\s*(?:/|\s))', val)
+    else:
+        return None
+    return float(m.group(1)) if m else None
+
+
+def font_floor(prop, val):
+    p = prop.strip().lower()
+    if p == 'font-size':
+        m = re.fullmatch(r'\s*(\d+(?:\.\d+)?)px\s*', val)
+    elif p == 'font':
+        # The size is the token before an optional /line-height and the family.
+        m = re.search(r'(?:^|\s)(\d+(?:\.\d+)?)px(?=\s*(?:/|\s))', val)
+    else:
+        return None
+    if not m:
+        return None
+    new = floor_px(float(m.group(1)))
+    return f'{new:g}px' if new else None
+
+
 COLOR_RE = re.compile(r'#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)')
 
 
@@ -124,8 +168,26 @@ def prefix_selector(sel):
     return ', '.join(out)
 
 
+def split_parts(head):
+    return [x.strip() for x in re.split(r',(?![^()]*\))', head) if x.strip()]
+
+
+def tiny_selectors(css):
+    """Selectors that set a px font size under the floor anywhere in app.css."""
+    found = set()
+    for head, body in re.findall(r'([^{}]+)\{([^{}]*)\}', css):
+        for d in body.split(';'):
+            if ':' in d:
+                prop, val = d.split(':', 1)
+                px = font_px(prop, val.replace('!important', ''))
+                if px is not None and floor_px(px):
+                    found.update(split_parts(head.strip()))
+    return found
+
+
 def main():
     css = re.sub(r'/\*.*?\*/', '', SRC.read_text(), flags=re.S)
+    tiny = tiny_selectors(css)
     out, stack, buf, pos, n = [], [], '', 0, 0
     while pos < len(css):
         c = css[pos]
@@ -139,13 +201,19 @@ def main():
                     depth += {'{': 1, '}': -1}.get(css[pos], 0); pos += 1
                 continue
             end = css.index('}', pos); body = css[pos + 1:end]; pos = end + 1
-            decls = []
+            decls, type_decls = [], []
             for d in body.split(';'):
                 if ':' not in d:
                     continue
                 prop, val = d.split(':', 1)
                 imp = '!important' in val
                 val = val.replace('!important', '').strip()
+                px = font_px(prop, val)
+                if px is not None:
+                    # Replay every size these selectors set, floored or not, so
+                    # later app.css rules (breakpoints, states) keep their order.
+                    size = font_floor(prop, val) or f'{px:g}px'
+                    type_decls.append(f'font-size:{size}{" !important" if imp else ""}')
                 new = convert_decl(prop, val)
                 if new:
                     decls.append(f'{prop.strip()}:{new}{" !important" if imp else ""}')
@@ -153,6 +221,14 @@ def main():
                 sel = prefix_selector(head)
                 if sel:
                     out.append(f'{sel}{{{";".join(decls)}}}'); n += 1
+            if type_decls and not re.search(r'data-theme="?light|::-webkit', head):
+                parts = [x for x in split_parts(head) if x in tiny]
+                sel = ', '.join(
+                    ':root:where(.gs-glass)' + x[5:] if x.startswith(':root') else
+                    'html:where(.gs-glass)' + x[4:] if re.match(r'html\b', x) else
+                    TYPE_PREFIX + ' ' + x for x in parts)
+                if parts:
+                    out.append(f'{sel}{{{type_decls[-1]}}}'); n += 1
             continue
         if c == '}':
             if stack:

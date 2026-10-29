@@ -41,6 +41,16 @@ html.gs-glass {
   background: #1b2a35;
 }
 html.gs-glass.gs-soft { --gs-veil: rgba(10, 18, 26, .64); }
+/* Readability: the legacy muted text tokens (.34 / .60 alpha) were tuned for
+   an opaque black page and fall below 4.5:1 over glass. Lift them and thicken
+   panel fills a little so text never fights the wallpaper. */
+html.gs-glass:not([data-theme="light"]) {
+  --text-2: rgba(236, 242, 247, .8);
+  --text-3: rgba(226, 235, 242, .66);
+  --muted: rgba(226, 235, 242, .66);
+  --gs-fill: rgba(24, 37, 50, .56);
+  --gs-tint-panel: rgba(26, 41, 55, .6);
+}
 html.gs-glass body { background: transparent !important; }
 
 @media (min-width: 761px)  { html.gs-glass { --gs-col: 96px; } }
@@ -618,6 +628,29 @@ html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .mu
 html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :first-child small { font-size: 12px; color: var(--gs-ink-mute); }
 html.gs-glass :is(.homeDesktopV2SearchResults, .torrentDesktopV3TopDropdown, .musicDesktopV2Typeahead, .musicDesktopV2Global > div, .homeMobileV2Typeahead, .torrentMobileV2Typeahead, .musicMobileV2Typeahead, .homeSearchDropdown) > button:has(> :nth-child(2):last-child) > :last-child {
   display: block !important; min-width: 0 !important; background: none !important; padding: 0 !important; width: auto !important; height: auto !important; color: var(--gs-ink-mute) !important; font-style: normal !important;
+}
+
+/* ── Phone and tablet bottom stack ─────────────────────────────────────
+   One order on every phone page: app tab bar on the bottom edge, mini player
+   floating just above it, toasts at the top so they never cover either. */
+@media (max-width: 760px) {
+  html.gs-glass body.has-mini-player .homeMobileV2Nav,
+  html.gs-glass body.has-mini-player .torrentMobileV2Nav { bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important; }
+  html.gs-glass body.has-mini-player:is(.home-mobile-shell-active, .torrent-mobile-shell-active, .music-mobile-shell-active, .books-mobile-shell-active, .manga-mobile-shell-active, .utility-mobile-shell-active) .miniPlayer {
+    z-index: 126; left: 12px !important; right: 12px !important; width: auto !important; max-width: 406px; margin: auto;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important; min-height: 56px; border-radius: 18px !important;
+  }
+  html.gs-glass body.has-mini-player:is(.settings-page-active, .queue-modern-shell-active) .miniPlayer { bottom: max(12px, env(safe-area-inset-bottom, 0px)) !important; }
+  html.gs-glass .toastHost,
+  html.gs-glass body.has-mini-player .toastHost {
+    top: calc(env(safe-area-inset-top, 0px) + 10px); bottom: auto !important; left: 12px; right: 12px; align-items: stretch;
+  }
+  html.gs-glass .miniPlayerBadge { color: #8cc4ff !important; }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  /* Tablet: toasts sit top-right, clear of the section strip and player. */
+  html.gs-glass .toastHost, html.gs-glass body.has-mini-player .toastHost { top: 92px; bottom: auto !important; }
+  html.gs-glass .miniPlayerBadge { color: #8cc4ff !important; }
 }
 
 /* Alpine's x-show hides with an inline display:none. Several glass rules above
