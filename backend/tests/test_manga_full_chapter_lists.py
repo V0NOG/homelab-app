@@ -49,3 +49,24 @@ def test_merge_searches_other_sources_concurrently(monkeypatch):
     elapsed = asyncio.run(run())
     assert sorted(started) == ["b", "c", "d"]
     assert elapsed < 0.5
+
+
+def test_hivetoons_uses_portrait_cover_not_share_card():
+    from app.services.manga.sources import hivetoons
+
+    html = """<html><head><meta property="og:title" content="Manager Kim - Hive Toon">
+    <meta property="og:image" content="https://hivetoons.org/api/og-image/series/manager-kim/x.webp"></head>
+    <body><img src="https://storage.hivetoon.com/public/settings/logo.webp" alt="HiveToons">
+    <img alt="Cover of Manager Kim" src="https://storage.hivetoon.com/public/upload/covers/kim.webp"></body></html>"""
+    row = hivetoons._parse_series("manager-kim", html)
+    assert row.cover_url == "https://storage.hivetoon.com/public/upload/covers/kim.webp"
+
+
+def test_share_card_covers_are_dropped_from_recommendations():
+    payload = {"items": [
+        {"title": "A", "cover_url": "https://hivetoons.org/api/og-image/series/a/x.webp"},
+        {"title": "B", "cover_url": "https://storage.hivetoon.com/public/upload/b.webp"},
+    ]}
+    cleaned = registry.clean_covers(payload)
+    assert cleaned["items"][0]["cover_url"] == ""
+    assert cleaned["items"][1]["cover_url"].endswith("b.webp")

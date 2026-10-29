@@ -1264,7 +1264,9 @@ function activityView() {
     // the same allow-listed image proxy the Manga app uses.
     mangaArtworkUrl(value) {
       const raw = String(value || '').trim();
-      if (!raw || /default-placeholder|\/placeholder/i.test(raw)) return '';
+      // Placeholders and og:image share cards (wide banners with the title
+      // printed on them) are not covers.
+      if (!raw || /default-placeholder|\/placeholder|\/og-image\/|\/api\/og/i.test(raw)) return '';
       try {
         const url = new URL(raw, window.location.origin);
         if (url.origin === window.location.origin || !/^https?:$/.test(url.protocol)) return url.href;
@@ -1620,7 +1622,7 @@ function activityView() {
       const title = String(item?.title || this.recommendationTargetLabel(item?.target) || 'PiMedia').trim();
       const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
       const safeTitle = title.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r"><stop stop-color="white" stop-opacity=".24"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" rx="34" fill="url(#g)"/><circle cx="390" cy="110" r="230" fill="url(#r)"/><path d="M-30 560 510 280v260L-30 720Z" fill="white" opacity=".08"/><text x="42" y="112" fill="white" opacity=".72" font-family="system-ui" font-size="26" font-weight="800" letter-spacing="7">PIMEDIA</text><text x="42" y="350" fill="white" font-family="system-ui" font-size="128" font-weight="900">${initials}</text><text x="42" y="620" fill="white" font-family="system-ui" font-size="30" font-weight="800">${safeTitle.slice(0, 24)}</text></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="${colors[1]}"/></linearGradient><radialGradient id="r" cx=".5" cy=".38" r=".6"><stop stop-color="white" stop-opacity=".22"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient></defs><rect width="480" height="720" fill="url(#g)"/><rect width="480" height="720" fill="url(#r)"/><text x="240" y="330" text-anchor="middle" fill="white" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="132" font-weight="800">${initials}</text><text x="240" y="430" text-anchor="middle" fill="white" fill-opacity=".86" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="30" font-weight="700">${safeTitle.slice(0, 22)}</text></svg>`;
       const fallback = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
       // A generated title cover is always the final image layer. If an
       // upstream cover disappears, the card never becomes blank or exposes

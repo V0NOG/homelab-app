@@ -207,6 +207,10 @@ def _cover_url(row: dict[str, Any]) -> str:
     lowered = url.lower()
     if not url or "default-placeholder" in lowered or "/placeholder" in lowered:
         return ""
+    # og:image share cards are wide banners with the title printed on them,
+    # not covers. Older cached rows can still carry one.
+    if "/og-image/" in lowered or "/api/og" in lowered:
+        return ""
     return url
 
 
@@ -364,7 +368,9 @@ async def get_series(source: str, source_id: str, refresh: bool = False) -> dict
         or cached.get("aliases")
         or cached.get("tags")
     ))
-    if cached and cache_has_details and not refresh:
+    # A cached share-card cover means the row predates the cover fix: refetch.
+    cache_cover_ok = bool(cached) and (_cover_url(cached) or not cached.get("cover_url"))
+    if cached and cache_has_details and cache_cover_ok and not refresh:
         return cached
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")
@@ -871,6 +877,17 @@ async def _query_recommendations(
     }
 
 
+def clean_covers(payload: dict[str, Any]) -> dict[str, Any]:
+    """Drop share-card covers from rows, including ones read from caches."""
+    for row in payload.get("items") or []:
+        if isinstance(row, dict) and row.get("cover_url") and not _cover_url(row):
+            row["cover_url"] = ""
+            row["coverUrl"] = ""
+    for section in payload.get("sections") or []:
+        clean_covers(section if isinstance(section, dict) else {})
+    return payload
+
+
 async def recommendations(
     library_items: list[dict[str, Any]],
     limit: int = 16,
@@ -897,6 +914,7 @@ async def recommendations(
             payload = row.asdict()
             if _is_excluded(payload, seen_library):
                 continue
+            payload["cover_url"] = _cover_url(payload)
             payload["reason"] = reason
             store.upsert_series(payload)
             rows.append(payload)

@@ -309,12 +309,12 @@ async def manga_recommendations(
     claims=Depends(require_auth),
 ):
     source_keys = [s.strip().lower() for s in sources.split(",") if s.strip()] if sources else None
-    return await registry.recommendations(
+    return registry.clean_covers(await registry.recommendations(
         store.list_library(_owner(claims)),
         limit=limit,
         query=q,
         source_keys=source_keys,
-    )
+    ))
 
 
 @router.get("/recommendations/seeds")

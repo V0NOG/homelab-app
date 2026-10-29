@@ -147,16 +147,19 @@ html.gs-glass .gsAppGrid small { font-size: 12.5px; color: var(--gs-ink-soft); }
 /* Phone Home hero: one clean poster on the right instead of a tiled collage */
 @media (max-width: 760px) {
   html.gs-glass .homeMobileV2Hero {
-    min-height: 228px; padding-right: 128px;
+    min-height: 228px; padding-right: 140px;
     border: 1px solid var(--gs-line); border-radius: 26px;
-    background: linear-gradient(90deg, rgba(8,18,28,.86) 0%, rgba(8,18,28,.62) 58%, rgba(8,18,28,.18) 100%), var(--home-mobile-hero-image, none), linear-gradient(145deg, rgba(40,70,110,.55), rgba(18,26,40,.7)) !important;
-    background-size: auto, 112px 158px, auto !important;
-    background-position: 0 0, right 18px center, 0 0 !important;
-    background-repeat: no-repeat !important;
+    background: linear-gradient(90deg, rgba(8,18,28,.5), rgba(8,18,28,.2)), linear-gradient(145deg, rgba(40,70,110,.55), rgba(18,26,40,.7)) !important;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 20px 50px rgba(0,0,0,.28);
     backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
   }
-  html.gs-glass .homeMobileV2Hero::after { display: none; }
+  /* One clean poster on the right; every cover layer is sized and centred */
+  html.gs-glass .homeMobileV2Hero::after {
+    display: block; content: ""; position: absolute; top: 50%; right: 18px; bottom: auto; left: auto;
+    width: 112px; height: 158px; transform: translateY(-50%); border: 1px solid rgba(255,255,255,.18); border-radius: 14px;
+    background-image: var(--home-mobile-hero-image, none); background-size: cover; background-position: center; background-repeat: no-repeat;
+    box-shadow: 0 16px 36px rgba(0,0,0,.35);
+  }
   html.gs-glass .homeMobileV2Hero h2 { font-size: 26px; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
 }
 
@@ -341,3 +344,13 @@ html.gs-glass .torrentDesktopV3Plan > button small { font-size: 12px !important;
 html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
 /* A cover style can carry several image layers (cover, alternates, fallback); size every layer */
 .homeSearchDropdownCover { background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }
+
+/* Covers everywhere: every image layer fills the frame and sits centred */
+:is(.gsCardArt, .homeMobileV2Cover, .homeMobileV2TinyCover, .homeSearchDropdownCover,
+    .booksDesktopV2Cover, .booksDesktopV2InspectorCover, .booksDesktopV2AudioArt, .booksDesktopV2TinyCover,
+    .mangaDesktopContinueCover, .mangaCoverArt, .mangaDesktopLibraryCover, .mangaDesktopLibraryInspectorCover,
+    .mangaDesktopRowCover, .mangaDesktopInspectorCover, .mangaMobileV2Cover, .mangaDesktopHeroVisual > span,
+    .musicMobileV2Art, .homeDesktopV2Recommendations button > span, .homeDesktopV2Continue > button > span, .homeDesktopV2Resume > span) {
+  background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important;
+}
+:is(.mangaDesktopV2, .mangaCinemaPage, .booksCinemaPage, .homeDesktopV2, .homeMobileV2) img:is([class*="Cover"], [class*="cover"], [class*="Poster"]) { object-fit: cover; object-position: center; }

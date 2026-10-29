@@ -97,6 +97,26 @@ def _best_img(node) -> str:
     return ""
 
 
+def _is_share_card(url: str) -> bool:
+    lowered = str(url or "").lower()
+    return "/og-image/" in lowered or "/og/" in lowered or "opengraph" in lowered
+
+
+def _series_cover(soup) -> str:
+    """The portrait cover, not the og:image share card or the site logo."""
+    for img in soup.select('img[alt^="Cover of"], img[alt$=" cover"], img[alt$=" Cover"]'):
+        for attr in ("src", "data-src", "data-lazy-src", "data-original"):
+            if img.get(attr):
+                return _absolute(img.get(attr))
+    for img in soup.select("img"):
+        src = img.get("src") or img.get("data-src") or ""
+        lowered = src.lower()
+        if "/upload/" in lowered and "/settings/" not in lowered and "logo" not in lowered and "/banner/" not in lowered:
+            return _absolute(src)
+    og = _meta(soup, "og:image")
+    return "" if _is_share_card(og) else og
+
+
 def _card_for_link(link):
     node = link
     for _ in range(6):
@@ -169,7 +189,7 @@ def _parse_series(source_id: str, html: str) -> MangaSearchResult:
     title = _meta(soup, "og:title") or _meta(soup, "title") or source_id.replace("-", " ").title()
     title = re.sub(r"\s*[-|]\s*Hive\s*Toon.*$", "", title, flags=re.I).strip() or title
     description = _meta(soup, "description") or _meta(soup, "og:description")
-    cover = _meta(soup, "og:image") or _best_img(soup)
+    cover = _series_cover(soup)
     text = _clean(soup.get_text(" "))
     parsed_chapters = _parse_chapters(source_id, html, 1000)
     latest = parsed_chapters[0].chapter if parsed_chapters else ""
@@ -311,7 +331,8 @@ class HiveToonsSource(MangaSource):
             try:
                 detail_html = await asyncio.wait_for(_get_text(f"/series/{row.source_id}"), timeout=3.25)
                 detail = await asyncio.to_thread(_parse_series, row.source_id, detail_html)
-                if not detail.cover_url:
+                # The listing card already carries the portrait cover.
+                if row.cover_url and not _is_share_card(row.cover_url):
                     detail.cover_url = row.cover_url
                 if not detail.latest_chapter:
                     detail.latest_chapter = row.latest_chapter
