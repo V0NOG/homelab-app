@@ -17,6 +17,7 @@ Download management (Phase 3):
   POST   /process
 """
 import asyncio
+import errno
 import json
 import logging
 import re
@@ -1055,6 +1056,18 @@ def _guess_category(title: str, files: list[dict]) -> str:
     if video:
         return "movies"
     return "other"
+
+
+def _move_file(src: Path, dst: Path) -> None:
+    """Move one file into the library, copying when staging and the library are different disks."""
+    try:
+        os.replace(src, dst)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        # A rename cannot cross filesystems (for example separate Docker bind mounts): copy, then remove.
+        shutil.copy2(src, dst)
+        src.unlink()
 
 
 def _normalise_dest_type(value: str) -> str:
@@ -2489,7 +2502,7 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
                 continue
             dst = _allocate_unique_path(_dest_dir_for(rel) / _dest_name_for(rel))
             dst.parent.mkdir(parents=True, exist_ok=True)
-            src.rename(dst)
+            _move_file(src, dst)
             moved.append(str(dst))
         except Exception as e:
             errors.append(f"{rel}: {e}")
@@ -2502,9 +2515,16 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
         if cover_path:
             moved.append(cover_path)
 
-    # Remove staging directory (kept files already moved, rest is junk)
+    if errors and not moved:
+        # Nothing reached the library: keep the download in staging so it can be processed again.
+        await dl_queue.mark_move_failed(qid, errors)
+        raise HTTPException(status_code=500, detail=f"Could not move the files into the library: {errors[0][:200]}")
+
+    # Remove staging directory (kept files already moved, rest is junk). A partial move keeps it,
+    # so the files that failed are still there to retry.
     try:
-        shutil.rmtree(staging_dir, ignore_errors=True)
+        if not errors:
+            shutil.rmtree(staging_dir, ignore_errors=True)
     except Exception as e:
         logger.warning("Failed to remove staging dir %s: %s", staging_dir, e)
 

@@ -2207,6 +2207,18 @@ async def mark_moving(qid: str) -> None:
     await _update(qid, "moving")
 
 
+async def mark_move_failed(qid: str, errors: list[str]) -> None:
+    """Nothing reached the library: the download stays ready (its files are still in staging)."""
+    async with _lock:
+        entry = _queue.get(qid)
+        if entry:
+            entry["move_errors"] = errors
+            entry["error"] = "; ".join(errors[:3])
+            _append_timeline_event(entry, "move_failed", "Move failed", "The files could not be moved into the library and are still in staging.", "error")
+            _save_sync()
+    await _update(qid, "ready")
+
+
 async def mark_moved(qid: str, final_destination_path: str, moved_paths: list[str], errors: Optional[list[str]] = None) -> None:
     now = _now()
     async with _lock:

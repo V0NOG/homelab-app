@@ -2453,3 +2453,49 @@ def test_torrent_recommendation_builds_are_shared(monkeypatch):
     assert calls == 1
     assert all(result["owner"] == "same-user" for result in results)
     assert torrents._RECOMMENDATIONS_INFLIGHT == {}
+
+
+def _cross_device_replace(real_replace):
+    import errno as _errno
+
+    def replace(src, dst):
+        raise OSError(_errno.EXDEV, "Invalid cross-device link")
+    return replace
+
+
+def test_process_copies_across_filesystems_when_rename_fails(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "cross_device_ebook"
+    _payload(root, "publisher.release.epub")
+    _entry("cross_device_ebook", root, status="ready", category="ebooks", workflow_owner="books", book_auto_import=False)
+    monkeypatch.setattr(torrents.os, "replace", _cross_device_replace(torrents.os.replace))
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "cross_device_ebook", "dest_type": "books", "title": "Piranesi", "year": 2020,
+        "book_author": "Susanna Clarke", "keep_files": ["publisher.release.epub"],
+    })
+
+    assert response.status_code == 200, response.text
+    expected = isolated_queue.final_books_dir / "Susanna Clarke" / "Piranesi (2020).epub"
+    assert expected.read_bytes() == b"media"
+    assert not (root / "publisher.release.epub").exists()
+
+
+def test_process_keeps_staging_when_nothing_could_be_moved(isolated_queue, monkeypatch):
+    app = _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / "stuck_ebook"
+    _payload(root, "publisher.release.epub")
+    _entry("stuck_ebook", root, status="ready", category="ebooks", workflow_owner="books", book_auto_import=False)
+
+    def refuse(src, dst):
+        raise PermissionError("read-only library")
+    monkeypatch.setattr(torrents, "_move_file", refuse)
+
+    response = TestClient(app).post("/api/v1/torrents/process", json={
+        "id": "stuck_ebook", "dest_type": "books", "title": "Piranesi", "year": 2020,
+        "book_author": "Susanna Clarke", "keep_files": ["publisher.release.epub"],
+    })
+
+    assert response.status_code == 500
+    assert (root / "publisher.release.epub").exists()
+    assert tq.get_item("stuck_ebook")["status"] == "ready"
