@@ -270,9 +270,11 @@ html.gs-glass .pmMobileHero {
   html.gs-glass .musicMobileV2Top,
   html.gs-glass .mangaMobileV2Top,
   html.gs-glass .pmMobileTop {
-    background: linear-gradient(180deg, rgba(14,24,34,.62), rgba(14,24,34,.2)) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
-    backdrop-filter: blur(20px) saturate(160%) !important;
+    /* Content scrolls under these bars, so they need a real frosted base. */
+    background: linear-gradient(180deg, rgba(14,24,34,.8), rgba(14,24,34,.66)) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+    backdrop-filter: blur(24px) saturate(160%) !important;
+    border-bottom: 1px solid var(--gs-line) !important;
   }
 }
 

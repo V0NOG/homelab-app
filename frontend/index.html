@@ -24,9 +24,9 @@
   <link rel="stylesheet" href="/css/app.css?v=441" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=3" />
-  <link rel="stylesheet" href="/css/glass.css?v=7" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=7" />
-  <script>window.PIMEDIA_ASSET_VERSION = '449';</script>
+  <link rel="stylesheet" href="/css/glass.css?v=8" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=8" />
+  <script>window.PIMEDIA_ASSET_VERSION = '450';</script>
   <script>try{if((localStorage.getItem('hl_glass')||'soft')!=='off'){document.documentElement.classList.add('gs-glass');if((localStorage.getItem('hl_glass')||'soft')==='soft')document.documentElement.classList.add('gs-soft');}}catch(e){document.documentElement.classList.add('gs-glass','gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1221,7 +1221,7 @@
                 <header class="homeMobileV2SectionHead"><span><small>Just happened</small><h3>Recent activity</h3></span></header>
                 <div class="homeMobileV2Rows">
                   <template x-for="event in recentActivityItems()" :key="event.id || event.title + ':' + event.ts">
-                    <button type="button" @click="openRecentEvent(event)"><span class="homeMobileV2RowIcon" x-text="eventIcon(event.kind)"></span><span><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="[event.message || event.status_label || event.status, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span><i>›</i></button>
+                    <button type="button" @click="openRecentEvent(event)"><span class="homeMobileV2RowIcon" x-html="eventIconSvg(event.kind)"></span><span><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="[event.message || event.status_label || event.status, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span><i>›</i></button>
                   </template>
                 </div>
               </section>
@@ -1387,7 +1387,7 @@
                 <header class="gsPanelHead"><h3>Recent activity</h3><button type="button" class="gsLink" @click="homeDesktopSetSection('activity')">All activity</button></header>
                 <template x-for="event in recentActivityItems().slice(0,5)" :key="'gs-home-event:'+(event.id || event.title+event.ts)">
                   <button type="button" class="gsRow" @click="openRecentEvent(event)">
-                    <span class="gsRowIcon" x-text="eventIcon(event.kind)"></span>
+                    <span class="gsRowIcon" x-html="eventIconSvg(event.kind)"></span>
                     <span class="gsRowText"><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || ''"></small></span>
                     <time x-text="gsAgo(event.ts)"></time>
                   </button>
@@ -1417,13 +1417,13 @@
               <button type="button" class="homeDesktopV2Empty" x-show="!continueItems().length" @click="focusHomeSearch()"><strong>No unfinished media yet</strong><small>Search PiMedia to start watching, reading or listening.</small></button>
 
               <div class="homeDesktopV2Layout"><section><header class="homeDesktopV2SectionHead"><span><small>Your apps</small><h2>Everything in one place</h2></span><button type="button" @click="homeDesktopAppSwitcherOpen=true">All apps</button></header><div class="homeDesktopV2Apps"><template x-for="app in homeDesktopApps()" :key="app.tab"><button type="button" @click="homeDesktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><b><strong x-text="app.label"></strong><small x-text="app.sub"></small></b><i></i></button></template></div>
-                <header class="homeDesktopV2SectionHead"><span><small>Recent activity</small><h2>What changed</h2></span><button type="button" @click="homeDesktopSetSection('activity')">View all</button></header><div class="homeDesktopV2Activity"><template x-for="event in recentActivityItems().slice(0,3)" :key="'home-desktop-event:'+(event.id || event.title+event.ts)"><button type="button" @click="openRecentEvent(event)"><span x-text="eventIcon(event.kind)"></span><b><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || event.status || 'Updated successfully'"></small></b><time x-text="fmtWhen(event.ts)"></time></button></template><button type="button" class="empty" x-show="!recentActivityItems().length"><span>✓</span><b><strong>No recent changes</strong><small>New downloads and playback updates will appear here.</small></b></button></div></section>
+                <header class="homeDesktopV2SectionHead"><span><small>Recent activity</small><h2>What changed</h2></span><button type="button" @click="homeDesktopSetSection('activity')">View all</button></header><div class="homeDesktopV2Activity"><template x-for="event in recentActivityItems().slice(0,3)" :key="'home-desktop-event:'+(event.id || event.title+event.ts)"><button type="button" @click="openRecentEvent(event)"><span x-html="eventIconSvg(event.kind)"></span><b><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || event.status || 'Updated successfully'"></small></b><time x-text="fmtWhen(event.ts)"></time></button></template><button type="button" class="empty" x-show="!recentActivityItems().length"><span>✓</span><b><strong>No recent changes</strong><small>New downloads and playback updates will appear here.</small></b></button></div></section>
                 <aside><header class="homeDesktopV2SectionHead"><span><small>Needs attention</small><h2 x-text="attentionItems().length ? attentionItems().length + ' useful action' + (attentionItems().length===1?'':'s') : 'Nothing waiting'"></h2></span></header><div class="homeDesktopV2Attention"><template x-for="(item,index) in attentionItems().slice(0,3)" :key="'home-desktop-attention:'+item.id"><button type="button" @click="openAttentionItem(item)"><span x-text="index+1"></span><b><strong x-text="item.title"></strong><small x-text="item.message || 'Open to review this item'"></small></b><i>Open</i></button></template><button type="button" x-show="!attentionItems().length"><span class="ok">✓</span><b><strong>Everything looks calm</strong><small>No stalled work or review is waiting.</small></b><i class="ok">Clear</i></button></div><header class="homeDesktopV2SectionHead"><span><small>System</small><h2>Everything connected</h2></span></header><div class="homeDesktopV2Attention"><button type="button" @click="$store.app.openSettingsSection('health')"><span class="ok">✓</span><b><strong>Core services</strong><small x-text="homeMobileServiceHealth() + ' connected services healthy'"></small></b><i class="ok">Live</i></button></div></aside></div>
             </div>
 
             <div class="homeDesktopV2ForYou" x-show="homeDesktopSection==='for-you'" x-cloak><header class="homeDesktopV2PageIntro"><span><small>PERSONALISED ACROSS PIMEDIA</small><h1>Picked for you</h1><p>Recommendations use what you watch, read, save and listen to while excluding items already in your libraries.</p></span><button type="button" @click="loadHomeRecommendations(true)" :disabled="homeRecommendationsLoading" x-text="homeRecommendationsLoading ? 'Refreshing…' : 'Refresh picks'"></button></header><div class="homeDesktopV2Recommendations"><template x-for="item in homeMobileRecommendations(18)" :key="'home-desktop-rec:'+item.target+':'+item.id"><button type="button" @click="openHomeRecommendation(item)"><span :style="coverStyle(item)"><i x-text="recommendationTargetLabel(item.target)"></i></span><strong x-text="item.title"></strong><small x-text="item.meta || item.subtitle || recommendationTargetLabel(item.target)"></small></button></template></div><button type="button" class="homeDesktopV2Empty" x-show="!homeMobileRecommendations(18).length" @click="loadHomeRecommendations(true)"><span class="spinner sm" x-show="homeRecommendationsLoading"></span><strong x-text="homeRecommendationsLoading ? 'Building your recommendations…' : 'No recommendations loaded yet'"></strong><small>Try every connected catalogue again.</small></button></div>
 
-            <div class="homeDesktopV2Timeline" x-show="homeDesktopSection==='activity'" x-cloak><header class="homeDesktopV2PageIntro"><span><small>REQUESTS, PLAYBACK &amp; DOWNLOADS</small><h1>Recent activity</h1><p>A clear history of what PiMedia changed and anything that still needs you.</p></span><button type="button" @click="refreshAll()" :disabled="loading" x-text="loading ? 'Refreshing…' : 'Refresh activity'"></button></header><section><template x-for="event in recentActivityItems()" :key="'home-desktop-timeline:'+(event.id || event.title+event.ts)"><button type="button" @click="openRecentEvent(event)"><span x-text="eventIcon(event.kind)"></span><b><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || event.status || 'Updated successfully'"></small></b><time x-text="fmtWhen(event.ts)"></time></button></template><template x-for="item in activeQueueItems" :key="'home-desktop-active:'+item.id"><button type="button" @click="openQueueItem(item)"><span x-text="item.progress != null ? Math.round(item.progress)+'%' : 'Q'"></span><b><strong x-text="item.title || item.name || 'Download'"></strong><small x-text="queueItemSub(item) || queueStatusLabel(item.status)"></small></b><time>Active</time></button></template><button type="button" class="empty" x-show="!recentActivityItems().length &amp;&amp; !activeQueueItems.length"><span>✓</span><b><strong>Your activity is clear</strong><small>New playback, library and download events will appear here.</small></b></button></section></div>
+            <div class="homeDesktopV2Timeline" x-show="homeDesktopSection==='activity'" x-cloak><header class="homeDesktopV2PageIntro"><span><small>REQUESTS, PLAYBACK &amp; DOWNLOADS</small><h1>Recent activity</h1><p>A clear history of what PiMedia changed and anything that still needs you.</p></span><button type="button" @click="refreshAll()" :disabled="loading" x-text="loading ? 'Refreshing…' : 'Refresh activity'"></button></header><section><template x-for="event in recentActivityItems()" :key="'home-desktop-timeline:'+(event.id || event.title+event.ts)"><button type="button" @click="openRecentEvent(event)"><span x-html="eventIconSvg(event.kind)"></span><b><strong x-text="event.title || event.label || 'PiMedia activity'"></strong><small x-text="event.message || event.status_label || event.status || 'Updated successfully'"></small></b><time x-text="fmtWhen(event.ts)"></time></button></template><template x-for="item in activeQueueItems" :key="'home-desktop-active:'+item.id"><button type="button" @click="openQueueItem(item)"><span x-text="item.progress != null ? Math.round(item.progress)+'%' : 'Q'"></span><b><strong x-text="item.title || item.name || 'Download'"></strong><small x-text="queueItemSub(item) || queueStatusLabel(item.status)"></small></b><time>Active</time></button></template><button type="button" class="empty" x-show="!recentActivityItems().length &amp;&amp; !activeQueueItems.length"><span>✓</span><b><strong>Your activity is clear</strong><small>New playback, library and download events will appear here.</small></b></button></section></div>
           </main>
         </section>
 
@@ -1879,7 +1879,7 @@
           <div class="homeRows" x-show="recentActivityItems().length">
             <template x-for="event in recentActivityItems()" :key="event.id">
               <button type="button" class="homeRow" @click="openRecentEvent(event)">
-                <span class="homeRowIcon" x-text="eventIcon(event.kind)"></span>
+                <span class="homeRowIcon" x-html="eventIconSvg(event.kind)"></span>
                 <span><strong x-text="event.title"></strong><small x-text="[event.message || event.kind, fmtWhen(event.ts)].filter(Boolean).join(' · ')"></small></span>
               </button>
             </template>
@@ -12812,8 +12812,8 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=447"></script>
 <script defer src="/js/offline.js?v=415"></script>
-<script defer src="/js/app.js?v=449"></script>
-<script defer src="/js/views/activity.js?v=448"></script>
+<script defer src="/js/app.js?v=450"></script>
+<script defer src="/js/views/activity.js?v=450"></script>
 <script defer src="/js/views/torrents.js?v=444"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>

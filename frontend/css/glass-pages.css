@@ -404,8 +404,8 @@ html.gs-glass .torrentDesktopV3Plan h3 { font-size: 17px; font-weight: 650; }
   html.gs-glass .gsQueuePhoneTop {
     --pm-accent: #8cc4ff; --pm-line: var(--gs-edge-soft);
     display: flex !important; margin: 0 -12px 12px;
-    background: linear-gradient(180deg, rgba(14,24,34,.62), rgba(14,24,34,.2)) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+    background: linear-gradient(180deg, rgba(14,24,34,.8), rgba(14,24,34,.66)) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
     border-bottom: 1px solid var(--gs-line);
   }
   html.gs-glass .gsQueuePhoneTop > span > button { width: 40px; height: 40px; border-radius: 999px; background: var(--gs-fill-2); }
@@ -417,3 +417,14 @@ html.gs-glass .queueV2HeroStats button :is(small, span) { color: var(--gs-ink-mu
 html.gs-glass .settingsPageOverlay .settingsNavLabel { color: var(--gs-ink-mute) !important; }
 /* Files: write actions hide in roots this user can't change (see canWriteRoot). */
 .pmReadOnlyRoot [data-pm-write] { display: none !important; }
+
+/* Files on a tablet: one column, quick actions become a row of tiles. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass .filesDesktopV3Layout { grid-template-columns: minmax(0, 1fr) !important; }
+  html.gs-glass .filesDesktopV3Layout > aside { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 14px; }
+}
+/* Tablet: leave room under every page for the section strip and mini player. */
+@media (min-width: 761px) and (max-width: 1023px) {
+  html.gs-glass body.gs-has-tabs .app-main > .wrap::after { content: ""; display: block; height: 132px; grid-column: 1 / -1; }
+}
+.gsEvIco { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

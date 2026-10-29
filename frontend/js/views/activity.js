@@ -2303,6 +2303,23 @@ function activityView() {
       }[kind] || 'i';
     },
 
+    // Line icons for activity rows; eventIcon() stays as the text fallback.
+    eventIconSvg(kind) {
+      const paths = {
+        torrent: '<path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/>',
+        music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+        kindle: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/>',
+        kobo: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/>',
+        duplicates: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+        recommendations: '<path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7Z"/>',
+        schedule: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        maintenance: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4Z"/>',
+        lists: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+      };
+      const body = paths[kind] || '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
+      return `<svg class="gsEvIco" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+    },
+
     fmtWhen(ts) {
       const value = Number(ts || 0);
       if (!value) return '';

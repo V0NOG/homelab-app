@@ -345,6 +345,12 @@ document.addEventListener('alpine:init', () => {
     },
 
     logout(reason = '') {
+      // Revoke the token server-side too. Fire-and-forget; an expired token
+      // is already dead, so skip the call then.
+      const token = this.token || localStorage.getItem('hl_token') || '';
+      if (token && reason !== 'expired') {
+        fetch('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, keepalive: true }).catch(() => {});
+      }
       clearTimeout(this._authExpiryTimer);
       this._authExpiryTimer = null;
       this.token = '';
