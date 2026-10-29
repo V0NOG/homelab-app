@@ -7,7 +7,7 @@
  * existing Alpine handler keeps working unchanged.
  *
  * Appearance is stored in localStorage:
- *   hl_glass      'soft' (default) | 'vivid' | 'off'
+ *   hl_glass      'soft' (default) | 'vivid'   (glass is the only look)
  *   hl_wallpaper  'coastal-daylight' | 'alpine-morning' | 'fjord-sunrise' | 'redwood-light'
  */
 (function () {
@@ -19,7 +19,7 @@
     ['fjord-sunrise', 'Fjord sunrise'],
     ['redwood-light', 'Redwood light'],
   ];
-  const MODES = ['soft', 'vivid', 'off'];
+  const MODES = ['soft', 'vivid'];
 
   const read = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -64,10 +64,10 @@
   if (!WALLPAPERS.some(([id]) => id === wallpaper)) wallpaper = WALLPAPERS[0][0];
 
   function applyMode() {
-    root.classList.toggle('gs-glass', mode !== 'off');
+    root.classList.add('gs-glass');
     root.classList.toggle('gs-soft', mode === 'soft');
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && mode !== 'off') meta.setAttribute('content', '#1b2a35');
+    if (meta) meta.setAttribute('content', '#1b2a35');
   }
   applyMode();
 
@@ -180,7 +180,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     const el = document.activeElement;
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-    if (!/^[1-9]$/.test(e.key) || window.innerWidth < 761 || mode === 'off') return;
+    if (!/^[1-9]$/.test(e.key) || window.innerWidth < 761) return;
     if (document.querySelector('.paletteBackdrop[style*="display: flex"], .modal.open')) return;
     const list = APPS.filter(a => a.tab);
     const a = list[Number(e.key) - 1];
@@ -243,7 +243,7 @@
     const tab = currentTab();
     const a = app();
     const authed = !!a?.authed;
-    side.hidden = !authed || mode === 'off';
+    side.hidden = !authed;
     tabs.hidden = side.hidden;
     if (side.hidden) return;
 

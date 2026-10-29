@@ -121,7 +121,6 @@ document.addEventListener('alpine:init', () => {
     activitySummary: { alerts: 0, needs_review: 0 },
     realtimeState: 'idle',
     sidebarCollapsed: localStorage.getItem('hl_sidebar_collapsed') === '1',
-    classicNavOpen: false,
     _helperTimer: null,
     _lastAlertCheck: 0,
     _eventSource: null,
@@ -388,7 +387,6 @@ document.addEventListener('alpine:init', () => {
       tab = PIMEDIA_TAB_ALIASES[tab] || tab;
       if (!this.allowedTabs.includes(tab)) return;
       localStorage.setItem('hl_active_tab', tab);
-      this.classicNavOpen = false;
       this.settingsOverlayOpen = false;
       if (this.activeTab === tab) return;
       // Remember where the user was on the outgoing tab.
@@ -410,14 +408,6 @@ document.addEventListener('alpine:init', () => {
       });
     },
 
-    openClassicNav() {
-      this.classicNavOpen = true;
-    },
-
-    closeClassicNav() {
-      this.classicNavOpen = false;
-    },
-
     openSettingsOverlay() {
       if (!this.authed) return;
       if (window.matchMedia?.('(max-width: 760px)').matches) {
@@ -425,7 +415,6 @@ document.addEventListener('alpine:init', () => {
         return;
       }
       this.settingsOverlayOpen = true;
-      this.classicNavOpen = false;
     },
 
     closeSettingsOverlay() {
@@ -475,10 +464,6 @@ document.addEventListener('alpine:init', () => {
       this.settingsOverlayOpen = false;
       if (this.activeTab !== 'settings') return;
       if (!this.goBack()) this.showTab('activity');
-    },
-
-    toggleClassicNav() {
-      this.classicNavOpen = !this.classicNavOpen;
     },
 
     goBack() {
