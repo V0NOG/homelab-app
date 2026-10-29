@@ -3834,7 +3834,9 @@ function torrentsView() {
       this.torrentRecommendationsLoading = true;
       this.torrentRecommendationsStatus = refresh ? 'Refreshing recommendations…' : 'Loading recommendations…';
       try {
-        const data = await API.torrentRecommendations(refresh);
+        let data = await API.torrentRecommendations(refresh);
+        // A cached empty payload (e.g. saved before TMDB was configured) gets one live retry.
+        if (!refresh && !(data.sections || []).length) data = await API.torrentRecommendations(true);
         this.torrentRecommendations = this.normalizeRecommendationSections(data.sections || []);
         const err = (data.errors || [])[0]?.message || '';
         this.torrentRecommendationsStatus = this.torrentRecommendations.length
@@ -3926,6 +3928,10 @@ function torrentsView() {
 
     closeTorrentSeedSearch(owner = '') {
       if (!owner || this.torrentSeedSearchOwner === owner) {
+        // Drop any pending debounce/request so a late response cannot reopen it.
+        clearTimeout(this._torrentSeedTimer);
+        this._torrentSeedRequestSeq = (this._torrentSeedRequestSeq || 0) + 1;
+        this.torrentSeedLoading = false;
         this.torrentSeedOpen = false;
         this.torrentSeedSearchOwner = '';
       }

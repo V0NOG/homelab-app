@@ -21,7 +21,7 @@ async def authenticate_jellyfin(username: str, password: str) -> dict[str, Any]:
 
     url = f"{settings.jellyfin_url.rstrip('/')}/Users/AuthenticateByName"
     headers = {
-        "X-Emby-Authorization": _EMBY_AUTH,
+        "Authorization": _EMBY_AUTH,
         "Content-Type": "application/json",
     }
 

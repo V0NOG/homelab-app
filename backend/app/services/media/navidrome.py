@@ -529,6 +529,42 @@ async def playlist_detail(playlist_id: str, user: Optional[str] = None, password
     return _playlist_public(playlist, include_tracks=True)
 
 
+class NavidromeUnavailable(Exception):
+    """Navidrome gave no Subsonic response (down, unreachable or credentials missing)."""
+
+
+async def album_detail(album_id: str, user: Optional[str] = None, password: Optional[str] = None) -> dict[str, Any] | None:
+    """One album with its tracks, shaped like playlist detail. None when it does not exist."""
+    album_id = str(album_id or "").strip()
+    if not album_id:
+        return None
+    resp = await _get("/rest/getAlbum.view", {"id": album_id}, user=user, password=password)
+    if not resp:
+        raise NavidromeUnavailable()
+    album = resp.get("album") or {}
+    if resp.get("status") != "ok" or not isinstance(album, dict) or not album.get("id"):
+        return None
+    tracks = [_song_public(song) for song in _as_list(album.get("song")) if isinstance(song, dict)]
+    cover_id = str(album.get("coverArt") or "")
+    return {
+        "id": str(album.get("id")),
+        "name": str(album.get("name") or album.get("title") or ""),
+        "artist": str(album.get("artist") or ""),
+        "artistId": str(album.get("artistId") or ""),
+        "year": album.get("year") or "",
+        "genre": album.get("genre") or "",
+        "songCount": int(album.get("songCount") or len(tracks) or 0),
+        "duration": int(album.get("duration") or 0),
+        "created": album.get("created") or "",
+        "starred": album.get("starred") or "",
+        "playCount": album.get("playCount") or 0,
+        "comment": str(album.get("comment") or ""),
+        "coverArt": cover_id,
+        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "tracks": tracks,
+    }
+
+
 async def add_tracks_to_playlist(playlist_id: str, track_ids: list[str],
                                   user: Optional[str] = None, password: Optional[str] = None) -> bool:
     auth = _auth_params(user, password)

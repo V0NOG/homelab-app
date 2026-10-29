@@ -172,7 +172,7 @@ const API = (() => {
           .then(value => {
             const row = { ts: Date.now(), value };
             _cache.set(key, row);
-            writePersistent(p, value);
+            if (!options.persistIf || options.persistIf(value)) writePersistent(p, value);
             window.dispatchEvent(new CustomEvent('pimedia:api-cache-updated', { detail: { path: p } }));
             return value;
           })
@@ -186,7 +186,7 @@ const API = (() => {
     const pending = get(p, options).then(value => {
       if (cacheMs > 0) {
         _cache.set(key, { ts: Date.now(), value });
-        if (options.persistent) writePersistent(p, value);
+        if (options.persistent && (!options.persistIf || options.persistIf(value))) writePersistent(p, value);
         if (_cache.size > 180) {
           const first = _cache.keys().next().value;
           if (first) _cache.delete(first);
@@ -200,6 +200,7 @@ const API = (() => {
   }
   const post = (p, b, options) => req('POST', p, b, options);
   const del  = (p, b) => req('DELETE', p, b);
+  const put  = (p, b) => req('PUT', p, b);
   const qs   = (o)    => new URLSearchParams(
     Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
   ).toString();
@@ -243,7 +244,9 @@ const API = (() => {
     torrentRecommendations: (refresh = false)    =>
       refresh
         ? get(`/api/v1/torrents/recommendations?${qs({ refresh })}`, { timeoutMs: 15000 })
-        : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true }),
+        // Only rails worth keeping are persisted: an empty/"TMDB unavailable" payload must not
+        // be served for a day after TMDB starts working.
+        : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true, persistIf: value => (value?.sections || []).length > 0 }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
@@ -588,6 +591,10 @@ const API = (() => {
     settingsRestoreApply: (payload) => post('/api/v1/activity/restore/apply', payload),
 
     // Admin
+    adminEnv: () => get('/api/v1/admin/env'),
+    adminEnvReveal: (key) => get(`/api/v1/admin/env/${encodeURIComponent(key)}/reveal`),
+    adminEnvSave: (values) => put('/api/v1/admin/env', { values }),
+    adminEnvRestart: () => post('/api/v1/admin/env/restart', {}),
     adminUsers: () => get('/api/v1/admin/users'),
     adminUserCreate: (body) => post('/api/v1/admin/users', body),
     adminWorkoutSync: () => post('/api/v1/admin/users/workout/sync', {}),

@@ -776,6 +776,19 @@ async def navidrome_playlist_delete(req: Request, playlist_id: str):
     return JSONResponse({"ok": True})
 
 
+@router.get("/api/v1/navidrome/albums/{album_id}")
+async def navidrome_album_detail(req: Request, album_id: str):
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    try:
+        item = await nav.album_detail(album_id, user=user, password=password)
+    except nav.NavidromeUnavailable:
+        raise HTTPException(status_code=502, detail="Navidrome is unavailable")
+    if not item:
+        raise HTTPException(status_code=404, detail="Album not found")
+    return JSONResponse({"item": item})
+
+
 @router.get("/api/v1/navidrome/cover/{cover_id:path}")
 async def navidrome_cover(req: Request, cover_id: str):
     claims = _require_image_auth(req)

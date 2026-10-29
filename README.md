@@ -2,6 +2,21 @@
 
 This guide walks through installing the homelab app on a fresh **pimedia** setup. The app runs on **pimedia**, and all media storage lives on **pinas** (the NAS). Every command is shown exactly as you need to type it.
 
+## Local showcase demo (no homelab required)
+
+To show the complete PiMedia interface on a Mac while the Pi and NAS are
+offline, run:
+
+```bash
+./demo/start.sh
+```
+
+It opens a pre-signed-in, read-only demo at `http://127.0.0.1:8009` with
+fictional data across Home, torrents, queues, music, books/audiobooks, manga,
+files, users, storage, and service health. It requires only macOS Python 3 and
+never contacts or modifies the real homelab. See [demo/README.md](demo/README.md)
+for sharing and port options.
+
 ## Local Development Tests
 
 From this repo on your Mac:
