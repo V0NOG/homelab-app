@@ -285,10 +285,15 @@ class DemoData:
         if path == "/api/v1/manga/library": return 200, {"items": MANGA[:4]}
         if path == "/api/v1/manga/recommendations": return 200, {"items": MANGA, "errors": []}
         if path == "/api/v1/manga/recommendations/seeds" or path == "/api/v1/manga/search": return 200, {"items": MANGA, "results": MANGA}
-        if path.endswith("/chapters") and "/api/v1/manga/series/" in path:
-            chapters = [{"id": f"chapter-{n}", "source_id": f"chapter-{n}", "source": "mangakatana", "chapter": str(n), "title": f"Chapter {n}", "published_at": NOW - (190-n)*86400} for n in range(190, 179, -1)]
-            return 200, {"chapters": chapters, "cached": True, "chapter_status": {"min_chapter": "1", "max_chapter": "190", "merged_sources": [{"source": "mangakatana", "chapter_count": 190}]}}
-        if "/api/v1/manga/series/" in path: return 200, {**MANGA[0], "chapters": []}
+        if "/api/v1/manga/series/" in path:
+            # Every chapter from 1, merged from two sources, like the real reader.
+            chapters = [{"id": f"chapter-{n}", "source_id": f"chapter-{n}", "source": "mangakatana" if n > 40 else "mgeko", "chapter": str(n), "chapter_number": n, "title": f"Chapter {n}", "pages": 6, "published_at": NOW - (190-n)*86400} for n in range(190, 0, -1)]
+            status = {"count": 190, "min_chapter": "1", "max_chapter": "190", "has_gap": False, "missing_ranges": [], "merged_sources": [{"source": "mangakatana", "chapter_count": 150}, {"source": "mgeko", "chapter_count": 190}]}
+            if path.endswith("/chapters"): return 200, {"chapters": chapters, "cached": True, "chapter_status": status}
+            return 200, {**MANGA[0], "chapters": chapters, "chapter_status": status}
+        if path.startswith("/api/v1/manga/chapters/") and path.endswith("/pages"):
+            chapter = path.split("/")[-2]
+            return 200, {"source": "mangakatana", "chapter_id": chapter, "pages": [{"index": i, "url": art(f"{chapter} page {i + 1}")} for i in range(6)]}
         if path == "/api/v1/manga/history/duplicates": return 200, {"groups": []}
 
         if path == "/api/v1/files/roots": return 200, {"roots": [{"name": "media", "label": "All Media", "path": "/demo-media"}, {"name": "books", "label": "Books", "path": "/demo-media/Books"}, {"name": "my-files", "label": "My Files", "path": "/demo-media/Users/demo"}]}

@@ -796,7 +796,7 @@ function activityView() {
         sourceId: item?.source_id || item?.sourceId || item?.id || '',
         subtitle,
         overview: item?.overview || item?.description || item?.summary || '',
-        image: this.normalizeArtworkUrl(item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || item?.artworkUrl || item?.imageUrl || item?.image || ''),
+        image: (target === 'manga' ? (url => this.mangaArtworkUrl(url)) : (url => this.normalizeArtworkUrl(url)))(item?.artworkThumbUrl || item?.posterUrl || item?.poster_url || item?.coverUrl || item?.cover_url || item?.cover || item?.thumbnail || item?.artworkUrl || item?.imageUrl || item?.image || ''),
         raw: item,
       };
     },
@@ -1057,11 +1057,15 @@ function activityView() {
 	      // Local music recommendations already carry the Navidrome album ID,
 	      // even when their serialized artworkUrl is empty. Use the authenticated
 	      // cached cover route instead of showing an unadorned music card.
-	      const image = suppliedArtwork || (
+	      const mangaArtwork = target === 'manga'
+	        ? (item?.cover_object_url || (item?.available_sources || []).map(src => src?.cover_url || src?.coverUrl || '').find(Boolean) || '')
+	        : '';
+	      const rawImage = suppliedArtwork || mangaArtwork || (
 	        target === 'music' && item?.album?.id && typeof API !== 'undefined' && API.naviCoverUrl
 	          ? API.naviCoverUrl(item.album.id)
 	          : ''
 	      );
+	      const image = target === 'manga' ? this.mangaArtworkUrl(rawImage) : rawImage;
       const meta = [
         section,
         target === 'torrents' ? (item?.type === 'tv' ? 'TV' : 'Movie') : '',
@@ -1247,6 +1251,20 @@ function activityView() {
       const image = this.normalizeArtworkUrl(value || '');
       if (!image) return '';
       return image.replace(/\/t\/p\/(?:w185|w342|w500)\//, '/t/p/w780/');
+    },
+
+    // Manga hosts refuse hotlinked covers, so remote manga art goes through
+    // the same allow-listed image proxy the Manga app uses.
+    mangaArtworkUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw || /default-placeholder|\/placeholder/i.test(raw)) return '';
+      try {
+        const url = new URL(raw, window.location.origin);
+        if (url.origin === window.location.origin || !/^https?:$/.test(url.protocol)) return url.href;
+        return `/api/v1/manga/image?url=${encodeURIComponent(url.href)}`;
+      } catch {
+        return raw;
+      }
     },
 
     normalizeArtworkUrl(value) {

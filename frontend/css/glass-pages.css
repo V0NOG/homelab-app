@@ -159,3 +159,149 @@ html.gs-glass .gsAppGrid small { font-size: 12.5px; color: var(--gs-ink-soft); }
   html.gs-glass .homeMobileV2Hero::after { display: none; }
   html.gs-glass .homeMobileV2Hero h2 { font-size: 26px; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Settings quick panel (the gear in every top bar)
+   A Control Center-style popover: grouped lists with tinted icons.
+   ════════════════════════════════════════════════════════════════════════ */
+html:not(.gs-glass) .gsQuick { display: none; }
+html.gs-glass .settingsQuickOverlay {
+  padding: 84px 16px 16px !important;
+  background: rgba(4, 12, 20, .22) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html.gs-glass .settingsQuickPanel {
+  width: min(380px, calc(100vw - 32px)) !important;
+  max-height: calc(100dvh - 100px) !important;
+  padding: 14px 14px 16px !important;
+  border: 1px solid var(--gs-edge-soft) !important; border-radius: 26px !important;
+  background: var(--gs-sheen), rgba(30, 44, 58, .74) !important;
+  box-shadow: var(--gs-depth), 0 30px 80px rgba(0, 0, 0, .38) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%) !important; backdrop-filter: blur(40px) saturate(180%) !important;
+  color: var(--gs-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+  scrollbar-width: none;
+  transform-origin: top right;
+}
+html.gs-glass .gsQuick { display: grid; gap: 6px; }
+html.gs-glass .gsQHead { display: flex; align-items: center; gap: 12px; padding: 4px 4px 10px; }
+html.gs-glass .gsQAvatar { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: linear-gradient(140deg, #ffb37a, #f2766b); color: #fff; font-weight: 700; font-size: 17px; box-shadow: inset 0 1px 1px rgba(255,255,255,.5); }
+html.gs-glass .gsQHead > span:nth-child(2) { flex: 1; min-width: 0; }
+html.gs-glass .gsQHead strong { display: block; font-size: 16px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .gsQHead small { display: block; margin-top: 1px; color: var(--gs-ink-mute); font-size: 12.5px; }
+html.gs-glass .gsQClose { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); color: var(--gs-ink-mute); cursor: pointer; }
+html.gs-glass .gsQClose:hover { background: rgba(255,255,255,.16); color: var(--gs-ink); }
+html.gs-glass .gsQClose svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+html.gs-glass .gsQLabel { margin: 8px 14px 2px; color: var(--gs-ink-mute); font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+html.gs-glass .gsQGroup { overflow: hidden; border-radius: 16px; background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+html.gs-glass .gsQRow {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px 8px 10px;
+  border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 140ms;
+}
+html.gs-glass .gsQRow:hover, html.gs-glass .gsQRow:focus-visible { background: rgba(255,255,255,.08); outline: 0; }
+html.gs-glass .gsQRow + .gsQRow::before { content: ""; position: absolute; top: 0; left: 52px; right: 0; height: 1px; background: rgba(255,255,255,.08); }
+html.gs-glass .gsQRow > span { flex: 1; min-width: 0; }
+html.gs-glass .gsQRow strong { display: block; font-size: 14.5px; font-weight: 550; letter-spacing: -.005em; }
+html.gs-glass .gsQRow small { display: block; margin-top: 1px; color: var(--gs-ink-mute); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .gsQIcon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--q); box-shadow: inset 0 1px 1px rgba(255,255,255,.3); font-style: normal; }
+html.gs-glass .gsQIcon svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+html.gs-glass .gsQChev { color: rgba(222,234,244,.4); font-size: 20px; font-weight: 400; line-height: 1; }
+html.gs-glass .gsQSwitch { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: rgba(120,130,140,.42); transition: background 220ms; }
+html.gs-glass .gsQSwitch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform 260ms var(--gs-spring); }
+html.gs-glass .gsQSwitch.on { background: #30d158; }
+html.gs-glass .gsQSwitch.on::after { transform: translateX(18px); }
+html.gs-glass .gsQSeg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.07); }
+html.gs-glass .gsQSeg button { height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--gs-ink-mute); font: 550 13px/1 inherit; font-family: inherit; cursor: pointer; transition: background 180ms, color 180ms; }
+html.gs-glass .gsQSeg button.active { background: rgba(255,255,255,.2); color: var(--gs-ink); box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 8px rgba(0,0,0,.18); }
+html.gs-glass .gsQFoot { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
+html.gs-glass .gsQFoot button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; transition: filter 160ms, transform 200ms var(--gs-spring); }
+html.gs-glass .gsQFoot button:active { transform: scale(.96); }
+html.gs-glass .gsQAll { background: linear-gradient(180deg, #2b95ff, #0a7cf0); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px rgba(10,132,255,.3); }
+html.gs-glass .gsQAll:hover { filter: brightness(1.08); }
+html.gs-glass .gsQOut { background: rgba(255,69,58,.14); color: #ff6961; }
+html.gs-glass .gsQOut:hover { background: rgba(255,69,58,.22); }
+html.gs-glass .gsQOut svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 760px) {
+  html.gs-glass .settingsQuickOverlay { align-items: end !important; justify-items: stretch !important; padding: 0 !important; background: rgba(4,12,20,.4) !important; }
+  html.gs-glass .settingsQuickPanel { width: 100% !important; max-height: 88dvh !important; border-radius: 28px 28px 0 0 !important; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important; transform-origin: bottom center; }
+}
+
+/* Watch inspector: one-tap Download, release options as the quiet second action */
+.torrentDesktopV3InspectorActions { display: grid; gap: 8px; margin-top: 16px; }
+.torrentDesktopV3InspectorActions > button { width: 100%; height: 44px; margin: 0 !important; border-radius: 12px; cursor: pointer; }
+.torrentDesktopV3InspectorActions > button:not(.primary) { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: inherit; font-size: 12px; font-weight: 700; }
+.torrentDesktopV3InspectorActions > button:disabled { opacity: .65; cursor: progress; }
+html.gs-glass .torrentDesktopV3InspectorActions > button { border-radius: 999px !important; font: 600 14px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif !important; }
+html.gs-glass .torrentDesktopV3InspectorActions > button.primary { border: 0 !important; background: linear-gradient(180deg, #2b95ff, #0a7cf0) !important; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 6px 16px rgba(10,132,255,.28) !important; }
+html.gs-glass .torrentDesktopV3InspectorActions > button:not(.primary) { border: 1px solid var(--gs-edge-soft) !important; background: rgba(255,255,255,.08) !important; color: var(--gs-ink) !important; }
+html.gs-glass .torrentDesktopV3InspectorActions > button:not(.primary):hover { background: rgba(255,255,255,.14) !important; }
+
+/* Spacing: lists and cards always keep a gap between their last control and their edge */
+html.gs-glass .musicDesktopV2Tracks { padding-bottom: 8px !important; }
+html.gs-glass :is(.gsPanel, .gsHomeFeature, .settingsQuickPanel) > :last-child { margin-bottom: 0; }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Manga reader
+   Pages stay on a calm dark stage; every control floats on it as glass,
+   with the app's system blue instead of the old orange accent.
+   ════════════════════════════════════════════════════════════════════════ */
+html.gs-glass .mangaImmersiveReader.is-redesigned {
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(64, 120, 170, .22), transparent 60%),
+    radial-gradient(80% 50% at 50% 110%, rgba(40, 80, 120, .16), transparent 60%),
+    #070b10 !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+}
+html.gs-glass .is-redesigned :is(.mangaReaderChromeButton, .mangaReaderChapterPill, .mangaReaderToolRail, .mangaReaderPagedFooter, .mangaReaderMobileMoreMenu.show) {
+  border: 1px solid rgba(232, 244, 255, .14) !important;
+  background: linear-gradient(140deg, rgba(255,255,255,.13), rgba(255,255,255,.03) 45%, rgba(190,220,240,.06)), rgba(28, 40, 52, .62) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.22), 0 14px 40px rgba(0,0,0,.4) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important; backdrop-filter: blur(28px) saturate(170%) !important;
+  color: #f4f8fc !important;
+}
+html.gs-glass .is-redesigned .mangaReaderChromeButton { min-height: 42px; border-radius: 999px !important; padding: 0 16px 0 12px; font-size: 14px; font-weight: 600; transition: background 160ms, transform 220ms var(--gs-spring); }
+html.gs-glass .is-redesigned .mangaReaderChromeButton.is-icon { width: 42px; padding: 0; }
+html.gs-glass .is-redesigned .mangaReaderChromeButton:hover { background: linear-gradient(140deg, rgba(255,255,255,.18), rgba(255,255,255,.06)), rgba(40, 56, 70, .7) !important; }
+html.gs-glass .is-redesigned .mangaReaderChromeButton:active { transform: scale(.94); }
+html.gs-glass .is-redesigned .mangaReaderChromeButton.is-active { color: #7cc0ff !important; }
+html.gs-glass .is-redesigned .mangaReaderChapterPill { min-height: 50px; border-radius: 18px !important; padding: 7px 14px 7px 18px; }
+html.gs-glass .is-redesigned .mangaReaderChapterPill strong { font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+html.gs-glass .is-redesigned .mangaReaderChapterPill small { color: rgba(222, 234, 244, .62) !important; font-size: 12px; }
+html.gs-glass .is-redesigned .mangaReaderToolRail { gap: 2px; padding: 6px !important; border-radius: 24px !important; }
+html.gs-glass .is-redesigned .mangaReaderToolRail button { width: 44px; min-width: 44px; min-height: 44px; border: 0 !important; border-radius: 50% !important; background: transparent !important; box-shadow: none !important; color: #e8f0f7 !important; transition: background 140ms, transform 200ms var(--gs-spring); }
+html.gs-glass .is-redesigned .mangaReaderToolRail button:hover:not(:disabled) { background: rgba(255,255,255,.12) !important; }
+html.gs-glass .is-redesigned .mangaReaderToolRail button:active:not(:disabled) { transform: scale(.9); }
+html.gs-glass .is-redesigned .mangaReaderToolRail button.is-active,
+html.gs-glass .is-redesigned .mangaReaderToolRail button[aria-pressed="true"] { background: rgba(10, 132, 255, .28) !important; color: #9fd0ff !important; }
+html.gs-glass .is-redesigned .mangaReaderPagedFooter { border-radius: 999px !important; }
+html.gs-glass .is-redesigned .mangaReaderPagedFooter button.is-bookmarked { color: #7cc0ff !important; }
+html.gs-glass .is-redesigned .mangaReaderProgressRail { background: rgba(28, 40, 52, .5) !important; border: 1px solid rgba(232, 244, 255, .1); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+html.gs-glass .is-redesigned .mangaReaderProgressRail button.is-read { background: rgba(124, 192, 255, .45) !important; }
+html.gs-glass .is-redesigned .mangaReaderProgressRail button.is-current { background: #0a84ff !important; box-shadow: 0 0 10px rgba(10, 132, 255, .6); }
+html.gs-glass .is-redesigned .mangaReaderTurnZone:hover { background: linear-gradient(90deg, rgba(10,132,255,.07), transparent) !important; }
+html.gs-glass .is-redesigned .mangaReaderTurnZone.is-right:hover { background: linear-gradient(-90deg, rgba(10,132,255,.07), transparent) !important; }
+html.gs-glass .is-redesigned .mangaReaderRevealControls { background: rgba(255,255,255,.34) !important; border-radius: 999px; }
+/* Side sheets: settings, chapters, pages, shortcuts, report */
+html.gs-glass .is-redesigned .mangaReaderOverlay { background: rgba(3, 8, 14, .38) !important; }
+html.gs-glass .is-redesigned :is(.mangaReaderSettingsPanel, .mangaReaderDrawerPanel, .mangaReaderPagesPanel, .mangaReaderReportPanel, .mangaReaderShortcutsPanel) {
+  border: 1px solid rgba(232, 244, 255, .14) !important; border-radius: 28px !important;
+  background: linear-gradient(140deg, rgba(255,255,255,.12), rgba(255,255,255,.02) 40%), rgba(26, 38, 50, .78) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.2), -24px 0 80px rgba(0,0,0,.45) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%) !important; backdrop-filter: blur(40px) saturate(180%) !important;
+  color: #f4f8fc;
+}
+html.gs-glass .is-redesigned :is(.mangaReaderSettingsPanel, .mangaReaderDrawerPanel, .mangaReaderPagesPanel, .mangaReaderReportPanel, .mangaReaderShortcutsPanel) header small,
+html.gs-glass .is-redesigned .mangaReaderSettingGroup output { color: #7cc0ff !important; }
+html.gs-glass .is-redesigned .mangaReaderSettingsTabs { background: rgba(255,255,255,.08) !important; border-radius: 12px; }
+html.gs-glass .is-redesigned :is(.mangaReaderSettingsTabs, .mangaReaderChoiceGrid, .mangaReaderPositionChoices) button.active { background: rgba(255,255,255,.2) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 8px rgba(0,0,0,.2); }
+html.gs-glass .is-redesigned .mangaReaderSettingGroup input[type="range"] { accent-color: #0a84ff !important; }
+html.gs-glass .is-redesigned .mangaReaderToggle.active { background: #30d158 !important; }
+@media (max-width: 760px) {
+  html.gs-glass .is-redesigned .mangaReaderToolRail { bottom: max(10px, env(safe-area-inset-bottom)) !important; }
+  html.gs-glass .is-redesigned .mangaReaderTopChrome { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); grid-template-columns: 40px minmax(0, 1fr) auto !important; gap: 6px !important; }
+  html.gs-glass .is-redesigned .mangaReaderTopActions { gap: 4px !important; }
+  html.gs-glass .is-redesigned .mangaReaderChromeButton,
+  html.gs-glass .is-redesigned .mangaReaderChromeButton.is-icon { width: 38px; min-width: 38px; min-height: 38px; padding: 0; }
+  html.gs-glass .is-redesigned .mangaReaderChapterPill { min-height: 44px; padding: 5px 10px 5px 14px; }
+  html.gs-glass .is-redesigned :is(.mangaReaderSettingsPanel, .mangaReaderDrawerPanel, .mangaReaderPagesPanel, .mangaReaderReportPanel, .mangaReaderShortcutsPanel) { border-radius: 28px 28px 22px 22px !important; }
+}

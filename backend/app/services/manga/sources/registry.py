@@ -386,7 +386,7 @@ def _chapter_cache_is_stale(source: str, source_id: str, cached: list[dict[str, 
         return True
     if listed_count > len(cached):
         return True
-    if limit > len(cached) and len(cached) in {100, 200, 500}:
+    if limit > len(cached) and len(cached) in {100, 200, 300, 500, 1000}:
         return True
     if limit > len(cached) and status.get("has_gap") and len(cached) < min(limit, 2000):
         return True
@@ -495,16 +495,21 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
     if not title:
         return candidates
 
-    for key in enabled_source_keys():
-        if key == source:
-            continue
-        if any(row.get("source") == key for row in candidates):
-            continue
+    search_keys = [
+        key for key in enabled_source_keys()
+        if key != source and key in SOURCES and not any(row.get("source") == key for row in candidates)
+    ]
+
+    async def search_source(key: str) -> tuple[str, list[Any]]:
         try:
-            matches = await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
+            return key, await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
         except Exception as exc:
             logger.info("manga merge search skipped source=%s title=%r: %s", key, title, exc)
-            continue
+            return key, []
+
+    # Search every other source at once: one slow catalogue must not push the
+    # merged chapter list past the reader's request timeout.
+    for key, matches in await asyncio.gather(*(search_source(key) for key in search_keys)):
         for match in matches:
             payload = match.asdict()
             if not _same_work(payload, [primary], title):
@@ -549,10 +554,9 @@ async def get_series_with_chapters(source: str, source_id: str, refresh: bool = 
         data = await get_chapters(candidate.get("source") or "", candidate.get("source_id") or "", refresh=refresh, limit=limit)
         return candidate, data.get("chapters") or [], data.get("chapter_status") or {}
 
-    loaded: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = []
-    for candidate in candidates:
+    async def safe_load(candidate: dict[str, Any]):
         try:
-            loaded.append(await load(candidate))
+            return await load(candidate)
         except Exception as exc:
             logger.info(
                 "manga candidate chapters skipped source=%s source_id=%s: %s",
@@ -560,6 +564,11 @@ async def get_series_with_chapters(source: str, source_id: str, refresh: bool = 
                 candidate.get("source_id"),
                 exc,
             )
+            return None
+
+    loaded: list[tuple[dict[str, Any], list[dict[str, Any]], dict[str, Any]]] = [
+        row for row in await asyncio.gather(*(safe_load(candidate) for candidate in candidates)) if row
+    ]
 
     grouped = [(series, chapters) for series, chapters, _status in loaded if chapters]
     chapters = _merge_chapter_rows(grouped, primary.get("source") or source)[:limit] if grouped else []
