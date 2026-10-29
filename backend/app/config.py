@@ -127,8 +127,17 @@ class Settings(BaseSettings):
 # data and win over the process environment, so an admin can change a key
 # without editing .env.docker on the host.
 ENV_OVERRIDES_FILENAME = "env_overrides.json"
-# Never editable from the UI: moving this would hide the overrides file itself.
-ENV_OVERRIDE_LOCKED = frozenset({"app_user_data_dir"})
+# Never editable from the UI: moving app_user_data_dir would hide the overrides
+# file itself, and the binary paths are programs PiMedia executes, so letting
+# the web UI point them anywhere would turn a stolen admin session into shell
+# access on the host.
+ENV_OVERRIDE_LOCKED = frozenset({
+    "app_user_data_dir",
+    "musicreq_ytdlp",
+    "musicreq_beets",
+    "music_beet_bin",
+    "kepubify_path",
+})
 
 
 def env_overrides_path(base: Settings | None = None) -> Path:

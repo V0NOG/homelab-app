@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
+from app.services import net_safety
 
 logger = logging.getLogger("routers.youtube")
 router = APIRouter()
@@ -31,6 +32,15 @@ _YT_QUEUE_LOCK = asyncio.Lock()
 def _ytdlp() -> str:
     import shutil
     return shutil.which("yt-dlp") or get_settings().musicreq_ytdlp
+
+
+async def _validate_public_url(url: str) -> str:
+    """Like _validate_url, but also refuses LAN, loopback and other private
+    hosts so yt-dlp can't be pointed at the services beside PiMedia."""
+    url = _validate_url(url)
+    if url and not await net_safety.url_is_public_async(url):
+        raise HTTPException(status_code=400, detail="URL must point to a public website")
+    return url
 
 
 def _validate_url(url: str) -> str:
@@ -70,7 +80,7 @@ async def youtube_download(req: Request):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-    url = _validate_url(body.get("url") or "")
+    url = await _validate_public_url(body.get("url") or "")
     if not url:
         raise HTTPException(status_code=400, detail="url is required")
 
@@ -82,7 +92,9 @@ async def youtube_download(req: Request):
     dest = _resolve_youtube_dest(settings.youtube_base_dir, subfolder)
     dest.mkdir(parents=True, exist_ok=True)
 
-    output_tpl = str(dest / (f"{title}.%(ext)s" if title else "%(title)s.%(ext)s"))
+    # A literal % in the title would otherwise be read as a yt-dlp template field.
+    safe_title = title.replace("%", "%%")
+    output_tpl = str(dest / (f"{safe_title}.%(ext)s" if title else "%(title)s.%(ext)s"))
     cmd = [
         _ytdlp(),
         "--format", "bestvideo+bestaudio/best/mp4/m4a/bestaudio",
@@ -160,7 +172,7 @@ async def playlist_info(req: Request):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
-    url = _validate_url(body.get("url") or "")
+    url = await _validate_public_url(body.get("url") or "")
     if not url:
         raise HTTPException(status_code=400, detail="url is required")
 

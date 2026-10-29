@@ -135,6 +135,19 @@ def _selected_roots(claims: dict, root: str = "") -> list[Path]:
     return fm.allowed_roots(claims)
 
 
+def _writable_roots(claims: dict, root: str = "") -> list[Path]:
+    """Roots a caller may change. Admins can change every root they can see;
+    everyone else can only change their own my-files folder, so a regular
+    account can't delete or overwrite the shared libraries."""
+    if claims.get("role") == "admin":
+        return _selected_roots(claims, root)
+    if root and root != "my-files":
+        raise HTTPException(status_code=403, detail="Only admins can change shared library folders")
+    own = fm.user_root(claims.get("sub") or "unknown")
+    own.mkdir(parents=True, exist_ok=True)
+    return [own]
+
+
 def _download_target(claims: dict, path: str, root: str = "") -> Path:
     roots = _selected_roots(claims, root)
     if not path.strip():
@@ -468,20 +481,35 @@ async def _probe_browser_video(target: Path) -> dict:
     }
 
 
+def _inline_safe(media_type: str) -> bool:
+    # HTML, SVG, XML and scripts would run in PiMedia's origin (and could read
+    # the signed-in user's token), so only passive media opens inline.
+    if media_type in {"application/pdf", "text/plain"}:
+        return True
+    return media_type.startswith(("video/", "audio/", "image/")) and media_type != "image/svg+xml"
+
+
 def _file_response(target: Path, *, disposition: str = "attachment"):
     encoded_name = _urlquote(target.name, safe='')
     ascii_name = re.sub(r'[^A-Za-z0-9._ -]+', '_', target.name).replace('"', '')
     media_type = "application/octet-stream"
     if disposition == "inline":
         media_type = mimetypes.guess_type(target.name)[0] or media_type
+        if not _inline_safe(media_type):
+            media_type, disposition = "application/octet-stream", "attachment"
+    headers = {
+        "Content-Disposition": f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
+        "X-Download-Filename": encoded_name,
+    }
+    if media_type != "application/pdf":
+        # Browsers won't render PDFs under a sandbox CSP; everything else
+        # gets one so a served file can never script the app.
+        headers["Content-Security-Policy"] = "default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'; sandbox"
     return FileResponse(
         path=str(target),
         filename=target.name,
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'{disposition}; filename="{ascii_name}"; filename*=UTF-8\'\'{encoded_name}',
-            "X-Download-Filename": encoded_name,
-        },
+        headers=headers,
     )
 
 
@@ -816,7 +844,7 @@ async def download_file(req: Request, path: str = "", root: str = ""):
 async def upload_file(req: Request, path: str = Form(""), file: UploadFile = File(...)):
     claims = require_auth(req)
     root_name = (req.query_params.get("root") or "").strip()
-    roots = _selected_roots(claims, root_name)
+    roots = _writable_roots(claims, root_name)
 
     if path.strip():
         try:
@@ -875,7 +903,7 @@ async def rename_file(req: Request):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
-    roots = _selected_roots(claims, (body.get("root") or "").strip())
+    roots = _writable_roots(claims, (body.get("root") or "").strip())
     path = _exact_body_path(body)
     new_name = (body.get("new_name") or "").strip()
     if not path.strip() or not new_name:
@@ -898,7 +926,7 @@ async def delete_file(req: Request):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
-    roots = _selected_roots(claims, (body.get("root") or "").strip())
+    roots = _writable_roots(claims, (body.get("root") or "").strip())
     path = _exact_body_path(body)
     if not path.strip():
         raise HTTPException(status_code=400, detail="path required")
@@ -920,7 +948,7 @@ async def make_dir(req: Request):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
-    roots = _selected_roots(claims, (body.get("root") or "").strip())
+    roots = _writable_roots(claims, (body.get("root") or "").strip())
     path = _exact_body_path(body)
     name = (body.get("name") or "").strip()
     if not name:
