@@ -1057,15 +1057,21 @@ function activityView() {
 	      // Local music recommendations already carry the Navidrome album ID,
 	      // even when their serialized artworkUrl is empty. Use the authenticated
 	      // cached cover route instead of showing an unadorned music card.
-	      const mangaArtwork = target === 'manga'
-	        ? (item?.cover_object_url || (item?.available_sources || []).map(src => src?.cover_url || src?.coverUrl || '').find(Boolean) || '')
-	        : '';
-	      const rawImage = suppliedArtwork || mangaArtwork || (
+	      // Manga: use the same cover order as the Manga app (stored cover,
+	      // then each source's cover) and keep the others as fallbacks, since
+	      // a single manga CDN often refuses a cover.
+	      const mangaCovers = target === 'manga'
+	        ? [...new Set([
+	          item?.cover_object_url, item?.cover_url, item?.coverUrl,
+	          ...(item?.available_sources || []).map(src => src?.cover_url || src?.coverUrl || ''),
+	        ].map(url => this.mangaArtworkUrl(url)).filter(Boolean))]
+	        : [];
+	      const rawImage = target === 'manga' ? (mangaCovers[0] || '') : (suppliedArtwork || (
 	        target === 'music' && item?.album?.id && typeof API !== 'undefined' && API.naviCoverUrl
 	          ? API.naviCoverUrl(item.album.id)
 	          : ''
-	      );
-	      const image = target === 'manga' ? this.mangaArtworkUrl(rawImage) : rawImage;
+	      ));
+	      const image = rawImage;
       const meta = [
         section,
         target === 'torrents' ? (item?.type === 'tv' ? 'TV' : 'Movie') : '',
@@ -1082,6 +1088,7 @@ function activityView() {
         meta,
         overview: item?.overview || item?.description || item?.summary || '',
 	        image: this.normalizeArtworkUrl(image),
+        imageAlternates: mangaCovers.slice(1, 3),
         query: item?.searchQuery || title,
         raw: item,
       };
@@ -1618,9 +1625,8 @@ function activityView() {
       // A generated title cover is always the final image layer. If an
       // upstream cover disappears, the card never becomes blank or exposes
       // the browser's broken-image/question-mark treatment.
-      const layers = image
-        ? `url("${String(image).replace(/"/g, '%22')}"),url("${fallback}")`
-        : `url("${fallback}")`;
+      const urls = [image, ...(item?.imageAlternates || [])].filter(Boolean);
+      const layers = [...urls.map(url => `url("${String(url).replace(/"/g, '%22')}")`), `url("${fallback}")`].join(',');
       return `--home-cover-image:${layers};--home-cover-a:${colors[0]};--home-cover-b:${colors[1]}`;
     },
 

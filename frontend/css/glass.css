@@ -134,8 +134,10 @@ html.gs-glass .pmMobileHero {
   html.gs-glass .mangaDesktopV2Side { width: var(--gs-col) !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }
   html.gs-glass .utilityDesktopV2Side { width: var(--gs-col) !important; }
   html.gs-glass .utilityDesktopV2Top { left: var(--gs-col) !important; }
-  html.gs-glass .offlinePage,
-  html.gs-glass .filesPage { padding-left: calc(var(--gs-col) + 30px) !important; }
+  /* Files and Offline are fixed full-screen pages stacked above the sidebar;
+     start them beside it so the sidebar stays clickable. */
+  html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage) { left: var(--gs-col) !important; right: 0 !important; width: auto !important; }
+  html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage):not(.pmDetailActive) { padding-left: 30px !important; }
   html.gs-glass .queueDesktopV3Shell,
   html.gs-glass .queuePage { padding-left: var(--gs-col); }
 }
@@ -394,10 +396,10 @@ html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesk
   cursor: pointer; transition: background 160ms, opacity 160ms, transform 200ms var(--gs-spring);
 }
 html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:is([type="submit"], :last-of-type) {
-  background: linear-gradient(180deg, #2b95ff, #0a7cf0) !important; color: #fff !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 4px 12px rgba(10, 132, 255, .28) !important;
+  background: var(--gs-lens) !important; color: var(--gs-ink-on-lens) !important;
+  box-shadow: var(--gs-depth) !important;
 }
-html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:hover { filter: brightness(1.08); }
+html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:hover:not(:disabled) { box-shadow: var(--gs-depth), var(--gs-lens-glow) !important; }
 html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:active { transform: scale(.94); }
 html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:disabled { opacity: .4; box-shadow: none !important; cursor: default; }
 html.gs-glass :is(.homeDesktopV2Top form, .torrentDesktopV3TopSearch, .musicDesktopV2Global > form, .booksDesktopV2GlobalSearch, .mangaDesktopV2GlobalSearch, .utilityDesktopV2Top > form) > button:has(> svg:only-child) { width: 32px; padding: 0 !important; }

@@ -6,7 +6,7 @@ glass look needs those surfaces translucent so the scenic backdrop shows
 through. Rather than hand-editing thousands of rules, this script finds every
 dark, opaque colour in background/border declarations (and in surface-like
 custom properties) and re-emits the same selector, inside the same @media
-block, prefixed with `html.gs-glass:not([data-theme="light"])`, with the colour
+block, prefixed with `:where(html.gs-glass:not([data-theme="light"]))`, with the colour
 swapped for a translucent glass tint. Readers and players keep their colours.
 
 Run after editing app.css:  python3 tools/build_glass_sweep.py
@@ -16,7 +16,9 @@ import re, sys, pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / 'frontend/css/app.css'
 OUT = ROOT / 'frontend/css/glass-sweep.css'
-PREFIX = 'html.gs-glass:not([data-theme="light"])'
+# :where() keeps each swept rule at its original specificity, so state rules
+# in app.css (.active, :hover, .is-on) still win over the swept base rule.
+PREFIX = ':where(html.gs-glass:not([data-theme="light"]))'
 
 SKIP_SEL = re.compile(r'data-theme="?light|reader|Reader|player|Player|video|Video|lightbox|Lightbox|'
                       r'loginScreen|loginBox|pageViewer|Viewer|spread|Spread|scrim|Scrim|backdrop|Backdrop|'
@@ -114,9 +116,9 @@ def prefix_selector(sel):
         if SKIP_SEL.search(s):
             continue
         if s.startswith(':root'):
-            out.append(PREFIX + s[5:])
+            out.append(':root:where(.gs-glass:not([data-theme="light"]))' + s[5:])
         elif re.match(r'html\b', s):
-            out.append(PREFIX + s[4:])
+            out.append('html:where(.gs-glass:not([data-theme="light"]))' + s[4:])
         else:
             out.append(PREFIX + ' ' + s)
     return ', '.join(out)

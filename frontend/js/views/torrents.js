@@ -338,6 +338,7 @@ function torrentsView() {
     desktopTorrentHistoryFilter: 'all',
     desktopTorrentSearchSelected: null,
     torrentQuickDownloadActive: false,
+    torrentLastQueued: null,
     torrentQuickDownloadTitle: '',
     desktopTorrentDetailReturn: 'discover',
     desktopTorrentAppSwitcherOpen: false,
@@ -4196,7 +4197,15 @@ function torrentsView() {
           allow_duplicate_episode: this.torrentDetailDownloadScope === 'episode' && this.torrentDuplicateEpisodeOverride,
           seasons: this.mobileTorrentScope === 'bundle' ? this.torrentMobileBundleSeasons(item) : [],
         });
-        Alpine.store('app').toast('Download started · follow it in Queue', 'ok', 4500);
+        const releaseName = item.torrentTitle || item.title || 'Torrent';
+        this.torrentLastQueued = {
+          key,
+          media: this.torrentCinemaTitle(item),
+          release: releaseName,
+          facts: this.torrentReleaseFacts(item),
+          at: Date.now(),
+        };
+        Alpine.store('app').toast(`Downloading ${releaseName}`, 'ok', 5000);
         await Alpine.store('queue').poll?.();
         this.scheduleTorrentKickstart(data?.id);
         this.torrentDuplicateEpisodeOverride = false;
@@ -4412,6 +4421,41 @@ function torrentsView() {
     dlKey(item) {
       item = item || {};
       return item.info_hash || item.magnet || item.title;
+    },
+
+    // Short facts for the release PiMedia is about to download, so the
+    // person can see it is the right thing before and after they tap.
+    torrentReleaseFacts(item = this.selectedTorrent) {
+      if (!item) return [];
+      const size = item.size || (item.size_bytes && typeof fmtBytes === 'function' ? fmtBytes(item.size_bytes) : '');
+      return [
+        this.torrentQualityLabel(item),
+        size,
+        item.seeders != null ? `${item.seeders} seeders` : '',
+        this.sourceLabel(item.source),
+      ].filter(Boolean);
+    },
+
+    torrentReleaseScopeText() {
+      const title = this.torrentCinemaTitle(this.selectedTorrent || {});
+      const kind = this.torrentMediaKind(this.selectedTorrent);
+      if (kind === 'movie') return `${title} · full movie`;
+      const season = `Season ${Number(this.torrentDetailSeason || 1)}`;
+      const scope = this.mobileTorrentScope;
+      if (scope === 'bundle') return `${title} · all ${this.torrentMobileBundleSeasons().length || ''} seasons`.replace('all  seasons', 'all seasons');
+      if (scope === 'episode') return `${title} · ${season}, episode ${Number(this.torrentDetailEpisode || 1)}`;
+      if (scope === 'missing') return `${title} · ${season}, only missing episodes`;
+      if (scope === 'released') return `${title} · ${season}, released episodes`;
+      return `${title} · ${season}`;
+    },
+
+    torrentPlanState() {
+      if (this.alternativesLoading || this.torrentSeasonPlanLoading || this.torrentDuplicateLoading) return 'checking';
+      if (this.selectedTorrent && this._dl[this.dlKey(this.selectedTorrent)]) return 'starting';
+      if (this.torrentLastQueued && this.selectedTorrent && this.torrentLastQueued.key === this.dlKey(this.selectedTorrent)) return 'queued';
+      if (this.torrentManualModeActive() && !this.manualTorrentSelectionKey) return 'pick';
+      if (!this.selectedTorrent || (!this.hasValidMagnet(this.selectedTorrent) && this.torrentMediaKind(this.selectedTorrent) === 'movie')) return 'none';
+      return 'ready';
     },
 
     torrentQualityLabel(item = {}) {

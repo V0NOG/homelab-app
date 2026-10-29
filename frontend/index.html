@@ -23,10 +23,10 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=433" />
   <link rel="stylesheet" href="/css/app.css?v=441" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
-  <link rel="stylesheet" href="/css/glass-sweep.css?v=1" />
-  <link rel="stylesheet" href="/css/glass.css?v=5" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=4" />
-  <script>window.PIMEDIA_ASSET_VERSION = '443';</script>
+  <link rel="stylesheet" href="/css/glass-sweep.css?v=2" />
+  <link rel="stylesheet" href="/css/glass.css?v=6" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=5" />
+  <script>window.PIMEDIA_ASSET_VERSION = '444';</script>
   <script>try{if((localStorage.getItem('hl_glass')||'soft')!=='off'){document.documentElement.classList.add('gs-glass');if((localStorage.getItem('hl_glass')||'soft')==='soft')document.documentElement.classList.add('gs-soft');}}catch(e){document.documentElement.classList.add('gs-glass','gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2065,7 +2065,7 @@
             <p class="torrentMobileV2PlanStatus" x-show="torrentSeasonPlanStatus" x-text="torrentSeasonPlanStatus"></p>
           </section>
           <section class="torrentMobileV2Panel torrentMobileV3Plan"><header><span><small>2 · Choose matching</small><strong>How should PiMedia match it?</strong></span><i>Selection stays fixed</i></header><button type="button" :class="{active:!mobileTorrentManualMode}" :aria-pressed="!mobileTorrentManualMode" @click="setTorrentManualMode(false)"><i class="torrentChoiceRadio"><b></b></i><span><strong>Best automatic match</strong><small>Correct title and episodes, English subtitles, healthy seeders.</small></span></button><button type="button" :class="{active:mobileTorrentManualMode}" :aria-pressed="mobileTorrentManualMode" @click="openSelectedManualTorrentSearch()"><i class="torrentChoiceRadio"><b></b></i><span><strong>Let me choose the source</strong><small>Search Pirate Bay directly and show every matching torrent.</small></span></button><article><header><span><strong x-text="alternativesLoading?'Finding the best release…':(selectedTorrent?.torrentTitle||selectedTorrent?.title||'No seeded match yet')"></strong><small x-text="[selectedTorrent?.size||(selectedTorrent?.size_bytes?fmtSize(selectedTorrent.size_bytes):''),(selectedTorrent?.seeders??0)+' seeders',torrentSubtitleLabel(selectedTorrent)].filter(Boolean).join(' · ')"></small></span><b x-text="hasValidMagnet(selectedTorrent)?'Verified':'Checking'"></b></header><div><i x-text="torrentMobileReleaseStatus()"></i><i>English subs preferred</i><i>Jellyfin naming ready</i></div></article><p class="torrentMobileV2Duplicate" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section>
-          <div class="torrentMobileV3Sticky"><span><strong x-text="torrentMobilePrimaryLabel()"></strong><small x-text="mobileTorrentManualMode?(manualTorrentSelectionKey?'Manual source selected':'Choose a source below'):'Best automatic match'"></small></span><button type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (mobileTorrentManualMode && !manualTorrentSelectionKey) || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button></div>
+          <div class="torrentMobileV3Sticky"><span><strong x-text="torrentMobilePrimaryLabel()"></strong><small x-text="torrentPlanState()==='queued' ? '✓ Started · ' + (torrentLastQueued?.release || '') : (mobileTorrentManualMode && !manualTorrentSelectionKey ? 'Choose a source below' : [selectedTorrent?.torrentTitle || selectedTorrent?.title, ...torrentReleaseFacts().slice(0, 2)].filter(Boolean).join(' · '))"></small></span><button type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading || torrentDuplicateLoading || torrentSeasonPlanLoading || torrentSeasonPlanQueuing || (mobileTorrentManualMode && !manualTorrentSelectionKey) || (selectedTorrent && !!_dl[dlKey(selectedTorrent)])" x-text="torrentMobilePrimaryLabel()"></button></div>
         </section>
 
         <section class="torrentMobileV2Subpage" x-show="mobileTorrentReviewOpen" x-cloak>
@@ -2180,7 +2180,7 @@
                     <button class="torrentManualMore" type="button" x-show="manualTorrentHasMore" @click="searchManualTorrentCandidates(true)" :disabled="manualTorrentLoading">Load the next result page</button>
                   </section>
                 </section>
-                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should PiMedia match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="setTorrentManualMode(false)"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="openSelectedManualTorrentSearch()"><i></i><span><strong>Let me choose the source</strong><small>Every release opens in the larger workspace</small></span></button><section class="torrentDesktopV3PinnedRelease" x-show="desktopTorrentManualMode" x-cloak><small>Selected release</small><strong x-text="selectedTorrent?.torrentTitle||selectedTorrent?.title||'Choose a release on the left'"></strong><span x-text="manualTorrentSelectionKey?[sourceLabel(selectedTorrent?.source),selectedTorrent?.seeders!=null?selectedTorrent.seeders+' seeders':''].filter(Boolean).join(' · '):'Nothing selected yet'"></span></section><button class="torrentDesktopV3Download" type="button" @click="torrentMobilePrimaryAction()" :disabled="alternativesLoading||torrentDuplicateLoading||torrentSeasonPlanLoading||torrentSeasonPlanQueuing||!selectedTorrent||(desktopTorrentManualMode&&!manualTorrentSelectionKey)" x-text="torrentMobilePrimaryLabel()"></button></aside>
+                <aside class="torrentDesktopV3Plan"><span class="torrentDesktopV3Eyebrow">Download plan</span><h3>How should PiMedia match it?</h3><button type="button" :class="{active:!desktopTorrentManualMode}" @click="setTorrentManualMode(false)"><i></i><span><strong>Best automatic match</strong><small>Correct title, selected episodes, English subtitles</small></span></button><button type="button" :class="{active:desktopTorrentManualMode}" @click="openSelectedManualTorrentSearch()"><i></i><span><strong>Let me choose the source</strong><small>Every release opens in the larger workspace</small></span></button><section class="torrentDesktopV3Release" :class="'is-'+torrentPlanState()" aria-live="polite"><small x-text="torrentManualModeActive() ? 'Your chosen release' : 'PiMedia will download'"></small><strong x-text="torrentPlanState()==='pick' ? 'Pick a release on the left' : (torrentPlanState()==='checking' ? 'Finding the best release…' : (selectedTorrent?.torrentTitle||selectedTorrent?.title||'No release found yet'))"></strong><span class="torrentDesktopV3ReleaseFor" x-show="torrentPlanState()!=='pick'" x-text="'For ' + torrentReleaseScopeText()"></span><span class="torrentDesktopV3ReleaseFacts" x-show="['ready','starting','queued'].includes(torrentPlanState())"><template x-for="fact in torrentReleaseFacts()" :key="fact"><i x-text="fact"></i></template></span><p class="bad" x-show="torrentDuplicateStatus" x-text="torrentDuplicateStatus"></p></section><button class="torrentDesktopV3Download" type="button" x-show="torrentPlanState()!=='queued'" @click="torrentMobilePrimaryAction()" :disabled="['checking','starting','pick','none'].includes(torrentPlanState())||torrentSeasonPlanQueuing" x-text="torrentMobilePrimaryLabel()"></button><div class="torrentDesktopV3Started" x-show="torrentPlanState()==='queued'" x-cloak><span>✓</span><p><strong>Download started</strong><small x-text="torrentLastQueued?.release || ''"></small></p><button type="button" @click="setTorrentDesktopSection('transfers')">Open transfers</button></div></aside>
               </div>
             </section>
 
@@ -12592,32 +12592,39 @@
     <div class="gsQuick" x-data="{ gmode: window.PiMediaGlass?.mode || 'soft' }">
       <header class="gsQHead">
         <span class="gsQAvatar" x-text="String($store.app.user?.display_name || $store.app.user?.username || 'P').slice(0,1).toUpperCase()"></span>
-        <span><strong x-text="$store.app.user?.display_name || $store.app.user?.username || 'Account'"></strong><small x-text="$store.app.isAdmin ? 'Administrator' : 'Member'"></small></span>
+        <span><strong x-text="$store.app.user?.display_name || $store.app.user?.username || 'Account'"></strong><small x-text="$store.app.isAdmin ? 'Administrator · PiMedia' : 'Member · PiMedia'"></small></span>
         <button type="button" class="gsQClose" @click="$store.app.closeSettingsOverlay()" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </header>
       <p class="gsQLabel">Server</p>
-      <div class="gsQGroup">
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('health')"><i class="gsQIcon" style="--q:#30d158"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></i><span><strong>Health</strong><small>Services and uptime</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('storage')"><i class="gsQIcon" style="--q:#8e8e93"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></i><span><strong>Storage</strong><small>NAS and cleanup</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('library')"><i class="gsQIcon" style="--q:#0a84ff"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M10 9.5v4l3.5-2Z"/></svg></i><span><strong>Library</strong><small>Media scan settings</small></span><b class="gsQChev">›</b></button>
+      <div class="gsQGrid">
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('health')"><i><svg viewBox="0 0 24 24"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></i><span><strong>Health</strong><small>Services and uptime</small></span></button>
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('storage')"><i><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></i><span><strong>Storage</strong><small>NAS and cleanup</small></span></button>
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('library')"><i><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M10 9.5v4l3.5-2Z"/></svg></i><span><strong>Library</strong><small>Media scans</small></span></button>
+        <button type="button" class="gsQTile" x-show="$store.app.isAdmin" @click="$store.app.openSettingsSection('users')"><i><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 3.5 6"/></svg></i><span><strong>Users</strong><small>Accounts and access</small></span></button>
       </div>
       <p class="gsQLabel">Apps</p>
-      <div class="gsQGroup">
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('manga')"><i class="gsQIcon" style="--q:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Zm9-1.5h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13Z"/></svg></i><span><strong>Manga</strong><small>Sources and chapters</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('navidrome')"><i class="gsQIcon" style="--q:#bf5af2"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></i><span><strong>Navidrome</strong><small>Music repairs</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('ereaders')"><i class="gsQIcon" style="--q:#64d2ff"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 7h6M9 11h6M9 15h3"/></svg></i><span><strong>E-Readers</strong><small>Kindle and Kobo</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" role="switch" :aria-checked="!$store.nowPlaying.jellyfinHidden" @click="$store.nowPlaying.jellyfinHidden ? $store.nowPlaying.showJellyfin() : $store.nowPlaying.hideJellyfin()"><i class="gsQIcon" style="--q:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></i><span><strong>Show what I'm watching</strong><small x-text="$store.nowPlaying.jellyfinHidden ? 'Jellyfin now playing is hidden' : 'Jellyfin now playing is visible'"></small></span><b class="gsQSwitch" :class="{on: !$store.nowPlaying.jellyfinHidden}"></b></button>
+      <div class="gsQGrid">
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('manga')"><i><svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Zm9-1.5h5.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H13Z"/></svg></i><span><strong>Manga</strong><small>Sources and chapters</small></span></button>
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('navidrome')"><i><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></i><span><strong>Navidrome</strong><small>Music repairs</small></span></button>
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('ereaders')"><i><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 7h6M9 11h6M9 15h3"/></svg></i><span><strong>E-Readers</strong><small>Kindle and Kobo</small></span></button>
+        <button type="button" class="gsQTile" @click="$store.app.openSettingsSection('account')"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></i><span><strong>Account</strong><small>Profile and look</small></span></button>
       </div>
-      <p class="gsQLabel">Look</p>
-      <div class="gsQSeg" role="radiogroup" aria-label="Glass look">
-        <template x-for="m in [['soft','Soft'],['vivid','Vivid'],['off','Classic']]" :key="m[0]">
-          <button type="button" role="radio" :aria-checked="gmode===m[0]" :class="{active: gmode===m[0]}" @click="window.PiMediaGlass && window.PiMediaGlass.setMode(m[0]); gmode=m[0]" x-text="m[1]"></button>
-        </template>
+      <div class="gsQRowLine">
+        <i><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></i>
+        <span><strong>Now playing</strong><small x-text="$store.nowPlaying.jellyfinHidden ? 'Hidden from others' : 'Others can see what you watch'"></small></span>
+        <div class="gsSeg gsQSmallSeg" role="radiogroup" aria-label="Show what I'm watching">
+          <button type="button" role="radio" :aria-checked="!$store.nowPlaying.jellyfinHidden" :class="{active: !$store.nowPlaying.jellyfinHidden}" @click="$store.nowPlaying.jellyfinHidden && $store.nowPlaying.showJellyfin()">Show</button>
+          <button type="button" role="radio" :aria-checked="$store.nowPlaying.jellyfinHidden" :class="{active: $store.nowPlaying.jellyfinHidden}" @click="!$store.nowPlaying.jellyfinHidden && $store.nowPlaying.hideJellyfin()">Hide</button>
+        </div>
       </div>
-      <p class="gsQLabel">You</p>
-      <div class="gsQGroup">
-        <button type="button" class="gsQRow" x-show="$store.app.isAdmin" @click="$store.app.openSettingsSection('users')"><i class="gsQIcon" style="--q:#ff375f"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a5 5 0 0 1 3.5 6"/></svg></i><span><strong>Users</strong><small>Accounts and access</small></span><b class="gsQChev">›</b></button>
-        <button type="button" class="gsQRow" @click="$store.app.openSettingsSection('account')"><i class="gsQIcon" style="--q:#636366"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></i><span><strong>Account</strong><small>Session, profile and appearance</small></span><b class="gsQChev">›</b></button>
+      <div class="gsQRowLine">
+        <i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z"/></svg></i>
+        <span><strong>Look</strong><small>Glass on this device</small></span>
+        <div class="gsSeg gsQSmallSeg" role="radiogroup" aria-label="Glass look">
+          <template x-for="m in [['soft','Soft'],['vivid','Vivid'],['off','Classic']]" :key="m[0]">
+            <button type="button" role="radio" :aria-checked="gmode===m[0]" :class="{active: gmode===m[0]}" @click="window.PiMediaGlass && window.PiMediaGlass.setMode(m[0]); gmode=m[0]" x-text="m[1]"></button>
+          </template>
+        </div>
       </div>
       <footer class="gsQFoot">
         <button type="button" class="gsQAll" @click="$store.app.openSettingsSection('health')">All settings</button>
@@ -12805,8 +12812,8 @@
 <script defer src="/js/api.js?v=431"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=442"></script>
-<script defer src="/js/views/activity.js?v=443"></script>
-<script defer src="/js/views/torrents.js?v=443"></script>
+<script defer src="/js/views/activity.js?v=444"></script>
+<script defer src="/js/views/torrents.js?v=444"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=429"></script>
 <script defer src="/js/views/files.js?v=426"></script>
