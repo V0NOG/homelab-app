@@ -89,3 +89,50 @@ def test_cached_recommendations_with_share_cards_or_blank_covers_are_rebuilt(mon
     assert registry._recommendation_cache_get("share") is None
     assert registry._recommendation_cache_get("blank") is None
     assert registry._recommendation_cache_get("good") is good
+
+
+def test_hivetoons_fills_chapters_hidden_behind_show_all():
+    from app.services.manga.sources import hivetoons
+
+    slug = "reborn-rich-the-youngest-son-of-a-conglomerate"
+    links = "".join(
+        f'<a href="https://hivetoons.org/series/{slug}/chapter-{n}">Chapter {n}</a>' for n in range(234, 209, -1)
+    )
+    html = (
+        f'<html><body><a href="/series/{slug}/chapter-0">Start Reading Chapter 0</a>{links}</body></html>'
+    )
+    chapters = hivetoons._parse_chapters(slug, html, 2000)
+    numbers = [c.chapter for c in chapters]
+    assert numbers[0] == "234" and numbers[-1] == "0"
+    assert len(chapters) == 235
+    assert len(set(numbers)) == 235
+    zero = chapters[-1]
+    assert zero.title == ""
+    filled = next(c for c in chapters if c.chapter == "57")
+    assert hivetoons._decode_path(filled.source_id) == f"/series/{slug}/chapter-57"
+    assert [c.chapter for c in hivetoons._parse_chapters(slug, html, 30)][:2] == ["234", "233"]
+
+
+def test_subtitled_title_matches_short_title_on_other_sources(monkeypatch):
+    primary = {"source": "hivetoons", "source_id": "rr", "title": "Reborn Rich – The Youngest Son of a Conglomerate"}
+    assert registry._same_work({"title": "Reborn Rich"}, [primary], primary["title"])
+    assert not registry._same_work({"title": "Reborn as the Enemy Prince"}, [primary], primary["title"])
+
+    queries = []
+
+    class Fake:
+        async def search(self, title, limit=4):
+            queries.append(title)
+            if title == "Reborn Rich":
+                from app.services.manga.schemas import MangaSearchResult
+                return [MangaSearchResult(source="mgeko", source_id="reborn-rich", title="Reborn Rich")]
+            return []
+
+    monkeypatch.setattr(registry, "SOURCES", {"hivetoons": Fake(), "mgeko": Fake()})
+    monkeypatch.setattr(registry, "enabled_source_keys", lambda explicit=None: ["hivetoons", "mgeko"])
+    monkeypatch.setattr(registry.store, "get_source_mappings", lambda source, source_id: [])
+    monkeypatch.setattr(registry.store, "upsert_series", lambda payload: None)
+    monkeypatch.setattr(registry.store, "upsert_source_mapping", lambda *args: None)
+    candidates = asyncio.run(registry._mapped_series_candidates(primary, refresh=False))
+    assert queries == [primary["title"], "Reborn Rich"]
+    assert [c["source"] for c in candidates] == ["hivetoons", "mgeko"]

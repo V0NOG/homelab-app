@@ -246,6 +246,8 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
         if f"/series/{source_id}" not in path and "/chapter" not in path and "/read/" not in path and "/reader/" not in path:
             continue
         label = _clean(link.get_text(" "))
+        # "Start Reading Chapter 0" / "Continue Chapter 12" call-to-action buttons.
+        label = re.sub(r"^(?:start|continue)\s+reading\s+", "", label, flags=re.I)
         chapter = _chapter_number(label) or _chapter_number(path)
         if not chapter:
             continue
@@ -269,8 +271,34 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
         ))
         if len(chapters) >= limit:
             break
+    chapters = _fill_chapter_gaps(source_id, chapters)
     chapters.sort(key=lambda c: (c.numeric_chapter(), c.source_id), reverse=True)
-    return chapters
+    return chapters[:limit]
+
+
+def _fill_chapter_gaps(source_id: str, chapters: list[MangaChapter]) -> list[MangaChapter]:
+    """The series page only renders the newest ~25 chapters ("Show All" loads the
+    rest client-side), but every chapter lives at /series/<slug>/chapter-<n>.
+    Add the missing whole-numbered chapters so the list starts at chapter 1."""
+    numbers = {c.numeric_chapter() for c in chapters if c.numeric_chapter() >= 0}
+    if not numbers:
+        return chapters
+    first = 0 if 0 in numbers else 1
+    filled = list(chapters)
+    for number in range(first, int(max(numbers))):
+        if float(number) in numbers:
+            continue
+        path = f"/series/{source_id}/chapter-{number}"
+        filled.append(MangaChapter(
+            source="hivetoons",
+            source_id=_encode_path(path),
+            series_source_id=source_id,
+            chapter=str(number),
+            language="en",
+            groups=["HiveToons"],
+            readable_at=_absolute(path),
+        ))
+    return filled
 
 
 def _parse_pages(html: str) -> list[dict[str, Any]]:
