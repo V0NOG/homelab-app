@@ -2418,16 +2418,13 @@ def test_frontend_manual_torrent_selection_is_pinned_and_seasons_stay_authoritat
     assert "English subtitles indicated" in js
 
 
-def test_frontend_auto_review_drains_bursty_media_completions():
+def test_auto_review_runs_on_the_server_not_in_the_browser():
     js = (repo_root() / "frontend/js/views/torrents.js").read_text()
+    main = (repo_root() / "backend/app/main.py").read_text()
 
-    assert "scheduleAutoProcessSafeTorrentReviews" in js
-    assert "cooldownRemaining + 50" in js
-    assert "ready.slice(0, 4)" in js
-    assert "_autoReviewAttemptedAt" in js
-    assert "this.torrentCinemaReadyItems(0)" in js
-    assert "ready.length > batch.length" in js
-    assert "this.scheduleAutoProcessSafeTorrentReviews(5100)" in js
+    # Moves used to happen only while someone had the Torrents tab open.
+    assert "autoProcessSafeTorrentReviews" not in js
+    assert "torrents_router.auto_move_loop()" in main
 
 
 def test_torrent_recommendation_builds_are_shared(monkeypatch):

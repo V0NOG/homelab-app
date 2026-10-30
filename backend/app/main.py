@@ -74,6 +74,10 @@ async def lifespan(app: FastAPI):
     from app.services.manga import updater as manga_updater
     manga_task = asyncio.create_task(manga_updater.update_loop())
 
+    # Move finished movie/TV downloads when the match is unambiguous.
+    from app.routers import torrents as torrents_router
+    auto_move_task = asyncio.create_task(torrents_router.auto_move_loop())
+
     yield
 
     poller_task.cancel()
@@ -83,6 +87,7 @@ async def lifespan(app: FastAPI):
     kobo_cleanup_task.cancel()
     activity_task.cancel()
     manga_task.cancel()
+    auto_move_task.cancel()
     event_service.set_loop(None)
     logger.info("Homelab shutting down")
 
