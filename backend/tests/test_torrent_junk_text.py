@@ -150,3 +150,23 @@ def test_auto_move_once_moves_confident_movie_without_a_browser(tmp_path, monkey
     assert calls[0]["dest_type"] == "movies"
     assert calls[0]["title"] == "Heat" and calls[0]["year"] == 1995
     assert calls[0]["keep_files"] == ["Heat.1995.1080p.mkv"]
+
+
+def test_badges_skip_downloads_the_auto_mover_still_owns(monkeypatch):
+    import time
+
+    entry = {"id": "q2", "status": "ready", "category": "movies", "completed_at": int(time.time()), "staging_dir": "/s"}
+    monkeypatch.setattr(torrents.dl_queue, "get_item", lambda qid: entry if qid == "q2" else None)
+    torrents._AUTO_MOVE_SKIPPED.clear()
+    assert torrents.awaiting_auto_move("q2") is True
+
+    # Once the auto-mover leaves it for review, it counts again.
+    torrents._AUTO_MOVE_SKIPPED["q2"] = (torrents._auto_move_signature(entry), "Title is not a confident match.")
+    assert torrents.awaiting_auto_move("q2") is False
+
+    # Books and stale items never wait on the auto-mover.
+    torrents._AUTO_MOVE_SKIPPED.clear()
+    entry["category"] = "books"
+    assert torrents.awaiting_auto_move("q2") is False
+    entry.update(category="tv", completed_at=int(time.time()) - 3600)
+    assert torrents.awaiting_auto_move("q2") is False

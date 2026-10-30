@@ -36,6 +36,7 @@ from fastapi.responses import JSONResponse
 from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import activity as activity_service
+from app.services import events
 from app.services import user_lists
 from app.services.books import recommendations as book_recommendations
 from app.services.books import activity as book_activity
@@ -1972,12 +1973,17 @@ async def get_queue(
     _: None = Depends(require_auth),
 ):
     items = dl_queue.all_items(state)
+    ready = dl_queue.all_items("ready")
+    # Let the UI show "auto-moving" instead of a review badge for these.
+    for row in [*items, *ready]:
+        if row.get("queue_group") == "ready":
+            row["auto_move_pending"] = awaiting_auto_move(str(row.get("id") or ""))
     return JSONResponse({
         "queue": items,
         "total": len(items),
         "state": state,
         "active": dl_queue.all_items("active"),
-        "ready": dl_queue.all_items("ready"),
+        "ready": ready,
         "moved": dl_queue.all_items("moved"),
         "failed": dl_queue.all_items("failed"),
         "history": dl_queue.all_items("history"),
@@ -2726,6 +2732,45 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     return body, f"{title}, {count} episode{'s' if count != 1 else ''} ({source})"
 
 
+# How long a finished movie/TV download may wait for the auto-mover's verdict
+# before badges count it as needing review anyway (the loop runs every minute).
+_AUTO_MOVE_VERDICT_GRACE = 10 * 60
+
+
+def _auto_move_signature(entry: dict) -> str:
+    return f"{entry.get('status')}:{entry.get('completed_at')}:{entry.get('staging_dir')}"
+
+
+def awaiting_auto_move(qid: str) -> bool:
+    """True while the server auto-mover still owns a finished download.
+
+    Badges skip these: the item either moves on its own within a minute or
+    lands in review once the auto-mover has decided it is not confident.
+    """
+    entry = dl_queue.get_item(str(qid or ""))
+    if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO:
+        return False
+    if str(qid) in _PROCESSING:
+        return True
+    category = _normalise_dest_type(str(entry.get("category") or ""))
+    if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
+        return False
+    if _AUTO_MOVE_SKIPPED.get(str(qid), ("", ""))[0] == _auto_move_signature(entry):
+        return False
+    try:
+        completed = float(entry.get("completed_at") or 0)
+    except (TypeError, ValueError):
+        completed = 0
+    return bool(completed) and time.time() - completed < _AUTO_MOVE_VERDICT_GRACE
+
+
+def _auto_move_left_for_review(qid: str, signature: str, reason: str) -> None:
+    _AUTO_MOVE_SKIPPED[qid] = (signature, reason)
+    # The item now really needs a person; refresh everyone's badges.
+    activity_router.invalidate_alerts_cache()
+    events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "ready", "reason": "needs_review"})
+
+
 async def auto_move_once() -> int:
     moved = 0
     for item in dl_queue.all_items("ready"):
@@ -2736,14 +2781,14 @@ async def auto_move_once() -> int:
         category = _normalise_dest_type(str(entry.get("category") or ""))
         if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
             continue
-        signature = f"{entry.get('status')}:{entry.get('completed_at')}:{entry.get('staging_dir')}"
+        signature = _auto_move_signature(entry)
         if _AUTO_MOVE_SKIPPED.get(qid, ("", ""))[0] == signature:
             continue
         try:
             prep = await _prepare_payload(qid, mark_reviewed=False)
             body, reason = _auto_move_plan(entry, prep)
             if not body:
-                _AUTO_MOVE_SKIPPED[qid] = (signature, reason)
+                _auto_move_left_for_review(qid, signature, reason)
                 logger.info("Auto-move left %s for review: %s", qid, reason)
                 continue
             claims = {"sub": entry.get("requested_by") or "pimedia", "display_name": "Auto-move"}
@@ -2754,7 +2799,7 @@ async def auto_move_once() -> int:
             activity_router.invalidate_alerts_cache()
         except Exception as exc:
             # Never retry-delete here: a failed auto-move just waits for a person.
-            _AUTO_MOVE_SKIPPED[qid] = (signature, f"Auto-move failed: {exc}")
+            _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
             logger.warning("Auto-move failed for %s: %s", qid, exc)
     return moved
 

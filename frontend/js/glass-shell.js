@@ -136,13 +136,14 @@
     window.addEventListener('resize', schedule, { passive: true });
     document.addEventListener('keydown', onKey);
 
-    // Sections live in each app's own sidebar; watch those for changes.
+    // Sections live in each app's own sidebar; watch those for changes,
+    // including x-text count updates (text nodes), so badges stay live.
     new MutationObserver(records => {
       for (const r of records) {
-        const t = r.target;
-        if (t.closest && !t.closest('.gsSide, .gsTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
+        const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        if (t?.closest && !t.closest('.gsSide, .gsTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
       }
-    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   }
 
   function app() { return store('app'); }
@@ -200,7 +201,10 @@
         if (!label) return;
         const badgeEl = b.querySelector(':scope > i');
         const badge = badgeEl && visible(badgeEl) ? badgeEl.textContent.trim() : '';
-        out.push({ el: b, label, badge: badge && badge !== '0' ? badge : '', on: b.classList.contains('active') });
+        // An <i> that only shows when non-zero is something to act on (red
+        // badge); one that is always shown is a library total (plain count).
+        const total = !!badgeEl && !badgeEl.hasAttribute('x-show');
+        out.push({ el: b, label, badge: badge && badge !== '0' ? badge : '', total, on: b.classList.contains('active') });
       });
     });
     return out;
@@ -212,13 +216,13 @@
   }
 
   function paintSubs(container, subs, kind) {
-    const sig = subs.map(s => `${s.label}|${s.badge}|${s.on ? 1 : 0}`).join('~');
+    const sig = subs.map(s => `${s.label}|${s.badge}|${s.total ? 1 : 0}|${s.on ? 1 : 0}`).join('~');
     if (container.dataset.sig === sig) return;
     container.dataset.sig = sig;
     const keep = kind === 'tabs' ? container.querySelector('.gsLens') : null;
     container.innerHTML = subs.map((s, i) => kind === 'tabs'
       ? `<button type="button" data-sub="${i}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}</button>`
-      : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="gsBadge">${esc(s.badge)}</span>` : ''}</button>`).join('');
+      : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="${s.total ? 'gsCount' : 'gsBadge'}">${esc(s.badge)}</span>` : ''}</button>`).join('');
     if (keep) container.prepend(keep);
     container.querySelectorAll('[data-sub]').forEach(b => origins.set(b, subs[Number(b.dataset.sub)].el));
   }

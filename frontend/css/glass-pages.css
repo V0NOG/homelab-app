@@ -51,6 +51,11 @@ html.gs-glass .gsBtnDark { border-color: transparent; background: rgba(8, 18, 28
 }
 html.gs-glass .gsRow:hover { background: var(--gs-hover); }
 html.gs-glass .gsRow + .gsRow { margin-top: 1px; }
+html.gs-glass .gsRowWrap { display: flex; align-items: center; gap: 2px; }
+html.gs-glass .gsRowWrap + .gsRowWrap { margin-top: 1px; }
+html.gs-glass .gsRowWrap .gsRow { flex: 1; min-width: 0; }
+html.gs-glass .gsRowDismiss { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--gs-ink-mute); font-size: 18px; line-height: 1; cursor: pointer; transition: background 140ms, color 140ms; }
+html.gs-glass .gsRowDismiss:hover { background: var(--gs-hover); color: var(--gs-ink); }
 html.gs-glass .gsRowIcon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.09); color: var(--gs-ink-soft); font-size: 13px; font-weight: 700; }
 html.gs-glass .gsRowIcon.is-warn { background: rgba(255, 210, 122, .2); color: #ffe3ad; }
 html.gs-glass .gsRowText { display: grid; gap: 2px; min-width: 0; }
