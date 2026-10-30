@@ -9,6 +9,9 @@ function mangaCinemaView() {
   return {
     ...view,
     section: 'dashboard',
+    // Latest chapter per series the person has already seen in Updates, so
+    // the sidebar badge only counts new arrivals and clears once looked at.
+    mangaUpdatesSeen: (() => { try { return JSON.parse(localStorage.getItem('hl_manga_updates_seen') || '{}') || {}; } catch { return {}; } })(),
 	    readerMode: ['scroll', 'paged'].includes(localStorage.getItem('hl_manga_reader_mode')) ? localStorage.getItem('hl_manga_reader_mode') : 'scroll',
 	    readerWide: localStorage.getItem('hl_manga_cinema_reader_wide') === '1',
 	    readerPagedLayout: localStorage.getItem('hl_manga_reader_paged_layout') === 'double' ? 'double' : 'single',
@@ -124,6 +127,7 @@ function mangaCinemaView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
+      if (next === 'updates') this.markMangaUpdatesSeen();
       try { localStorage.setItem('hl_manga_reader_active', next === 'reader' ? '1' : '0'); } catch {}
 	      if (next === 'offline' && previous !== 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
@@ -141,6 +145,21 @@ function mangaCinemaView() {
 	    mangaDesktopSectionLabel() {
 	      const labels = { dashboard: 'Discover', results: 'Discover', detail: 'Series detail', library: 'Library', updates: 'Updates', offline: 'Offline', reader: 'Reader' };
 	      return labels[this.section] || 'Manga';
+	    },
+
+	    mangaUpdateSeenKey(item) {
+	      return `${item?.source || ''}:${item?.source_id || item?.id || ''}`;
+	    },
+
+	    mangaUnseenUpdateCount() {
+	      return this.mangaDesktopUpdateItems().filter(item => this.mangaUpdatesSeen[this.mangaUpdateSeenKey(item)] !== String(item.latest_chapter || '')).length;
+	    },
+
+	    markMangaUpdatesSeen() {
+	      const seen = {};
+	      for (const item of this.mangaDesktopUpdateItems()) seen[this.mangaUpdateSeenKey(item)] = String(item.latest_chapter || '');
+	      this.mangaUpdatesSeen = seen;
+	      try { localStorage.setItem('hl_manga_updates_seen', JSON.stringify(seen)); } catch {}
 	    },
 
 	    mangaDesktopUpdateItems() {

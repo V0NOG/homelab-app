@@ -24,9 +24,9 @@
   <link rel="stylesheet" href="/css/app.css?v=454" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
-  <link rel="stylesheet" href="/css/glass.css?v=12" />
+  <link rel="stylesheet" href="/css/glass.css?v=13" />
   <link rel="stylesheet" href="/css/glass-pages.css?v=16" />
-  <script>window.PIMEDIA_ASSET_VERSION = '460';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '461';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7159,7 +7159,7 @@
             <nav class="mangaDesktopV2Nav" aria-label="Manga sections">
               <button type="button" :class="{active:['dashboard','results','detail'].includes(section)}" @click="setSection('dashboard')"><span><svg viewBox="0 0 24 24"><path d="m4 15 8-11 8 11-8 5-8-5Z"/><path d="m8 13 4 2.5 4-2.5"/></svg></span><b><strong>Discover</strong><small>Find your next series</small></b></button>
               <button type="button" :class="{active:section==='library'}" @click="mangaDesktopSelectionContext='library'; setSection('library')"><span><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18m4-14h5m-5 4h5"/></svg></span><b><strong>Library</strong><small>Following and reading</small></b><i x-text="library.length"></i></button>
-              <button type="button" :class="{active:section==='updates'}" @click="mangaDesktopSelectionContext='updates'; setSection('updates')"><span><svg viewBox="0 0 24 24"><path d="M20 6v5h-5"/><path d="M18.4 16A8 8 0 1 1 20 11"/></svg></span><b><strong>Updates</strong><small>New chapters</small></b><i class="warn" x-show="mangaDesktopUpdateItems().length" x-text="mangaDesktopUpdateItems().length"></i></button>
+              <button type="button" :class="{active:section==='updates'}" @click="mangaDesktopSelectionContext='updates'; setSection('updates')"><span><svg viewBox="0 0 24 24"><path d="M20 6v5h-5"/><path d="M18.4 16A8 8 0 1 1 20 11"/></svg></span><b><strong>Updates</strong><small>New chapters</small></b><i class="warn" x-show="mangaUnseenUpdateCount()" x-text="mangaUnseenUpdateCount()"></i></button>
               <button type="button" :class="{active:section==='offline'}" @click="mangaDesktopSelectionContext='offline'; setSection('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg></span><b><strong>Offline</strong><small>Saved on this device</small></b><i x-text="offlineSeriesGroups().length"></i></button>
               <button type="button" :class="{active:section==='reader'}" @click="setSection('reader')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23V5.5Z"/><path d="M20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23V5.5Z"/></svg></span><b><strong>Reader</strong><small>Keep current reader</small></b></button>
             </nav>
@@ -11425,12 +11425,12 @@
 <script defer src="/js/views/env-settings.js?v=1"></script>
 <script defer src="/js/views/services.js?v=459"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
-<script defer src="/js/views/manga-cinema.js?v=418"></script>
+<script defer src="/js/views/manga-cinema.js?v=419"></script>
 <script defer src="/js/views/books.js?v=432"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
-<script defer src="/js/glass-shell.js?v=3"></script>
+<script defer src="/js/glass-shell.js?v=4"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>
