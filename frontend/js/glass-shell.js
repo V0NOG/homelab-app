@@ -108,11 +108,9 @@
     side = document.createElement('aside');
     side.className = 'gsSide gsGlass';
     side.setAttribute('aria-label', 'PiMedia');
-    let n = 0;
     const items = APPS.map(a => {
       if (a.group) return `<div class="gsGroup">${esc(a.group)}</div>`;
-      n += 1;
-      return `<button type="button" class="gsApp" data-tab="${a.tab}" title="${esc(a.label)}">${svg(a.icon)}<span class="gsLabel">${esc(a.label)}</span><span class="gsBadge" hidden></span><kbd>${n}</kbd></button>`
+      return `<button type="button" class="gsApp" data-tab="${a.tab}" title="${esc(a.label)}">${svg(a.icon)}<span class="gsLabel">${esc(a.label)}</span><span class="gsBadge" hidden></span></button>`
         + (a.subs ? `<div class="gsSubs" data-subs="${a.tab}"><div></div></div>` : '');
     }).join('');
     side.innerHTML = `
@@ -201,10 +199,10 @@
         if (!label) return;
         const badgeEl = b.querySelector(':scope > i');
         const badge = badgeEl && visible(badgeEl) ? badgeEl.textContent.trim() : '';
-        // An <i> that only shows when non-zero is something to act on (red
-        // badge); one that is always shown is a library total (plain count).
+        // Only an <i> that shows when non-zero is something to act on. One
+        // that is always shown is a library total; leave it off the sidebar.
         const total = !!badgeEl && !badgeEl.hasAttribute('x-show');
-        out.push({ el: b, label, badge: badge && badge !== '0' ? badge : '', total, on: b.classList.contains('active') });
+        out.push({ el: b, label, badge: badge && badge !== '0' && !total ? badge : '', on: b.classList.contains('active') });
       });
     });
     return out;
@@ -216,13 +214,13 @@
   }
 
   function paintSubs(container, subs, kind) {
-    const sig = subs.map(s => `${s.label}|${s.badge}|${s.total ? 1 : 0}|${s.on ? 1 : 0}`).join('~');
+    const sig = subs.map(s => `${s.label}|${s.badge}|${s.on ? 1 : 0}`).join('~');
     if (container.dataset.sig === sig) return;
     container.dataset.sig = sig;
     const keep = kind === 'tabs' ? container.querySelector('.gsLens') : null;
     container.innerHTML = subs.map((s, i) => kind === 'tabs'
       ? `<button type="button" data-sub="${i}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}</button>`
-      : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="${s.total ? 'gsCount' : 'gsBadge'}">${esc(s.badge)}</span>` : ''}</button>`).join('');
+      : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="gsBadge">${esc(s.badge)}</span>` : ''}</button>`).join('');
     if (keep) container.prepend(keep);
     container.querySelectorAll('[data-sub]').forEach(b => origins.set(b, subs[Number(b.dataset.sub)].el));
   }
