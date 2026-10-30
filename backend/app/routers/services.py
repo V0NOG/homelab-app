@@ -149,7 +149,8 @@ def _stream_audiobook_file(path: Path, range_header: str = "") -> StreamingRespo
 
 @router.get("/health")
 async def health():
-    return JSONResponse({"status": "ok"})
+    # "app" lets the Homeport mobile app confirm an address really is PiMedia.
+    return JSONResponse({"status": "ok", "app": "pimedia"})
 
 
 # ── Authenticated service health ──────────────────────────────────────────────

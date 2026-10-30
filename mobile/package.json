@@ -1,0 +1,21 @@
+{
+  "name": "homeport",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Homeport: the PiMedia app for iPhone, iPad and Android",
+  "scripts": {
+    "sync": "cap sync",
+    "android:apk": "cap sync android && cd android && ./gradlew assembleRelease",
+    "android:debug": "cap sync android && cd android && ./gradlew assembleDebug",
+    "ios:open": "cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/barcode-scanner": "3.1.3",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/ios": "8.5.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  }
+}

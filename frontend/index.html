@@ -25,8 +25,8 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
   <link rel="stylesheet" href="/css/glass.css?v=10" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=13" />
-  <script>window.PIMEDIA_ASSET_VERSION = '457';</script>
+  <link rel="stylesheet" href="/css/glass-pages.css?v=14" />
+  <script>window.PIMEDIA_ASSET_VERSION = '459';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -147,6 +147,7 @@
       <span class="spinner sm" x-show="loading" aria-hidden="true"></span>
       <span x-text="loading ? 'Signing in…' : 'Sign In'"></span>
     </button>
+    <button type="button" class="gsLoginSwitch" x-show="/Homeport\//.test(navigator.userAgent)" x-cloak @click="window.location.href='https://localhost/?switch=1'">Use a different server</button>
   </form>
   </div>
 </div>
@@ -5511,7 +5512,7 @@
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && !settingsActionDialog.open && $store.app.closeSettingsPage()" x-cloak>
     <section class="pmMobileUtility pmSettingsMobile" x-show="!mobileSettingsDetail" x-cloak>
-      <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="mobileAppSwitcherOpen=true"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="mobileAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your PiMedia</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery']]},{label:'PiMedia',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-html="pmSettingIcon(row[0])"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 8v8"/></svg></span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
+      <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="mobileAppSwitcherOpen=true"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="mobileAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your PiMedia</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery'],['apps','Phone & tablet apps','Android app and iPhone home screen']]},{label:'PiMedia',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-html="pmSettingIcon(row[0])"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 8v8"/></svg></span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Torrents'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='settings'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='settings'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
     <header class="pmMobileSettingsDetailTop" x-show="mobileSettingsDetail" x-cloak><button type="button" @click="mobileSettingsDetail=false" aria-label="Back to all settings">‹</button><span><small>Settings</small><strong x-text="mobileSettingsTitle()"></strong></span><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></header>
@@ -5533,6 +5534,7 @@
           <button class="settingsNavBtn" :class="{active:section==='manga'}" @click="switchSection('manga')"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 7h6M9 11h6M9 15h4"/></svg><span>Manga</span></button>
           <button class="settingsNavBtn" :class="{active:section==='navidrome'}" @click="switchSection('navidrome')"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm11-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg><span>Music</span></button>
           <button class="settingsNavBtn" :class="{active:section==='ereaders'}" @click="switchSection('ereaders')"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 6h6M9 10h6M9 14h4"/></svg><span>E-Readers</span></button>
+          <button class="settingsNavBtn" :class="{active:section==='apps'}" @click="switchSection('apps')"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span>Phone apps</span></button>
           <small class="settingsNavLabel" x-show="isAdmin">Administration</small>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='users'}" @click="switchSection('users')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2-6 6-6s6 2 6 6M16 7a3 3 0 0 1 0 6M17 15c2.7.3 4 2 4 5"/></svg><span>Users</span></button>
           <button class="settingsNavBtn" x-show="isAdmin" :class="{active:section==='admin'}" @click="switchSection('admin')"><svg viewBox="0 0 24 24"><path d="m12 2 8 4v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6Z"/><path d="m9 12 2 2 4-5"/></svg><span>Admin</span></button>
@@ -6436,6 +6438,42 @@
           </template>
 
           <!-- E-Readers (Kindle + Kobo) -->
+          <div x-show="section==='apps'" x-cloak class="gsAppsPane">
+            <h2 class="title" style="margin:0 0 6px;">Phone &amp; tablet apps</h2>
+            <p class="gsAppsLead">Use PiMedia on your phone or tablet. Scan this code with the Homeport app, or with your phone's camera to open PiMedia in the browser.</p>
+            <div class="gsAppsGrid">
+              <section class="gsAppsQr">
+                <div class="gsAppsQrBox" x-html="appQrSvg" x-show="appQrSvg && !appAddressIsLocalOnly()"></div>
+                <p class="gsNote is-info" x-show="appAddressIsLocalOnly()">This address only works on this computer. Open PiMedia with its network address, such as <b>http://192.168.1.20:8009</b> or <b>http://pimedia.local:8009</b>, or type it below.</p>
+                <label class="gsSetupField"><span>Address phones should use</span><input x-model="appServerUrl" @input.debounce.300ms="renderAppQr()" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+              </section>
+              <section class="gsAppsCard">
+                <header><b>Android</b><span>Homeport app</span></header>
+                <ol>
+                  <li>On the phone, open this address in Chrome and tap <b>Download for Android</b>.</li>
+                  <li>Open the downloaded file. Android asks once to allow installs from Chrome.</li>
+                  <li>Open Homeport and tap <b>Scan QR code</b>.</li>
+                </ol>
+                <a class="gsSetupPrimary gsAppsBtn" href="/downloads/homeport.apk" download="homeport.apk" x-show="appApkReady">Download for Android</a>
+                <p class="gsNote" x-show="appApkReady === false">The Android app comes with the next PiMedia update.</p>
+              </section>
+              <section class="gsAppsCard">
+                <header><b>iPhone &amp; iPad</b><span>Home Screen app</span></header>
+                <ol>
+                  <li>Scan the code with the Camera app, or open this address in <b>Safari</b>.</li>
+                  <li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+                  <li>Open PiMedia from your home screen. It runs full screen, like an app.</li>
+                </ol>
+                <p class="gsNote is-info" x-show="phonePlatform()==='ios' && isHomeScreenApp()">You're already using the Home Screen app.</p>
+              </section>
+            </div>
+            <section class="gsAppsCard" x-show="inHomeport()">
+              <header><b>This device</b><span>Homeport</span></header>
+              <p>Connected to <b x-text="location.host"></b>.</p>
+              <button type="button" class="gsSetupGhost" @click="switchHomeportServer()">Switch server</button>
+            </section>
+          </div>
+
           <div x-show="section==='ereaders'">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;">
               <h2 class="title" style="margin:0;">E-Readers</h2>
@@ -10973,6 +11011,11 @@
      for this fixed element. Its vertical position is driven
      ONLY by `--mobile-dock-bottom` (safe-area-aware).
 ════════════════════════════════════════════════════════ -->
+<aside class="gsInstallHint" x-show="$store.app.authed && $store.app.installHintOpen" x-cloak role="note" aria-label="Add PiMedia to your Home Screen">
+  <img src="/icons/apple-touch-icon.png?v=433" alt="" width="40" height="40">
+  <span><strong>Add PiMedia to your Home Screen</strong><small>Tap <b>Share</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0-4 4m4-4 4 4M6 11H5v10h14V11h-1"/></svg>, then <b>Add to Home Screen</b>. It opens full screen, like an app.</small></span>
+  <button type="button" @click="$store.app.dismissInstallHint()" aria-label="Dismiss">×</button>
+</aside>
 <nav class="mobileDock" aria-label="Navigation" x-show="$store.app.authed" x-cloak>
   <button class="dockItem" :class="{active: $store.app.activeTab==='activity'}"
           @click="$store.app.showTab('activity')" title="Home">
@@ -11368,7 +11411,7 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=455"></script>
 <script defer src="/js/offline.js?v=415"></script>
-<script defer src="/js/app.js?v=453"></script>
+<script defer src="/js/app.js?v=459"></script>
 <script defer src="/js/views/activity.js?v=450"></script>
 <script defer src="/js/views/torrents.js?v=444"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
@@ -11376,7 +11419,7 @@
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=449"></script>
 <script defer src="/js/views/env-settings.js?v=1"></script>
-<script defer src="/js/views/services.js?v=385"></script>
+<script defer src="/js/views/services.js?v=459"></script>
 <script defer src="/js/views/manga.js?v=446"></script>
 <script defer src="/js/views/manga-cinema.js?v=415"></script>
 <script defer src="/js/views/books.js?v=432"></script>

@@ -1,0 +1,22 @@
+{
+  "appId": "com.v0nog.homeport",
+  "appName": "Homeport",
+  "webDir": "www",
+  "backgroundColor": "#0d1620",
+  "appendUserAgent": "Homeport/1.0",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
