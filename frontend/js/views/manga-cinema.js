@@ -107,6 +107,7 @@ function mangaCinemaView() {
         // wait for a full library/source refresh before Discover can paint.
         this.loadRecommendations();
         Promise.allSettled([this.loadSources(), this.loadLibrary()]);
+        this.resumeReaderAfterReload();
         window.setTimeout(() => this.initOffline(), 0);
       }
     },
@@ -123,6 +124,7 @@ function mangaCinemaView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
+      try { localStorage.setItem('hl_manga_reader_active', next === 'reader' ? '1' : '0'); } catch {}
 	      if (next === 'offline' && previous !== 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
 	      this.mangaDesktopTopSearchOpen = false;
@@ -216,6 +218,15 @@ function mangaCinemaView() {
 	      this.setSection('dashboard');
 	      this.searchSuggestionOpen = true;
 	      Alpine.nextTick(() => Alpine.store('app')?.focusHelperTarget?.('[data-manga-mobile-search]'));
+	    },
+
+	    // A reload while reading reopens the same chapter and page.
+	    resumeReaderAfterReload() {
+	      let active = false;
+	      try { active = localStorage.getItem('hl_manga_reader_active') === '1'; } catch {}
+	      const last = active && this.lastReadLocal();
+	      if (!last || this.readerOpen) return;
+	      this.openHistory(last).catch(error => console.warn('Could not resume manga reader', error));
 	    },
 
 	    mangaMobileContinueItem() {
@@ -934,7 +945,9 @@ function mangaCinemaView() {
 	      this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPageIndex = resumePageIndex;
-      this.readerControlsVisible = true;
+      // Moving between chapters keeps the controls as they were; opening the
+      // reader fresh always shows them.
+      if (this.section !== 'reader') this.readerControlsVisible = true;
       this.readerOverlay = '';
       this.readerImageErrors = {};
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
@@ -1648,11 +1661,12 @@ function mangaCinemaView() {
     },
 
     async openOfflineRecord(record, opts = {}) {
+      const keepControls = this.section === 'reader' ? this.readerControlsVisible : true;
       await baseOpenOfflineRecord.call(this, record, opts);
       this.restoreSeriesReaderScale(this.readerChapter);
       const resume = Math.max(0, Number(opts.pageIndex) || this.readerPageIndex || 0);
       this.readerPageIndex = Math.min(resume, Math.max(0, this.readerPages.length - 1));
-      this.readerControlsVisible = true;
+      this.readerControlsVisible = keepControls;
       this.readerImageErrors = {};
       this.readerLanguage = this.readerChapterLanguage(this.readerChapter) || this.readerLanguage;
       this.restoreReaderBookmarks(this.readerChapter);
