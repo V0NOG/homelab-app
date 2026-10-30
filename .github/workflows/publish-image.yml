@@ -1,14 +1,21 @@
 name: Publish PiMedia image
 
-# Builds the PiMedia container for Intel/AMD and ARM (Raspberry Pi, Apple
-# Silicon) and publishes it to GitHub Container Registry, so people can
-# install PiMedia without the source code. ops/install/install.sh pulls it.
+# Builds the Homeport Android app, then the PiMedia container for Intel/AMD
+# and ARM (Raspberry Pi, Apple Silicon) with that APK inside, and publishes
+# it to GitHub Container Registry, so people can install PiMedia without the
+# source code. ops/install/install.sh pulls it, and every PiMedia server
+# offers the APK at /downloads/homeport.apk.
 on:
   push:
     branches:
       - main
     tags:
       - 'v*'
+  # Pull requests only check that the APK builds; nothing is published.
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/publish-image.yml'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +30,62 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/pimedia
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Sync the web app into the Android project
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: mobile/android
+        env:
+          HOMEPORT_KEYSTORE_BASE64: ${{ secrets.HOMEPORT_KEYSTORE_BASE64 }}
+          HOMEPORT_KEYSTORE_PASSWORD: ${{ secrets.HOMEPORT_KEYSTORE_PASSWORD }}
+          HOMEPORT_KEY_ALIAS: ${{ secrets.HOMEPORT_KEY_ALIAS }}
+          HOMEPORT_KEY_PASSWORD: ${{ secrets.HOMEPORT_KEY_PASSWORD }}
+          HOMEPORT_VERSION_CODE: ${{ github.run_number }}
+          HOMEPORT_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          if [ -n "$HOMEPORT_KEYSTORE_BASE64" ]; then
+            echo "$HOMEPORT_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/homeport.jks"
+            export HOMEPORT_KEYSTORE="$RUNNER_TEMP/homeport.jks"
+          else
+            echo "::warning::No HOMEPORT_KEYSTORE_BASE64 secret; this APK uses a throwaway debug key (run mobile/make-signing-key.sh once)."
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/dist/homeport.apk"
+
+      - name: Keep the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: homeport-apk
+          path: dist/homeport.apk
+          retention-days: 30
+
   publish:
+    needs: android
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -42,6 +104,12 @@ jobs:
         run: |
           python -m pip install -r backend/requirements-dev.txt
           cd backend && python -m pytest tests
+
+      - name: Put the APK where PiMedia serves it
+        uses: actions/download-artifact@v4
+        with:
+          name: homeport-apk
+          path: frontend/downloads
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

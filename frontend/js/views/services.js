@@ -98,6 +98,9 @@ function servicesView() {
 
     // E-Readers — Kobo (Send2Ereader browser receiver) state
     ereaderLoading: false,
+    appServerUrl: '',
+    appQrSvg: '',
+    appApkReady: null,
     koboList: [],
     koboReceiverUrl: '',
     koboLanReceiverUrl: '',
@@ -1632,6 +1635,66 @@ function servicesView() {
       if (s === 'users') await this.loadAdminUsers();
       if (s === 'admin') await this.loadAdminActivity();
       if (s === 'help') await this.loadHelp();
+      if (s === 'apps') await this.loadAppsSection();
+    },
+
+    // Settings → Phone & tablet apps: one QR code with this server's address.
+    // Homeport (Android) scans it to connect; a phone camera opens PiMedia in
+    // the browser, where iPhone and iPad can add it to the home screen.
+    inHomeport() {
+      return /Homeport\//.test(navigator.userAgent || '');
+    },
+
+    appAddressIsLocalOnly() {
+      try { return /^(localhost|127\.|\[?::1\]?$)/.test(new URL(this.appServerUrl).hostname); } catch (_) { return true; }
+    },
+
+    phonePlatform() {
+      const ua = navigator.userAgent || '';
+      if (/android/i.test(ua)) return 'android';
+      if (/iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+      return 'desktop';
+    },
+
+    isHomeScreenApp() {
+      return window.matchMedia?.('(display-mode: standalone)')?.matches || navigator.standalone === true;
+    },
+
+    async loadAppsSection() {
+      if (!this.appServerUrl) this.appServerUrl = window.location.origin;
+      if (!window.qrcode) {
+        await new Promise((resolve, reject) => {
+          const el = document.createElement('script');
+          el.src = '/vendor/qrcode-generator-2.0.4.js';
+          el.onload = resolve;
+          el.onerror = reject;
+          document.head.appendChild(el);
+        }).catch(() => null);
+      }
+      this.renderAppQr();
+      if (this.appApkReady === null) {
+        try {
+          const r = await fetch('/downloads/homeport.apk', { method: 'HEAD', cache: 'no-store' });
+          this.appApkReady = r.ok;
+        } catch (_) {
+          this.appApkReady = false;
+        }
+      }
+    },
+
+    renderAppQr() {
+      if (!window.qrcode) { this.appQrSvg = ''; return; }
+      let url = String(this.appServerUrl || '').trim();
+      try { url = new URL(/^https?:\/\//i.test(url) ? url : 'http://' + url).origin; } catch (_) { this.appQrSvg = ''; return; }
+      const qr = window.qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      this.appQrSvg = qr.createSvgTag({ cellSize: 6, margin: 3, scalable: true, alt: 'QR code for ' + url });
+    },
+
+    switchHomeportServer() {
+      // Back to Homeport's own connect screen (Android serves the app from https://localhost).
+      window.location.href = 'https://localhost/?switch=1';
     },
 
     desktopSettingsCombined() {
@@ -1647,6 +1710,7 @@ function servicesView() {
     mobileSettingsTitle() {
       return {
         account: 'Profile & session',
+        apps: 'Phone & tablet apps',
         ereaders: 'Linked e-readers',
         health: 'Service health',
         storage: 'Storage',

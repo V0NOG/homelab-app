@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v457';
+const CACHE_NAME = 'pimedia-shell-v459';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -164,7 +164,8 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname.startsWith('/api/')) {
+  // API calls and the Android app download always go straight to the network.
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/downloads/')) {
     return;
   }
 

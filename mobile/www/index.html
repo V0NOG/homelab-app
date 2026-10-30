@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Homeport</title>
+<style>
+  :root {
+    --bg: #0d1620; --panel: rgba(20, 32, 44, .74); --edge: rgba(255, 255, 255, .14);
+    --ink: #eef4f8; --soft: #c9d6df; --mute: #9fb0bd; --ok: #8fe3b0; --bad: #ffb3b3; --accent: #8cc4ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif; }
+  body {
+    min-height: 100vh; display: grid; place-items: center;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: radial-gradient(120% 80% at 20% 0%, #1d3a4f 0%, transparent 60%), radial-gradient(90% 70% at 100% 100%, #1b3a33 0%, transparent 55%), var(--bg);
+  }
+  main { width: min(440px, 100%); display: grid; gap: 18px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .mark { width: 52px; height: 52px; border-radius: 16px; }
+  .brand h1 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
+  .brand p { margin: 2px 0 0; color: var(--mute); font-size: 14px; }
+  .card { display: grid; gap: 14px; padding: 22px 18px; border-radius: 26px; border: 1px solid var(--edge);
+    background: var(--panel); backdrop-filter: blur(26px) saturate(1.3); -webkit-backdrop-filter: blur(26px) saturate(1.3);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .4); }
+  h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  p { margin: 0; color: var(--soft); }
+  label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--soft); }
+  input { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--edge);
+    background: rgba(6, 12, 18, .55); color: inherit; font: inherit; font-size: 17px; }
+  input:focus { outline: 2px solid rgba(140, 196, 255, .6); outline-offset: 1px; }
+  button { min-height: 50px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 16px; font-weight: 750; cursor: pointer; }
+  .primary { border: 0; background: var(--ink); color: #0f1a24; }
+  .ghost { border: 1px solid var(--edge); background: transparent; color: inherit; }
+  button:disabled { opacity: .55; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .found { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; border-radius: 18px;
+    background: rgba(143, 227, 176, .1); border: 1px solid rgba(143, 227, 176, .32); }
+  .found strong, .server strong { display: block; }
+  .found small, .server small { color: var(--mute); font-size: 13px; word-break: break-all; }
+  .found button { min-height: 40px; padding: 0 16px; font-size: 14px; }
+  .servers { display: grid; gap: 8px; }
+  .server { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; text-align: left;
+    border: 1px solid var(--edge); background: rgba(255, 255, 255, .04); color: inherit; min-height: 60px; }
+  .server span { flex: 1; min-width: 0; }
+  .server i { font-style: normal; color: var(--mute); font-size: 22px; }
+  .forget { min-height: 0; padding: 6px 10px; border: 0; background: transparent; color: var(--mute); font-size: 13px; font-weight: 600; }
+  .error { padding: 10px 12px; border-radius: 12px; background: rgba(255, 107, 107, .14); color: var(--bad); font-size: 14px; }
+  .hint { font-size: 13px; color: var(--mute); }
+  .busy { display: grid; place-items: center; gap: 14px; text-align: center; padding: 30px 0; }
+  .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <img class="mark" src="icon.png" alt="" width="52" height="52">
+    <div><h1>Homeport</h1><p>Your PiMedia, on this device</p></div>
+  </header>
+
+  <section class="card busy" id="opening" hidden aria-live="polite">
+    <div class="spin" aria-hidden="true"></div>
+    <p id="openingText">Opening PiMedia…</p>
+    <button class="ghost" id="cancelOpen" type="button">Use a different server</button>
+  </section>
+
+  <section class="card" id="connect" hidden>
+    <h2>Connect to your server</h2>
+    <p>Open PiMedia on a computer and go to <b>Settings → Connect the app</b> to show a QR code, or type the address you use in the browser.</p>
+
+    <div class="found" id="found" hidden>
+      <span><strong>PiMedia found on this network</strong><small id="foundUrl"></small></span>
+      <button class="primary" id="useFound" type="button">Connect</button>
+    </div>
+
+    <button class="primary" id="scan" type="button">Scan QR code</button>
+    <form id="form" class="servers" novalidate>
+      <label>Server address<input id="address" inputmode="url" autocapitalize="none" autocomplete="url" spellcheck="false" placeholder="192.168.1.20:8009 or pimedia.local"></label>
+      <button class="ghost" type="submit" id="connectBtn">Connect</button>
+    </form>
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <div class="servers" id="savedWrap" hidden>
+      <p class="hint">Recent servers</p>
+      <div class="servers" id="saved"></div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
