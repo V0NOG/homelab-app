@@ -292,7 +292,9 @@ def _parse_pages(html: str) -> list[dict[str, Any]]:
         lowered = absolute.lower()
         if any(part in lowered for part in ("logo", "avatar", "favicon", "opengraphimage", "iconify.design", "/theme/", "/series/featured/")):
             continue
-        if "storage.hivetoon.com" in lowered and "/chapter/" not in lowered:
+        # Chapter pages live under either .../chapter/... or, since late 2026,
+        # .../upload/series/<slug>/<uuid>/page-NNNN_....webp.
+        if "storage.hivetoon.com" in lowered and "/chapter/" not in lowered and "/page-" not in lowered:
             continue
         if absolute in seen:
             continue

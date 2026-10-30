@@ -843,7 +843,7 @@ function mangaCinemaView() {
 	      return Number.isFinite(limit) && limit > 0 ? rows.slice(0, limit) : rows;
 	    },
 
-	    mangaDesktopContextChapterRows(context, limit = 8) {
+	    mangaDesktopContextChapterRows(context, limit = null) {
 	      const item = this.mangaDesktopSelectedItem(context);
 	      const matchesLoadedSeries = item && this.selected
 	        && context === this.mangaDesktopSelectionContext

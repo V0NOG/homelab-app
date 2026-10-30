@@ -110,7 +110,7 @@ def _comick_get(path: str, params: dict[str, Any] | None = None) -> Any:
         "Referer": "https://comick.io/",
         "User-Agent": "Mozilla/5.0 PiMedia Manga Tracker",
     }
-    res = cffi_requests.get(url, params=params or {}, headers=headers, impersonate="chrome124", timeout=18)
+    res = cffi_requests.get(url, params=params or {}, headers=headers, impersonate="chrome124", timeout=8)
     if res.status_code in {403, 404, 429}:
         raise ComickUnavailable(f"Comick unavailable ({res.status_code})")
     res.raise_for_status()
