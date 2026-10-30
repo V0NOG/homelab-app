@@ -86,6 +86,9 @@ _ALLOWED_BOOK_EXT  = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".djvu", ".fb2"
 _ALLOWED_BOOK_SIDECAR_EXT = {".jpg", ".jpeg", ".png", ".webp", ".opf", ".xml", ".nfo"}
 _JUNK_EXT = {".nfo", ".txt", ".sfv", ".md5", ".jpg", ".png", ".url", ".torrent"}
 _JUNK_HINTS = {"sample", "rarbg", "eztv", "yify", "ettv", "mkvcage"}
+# Loose text that rides along with releases ("Visit XYZ.txt", "Downloaded
+# from.html"). Only a real ebook when the torrent has nothing else to keep.
+_TEXT_SIDE_EXT = {".txt", ".html", ".htm", ".rtf"}
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -818,9 +821,10 @@ def _guess_tv_show_season(title: str):
 
 def _collect_files(staging_dir: Path) -> list[dict]:
     out = []
-    for p in sorted(staging_dir.rglob("*")):
-        if not p.is_file():
-            continue
+    paths = [p for p in sorted(staging_dir.rglob("*")) if p.is_file()]
+    real_payload_ext = _ALLOWED_VIDEO_EXT | _ALLOWED_AUDIO_EXT | (_ALLOWED_BOOK_EXT - _TEXT_SIDE_EXT)
+    text_is_junk = any(p.suffix.lower() in real_payload_ext for p in paths)
+    for p in paths:
         try:
             rel = str(p.relative_to(staging_dir))
         except Exception:
@@ -830,7 +834,9 @@ def _collect_files(staging_dir: Path) -> list[dict]:
             size = p.stat().st_size
         except Exception:
             size = 0
-        if ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT or ext in _ALLOWED_BOOK_EXT:
+        if ext in _TEXT_SIDE_EXT and text_is_junk:
+            action = "delete"
+        elif ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT or ext in _ALLOWED_BOOK_EXT:
             action = "keep"
         elif ext in _ALLOWED_BOOK_SIDECAR_EXT and re.search(r"(^|[._\-\s])(cover|folder|front|metadata)([._\-\s]|$)", p.name, re.I):
             action = "keep"
@@ -2233,7 +2239,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         is_episode = bool(re.search(r"\bS\d{1,2}E\d{1,3}\b", name_lower, re.I))
         is_sample = bool(re.search(r"(^|[._\-\s/])sample([._\-\s/]|$)", name_lower, re.I)) and not is_episode
         default_action = f["default_action"]
-        if has_primary_book and f["ext"] in {".txt", ".html", ".htm", ".rtf"}:
+        if has_primary_book and f["ext"] in _TEXT_SIDE_EXT:
             # Release notes and promotional text often sit beside the real
             # EPUB/PDF. Keep text as a book only when it is the sole format.
             default_action = "delete"
@@ -2418,6 +2424,12 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
     del_rels: list = body.get("delete_files") or []
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
+    if dest_type in {"movies", "tv", "music", "audiobooks", "youtube"}:
+        # Text files are never media for these libraries; whatever the client
+        # ticked, they are spam and get deleted with the staging folder.
+        keep_rels = [r for r in keep_rels if Path(str(r)).suffix.lower() not in _TEXT_SIDE_EXT]
+        if not keep_rels:
+            raise HTTPException(status_code=400, detail="Select at least one media file to keep")
     keep_rels_set = set(keep_rels)
     if dest_type == "books":
         selected = [f for f in files if f["rel"] in keep_rels_set]
