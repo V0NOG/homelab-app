@@ -587,3 +587,36 @@ html.gs-glass .loginScreen { overflow-y: auto; align-items: safe center; padding
 .gsInstallHint small { font-size: 13px; line-height: 1.4; color: var(--gs-ink-soft, #c9d6df); }
 .gsInstallHint small svg { width: 15px; height: 15px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .gsInstallHint button { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+
+/* ── Manga page spacing ──────────────────────────────────────────────── */
+/* Series detail: the hero sat as a second bordered box inside its panel with
+   no padding, so the cover touched the edges and the actions sat on the
+   bottom border. One padded panel, a fixed-size cover, no nested chrome. */
+html.gs-glass .mangaDetailCinemaPage { gap: 18px; }
+html.gs-glass .mangaDetailCinemaPage > .panel { padding: 20px; }
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero {
+  grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: end;
+  padding: 0; border: 0 !important; border-radius: 0; background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero::before,
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero::after { content: none; }
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero .detailPoster {
+  position: static; min-height: 0; max-height: none; aspect-ratio: 2 / 3; overflow: hidden;
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero .detailMeta { min-width: 0; padding-bottom: 2px; }
+html.gs-glass .mangaDetailCinemaPage .mangaDetailGrid { gap: 18px; }
+/* Offline: the sticky storage panel started 18px lower than its neighbour. */
+html.gs-glass .mangaOfflineStoragePanel { position: static; }
+@media (min-width: 761px) and (max-width: 1180px) {
+  html.gs-glass .mangaCinemaPage .mangaDesktopV2 :is(.mangaLibraryCinemaGrid, .mangaDesktopContextGrid) { grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); }
+}
+@media (max-width: 1100px) {
+  html.gs-glass .mangaDetailCinemaPage .mangaDetailHero { grid-template-columns: 150px minmax(0, 1fr); gap: 20px; }
+}
+/* Tablet: the detail column ran off the right edge, so stack it under the list. */
+@media (min-width: 761px) and (max-width: 980px) {
+  html.gs-glass .mangaCinemaPage .mangaDesktopV2 :is(.mangaLibraryCinemaGrid, .mangaDesktopContextGrid) { grid-template-columns: minmax(0, 1fr); }
+  html.gs-glass .mangaCinemaPage .mangaDesktopV2 :is(.mangaLibraryCinemaGrid, .mangaDesktopContextGrid) > .panel:first-child { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.105); }
+  html.gs-glass .mangaDetailCinemaPage .mangaDetailHero { grid-template-columns: 120px minmax(0, 1fr); gap: 18px; }
+}
