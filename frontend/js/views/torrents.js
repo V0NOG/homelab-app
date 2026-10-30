@@ -391,11 +391,6 @@ function torrentsView() {
 	    _carouselDrag: null,
 	    _carouselSuppressUntil: 0,
 	    _carouselRemoveWindowDrag: null,
-	    _autoReviewMoving: {},
-	    _autoReviewAttemptedAt: {},
-	    _autoReviewLastRun: 0,
-	    _autoReviewTimer: null,
-	    _autoReviewRunning: false,
 	    cinemaQueueSelectedId: '',
 	    cinemaReviewPrep: {},
     cinemaReviewLoadingId: '',
@@ -426,7 +421,6 @@ function torrentsView() {
 	        window.addEventListener('pimedia:home-open', (event) => this.handleHomeOpen(event.detail || {}));
 	        window.addEventListener('pimedia:torrent-review-open', (event) => this.openTorrentCinemaReviewFromHome(event.detail || {}));
 	        window.addEventListener('pimedia:torrent-cinema-queue-focus', (event) => this.focusTorrentCinemaQueue(event.detail || {}));
-	        window.addEventListener('pimedia:queue-updated', () => this.scheduleAutoProcessSafeTorrentReviews());
 	        window.addEventListener('pimedia:app-back', (event) => this.handleTorrentCinemaBack(event));
 	        window.addEventListener('app-tab-change', () => this.syncCinemaQueuePolling());
 	        window.addEventListener('online', () => {
@@ -475,7 +469,6 @@ function torrentsView() {
         recommendations,
       ]);
       window.setTimeout(() => this.torrentCinemaUpdateAllCarousels(), 180);
-      this.scheduleAutoProcessSafeTorrentReviews(1200);
     },
 
     handleSmartSearch(detail) {
@@ -3457,143 +3450,6 @@ function torrentsView() {
         this.manualTorrentStatus = e.message || 'Manual search failed';
       } finally {
         this.manualTorrentLoading = false;
-      }
-    },
-
-    torrentCinemaAutoReviewVideoFiles(prep) {
-      return (prep?.files || []).filter(file => file.keep && this.videoExts().has(String(file.ext || '').toLowerCase()));
-    },
-
-    torrentCinemaAutoReviewConfidence(item, prep) {
-      if (!item?.id || !prep?.files?.length) return { ok: false, reason: 'Review data is incomplete.' };
-      const destType = this.normalizeCinemaReviewDest(prep.suggested_dest || prep.destType || prep.category || item.category || '');
-      if (!['movies', 'tv'].includes(destType)) return { ok: false, reason: 'Only movie and TV downloads can auto-move.' };
-      const videos = this.torrentCinemaAutoReviewVideoFiles(prep);
-      if (!videos.length) return { ok: false, reason: 'No kept video files.' };
-      if (videos.some(file => file.is_sample || this.looksLikeSampleFile(file))) return { ok: false, reason: 'Sample file detected.' };
-      const title = prep.suggested_title || prep.title || prep.suggested?.title || prep.suggested?.show || item.media_title || item.title || '';
-      if (!String(title || '').trim()) return { ok: false, reason: 'No confident title.' };
-      if (destType === 'movies') {
-        if (videos.length !== 1) return { ok: false, reason: 'Movie has more than one kept video.' };
-        return { ok: true, reason: 'Single movie video with confident title.' };
-      }
-      const explicitEpisodes = videos.map(file => this.episodeFromText(file.rel || file.name || '')).filter(Boolean);
-      const titleEpisode = this.episodeFromText(item.title || item.name || item.transmission_name || '');
-      const requestedSeason = Number(item.requested_season || titleEpisode?.season || 0);
-      const requestedEpisode = Number(item.requested_episode || titleEpisode?.episode || 0);
-      if (requestedSeason > 0 && requestedEpisode > 0) {
-        if (videos.length !== 1 || explicitEpisodes.length !== 1) {
-          return { ok: false, reason: `Requested S${String(requestedSeason).padStart(2, '0')}E${String(requestedEpisode).padStart(2, '0')} is not an exact single-episode payload.` };
-        }
-        const downloaded = explicitEpisodes[0];
-        if (Number(downloaded.season) !== requestedSeason || Number(downloaded.episode) !== requestedEpisode) {
-          return { ok: false, reason: `Downloaded S${String(downloaded.season).padStart(2, '0')}E${String(downloaded.episode).padStart(2, '0')} does not match requested S${String(requestedSeason).padStart(2, '0')}E${String(requestedEpisode).padStart(2, '0')}.` };
-        }
-      }
-      if (explicitEpisodes.length === videos.length) {
-        return { ok: true, reason: `${videos.length} TV episode${videos.length === 1 ? '' : 's'} detected.` };
-      }
-      if (videos.length === 1 && titleEpisode?.episode) {
-        return { ok: true, reason: `Single TV episode S${String(titleEpisode.season).padStart(2, '0')}E${String(titleEpisode.episode).padStart(2, '0')} detected.` };
-      }
-      return { ok: false, reason: 'TV episodes are not fully identified.' };
-    },
-
-    torrentCinemaAutoReviewPayload(item, prep) {
-      const destType = this.normalizeCinemaReviewDest(prep.suggested_dest || prep.destType || prep.category || item.category || '');
-      const yearValue = prep.suggested_year || prep.year || prep.suggested?.year || item.year || item.production_year || '';
-      const seasonValue = prep.suggested?.season || prep.season || this.episodeFromText(item.title || item.name || '')?.season || 1;
-      const title = prep.suggested_title || prep.title || prep.suggested?.title || prep.suggested?.show || item.media_title || item.final_title || item.title || '';
-      return {
-        id: item.id,
-        dest_type: destType === 'tv' ? 'tv' : 'movies',
-        title: this.safeCinemaReviewTitle(title),
-        year: yearValue ? parseInt(yearValue, 10) : null,
-        season: destType === 'tv' ? parseInt(seasonValue || 1, 10) : null,
-        tv_auto_split: destType === 'tv',
-        keep_files: (prep.files || []).filter(file => file.keep).map(file => file.rel).filter(Boolean),
-      };
-    },
-
-    scheduleAutoProcessSafeTorrentReviews(delay = 0) {
-      clearTimeout(this._autoReviewTimer);
-      this._autoReviewTimer = window.setTimeout(() => {
-        this._autoReviewTimer = null;
-        this.autoProcessSafeTorrentReviews();
-      }, Math.max(0, Number(delay) || 0));
-    },
-
-    async autoProcessSafeTorrentReviews() {
-      const now = Date.now();
-      if (this._autoReviewRunning) {
-        this.scheduleAutoProcessSafeTorrentReviews(1000);
-        return;
-      }
-      const cooldownRemaining = 5000 - (now - this._autoReviewLastRun);
-      if (cooldownRemaining > 0) {
-        this.scheduleAutoProcessSafeTorrentReviews(cooldownRemaining + 50);
-        return;
-      }
-      this._autoReviewLastRun = now;
-      this._autoReviewRunning = true;
-      const attemptedCutoff = now - (30 * 1000);
-      this._autoReviewAttemptedAt = Object.fromEntries(
-        Object.entries(this._autoReviewAttemptedAt || {}).filter(([, attemptedAt]) => Number(attemptedAt) >= attemptedCutoff)
-      );
-      const ready = this.torrentCinemaReadyItems(0).filter(item => item?.id
-        && !this._autoReviewMoving[item.id]
-        && Number(item.automation_next_retry_at || 0) * 1000 <= now
-        && Number(this._autoReviewAttemptedAt[item.id] || 0) < attemptedCutoff);
-      if (!ready.length) {
-        this._autoReviewRunning = false;
-        return;
-      }
-      const batch = ready.slice(0, 4);
-      try {
-        for (const item of batch) {
-          this._autoReviewMoving = { ...this._autoReviewMoving, [item.id]: true };
-          this._autoReviewAttemptedAt = { ...this._autoReviewAttemptedAt, [item.id]: Date.now() };
-          try {
-            const data = await API.torrentPrepare(item.id);
-            const prep = this.normalizeTorrentCinemaReviewPrep(item, data || {});
-            const confidence = this.torrentCinemaAutoReviewConfidence(item, prep);
-            if (!confidence.ok) continue;
-            const result = await API.torrentProcess(this.torrentCinemaAutoReviewPayload(item, prep));
-            if (result?.item?.id) {
-              const store = Alpine.store('queue');
-              store.torrentItems = [
-                result.item,
-                ...(store.torrentItems || []).filter(row => row.id !== result.item.id),
-              ];
-            }
-            delete this.cinemaReviewPrep[item.id];
-            Alpine.store('app')?.toast?.(`Auto moved ${item.title || item.name || 'torrent'}: ${confidence.reason}`, 'ok', 6500);
-            Alpine.store('app')?._loadActivityAlerts?.(true);
-            window.dispatchEvent(new CustomEvent('pimedia:activity-refresh'));
-          } catch (e) {
-            console.warn('Auto review move skipped', item.id, e);
-            try {
-              const failure = await API.torrentAutomationFailure(item.id, e?.message || 'Automatic import failed');
-              const label = item.title || item.name || 'torrent';
-              if (failure?.removed) {
-                Alpine.store('app')?.toast?.(`Removed ${label} after 3 failed automatic import attempts`, 'bad', 9000);
-              } else {
-                Alpine.store('app')?.toast?.(`Auto import ${failure?.attempts || 1}/3 failed for ${label}. PiMedia will retry.`, 'warn', 7500);
-                this.scheduleAutoProcessSafeTorrentReviews(46000);
-              }
-            } catch (reportError) {
-              console.warn('Could not persist auto review failure', item.id, reportError);
-            }
-          } finally {
-            const moving = { ...this._autoReviewMoving };
-            delete moving[item.id];
-            this._autoReviewMoving = moving;
-          }
-        }
-        await Alpine.store('queue')?.poll?.();
-        if (ready.length > batch.length) this.scheduleAutoProcessSafeTorrentReviews(5100);
-      } finally {
-        this._autoReviewRunning = false;
       }
     },
 
