@@ -7520,7 +7520,8 @@
                  :style="readerShellStyle()"
                  @scroll.passive="handleReaderScrollProgress($event)"
                  @touchstart.passive="handleReaderTouchStart($event)"
-                 @touchend.passive="handleReaderTouchEnd($event)">
+                 @touchend.passive="handleReaderTouchEnd($event)"
+                 @click="handleCinemaReaderBackgroundClick($event)">
               <div class="mangaReaderDimLayer" aria-hidden="true"></div>
               <button class="mangaReaderTurnZone is-left" type="button" x-show="readerPages.length && !readerLoading" @click.stop="turnReaderSide('left')" :aria-label="readerMode === 'paged' ? 'Previous page' : 'Previous chapter'"><span aria-hidden="true">‹</span></button>
               <button class="mangaReaderTurnZone is-right" type="button" x-show="readerPages.length && !readerLoading" @click.stop="turnReaderSide('right')" :aria-label="readerMode === 'paged' ? 'Next page' : 'Next chapter'"><span aria-hidden="true">›</span></button>
@@ -7699,7 +7700,7 @@
                 <section class="mangaReaderShortcutsPanel" x-show="readerOverlay === 'shortcuts'" role="dialog" aria-modal="true" aria-label="Reader keyboard shortcuts">
                   <header><div><small>Keyboard</small><h3>Reader shortcuts</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close shortcuts">×</button></header>
                   <div class="mangaReaderShortcutList">
-                    <span><kbd>←</kbd><kbd>→</kbd><em>Previous / next page</em></span>
+                    <span><kbd>←</kbd><kbd>→</kbd><em x-text="readerMode === 'paged' ? 'Previous / next page' : 'Previous / next chapter'"></em></span>
                     <span><kbd>↑</kbd><kbd>↓</kbd><em>Scroll pages</em></span>
                     <span><kbd>A</kbd><kbd>N</kbd><em>Previous / next chapter</em></span>
                     <span><kbd>D</kbd><em>Toggle spread offset</em></span>
@@ -7708,7 +7709,7 @@
                     <span><kbd>K</kbd><em>Bookmark page</em></span>
                     <span><kbd>?</kbd><em>Show shortcuts</em></span>
                     <span><kbd>F</kbd><em>Fullscreen</em></span>
-                    <span><kbd>X</kbd><em>Hide controls</em></span>
+                    <span><kbd>X</kbd><em>Hide controls (or click the page)</em></span>
                     <span><kbd>Esc</kbd><em>Close / leave reader</em></span>
                   </div>
                   <p>On touch screens, swipe to turn pages. Tap the canvas to show or hide controls.</p>
@@ -11421,7 +11422,7 @@
 <script defer src="/js/views/env-settings.js?v=1"></script>
 <script defer src="/js/views/services.js?v=459"></script>
 <script defer src="/js/views/manga.js?v=446"></script>
-<script defer src="/js/views/manga-cinema.js?v=415"></script>
+<script defer src="/js/views/manga-cinema.js?v=416"></script>
 <script defer src="/js/views/books.js?v=432"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=439"></script>

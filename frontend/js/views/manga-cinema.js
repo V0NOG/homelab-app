@@ -1413,6 +1413,12 @@ function mangaCinemaView() {
       }
     },
 
+    handleCinemaReaderBackgroundClick(event) {
+      if (!this.readerOpen || this.readerLoading || this.readerOverlay) return;
+      if (event.target?.closest?.('button, input, select, textarea, a, label, header, aside, nav, [role="dialog"], .mangaReaderPagedFooter')) return;
+      this.handleCinemaReaderImageClick(event);
+    },
+
     handleReaderTouchStart(event) {
       const touch = event.touches?.[0];
       if (!touch) return;
@@ -1448,8 +1454,11 @@ function mangaCinemaView() {
     handleCinemaReaderKey(event) {
       if (Alpine.store('app')?.activeTab !== 'manga_cinema' || this.section !== 'reader' || !this.readerOpen || this.readerLoading) return;
       const tag = (event.target?.tagName || '').toLowerCase();
-      if (['input', 'textarea', 'select', 'button'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (['input', 'textarea', 'select'].includes(tag) || event.target?.isContentEditable || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key;
+      // A clicked reader button keeps focus; only let it own Enter/Space so
+      // arrow keys keep working after clicking next chapter, the rail, etc.
+      if (['button', 'a'].includes(tag) && (key === 'Enter' || key === ' ')) return;
       const lower = key.toLowerCase();
       if (key === 'Escape') {
         event.preventDefault();
@@ -1470,7 +1479,8 @@ function mangaCinemaView() {
       if (this.readerMode === 'scroll') {
         if (key === 'ArrowDown' || lower === 's' || key === ' ') { event.preventDefault(); this.scrollCinemaReader(1); }
         else if (key === 'ArrowUp' || lower === 'w') { event.preventDefault(); this.scrollCinemaReader(-1); }
-        return;
+        // Left/right fall through: in scroll mode they change chapter.
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
       }
       if (key === 'ArrowLeft') { event.preventDefault(); this.turnReaderSide('left'); }
       else if (key === 'ArrowRight') { event.preventDefault(); this.turnReaderSide('right'); }
