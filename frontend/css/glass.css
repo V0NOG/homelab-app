@@ -185,6 +185,7 @@ html.gs-glass .pmMobileHero {
 .gsApp.is-current:hover { background: transparent; }
 .gsApp .gsLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gsBadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f2705d; color: #fff; font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.gsCount { font-size: 11.5px; color: var(--gs-ink-mute); font-variant-numeric: tabular-nums; }
 .gsApp kbd { font-family: inherit; font-size: 11px; color: var(--gs-ink-mute); opacity: 0; transition: opacity 200ms; }
 .gsSide:hover .gsApp:not(.is-current) kbd { opacity: .8; }
 .gsSubs { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows 420ms var(--gs-ease); }

@@ -188,6 +188,9 @@ document.addEventListener('alpine:init', () => {
       this.offlineMode = !this.browserOnline;
       window.addEventListener('online', () => this._handleNetworkChange(true));
       window.addEventListener('offline', () => this._handleNetworkChange(false));
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.token && !this.offlineMode) this._loadActivityAlerts(false);
+      });
       window.addEventListener('touchstart', (event) => this._handleEdgeSwipeStart(event), { passive: true });
       window.addEventListener('touchend', (event) => this._handleEdgeSwipeEnd(event), { passive: true });
       if (this.token) {
@@ -370,6 +373,8 @@ document.addEventListener('alpine:init', () => {
       this.role = '';
       this.isAdmin = false;
       this.activitySummary = { alerts: 0, needs_review: 0 };
+      this._needsReviewNoticeReady = false;
+      this._lastNeedsReviewCount = 0;
       this.authNotice = reason === 'expired' ? 'Your session has expired. Please sign in again.' : '';
       localStorage.removeItem('hl_token');
       localStorage.removeItem('hl_active_tab');
@@ -662,7 +667,7 @@ document.addEventListener('alpine:init', () => {
         const reconcileInterval = this.realtimeState === 'connected' ? 60000 : 15000;
         if (now - this._lastQueueReconcile < reconcileInterval) return;
         this._lastQueueReconcile = now;
-        Alpine.store('queue').poll().then(() => this._refreshAttentionFromQueues());
+        Alpine.store('queue').poll();
         this._loadActivityAlerts(false);
       }, 15000);
     },
@@ -740,7 +745,6 @@ document.addEventListener('alpine:init', () => {
       if (name === 'queue.changed') {
         this._debouncedRealtime('queue', 350, async () => {
           await Alpine.store('queue').poll();
-          this._refreshAttentionFromQueues();
           this._loadActivityAlerts(true);
         });
         this._debouncedRealtime('activity', 650, () => {
@@ -755,23 +759,6 @@ document.addEventListener('alpine:init', () => {
       } else if (name === 'files.changed') {
         window.dispatchEvent(new CustomEvent('pimedia:files-changed', { detail: payload }));
       }
-    },
-
-    _refreshAttentionFromQueues() {
-      const q = Alpine.store('queue');
-      const torrentReview = (q.torrentItems || []).filter(i => ['ready', 'ready_for_review', 'staging_missing'].includes(i.status)).length;
-      const musicReview = (q.musicItems || []).filter(i => {
-        const status = String(i.status || '').toUpperCase();
-        const beets = String(i.beetsStatus || '').toLowerCase();
-        return ['FAILED', 'RETRY_LATER'].includes(status) || ['failed', 'repairing'].includes(beets);
-      }).length;
-      const next = torrentReview + musicReview;
-      if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
-        this.toast(`${next} item${next === 1 ? '' : 's'} need review`, 'warn', 5500);
-      }
-      this._needsReviewNoticeReady = true;
-      this._lastNeedsReviewCount = next;
-      if (this.activeTab === 'queue') this.activitySummary = { ...this.activitySummary, needs_review: next };
     },
 
     _handleActivityNotification(payload = {}) {
@@ -797,6 +784,12 @@ document.addEventListener('alpine:init', () => {
           alerts: Number(data?.alerts || 0),
           needs_review: Number(data?.needs_review || 0),
         };
+        const next = this.activitySummary.needs_review;
+        if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
+          this.toast(`${next} item${next === 1 ? '' : 's'} need review`, 'warn', 5500);
+        }
+        this._needsReviewNoticeReady = true;
+        this._lastNeedsReviewCount = next;
       } catch {}
     },
 
@@ -952,10 +945,12 @@ document.addEventListener('alpine:init', () => {
 
     get activeCount() {
       const tActive = this.torrentItems.filter(i => {
-        if (this.isBooksTorrent(i)) return false;
-        const state = String(i.ui_state || '').toLowerCase();
+        if (this.isBooksTorrent(i) || i.archived_at) return false;
+        // The server's queue_group already sorts finished-but-stopped torrents
+        // into review, so they no longer count as downloads forever.
+        if (i.queue_group) return i.queue_group === 'active';
         const status = String(i.status || '').toLowerCase();
-        return state === 'active' || ['queued','downloading','processing','finalising','moving','paused','stalled','stopped'].includes(status);
+        return ['queued','downloading','processing','finalising','moving'].includes(status);
       }).length;
       // Music statuses are uppercase from backend
       const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
@@ -968,6 +963,7 @@ document.addEventListener('alpine:init', () => {
         if (this.isBooksTorrent(i)) return false;
         const status = String(i.status || '').toLowerCase();
         const group = String(i.queue_group || '').toLowerCase();
+        if (i.auto_move_pending || i.archived_at) return false;
         return group === 'ready' || ['ready', 'ready_for_review', 'staging_missing'].includes(status);
       }).length;
     },

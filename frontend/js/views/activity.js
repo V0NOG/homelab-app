@@ -113,7 +113,11 @@ function activityView() {
       this._reviewRefreshTimer = setTimeout(async () => {
         try {
           await this._refreshPromise;
-          this.reviewItems = (await API.activityNeedsReview()).items || [];
+          // Alerts and review rows are what the Home sidebar badge counts;
+          // keep both current so the list and the badge always agree.
+          const [review, alerts] = await Promise.all([API.activityNeedsReview(), API.activityAlerts()]);
+          this.reviewItems = review.items || [];
+          this.alerts = alerts.alerts || [];
         } catch {}
       }, 300);
     },
@@ -131,7 +135,7 @@ function activityView() {
         const id = String(item?.item?.id || String(item?.id || '').replace(/^torrent:/, ''));
         const live = byId.get(id);
         if (!live) return true;
-        if (live.archived_at) return false;
+        if (live.archived_at || live.auto_move_pending) return false;
         return !live.queue_group || live.queue_group === 'ready';
       });
     },
@@ -1714,11 +1718,12 @@ function activityView() {
         raw: item,
       }));
       const seen = new Set();
+      // No cap here: the sidebar badge counts every row, so callers slice.
       return alerts.concat(review).filter(item => {
         if (!item.id || seen.has(item.id)) return false;
         seen.add(item.id);
         return true;
-      }).slice(0, 8);
+      });
     },
 
     reviewTorrentItems() {
@@ -2082,6 +2087,9 @@ function activityView() {
       } else {
         this.reviewItems = (this.reviewItems || []).filter(row => row.id !== item.id);
       }
+      const app = Alpine.store('app');
+      const key = item.kind === 'alert' ? 'alerts' : 'needs_review';
+      app.activitySummary = { ...app.activitySummary, [key]: Math.max(0, Number(app.activitySummary[key] || 0) - 1) };
       try {
         await API.activityDismissAttention(item.id);
         Alpine.store('app').toast('Cleared from Home', 'ok');
@@ -2090,6 +2098,7 @@ function activityView() {
       } catch (e) {
         this.alerts = previousAlerts;
         this.reviewItems = previousReview;
+        app._loadActivityAlerts(true);
         Alpine.store('app').toast(e.message || 'Could not clear item', 'bad');
       }
     },

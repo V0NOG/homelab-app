@@ -102,8 +102,14 @@ def _timeline_from_queues() -> list[dict[str, Any]]:
 
 
 def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
+    """One row per thing a person has to act on; the badges count these."""
+    from app.routers import torrents as torrents_router  # torrents imports this module
+
     items: list[dict[str, Any]] = []
     for item in torrent_queue.all_items("ready"):
+        # Confident movie/TV downloads are moved by the server within a minute.
+        if torrents_router.awaiting_auto_move(str(item.get("id") or "")):
+            continue
         items.append({
             "id": f"torrent:{item.get('id')}",
             "source": "torrent",
@@ -114,7 +120,8 @@ def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
             "item": item,
             "updated_at": _ts(item),
         })
-    for item in _queue_music_items():
+    show_music = not owner or activity.notification_preferences(owner).get("failed_imports", True)
+    for item in (_queue_music_items() if show_music else []):
         status = str(item.get("status") or "").upper()
         if status in {"FAILED", "RETRY_LATER"} or str(item.get("beetsStatus") or "").lower() in {"failed", "repairing"}:
             items.append({
@@ -154,25 +161,9 @@ def _build_alerts_sync() -> list[dict[str, Any]]:
     except Exception:
         alerts.append({"id": "storage-unavailable", "severity": "warn", "title": "Storage check unavailable", "message": "PiMedia could not read the media mount.", "target": "storage"})
 
-    ready = torrent_queue.all_items("ready")
-    if ready:
-        alerts.append({
-            "id": "torrent-review",
-            "severity": "warn",
-            "title": "Torrent imports waiting for review",
-            "message": f"{len(ready)} item{'s' if len(ready) != 1 else ''} ready to move",
-            "target": "review",
-        })
-
-    failed_music = [item for item in _queue_music_items() if str(item.get("status") or "").upper() in {"FAILED", "RETRY_LATER"}]
-    if failed_music:
-        alerts.append({
-            "id": "music-failed",
-            "severity": "bad",
-            "title": "Music import needs attention",
-            "message": f"{len(failed_music)} failed or retry-later music job{'s' if len(failed_music) != 1 else ''}",
-            "target": "review",
-        })
+    # Torrents waiting for review and failed music imports are not alerts:
+    # each one is already its own needs-review row, so an extra summary alert
+    # made every badge count them twice.
 
     try:
         dupes = music_duplicates.duplicate_groups(10, cached_only=True)
@@ -240,8 +231,6 @@ def _filter_alerts_for_user(alerts: list[dict[str, Any]], owner: str) -> list[di
     for alert in alerts:
         alert_id = str(alert.get("id") or "")
         if alert_id.startswith("storage-") and not prefs.get("nas_warnings", True):
-            continue
-        if alert_id == "music-failed" and not prefs.get("failed_imports", True):
             continue
         if alert_id.startswith("music-duplicates") or alert_id.startswith("duplicate-scan"):
             if not prefs.get("duplicate_scans", True):

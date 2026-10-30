@@ -24,9 +24,9 @@
   <link rel="stylesheet" href="/css/app.css?v=454" />
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
-  <link rel="stylesheet" href="/css/glass.css?v=11" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=15" />
-  <script>window.PIMEDIA_ASSET_VERSION = '459';</script>
+  <link rel="stylesheet" href="/css/glass.css?v=12" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=16" />
+  <script>window.PIMEDIA_ASSET_VERSION = '460';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1161,13 +1161,16 @@
 
               <aside class="gsHomeSide">
                 <section class="gsPanel">
-                  <header class="gsPanelHead"><h3>Needs you</h3><button type="button" class="gsLink" @click="$store.app.showTab('queue')">Downloads</button></header>
+                  <header class="gsPanelHead"><h3 x-text="attentionItems().length > 3 ? 'Needs you · ' + attentionItems().length : 'Needs you'">Needs you</h3><button type="button" class="gsLink" @click="$store.app.showTab('queue')">Downloads</button></header>
                   <template x-for="item in attentionItems().slice(0,3)" :key="'gs-home-attention:'+item.id">
-                    <button type="button" class="gsRow" @click="openAttentionItem(item)">
-                      <span class="gsRowIcon is-warn">!</span>
-                      <span class="gsRowText"><strong x-text="item.title"></strong><small x-text="item.message || 'Open to review this item'"></small></span>
-                      <span class="gsBtn gsBtnSm gsBtnDark">Review</span>
-                    </button>
+                    <div class="gsRowWrap">
+                      <button type="button" class="gsRow" @click="openAttentionItem(item)">
+                        <span class="gsRowIcon is-warn">!</span>
+                        <span class="gsRowText"><strong x-text="item.title"></strong><small x-text="item.message || 'Open to review this item'"></small></span>
+                        <span class="gsBtn gsBtnSm gsBtnDark">Review</span>
+                      </button>
+                      <button type="button" class="gsRowDismiss" title="Clear from Home" aria-label="Clear from Home" @click="dismissAttention(item)">&times;</button>
+                    </div>
                   </template>
                   <p class="gsEmpty" x-show="!attentionItems().length">Nothing is stalled or waiting for review.</p>
                 </section>
@@ -11412,9 +11415,9 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=456"></script>
 <script defer src="/js/offline.js?v=415"></script>
-<script defer src="/js/app.js?v=459"></script>
-<script defer src="/js/views/activity.js?v=450"></script>
-<script defer src="/js/views/torrents.js?v=444"></script>
+<script defer src="/js/app.js?v=460"></script>
+<script defer src="/js/views/activity.js?v=451"></script>
+<script defer src="/js/views/torrents.js?v=445"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=455"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
@@ -11427,7 +11430,7 @@
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
-<script defer src="/js/glass-shell.js?v=2"></script>
+<script defer src="/js/glass-shell.js?v=3"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

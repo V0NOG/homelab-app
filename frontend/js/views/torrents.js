@@ -774,7 +774,8 @@ function torrentsView() {
 
     torrentDesktopTransferItems() {
       const active = this.torrentCinemaActiveItems().map(item => ({ ...item, _desktopGroup: 'active' }));
-      const ready = this.torrentCinemaReadyItems(0).map(item => ({ ...item, _desktopGroup: 'review' }));
+      // Confident movie/TV downloads are moved by the server; they are not waiting on anyone.
+      const ready = this.torrentCinemaReadyItems(0).map(item => ({ ...item, _desktopGroup: item.auto_move_pending ? 'active' : 'review' }));
       const failed = this.torrentCinemaFailedItems().map(item => ({ ...item, _desktopGroup: 'failed' }));
       return [...active, ...ready, ...failed];
     },
@@ -790,6 +791,7 @@ function torrentsView() {
         const attempt = Number(item?.automation_attempts || 0);
         return attempt ? `Retry ${attempt}/3` : 'Retrying';
       }
+      if (item?.auto_move_pending) return 'Auto-moving';
       if (item?._desktopGroup === 'review') return 'Needs review';
       if (item?.automation_state === 'retrying') return `Retry ${Number(item.automation_attempts || 1)}/3`;
       const text = [item?.status, item?.status_label, item?.ui_state_label, item?.status_message].filter(Boolean).join(' ').toLowerCase();
