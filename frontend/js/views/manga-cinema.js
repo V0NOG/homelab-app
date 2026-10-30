@@ -945,7 +945,9 @@ function mangaCinemaView() {
 	      this.readerOrigin = opts.origin || (this.section === 'reader' ? this.readerOrigin : 'search');
       this.selectedReaderChapterId = chapter.id || `${chapter.source}:${chapter.source_id}`;
       this.readerPageIndex = resumePageIndex;
-      this.readerControlsVisible = true;
+      // Moving between chapters keeps the controls as they were; opening the
+      // reader fresh always shows them.
+      if (this.section !== 'reader') this.readerControlsVisible = true;
       this.readerOverlay = '';
       this.readerImageErrors = {};
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
@@ -1659,11 +1661,12 @@ function mangaCinemaView() {
     },
 
     async openOfflineRecord(record, opts = {}) {
+      const keepControls = this.section === 'reader' ? this.readerControlsVisible : true;
       await baseOpenOfflineRecord.call(this, record, opts);
       this.restoreSeriesReaderScale(this.readerChapter);
       const resume = Math.max(0, Number(opts.pageIndex) || this.readerPageIndex || 0);
       this.readerPageIndex = Math.min(resume, Math.max(0, this.readerPages.length - 1));
-      this.readerControlsVisible = true;
+      this.readerControlsVisible = keepControls;
       this.readerImageErrors = {};
       this.readerLanguage = this.readerChapterLanguage(this.readerChapter) || this.readerLanguage;
       this.restoreReaderBookmarks(this.readerChapter);
