@@ -225,9 +225,18 @@ def _cover_url(row: dict[str, Any]) -> str:
     return url
 
 
+def _title_parts(value: str) -> list[str]:
+    """"Reborn Rich – The Youngest Son of a Conglomerate" is listed as just
+    "Reborn Rich" elsewhere, so each side of a subtitle separator counts too."""
+    parts = [part for part in re.split(r"\s+[-–—:|]\s+|:\s+", str(value or "")) if part.strip()]
+    return [part for part in parts if len(_tokens(part)) >= 2] if len(parts) > 1 else []
+
+
 def _names(row: dict[str, Any]) -> set[str]:
     values = {row.get("title") or ""}
     values.update(row.get("aliases") or [])
+    for value in list(values):
+        values.update(_title_parts(value))
     return {_norm(value) for value in values if _norm(value)}
 
 
@@ -524,11 +533,20 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
         if key != source and key in SOURCES and not any(row.get("source") == key for row in candidates)
     ]
 
+    # Other catalogues often only know the short title, so search that too.
+    queries = [title, *_title_parts(title)[:1]]
+
     async def search_source(key: str) -> tuple[str, list[Any]]:
         if time.time() - _SEARCH_SOURCE_FAILURES.get(key, 0) < _SEARCH_SOURCE_FAILURE_TTL_SECONDS:
             return key, []
         try:
-            return key, await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=_SEARCH_SOURCE_TIMEOUT_SECONDS)
+            rows: list[Any] = []
+            for query in queries:
+                found = await asyncio.wait_for(SOURCES[key].search(query, limit=4), timeout=_SEARCH_SOURCE_TIMEOUT_SECONDS)
+                rows.extend(found)
+                if any(_same_work(match.asdict(), [primary], title) for match in found):
+                    break
+            return key, rows
         except asyncio.TimeoutError:
             _SEARCH_SOURCE_FAILURES[key] = time.time()
             logger.info("manga merge search timed out source=%s title=%r", key, title)
