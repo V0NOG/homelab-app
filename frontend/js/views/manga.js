@@ -679,7 +679,14 @@ function mangaView() {
     },
 
     continueRows() {
-      return this.history.slice(0, 4);
+      const local = this.lastReadLocal();
+      const rows = this.history.slice(0, 4);
+      if (!local) return rows;
+      const same = row => row.source === local.source && row.series_source_id === local.series_source_id;
+      const server = rows.find(same);
+      // Prefer this device's newer position over a stale server/cached row.
+      if (server && Number(server.read_at || 0) >= Number(local.read_at || 0)) return rows;
+      return [{ ...(server || {}), ...local }, ...rows.filter(row => !same(row))].slice(0, 4);
     },
 
     libraryPreviewRows() {
@@ -762,10 +769,36 @@ function mangaView() {
       try { localStorage.setItem(key, String(Math.max(0, Number(pageIndex) || 0))); } catch {}
     },
 
+    // The last chapter read on this device, so a reload can resume it even
+    // before (or without) the server history arriving.
+    rememberLastRead(chapter, pageIndex = this.readerPageIndex) {
+      if (!chapter || !this.selected?.source || !this.selected?.source_id) return;
+      const row = {
+        source: this.selected.source,
+        series_source_id: this.selected.source_id,
+        series_title: this.selected.title || '',
+        cover_url: this.selected.cover_url || this.selected.coverUrl || '',
+        chapter_source_id: chapter.source_id || '',
+        chapter: chapter.chapter || '',
+        chapter_title: chapter.title || '',
+        page_index: Math.max(0, Number(pageIndex) || 0),
+        read_at: Math.floor(Date.now() / 1000),
+      };
+      try { localStorage.setItem('hl_manga_last_read', JSON.stringify(row)); } catch {}
+    },
+
+    lastReadLocal() {
+      try {
+        const row = JSON.parse(localStorage.getItem('hl_manga_last_read') || 'null');
+        return row?.source && row?.series_source_id ? row : null;
+      } catch { return null; }
+    },
+
     async recordRead(chapter, pageIndex = this.readerPageIndex) {
       if (!chapter) return;
       this.persistReaderPage(chapter, pageIndex);
       if (!this.selected) return;
+      this.rememberLastRead(chapter, pageIndex);
       try {
         const data = await API.mangaRecordHistory(this.selected, chapter, Math.max(0, Number(pageIndex) || 0));
         const historyItem = data.item;

@@ -107,6 +107,7 @@ function mangaCinemaView() {
         // wait for a full library/source refresh before Discover can paint.
         this.loadRecommendations();
         Promise.allSettled([this.loadSources(), this.loadLibrary()]);
+        this.resumeReaderAfterReload();
         window.setTimeout(() => this.initOffline(), 0);
       }
     },
@@ -123,6 +124,7 @@ function mangaCinemaView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       baseSetSection.call(this, next);
+      try { localStorage.setItem('hl_manga_reader_active', next === 'reader' ? '1' : '0'); } catch {}
 	      if (next === 'offline' && previous !== 'offline') this.loadOfflineItems();
 	      if (next !== 'dashboard' && next !== 'results') this.searchSuggestionOpen = false;
 	      this.mangaDesktopTopSearchOpen = false;
@@ -216,6 +218,15 @@ function mangaCinemaView() {
 	      this.setSection('dashboard');
 	      this.searchSuggestionOpen = true;
 	      Alpine.nextTick(() => Alpine.store('app')?.focusHelperTarget?.('[data-manga-mobile-search]'));
+	    },
+
+	    // A reload while reading reopens the same chapter and page.
+	    resumeReaderAfterReload() {
+	      let active = false;
+	      try { active = localStorage.getItem('hl_manga_reader_active') === '1'; } catch {}
+	      const last = active && this.lastReadLocal();
+	      if (!last || this.readerOpen) return;
+	      this.openHistory(last).catch(error => console.warn('Could not resume manga reader', error));
 	    },
 
 	    mangaMobileContinueItem() {

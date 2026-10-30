@@ -560,7 +560,7 @@ const API = (() => {
     mangaHistory: (limit = 30) => get(`/api/v1/manga/history?${qs({ limit })}`),
     mangaHistoryDuplicates: () => get('/api/v1/manga/history/duplicates'),
     mangaHistoryCompact: () => post('/api/v1/manga/history/compact'),
-    mangaRecordHistory: (series, chapter, page_index = 0) => post('/api/v1/manga/history', { series, chapter, page_index }),
+    mangaRecordHistory: (series, chapter, page_index = 0) => invalidateAfter(post('/api/v1/manga/history', { series, chapter, page_index }), '/api/v1/manga/library'),
     mangaReaderReport: (body) => post('/api/v1/manga/reader-reports', body),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       cachedGet(`/api/v1/manga/recommendations?${qs({ limit, q, sources, cv: 2 })}`, { timeoutMs: 6000, cacheMs: 1200000, staleMs: 86400000, persistent: true }),
