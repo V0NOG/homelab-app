@@ -39,6 +39,12 @@ _RECOMMENDATION_CACHE_TTL_SECONDS = 10 * 60
 _POPULAR_SOURCE_TIMEOUT_SECONDS = 3.5
 _PAGE_HOST_FAILURES: dict[str, float] = {}
 _PAGE_HOST_FAILURE_TTL_SECONDS = 5 * 60
+# Per-source search budget. Must stay well under the frontend's 9s (seeds) and
+# 14s (search) request timeouts, or one hung source aborts the whole search.
+_SEARCH_SOURCE_TIMEOUT_SECONDS = 7.0
+# A source that times out is skipped for a while so typing doesn't wait on it.
+_SEARCH_SOURCE_FAILURES: dict[str, float] = {}
+_SEARCH_SOURCE_FAILURE_TTL_SECONDS = 5 * 60
 
 
 def _recommendation_cache_path(key: str):
@@ -311,12 +317,19 @@ async def search_all(query: str, limit: int = 20, source_keys: list[str] | None 
     keys = enabled_source_keys(source_keys)
     per_source_limit = max(3, min(limit, 30))
     errors: list[dict[str, str]] = []
+    now = time.time()
 
     async def run(key: str) -> tuple[str, list[MangaSearchResult]]:
+        if now - _SEARCH_SOURCE_FAILURES.get(key, 0) < _SEARCH_SOURCE_FAILURE_TTL_SECONDS:
+            errors.append({"source": key, "message": "Temporarily skipped after a timeout"})
+            return key, []
         try:
-            return key, await asyncio.wait_for(SOURCES[key].search(query, per_source_limit), timeout=14.0)
+            rows = await asyncio.wait_for(SOURCES[key].search(query, per_source_limit), timeout=_SEARCH_SOURCE_TIMEOUT_SECONDS)
+            _SEARCH_SOURCE_FAILURES.pop(key, None)
+            return key, rows
         except asyncio.TimeoutError:
             logger.warning("manga search timed out source=%s query=%r", key, query)
+            _SEARCH_SOURCE_FAILURES[key] = time.time()
             errors.append({"source": key, "message": "Timed out"})
             return key, []
         except Exception as exc:
@@ -512,8 +525,14 @@ async def _mapped_series_candidates(primary: dict[str, Any], refresh: bool) -> l
     ]
 
     async def search_source(key: str) -> tuple[str, list[Any]]:
+        if time.time() - _SEARCH_SOURCE_FAILURES.get(key, 0) < _SEARCH_SOURCE_FAILURE_TTL_SECONDS:
+            return key, []
         try:
-            return key, await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=12.0)
+            return key, await asyncio.wait_for(SOURCES[key].search(title, limit=4), timeout=_SEARCH_SOURCE_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            _SEARCH_SOURCE_FAILURES[key] = time.time()
+            logger.info("manga merge search timed out source=%s title=%r", key, title)
+            return key, []
         except Exception as exc:
             logger.info("manga merge search skipped source=%s title=%r: %s", key, title, exc)
             return key, []

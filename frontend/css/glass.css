@@ -355,7 +355,7 @@ html.gs-glass :is(.homeDesktopV2Top, .torrentDesktopV3Top, .musicDesktopV2Top, .
     backdrop-filter: blur(var(--gs-blur)) saturate(170%) !important;
   }
   html.gs-glass :is(.torrentDesktopV3Top, .mangaDesktopV2Top) { top: 12px !important; }
-  html.gs-glass .mangaDesktopV2Top { margin-left: -18px !important; margin-right: -6px !important; }
+  html.gs-glass .mangaDesktopV2Top { margin-left: -18px !important; margin-right: -6px !important; margin-bottom: 18px !important; }
   html.gs-glass .utilityDesktopV2Top { top: 12px !important; right: 16px !important; left: calc(var(--gs-col) + 4px) !important; width: auto !important; margin: 0 !important; }
 }
 /* Page title on the left of the bar */
