@@ -26,7 +26,9 @@ fi
 PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
 DNAME="CN=Homeport, O=PiMedia"
 
-if command -v keytool >/dev/null 2>&1; then
+# macOS ships a /usr/bin/keytool stub that fails without a Java runtime, so
+# check keytool actually runs before choosing it over Docker.
+if command -v keytool >/dev/null 2>&1 && keytool -help >/dev/null 2>&1; then
   keytool -genkeypair -v -keystore "$KEYSTORE" -alias "$ALIAS" -keyalg RSA -keysize 4096 -validity 10000 \
     -storepass "$PASS" -keypass "$PASS" -dname "$DNAME" >/dev/null
 elif command -v docker >/dev/null 2>&1; then
