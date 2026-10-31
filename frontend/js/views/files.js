@@ -516,6 +516,13 @@ function filesView() {
 
     async deleteSelected() {
       if (this.deletingSelected || this.selectedCount === 0) return;
+      const n = this.selectedCount;
+      const ok0 = await Alpine.store('app').confirm({
+        title: `Delete ${n} item${n !== 1 ? 's' : ''}?`,
+        message: 'They are removed from the server. This can\'t be undone.',
+        confirmLabel: 'Delete', tone: 'danger', icon: 'trash',
+      });
+      if (!ok0) return;
       this.deletingSelected = true;
       const rels = [...this.selected];
       let ok = 0, fail = 0;

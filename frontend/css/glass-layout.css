@@ -382,3 +382,83 @@ html.gs-glass:not(.gs-advanced) .gsAdv { display: none !important; }
   html.gs-glass .torrentDesktopV3Body small[class*="Kicker"], html.gs-glass .torrentDesktopV3RailSection header small { font-size: 10.5px !important; }
   html.gs-glass .torrentDesktopV3RailSection header h2 { font-size: 18px !important; }
 }
+
+/* ── Manga tiles: plain covers + caption (mock 2-5) ── */
+@media (min-width: 1024px) {
+  html.gs-glass .mangaDesktopV2 .mediaCard {
+    background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; overflow: visible !important;
+  }
+  html.gs-glass .mangaDesktopV2 .mediaCard .mediaCardArt {
+    border-radius: 14px !important; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 12px 28px rgba(0,0,0,.32) !important;
+    transition: transform .35s cubic-bezier(.3,1.3,.5,1);
+  }
+  html.gs-glass .mangaDesktopV2 .mediaCard:hover .mediaCardArt { transform: translateY(-3px); }
+  html.gs-glass .mangaDesktopV2 .mediaCard .mediaCardBody { padding: 8px 2px 0 !important; background: none !important; gap: 2px !important; }
+  html.gs-glass .mangaDesktopV2 .mediaCard .mediaCardBody .chip { display: none !important; }
+  html.gs-glass .mangaDesktopV2 .mediaCard .mediaCardBody strong { font-size: 13.5px !important; }
+  html.gs-glass .mangaDesktopV2 .mediaCard .mediaCardBody small { font-size: 12px !important; opacity: .7; }
+  html.gs-glass .mangaDesktopV2 .carouselPanel { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html.gs-glass .mangaDesktopV2 .carouselHead p { display: none !important; }
+}
+
+/* ── Offline: storage strip + plain list (mock 2-8) ── */
+@media (min-width: 1024px) {
+  html.gs-glass .offlineDesktopV3Content > .utilityV3Hero {
+    background: var(--gs-sheen), var(--gs-tint-panel) !important; border: 1px solid var(--gs-edge-soft) !important; box-shadow: var(--gs-depth) !important;
+    border-radius: 20px !important; padding: 10px 14px 10px 20px !important; min-height: 0 !important;
+  }
+  html.gs-glass .offlineDesktopV3Content > .utilityV3Hero::before, html.gs-glass .offlineDesktopV3Content > .utilityV3Hero::after { display: none !important; }
+  html.gs-glass .offlineDesktopV3Content > .utilityV3Hero h1 { font-size: 15px !important; font-weight: 600 !important; }
+  html.gs-glass .offlineDesktopV3Content > .utilityV3Hero .utilityV3HeroStats > span { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 10px !important; }
+  html.gs-glass .offlineDesktopV3Content > .utilityV3Hero .utilityV3HeroStats > button {
+    background-image: none !important; box-shadow: none !important;
+    background: rgba(255,255,255,.08) !important; color: inherit !important; border: 1px solid var(--gs-edge-soft) !important;
+    border-radius: 999px !important; min-height: 0 !important; height: 32px; padding: 0 14px !important; align-self: center; font-size: 12.5px !important;
+  }
+  html.gs-glass .offlineDesktopV3Content .utilityV3PanelHead small,
+  html.gs-glass .offlineDesktopV3Content .utilityV3PanelHead p { display: none !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3PanelHead h2 { font-size: 18px !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 0 !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article {
+    display: grid !important; grid-template-columns: 44px minmax(0, 1fr) !important; align-items: center; gap: 14px;
+    padding: 10px 6px !important; background: none !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.08) !important; border-radius: 0 !important; box-shadow: none !important;
+  }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article .utilityV3Cover { width: 44px !important; height: 60px !important; min-height: 0 !important; aspect-ratio: auto !important; border-radius: 8px !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article .utilityV3Cover > * { display: none !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article > div { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "t f" "m f"; align-items: center; column-gap: 12px; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article > div > small { display: none !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article h3 { grid-area: t; margin: 0 !important; font-size: 14px !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article p { grid-area: m; margin: 0 !important; font-size: 12.5px !important; opacity: .7; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article footer { grid-area: f; display: flex; gap: 6px; margin: 0 !important; }
+  html.gs-glass .offlineDesktopV3Content .utilityV3MediaGrid > article footer button { border-radius: 999px !important; height: 30px; padding: 0 14px !important; }
+}
+
+/* ── Music: smaller square covers, flat track list, quieter headings (mock 2-3) ── */
+@media (min-width: 1024px) {
+  html.gs-glass .musicDesktopV2AlbumGrid { grid-template-columns: repeat(auto-fill, minmax(124px, 124px)) !important; gap: 16px 14px !important; }
+  html.gs-glass .musicDesktopV2SectionHead p { display: none !important; }
+  html.gs-glass .musicDesktopV2SectionHead h2 { font-size: 18px !important; }
+  html.gs-glass .musicDesktopV2SectionHead small { font-size: 10.5px !important; }
+  html.gs-glass .musicDesktopV2Tracks { background: none !important; border: 0 !important; box-shadow: none !important; }
+  html.gs-glass .musicDesktopV2Tracks > button { padding-top: 7px !important; padding-bottom: 7px !important; border-radius: 10px !important; }
+  html.gs-glass .musicDesktopV2Tracks > button:hover { background: rgba(255,255,255,.05) !important; }
+  html.gs-glass .musicDesktopV2Tracks > button > span:has(img), html.gs-glass .musicDesktopV2Tracks > button [class*="Art"] { width: 38px !important; height: 38px !important; border-radius: 6px !important; }
+}
+
+/* ── Files selection bar: floating glass pill (mock 2-7) ── */
+html.gs-glass .fmSelectionToolbar {
+  position: fixed !important; left: 50% !important; right: auto !important; bottom: 22px !important; top: auto !important;
+  transform: translateX(-50%); z-index: 90; width: auto !important; max-width: calc(100vw - 32px);
+  background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important;
+}
+@media (min-width: 1024px) { html.gs-glass .fmSelectionToolbar { left: calc(50% + var(--gs-col, 280px) / 2) !important; } }
+html.gs-glass .fmSelectionToolbarInner {
+  display: flex !important; align-items: center; gap: 8px; padding: 8px 10px 8px 18px !important;
+  border-radius: 999px !important; border: 1px solid var(--gs-edge, rgba(255,255,255,.2)) !important;
+  background: linear-gradient(180deg, rgba(255,255,255,.14), rgba(255,255,255,.06)), rgba(22,32,44,.78) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  box-shadow: 0 18px 44px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.18) !important;
+}
+html.gs-glass .fmSelectionToolbarInner > span { margin-right: 6px; font-size: 13.5px !important; white-space: nowrap; }
+html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; height: 32px; padding: 0 14px !important; font-size: 13px !important; white-space: nowrap; }
