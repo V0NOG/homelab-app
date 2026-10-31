@@ -465,3 +465,48 @@ async def series_episode_numbers(title: str) -> dict[int, list[int]]:
             continue
         grouped.setdefault(season, set()).add(episode)
     return {season: sorted(episodes) for season, episodes in grouped.items()}
+
+
+async def mobile_library(user_id: str, kind: str = 'movies', start: int = 0,
+                         limit: int = 60, search: str = '', item_id: str = '', series_id: str = '', sort: str = 'recent') -> dict:
+    """Read a user's visible library; never use the server-wide catalogue here."""
+    from urllib.parse import quote
+    from fastapi import HTTPException
+    if not user_id:
+        raise HTTPException(403, 'A linked Jellyfin account is required')
+    if not _base() or not get_settings().jellyfin_api_key:
+        raise HTTPException(503, 'Jellyfin is not configured')
+    user_path = f'/Users/{quote(user_id, safe="")}/Items'
+    params = {'Fields': 'Overview,Genres,ProductionYear,UserData',
+              'EnableImageTypes': 'Primary,Backdrop', 'ImageTypeLimit': 1}
+    if item_id:
+        path = f'{user_path}/{quote(item_id, safe="")}'
+    else:
+        path = user_path
+        params.update(Recursive='true', IncludeItemTypes='Series' if kind in ('tv', 'anime') else 'Movie',
+                      SortBy='SortName' if sort == 'title' else 'DateCreated', SortOrder='Ascending' if sort == 'title' else 'Descending', StartIndex=start, Limit=limit)
+        if kind == 'anime':
+            params['Genres'] = 'Anime'
+        if series_id:
+            params.update(ParentId=series_id, IncludeItemTypes='Episode', SortBy='ParentIndexNumber,IndexNumber', SortOrder='Ascending')
+        if search:
+            params['SearchTerm'] = search
+            params['IncludeItemTypes'] = 'Movie,Series'
+    try:
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
+            response = await client.get(f'{_base()}{path}', headers=_headers(), params=params)
+            if response.status_code in (403, 404):
+                raise HTTPException(404, 'Title not available to this account')
+            response.raise_for_status()
+            data = response.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, 'Jellyfin could not load the library; try again') from None
+    # Do not expose media paths, admin credentials, or provider internals.
+    def project(row):
+        return {key: row.get(key) for key in ('Id', 'Name', 'Type', 'SeriesName', 'SeriesId',
+                'Overview', 'ProductionYear', 'Genres', 'RunTimeTicks', 'UserData',
+                'ImageTags', 'BackdropImageTags', 'ChildCount', 'ParentIndexNumber', 'IndexNumber')}
+    if item_id:
+        return {'item': project(data)}
+    return {'items': [project(row) for row in data.get('Items', [])],
+            'total': data.get('TotalRecordCount', 0), 'start': start}

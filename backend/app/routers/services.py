@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app.auth.deps import require_admin, require_auth
@@ -533,6 +533,72 @@ async def storage_categories(refresh: bool = False, _: None = Depends(require_au
 
 # ── Jellyfin ──────────────────────────────────────────────────────────────────
 
+@router.get("/api/v1/jellyfin/library")
+async def jellyfin_mobile_library(req: Request, kind: str = Query("movies", pattern="^(movies|tv|anime)$"),
+                                  start: int = Query(0, ge=0), limit: int = Query(60, ge=1, le=120),
+                                  search: str = Query("", max_length=200),
+                                  sort: str = Query("recent", pattern="^(recent|title)$")):
+    claims = require_auth(req)
+    return await jf.mobile_library(str(claims.get("jellyfin_id") or ""), kind, start, limit, search, sort=sort)
+
+
+@router.get("/api/v1/jellyfin/library/{item_id}")
+async def jellyfin_mobile_detail(item_id: str, req: Request):
+    claims = require_auth(req)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", item_id):
+        raise HTTPException(400, "Invalid title identifier")
+    return await jf.mobile_library(str(claims.get("jellyfin_id") or ""), item_id=item_id)
+
+
+@router.get("/api/v1/jellyfin/library/{item_id}/episodes")
+async def jellyfin_mobile_episodes(item_id: str, req: Request, start: int = Query(0, ge=0)):
+    claims = require_auth(req)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", item_id):
+        raise HTTPException(400, "Invalid title identifier")
+    identity = str(claims.get("jellyfin_id") or "")
+    await jf.mobile_library(identity, item_id=item_id)
+    return await jf.mobile_library(identity, series_id=item_id, start=start, limit=120)
+
+
+@router.get("/api/v1/jellyfin/play/{item_id}")
+async def jellyfin_mobile_play(item_id: str, req: Request):
+    from starlette.background import BackgroundTask
+    claims = _require_preview_auth(req)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", item_id):
+        raise HTTPException(400, "Invalid title identifier")
+    detail = await jf.mobile_library(str(claims.get("jellyfin_id") or ""), item_id=item_id)
+    if detail['item'].get('Type') not in ('Movie', 'Episode'):
+        raise HTTPException(400, "Choose a movie or episode to play")
+    url = f"{get_settings().jellyfin_url.rstrip('/')}/Videos/{item_id}/stream"
+    # Destination is deployment configuration, never a client-supplied URL.
+    if urlparse(url).scheme not in ("http", "https") or not urlparse(url).hostname:
+        raise HTTPException(503, "Jellyfin address is not configured")
+    headers = jf._headers()
+    if req.headers.get('range'):
+        if not re.fullmatch(r'bytes=(?:\d+-\d*|-\d+)', req.headers['range']):
+            raise HTTPException(416, 'Invalid range')
+        headers['Range'] = req.headers['range']
+    client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), trust_env=False, follow_redirects=False)
+    try:
+        upstream = await client.send(client.build_request('GET', url, headers=headers, params={'Static':'true'}), stream=True)
+        if upstream.status_code not in (200, 206):
+            status = 416 if upstream.status_code == 416 else 502
+            await upstream.aclose()
+            await client.aclose()
+            raise HTTPException(status, 'This video could not be streamed; open it in Jellyfin')
+    except httpx.HTTPError:
+        await client.aclose()
+        raise HTTPException(502, 'Jellyfin playback is unavailable') from None
+    async def close():
+        await upstream.aclose()
+        await client.aclose()
+    response_headers = {key: upstream.headers[key] for key in ('content-length','content-range','accept-ranges') if key in upstream.headers}
+    response_headers['Cache-Control'] = 'private, no-store'
+    return StreamingResponse(upstream.aiter_raw(), status_code=upstream.status_code,
+                             media_type=upstream.headers.get('content-type','video/mp4'),
+                             headers=response_headers, background=BackgroundTask(close))
+
+
 @router.get("/api/v1/jellyfin/recently-added")
 async def jellyfin_recently_added(req: Request):
     require_auth(req)
@@ -556,7 +622,7 @@ async def jellyfin_item_image(item_id: str, req: Request):
     try:
         async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, trust_env=False) as client:
             res = await client.get(
-                f"{settings.jellyfin_url.rstrip('/')}/Items/{item_id}/Images/Primary",
+                f"{settings.jellyfin_url.rstrip('/')}/Items/{item_id}/Images/{'Backdrop' if req.query_params.get('imageType') == 'Backdrop' else 'Primary'}",
                 headers=jf._headers(),
                 params=params,
             )

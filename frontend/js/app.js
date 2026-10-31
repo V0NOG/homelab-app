@@ -561,7 +561,7 @@ document.addEventListener('alpine:init', () => {
         this._edgeSwipe = null;
         return;
       }
-      const edge = Math.min(110, Math.max(54, width * 0.28));
+      const edge = Alpine.store('mobile')?.enabled ? 24 : Math.min(110, Math.max(54, width * 0.28));
       const fromLeft = touch && touch.clientX <= edge;
       if (!touch || !fromLeft || !this._touchTargetAllowsEdgeBack(event.target)) {
         this._edgeSwipe = null;

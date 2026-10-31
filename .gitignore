@@ -54,3 +54,7 @@ playwright-report/
 *.swp
 *.swo
 *~
+
+# Local worktree dependency symlink and visual checks
+/node_modules
+/artifacts/
