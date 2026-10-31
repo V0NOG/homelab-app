@@ -23,7 +23,7 @@ flowchart TD
 ## Files Involved
 
 - `frontend/index.html`: music page markup and queue markup.
-- `frontend/js/views/music.js`: search, URL request, CSV playlist, and YouTube video form logic.
+- `frontend/js/views/music-cinema.js`: search, URL request, CSV playlist, and YouTube video form logic.
 - `frontend/js/views/queue.js`: queue grouping, retry/cancel actions, and display helpers.
 - `frontend/js/api.js`: frontend API wrapper.
 - `backend/app/routers/music.py`: music API routes for search, resolve, request creation, queue, status, cancel, retry, and health.

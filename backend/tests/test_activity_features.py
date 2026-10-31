@@ -469,9 +469,9 @@ def test_frontend_activity_contract():
     assert 'x-init="$store.app.start()"' in html
     assert "Promise.resolve(view.lazyInit())" in app_js
     for view_name in (
-        "activity.js", "torrents.js", "music-cinema.js", "music.js",
+        "activity.js", "torrents.js", "music-cinema.js",
         "queue.js", "files.js", "services.js", "manga-cinema.js",
-        "manga.js", "books.js", "audiobooks.js", "offline-page.js",
+        "manga.js", "books.js", "offline-page.js",
     ):
         view_js = (root / "frontend/js/views" / view_name).read_text()
         assert "lazyInit()" in view_js

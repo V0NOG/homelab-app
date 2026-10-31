@@ -88,13 +88,10 @@ def test_books_desktop_mock_and_audiobook_player_are_wired():
 
 def test_desktop_manga_mock_and_books_recovery_controls_exist():
     root = Path(__file__).resolve().parents[2]
-    mock = (root / "mockups/pimedia-manga-desktop-flow-redesign.html").read_text()
     html = (root / "frontend/index.html").read_text()
     books = (root / "frontend/js/views/books.js").read_text()
     css = (root / "frontend/css/app.css").read_text()
 
-    assert "PiMedia Manga · Desktop redesign" in mock
-    assert 'id="reader"' in mock and 'id="library"' in mock
     assert "booksAcquisitionFeedback" in html
     assert "Remove from my library" in html
     assert "bookAcquisitionState = 'needs-source'" in books

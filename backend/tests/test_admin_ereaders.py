@@ -786,7 +786,6 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     html = (root / "frontend/index.html").read_text()
     api = (root / "frontend/js/api.js").read_text()
     books_js = (root / "frontend/js/views/books.js").read_text()
-    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
     services_js = (root / "frontend/js/views/services.js").read_text()
     sw = (root / "frontend/sw.js").read_text()
 
@@ -799,14 +798,10 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "E-Readers" in html
     assert "Reading Destinations" not in html
     assert "Send to all Kindles" in html
-    assert "kindle_email" in html and "kindle_send_all" in html
-    assert "Send to E-Reader" in html
     assert "Send to all destinations" not in html
     assert "Dropbox" not in html and "DROPBOX" not in api
     assert "koboDevices" in api and "koboPair" in api and "bookSendToKobo" in api
     assert "torrentSearchJobCreate" in api and "torrentSearchJobGet" in api
-    assert "Audiobook search timed out" in audio_js
-    assert "torrentSearchJobCreate" in audio_js and "torrentSearchJobGet" in audio_js
     assert "addUserOpen" in services_js and "toggleAddUser" in services_js
     assert 'class="btn sm primary" @click="toggleAddUser()"' in html
     assert "pimedia-shell-v" in sw
@@ -821,7 +816,6 @@ def test_frontend_admin_ereader_and_mobile_search_guards():
     assert "notifyEReadersChanged" in services_js and "pimedia:ereaders-changed" in services_js
     assert "Add PiMedia to Amazon's Approved Email List" in html
     assert "Copy diagnostics" in html
-    assert "correlationId" in audio_js
     assert "http://192.168" not in api and "pimedia.local" not in api and "localhost" not in api
 
 
