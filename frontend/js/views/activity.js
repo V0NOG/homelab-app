@@ -298,7 +298,7 @@ function activityView() {
     homeDesktopApps() {
       const counts = this.dashboard?.summary || {};
       return [
-        { tab: 'torrent_cinema', label: 'Torrents', sub: `${this.homeActiveDownloadCount()} active transfer${this.homeActiveDownloadCount() === 1 ? '' : 's'}` },
+        { tab: 'torrent_cinema', label: 'Watch', sub: `${this.homeActiveDownloadCount()} active transfer${this.homeActiveDownloadCount() === 1 ? '' : 's'}` },
         { tab: 'music_cinema', label: 'Music', sub: 'Songs, albums and playlists' },
         { tab: 'books', label: 'Books', sub: 'Library, reader and audiobooks' },
         { tab: 'manga_cinema', label: 'Manga', sub: `${this.homeMangaUpdates || 0} update${this.homeMangaUpdates === 1 ? '' : 's'} today` },
