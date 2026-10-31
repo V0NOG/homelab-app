@@ -91,6 +91,8 @@
     get mode() { return mode; },
     get wallpaper() { return wallpaper; },
     setMode(m) { if (!MODES.includes(m)) return; mode = m; write('hl_glass', m); applyMode(); refresh(); },
+    get advanced() { return root.classList.contains('gs-advanced'); },
+    setAdvanced(on) { write('hl_advanced', on ? '1' : '0'); root.classList.toggle('gs-advanced', !!on); refresh(); },
     setWallpaper(id) { if (!WALLPAPERS.some(([w]) => w === id)) return; wallpaper = id; write('hl_wallpaper', id); setScene(); },
   };
 
@@ -200,6 +202,7 @@
     navs.forEach(navEl => {
       navEl.querySelectorAll(':scope > button:not([class*="Brand"])').forEach(b => {
         if (b.style.display === 'none' || b.hidden) return;
+        if (b.classList.contains('gsAdv') && !root.classList.contains('gs-advanced')) return;
         const strong = b.querySelector('strong');
         const span = b.querySelector(':scope > span:not(:has(svg))') || null;
         const label = (strong?.textContent || span?.textContent || b.textContent || '').trim();

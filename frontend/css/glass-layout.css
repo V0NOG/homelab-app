@@ -333,3 +333,52 @@
   html.gs-glass header.gsTopBar .gsTopTabs::-webkit-scrollbar { display: none; }
   html.gs-glass header.gsTopBar .gsTopTabs button { flex: none; }
 }
+
+/* ── Simple mode (default). Settings › Account › Advanced tools brings these back. ── */
+html.gs-glass:not(.gs-advanced) .gsAdv { display: none !important; }
+@media (min-width: 1024px) {
+  html.gs-glass:not(.gs-advanced) .gsHomeApps,
+  html.gs-glass:not(.gs-advanced) .gsHomeActivity,
+  html.gs-glass:not(.gs-advanced) .queueV2 > .queueOpsGrid,
+  html.gs-glass:not(.gs-advanced) .queueV2 .queueSavedFilters,
+  html.gs-glass:not(.gs-advanced) header.gsTopBar form button.manual,
+  html.gs-glass:not(.gs-advanced) .booksDesktopV2HowHead,
+  html.gs-glass:not(.gs-advanced) .booksDesktopV2SourceGrid { display: none !important; }
+}
+.gsAdvToggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 14px 0; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--gs-edge-soft, rgba(255,255,255,.12)); }
+.gsAdvToggle span { display: grid; gap: 3px; }
+.gsAdvToggle strong { font-size: 14px; }
+.gsAdvToggle small { font-size: 12px; opacity: .7; }
+.gsAdvToggle button { flex: none; position: relative; width: 46px; height: 28px; border-radius: 999px; border: 0; background: rgba(255,255,255,.18); cursor: pointer; transition: background .2s; }
+.gsAdvToggle button i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .25s cubic-bezier(.3,1.4,.5,1); }
+.gsAdvToggle button.on { background: #30d158; }
+.gsAdvToggle button.on i { transform: translateX(18px); }
+
+/* ── Media tiles: plain poster + caption, like the mock (no card boxes) ── */
+@media (min-width: 1024px) {
+  html.gs-glass .torrentDesktopV3Rail > button,
+  html.gs-glass .musicDesktopV2AlbumGrid > button,
+  html.gs-glass .booksDesktopV2BookGrid > button {
+    background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; overflow: visible !important;
+  }
+  html.gs-glass .torrentDesktopV3Rail > button > span:first-child,
+  html.gs-glass .musicDesktopV2AlbumGrid > button > span:first-child,
+  html.gs-glass .booksDesktopV2BookGrid > button > .booksDesktopV2Cover {
+    border-radius: 14px !important; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.10), 0 12px 28px rgba(0,0,0,.32) !important;
+    transition: transform .35s cubic-bezier(.3,1.3,.5,1);
+  }
+  html.gs-glass .torrentDesktopV3Rail > button:hover > span:first-child,
+  html.gs-glass .musicDesktopV2AlbumGrid > button:hover > span:first-child,
+  html.gs-glass .booksDesktopV2BookGrid > button:hover > .booksDesktopV2Cover { transform: translateY(-3px); }
+  html.gs-glass .torrentDesktopV3Rail > button > :not(:first-child),
+  html.gs-glass .musicDesktopV2AlbumGrid > button > :not(:first-child),
+  html.gs-glass .booksDesktopV2BookGrid > button > :not(:first-child) { padding-left: 2px !important; padding-right: 2px !important; }
+  /* Watch rails: portrait posters */
+  html.gs-glass .torrentDesktopV3Rail { grid-auto-columns: 150px !important; grid-template-columns: repeat(auto-fill, 150px) !important; gap: 18px 16px !important; }
+  html.gs-glass .torrentDesktopV3Rail > button > span:first-child { aspect-ratio: 2 / 3 !important; height: auto !important; }
+  html.gs-glass .torrentDesktopV3Rail > button > span:first-child img { width: 100%; height: 100%; object-fit: cover; }
+  /* section headings: calmer kicker + title */
+  html.gs-glass .torrentDesktopV3Body small[class*="Kicker"], html.gs-glass .torrentDesktopV3RailSection header small { font-size: 10.5px !important; }
+  html.gs-glass .torrentDesktopV3RailSection header h2 { font-size: 18px !important; }
+}
