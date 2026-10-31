@@ -60,7 +60,7 @@
   /* ── Appearance ─────────────────────────────────────────────────────── */
   const root = document.documentElement;
   let mode = MODES.includes(read('hl_glass', 'soft')) ? read('hl_glass', 'soft') : 'soft';
-  let wallpaper = read('hl_wallpaper', WALLPAPERS[0][0]);
+  let wallpaper = read('hl_wallpaper', 'fjord-sunrise');
   if (!WALLPAPERS.some(([id]) => id === wallpaper)) wallpaper = WALLPAPERS[0][0];
 
   function applyMode() {
@@ -117,7 +117,14 @@
       <button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/logo.svg" alt="" /><div><strong>PiMedia</strong><small>Home server</small></div></button>
       <button type="button" class="gsSearch" data-palette title="Search everything (⌘K)">${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
       <div class="gsScroll"><nav class="gsNav"><span class="gsLens is-gone"></span>${items}</nav></div>
-      <div class="gsFoot"><button type="button" class="gsMe" data-account><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button></div>`;
+      <div class="gsFoot">
+        <button type="button" class="gsDock gsDockDl" data-go="queue" hidden>
+          <span class="gsDockRow">${svg('queue')}<span class="gsDockText"><strong></strong><small></small></span><em></em></span>
+          <span class="gsDockBar"><b></b></span>
+        </button>
+        <div class="gsDockPlayer" aria-hidden="true"></div>
+        <button type="button" class="gsMe" data-account><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button>
+      </div>`;
     document.body.append(side);
     nav = side.querySelector('.gsNav');
     lens = side.querySelector('.gsLens');
@@ -139,7 +146,7 @@
     new MutationObserver(records => {
       for (const r of records) {
         const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-        if (t?.closest && !t.closest('.gsSide, .gsTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
+        if (t?.closest && !t.closest('.gsSide, .gsTabs, .gsTopTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
       }
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   }
@@ -218,7 +225,9 @@
     if (container.dataset.sig === sig) return;
     container.dataset.sig = sig;
     const keep = kind === 'tabs' ? container.querySelector('.gsLens') : null;
-    container.innerHTML = subs.map((s, i) => kind === 'tabs'
+    container.innerHTML = subs.map((s, i) => kind === 'top'
+      ? `<button type="button" role="tab" data-sub="${i}" aria-selected="${s.on}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}${s.badge ? `<i>${esc(s.badge)}</i>` : ''}</button>`
+      : kind === 'tabs'
       ? `<button type="button" data-sub="${i}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}</button>`
       : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="gsBadge">${esc(s.badge)}</span>` : ''}</button>`).join('');
     if (keep) container.prepend(keep);
@@ -274,7 +283,10 @@
 
     // The lens follows the current app row; wait for the sections to open first.
     placeLens(lens, current, false);
-    if (lastTab !== tab) { lastTab = tab; setTimeout(() => placeLens(lens, current, false), 440); }
+    if (lastTab !== tab) { lastTab = tab; setTimeout(() => placeLens(lens, current, false), 440); setTimeout(schedule, 120); setTimeout(schedule, 600); }
+
+    paintDock();
+    paintTopBar(tab, curSubs);
 
     const user = a?.user || {};
     const name = user.display_name || user.username || user.sub || 'Account';
@@ -291,6 +303,62 @@
     if (rail) placeLens(tabsLens, tabsInner.querySelector('.is-on'), true);
   }
 
+  /* ── Sidebar dock: active downloads at a glance ───────────────────── */
+  function paintDock() {
+    const dock = side.querySelector('.gsDockDl');
+    const q = store('queue');
+    const items = (q?.torrentItems || []).filter(i => ['queued', 'downloading', 'processing', 'finalising', 'moving'].includes(String(i.status || '').toLowerCase()));
+    const count = Number(q?.activeCount || 0) || items.length;
+    dock.hidden = !count;
+    if (!count) return;
+    const lead = items.find(i => String(i.status || '').toLowerCase() === 'downloading') || items[0];
+    const pct = Math.max(0, Math.min(100, Math.round(Number(lead?.progress ?? lead?.downloadPercent ?? 0))));
+    dock.querySelector('strong').textContent = `${count} downloading`;
+    dock.querySelector('small').textContent = lead ? (lead.display_title || lead.title || lead.name || '') : 'Music and video requests';
+    dock.querySelector('em').textContent = lead ? `${pct}%` : '';
+    dock.querySelector('.gsDockBar b').style.width = `${lead ? pct : 0}%`;
+    dock.querySelector('.gsDockBar').hidden = !lead;
+  }
+
+  /* ── Desktop top bar: app name + section tabs live on the page ──────── */
+  let topTabs = null, topTitle = null, topHeader = null;
+  function currentHeader() {
+    const heads = document.querySelectorAll('header[class*="DesktopV"], header.utilityDesktopV2Top');
+    for (const h of heads) {
+      // offsetParent is null inside fixed pages (Files, Offline), so test the box.
+      const r = h.getBoundingClientRect();
+      if (r.width > 300 && r.height > 0 && getComputedStyle(h).visibility !== 'hidden') return h;
+    }
+    return null;
+  }
+  function paintTopBar(tab, subs) {
+    const wide = window.innerWidth >= 1024;
+    const header = wide && tab !== 'settings' ? currentHeader() : null;
+    if (topHeader && topHeader !== header) {
+      topHeader.classList.remove('gsTopBar');
+      topTitle?.remove(); topTabs?.remove();
+      topTitle = topTabs = null;
+    }
+    topHeader = header;
+    if (!header) return;
+    const def = APPS.find(x => x.tab === tab);
+    if (!topTitle) {
+      header.classList.add('gsTopBar');
+      topTitle = document.createElement('h1');
+      topTitle.className = 'gsTopTitle';
+      topTabs = document.createElement('div');
+      topTabs.className = 'gsTopTabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.addEventListener('click', onSubClick);
+      const first = header.firstElementChild;
+      first.after(topTitle, topTabs);
+    }
+    topTitle.textContent = def?.label || '';
+    const list = subs.length > 1 ? subs : [];
+    paintSubs(topTabs, list, 'top');
+    topTabs.hidden = !list.length;
+  }
+
   function start() {
     build();
     const wait = () => {
@@ -300,6 +368,7 @@
         const a = store('app');
         void a.activeTab; void a.authed; void a.attentionCount; void a.user;
         void store('queue')?.activeCount;
+        (store('queue')?.torrentItems || []).forEach(i => { void i.progress; void i.status; });
         schedule();
       });
     };
