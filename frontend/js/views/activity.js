@@ -81,6 +81,12 @@ function activityView() {
         this.refreshReviewSoon();
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
       });
+      const openHomeSection = section => {
+        Alpine.store('app').pendingHomeSection = '';
+        this.homeDesktopSetSection(section);
+      };
+      window.addEventListener('pimedia:home-section', event => openHomeSection(event.detail));
+      if (Alpine.store('app').pendingHomeSection) openHomeSection(Alpine.store('app').pendingHomeSection);
       window.addEventListener('pimedia:activity-refresh', () => {
         this.refreshReviewSoon();
         this.queueRefresh();
@@ -277,7 +283,7 @@ function activityView() {
     },
 
     homeDesktopSectionLabel() {
-      return { overview: 'Overview', 'for-you': 'For you', activity: 'Activity' }[this.homeDesktopSection] || 'Overview';
+      return { overview: 'Home', 'for-you': 'Picked for you', activity: 'Activity' }[this.homeDesktopSection] || 'Home';
     },
 
     homeDesktopVisitApp(tab) {

@@ -580,7 +580,9 @@ function torrentsView() {
     },
 
     setTorrentDesktopSection(name) {
-      const next = ['home', 'movies', 'shows', 'discover', 'search', 'transfers', 'history'].includes(name) ? name : 'home';
+      // Transfers live in the Downloads app now; old links still land there.
+      if (name === 'transfers') return Alpine.store('app')?.showTab?.('queue');
+      const next = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(name) ? name : 'home';
       this.desktopTorrentSection = next;
       if (['home', 'movies', 'shows'].includes(next) && this.section === 'detail') this.setSection('search');
       if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
@@ -592,11 +594,6 @@ function torrentsView() {
         this.setSection('search');
         if (!this.torrentRecommendations.length && !this.torrentRecommendationsLoading) this._loadRecommendations(false);
         if (next === 'search' && !this.torrentSeedResults.length) this.torrentSeedResults = this.torrentSeedDefaultResults(18);
-      } else if (next === 'transfers') {
-        this.cinemaSection = 'queue';
-        this.setSection('search');
-        Alpine.store('queue')?.poll?.();
-        Alpine.store('queue')?.loadTorrentExtras?.();
       } else if (next === 'history') {
         this.cinemaSection = 'lists';
         this.setSection('search');
@@ -612,7 +609,7 @@ function torrentsView() {
       if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
         return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
       }
-      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Watch';
+      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Find new', search: 'Find new', history: 'History' }[this.desktopTorrentSection] || 'Watch';
     },
 
     async torrentDesktopSubmitSearch(owner = this.torrentSeedSearchOwner || 'desktop-top') {
@@ -753,12 +750,12 @@ function torrentsView() {
     },
 
     closeTorrentDesktopDetail() {
-      const target = ['home', 'movies', 'shows', 'discover', 'search', 'transfers', 'history'].includes(this.desktopTorrentDetailReturn)
+      const target = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(this.desktopTorrentDetailReturn)
         ? this.desktopTorrentDetailReturn
         : 'discover';
       this.selectedTorrent = null;
       this.section = 'search';
-      this.cinemaSection = target === 'transfers' ? 'queue' : (target === 'history' ? 'lists' : 'discover');
+      this.cinemaSection = target === 'history' ? 'lists' : 'discover';
       this.desktopTorrentSection = target;
       this.desktopTorrentManualMode = false;
       this.manualTorrentOpen = false;

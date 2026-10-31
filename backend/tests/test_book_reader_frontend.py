@@ -309,7 +309,8 @@ def test_books_download_recovery_reader_and_english_auto_selection_are_explicit(
     assert "fallback_candidates: alternatives" in books
     assert "Download engine offline" in books
     assert "Search another source" in books
-    assert "<strong>Reader</strong>" in html
+    # The reader has no tab of its own; it opens from a book.
+    assert "<strong>Reader</strong>" not in html and "openSelectedReader(" in html
     assert "$store.app.openSettingsSection('health')" in html
 
 

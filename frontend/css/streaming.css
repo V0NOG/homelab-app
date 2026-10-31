@@ -107,3 +107,27 @@
 /* With the billboard showing, videos already sit in Continue watching above. */
 .gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue .gsCard[data-target="jellyfin"] { display: none; }
 .gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue:not(:has(.gsCard:not([data-target="jellyfin"]))) { display: none !important; }
+
+/* Library filter chips: Books (Books · Audiobooks · Lists) and Manga.
+   They replace separate sidebar tabs, so each page reads as one Library. */
+.pmLibFilter { display: flex; width: fit-content; max-width: 100%; justify-self: start; align-self: start; gap: 4px; padding: 3px; margin: 0 0 18px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+.pmLibFilter button { border: 0; background: none; color: rgba(235,241,248,.8); font: inherit; font-size: 12.5px; font-weight: 600; height: 30px; padding: 0 14px; border-radius: 9px; cursor: pointer; }
+.pmLibFilter button:hover { color: #fff; }
+.pmLibFilter button.on { background: rgba(255,255,255,.18); color: #fff; }
+html[data-theme="light"] .pmLibFilter { background: rgba(0,0,0,.05); border-color: rgba(0,0,0,.08); }
+html[data-theme="light"] .pmLibFilter button { color: rgba(20,28,40,.7); }
+html[data-theme="light"] .pmLibFilter button.on { background: #fff; color: #111; }
+
+/* "In progress" strip: links a page's Home to its transfers without a tab. */
+.pmInProgress { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 16px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pmInProgress:hover { background: rgba(255,255,255,.1); }
+.pmInProgress i { width: 8px; height: 8px; border-radius: 50%; background: #0a84ff; box-shadow: 0 0 0 4px rgba(10,132,255,.2); flex: none; }
+.pmInProgress span { flex: 1; font-weight: 600; }
+.pmInProgress b { font-weight: 600; color: #0a84ff; }
+html[data-theme="light"] .pmInProgress { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+.pmLibCount { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #0a84ff; color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; }
+
+/* Back link on pages opened from a "See all" link rather than a tab. */
+.pmBackLink { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px; padding: 0; border: 0; background: none; color: #0a84ff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pmBackLink svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.homeDesktopV2PageIntro > span > .pmBackLink { display: flex; }

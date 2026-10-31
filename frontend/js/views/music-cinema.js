@@ -230,6 +230,8 @@ function musicCinemaView() {
     },
 
     setSection(section) {
+      // On desktop, music transfers are part of the shared Downloads app.
+      if (section === 'queue' && !window.matchMedia?.('(max-width: 760px)')?.matches) return Alpine.store('app')?.showTab?.('queue');
       const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair'].includes(section) ? section : 'discover';
       this.musicAlbum = null;
       const previous = this.section;

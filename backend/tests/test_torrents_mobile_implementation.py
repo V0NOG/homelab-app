@@ -68,7 +68,7 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert 'class="torrentDesktopV3ReleaseList"' in html
     assert ':aria-pressed="dlKey(candidate)===dlKey(selectedTorrent)"' in html
     detail_start = html.index('class="torrentDesktopV3Detail"')
-    detail = html[detail_start:html.index("<section x-show=\"desktopTorrentSection==='transfers'", detail_start)]
+    detail = html[detail_start:html.index("<section x-show=\"desktopTorrentSection==='history'", detail_start)]
     sidebar = detail[detail.index('class="torrentDesktopV3Plan"'):]
     assert "torrentDesktopV3ReleaseList" not in sidebar
 

@@ -1,6 +1,6 @@
 function servicesView() {
   return {
-    section: 'health',
+    section: 'account', // Account is first for everyone; Server is in the admin group
     mobileSettingsDetail: false,
     mobileAppSwitcherOpen: false,
 
@@ -1711,17 +1711,18 @@ function servicesView() {
 
     mobileSettingsTitle() {
       return {
-        account: 'Profile & session',
-        apps: 'Phone & tablet apps',
-        ereaders: 'Linked e-readers',
-        health: 'Service health',
+        account: 'Account',
+        apps: 'Apps',
+        ereaders: 'Kindle & Kobo',
+        health: 'Server',
         storage: 'Storage',
-        library: 'Library',
-        manga: 'Manga sources',
-        navidrome: 'Music services',
-        help: 'Help & addresses',
+        library: 'Media sources',
+        manga: 'Media sources',
+        navidrome: 'Media sources',
+        help: 'Help',
         users: 'Users',
-        admin: 'Administration',
+        admin: 'Admin',
+        env: 'Environment',
         updates: 'Updates',
       }[this.section] || 'Settings';
     },

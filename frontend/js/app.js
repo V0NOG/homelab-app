@@ -801,6 +801,11 @@ document.addEventListener('alpine:init', () => {
       this.notifPanelOpen = false;
       if (route.section) { this.openSettingsSection?.(route.section); return; }
       if (route.tab) this.showTab(route.tab);
+      // Home has no tabs; its history and picks pages open from links like this.
+      if (route.homeSection) {
+        this.pendingHomeSection = route.homeSection; // read by Home if it has not started yet
+        window.dispatchEvent(new CustomEvent('pimedia:home-section', { detail: route.homeSection }));
+      }
     },
 
     // ── Shared glass confirm dialog ────────────────────────────────────────
