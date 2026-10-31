@@ -42,6 +42,16 @@
       async openEpisodes(){this.episodes=[];this.episodesLoading=true;this.openSheet('episodes');try{let start=0,total=1;const id=this.itemId(this.detail);while(start<total){const data=await API.mobileEpisodes(id,start);if(this.itemId(this.detail)!==id)break;this.episodes.push(...(data.items||[]));total=data.total||0;start+=data.items?.length||0;if(!data.items?.length)break;}}catch(e){Alpine.store('app').toast(e.message,'bad');}finally{this.episodesLoading=false;}},
       async openJellyfin(){try{const data=await API.servicesSetupInfo();const server=data.services?.find(s=>s.id==='jellyfin');const url=new URL(server?.configured_url||'');if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw new Error('Open Jellyfin using your server’s public address.');if(['jellyfin','localhost','127.0.0.1'].includes(url.hostname)&&url.hostname!==location.hostname)throw new Error('This server uses an internal Jellyfin address. Open your Jellyfin app to play this format.');url.pathname=url.pathname.replace(/\/$/,'')+'/web/';url.hash='/details?id='+encodeURIComponent(this.itemId(this.detail));location.assign(url.href);}catch(e){Alpine.store('app').toast(e.message||'Open your Jellyfin app to play this format.','bad');}},
       async downloadVideo(){if(this.youtubeBusy)return;this.youtubeBusy=true;this.youtubeStatus='';try{await API.ytDownload(this.youtubeUrl.trim(),'',this.youtubeFolder.trim(),true);this.youtubeStatus='Added to server downloads.';this.youtubeUrl='';await Alpine.store('queue').refresh?.();}catch(e){this.youtubeStatus=e.message||'Could not add this video.';}finally{this.youtubeBusy=false;}},
+      // A download result for a title already in Jellyfin belongs under In Your Library, not Get.
+      isOwned(item){const title=String(item?.title||'').toLowerCase().trim();const year=String(item?.raw?.year||item?.year||'');return !!title&&this.owned.some(own=>this.itemTitle(own).toLowerCase().trim()===title&&(!year||!own.ProductionYear||String(own.ProductionYear)===year));},
+      get newResults(){return this.results.filter(item=>!this.isOwned(item));},
+      transferActive(item){return !/^(done|complete|completed|imported|moved|finished|failed|error|ready_for_review)$/i.test(String(item?.status||''));},
+      transferStatus(item){
+        if(item?.status_message)return item.status_message;
+        const raw=String(item?.status||'queued').toLowerCase();
+        const label={downloading:'Downloading',processing:'Processing',tagging:'Tagging',imported:'Added to library',moved:'Added to library',done:'Done',completed:'Done',ready_for_review:'Needs review',failed:'Failed',error:'Failed',queued:'Queued',paused:'Paused',seeding:'Seeding'}[raw];
+        return label||raw.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+      },
       get featureTitle(){return {activity:'Activity',torrent_cinema:'Watch',music_cinema:'Music',manga_cinema:'Manga',books:'Books',queue:'Transfers',files:'Files',settings:'Settings',offline:'On This Phone'}[Alpine.store('app').activeTab]||'PiMedia';},
       get title() { return this.detail ? this.itemTitle(this.detail) : ({home:'Home',watch:'Watch',music:'Music',read:'Read',search:'Search'})[this.page] || 'PiMedia'; },
       get initials() { return String(Alpine.store('app').user?.username || Alpine.store('app').user?.name || 'Account').slice(0,1).toUpperCase(); },
@@ -108,8 +118,9 @@
         const view=this.view(tab);
         if(section && tab==='settings')Alpine.store('app').openSettingsSection(section);
         else if(section && tab==='offline')view?.setTab(section);
+        // Watch has its own mobile section state; the generic setSection skips it.
+        else if(section && tab==='torrent_cinema' && view?.torrentMobileSetSection)view.torrentMobileSetSection(section);
         else if(section && view?.setSection)view.setSection(section);
-        else if(section && tab==='torrent_cinema')view?.torrentMobileSetSection(section);
         if(action)try{await action(view);}catch(e){Alpine.store('app').toast(e.message||'Unable to open','bad');}
         scrollTo(0,0);
       },
@@ -126,7 +137,15 @@
         if(seq===this._searchSeq)this.searching=false;
       },
       resultKey(item,index){return `${item.target}:${item.id}:${index}`;},
-      resultMeta(item){const r=item.raw||item;return [item.target,r.quality,r.size||r.size_bytes&&fmtBytes(r.size_bytes),r.seeders!=null?`${r.seeders} seeders`:'',item.subtitle||item.meta].filter(Boolean).join(' · ');},
+      resultMeta(item){
+        const r=item.raw||item;
+        const kind={torrents:'Movie or TV',music:'Music',books:'Book',audiobooks:'Audiobook',manga:'Manga'}[item.target]||item.target;
+        const bytes=typeof r.size==='number'?r.size:r.size_bytes;
+        const size=bytes?fmtBytes(bytes):(typeof r.size==='string'?r.size:'');
+        // Provider subtitles can carry server paths and catalogue ids; show only readable parts.
+        const extra=String(item.subtitle||item.meta||'').split(' · ').filter(part=>part&&!part.includes('/')&&!/^\d+$/.test(part)&&part.toLowerCase()!==String(item.target).toLowerCase()&&!/(catalogue|^tmdb|^tv|^movies?)$/i.test(part));
+        return [kind,r.quality,size,r.seeders!=null?`${r.seeders} seeders`:'',...extra].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
+      },
       openResult(item){this._return='search';this.surface=false;this.sheet='';this.sync();this.view('activity').openHomeSearchResult(item);},
       directSearch(){return this.feature('torrent_cinema','search',v=>{v.openDirectTorrentSearch(this.query,'piratebay');});},
       theme(mode){Alpine.store('app').setTheme(mode);},

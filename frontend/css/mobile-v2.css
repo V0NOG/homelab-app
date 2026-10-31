@@ -162,3 +162,23 @@
  @media(prefers-reduced-transparency:reduce){#pm2 .pm2-tabs,#pm2 .pm2-mini,#pm2 .pm2-tab-search,#pm2 .pm2-circle{background:var(--pm2-cell);backdrop-filter:none;}}
  @media(prefers-reduced-motion:reduce){#pm2 *{animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
 }
+
+/* Review fixes (Claude, 2026-10-31) */
+#pm2 .pm2-search:focus-within{box-shadow:0 0 0 2px var(--pm2-blue);}
+#pm2 .pm2-search input:focus,#pm2 .pm2-search input:focus-visible{outline:none;box-shadow:none;border:0;}
+#pm2 .pm2-search-scope{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:12px 0 4px;padding:0 20px;}
+#pm2 .pm2-search-scope::-webkit-scrollbar{display:none;}
+#pm2 .pm2-search-scope button{flex:none;height:32px;padding:0 14px;border-radius:16px;background:var(--pm2-fill);color:var(--pm2-label);font-size:15px;font-weight:500;}
+#pm2 .pm2-search-scope button.on{background:var(--pm2-label);color:var(--pm2-bg);font-weight:600;}
+#pm2 .pm2-mini>button.pm2-mini-source{width:auto;padding:0 10px;font-size:13px;font-weight:600;color:var(--pm2-secondary);white-space:nowrap;}
+#pm2 .pm2-mini-glyph{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;background:var(--pm2-fill);color:var(--pm2-blue);flex:none;}
+#pm2 .pm2-mini-glyph svg{width:20px;height:20px;}
+#pm2 .pm2-android-search{display:none;}
+.pm-android #pm2 .pm2-android-search-field{display:flex;align-items:center;gap:16px;flex:1;min-width:0;height:56px;background:none;color:inherit;font-size:16px;padding:0;}
+.pm-android #pm2 .pm2-android-search-field svg{width:24px;height:24px;}
+.pm-android #pm2 .pm2-android-search .pm2-avatar{width:32px;height:32px;min-height:32px;font-size:14px;flex:none;}
+/* Material puts account in the search bar and Downloads in the FAB, so the iOS toolbar is iOS-only on root pages. */
+html.pm-android.pm2-surface:not(.pm2-detail) #pm2 .pm2-toolbar{display:none;}
+.pm-android #pm2 .pm2-android-search{margin-top:calc(8px + env(safe-area-inset-top,0px));}
+#pm2 .pm2-title-detail>.pm2-group-heading,#pm2 .pm2-title-detail>.pm2-list{margin-left:16px;margin-right:16px;}
+#pm2 .pm2-title-detail>.pm2-list{margin-bottom:calc(40px + env(safe-area-inset-bottom,0px));}
