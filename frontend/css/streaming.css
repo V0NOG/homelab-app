@@ -1,0 +1,109 @@
+/* Streaming-style pages: Music (Spotify / Apple Music), Books, Manga.
+   Desktop layouts only; phones keep the mobile v2 layouts. */
+@media (min-width: 1024px) {
+  /* ── Music home ── */
+  html.gs-glass .musicDesktopV2Page { position: relative; }
+  .pmMusicHead { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .pmMusicHead h1 { font-size: 28px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
+  .pmMusicHead nav { margin-left: auto; display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+  .pmMusicHead nav button { border: 0; background: none; color: rgba(235,241,248,.8); font: inherit; font-size: 12.5px; font-weight: 600; height: 28px; padding: 0 12px; border-radius: 9px; cursor: pointer; }
+  .pmMusicHead nav button.on { background: rgba(255,255,255,.18); color: #fff; }
+  .pmMusicQuick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 26px; }
+  .pmMusicQuick > button { position: relative; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 12px 0 0; border: 0; border-radius: 9px; overflow: hidden; background: rgba(255,255,255,.1); color: #fff; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+  .pmMusicQuick > button:hover { background: rgba(255,255,255,.18); }
+  .pmMusicQuick > button > span { width: 60px; height: 60px; flex: none; background-size: cover; background-position: center; box-shadow: 4px 0 14px rgba(0,0,0,.25); }
+  .pmMusicQuick b { min-width: 0; display: flex; flex-direction: column; }
+  .pmMusicQuick b small { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #8cc6ff; font-weight: 700; }
+  .pmMusicQuick strong { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmMusicQuick .pp { margin-left: auto; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #0a84ff; color: #fff; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(0,0,0,.4); opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s; }
+  .pmMusicQuick > button:hover .pp { opacity: 1; transform: none; }
+  .pmMusicQuick .pp svg { width: 15px; height: 15px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip { display: flex !important; grid-template-columns: none !important; gap: 14px !important; overflow-x: auto; overflow-y: hidden; padding-bottom: 10px; margin-bottom: 18px; scrollbar-width: thin; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > button { width: 148px !important; flex: none; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > button > span { width: 148px !important; height: 148px !important; border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > p { white-space: nowrap; }
+
+  /* ── Album / artist page ── */
+  .musicDesktopV2Page.pmAlbumOpen > section:not(.pmAlbum) { display: none !important; }
+  .pmAlbum { margin: 0; padding: 18px 24px 24px; border-radius: 18px; background: linear-gradient(180deg, rgba(124,58,237,.45), rgba(24,37,50,0) 340px); }
+  .pmAlbumBack { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pmAlbum svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pmAlbumHead { display: flex; align-items: flex-end; gap: 24px; margin: 18px 0 22px; }
+  .pmAlbumHead .cv { width: 200px; height: 200px; flex: none; border-radius: 12px; background-size: cover; background-position: center; box-shadow: 0 24px 50px rgba(0,0,0,.5); }
+  .pmAlbumHead .cv.round { border-radius: 50%; }
+  .pmAlbumHead small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: rgba(235,241,248,.75); }
+  .pmAlbumHead h1 { font-size: clamp(34px, 4.4vw, 60px); font-weight: 900; letter-spacing: -.04em; line-height: 1; margin: 6px 0 10px; }
+  .pmAlbumHead p { font-size: 13px; color: rgba(235,241,248,.78); margin: 0; }
+  .pmAlbumActs { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .pmAlbumActs button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: rgba(255,255,255,.8); display: grid; place-items: center; cursor: pointer; }
+  .pmAlbumActs button svg { width: 24px; height: 24px; }
+  .pmAlbumActs button.big { width: 56px; height: 56px; background: #0a84ff; color: #fff; box-shadow: 0 10px 24px rgba(10,132,255,.35); }
+  .pmAlbumActs button.big svg { fill: currentColor; width: 24px; height: 24px; margin-left: 3px; }
+  .pmAlbumRows .hd, .pmAlbumRows > button { display: grid; grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) 70px; gap: 14px; align-items: center; }
+  .pmAlbumRows .hd { padding: 0 12px 8px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: rgba(225,233,243,.55); }
+  .pmAlbumRows .hd span:last-child, .pmAlbumRows > button > small { text-align: right; }
+  .pmAlbumRows > button { width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+  .pmAlbumRows > button:hover { background: rgba(255,255,255,.08); }
+  .pmAlbumRows > button.on strong, .pmAlbumRows > button.on i { color: #4ea8ff; }
+  .pmAlbumRows i { font-style: normal; color: rgba(225,233,243,.55); text-align: center; font-variant-numeric: tabular-nums; }
+  .pmAlbumRows strong { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmAlbumRows b small, .pmAlbumRows em, .pmAlbumRows > button > small { font-size: 12.5px; color: rgba(225,233,243,.6); font-style: normal; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 1024px) {
+  html.gs-glass .musicDesktopV2Page:not(.pmAlbumOpen) { background-image: linear-gradient(180deg, rgba(124,58,237,.26), rgba(124,58,237,0) 420px) !important; }
+}
+/* Now playing: Apple Music style, the album art tints the whole screen. */
+@media (min-width: 761px) {
+  html.gs-glass .musicDesktopV2Player { background: #06090f; }
+  html.gs-glass .musicDesktopV2Player > div { opacity: .75; filter: blur(80px) saturate(1.5) brightness(.6); transform: scale(1.35); }
+  html.gs-glass .musicDesktopV2Player > main { align-items: center; }
+  html.gs-glass .musicDesktopV2Player > main > span { border-radius: 14px; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+  html.gs-glass .musicDesktopV2Seek { background: rgba(255,255,255,.22); }
+  html.gs-glass .musicDesktopV2Seek > i { background: #fff; }
+  html.gs-glass .musicDesktopV2Player main > section > nav button.active { color: #4ea8ff; }
+  html.gs-glass .musicDesktopV2Player > header small, html.gs-glass .musicDesktopV2Player > header p, html.gs-glass .musicDesktopV2Player main > section > small { color: rgba(255,255,255,.72); }
+  html.gs-glass .musicDesktopV2Player > header > button { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  html.gs-glass .musicDesktopV2Player .musicDesktopV2Tracks > button { background: transparent; }
+  html.gs-glass .musicDesktopV2Player .musicDesktopV2Tracks > button:hover { background: rgba(255,255,255,.08); }
+}
+/* ── Books: Apple Books style ── */
+@media (min-width: 1024px) {
+  .pmBookHero { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 26px; align-items: center; padding: 22px; margin-bottom: 26px; border-radius: 18px; background: linear-gradient(120deg, rgba(255,159,10,.20), rgba(255,255,255,.04) 60%); border: 1px solid rgba(255,255,255,.1); }
+  .pmBookHero .cv { width: 150px; height: 225px; padding: 0; border: 0; border-radius: 4px 10px 10px 4px; background-size: cover; background-position: center; box-shadow: inset 4px 0 6px rgba(0,0,0,.25), 0 22px 44px rgba(0,0,0,.5); cursor: pointer; }
+  .pmBookHero small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: #ffc36b; }
+  .pmBookHero h2 { font-family: Georgia, "Iowan Old Style", serif; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; margin: 6px 0 6px; }
+  .pmBookHero p { color: rgba(235,241,248,.75); font-size: 13.5px; margin: 0 0 16px; }
+  .pmBookHero .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pmBookHero .pmWBtn { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer; }
+  .pmBookHero .pmWBtn.white { background: #fff; color: #0b1219; border-color: #fff; }
+  .pmBookHero .pmWBtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf { display: flex !important; grid-template-columns: none !important; gap: 16px !important; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 12px; margin-bottom: 18px; scrollbar-width: thin; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf > button { width: 124px !important; flex: none; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf .booksDesktopV2Cover { width: 124px !important; height: 186px !important; aspect-ratio: auto !important; border-radius: 3px 8px 8px 3px !important; background-size: cover; background-position: center; box-shadow: inset 3px 0 5px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.42) !important; }
+}
+/* ── Manga: continue strip like a reader app ── */
+@media (min-width: 1024px) {
+  html.gs-glass .mangaDesktopContinueStrip { display: grid !important; grid-template-columns: 66px minmax(0, 1fr) auto !important; gap: 18px !important; align-items: center; padding: 12px 18px 12px 12px !important; border-radius: 16px !important; background: linear-gradient(110deg, rgba(255,159,10,.16), rgba(255,255,255,.05) 55%) !important; }
+  html.gs-glass .mangaDesktopContinueStrip .mangaDesktopContinueCover { width: 66px !important; height: 94px !important; border-radius: 8px !important; box-shadow: 0 10px 22px rgba(0,0,0,.4); background-size: cover; background-position: center; }
+  html.gs-glass .mangaDesktopContinueStrip strong { font-size: 16px !important; }
+  html.gs-glass .mangaDesktopContinueStrip > span:nth-child(2) > i { height: 5px !important; max-width: 420px; background: rgba(255,255,255,.14) !important; }
+  html.gs-glass .mangaDesktopContinueStrip > span:nth-child(2) > i > i { background: #ff9f0a !important; }
+  html.gs-glass .mangaDesktopContinueStrip > .chip { height: 40px !important; padding: 0 20px !important; border-radius: 12px !important; background: #fff !important; color: #0b1219 !important; border: 0 !important; font-size: 14px !important; font-weight: 700 !important; display: inline-flex; align-items: center; }
+}
+/* ── Home: Netflix-style billboard when Jellyfin has something to show ── */
+.gsHomeTop { display: contents; }
+.gsHomeCinema { grid-column: 1 / -1; order: -10; color: #f4f7fb; }
+.gsHomeCinema .pmBill { margin: 0; border-radius: 18px; height: clamp(280px, 40vh, 380px); }
+.gsHomeCinema .pmBill img.bd, .gsHomeCinema .pmBill::after { -webkit-mask-image: none; mask-image: none; }
+.gsHomeCinema .pmBill::after { background: linear-gradient(90deg, rgba(6,10,16,.9) 0%, rgba(6,10,16,.5) 45%, rgba(6,10,16,0) 75%), linear-gradient(0deg, rgba(6,10,16,.55), rgba(6,10,16,0) 45%); }
+.gsHomeCinema .pmBill .txt { bottom: 30px; }
+.gsHomeCinema .pmRow { margin-top: 18px; }
+.gsHomeCinema svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gsHomeCinema svg.fill { fill: currentColor; stroke: none; }
+.gsHomeCinema button { font: inherit; color: inherit; cursor: pointer; }
+@media (min-width: 1024px) {
+  html.gs-glass .gsHome:has(.gsHomeTop.hasCinema) .gsHomeSide > .gsPanel:first-child { grid-column: 1 / -1 !important; }
+}
+/* With the billboard showing, videos already sit in Continue watching above. */
+.gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue .gsCard[data-target="jellyfin"] { display: none; }
+.gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue:not(:has(.gsCard:not([data-target="jellyfin"]))) { display: none !important; }

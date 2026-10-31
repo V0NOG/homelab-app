@@ -20,13 +20,13 @@
 .pmBill img.bd { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
 .pmBill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,10,16,.88) 0%, rgba(6,10,16,.5) 42%, rgba(6,10,16,0) 72%); -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 100%); mask-image: linear-gradient(180deg, #000 55%, transparent 100%); }
 .pmBill .txt { position: absolute; left: 30px; bottom: 44px; z-index: 2; max-width: min(460px, 70%); }
-.pmWatch .kick { display: block; font-size: 11px; letter-spacing: .14em; font-weight: 800; color: #5fb0ff; margin-bottom: 10px; text-transform: uppercase; }
+:is(.pmWatch, .gsHomeCinema) .kick { display: block; font-size: 11px; letter-spacing: .14em; font-weight: 800; color: #5fb0ff; margin-bottom: 10px; text-transform: uppercase; }
 .pmBill h1 { font-size: clamp(32px, 4vw, 48px); line-height: 1; letter-spacing: -.035em; font-weight: 800; margin: 0 0 10px; }
-.pmWatch .meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; color: var(--pm-soft); margin-bottom: 10px; }
-.pmWatch .meta .score { color: #ffd27a; font-weight: 700; }
-.pmWatch .meta .box { border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 16px; }
+:is(.pmWatch, .gsHomeCinema) .meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; color: var(--pm-soft); margin-bottom: 10px; }
+:is(.pmWatch, .gsHomeCinema) .meta .score { color: #ffd27a; font-weight: 700; }
+:is(.pmWatch, .gsHomeCinema) .meta .box { border: 1px solid rgba(255,255,255,.4); border-radius: 4px; padding: 0 5px; font-size: 11px; line-height: 16px; }
 .pmBill p { font-size: 13.5px; line-height: 1.5; color: var(--pm-soft); margin: 0 0 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.pmWatch .acts { display: flex; flex-wrap: wrap; gap: 10px; }
+:is(.pmWatch, .gsHomeCinema) .acts { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* rows */
 .pmRows { display: flex; flex-direction: column; gap: 22px; margin-top: -24px; position: relative; z-index: 3; padding-bottom: 8px; }
@@ -75,7 +75,7 @@
 .pmWState p { margin: 0 0 6px; font-size: 13px; }
 
 /* title page */
-.pmWatchTitle { position: relative; margin: -22px -24px; min-height: calc(100% + 44px); border-radius: 22px; overflow: hidden; }
+.pmWatchTitle { position: relative; margin: -22px -24px; min-height: calc(100vh - 108px); border-radius: 22px; overflow: hidden; }
 .pmWatchTitle img.bd { position: absolute; inset: 0 0 auto 0; width: 100%; height: 520px; object-fit: cover; object-position: center 20%; }
 .pmWatchTitle::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 521px; background: linear-gradient(0deg, rgba(13,20,28,1) 2%, rgba(13,20,28,.45) 50%, rgba(13,20,28,.15)), linear-gradient(90deg, rgba(13,20,28,.9), rgba(13,20,28,0) 65%); z-index: 1; }
 .pmWatchTitle::after { content: ""; position: absolute; inset: 520px 0 0 0; background: rgb(13,20,28); z-index: 0; }

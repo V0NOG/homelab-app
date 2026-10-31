@@ -1504,6 +1504,13 @@ function booksView() {
       return this.isBookOffline(item) ? 'Open reader' : 'Download & read';
     },
 
+    booksHeroItem() {
+      const going = this.booksDesktopContinueItem();
+      if (going) return { item: going, kind: 'continue', label: going._kind === 'audiobook' ? 'CONTINUE LISTENING' : 'CONTINUE READING' };
+      const latest = (this.combinedLibraryItems() || [])[0];
+      return latest ? { item: latest, kind: 'recent', label: 'NEW ON YOUR SHELF' } : null;
+    },
+
     booksDesktopContinueItem() {
       const playerItem = Alpine.store('previewPlayer')?.item;
       if (playerItem?.mediaKind === 'audiobook' && playerItem.bookItem) return playerItem.bookItem;

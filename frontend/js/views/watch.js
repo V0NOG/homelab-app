@@ -505,8 +505,21 @@
       wBill: 0,
       fmt, runtimeLabel,
 
+      wHomeMode: false,
+      wInitHome() {
+        this.wHomeMode = true;
+        API.watchArtCookie();
+        this.wLoadHome();
+        window.addEventListener('pimedia:watch-changed', () => this.wLoadHome(true));
+      },
       wInit() {
         API.watchArtCookie();
+        window.addEventListener('pimedia:watch-open', (event) => {
+          const it = event.detail;
+          if (!it) return;
+          if (typeof this.setTorrentDesktopSection === 'function' && !['home', 'movies', 'shows'].includes(this.desktopTorrentSection)) this.setTorrentDesktopSection('home');
+          setTimeout(() => this.wOpenTitle(it), 30);
+        });
         window.addEventListener('pimedia:watch-changed', () => { this.wLoadHome(true); if (this.wTitle) this.wOpenTitle(this.wTitle.item, this.wTitle.season_id, true); });
       },
       wSection() {
@@ -566,6 +579,11 @@
       },
       async wOpenTitle(it, season = '', quiet = false) {
         if (!it?.id) return;
+        if (this.wHomeMode) {
+          Alpine.store('app').showTab('torrent_cinema');
+          setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:watch-open', { detail: it })), 60);
+          return;
+        }
         if (!quiet) { this.wTitleLoading = true; this.wTitle = { item: it, episodes: [], seasons: [] }; }
         try {
           const id = it.type === 'episode' && it.series_id ? it.series_id : it.id;

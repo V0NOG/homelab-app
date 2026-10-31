@@ -28,8 +28,9 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=17" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <link rel="stylesheet" href="/css/watch.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '463';</script>
+  <link rel="stylesheet" href="/css/watch.css?v=2" />
+  <link rel="stylesheet" href="/css/streaming.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '464';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1144,7 +1145,26 @@
           <main class="homeDesktopV2Body">
             <!-- Glass Home overview. The previous overview below stays for the Classic look. -->
             <div class="gsHome" x-show="homeDesktopSection==='overview'" x-cloak>
-              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()">
+              <div class="gsHomeTop" x-data="pmWatch()" x-init="wInitHome()" :class="{hasCinema: !!wBillboard()}">
+                <section class="gsHomeCinema" x-show="wBillboard()" x-cloak>
+                  <template x-if="wBillboard()"><div class="pmBill">
+                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <div class="txt">
+                      <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
+                      <h1 x-text="wBillboard().title"></h1>
+                      <div class="meta"><span class="score" x-show="wBillboard().score" x-text="'★ ' + Number(wBillboard().score || 0).toFixed(1)"></span><template x-for="m in wMeta(wBillboard())" :key="m"><span x-text="m"></span></template></div>
+                      <div class="acts">
+                        <button type="button" class="pmWBtn white" @click="wBillboard().type === 'series' ? wOpenTitle(wBillboard()) : wPlay(wBillboard())"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg><span x-text="wBillboard().position_seconds ? 'Resume' : 'Play'"></span></button>
+                        <button type="button" class="pmWBtn glass" @click="wOpenTitle(wBillboard())"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>More info</button>
+                      </div>
+                    </div>
+                  </div></template>
+                  <section class="pmRow wide" x-show="(wRows().find(r => r.key === 'continue')?.items || []).length">
+                    <h5>Continue watching</h5>
+                    <div class="pmStrip"><template x-for="it in (wRows().find(r => r.key === 'continue')?.items || [])" :key="'home-cw-' + it.id"><button type="button" class="pmCard" @click="wActivate(it)" :aria-label="wCardTitle(it)"><span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span></button></template></div>
+                  </section>
+                </section>
+              <section class="gsHomeFeature" :style="gsHomeFeatureStyle()" x-show="!wBillboard()">
                 <div class="gsHomeFeatureBody">
                   <span class="gsKicker" x-text="gsHomeKicker()"></span>
                   <h2 x-text="gsHomeTitle()"></h2>
@@ -1161,6 +1181,7 @@
                 </div>
                 <span class="gsHomeFeatureArt" x-show="gsHomeHeroImage()" :style="'background-image:url(&quot;'+gsHomeHeroImage()+'&quot;)'"></span>
               </section>
+              </div>
 
               <aside class="gsHomeSide">
                 <section class="gsPanel">
@@ -1193,11 +1214,11 @@
                 </section>
               </aside>
 
-              <section class="gsPanel gsHomeShelf" x-show="continueItems().length">
+              <section class="gsPanel gsHomeShelf gsHomeContinue" x-show="continueItems().length">
                 <header class="gsPanelHead"><h3>Continue</h3><button type="button" class="gsLink" @click="refreshAll()" :disabled="loading" x-text="loading ? 'Refreshing…' : 'Refresh'"></button></header>
                 <div class="gsShelf gsShelfWide">
                   <template x-for="item in continueItems().slice(0,8)" :key="'gs-home-continue:'+item.target+':'+item.id">
-                    <button type="button" class="gsCard" @click="openContinueItem(item)">
+                    <button type="button" class="gsCard" :data-target="item.target" @click="openContinueItem(item)">
                       <span class="gsCardArt" :style="coverStyle(item)"><i class="gsCardProgress"><b :style="'width:'+Math.max(2,Number(item.progress||0))+'%'"></b></i></span>
                       <strong x-text="item.title"></strong><small x-text="item.sub || recommendationTargetLabel(item.target)"></small>
                     </button>
@@ -2937,13 +2958,29 @@
             <nav><button type="button" @click="desktopAppSwitcherOpen=true" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="setSection('queue')" title="Transfers"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h10M5 17h7"/></svg><i x-show="queueCount()" x-text="queueCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('music')" title="Music settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
           </header>
 
-          <main class="musicDesktopV2Page">
+          <main class="musicDesktopV2Page" :class="{pmAlbumOpen: !!musicAlbum}">
+            <section class="pmAlbum" x-show="musicAlbum" x-cloak>
+              <button type="button" class="pmAlbumBack" @click="musicAlbum=null"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
+              <div class="pmAlbumHead"><span class="cv" :class="{round: musicAlbum?.kind==='artist'}" :style="coverStyle(musicAlbum?.item||{})"></span><div><small x-text="musicAlbum?.kind==='artist' ? 'ARTIST' : 'ALBUM'"></small><h1 x-text="musicAlbum?.label"></h1><p x-text="musicAlbumMeta()"></p></div></div>
+              <div class="pmAlbumActs"><button type="button" class="big" @click="musicPlayList(musicAlbumTracks())" aria-label="Play"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></button><button type="button" @click="musicPlayList(musicAlbumTracks(),0,true)" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button></div>
+              <div class="pmAlbumRows">
+                <div class="hd"><span>#</span><span>Title</span><span>Album</span><span>Time</span></div>
+                <template x-for="(item,index) in musicAlbumTracks()" :key="'album-track-'+itemKey(item)+'-'+index">
+                  <button type="button" :class="{on: libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @click="musicPlayList(musicAlbumTracks(), index)"><i x-text="libraryPreviewState(item)==='playing' ? '♪' : index+1"></i><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small></button>
+                </template>
+              </div>
+            </section>
             <section x-show="section==='discover'" x-cloak>
-              <div class="musicDesktopV2Hero"><div><small>Discover</small><h1>What do you want to hear?</h1><p>Your Navidrome library comes first. PiMedia only searches providers when a track is genuinely missing.</p><div class="musicDesktopV2HeroSearch" @click.outside="if(suggestionsOwner==='desktop-hero'){suggestionsOpen=false;suggestionsOwner=''}"><form @submit.prevent="mobileSubmitSearch()"><input x-model="query" @focus="focusSearch('desktop-hero')" @input="scheduleSuggestions('desktop-hero')" placeholder="Artist, album, song or mood" autocomplete="off"><button type="submit">Search Music</button></form><div class="musicDesktopV2Typeahead" x-show="suggestionsOpen && suggestionsOwner==='desktop-hero' && query.trim().length >= 2" x-cloak><div class="musicDesktopV2TypeaheadState" x-show="suggestionsLoading && !suggestions.length"><span class="spinner sm"></span>Finding music…</div><template x-for="(seed,index) in suggestions.slice(0,10)" :key="'desktop-hero-typeahead-'+suggestionRowKey(seed,index)"><button type="button" @click="openSeed(seed)"><span class="musicDesktopV2TypeaheadArt" :style="suggestionCoverStyle(seed)"></span><span><strong x-text="seed.label || itemTitle(seed)"></strong><small x-text="seedSubtitle(seed)"></small></span><em x-text="seed.type || 'music'"></em></button></template><div class="musicDesktopV2TypeaheadState" x-show="!suggestionsLoading && !suggestions.length">No close match yet. Keep typing an artist and song.</div></div></div></div><div><i></i><span :style="$store.previewPlayer.active?$store.previewPlayer.artStyle():coverStyle(libraryItems[0]||{})"></span></div></div>
-              <button class="musicDesktopV2Continue" type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="$store.previewPlayer.item?.title"></strong><i x-text="$store.previewPlayer.item?.sub"></i><em><i :style="'width:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></i></em></b><i x-text="$store.previewPlayer.playing?'Ⅱ':'▶'"></i></button>
-              <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Based on what you actually play</h2><p>Recommendations exclude songs already in your library.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
-              <div class="musicDesktopV2AlbumGrid"><template x-for="(item,index) in recommendationItems().slice(0,6)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
-              <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Ready in Navidrome</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
+              <div class="pmMusicHead"><h1 x-text="musicGreeting()"></h1><nav><button type="button" class="on">All</button><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">Albums</button><button type="button" @click="setSection('playlists')">Playlists</button><button type="button" @click="setSection('library');desktopSetLibraryMode('artists')">Artists</button></nav></div>
+              <div class="pmMusicQuick">
+                <button type="button" x-show="$store.previewPlayer.active" @click="desktopPlayerOpen=true"><span :style="$store.previewPlayer.artStyle()"></span><b><small>Continue listening</small><strong x-text="$store.previewPlayer.item?.title"></strong></b><i class="pp"><svg viewBox="0 0 24 24"><path x-show="!$store.previewPlayer.playing" d="m9 7 9 5-9 5Z"/><path x-show="$store.previewPlayer.playing" d="M9 7v10M15 7v10"/></svg></i></button>
+                <template x-for="row in musicRecentAlbums($store.previewPlayer.active ? 5 : 6)" :key="'quick-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><b><strong x-text="row.label"></strong></b><i class="pp" @click.stop="musicOpenCollection(row); $nextTick(() => musicPlayList(musicAlbumTracks()))"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></i></button></template>
+              </div>
+              <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Made for you</h2><p>New picks based on what you play. Nothing you already own.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
+              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
+              <header class="musicDesktopV2SectionHead" x-show="musicRecentAlbums(1).length"><span><small>In your library</small><h2>Recently added</h2></span><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">See all</button></header>
+              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="row in musicRecentAlbums(14)" :key="'recent-album-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.artist || row.sub"></small></button></template></div>
+              <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Songs you added</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
               <div class="musicDesktopV2Tracks"><template x-for="(item,index) in libraryItems.slice(0,6)" :key="'desktop-recent-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) previewLibraryFile(item)"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
             </section>
 
@@ -2960,7 +2997,7 @@
               <div class="musicDesktopV2Toolbar"><label><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg><input x-model="libraryFilter" @input="resetLibraryWindow()" :placeholder="'Search '+libraryItems.length+' songs'"></label><label><select x-model="librarySort" @change="resetLibraryWindow()"><option value="recent">Recently added</option><option value="alpha">Title</option><option value="artist">Artist</option><option value="album">Album</option></select></label></div>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="mode"><button type="button" :class="{active:desktopLibraryMode===mode}" @click="desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" @click="setSection('playlists')">Playlists</button></nav>
               <div class="musicDesktopV2Tracks" x-show="desktopLibraryMode==='songs'"><template x-for="(item,index) in visibleLibraryItems()" :key="'desktop-library-'+itemKey(item)+'-'+index"><button type="button" :class="{active:libraryPreviewState(item)==='playing'}" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="warmLibraryTrack(item);songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @pointercancel="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()){librarySelected=item;previewLibraryFile(item)}"><i x-text="libraryPreviewState(item)==='playing'?'Ⅱ':index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small x-text="fmtDuration(item.duration||0)"></small><i class="gsRowMenu" role="button" tabindex="0" aria-label="Song options" @pointerdown.stop @click.stop="openSongMenu(item,$event,index)" @keydown.enter.stop.prevent="openSongMenu(item,$event,index)">•••</i></button></template></div>
-              <div class="musicDesktopV2AlbumGrid" x-show="desktopLibraryMode!=='songs'"><template x-for="row in desktopLibraryCollections()" :key="row.key"><button type="button" @click="desktopSetLibraryMode('songs');libraryFilter=row.label"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.sub"></small></button></template></div>
+              <div class="musicDesktopV2AlbumGrid" x-show="desktopLibraryMode!=='songs'"><template x-for="row in desktopLibraryCollections()" :key="row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.sub"></small></button></template></div>
               <button class="musicDesktopV2More" x-show="desktopLibraryMode==='songs'&&libraryRemainingCount()" type="button" @click="showMoreLibrary()" x-text="'Show '+Math.min(60,libraryRemainingCount())+' more songs'"></button>
             </section>
 
@@ -8772,16 +8809,22 @@
                 <div class="booksDesktopV2HeroVisual" aria-hidden="true"><span class="three" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780316556347-L.jpg')"></span><span class="one" style="background-image:url('https://covers.openlibrary.org/b/isbn/9781649374042-L.jpg')"></span><span class="two" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780593135204-L.jpg')"></span></div>
               </section>
 
-              <template x-if="booksDesktopContinueItem()"><button class="booksDesktopV2Continue" type="button" @click="booksDesktopOpenDetail(booksDesktopContinueItem(), booksDesktopContinueItem()?._kind)"><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(booksDesktopContinueItem()) ? 'background-image:url(&quot;'+bookCoverUrl(booksDesktopContinueItem())+'&quot;)' : ''" x-text="bookCoverUrl(booksDesktopContinueItem()) ? '' : bookInitial(booksDesktopContinueItem())"></span><span><small x-text="booksDesktopContinueItem()?._kind === 'audiobook' ? 'Continue listening' : 'Continue reading'"></small><strong x-text="bookTitle(booksDesktopContinueItem())"></strong><i x-text="bookAuthor(booksDesktopContinueItem())"></i></span><b x-text="booksDesktopContinueItem()?._kind === 'audiobook' ? 'Resume audio →' : 'Open reader →'"></b></button></template>
+              <template x-if="booksHeroItem()"><section class="pmBookHero">
+                <button type="button" class="cv" @click="booksDesktopOpenDetail(booksHeroItem().item, booksHeroItem().item?._kind)" :style="'background-image:url(&quot;'+bookCoverUrl(booksHeroItem().item)+'&quot;)'" :aria-label="bookTitle(booksHeroItem().item)"></button>
+                <div><small x-text="booksHeroItem().label"></small><h2 x-text="bookTitle(booksHeroItem().item)"></h2><p x-text="[bookAuthor(booksHeroItem().item), booksHeroItem().item?._kind === 'audiobook' ? 'Audiobook' : bookFormat(booksHeroItem().item)].filter(Boolean).join(' · ')"></p>
+                  <div class="acts"><button type="button" class="pmWBtn white" @click="booksDesktopOpenDetail(booksHeroItem().item, booksHeroItem().item?._kind)"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16"/></svg><span x-text="booksHeroItem().item?._kind === 'audiobook' ? 'Keep listening' : (booksHeroItem().kind === 'continue' ? 'Keep reading' : 'Open')"></span></button><button type="button" class="pmWBtn glass" @click="setSection('library')">Your library</button></div>
+                </div>
+              </section></template>
 
-              <header class="booksDesktopV2SectionHead"><div><small>CURATED FOR YOU</small><h2>Popular this week</h2></div><button type="button" @click="_loadRecommendations(true)">Refresh suggestions</button></header>
-              <div class="booksDesktopV2BookGrid" x-show="bookRecommendationItems().length"><template x-for="(item,index) in bookRecommendationItems().slice(0,6)" :key="'desktop-rec:' + bookSuggestionKey(item,index)"><button type="button" @click="booksDesktopOpenDetail(item,'book')"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="index<3" x-text="index===0 ? 'TRENDING' : 'FOR YOU'"></b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || 'Unknown author'"></small></button></template></div>
+              <header class="booksDesktopV2SectionHead pmShelfHead"><div><small>ON YOUR SHELF</small><h2>Recently added</h2></div><button type="button" @click="setSection('library')">View library →</button></header>
+              <div class="booksDesktopV2BookGrid pmBookShelf"><template x-for="item in combinedLibraryItems().slice(0,16)" :key="'desktop-recent:' + bookLibraryItemKey(item)"><button type="button" @click="booksDesktopOpenDetail(item,item._kind)"><span class="booksDesktopV2Cover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'"><b x-show="item._kind === 'audiobook'">AUDIO</b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || bookFormat(item)"></small></button></template></div>
+
+              <header class="booksDesktopV2SectionHead"><div><small>CURATED FOR YOU</small><h2>Want something new?</h2></div><button type="button" @click="_loadRecommendations(true)">Refresh suggestions</button></header>
+              <div class="booksDesktopV2BookGrid pmBookShelf" x-show="bookRecommendationItems().length"><template x-for="(item,index) in bookRecommendationItems().slice(0,14)" :key="'desktop-rec:' + bookSuggestionKey(item,index)"><button type="button" @click="booksDesktopOpenDetail(item,'book')"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="index<3" x-text="index===0 ? 'TRENDING' : 'FOR YOU'"></b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || 'Unknown author'"></small></button></template></div>
               <div class="booksDesktopV2Empty" x-show="!bookRecommendationsLoading && !bookRecommendationItems().length">No recommendations are ready yet. Search above or refresh the catalog.</div>
 
-              <header class="booksDesktopV2SectionHead compact"><div><small>ON YOUR SERVER</small><h2>Recently added</h2></div><button type="button" @click="setSection('library')">View library →</button></header>
-              <div class="booksDesktopV2Recent"><template x-for="item in combinedLibraryItems().slice(0,5)" :key="'desktop-recent:' + bookLibraryItemKey(item)"><button type="button" @click="booksDesktopOpenDetail(item,item._kind)"><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''" x-text="bookCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),item._kind === 'audiobook' ? 'Audiobook' : bookFormat(item)].filter(Boolean).join(' · ')"></small></span><i>›</i></button></template></div>
-              <header class="booksDesktopV2SectionHead booksDesktopV2HowHead"><div><small>HOW IT WORKS</small><h2>One search, clear destinations</h2></div></header>
-              <div class="booksDesktopV2SourceGrid"><article><b>1</b><span><strong>Best edition first</strong><small>Direct sources before torrent fallback.</small></span><i>Search</i></article><article><b>2</b><span><strong>Your library stays central</strong><small>Download once, read on any signed-in device.</small></span><i>Library</i></article><article><b>3</b><span><strong>Delivery is optional</strong><small>Send only to devices linked to your account.</small></span><i>Kindle · Kobo</i></article></div>
+              <header class="booksDesktopV2SectionHead booksDesktopV2HowHead gsAdv"><div><small>HOW IT WORKS</small><h2>One search, clear destinations</h2></div></header>
+              <div class="booksDesktopV2SourceGrid gsAdv"><article><b>1</b><span><strong>Best edition first</strong><small>Direct sources before torrent fallback.</small></span><i>Search</i></article><article><b>2</b><span><strong>Your library stays central</strong><small>Download once, read on any signed-in device.</small></span><i>Library</i></article><article><b>3</b><span><strong>Delivery is optional</strong><small>Send only to devices linked to your account.</small></span><i>Kindle · Kobo</i></article></div>
             </section>
 
             <section x-show="section==='library'" x-cloak>
@@ -11716,16 +11759,16 @@
 <script defer src="/js/app.js?v=461"></script>
 <script defer src="/js/views/activity.js?v=452"></script>
 <script defer src="/js/views/torrents.js?v=447"></script>
-<script defer src="/js/views/watch.js?v=1"></script>
+<script defer src="/js/views/watch.js?v=2"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
-<script defer src="/js/views/music-cinema.js?v=455"></script>
+<script defer src="/js/views/music-cinema.js?v=456"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=451"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=460"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=419"></script>
-<script defer src="/js/views/books.js?v=432"></script>
+<script defer src="/js/views/books.js?v=433"></script>
 <script defer src="/js/views/offline-page.js?v=424"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
