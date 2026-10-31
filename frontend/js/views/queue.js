@@ -1216,7 +1216,7 @@ function queueView() {
 
     unifiedMediaLabel(row) {
       return {
-        torrent: 'Torrent',
+        torrent: 'Watch',
         music: 'Music',
         video: 'Video',
       }[row?.type] || 'Item';

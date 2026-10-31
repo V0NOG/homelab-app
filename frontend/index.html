@@ -29,8 +29,8 @@
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
   <link rel="stylesheet" href="/css/watch.css?v=2" />
-  <link rel="stylesheet" href="/css/streaming.css?v=4" />
-  <script>window.PIMEDIA_ASSET_VERSION = '468';</script>
+  <link rel="stylesheet" href="/css/streaming.css?v=5" />
+  <script>window.PIMEDIA_ASSET_VERSION = '469';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1932,7 +1932,7 @@
 
         <div class="torrentDesktopV3Workspace">
           <header class="torrentDesktopV3Top">
-            <div><small x-text="'TORRENTS / ' + torrentDesktopSectionLabel().toUpperCase()"></small><strong x-text="torrentDesktopSectionLabel()"></strong></div>
+            <div><small x-text="'WATCH / ' + torrentDesktopSectionLabel().toUpperCase()"></small><strong x-text="torrentDesktopSectionLabel()"></strong></div>
             <div class="torrentDesktopV3TopSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-top')">
               <form class="torrentDesktopV3TopSearch" @submit.prevent="torrentDesktopSubmitSearch('desktop-top')">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
@@ -2574,7 +2574,7 @@
              :style="'--seg-n:4;--seg-idx:' + ['all','torrent','music','video'].indexOf(filterType)">
           <div class="segPill"></div>
           <button class="segBtn" :class="{active:filterType==='all'}"     @click="filterType='all'">All</button>
-          <button class="segBtn" :class="{active:filterType==='torrent'}" @click="filterType='torrent'">Torrent</button>
+          <button class="segBtn" :class="{active:filterType==='torrent'}" @click="filterType='torrent'">Watch</button>
           <button class="segBtn" :class="{active:filterType==='music'}"   @click="filterType='music'">Music</button>
           <button class="segBtn" :class="{active:filterType==='video'}"   @click="filterType='video'">Video</button>
         </div>
@@ -8903,7 +8903,7 @@
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=448"></script>
 <script defer src="/js/views/watch.js?v=2"></script>
-<script defer src="/js/views/queue.js?v=426"></script>
+<script defer src="/js/views/queue.js?v=427"></script>
 <script defer src="/js/views/music-cinema.js?v=457"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=451"></script>

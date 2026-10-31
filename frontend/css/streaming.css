@@ -280,3 +280,31 @@ html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent .btn.pri
   html.gs-glass .mangaLibraryCinemaGrid > .panel:first-child > .panelHeader > div:first-child { display: none !important; }
   html.gs-glass .mangaLibraryCinemaGrid > .panel:first-child > .panelHeader { justify-content: flex-end; margin-bottom: 8px; }
 }
+
+/* ══ Polish pass (Playwright audit, 1512 → 390 px) ════════════════════════ */
+/* Nothing on a desktop page reads below 11px. */
+@media (min-width: 761px) {
+  html.gs-glass :is(.booksDesktopV2Stats small, .booksDesktopV2PageHead > button, .booksDesktopV2PageActions > *, .booksDesktopV2ListContent > header p,
+    .torrentDesktopV3Facts small, .torrentDesktopV3Release > small, .homeDesktopV2Recommendations i) { font-size: 11px !important; }
+  /* Kindle & Kobo: group names are headings, linked addresses are plain rows. */
+  html.gs-glass .settingsContent .ereaderBadge { background: none !important; border: 0 !important; padding: 0 !important; color: #fff !important; font-size: 15px !important; font-weight: 700 !important; text-transform: none !important; letter-spacing: 0 !important; }
+  html.gs-glass .settingsContent .kindleAccountList { background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.08) !important; border-radius: 14px !important; }
+  html.gs-glass .settingsContent .kindleAccountList > .mini:first-child { color: rgba(235,241,248,.6) !important; }
+  /* Downloads: status badges read as words, not raw codes. */
+  html.gs-glass .unifiedQueueItem .musicProviderBadge { display: inline-block; text-transform: lowercase; }
+  html.gs-glass .unifiedQueueItem .musicProviderBadge::first-letter { text-transform: uppercase; }
+}
+@media (min-width: 1024px) {
+  /* Books transfers: the inbox is a glass panel like everything else. */
+  html.gs-glass .booksDesktopV2Transfers > section { border-radius: 18px !important; background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.09) !important; box-shadow: none !important; }
+}
+/* Laptops (1024–1279): tabs never slide under the search field. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  html.gs-glass header.gsTopBar .gsTopTabs { flex: none !important; }
+  html.gs-glass header.gsTopBar > form,
+  html.gs-glass header.gsTopBar > [class*="Search"],
+  html.gs-glass header.gsTopBar > [class*="Global"] { min-width: 150px !important; flex: 1 1 200px !important; }
+  /* Playlists: list on top, tracks get the full width. */
+  html.gs-glass .musicDesktopV2Playlists { grid-template-columns: minmax(0, 1fr) !important; }
+  html.gs-glass .musicDesktopV2Playlists > aside { display: flex !important; flex-wrap: wrap; gap: 6px; }
+}
