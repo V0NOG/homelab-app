@@ -564,7 +564,13 @@ function filesView() {
       if (!this.guardWrite(item)) return;
       e?.stopPropagation();
       this.deleteItem = item;
-      this.deleteOpen = true;
+      const isDir = !!(item?.is_dir || item?.type === 'dir' || item?.kind === 'folder');
+      Alpine.store('app').confirm({
+        title: `Delete ${item?.name || 'this item'}?`,
+        message: isDir ? 'The folder and everything inside it are deleted from the server. This can’t be undone.' : 'The file is deleted from the server. This can’t be undone.',
+        confirmLabel: isDir ? 'Delete folder' : 'Delete file',
+        tone: 'danger',
+      }).then(ok => { if (ok) this.confirmDelete(); else this.deleteItem = null; });
     },
 
     async confirmDelete() {
@@ -573,7 +579,7 @@ function filesView() {
       try {
         await API.filesDelete(this.deleteItem.rel, this.rootForItem(this.deleteItem));
         this.deleteOpen = false;
-        Alpine.store('app').toast('Deleted', 'ok');
+        Alpine.store('app').toast(`Deleted ${this.deleteItem?.name || ''}`.trim(), 'ok');
         await this.loadDir(this.path);
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');

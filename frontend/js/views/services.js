@@ -1479,13 +1479,15 @@ function servicesView() {
       }
     },
 
-    openConfirm({ title, message, actionLabel = 'Confirm', tone = '', onConfirm }) {
-      this.confirmTitle = title || 'Confirm';
-      this.confirmMessage = message || '';
-      this.confirmActionLabel = actionLabel;
-      this.confirmTone = tone;
-      this._confirmAction = onConfirm;
-      this.confirmOpen = true;
+    async openConfirm({ title, message, actionLabel = 'Confirm', tone = '', onConfirm }) {
+      // Uses the shared glass confirm dialog; 'bad' tone is destructive.
+      const ok = await Alpine.store('app').confirm({
+        title: title || 'Are you sure?',
+        message: message || '',
+        confirmLabel: actionLabel,
+        tone: tone === 'bad' ? 'danger' : 'primary',
+      });
+      if (ok && typeof onConfirm === 'function') await onConfirm();
     },
 
     closeConfirm() {

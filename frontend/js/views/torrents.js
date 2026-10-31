@@ -264,7 +264,7 @@ function reviewModal() {
     async deleteReviewItem() {
       if (!this.reviewItem || this.deleteLoading || this.approveLoading) return;
       const label = this.reviewItem.title || this.reviewItem.name || 'this download';
-      if (!confirm(`Delete ${label} and remove its downloaded files?`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Delete ${label}?`, message: 'The staged download and its files are removed. Nothing in your library changes.', confirmLabel: 'Delete download and files', tone: 'danger' })) return;
       this.deleteLoading = true;
       try {
         await API.torrentDelete(this.reviewItem.id);
@@ -820,7 +820,7 @@ function torrentsView() {
     async torrentRemoveFailedTransfer(item) {
       if (!item?.id || !this.torrentCanRemoveTransfer(item) || this.torrentTransferRemovingId) return;
       const label = item.title || item.name || 'this failed download';
-      if (!confirm(`Remove ${label} from transfers? Any remaining staged files for this failed request will also be removed.`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Remove ${label}?`, message: 'It leaves Transfers, and any staged files left from this failed request are deleted.', confirmLabel: 'Remove', tone: 'danger' })) return;
       this.torrentTransferRemovingId = String(item.id);
       try {
         await API.torrentDelete(item.id);
@@ -1189,7 +1189,8 @@ function torrentsView() {
 
     async torrentMobileCancelQueueItem() {
       const item = this.torrentCinemaQueueDetailItem();
-      if (!item?.id || !confirm(`Cancel ${item.title || item.name || 'this torrent'}?`)) return;
+      if (!item?.id) return;
+      if (!await Alpine.store('app').confirm({ title: `Cancel ${item.title || item.name || 'this torrent'}?`, message: 'The download stops. You can request it again later.', confirmLabel: 'Cancel download', cancelLabel: 'Keep downloading', tone: 'danger', icon: 'x' })) return;
       try {
         await API.torrentCancel(item.id);
         Alpine.store('app')?.toast?.('Torrent cancelled', 'ok');
@@ -3215,7 +3216,7 @@ function torrentsView() {
       const item = this.torrentCinemaReviewItem();
       if (!item?.id || this.cinemaReviewDeleting || this.cinemaReviewApproving) return;
       const label = item.title || item.name || 'this download';
-      if (!confirm(`Delete ${label} and remove its downloaded files?`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Delete ${label}?`, message: 'The staged download and its files are removed. Nothing in your library changes.', confirmLabel: 'Delete download and files', tone: 'danger' })) return;
       this.cinemaReviewDeleting = true;
       try {
         await API.torrentDelete(item.id);

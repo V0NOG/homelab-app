@@ -1,0 +1,252 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   PiMedia feedback layer: toasts, notification centre (bell), the shared
+   confirm dialog, and a glass restyle of every existing .modal.
+   Loaded after glass-pages.css. Floating surfaces use the stronger, darker
+   glass so text stays readable on any wallpaper. Colour carries meaning:
+   green done, blue info, orange needs you, red failed or destructive.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --fb-surface: rgba(18, 29, 40, .86);
+  --fb-surface-2: rgba(255, 255, 255, .075);
+  --fb-surface-3: rgba(255, 255, 255, .11);
+  --fb-ink: #f6f9fc;
+  --fb-ink-2: #c9d6e0;
+  --fb-ink-3: #93a5b3;
+  --fb-edge: rgba(232, 244, 255, .22);
+  --fb-line: rgba(232, 244, 255, .11);
+  --fb-sheen: linear-gradient(140deg, rgba(255,255,255,.13), rgba(255,255,255,.03) 42%, rgba(255,255,255,0) 64%, rgba(190,220,240,.06));
+  --fb-lift: inset 0 1px 1px rgba(255,255,255,.28), 0 24px 70px rgba(2,8,16,.5), 0 4px 14px rgba(2,8,16,.28);
+  --fb-lens: linear-gradient(140deg, rgba(248,252,255,.97), rgba(218,234,244,.93));
+  --fb-lens-ink: #0f1e2d;
+  --fb-scrim: rgba(6, 10, 16, .5);
+  --fb-green: #30d158; --fb-blue: #0a84ff; --fb-orange: #ff9f0a; --fb-red: #ff453a;
+  --fb-green-ink: #7ee69a; --fb-blue-ink: #6db5ff; --fb-orange-ink: #ffc266; --fb-red-ink: #ff8f87;
+  --fb-spring: cubic-bezier(.34, 1.3, .64, 1);
+  --fb-ease: cubic-bezier(.22, .8, .25, 1);
+}
+html[data-theme="light"] {
+  --fb-surface: rgba(250, 252, 255, .9);
+  --fb-surface-2: rgba(15, 30, 45, .05);
+  --fb-surface-3: rgba(15, 30, 45, .08);
+  --fb-ink: #0f1e2d;
+  --fb-ink-2: #3c4d5c;
+  --fb-ink-3: #6b7b88;
+  --fb-edge: rgba(15, 30, 45, .14);
+  --fb-line: rgba(15, 30, 45, .09);
+  --fb-sheen: linear-gradient(140deg, rgba(255,255,255,.7), rgba(255,255,255,0) 50%);
+  --fb-lift: inset 0 1px 1px rgba(255,255,255,.9), 0 24px 60px rgba(15,30,45,.2), 0 4px 14px rgba(15,30,45,.1);
+  --fb-lens: linear-gradient(140deg, #13243a, #1f3550);
+  --fb-lens-ink: #fff;
+  --fb-scrim: rgba(20, 30, 40, .28);
+  --fb-green-ink: #1a8f3c; --fb-blue-ink: #0a64c8; --fb-orange-ink: #a65f00; --fb-red-ink: #c5281d;
+}
+
+/* ── Shared glass surface ─────────────────────────────────────────────── */
+.toast, .gsNotifPanel, .gsConfirm, .toastMore {
+  color: var(--fb-ink);
+  background: var(--fb-sheen), var(--fb-surface) !important;
+  border: 1px solid var(--fb-edge) !important;
+  box-shadow: var(--fb-lift) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
+  backdrop-filter: blur(30px) saturate(170%) !important;
+}
+
+/* ── Toasts ───────────────────────────────────────────────────────────── */
+.toastHost, html.gs-glass .toastHost, html.gs-glass body.has-mini-player .toastHost, body.has-mini-player .toastHost {
+  top: calc(env(safe-area-inset-top, 0px) + 84px); right: 20px; bottom: auto !important; left: auto;
+  width: min(380px, calc(100vw - 32px)); gap: 10px; align-items: stretch;
+}
+.toast {
+  pointer-events: auto; max-width: none; min-width: 0; width: 100%;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: start;
+  padding: 12px; border-radius: 18px !important; overflow: visible; cursor: default;
+  transform: translateY(-10px) scale(.98); opacity: 0;
+  transition: opacity .18s var(--fb-ease), transform .32s var(--fb-spring);
+}
+.toast.show { opacity: 1; transform: none; }
+.toastIcon {
+  width: 30px; height: 30px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; flex: none;
+  background: rgba(10,132,255,.2); color: var(--fb-blue-ink);
+}
+.toastIcon svg { width: 15px; height: 15px; }
+.t-ok .toastIcon, .toastIcon.t-ok { background: rgba(48,209,88,.18); color: var(--fb-green-ink); }
+.t-bad .toastIcon { background: rgba(255,69,58,.18); color: var(--fb-red-ink); }
+.t-warn .toastIcon { background: rgba(255,159,10,.18); color: var(--fb-orange-ink); }
+.toastThumb { width: 38px; height: 38px; border-radius: 9px; object-fit: cover; }
+.toastBody { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 1px; }
+.toast .toastTitle, .toast .msg { font-size: 13.5px; font-weight: 650; line-height: 1.32; color: var(--fb-ink); overflow-wrap: anywhere; }
+.toastDetail { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--fb-ink-3); overflow-wrap: anywhere; }
+.toastBar { height: 5px; border-radius: 9px; background: var(--fb-surface-3); overflow: hidden; margin-top: 7px; }
+.toastBar b { display: block; height: 100%; border-radius: 9px; background: var(--fb-blue); transition: width .4s var(--fb-ease); }
+.toastActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.toastBtn {
+  height: 28px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+  color: var(--fb-ink); background: var(--fb-surface-3); border: 1px solid var(--fb-edge);
+}
+.toastBtn:hover { background: var(--fb-surface-2); border-color: var(--fb-ink-3); }
+.toastBtn.primary { background: var(--fb-lens); color: var(--fb-lens-ink); border-color: transparent; }
+.toastBtn:focus-visible, .toastClose:focus-visible, .gsDlgBtn:focus-visible, .gsNotifRow:focus-visible, .gsNotifLink:focus-visible, .gsNotifSeg button:focus-visible { outline: 2px solid var(--fb-blue); outline-offset: 2px; }
+.toastClose {
+  position: relative; width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: transparent; color: var(--fb-ink-3);
+}
+.toastClose:hover { color: var(--fb-ink); background: var(--fb-surface-3); }
+.toastX { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.toastRing { position: absolute; inset: 0; width: 24px; height: 24px; transform: rotate(-90deg); fill: none; }
+.toastRingTrack { stroke: var(--fb-surface-3); stroke-width: 1.6; }
+.toastRingFill { stroke: var(--fb-ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 66; stroke-dashoffset: 0; animation: fb-ring linear forwards; }
+.toast.paused .toastRingFill { animation-play-state: paused; }
+@keyframes fb-ring { to { stroke-dashoffset: 66; } }
+.toastMore {
+  pointer-events: auto; align-self: flex-end; border-radius: 999px !important; padding: 7px 13px;
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--fb-ink-2); cursor: pointer;
+}
+/* Retire the old underline progress bar if any stale markup remains. */
+.toastProgress { display: none !important; }
+
+@media (min-width: 761px) and (max-width: 1023px) {
+  .toastHost, html.gs-glass .toastHost, html.gs-glass body.has-mini-player .toastHost { top: 92px; }
+}
+@media (max-width: 760px) {
+  .toastHost, html.gs-glass .toastHost, html.gs-glass body.has-mini-player .toastHost, body.has-mini-player .toastHost {
+    top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 12px; width: auto;
+  }
+  .toastMore { display: none !important; }
+}
+
+/* ── Bell (injected next to every settings gear by js/feedback.js) ───── */
+.gsBell { position: relative; }
+.gsBell svg { width: 17px; height: 17px; }
+.gsBell.is-open { background: var(--fb-lens) !important; color: var(--fb-lens-ink) !important; }
+.gsBellBadge {
+  position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; line-height: 1;
+  background: var(--fb-blue); color: #fff; box-shadow: 0 0 0 2px rgba(20, 32, 44, .9); pointer-events: none;
+}
+.gsBellBadge.urgent { background: var(--fb-orange); color: #1b1100; }
+.gsBellBadge[hidden] { display: none !important; }
+
+/* ── Notification centre ──────────────────────────────────────────────── */
+.gsNotifLayer { position: fixed; inset: 0; z-index: calc(var(--z-toast, 9000) - 5); }
+.gsNotifPanel {
+  position: fixed; width: min(400px, calc(100vw - 20px)); max-height: min(620px, calc(100vh - 100px));
+  display: flex; flex-direction: column; border-radius: 22px !important; overflow: hidden;
+}
+.gsNotifHead { display: flex; align-items: center; gap: 10px; padding: 16px 16px 10px; }
+.gsNotifHead strong { font-size: 16px; letter-spacing: -.01em; }
+.gsNotifLink { margin-left: auto; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--fb-ink-2); cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.gsNotifLink:hover { color: var(--fb-ink); background: var(--fb-surface-3); }
+.gsNotifSeg { display: inline-flex; gap: 2px; margin: 0 16px 10px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.2); border: 1px solid var(--fb-line); align-self: flex-start; }
+html[data-theme="light"] .gsNotifSeg { background: var(--fb-surface-2); }
+.gsNotifSeg button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--fb-ink-3); cursor: pointer; }
+.gsNotifSeg button.on { background: var(--fb-lens); color: var(--fb-lens-ink); }
+.gsNotifScroll { overflow-y: auto; padding: 0 10px 8px; overscroll-behavior: contain; }
+.gsNotifGroup + .gsNotifGroup { margin-top: 6px; }
+.gsNotifLabel { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fb-ink-3); padding: 8px 6px 6px; }
+.gsNotifNeeds { display: flex; gap: 11px; padding: 11px 10px; margin-bottom: 8px; border-radius: 14px; background: rgba(255,159,10,.08); border: 1px solid rgba(255,159,10,.24); }
+.gsNotifNeeds .toastIcon { background: rgba(255,159,10,.18); color: var(--fb-orange-ink); }
+.gsNotifNeeds strong { font-size: 13px; display: block; }
+.gsNotifNeeds p { margin: 2px 0 9px; font-size: 12px; line-height: 1.4; color: var(--fb-ink-3); }
+.gsNotifRow {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left;
+  padding: 8px; border: 0; border-radius: 12px; background: none; font: inherit; color: var(--fb-ink); cursor: default;
+}
+.gsNotifRow.linked { cursor: pointer; }
+.gsNotifRow.linked:hover { background: var(--fb-surface-2); }
+.gsNotifRow .toastIcon { width: 26px; height: 26px; }
+.gsNotifRow .toastIcon svg { width: 13px; height: 13px; }
+.gsNotifText { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gsNotifText strong { font-size: 12.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; }
+.gsNotifText small { font-size: 11.5px; color: var(--fb-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gsNotifRow.unread .gsNotifText strong { font-weight: 700; }
+.gsNotifRow.unread time::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--fb-blue); margin-right: 6px; vertical-align: 1px; }
+.gsNotifRow time { font-size: 11px; color: var(--fb-ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gsNotifEmpty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 20px 30px; }
+.gsNotifEmpty .toastIcon { width: 44px; height: 44px; border-radius: 14px; background: rgba(48,209,88,.16); color: var(--fb-green-ink); }
+.gsNotifEmpty strong { font-size: 14px; margin-top: 4px; }
+.gsNotifEmpty p { margin: 0; max-width: 260px; font-size: 12.5px; line-height: 1.45; color: var(--fb-ink-3); }
+.gsNotifFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--fb-line); font-size: 12px; color: var(--fb-ink-3); }
+.gsNotifFoot .gsNotifLink { margin-left: 0; }
+
+/* ── Confirm dialog ───────────────────────────────────────────────────── */
+.gsConfirmLayer {
+  position: fixed; inset: 0; z-index: calc(var(--z-toast, 9000) - 2);
+  display: grid; place-items: center; padding: 16px;
+  background: var(--fb-scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.gsConfirm {
+  width: min(440px, 100%); border-radius: 26px !important; padding: 24px;
+  animation: fb-pop .28s var(--fb-spring);
+}
+@keyframes fb-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+.gsConfirmTop { display: flex; align-items: center; gap: 14px; }
+.gsConfirmIcon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: rgba(10,132,255,.18); color: var(--fb-blue-ink); }
+.gsConfirmIcon svg { width: 22px; height: 22px; }
+.tone-danger .gsConfirmIcon { background: rgba(255,69,58,.18); color: var(--fb-red-ink); }
+.gsConfirmThumb { margin-left: auto; width: 36px; height: 52px; border-radius: 7px; object-fit: cover; }
+.gsConfirm h3 { margin: 14px 0 0; font-size: 19px; line-height: 1.25; letter-spacing: -.015em; color: var(--fb-ink); text-wrap: balance; }
+.gsConfirm p { margin: 6px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--fb-ink-2); }
+.gsConfirmCheck { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px; border-radius: 14px; background: rgba(0,0,0,.18); border: 1px solid var(--fb-line); cursor: pointer; }
+html[data-theme="light"] .gsConfirmCheck { background: var(--fb-surface-2); }
+.gsConfirmCheck input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--fb-blue); flex: none; }
+.gsConfirmCheck strong { display: block; font-size: 13px; font-weight: 600; color: var(--fb-ink); }
+.gsConfirmCheck small { display: block; margin-top: 2px; font-size: 12px; color: var(--fb-ink-3); }
+.gsConfirmActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.gsDlgBtn {
+  height: 38px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+  color: var(--fb-ink); background: var(--fb-surface-3); border: 1px solid var(--fb-edge);
+}
+.gsDlgBtn:hover { border-color: var(--fb-ink-3); }
+.gsDlgBtn.primary { background: var(--fb-lens); color: var(--fb-lens-ink); border-color: transparent; }
+.gsDlgBtn.danger { background: rgba(255,69,58,.94); border-color: rgba(255,140,130,.6); color: #fff; box-shadow: 0 6px 18px rgba(255,69,58,.28); }
+.gsDlgBtn.danger:hover { background: #ff5a50; }
+@media (max-width: 520px) {
+  .gsConfirmLayer { place-items: end center; padding: 10px 10px max(10px, env(safe-area-inset-bottom, 0px)); }
+  .gsConfirm { border-radius: 24px !important; }
+  .gsConfirmActions { flex-direction: column-reverse; }
+  .gsConfirmActions .gsDlgBtn { width: 100%; height: 44px; }
+}
+
+/* ── Every existing .modal: centred, strong glass, consistent rhythm ──── */
+html.gs-glass .modal { background: var(--fb-scrim) !important; -webkit-backdrop-filter: blur(3px) !important; backdrop-filter: blur(3px) !important; }
+html.gs-glass .modal.show { display: flex; }
+html.gs-glass .modal.show > .box { margin: auto; }
+html.gs-glass .modal .box,
+html.gs-glass .filesPage .modal .box,
+html.gs-glass .offlinePage .modal .box {
+  color: var(--fb-ink);
+  background: var(--fb-sheen), var(--fb-surface) !important;
+  border: 1px solid var(--fb-edge) !important;
+  border-radius: 26px !important;
+  box-shadow: var(--fb-lift) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  animation: fb-pop .28s var(--fb-spring);
+}
+html.gs-glass .modal .box.sm { padding: 24px; }
+html.gs-glass .modal .modalHeader { margin-bottom: 12px; }
+html.gs-glass .modal .modalHeader .title { font-size: 19px; font-weight: 700; letter-spacing: -.015em; }
+html.gs-glass .modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.gs-glass .modal select {
+  height: 40px; border-radius: 12px !important; background: rgba(0,0,0,.24) !important; border: 1px solid var(--fb-line) !important; color: var(--fb-ink);
+}
+html[data-theme="light"].gs-glass .modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { background: #fff !important; }
+html.gs-glass .modal input:focus { border-color: rgba(10,132,255,.9) !important; box-shadow: 0 0 0 4px rgba(10,132,255,.22) !important; outline: none; }
+html.gs-glass .modal .btn { border-radius: 999px; }
+html.gs-glass .modal .btn.primary { background: var(--fb-lens) !important; color: var(--fb-lens-ink) !important; border-color: transparent !important; }
+
+/* Files dialogs (rename / new folder) use the dialog layout: icon, title, field, footer. */
+.fbDlgIcon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: rgba(10,132,255,.18); color: var(--fb-blue-ink); margin-bottom: 14px; }
+.fbDlgIcon svg { width: 22px; height: 22px; }
+.fbDlgTitle { margin: 0; font-size: 19px; letter-spacing: -.015em; color: var(--fb-ink); }
+.fbDlgSub { margin: 6px 0 0; font-size: 13.5px; color: var(--fb-ink-2); overflow-wrap: anywhere; }
+.fbDlgField { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.fbDlgField > span { font-size: 12px; font-weight: 600; color: var(--fb-ink-3); }
+.fbDlgError { min-height: 18px; font-size: 12px; color: var(--fb-red-ink); }
+.fbDlgActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast, .gsConfirm, html.gs-glass .modal .box { transition: none !important; animation: none !important; }
+  .toastRingFill { animation: none; }
+}

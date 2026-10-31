@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v467';
+const CACHE_NAME = 'pimedia-shell-v468';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -10,6 +10,7 @@ const STATIC_ASSETS = [
   '/css/glass-sweep.css',
   '/css/glass.css',
   '/css/glass-pages.css',
+  '/css/glass-feedback.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',
@@ -41,7 +42,8 @@ const STATIC_ASSETS = [
   '/js/views/books.js',
   '/js/views/offline-page.js',
   '/js/palette.js',
-  '/js/glass-shell.js'
+  '/js/glass-shell.js',
+  '/js/feedback.js'
 ];
 
 self.addEventListener('install', event => {
