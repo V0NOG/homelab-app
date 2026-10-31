@@ -333,7 +333,7 @@ function torrentsView() {
     mobileTorrentSourcesOpen: false,
     mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
-    desktopTorrentSection: 'discover',
+    desktopTorrentSection: 'home',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',
     desktopTorrentSearchSelected: null,
@@ -580,8 +580,9 @@ function torrentsView() {
     },
 
     setTorrentDesktopSection(name) {
-      const next = ['discover', 'search', 'transfers', 'history'].includes(name) ? name : 'discover';
+      const next = ['home', 'movies', 'shows', 'discover', 'search', 'transfers', 'history'].includes(name) ? name : 'home';
       this.desktopTorrentSection = next;
+      if (['home', 'movies', 'shows'].includes(next) && this.section === 'detail') this.setSection('search');
       if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
       this.desktopTorrentSearchSelected = null;
       this.desktopTorrentManualMode = false;
@@ -611,7 +612,7 @@ function torrentsView() {
       if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
         return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
       }
-      return { discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Torrents';
+      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Watch';
     },
 
     async torrentDesktopSubmitSearch(owner = this.torrentSeedSearchOwner || 'desktop-top') {
@@ -752,7 +753,7 @@ function torrentsView() {
     },
 
     closeTorrentDesktopDetail() {
-      const target = ['discover', 'search', 'transfers', 'history'].includes(this.desktopTorrentDetailReturn)
+      const target = ['home', 'movies', 'shows', 'discover', 'search', 'transfers', 'history'].includes(this.desktopTorrentDetailReturn)
         ? this.desktopTorrentDetailReturn
         : 'discover';
       this.selectedTorrent = null;

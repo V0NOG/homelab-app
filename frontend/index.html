@@ -28,7 +28,8 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=17" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <script>window.PIMEDIA_ASSET_VERSION = '462';</script>
+  <link rel="stylesheet" href="/css/watch.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '463';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1901,10 +1902,13 @@
           </button>
           <small class="torrentDesktopV3SideLabel">Find &amp; manage</small>
           <nav aria-label="Torrent sections">
+            <button type="button" :class="{active:desktopTorrentSection==='home'}" @click="setTorrentDesktopSection('home')"><span><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><b><strong>Home</strong><small>Your library</small></b></button>
+            <button type="button" :class="{active:desktopTorrentSection==='movies'}" @click="setTorrentDesktopSection('movies')"><span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><b><strong>Movies</strong><small>In your library</small></b></button>
+            <button type="button" :class="{active:desktopTorrentSection==='shows'}" @click="setTorrentDesktopSection('shows')"><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/></svg></span><b><strong>TV shows</strong><small>In your library</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='discover' || (desktopTorrentSection==='detail' && desktopTorrentDetailReturn==='discover')}" @click="setTorrentDesktopSection('discover')"><span><svg viewBox="0 0 24 24"><path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7Z"/></svg></span><b><strong>Discover</strong><small>Personal picks</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='search' || (desktopTorrentSection==='detail' && desktopTorrentDetailReturn==='search')}" @click="setTorrentDesktopSection('search')"><span><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><b><strong>Search</strong><small>Movies, TV &amp; anime</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='transfers'}" @click="setTorrentDesktopSection('transfers')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Transfers</strong><small>Downloads &amp; imports</small></b><i x-show="torrentDesktopTransferItems().length" x-text="torrentDesktopTransferItems().length"></i></button>
-            <button type="button" :class="{active:desktopTorrentSection==='history'}" @click="setTorrentDesktopSection('history')"><span><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM8 2v6M16 2v6M4 10h16"/></svg></span><b><strong>History</strong><small>Requested media</small></b></button>
+            <button type="button" class="gsAdv" :class="{active:desktopTorrentSection==='history'}" @click="setTorrentDesktopSection('history')"><span><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM8 2v6M16 2v6M4 10h16"/></svg></span><b><strong>History</strong><small>Requested media</small></b></button>
           </nav>
           <div class="torrentDesktopV3SideBottom">
             <button type="button" @click="$store.app.showTab('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small>Ready on this device</small></b></button>
@@ -1932,6 +1936,124 @@
           </header>
 
           <main class="torrentDesktopV3Body">
+            <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); wSync(desktopTorrentSection)" x-show="['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail'" x-cloak>
+
+              <!-- Title page -->
+              <section class="pmWatchTitle" x-show="wTitle" x-cloak>
+                <img class="bd" :src="wTitleItem().backdrop || wTitleItem().poster" alt="" x-show="wTitleItem().backdrop || wTitleItem().poster">
+                <div class="pmWatchTitleIn">
+                  <button type="button" class="pmWBack" @click="wCloseTitle()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
+                  <div class="pmWatchTitleMain">
+                    <small class="kick" x-text="[wTitleItem().type === 'series' ? 'Series' : 'Movie', wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') : '', 'In your library'].filter(Boolean).join(' · ').toUpperCase()"></small>
+                    <img class="logo" x-show="wTitleItem().logo" :src="wTitleItem().logo" alt="" @error="$el.style.display='none'; $el.nextElementSibling.style.display=''">
+                    <h1 x-text="wTitleItem().title" :style="wTitleItem().logo ? 'display:none' : ''"></h1>
+                    <div class="meta">
+                      <span class="score" x-show="wTitleItem().score" x-text="'★ ' + Number(wTitleItem().score || 0).toFixed(1)"></span>
+                      <template x-for="m in wMeta(wTitleItem())" :key="m"><span x-text="m"></span></template>
+                      <span class="box" x-show="wTitleItem().quality" x-text="wTitleItem().quality"></span>
+                      <span class="box" x-show="wTitleItem().has_subtitles">CC</span>
+                    </div>
+                    <p class="tag" x-show="wTitleItem().tagline" x-text="wTitleItem().tagline"></p>
+                    <p x-text="wTitleItem().overview"></p>
+                    <div class="acts">
+                      <button type="button" class="pmWBtn white" x-show="wPrimary()" @click="wPlay(wPrimary().item)"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg><span x-text="wPrimary()?.label"></span></button>
+                      <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'movie' && wTitleItem().position_seconds" @click="wPlay(wTitleItem(), 0)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>From the start</button>
+                      <button type="button" class="pmWBtn glass" @click="wToggleFavorite(wTitleItem())"><svg viewBox="0 0 24 24"><path x-show="!wTitleItem().favorite" d="M12 5v14M5 12h14"/><path x-show="wTitleItem().favorite" d="M5 12l5 5 9-10"/></svg>My list</button>
+                      <button type="button" class="pmWBtn glass" x-show="wTitleItem().type === 'movie'" @click="wTogglePlayed(wTitleItem())" x-text="wTitleItem().played ? 'Mark unwatched' : 'Mark watched'"></button>
+                    </div>
+
+                    <div class="pmWEpisodes" x-show="wTitleItem().type === 'series'">
+                      <div class="head">
+                        <div class="pmWSeason" @click.outside="wSeasonOpen=false">
+                          <button type="button" class="pmWSelect" @click="wSeasonOpen=!wSeasonOpen" :disabled="(wTitle?.seasons || []).length < 2"><span x-text="wSeasonLabel()"></span><svg viewBox="0 0 24 24" x-show="(wTitle?.seasons || []).length > 1"><path d="M6 9l6 6 6-6"/></svg></button>
+                          <div class="pmWSeasonMenu" x-show="wSeasonOpen" x-cloak><template x-for="s in wTitle?.seasons || []" :key="s.id"><button type="button" :class="{ on: s.id === wTitle?.season_id }" @click="wPickSeason(s.id)"><span x-text="s.title"></span><small x-show="s.count" x-text="s.count + ' episodes'"></small></button></template></div>
+                        </div>
+                        <small x-text="wSeasonStats()"></small>
+                      </div>
+                      <template x-for="e in wTitle?.episodes || []" :key="e.id">
+                        <div class="pmWEp" :class="{ on: wTitle?.next_up?.id === e.id }">
+                          <span class="n" x-text="e.episode ?? ''"></span>
+                          <button type="button" class="art" @click="wPlay(e)" :aria-label="'Play ' + e.title"><img :src="e.thumb || e.backdrop || e.poster" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i x-show="e.progress_pct || e.played" :style="'width:' + (e.played ? 100 : e.progress_pct) + '%'"></i></button>
+                          <div class="txt"><b x-text="e.title"></b><p x-text="e.overview"></p></div>
+                          <div class="side"><small x-text="runtimeLabel(e.runtime_seconds)"></small><button type="button" class="pmWTick" :class="{ on: e.played }" @click="wTogglePlayed(e)" :aria-label="e.played ? 'Mark unwatched' : 'Mark watched'" :title="e.played ? 'Watched' : 'Mark watched'"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button></div>
+                        </div>
+                      </template>
+                      <p class="pmWEmpty" x-show="!(wTitle?.episodes || []).length && !wTitleLoading">No episodes in this season yet.</p>
+                    </div>
+                  </div>
+                  <aside class="pmWatchTitleSide">
+                    <div class="tile" x-show="(wTitleItem().cast || []).length">
+                      <h6>Cast</h6>
+                      <p x-text="(wTitleItem().cast || []).slice(0, 6).map(c => c.name).join(', ')"></p>
+                    </div>
+                    <div class="tile" x-show="(wTitle?.similar || []).length">
+                      <h6>More like this</h6>
+                      <div class="sim"><template x-for="s in (wTitle?.similar || []).slice(0, 6)" :key="s.id"><button type="button" @click="wOpenTitle(s)" :title="s.title"><img :src="s.poster" alt="" loading="lazy"></button></template></div>
+                    </div>
+                  </aside>
+                </div>
+              </section>
+
+              <!-- Home -->
+              <div class="pmWatchHome" x-show="!wTitle && desktopTorrentSection==='home'">
+                <template x-if="wBillboard()">
+                  <section class="pmBill">
+                    <img class="bd" :src="wBillboard().backdrop || wBillboard().poster" alt="">
+                    <div class="txt">
+                      <small class="kick" x-text="(wBillboard().type === 'series' ? '● Series' : '● Movie') + ' · in your library'"></small>
+                      <h1 x-text="wBillboard().title"></h1>
+                      <div class="meta"><span class="score" x-show="wBillboard().score" x-text="'★ ' + Number(wBillboard().score || 0).toFixed(1)"></span><template x-for="m in wMeta(wBillboard())" :key="m"><span x-text="m"></span></template></div>
+                      <p x-text="wBillboard().overview"></p>
+                      <div class="acts">
+                        <button type="button" class="pmWBtn white" @click="wBillboard().type === 'series' ? wOpenTitle(wBillboard()) : wPlay(wBillboard())"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg><span x-text="wBillboard().position_seconds ? 'Resume' : 'Play'"></span></button>
+                        <button type="button" class="pmWBtn glass" @click="wOpenTitle(wBillboard())"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>More info</button>
+                      </div>
+                    </div>
+                  </section>
+                </template>
+                <div class="pmRows">
+                  <template x-for="row in wRows()" :key="row.key">
+                    <section class="pmRow" :class="row.kind">
+                      <h5 x-text="row.title"></h5>
+                      <div class="pmStrip">
+                        <template x-for="(it, i) in row.items" :key="row.key + it.id">
+                          <button type="button" class="pmCard" @click="wActivate(it)" :aria-label="wCardTitle(it)">
+                            <template x-if="row.kind === 'wide'">
+                              <span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span>
+                            </template>
+                            <template x-if="row.kind !== 'wide'">
+                              <span class="poster" :class="{ ranked: row.kind === 'top' }"><span class="rank" x-show="row.kind === 'top'" x-text="i + 1"></span><span class="art"><img :src="it.poster" alt="" loading="lazy"><span class="tag" x-show="row.key === 'shows' && it.unplayed_count" x-text="'NEW EPS'"></span></span></span>
+                            </template>
+                          </button>
+                        </template>
+                      </div>
+                    </section>
+                  </template>
+                </div>
+                <div class="pmWState" x-show="wHomeLoading && !wHome"><span class="spinner"></span> Loading your library…</div>
+                <div class="pmWState" x-show="wHomeError"><b>Your library didn't load</b><p x-text="wHomeError"></p><button type="button" class="pmWBtn glass" @click="wLoadHome(true)">Try again</button></div>
+                <div class="pmWState" x-show="wHome && wHome.configured === false"><b>Jellyfin isn't connected</b><p>Ask an admin to add the Jellyfin address and API key in Settings.</p></div>
+                <div class="pmWState" x-show="wHome && wHome.configured !== false && !wRows().length && !wBillboard()"><b>Nothing here yet</b><p>Find something in Discover and it will appear here once it's downloaded.</p><button type="button" class="pmWBtn glass" @click="setTorrentDesktopSection('discover')">Open Discover</button></div>
+              </div>
+
+              <!-- Movies / TV grid -->
+              <div class="pmWatchGrid" x-show="!wTitle && desktopTorrentSection!=='home'">
+                <div class="pmWGridBar">
+                  <h2 x-text="desktopTorrentSection === 'movies' ? 'Movies' : 'TV shows'"></h2>
+                  <small x-show="wGridTotal" x-text="wGridTotal + ' titles'"></small>
+                  <form @submit.prevent="wSearch()" class="pmWFind"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" x-model="wGridQuery" @input.debounce.350ms="wSearch()" :placeholder="desktopTorrentSection === 'movies' ? 'Find a movie' : 'Find a show'"></form>
+                  <div class="pmWSort"><template x-for="o in [['added','Recently added'],['name','A–Z'],['year','Year'],['rating','Rating']]" :key="o[0]"><button type="button" :class="{ on: wGridSort === o[0] }" @click="wGridSort = o[0]; wLoadGrid()" x-text="o[1]"></button></template></div>
+                </div>
+                <div class="pmGrid">
+                  <template x-for="it in wGrid" :key="it.id">
+                    <button type="button" class="pmCard poster" @click="wOpenTitle(it)" :aria-label="it.title"><span class="art"><img :src="it.poster" alt="" loading="lazy"><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i><span class="seen" x-show="it.played"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span></span><b x-text="it.title"></b><small x-text="[it.year, it.type === 'series' ? (it.unplayed_count ? it.unplayed_count + ' unwatched' : 'Series') : runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ')"></small></button>
+                  </template>
+                </div>
+                <div class="pmWState" x-show="wGridLoading && !wGrid.length"><span class="spinner"></span> Loading…</div>
+                <div class="pmWState" x-show="!wGridLoading && !wGrid.length"><b x-text="wGridQuery ? 'No matches' : 'Nothing here yet'"></b><p x-text="wGridQuery ? 'Try a different title.' : 'Titles appear here once they are in Jellyfin.'"></p></div>
+                <button type="button" class="pmWBtn glass pmWMore" x-show="wGrid.length && wGrid.length < wGridTotal" @click="wLoadGrid(true)" :disabled="wGridLoading">Load more</button>
+              </div>
+            </section>
             <section x-show="desktopTorrentSection==='discover' && section!=='detail'" x-cloak>
               <section class="torrentDesktopV3Hero" :class="{'dropdown-open': torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen}">
                 <div><span class="torrentDesktopV3Eyebrow">Library-aware discovery</span><h1>Find the right title. PiMedia handles the rest.</h1><p>Search movies, television and anime without choosing torrent jargon first. Your library is checked before a source is offered, and episodic releases are explained in plain language.</p><div class="torrentDesktopV3HeroSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-hero')"><form @submit.prevent="torrentDesktopSubmitSearch('desktop-hero')"><input x-model="torrentSeedQuery" placeholder="Try “The Seven Deadly Sins”" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-hero')" @input="scheduleTorrentSeedSearch('desktop-hero')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-hero'); $event.target.blur()"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual Pirate Bay</button><button type="submit">Search everything</button></form><section class="torrentDesktopV3TopDropdown torrentDesktopV3HeroDropdown" x-show="torrentSeedSearchOwner==='desktop-hero' && torrentSeedOpen && (torrentSeedResults.length || torrentSeedLoading || torrentSeedQuery.trim())" x-cloak><p x-show="torrentSeedLoading"><span class="spinner sm"></span> Searching titles…</p><template x-for="seed in torrentSeedResults.slice(0,8)" :key="'torrent-hero-seed-'+(seed.id||seed.title)"><button type="button" @mousedown.prevent @click="torrentDesktopChooseSeedSuggestion(seed)"><span><img :src="torrentCinemaPoster(seed)||torrentCinemaPosterSvg(torrentCinemaTitle(seed))" alt=""/></span><b><strong x-text="torrentCinemaTitle(seed)"></strong><small x-text="torrentCinemaSubtitle(seed)"></small></b><i x-text="torrentMediaKind(seed)==='movie'?'Movie':(torrentMediaKind(seed)==='anime'?'Anime':'Series')"></i></button></template><button class="torrentDesktopV3TopManual" type="button" x-show="torrentSeedQuery.trim()" @mousedown.prevent @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')"><span>⌕</span><b><strong>Manual Pirate Bay search</strong><small x-text="'Use the exact words “'+torrentSeedQuery.trim()+'”'"></small></b><i>Bypass ›</i></button><p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p></section></div></div>
@@ -11468,14 +11590,133 @@
   </div>
 </div>
 
+<!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
+<div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
+     :class="{ idle: !p.controls, paused: p.paused, ['sub-'+p.subSize]: true }"
+     @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
+  <video id="pmPlayerVideo" playsinline preload="auto" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
+         @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
+         @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
+  <div class="pmPShade"></div>
+
+  <div class="pmPCaption" x-show="p.caption" :style="'bottom:' + (p.controls ? '128px' : '56px')"><span x-text="p.caption"></span></div>
+
+  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error"><span class="pmPSpin"></span></div>
+
+  <div class="pmPError" x-show="p.error" x-cloak>
+    <strong>Couldn't play this</strong><p x-text="p.error"></p>
+    <div><button type="button" class="pmPBtn" @click="p.close()">Close</button><button type="button" class="pmPBtn primary" @click="p.play(p.item?.id, { item: p.item, start: p.current })">Try again</button></div>
+  </div>
+
+  <header class="pmPTop">
+    <button type="button" class="pmPIcon glass" @click="p.close()" aria-label="Close player"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
+    <span class="pmPChip" x-show="p.kind" x-text="p.kind === 'file' ? 'Direct play' : (p.quality === 'auto' ? 'Streaming' : p.qualityLabel())"></span>
+    <button type="button" class="pmPPill" x-show="p.item?.series_id" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
+  </header>
+
+  <button type="button" class="pmPSkip" x-show="p.skipLabel() && !p.upNextVisible()" x-cloak @click="p.skipSegment()"><span x-text="p.skipLabel()"></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+
+  <section class="pmPUpNext" x-show="p.upNextVisible()" x-cloak>
+    <img :src="p.next?.thumb || p.next?.backdrop || p.next?.poster" alt="">
+    <div><small>Up next<span x-show="p.upNext > 0" x-text="' in ' + p.upNext"></span></small><b x-text="p.next?.code ? p.next.code + ' · ' + p.next.title : p.next?.title"></b>
+      <div class="pmPUpNextActs"><button type="button" class="pmPBtn primary" @click="p.playNext()"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Play now</button><button type="button" class="pmPBtn" @click="p.cancelUpNext()">Cancel</button></div></div>
+  </section>
+
+  <section class="pmPEnded" x-show="p.ended && !p.upNextVisible()" x-cloak>
+    <button type="button" class="pmPBtn primary" @click="p.toggle()"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/></svg>Watch again</button>
+    <button type="button" class="pmPBtn" @click="p.close()">Back to library</button>
+  </section>
+
+  <footer class="pmPBottom">
+    <div class="pmPTimes"><span x-text="p.fmt(p.current)"></span><span x-text="p.remaining()"></span></div>
+    <div class="pmPScrub" @click="p.seekFromEvent($event)" @mousemove="p.hoverFromEvent($event)" @mouseleave="p.hover=null" role="slider" aria-label="Seek" :aria-valuenow="Math.round(p.current)" :aria-valuemax="Math.round(p.duration)">
+      <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
+      <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
+      <b :style="'width:' + p.pct() + '%'"></b><em :style="'left:' + p.pct() + '%'"></em>
+      <span class="pmPBubble" x-show="p.hover" :style="'left:' + (p.hover?.left || 0) + '%'" x-text="p.hover?.time"></span>
+    </div>
+    <div class="pmPCtl">
+      <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.paused ? 'Play' : 'Pause'">
+        <svg x-show="p.paused" viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg>
+        <svg x-show="!p.paused" viewBox="0 0 24 24" class="fill"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+      </button>
+      <button type="button" class="pmPIcon" @click="p.seekBy(-10)" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
+      <button type="button" class="pmPIcon" @click="p.seekBy(10)" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/><text x="12" y="15.5" text-anchor="middle">10</text></svg></button>
+      <button type="button" class="pmPIcon" x-show="p.next" @click="p.playNext()" aria-label="Next episode"><svg viewBox="0 0 24 24" class="fill"><path d="M6 5v14l9-7zM16 5h2.5v14H16z"/></svg></button>
+      <div class="pmPVol">
+        <button type="button" class="pmPIcon" @click="p.toggleMute()" :aria-label="p.muted ? 'Unmute' : 'Mute'">
+          <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path x-show="!p.muted && p.volume > 0" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path x-show="p.muted || p.volume === 0" d="M17 9l5 6M22 9l-5 6"/></svg>
+        </button>
+        <input type="range" min="0" max="1" step="0.05" :value="p.muted ? 0 : p.volume" @input="p.setVolume($event.target.value)" aria-label="Volume">
+      </div>
+      <b class="pmPNow" x-text="p.item?.type === 'episode' ? p.subtitle() : p.title()"></b>
+      <span class="pmPSpacer"></span>
+      <button type="button" class="pmPIcon" x-show="p.subtitles.length" :class="{ on: p.subIndex >= 0 }" @click="p.openMenu('subs')" aria-label="Subtitles"><span class="cc">CC</span></button>
+      <button type="button" class="pmPIcon" x-show="p.audio.length > 1" @click="p.openMenu('audio')" aria-label="Audio track"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg></button>
+      <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
+      <button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
+      <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
+      <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+    </div>
+  </footer>
+
+  <!-- Menus -->
+  <section class="pmPMenu" x-show="p.menu === 'subs' || p.menu === 'audio'" x-cloak @click.outside="p.menu=''">
+    <div class="col" x-show="p.audio.length > 1"><h6>Audio</h6>
+      <template x-for="a in p.audio" :key="'a' + a.index"><button type="button" :class="{ on: a.selected }" @click="p.setAudio(a.index)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="a.label"></span><small x-text="[a.channels ? (a.channels >= 6 ? a.channels - 1 + '.1' : (a.channels === 2 ? 'Stereo' : a.channels + ' ch')) : '', (a.codec || '').toUpperCase()].filter(Boolean).join(' · ')"></small></button></template>
+    </div>
+    <div class="col" x-show="p.subtitles.length"><h6>Subtitles</h6>
+      <button type="button" :class="{ on: p.subIndex < 0 }" @click="p.setSub(-1)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span>Off</span></button>
+      <template x-for="s in p.subtitles" :key="'s' + s.index"><button type="button" :class="{ on: p.subIndex === s.index }" @click="p.setSub(s.index)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="s.label"></span><small x-text="[s.forced ? 'Forced' : '', (s.codec || '').toUpperCase()].filter(Boolean).join(' · ')"></small></button></template>
+    </div>
+  </section>
+
+  <section class="pmPMenu settings" x-show="p.menu === 'settings'" x-cloak @click.outside="p.menu=''">
+    <div class="col"><h6>Quality</h6>
+      <template x-for="q in p.QUALITIES" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
+    </div>
+    <div class="col"><h6>Speed</h6>
+      <template x-for="s in p.SPEEDS" :key="s"><button type="button" :class="{ on: p.speed === s }" @click="p.setSpeed(s)"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="s === 1 ? 'Normal' : s + '×'"></span></button></template>
+    </div>
+    <div class="col"><h6>Subtitles</h6>
+      <template x-for="z in p.SUB_SIZES" :key="z[0]"><button type="button" :class="{ on: p.subSize === z[0] }" @click="p.setSubSize(z[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="z[1]"></span></button></template>
+      <div class="pmPDelay"><span>Delay</span><button type="button" @click="p.nudgeSubDelay(-0.5)" aria-label="Show subtitles earlier">−</button><b x-text="(p.subDelay > 0 ? '+' : '') + p.subDelay.toFixed(1) + ' s'"></b><button type="button" @click="p.nudgeSubDelay(0.5)" aria-label="Show subtitles later">+</button></div>
+    </div>
+  </section>
+
+  <section class="pmPMenu help" x-show="p.menu === 'help'" x-cloak @click.outside="p.menu=''">
+    <div class="col"><h6>Keyboard</h6>
+      <p><kbd>Space</kbd> Play or pause</p><p><kbd>←</kbd><kbd>→</kbd> Back or forward 10 s</p><p><kbd>↑</kbd><kbd>↓</kbd> Volume</p><p><kbd>M</kbd> Mute</p>
+    </div>
+    <div class="col"><h6>&nbsp;</h6>
+      <p><kbd>C</kbd> Subtitles on or off</p><p><kbd>S</kbd> Skip intro or credits</p><p><kbd>N</kbd> Next episode</p><p><kbd>F</kbd> Full screen · <kbd>P</kbd> Picture in picture</p><p><kbd>&lt;</kbd><kbd>&gt;</kbd> Speed · <kbd>Esc</kbd> Close</p>
+    </div>
+  </section>
+
+  <aside class="pmPEpisodes" x-show="p.menu === 'episodes'" x-cloak @click.outside="p.menu=''">
+    <header><b x-text="p.item?.series_title || 'Episodes'"></b><button type="button" class="pmPIcon" @click="p.menu=''" aria-label="Close episodes"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <nav x-show="p.seasons().length > 1"><template x-for="s in p.seasons()" :key="s.id"><button type="button" :class="{ on: s.id === p.episodesSeason }" @click="p.loadEpisodes(s.id)" x-text="s.title"></button></template></nav>
+    <div class="list">
+      <template x-for="e in p.episodes" :key="e.id">
+        <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.menu=''; p.play(e.id, { item: e, keepSub: p.subIndex })">
+          <span class="art"><img :src="e.thumb || e.backdrop" alt="" loading="lazy"><i x-show="e.progress_pct" :style="'width:' + e.progress_pct + '%'"></i></span>
+          <span class="txt"><b x-text="(e.episode != null ? e.episode + '. ' : '') + e.title"></b><small x-text="p.runtimeLabel(e.runtime_seconds) + (e.played ? ' · Watched' : '')"></small></span>
+        </button>
+      </template>
+    </div>
+  </aside>
+</div>
+
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=456"></script>
+<script defer src="/js/api.js?v=457"></script>
 <script defer src="/js/offline.js?v=415"></script>
 <script defer src="/js/app.js?v=461"></script>
-<script defer src="/js/views/activity.js?v=451"></script>
-<script defer src="/js/views/torrents.js?v=446"></script>
+<script defer src="/js/views/activity.js?v=452"></script>
+<script defer src="/js/views/torrents.js?v=447"></script>
+<script defer src="/js/views/watch.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=426"></script>
 <script defer src="/js/views/music-cinema.js?v=455"></script>
 <script defer src="/js/views/setup.js?v=2"></script>

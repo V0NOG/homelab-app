@@ -1,0 +1,771 @@
+"""Watch: browse the user's Jellyfin library and play it inside PiMedia.
+
+The page never talks to Jellyfin.  Library calls use the server's API key
+scoped to the signed-in user's Jellyfin id, and playback runs through short
+lived stream sessions: `/play` asks Jellyfin for a browser-playable source,
+then the page's <video> fetches the playlist, segments, file and WebVTT
+captions from `/stream/<token>/...`, which this module proxies with the API
+key kept server-side.  Behaviour follows the pios web player: a file the
+browser can decode is direct-played with Range support, anything else is an
+H.264/AAC HLS transcode; another audio track is served as a new stream that
+carries it, and text subtitles are converted to WebVTT and never burned in.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import secrets
+import time
+import uuid
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from typing import Any, Optional
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
+
+from app.auth.deps import require_auth
+from app.auth.jwt import verify_token
+from app.config import get_settings
+from app.services.media import jellyfin as jf
+
+logger = logging.getLogger("routers.watch")
+
+router = APIRouter()
+
+TICKS = 10_000_000
+SESSION_IDLE_SECONDS = 6 * 3600
+MAX_SESSIONS = 24
+_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+_IMAGE_TYPES = {"primary": "Primary", "backdrop": "Backdrop", "logo": "Logo", "thumb": "Thumb"}
+TEXT_SUBTITLE_CODECS = {"subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text", "text"}
+ASS_BRACES = re.compile(r"\{[^{}\n]*\}")
+ITEM_FIELDS = "Overview,Genres,People,Taglines,OfficialRating,CommunityRating,ProductionYear,ChildCount,RecursiveItemCount,UserData,PrimaryImageAspectRatio,ImageTags,BackdropImageTags,ParentBackdropImageTags,SeriesPrimaryImageTag,MediaStreams"
+
+BROWSER_DEVICE_PROFILE = {
+    "Name": "PiMedia browser",
+    "MaxStreamingBitrate": 120_000_000,
+    "DirectPlayProfiles": [
+        {"Container": "mp4,m4v", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac,mp3"},
+        {"Container": "webm", "Type": "Video", "VideoCodec": "vp8,vp9,av1", "AudioCodec": "opus,vorbis"},
+    ],
+    "TranscodingProfiles": [
+        {
+            "Container": "ts",
+            "Type": "Video",
+            "Protocol": "hls",
+            "VideoCodec": "h264",
+            "AudioCodec": "aac",
+            "Context": "Streaming",
+            "MaxAudioChannels": "2",
+            "BreakOnNonKeyFrames": True,
+        }
+    ],
+    "SubtitleProfiles": [{"Format": "vtt", "Method": "External"}],
+}
+
+QUALITY_BITRATES = {"auto": None, "1080p": 10_000_000, "720p": 4_000_000, "480p": 1_500_000}
+
+
+# ── helpers ───────────────────────────────────────────────────────────────────
+
+def _configured() -> bool:
+    s = get_settings()
+    return bool(s.jellyfin_url and s.jellyfin_api_key)
+
+
+def _user(claims: dict) -> str:
+    uid = str(claims.get("jellyfin_id") or "").strip()
+    if not uid:
+        raise HTTPException(status_code=403, detail="This account is not linked to Jellyfin")
+    return uid
+
+
+def _check_id(item_id: str) -> str:
+    if not _ID_RE.match(item_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid item id")
+    return item_id
+
+
+async def _post(path: str, body: Optional[dict] = None, *, timeout: float = 15.0, **params) -> tuple[int, Any]:
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            r = await client.post(f"{jf._base()}{path}", headers=jf._headers(), params=params, json=body)
+        try:
+            data = r.json()
+        except Exception:
+            data = None
+        return r.status_code, data
+    except Exception as e:
+        logger.debug("Jellyfin POST %s failed: %s", path, e)
+        return 599, None
+
+
+def _items(data: Any) -> list[dict]:
+    if isinstance(data, list):
+        return [r for r in data if isinstance(r, dict)]
+    if isinstance(data, dict):
+        return [r for r in data.get("Items") or [] if isinstance(r, dict)]
+    return []
+
+
+def _card(row: dict) -> dict:
+    """The fields the Watch page needs for one Jellyfin item."""
+    kind = str(row.get("Type") or "").lower()
+    ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
+    runtime = int(row.get("RunTimeTicks") or 0)
+    position = int(ud.get("PlaybackPositionTicks") or 0)
+    tags = row.get("ImageTags") if isinstance(row.get("ImageTags"), dict) else {}
+    backdrops = row.get("BackdropImageTags") or []
+    parent_backdrops = row.get("ParentBackdropImageTags") or []
+    item_id = str(row.get("Id") or "")
+    series_id = str(row.get("SeriesId") or "")
+    poster_id = item_id if tags.get("Primary") and kind != "episode" else (series_id or item_id)
+    backdrop_id = item_id if backdrops else (str(row.get("ParentBackdropItemId") or "") or series_id or item_id)
+    code = ""
+    if kind == "episode" and row.get("ParentIndexNumber") is not None and row.get("IndexNumber") is not None:
+        code = f"S{int(row['ParentIndexNumber'])} E{int(row['IndexNumber'])}"
+    return {
+        "id": item_id,
+        "type": kind,
+        "title": str(row.get("Name") or ""),
+        "series_id": series_id or None,
+        "series_title": str(row.get("SeriesName") or "") or None,
+        "season_id": str(row.get("SeasonId") or "") or None,
+        "code": code or None,
+        "season": row.get("ParentIndexNumber"),
+        "episode": row.get("IndexNumber"),
+        "year": row.get("ProductionYear"),
+        "overview": str(row.get("Overview") or "")[:900],
+        "rating": row.get("OfficialRating"),
+        "score": row.get("CommunityRating"),
+        "genres": list(row.get("Genres") or [])[:4],
+        "runtime_seconds": round(runtime / TICKS) if runtime else None,
+        "position_seconds": round(position / TICKS) if position else 0,
+        "progress_pct": round(position / runtime * 100, 1) if runtime and position else 0,
+        "played": bool(ud.get("Played")),
+        "favorite": bool(ud.get("IsFavorite")),
+        "unplayed_count": ud.get("UnplayedItemCount"),
+        "poster": f"/api/v1/watch/img/{poster_id}/primary" if poster_id else None,
+        "thumb": f"/api/v1/watch/img/{item_id}/primary" if kind == "episode" and tags.get("Primary") else None,
+        "backdrop": f"/api/v1/watch/img/{backdrop_id}/backdrop" if (backdrops or parent_backdrops or series_id) else None,
+        "logo": f"/api/v1/watch/img/{item_id}/logo" if tags.get("Logo") else None,
+        "has_backdrop": bool(backdrops or parent_backdrops),
+    }
+
+
+def _one_per_series(rows: list[dict]) -> list[dict]:
+    seen: set[str] = set()
+    out = []
+    for row in rows:
+        key = str(row.get("SeriesId") or row.get("Id") or "")
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+# ── library ───────────────────────────────────────────────────────────────────
+
+async def _latest(uid: str, types: str, limit: int) -> list[dict]:
+    data = await jf._get(
+        f"/Users/{uid}/Items/Latest", IncludeItemTypes=types, Fields=ITEM_FIELDS,
+        Limit=limit, EnableUserData="true", GroupItems="true",
+    )
+    return _items(data)
+
+
+@router.get("/home")
+async def watch_home(req: Request):
+    uid = _user(require_auth(req))
+    if not _configured():
+        return JSONResponse({"configured": False, "rows": []})
+    resume = _items(await jf._get(
+        f"/Users/{uid}/Items/Resume", Recursive="true", IncludeItemTypes="Movie,Episode",
+        Fields=ITEM_FIELDS, Limit=16, EnableUserData="true", MediaTypes="Video",
+    ))
+    next_up = _items(await jf._get(
+        "/Shows/NextUp", UserId=uid, Fields=ITEM_FIELDS, Limit=16, EnableUserData="true",
+    ))
+    movies = await _latest(uid, "Movie", 24)
+    shows = await _latest(uid, "Episode,Series", 24)
+    favorites = _items(await jf._get(
+        f"/Users/{uid}/Items", Recursive="true", IncludeItemTypes="Movie,Series",
+        Filters="IsFavorite", Fields=ITEM_FIELDS, Limit=24, SortBy="SortName",
+    ))
+    top = _items(await jf._get(
+        f"/Users/{uid}/Items", Recursive="true", IncludeItemTypes="Movie,Series",
+        SortBy="CommunityRating,SortName", SortOrder="Descending", Fields=ITEM_FIELDS, Limit=10,
+        HasOverview="true",
+    ))
+    # Latest episodes are folded into one card per show, pointing at the series.
+    show_cards = []
+    for row in _one_per_series(shows):
+        if str(row.get("Type")) == "Episode" and row.get("SeriesId"):
+            show_cards.append({**_card(row), "id": str(row["SeriesId"]), "type": "series",
+                               "title": str(row.get("SeriesName") or row.get("Name") or ""),
+                               "code": None, "poster": f"/api/v1/watch/img/{row['SeriesId']}/primary"})
+        else:
+            show_cards.append(_card(row))
+    resume_ids = {str(r.get("Id")) for r in resume}
+    continue_rows = [_card(r) for r in resume]
+    continue_rows += [_card(r) for r in next_up if str(r.get("Id")) not in resume_ids]
+    billboard_pool = [r for r in (movies + top) if r.get("BackdropImageTags")]
+    billboard = _card(billboard_pool[0]) if billboard_pool else (_card(top[0]) if top else None)
+    rows = [
+        {"key": "continue", "title": "Continue watching", "kind": "wide", "items": continue_rows[:16]},
+        {"key": "top", "title": "Top 10 in your library", "kind": "top", "items": [_card(r) for r in top]},
+        {"key": "movies", "title": "New movies", "kind": "poster", "items": [_card(r) for r in movies]},
+        {"key": "shows", "title": "New episodes", "kind": "poster", "items": show_cards},
+        {"key": "favorites", "title": "My list", "kind": "poster", "items": [_card(r) for r in favorites]},
+    ]
+    return JSONResponse({"configured": True, "billboard": billboard,
+                         "rows": [r for r in rows if r["items"]]})
+
+
+@router.get("/library")
+async def watch_library(req: Request, type: str = "movie", sort: str = "added", start: int = 0, limit: int = 60, q: str = ""):
+    uid = _user(require_auth(req))
+    if not _configured():
+        return JSONResponse({"items": [], "total": 0})
+    include = {"movie": "Movie", "series": "Series", "all": "Movie,Series"}.get(type, "Movie")
+    sort_by, order = {
+        "added": ("DateCreated,SortName", "Descending"),
+        "name": ("SortName", "Ascending"),
+        "year": ("ProductionYear,SortName", "Descending"),
+        "rating": ("CommunityRating,SortName", "Descending"),
+    }.get(sort, ("DateCreated,SortName", "Descending"))
+    params: dict[str, Any] = {
+        "Recursive": "true", "IncludeItemTypes": include, "SortBy": sort_by, "SortOrder": order,
+        "Fields": ITEM_FIELDS, "StartIndex": max(0, int(start)), "Limit": max(1, min(int(limit), 120)),
+        "EnableUserData": "true",
+    }
+    if q.strip():
+        params["SearchTerm"] = q.strip()[:80]
+    data = await jf._get(f"/Users/{uid}/Items", **params)
+    total = data.get("TotalRecordCount", 0) if isinstance(data, dict) else 0
+    return JSONResponse({"items": [_card(r) for r in _items(data)], "total": total})
+
+
+@router.get("/items/{item_id}")
+async def watch_item(item_id: str, req: Request, season: str = ""):
+    uid = _user(require_auth(req))
+    _check_id(item_id)
+    if not _configured():
+        raise HTTPException(status_code=503, detail="Jellyfin is not configured")
+    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS)
+    if not isinstance(row, dict) or not row.get("Id"):
+        raise HTTPException(status_code=404, detail="Title not found")
+    card = _card(row)
+    card["cast"] = [
+        {"name": p.get("Name"), "role": p.get("Role")}
+        for p in (row.get("People") or [])[:12] if isinstance(p, dict) and p.get("Type") == "Actor"
+    ]
+    card["tagline"] = (row.get("Taglines") or [None])[0]
+    streams = [s for s in row.get("MediaStreams") or [] if isinstance(s, dict)]
+    card["has_subtitles"] = any(s.get("Type") == "Subtitle" for s in streams)
+    card["audio_count"] = sum(1 for s in streams if s.get("Type") == "Audio")
+    video = next((s for s in streams if s.get("Type") == "Video"), {})
+    height = int(video.get("Height") or 0)
+    card["quality"] = "4K" if height >= 2000 else "HD" if height >= 700 else ("SD" if height else None)
+    result: dict[str, Any] = {"item": card}
+    series_id = item_id if card["type"] == "series" else (card.get("series_id") if card["type"] in {"episode", "season"} else None)
+    if series_id:
+        seasons = _items(await jf._get(f"/Shows/{series_id}/Seasons", UserId=uid, Fields="UserData,ChildCount", EnableUserData="true"))
+        next_up = _items(await jf._get("/Shows/NextUp", UserId=uid, SeriesId=series_id, Fields=ITEM_FIELDS, Limit=1))
+        wanted = season or (card.get("season_id") if card["type"] == "episode" else "") or (
+            str(next_up[0].get("SeasonId") or "") if next_up else "") or (str(seasons[0].get("Id")) if seasons else "")
+        episodes = []
+        if wanted:
+            _check_id(wanted)
+            episodes = _items(await jf._get(f"/Shows/{series_id}/Episodes", UserId=uid, SeasonId=wanted,
+                                            Fields=ITEM_FIELDS, EnableUserData="true"))
+        result.update({
+            "seasons": [{"id": str(s.get("Id")), "title": s.get("Name"), "number": s.get("IndexNumber"),
+                         "count": s.get("ChildCount")} for s in seasons],
+            "season_id": wanted or None,
+            "episodes": [_card(e) for e in episodes],
+            "next_up": _card(next_up[0]) if next_up else None,
+        })
+    if card["type"] in {"movie", "series"}:
+        similar = _items(await jf._get(f"/Items/{item_id}/Similar", UserId=uid, Fields=ITEM_FIELDS, Limit=12))
+        result["similar"] = [_card(r) for r in similar]
+    return JSONResponse(result)
+
+
+@router.post("/items/{item_id}/favorite")
+async def watch_favorite(item_id: str, req: Request):
+    uid = _user(require_auth(req))
+    _check_id(item_id)
+    body = await _json_body(req)
+    on = bool(body.get("favorite", True))
+    for path, params in ((f"/UserFavoriteItems/{item_id}", {"userId": uid}), (f"/Users/{uid}/FavoriteItems/{item_id}", {})):
+        status = await _send("POST" if on else "DELETE", path, params)
+        if status < 400:
+            return JSONResponse({"ok": True, "favorite": on})
+    raise HTTPException(status_code=502, detail="Jellyfin did not save the change")
+
+
+@router.post("/items/{item_id}/played")
+async def watch_played(item_id: str, req: Request):
+    uid = _user(require_auth(req))
+    _check_id(item_id)
+    body = await _json_body(req)
+    ok = await _set_played(uid, item_id, bool(body.get("played", True)))
+    if not ok:
+        raise HTTPException(status_code=502, detail="Jellyfin did not save the change")
+    return JSONResponse({"ok": True})
+
+
+async def _json_body(req: Request) -> dict:
+    try:
+        body = await req.json()
+    except Exception:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+async def _send(method: str, path: str, params: dict, body: Optional[dict] = None) -> int:
+    try:
+        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+            r = await client.request(method, f"{jf._base()}{path}", headers=jf._headers(), params=params, json=body)
+        return r.status_code
+    except Exception:
+        return 599
+
+
+async def _set_played(uid: str, item_id: str, played: bool) -> bool:
+    method = "POST" if played else "DELETE"
+    for path, params in ((f"/UserPlayedItems/{item_id}", {"userId": uid}), (f"/Users/{uid}/PlayedItems/{item_id}", {})):
+        if await _send(method, path, params) < 400:
+            return True
+    return False
+
+
+async def _save_position(uid: str, item_id: str, seconds: float) -> bool:
+    body = {"PlaybackPositionTicks": int(max(0, seconds) * TICKS), "Played": False,
+            "LastPlayedDate": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())}
+    for path, params in ((f"/UserItems/{item_id}/UserData", {"userId": uid}), (f"/Users/{uid}/Items/{item_id}/UserData", {})):
+        if await _send("POST", path, params, body) < 400:
+            return True
+    return False
+
+
+# ── images ────────────────────────────────────────────────────────────────────
+
+_PLACEHOLDER = (b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 3"><rect width="2" height="3" fill="#1c2230"/></svg>')
+
+
+def _image_auth(req: Request) -> dict:
+    try:
+        return require_auth(req)
+    except HTTPException:
+        token = (req.cookies.get("hl_image_token") or "").strip()
+        claims = verify_token(token) if token else None
+        if not claims:
+            raise HTTPException(status_code=401, detail="Not authenticated")
+        return claims
+
+
+@router.get("/img/{item_id}/{kind}")
+async def watch_image(item_id: str, kind: str, req: Request, w: int = 0):
+    _image_auth(req)
+    _check_id(item_id)
+    image_type = _IMAGE_TYPES.get(kind)
+    if not image_type or not _configured():
+        raise HTTPException(status_code=404, detail="No artwork")
+    width = w or (1600 if image_type == "Backdrop" else 600 if image_type == "Logo" else 480)
+    params = {"maxWidth": max(80, min(int(width), 2400)), "quality": 86}
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, trust_env=False) as client:
+            res = await client.get(f"{jf._base()}/Items/{item_id}/Images/{image_type}", headers=jf._headers(), params=params)
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not load artwork")
+    if res.status_code >= 400:
+        if image_type == "Logo":
+            raise HTTPException(status_code=404, detail="No logo")
+        return Response(_PLACEHOLDER, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
+    return Response(res.content, media_type=res.headers.get("content-type") or "image/jpeg",
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ── playback ──────────────────────────────────────────────────────────────────
+
+@dataclass
+class StreamSession:
+    token: str
+    user: str
+    item_id: str
+    media_source_id: str
+    play_session_id: str
+    kind: str                      # "hls" | "file"
+    locator: str                   # upstream master playlist or file URL
+    subtitles: dict[int, dict]
+    audio_index: Optional[int]
+    runtime_seconds: float
+    touched: float = field(default_factory=time.monotonic)
+    variant: Optional[str] = None
+    segments: list[str] = field(default_factory=list)
+    caption_text: dict[int, str] = field(default_factory=dict)
+    last_position: float = 0.0
+
+
+_SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
+
+
+def _store(session: StreamSession) -> None:
+    now = time.monotonic()
+    for token in [t for t, s in _SESSIONS.items() if now - s.touched > SESSION_IDLE_SECONDS]:
+        _SESSIONS.pop(token, None)
+    _SESSIONS[session.token] = session
+    while len(_SESSIONS) > MAX_SESSIONS:
+        _SESSIONS.popitem(last=False)
+
+
+def _session(token: str) -> StreamSession:
+    session = _SESSIONS.get(token or "")
+    if session is None or time.monotonic() - session.touched > SESSION_IDLE_SECONDS:
+        raise HTTPException(status_code=404, detail="This stream has ended")
+    session.touched = time.monotonic()
+    return session
+
+
+def _without_secrets(url: str) -> str:
+    parts = urlsplit(url)
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                       if k.casefold() not in {"api_key", "apikey", "token", "access_token"}])
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
+
+
+def _audio_streams(source: dict) -> list[dict]:
+    return [s for s in source.get("MediaStreams") or []
+            if isinstance(s, dict) and s.get("Type") == "Audio" and isinstance(s.get("Index"), int)]
+
+
+def _lang(value: Any) -> Optional[str]:
+    return value if value not in (None, "", "und") else None
+
+
+def _tracks(source: dict, selected_audio: Optional[int]) -> tuple[list[dict], dict[int, dict]]:
+    audio = [{
+        "index": s["Index"], "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Track {n + 1}",
+        "language": _lang(s.get("Language")), "channels": s.get("Channels"), "codec": s.get("Codec"),
+        "default": bool(s.get("IsDefault")), "selected": s["Index"] == selected_audio,
+    } for n, s in enumerate(_audio_streams(source))]
+    subs: dict[int, dict] = {}
+    for s in source.get("MediaStreams") or []:
+        if not isinstance(s, dict) or s.get("Type") != "Subtitle" or not isinstance(s.get("Index"), int):
+            continue
+        codec = str(s.get("Codec") or "").lower()
+        if codec not in TEXT_SUBTITLE_CODECS:
+            continue  # image subtitles (PGS/VobSub) cannot become WebVTT
+        subs[s["Index"]] = {
+            "index": s["Index"], "codec": codec,
+            "label": s.get("DisplayTitle") or s.get("Title") or _lang(s.get("Language")) or f"Subtitles {len(subs) + 1}",
+            "language": _lang(s.get("Language")), "default": bool(s.get("IsDefault")), "forced": bool(s.get("IsForced")),
+        }
+    return audio, subs
+
+
+async def _playback_info(uid: str, item_id: str, media_source_id: str, *, direct: bool,
+                         audio: Optional[int], bitrate: Optional[int]) -> dict:
+    profile = dict(BROWSER_DEVICE_PROFILE)
+    if bitrate:
+        profile["MaxStreamingBitrate"] = bitrate
+    status, data = await _post(f"/Items/{item_id}/PlaybackInfo", {
+        "UserId": uid,
+        "MediaSourceId": media_source_id,
+        "StartTimeTicks": 0,
+        **({"AudioStreamIndex": audio} if audio is not None else {}),
+        "SubtitleStreamIndex": -1,
+        "EnableDirectPlay": direct,
+        "EnableDirectStream": False,
+        "EnableTranscoding": True,
+        "AllowVideoStreamCopy": True,
+        "AllowAudioStreamCopy": True,
+        "MaxStreamingBitrate": bitrate or profile["MaxStreamingBitrate"],
+        "DeviceProfile": profile,
+    }, UserId=uid)
+    if status >= 400 or not isinstance(data, dict):
+        raise HTTPException(status_code=502, detail="Jellyfin could not prepare this title")
+    return data
+
+
+async def _segments(item_id: str) -> list[dict]:
+    data = await jf._get(f"/MediaSegments/{item_id}", timeout=4.0)
+    out = []
+    for seg in _items(data):
+        kind = str(seg.get("Type") or "").lower()
+        if kind not in {"intro", "outro", "recap", "preview", "commercial"}:
+            continue
+        start, end = (seg.get("StartTicks") or 0) / TICKS, (seg.get("EndTicks") or 0) / TICKS
+        if end - start >= 3:
+            out.append({"type": kind, "start": round(start, 2), "end": round(end, 2)})
+    return out
+
+
+async def _next_episode(uid: str, row: dict) -> Optional[dict]:
+    if str(row.get("Type")) != "Episode" or not row.get("SeriesId"):
+        return None
+    eps = _items(await jf._get(f"/Shows/{row['SeriesId']}/Episodes", UserId=uid, Fields=ITEM_FIELDS,
+                                StartItemId=row.get("Id"), Limit=2, EnableUserData="true"))
+    following = [e for e in eps if str(e.get("Id")) != str(row.get("Id"))]
+    return _card(following[0]) if following else None
+
+
+@router.post("/items/{item_id}/play")
+async def watch_play(item_id: str, req: Request):
+    claims = require_auth(req)
+    uid = _user(claims)
+    _check_id(item_id)
+    if not _configured():
+        raise HTTPException(status_code=503, detail="Jellyfin is not configured")
+    body = await _json_body(req)
+    audio = body.get("audio_index")
+    audio = int(audio) if isinstance(audio, (int, str)) and str(audio).lstrip("-").isdigit() else None
+    bitrate = QUALITY_BITRATES.get(str(body.get("quality") or "auto"))
+    previous = body.get("replace_token")
+    if isinstance(previous, str) and previous in _SESSIONS and _SESSIONS[previous].user == uid:
+        await _stop_session(_SESSIONS.pop(previous))
+
+    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS + ",MediaSources")
+    if not isinstance(row, dict) or not row.get("Id"):
+        raise HTTPException(status_code=404, detail="Title not found")
+    kind = str(row.get("Type") or "")
+    if kind in {"Series", "Season"}:
+        raise HTTPException(status_code=400, detail="Choose an episode to play")
+    known = [s for s in row.get("MediaSources") or [] if isinstance(s, dict) and s.get("Id")]
+    media_source_id = str(known[0]["Id"]) if known else item_id
+
+    # A browser plays a file's first audio track only; any other track (chosen,
+    # or Jellyfin's default for this user) needs a stream that carries it.
+    payload = await _playback_info(uid, item_id, media_source_id, direct=audio is None and bitrate is None,
+                                   audio=audio, bitrate=bitrate)
+    sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
+    direct = next((s for s in sources if s.get("SupportsDirectPlay")), None)
+    if direct is not None:
+        indexes = [s["Index"] for s in _audio_streams(direct)]
+        wanted = direct.get("DefaultAudioStreamIndex")
+        if len(indexes) > 1 and wanted in indexes and wanted != indexes[0]:
+            payload = await _playback_info(uid, item_id, media_source_id, direct=False, audio=wanted, bitrate=bitrate)
+            sources = [s for s in payload.get("MediaSources") or [] if isinstance(s, dict)]
+            direct = None
+    play_session_id = str(payload.get("PlaySessionId") or uuid.uuid4().hex)
+    if direct is not None:
+        indexes = [s["Index"] for s in _audio_streams(direct)]
+        selected = indexes[0] if indexes else None
+        audio_tracks, subs = _tracks(direct, selected)
+        query = urlencode({"Static": "true", "MediaSourceId": direct.get("Id") or media_source_id})
+        session_kind, locator, source = "file", f"{jf._base()}/Videos/{item_id}/stream?{query}", direct
+    else:
+        source = next((s for s in sources if s.get("TranscodingUrl")), None)
+        if source is None:
+            raise HTTPException(status_code=502, detail="Jellyfin returned no browser-playable stream")
+        locator = _without_secrets(urljoin(f"{jf._base()}/", str(source["TranscodingUrl"]).lstrip("/")))
+        streamed = dict(parse_qsl(urlsplit(locator).query)).get("AudioStreamIndex")
+        selected = int(streamed) if streamed and streamed.lstrip("-").isdigit() else source.get("DefaultAudioStreamIndex")
+        audio_tracks, subs = _tracks(source, selected)
+        session_kind = "hls"
+
+    runtime = (row.get("RunTimeTicks") or source.get("RunTimeTicks") or 0) / TICKS
+    session = StreamSession(
+        token=secrets.token_urlsafe(24), user=uid, item_id=item_id,
+        media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
+        kind=session_kind, locator=locator, subtitles=subs, audio_index=selected, runtime_seconds=runtime,
+    )
+    _store(session)
+    base = f"/api/v1/watch/stream/{session.token}"
+    ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
+    position = (ud.get("PlaybackPositionTicks") or 0) / TICKS
+    start = body.get("start_seconds")
+    if isinstance(start, (int, float)):
+        position = float(start)
+    elif runtime and position / runtime > 0.95:
+        position = 0
+    card = _card(row)
+    await _report(session, "/Sessions/Playing", position, paused=False)
+    return JSONResponse({
+        "token": session.token,
+        "kind": session_kind,
+        "url": f"{base}/master.m3u8" if session_kind == "hls" else f"{base}/file",
+        "item": card,
+        "start_seconds": round(position, 2),
+        "duration": round(runtime, 2),
+        "audio": audio_tracks,
+        "subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in subs.items()],
+        "segments": await _segments(item_id),
+        "next": await _next_episode(uid, row),
+        "quality": str(body.get("quality") or "auto"),
+    })
+
+
+async def _report(session: StreamSession, path: str, position: float, *, paused: bool,
+                  subtitle: Optional[int] = None) -> None:
+    await _post(path, {
+        "ItemId": session.item_id, "MediaSourceId": session.media_source_id,
+        "PlaySessionId": session.play_session_id, "PositionTicks": int(max(0, position) * TICKS),
+        "IsPaused": paused, "AudioStreamIndex": session.audio_index,
+        "SubtitleStreamIndex": subtitle if subtitle is not None else -1,
+        "PlayMethod": "DirectPlay" if session.kind == "file" else "Transcode",
+    }, timeout=5.0)
+
+
+async def _stop_session(session: StreamSession) -> None:
+    await _report(session, "/Sessions/Playing/Stopped", session.last_position, paused=True)
+    if session.kind == "hls":
+        await _send("DELETE", "/Videos/ActiveEncodings", {"DeviceId": "homelab-local", "PlaySessionId": session.play_session_id})
+
+
+@router.post("/progress")
+async def watch_progress(req: Request):
+    uid = _user(require_auth(req))
+    body = await _json_body(req)
+    session = _session(str(body.get("token") or ""))
+    if session.user != uid:
+        raise HTTPException(status_code=403, detail="Not your stream")
+    try:
+        position = max(0.0, float(body.get("position") or 0))
+    except (TypeError, ValueError):
+        position = 0.0
+    event = str(body.get("event") or "progress")
+    subtitle = body.get("subtitle_index")
+    subtitle = int(subtitle) if isinstance(subtitle, int) else None
+    session.last_position = position
+    finished = bool(session.runtime_seconds) and position >= session.runtime_seconds * 0.92
+    if event == "stop" or event == "ended":
+        _SESSIONS.pop(session.token, None)
+        await _stop_session(session)
+        if event == "ended" or finished:
+            await _set_played(uid, session.item_id, True)
+        else:
+            await _save_position(uid, session.item_id, position)
+        return JSONResponse({"ok": True, "played": event == "ended" or finished})
+    await _report(session, "/Sessions/Playing/Progress", position, paused=bool(body.get("paused")), subtitle=subtitle)
+    # The API-key session is not the viewer's, so the resume point is written
+    # to the viewer's own user data as well.
+    if event in {"pause", "progress"} and position > 5:
+        await _save_position(uid, session.item_id, position)
+    return JSONResponse({"ok": True})
+
+
+# ── stream proxy (token in the path: <video> and <track> cannot send headers)
+
+_SEGMENT_TIMEOUT = httpx.Timeout(60, connect=6)
+
+
+async def _fetch_text(url: str, what: str, timeout: Any = 20.0) -> httpx.Response:
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, trust_env=False) as client:
+            r = await client.get(url, headers=jf._headers())
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="The video source could not be reached")
+    if r.status_code >= 400:
+        logger.warning("Watch %s failed with status %s", what, r.status_code)
+        raise HTTPException(status_code=502, detail="The video source refused the request")
+    return r
+
+
+@router.get("/stream/{token}/master.m3u8")
+async def stream_master(token: str):
+    session = _session(token)
+    if session.kind != "hls":
+        raise HTTPException(status_code=404, detail="Not an HLS stream")
+    text = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=8000000,CODECS=\"avc1.640028,mp4a.40.2\"\nmain.m3u8\n"
+    return PlainTextResponse(text, media_type="application/vnd.apple.mpegurl", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/stream/{token}/main.m3u8")
+async def stream_playlist(token: str):
+    session = _session(token)
+    if session.kind != "hls":
+        raise HTTPException(status_code=404, detail="Not an HLS stream")
+    upstream = session.variant or session.locator
+    r = await _fetch_text(upstream, "playlist")
+    if "#EXT-X-STREAM-INF" in r.text:
+        variant = next((ln.strip() for ln in r.text.splitlines() if ln.strip() and not ln.startswith("#")), None)
+        if not variant:
+            raise HTTPException(status_code=502, detail="The video source returned an empty playlist")
+        session.variant = upstream = _without_secrets(str(r.url.join(variant)))
+        r = await _fetch_text(upstream, "playlist")
+    base = r.url
+    lines, segments = [], []
+    for raw in r.text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            if 'URI="' in line:
+                raise HTTPException(status_code=502, detail="Unsupported playlist feature")
+            lines.append(line)
+            continue
+        segments.append(_without_secrets(str(base.join(line))))
+        lines.append(f"seg/{len(segments) - 1}.ts")
+    session.segments = segments
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="application/vnd.apple.mpegurl",
+                             headers={"Cache-Control": "no-store"})
+
+
+async def _proxy_stream(url: str, extra: dict, content_type: Optional[str] = None) -> StreamingResponse:
+    client = httpx.AsyncClient(timeout=_SEGMENT_TIMEOUT, follow_redirects=True, trust_env=False)
+    try:
+        upstream = await client.send(client.build_request("GET", url, headers={**jf._headers(), **extra}), stream=True)
+    except httpx.HTTPError:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="The video source could not be reached")
+    if upstream.status_code >= 400:
+        status = 416 if upstream.status_code == 416 else 502
+        await upstream.aclose()
+        await client.aclose()
+        raise HTTPException(status_code=status, detail="The video source refused the request")
+    headers = {k: upstream.headers[k] for k in ("content-length", "content-range", "accept-ranges") if k in upstream.headers}
+    headers.setdefault("accept-ranges", "bytes")
+    headers["Cache-Control"] = "no-store"
+
+    async def body():
+        try:
+            async for chunk in upstream.aiter_bytes(64 * 1024):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(body(), status_code=upstream.status_code, headers=headers,
+                             media_type=content_type or upstream.headers.get("content-type") or "application/octet-stream")
+
+
+@router.get("/stream/{token}/seg/{index}.ts")
+async def stream_segment(token: str, index: int):
+    session = _session(token)
+    if session.kind != "hls":
+        raise HTTPException(status_code=404, detail="Not an HLS stream")
+    if not session.segments:
+        await stream_playlist(token)
+    if not 0 <= index < len(session.segments):
+        raise HTTPException(status_code=404, detail="Unknown segment")
+    return await _proxy_stream(session.segments[index], {}, "video/mp2t")
+
+
+@router.get("/stream/{token}/file")
+async def stream_file(token: str, req: Request):
+    session = _session(token)
+    if session.kind != "file":
+        raise HTTPException(status_code=404, detail="Not a file stream")
+    extra = {"Range": req.headers["range"]} if req.headers.get("range") else {}
+    return await _proxy_stream(session.locator, extra)
+
+
+@router.get("/stream/{token}/subs/{index}.vtt")
+async def stream_subtitle(token: str, index: int):
+    session = _session(token)
+    sub = session.subtitles.get(index)
+    if sub is None:
+        raise HTTPException(status_code=404, detail="Unknown subtitle track")
+    text = session.caption_text.get(index)
+    if text is None:
+        url = f"{jf._base()}/Videos/{session.item_id}/{session.media_source_id}/Subtitles/{index}/0/Stream.vtt"
+        text = (await _fetch_text(url, "subtitle", timeout=httpx.Timeout(120, connect=6))).text
+        if sub.get("codec") in {"ass", "ssa"}:
+            text = ASS_BRACES.sub("", text)
+        session.caption_text[index] = text
+    return PlainTextResponse(text, media_type="text/vtt", headers={"Cache-Control": "no-store"})

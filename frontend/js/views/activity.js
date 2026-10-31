@@ -1677,6 +1677,11 @@ function activityView() {
 
     openContinueItem(item) {
       if (!item) return;
+      if (item.target === 'jellyfin' && item.id && Alpine.store('player')) {
+        const raw = item.raw || {};
+        Alpine.store('player').play(item.id, { item: { id: item.id, type: raw.type || 'movie', title: raw.title || item.title } });
+        return;
+      }
       if (item.target === 'jellyfin' && item.id) {
         const port = window.location.port === '8096' ? '' : ':8096';
         window.open(`${window.location.protocol}//${window.location.hostname}${port}/web/#/details?id=${encodeURIComponent(item.id)}`, '_blank', 'noopener');

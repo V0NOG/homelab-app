@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v473';
+const CACHE_NAME = 'pimedia-shell-v474';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -12,6 +12,7 @@ const STATIC_ASSETS = [
   '/css/glass-pages.css',
   '/css/glass-feedback.css',
   '/css/glass-layout.css',
+  '/css/watch.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',
@@ -32,6 +33,7 @@ const STATIC_ASSETS = [
   '/js/shader.js',
   '/js/views/activity.js',
   '/js/views/torrents.js',
+  '/js/views/watch.js',
   '/js/views/queue.js',
   '/js/views/music-cinema.js',
   '/js/views/setup.js',
