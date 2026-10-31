@@ -462,3 +462,69 @@ html.gs-glass .fmSelectionToolbarInner {
 }
 html.gs-glass .fmSelectionToolbarInner > span { margin-right: 6px; font-size: 13.5px !important; white-space: nowrap; }
 html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; height: 32px; padding: 0 14px !important; font-size: 13px !important; white-space: nowrap; }
+
+/* ── One layout grid for every page (≥1024) ───────────────────────────────
+   Sidebar 12px from the window edge, top bar 16px right of it, content
+   16px below the top bar, every edge lined up with the top bar's edges.
+   Content panels share the top bar's 22px corner radius. */
+@media (min-width: 1024px) {
+  :root { --gs-gap: 16px; --gs-panel-r: 22px; }
+  /* top bars: same height everywhere */
+  html.gs-glass header.gsTopBar { height: 64px !important; min-height: 64px !important; box-sizing: border-box; }
+
+  /* Home */
+  html.gs-glass .homeDesktopV2Body { padding: var(--gs-gap) 16px 16px 4px !important; }
+  html.gs-glass .gsHome { max-width: none !important; margin: 0 !important; gap: var(--gs-gap) !important; }
+
+  /* Watch, Music, Books: panel edges = top bar edges */
+  html.gs-glass .torrentDesktopV3Body,
+  html.gs-glass .musicDesktopV2Page,
+  html.gs-glass .booksDesktopV2Main { margin: var(--gs-gap) 16px 12px 4px !important; min-height: calc(100vh - 104px) !important; width: auto !important; max-width: none !important; min-width: 0 !important; }
+  html.gs-glass .torrentDesktopV3Body, html.gs-glass .musicDesktopV2Page { width: auto !important; max-width: none !important; min-width: 0 !important; }
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > header.gsTopBar { margin-bottom: 0 !important; }
+
+  /* Manga (its parent has 22px side padding the header cancels out) */
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active { margin: var(--gs-gap) -6px 12px -18px !important; width: auto !important; max-width: none !important; min-height: calc(100vh - 104px) !important; }
+
+  /* Downloads, Files, Offline: fixed pages */
+  html.gs-glass .wrap.queueV2 { padding: 92px 16px 16px 280px !important; gap: var(--gs-gap) !important; }
+  html.gs-glass body .migration-shell > .app-main > .wrap:is(.offlinePage, .filesPage):not(.pmDetailActive) { padding: 92px 16px 16px 4px !important; }
+  html.gs-glass .offlineDesktopV3Content { display: grid; gap: var(--gs-gap); }
+  html.gs-glass .filesDesktopV3Layout > .filesBrowser { min-height: calc(100vh - 108px) !important; }
+
+  /* one radius + inner padding for every content panel */
+  html.gs-glass .torrentDesktopV3Body, html.gs-glass .musicDesktopV2Page, html.gs-glass .booksDesktopV2Main,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .gsHome > .gsPanel, html.gs-glass .gsHomeSide > .gsPanel, html.gs-glass .gsHomeFeature,
+  html.gs-glass .queueV2 .unifiedQueuePanel, html.gs-glass .queueV2 .queueOpsGrid > article,
+  html.gs-glass .filesBrowser, html.gs-glass .offlineDesktopV3Content > .utilityV3Panel, html.gs-glass .offlineDesktopV3Content > .utilityV3Hero {
+    border-radius: var(--gs-panel-r) !important; box-sizing: border-box;
+  }
+  html.gs-glass .torrentDesktopV3Body, html.gs-glass .musicDesktopV2Page, html.gs-glass .booksDesktopV2Main,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .queueV2 .unifiedQueuePanel, html.gs-glass .filesBrowser, html.gs-glass .offlineDesktopV3Content > .utilityV3Panel { padding: 22px 24px !important; }
+  html.gs-glass .queueV2 .unifiedQueuePanel { margin: 0 !important; }
+  html.gs-glass .queueV2 .queueOpsGrid { gap: var(--gs-gap) !important; }
+}
+@media (min-width: 1024px) {
+  html.gs-glass .booksDesktopV2Workspace { grid-template-rows: auto minmax(0, 1fr) !important; }
+  html.gs-glass .offlineDesktopV3Content > * { margin: 0 !important; }
+  html.gs-glass .gsHome { padding: 0 !important; }
+  html.gs-glass .queueV2 > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+}
+@media (min-width: 1024px) {
+  html.gs-glass body.queue-modern-shell-active .migration-shell .app-main > .wrap.queueV2 {
+    padding-left: calc(var(--gs-col) + 4px) !important; padding-right: 16px !important; padding-top: 92px !important; padding-bottom: 16px !important;
+  }
+}
+@media (min-width: 1024px) {
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > header.gsTopBar { max-width: none !important; }
+}
+@media (min-width: 1024px) {
+  html.gs-glass .queueV2 .queueFilterBar.queueFilterBar {
+    padding: 8px 10px !important; border-radius: var(--gs-panel-r) !important; border: 1px solid var(--gs-edge-soft) !important;
+    background: var(--gs-sheen), var(--gs-tint-panel) !important; box-shadow: var(--gs-depth) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(150%) !important; backdrop-filter: blur(26px) saturate(150%) !important;
+  }
+  html.gs-glass .queueV2 .unifiedQueuePanel { min-height: calc(100vh - 166px); }
+}
