@@ -27,7 +27,7 @@ Homeport Back routes through `Alpine.store('app').goBackOrHome()`; Home root no 
 - Committed Playwright suite: `npx playwright test --config playwright.mobile-v2.config.js` starts its own demo on 8013. **16 passed**, covering both phone profiles, tabs, Watch/detail/back, search chips, sheets, Android toolbar, reader, player, empty/error/non-admin states and no page errors.
 - Full backend suite: **429 passed, 2 failed**. Both failures are existing HiveToons gap-fill expectations also reproduced on main. The previously intermittent empty-book-recommendations test passes in this run.
 - Final player and reader screenshot inspection completed against the demo. Screenshots under ignored `artifacts/mobile-v2/`.
-- CI workflow `mobile-v2-checks.yml` builds the debug APK and runs emulator Back-key instrumentation, plus browser regressions. Check the branch's latest Actions run for its result; physical-device testing is still required.
+- CI workflow `mobile-v2-checks.yml` builds the debug APK and runs emulator Back-key instrumentation, plus browser regressions. APK compilation and both Homeport instrumentation tests passed in CI (run 41304605260). That run also attempted bundled plugin tests and failed on unrelated Cordova test dependencies; the workflow now explicitly runs `:app:assembleDebug :app:connectedDebugAndroidTest`. Check the latest Actions run for the final workflow status. Physical-device testing is still required.
 
 ## Review limits
 

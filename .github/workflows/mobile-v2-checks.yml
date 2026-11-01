@@ -57,7 +57,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           working-directory: mobile/android
-          script: ./gradlew --no-daemon assembleDebug connectedDebugAndroidTest
+          script: ./gradlew --no-daemon :app:assembleDebug :app:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v5
         if: always()
         with:
