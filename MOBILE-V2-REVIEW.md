@@ -1,45 +1,38 @@
 # PiMedia mobile v2 — review handoff
 
-2026-10-31. **Work in progress. Do not merge or deploy yet.** Connor approved implementation of the updated v2 mock and now wants Claude to review and assist.
+2026-11-01. Implementation ready for review; keep PR #15 draft. Do not merge or deploy.
 
 ## Open it
 
-- Worktree: `/Users/connor/Documents/homelab-mobile-v2`
-- Branch: `codex/pimedia-mobile-v2`, based on `7d256a3`.
-- Local preview: http://127.0.0.1:8012 (read-only demo with fixture data; not the live library).
-- Restart preview if needed: `cd /Users/connor/Documents/homelab-mobile-v2` then `python3 demo/server.py --port 8012`.
-- Use browser device mode at 393 × 852, and Android user agent at 412 × 892. Test light/dark from Account → Appearance. Main desktop layout is retained at 900/1100/1440 px.
-- Approved reference: `/Users/connor/Documents/PiMedia-Mobile-Redesign/v2/index.html` and `v2/review-v2.md`.
-- Shared memory: `/Users/connor/Documents/V0NOG/Projects/PiMedia Mobile Redesign.md` and `Projects/Homelab.md`.
-- Main checkout `/Users/connor/Documents/homelab` stays on main. No deployment has happened.
+- PR: https://github.com/V0NOG/homelab-app/pull/15
+- Branch/worktree: `codex/pimedia-mobile-v2`, `/Users/connor/Documents/homelab-mobile-v2`.
+- Preview: http://127.0.0.1:8012 — fixture data, not the live library.
+- Start preview: `python3 demo/server.py --port 8012` from the worktree.
+- Approved mock: `/Users/connor/Documents/PiMedia-Mobile-Redesign/v2/index.html` and `v2/review-v2.md`.
+- Review at 393×852 iPhone and 412×892 Android/Homeport, plus tablet/desktop.
+- Shared handoff: `/Users/connor/Documents/V0NOG/Projects/PiMedia Mobile Redesign.md`.
 
-## Implemented so far
+## Changes in this continuation
 
-New mobile presentation store, CSS and consistent SVG icons, mounted alongside existing Alpine feature controllers. Home / Watch / Music / Read with separate Search; grouped Account and Downloads sheets; light/dark system colours, safe areas, collapse title, pull refresh, Android tonal navigation and Downloads FAB. Existing workflows are reached through their retained controllers; secondary mobile navigation is moved into the page to avoid overlapping bottom bars. New native-style Watch details and episode picker; native audio controls use the existing preview player. YouTube Account form calls the existing download API. Admin/account routes retain role gates.
+Merged Claude's review branch at `542b60d` normally. PR #16's fixes are included: feature routing, clean scoped search, readable downloads, Android search/avatar/FAB, detail actions and demo poster images.
 
-Authenticated user-scoped Jellyfin catalogue/detail/episodes routes, server pagination and sorting, and ranged original-file streaming. Upstream credentials and file paths are not returned. Direct video playback has a visible format-error state and **device-local resume only**; server/Jellyfin continue history remains separate. It does not implement transcoding, alternate audio selection or subtitle injection. Jellyfin fallback cannot resolve an internal Docker hostname to an externally published address automatically.
+Now Playing uses SVG icon actions, volume and lyrics/output/queue controls. Music's expanded-player event opens this view; existing queue, playlist, offline, recommendations and track-details actions remain reachable. iOS volume uses device buttons. Lyrics show when supplied by the track; output selection uses browser capabilities with a device-controls fallback.
 
-Homeport system Back integration added in MainActivity. Asset version and service-worker shell bumped to 465, with new assets precached. The old audio element remains mounted for playback.
+Manga has the mock's two floating glass bars. Settings retains chapter/page navigation, scroll/paged modes, resume and visibility preferences, bookmarks, offline saves, reports and other reader tools. The once-only iOS install hint sits above the tab bar; toasts sit below the toolbar. Mobile JS/CSS and #pm2 markup are readable multiline code. Assets are version 472.
 
-## Validation already done
+Homeport Back routes through `Alpine.store('app').goBackOrHome()`; Home root no longer revives stale legacy navigation. A native instrumentation test sends Android Back key events through MainActivity, with deterministic WebView state. Browser tests exercise actual Alpine navigation separately.
 
-- JS syntax checks passed for mobile-v2, icons, app and API.
-- 18 existing mobile/cache-related backend checks passed.
-- Full backend suite before new tests: 420 passed, 2 HiveToons failures. Those same failures were reproduced on unchanged main (`test_hivetoons_source.py` expects one chapter but gap filling returns five / 188 total).
-- Nine new tests in `backend/tests/test_mobile_v2_library.py` passed: signed-in user scope, pagination/sort, field projection, missing identity/auth, inaccessible titles, episode scope, streaming cookies/ranges, invalid ranges and upstream errors.
-- Browser walkthrough exercised primary pages, details, Account/Downloads and retained Music/Manga/Books/Audiobooks/Files/Offline/Queue/Settings at phone width, plus desktop widths. No Alpine/page errors in the completed walkthrough.
-- Local screenshots: `artifacts/mobile-v2/` (ignored). Temporary exploratory script: `/tmp/check-pimedia-v2.cjs`. Screenshots are demo fixtures, not production content. Latest CSS/navigation edits need another pass.
-- Installed pinned Homeport npm dependencies and checked Capacitor BridgeActivity API. Android compilation/device testing is **not done**; no JDK is available in the current shell. PR CI can compile the APK.
+## Validation
 
-## Review / assistance priorities
+- Committed Playwright suite: `npx playwright test --config playwright.mobile-v2.config.js` starts its own demo on 8013. **16 passed**, covering both phone profiles, tabs, Watch/detail/back, search chips, sheets, Android toolbar, reader, player, empty/error/non-admin states and no page errors.
+- Full backend suite: **429 passed, 2 failed**. Both failures are existing HiveToons gap-fill expectations also reproduced on main. The previously intermittent empty-book-recommendations test passes in this run.
+- Final player and reader screenshot inspection completed against the demo. Screenshots under ignored `artifacts/mobile-v2/`.
+- CI workflow `mobile-v2-checks.yml` builds the debug APK and runs emulator Back-key instrumentation, plus browser regressions. Check the branch's latest Actions run for its result; physical-device testing is still required.
 
-1. **Feature routing:** `mobile.feature()` currently tries generic `view.setSection` before `torrentMobileSetSection`. Torrent discover/search must select the correct mobile controller state; this needs correction and tests. Check every Account action, music collection, book/audio detail, manga resume and source picker by clicking the UI, not just setting stores.
-2. **Back/navigation:** check nested reader/detail history and Android system Back at Home. Root `showTab()` history can fall through to old feature pages. Music's existing `pimedia:music-player-open` listener still opens its legacy expanded player; decide how to route this to the new Now Playing view without losing its actions.
-3. **Visual parity:** deeper retained workflows are restyled, not fully replaced. Verify light/dark contrast, settings overlays, fixed-position utility pages, per-page navigation and reader chrome against the mock. Latest changes reset fixed utility-page positioning and expose the actual device-download controls.
-4. **Rotation:** changed compact landscape breakpoint to max-width 1000 / max-height 599 after the browser harness reported pointer:fine on resize. Recheck real phone rotation and desktop regressions. Check iPhone/WebKit as well as Android/Chromium.
-5. **Playback:** test actual supported media, failure fallback, seeking/resume, audio queue controls and reader persistence. Decide whether server-synced video progress and a configured public Jellyfin URL are needed before release; do not impersonate a user through an admin playback session.
-6. **Regression tests:** turn the exploratory script into committed reproducible assertions; add stale-search/error/loading/non-admin/empty-state checks and focused screenshots. Run the complete suite again after fixes.
-7. **Homeport:** compile the APK in CI and test hardware Back on a device. The server-picker/splash still uses its existing design; review whether to adapt it in this PR.
-8. **Finish:** update vault logs with findings/fixes, reindex code appropriately, keep the PR draft until validation is complete. Do not merge or rebuild the live Mac/Pi/Dad deployment without Connor's direction.
+## Review limits
 
-Please start with a review and record concrete findings. If implementing assistance, use a separate worktree/branch based on this checkpoint and report commits, to avoid two agents editing the same files at once. Never read or copy secret files into review notes.
+No main merge, deployment, signing-key access or live-library mutation. Main checkout stays on main. Demo tests do not establish real-device WebKit playback, physical Android behavior, or availability of live services.
+
+Direct Jellyfin video playback retains device-local resume and format-error fallback; transcoding, alternate audio and subtitle injection remain outside this implementation. Server history remains separate. Review real media playback and rotation on devices before release.
+
+After Connor approves and merges, deployment is a separate explicit action: pull main in `/Users/connor/Documents/homelab` and rebuild mac-pimedia. Do not deploy as part of this review.

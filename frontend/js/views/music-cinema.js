@@ -223,6 +223,11 @@ function musicCinemaView() {
       window.addEventListener('music-preview-add-current', event => this.importPreviewCurrent(event.detail || {}));
       window.addEventListener('music-preview-open-current', event => this.openPreviewCurrent(event.detail || {}));
       window.addEventListener('pimedia:music-player-open', () => {
+        if (Alpine.store('mobile')?.enabled) {
+          this.mobilePlayerOpen = false;
+          Alpine.store('mobile').showPlayer();
+          return;
+        }
         if (window.matchMedia?.('(max-width: 760px)')?.matches) this.mobilePlayerOpen = true;
         else this.desktopPlayerOpen = true;
       });
