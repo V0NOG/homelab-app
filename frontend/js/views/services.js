@@ -1565,6 +1565,27 @@ function servicesView() {
       return svc.ok ? 'pill ok' : 'pill bad';
     },
 
+    // ── Library-kit Server section (desktop) ──────────────────────────────
+    // [health key, name, what it does, has a library rescan]
+    lkServices: [
+      ['jellyfin', 'Jellyfin', 'Movies and TV', true],
+      ['navidrome', 'Navidrome', 'Music', true],
+      ['audiobookshelf', 'Audiobookshelf', 'Audiobooks', true],
+      ['transmission', 'Transmission', 'Downloads', false],
+      ['immich', 'Immich', 'Photos', false],
+    ],
+    lkUptime(seconds) {
+      const s = Number(seconds || 0);
+      if (s >= 86400) return `${Math.floor(s / 86400)} days`;
+      if (s >= 3600) return `${Math.floor(s / 3600)} h`;
+      return `${Math.max(1, Math.floor(s / 60))} min`;
+    },
+    lkRescan(key) {
+      if (key === 'jellyfin') return this.rescanJellyfin();
+      if (key === 'navidrome') return this.rescanNavidrome();
+      if (key === 'audiobookshelf') return this.rescanAudiobookshelf();
+    },
+
     svcStatusText(svc) {
       if (!svc) return 'unknown';
       if (svc.error) return svc.error;

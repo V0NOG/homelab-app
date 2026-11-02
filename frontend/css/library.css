@@ -235,3 +235,68 @@
   html.gs-glass .lkBackBar svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 }
 .lkBackBar { display: none; }
+
+/* ══ Settings ═════════════════════════════════════════════════════════════
+   One glass card with its own section list on the left (no second floating
+   panel, no close button). Sections reuse the kit: header, grouped rows. */
+@media (min-width: 1024px) {
+  html.gs-glass .wrap.settingsPageOverlay { grid-template-columns: minmax(0, 1fr) !important; }
+  html.gs-glass .settingsPageOverlay :is(.settingsOverlayClose, .pageHdrSub) { display: none !important; }
+  html.gs-glass .settingsPageOverlay > .card {
+    display: grid !important; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; padding: 0 !important; margin: 0 !important; max-width: none !important; width: auto !important;
+    border-radius: 22px !important; border: 1px solid rgba(150,177,204,.17) !important; overflow: hidden !important;
+    background: linear-gradient(145deg, rgba(24,37,50,.56), rgba(24,37,50,.56)) !important; box-shadow: 0 16px 42px rgba(0,0,0,.2) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+  }
+  html.gs-glass .settingsPageOverlay > .card > .settingsLayout > :is(.settingsSidebar, .settingsContent) { grid-row: 1 !important; }
+  html.gs-glass .settingsPageOverlay > .card > .settingsLayout > .settingsSidebar { grid-column: 1 !important; }
+  html.gs-glass .settingsPageOverlay > .card > .settingsLayout > .settingsContent { grid-column: 2 !important; }
+  html.gs-glass .settingsPageOverlay > .card { grid-template-rows: minmax(0, 1fr) !important; }
+  html.gs-glass .settingsPageOverlay .settingsNavLabel:first-of-type { padding-top: 2px !important; }
+  html.gs-glass .settingsPageOverlay .settingsSidebar { padding: 16px 10px !important; border: 0 !important; border-right: 1px solid rgba(232,244,255,.1) !important; border-radius: 0 !important; box-shadow: none !important; background: rgba(0,0,0,.08) !important; }
+  html.gs-glass .settingsPageOverlay .settingsNavBtn { height: 32px !important; font-size: 13px !important; }
+  html.gs-glass .settingsPageOverlay .settingsNavBtn.active,
+  html.gs-glass .settingsPageOverlay .settingsNavBtn.active + .settingsStorageNav.active { background: rgba(255,255,255,.11) !important; color: #f3f7fb !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent { border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.gs-glass .settingsPageOverlay .settingsContent::before { background: linear-gradient(180deg, rgba(26,38,50,.9), rgba(26,38,50,0)) !important; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(232,244,255,.14); font-size: 12.5px; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch > span { flex: 1; min-width: 0; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch b { display: block; color: #f3f7fb; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch small { display: block; font-size: 11px; color: rgba(214,226,238,.5); }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw { position: relative; width: 40px; height: 24px; border: 0; border-radius: 12px; background: rgba(255,255,255,.18); cursor: pointer; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw.on { background: #30d158; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw.on::after { left: 18px; }
+  /* kit panes sit straight on the card */
+  html.gs-glass .settingsContent > .lk.lkSetPane { display: flex; gap: 18px; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.gs-glass .settingsContent > .lk.lkSetPane[style*="display: none"] { display: none !important; }
+  html.gs-glass .settingsContent > .lkSetPane > .lkHead { padding: 0; }
+  html.gs-glass .settingsContent > :is(.settingsHealthPane, .settingsStoragePane) { display: none !important; }
+}
+html[data-theme="light"].gs-glass .settingsPageOverlay > .card { background: rgba(255,255,255,.62) !important; border-color: rgba(0,0,0,.08) !important; }
+html[data-theme="light"].gs-glass .settingsPageOverlay .settingsNavBtn.active { background: rgba(0,0,0,.07) !important; color: #111a24 !important; }
+@media (min-width: 1024px) {
+  html.gs-glass .settingsContent > .lkOldPane { display: none !important; }
+  html.gs-glass .lkAvatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #2a0d00; background: linear-gradient(135deg, #ffb36b, #ff6b8a); }
+  html.gs-glass .lkWalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  html.gs-glass .lkWalls button { position: relative; aspect-ratio: 16/10; border: 2px solid transparent; border-radius: 12px; background: center / cover no-repeat; cursor: pointer; overflow: hidden; }
+  html.gs-glass .lkWalls button.on { border-color: #fff; }
+  html.gs-glass .lkWalls span { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+}
+
+/* Other Settings sections keep their content but take the kit's controls:
+   pill buttons, segmented tabs, grouped boxes, quiet status chips. */
+@media (min-width: 1024px) {
+  html.gs-glass .settingsContent .btn { height: 32px !important; min-height: 0 !important; padding: 0 14px !important; border-radius: 999px !important; font-size: 12.5px !important; font-weight: 600 !important; background: rgba(255,255,255,.11) !important; border: 1px solid rgba(232,244,255,.14) !important; color: #f3f7fb !important; box-shadow: none !important; }
+  html.gs-glass .settingsContent .btn.primary { background: #fff !important; color: #0b1219 !important; border-color: transparent !important; }
+  html.gs-glass .settingsContent .btn.musicCancelBtn { background: none !important; border-color: transparent !important; color: #ff8f87 !important; }
+  html.gs-glass .settingsContent .pmLibFilter { display: inline-flex !important; padding: 3px !important; gap: 2px !important; border-radius: 999px !important; background: rgba(0,0,0,.2) !important; border: 1px solid rgba(232,244,255,.14) !important; }
+  html.gs-glass .settingsContent .pmLibFilter button { height: 28px !important; padding: 0 13px !important; border-radius: 999px !important; font-size: 12.5px !important; font-weight: 600 !important; color: rgba(222,232,242,.62) !important; background: none !important; }
+  html.gs-glass .settingsContent .pmLibFilter button.on { background: #fff !important; color: #0b1219 !important; }
+  html.gs-glass .settingsContent .pill.bad { background: rgba(255,69,58,.16) !important; color: #ff8f87 !important; border: 0 !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 600 !important; }
+  html.gs-glass .settingsContent :is(.svcTile, .previewBox, .optRow, .helpCard, .userStat, .kindleAccountList, .ereaderGroup) { border-radius: 16px !important; background: rgba(255,255,255,.06) !important; border: 1px solid rgba(232,244,255,.14) !important; box-shadow: none !important; }
+  html.gs-glass .settingsContent .userStat { text-align: left !important; padding: 12px 14px !important; }
+  html.gs-glass .settingsContent .userStatLbl { text-transform: none !important; letter-spacing: 0 !important; font-size: 11.5px !important; color: rgba(222,232,242,.62) !important; }
+}
+html[data-theme="light"].gs-glass .settingsContent .btn:not(.primary) { background: rgba(0,0,0,.05) !important; color: #111a24 !important; border-color: rgba(0,0,0,.1) !important; }
+html[data-theme="light"].gs-glass .settingsContent .btn.primary { background: #111a24 !important; color: #fff !important; }

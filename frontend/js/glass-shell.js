@@ -92,7 +92,7 @@
     get wallpaper() { return wallpaper; },
     setMode(m) { if (!MODES.includes(m)) return; mode = m; write('hl_glass', m); applyMode(); refresh(); },
     get advanced() { return root.classList.contains('gs-advanced'); },
-    setAdvanced(on) { write('hl_advanced', on ? '1' : '0'); root.classList.toggle('gs-advanced', !!on); refresh(); },
+    setAdvanced(on) { write('hl_advanced', on ? '1' : '0'); root.classList.toggle('gs-advanced', !!on); refresh(); window.dispatchEvent(new CustomEvent('pimedia:advanced', { detail: !!on })); },
     setWallpaper(id) { if (!WALLPAPERS.some(([w]) => w === id)) return; wallpaper = id; write('hl_wallpaper', id); setScene(); },
   };
 
