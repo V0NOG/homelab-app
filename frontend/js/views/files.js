@@ -387,6 +387,35 @@ function filesView() {
       return this.searchResults.length ? this.searchResults : this.displayItems;
     },
 
+    // ── Library-kit Files page (desktop) ─────────────────────────────────
+    lkCheck(item) {
+      this.selectionMode = true;
+      this.toggleSelect(item);
+    },
+    lkFirstSelected() {
+      const rel = [...this.selected][0];
+      return this.desktopFileRows().find(item => item.rel === rel) || null;
+    },
+    lkSummary() {
+      const n = (count, word) => count ? `${count} ${word}${count === 1 ? '' : 's'}` : '';
+      return [n(this.folderCount, 'folder'), n(this.fileCount, 'file'), this.fileCount ? this.totalSize : ''].filter(Boolean).join(' · ') || 'Empty folder';
+    },
+    lkSort(key) {
+      if (this.sortBy === key) this.sortAsc = !this.sortAsc;
+      else { this.sortBy = key; this.sortAsc = key === 'name'; }
+    },
+    // Folder colour hints at what's inside, files by type.
+    lkFileTone(item = {}) {
+      const name = String(item.name || '').toLowerCase();
+      if (item.is_dir) {
+        if (/music|audio|song/.test(name)) return 'purple';
+        if (/book|manga|comic/.test(name)) return 'orange';
+        if (/youtube|video/.test(name)) return 'red';
+        return 'blue';
+      }
+      return { video: 'blue', audio: 'purple', book: 'orange', image: 'green' }[this.desktopFileIcon(item)] || '';
+    },
+
     desktopFileIcon(item = {}) {
       if (item.is_dir) return 'folder';
       const type = this.fileTypeLabel(item).toLowerCase();

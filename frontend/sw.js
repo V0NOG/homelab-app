@@ -14,6 +14,7 @@ const STATIC_ASSETS = [
   '/css/glass-layout.css',
   '/css/watch.css',
   '/css/streaming.css',
+  '/css/library.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',

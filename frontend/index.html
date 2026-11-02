@@ -30,6 +30,7 @@
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
   <link rel="stylesheet" href="/css/watch.css?v=2" />
   <link rel="stylesheet" href="/css/streaming.css?v=5" />
+  <link rel="stylesheet" href="/css/library.css?v=1" />
   <script>window.PIMEDIA_ASSET_VERSION = '469';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
@@ -231,6 +232,56 @@
     <header class="utilityDesktopV2Top"><div><small>PIMEDIA / OFFLINE</small><strong x-text="({manage:'Library',movies:'Movies &amp; TV',books:'Books',manga:'Manga',downloads:'Downloads'})[tab] || 'Offline'"></strong></div><span><button type="button" @click="mobileAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
     <div class="utilityDesktopV2Switcher" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section><header><span><small>PiMedia</small><h2>Go somewhere else</h2><p>Switch apps without losing your offline place.</p></span><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="'offline-desktop-switch:'+app.id"><button type="button" :class="{active:app.id==='offline'}" @click="mobileVisitApp(app.id)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><b><strong x-text="app.n"></strong><small x-text="app.id==='offline'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
     <main class="offlineDesktopV3Content" x-show="!player.open &amp;&amp; !mangaReader.open &amp;&amp; !(tab==='books' &amp;&amp; bookView==='reader')" x-cloak>
+      <!-- Desktop Offline page (library kit): stats, type tabs, saving-now and saved rows -->
+      <section class="lk lkOff" aria-label="Offline" x-show="tab==='manage' || tab==='downloads'" x-init="lkCheckStorage()">
+        <div class="lkHead"><div><h1>Offline</h1><p>Saved in this browser, ready with no connection</p></div>
+          <div class="lkActs">
+            <button type="button" class="lkBtn" x-show="downloadRows().some(r => !['active','queued','paused','pausing'].includes(r.status))" @click="clearDownloadHistory()">Clear finished</button>
+            <button type="button" class="lkBtn" @click="refresh(); lkCheckStorage()" :disabled="loading"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span x-text="loading ? 'Checking…' : 'Check storage'"></span></button>
+          </div>
+        </div>
+        <div class="lkStats">
+          <div class="lkStat"><small>Saved items</small><b x-text="managerKindCount('all')"></b></div>
+          <div class="lkStat"><small>Space used</small><b x-text="fmtSize(managerTotalSize()) || '0 B'"></b></div>
+          <div class="lkStat"><small>Space left</small><b x-text="lkQuotaLeft || '—'"></b></div>
+          <div class="lkStat"><small>Saving now</small><b x-text="lkSavingRows().length"></b></div>
+        </div>
+        <div class="lkTb">
+          <div class="lkSeg"><template x-for="f in [['all','All'],['video','Movies &amp; TV'],['book','Books'],['manga','Manga']]" :key="'lk-off-'+f[0]"><button type="button" :class="{on: managerKind===f[0]}" @click="managerKind=f[0]; mobileRecentOnly=false; tab='manage'" x-html="f[1]"></button></template></div>
+          <span class="lkGrow"></span>
+          <label class="lkFlt"><svg class="lkIco" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" x-model="managerQuery" placeholder="Filter saved items" aria-label="Filter saved items" /></label>
+        </div>
+        <div class="lkBody">
+          <template x-if="lkSavingRows().length">
+            <div><div class="lkGrp">Saving now <em x-text="lkSavingRows().length"></em></div>
+              <div class="lkRows"><template x-for="job in lkSavingRows()" :key="'lk-job:'+job.id">
+                <div class="lkRow" style="grid-template-columns:40px minmax(0,1fr) 60px auto;cursor:default">
+                  <span class="lkTi blue"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+                  <div class="lkTt"><b x-text="job.title || 'Offline download'"></b><small x-text="[job.kind, job.subtitle, job.error].filter(Boolean).join(' · ')"></small><div class="lkBar"><b :style="'width:' + Math.max(0, Math.min(100, job.progress || 0)) + '%'"></b></div></div>
+                  <span class="lkC lkN" x-text="Math.round(job.progress || 0) + '%'"></span>
+                  <div class="lkEnd">
+                    <button type="button" class="lkBtn sm" x-show="job.controlKind==='manga' && job.pausable && ['active','queued','pausing'].includes(job.status)" @click="$store.offlineDownloads.pause(job.id)">Pause</button>
+                    <button type="button" class="lkBtn sm main" x-show="job.controlKind==='manga' && job.resumable && job.status==='paused'" @click="$store.offlineDownloads.resume(job.id)">Resume</button>
+                    <button type="button" class="lkBtn sm" x-show="canCancelDownload(job)" @click="cancelDownload(job)">Cancel</button>
+                  </div>
+                </div>
+              </template></div>
+            </div>
+          </template>
+          <div class="lkGrp" x-show="mobileManagerRows().length">Saved <em x-text="mobileManagerRows().length"></em></div>
+          <div class="lkRows"><template x-for="row in mobileManagerRows()" :key="'lk-off:'+row.key">
+            <div class="lkRow" role="button" tabindex="0" style="grid-template-columns:40px minmax(0,1fr) 90px auto 30px" @click="openManagerRow(row)" @keydown.enter="openManagerRow(row)">
+              <span class="lkTh lkOffArt" :style="desktopOfflineArtwork(row.group?.series || row.item, row.kind)"></span>
+              <div class="lkTt"><b x-text="row.title"></b><small x-text="[row.label, row.meta].filter(Boolean).join(' · ')"></small></div>
+              <span class="lkC lkN" x-text="row.size ? fmtSize(row.size) : ''"></span>
+              <span class="lkChip green"><svg class="lkIco" style="width:12px;height:12px" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>On this device</span>
+              <button type="button" class="lkMo" @click.stop="requestManagerDelete(row)" aria-label="Remove from this device" title="Remove from this device"><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.9"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button>
+            </div>
+          </template></div>
+          <div class="lkEmpty" x-show="!mobileManagerRows().length && !lkSavingRows().length"><b x-text="managerQuery ? 'Nothing matches' : 'Nothing saved yet'"></b>Use Save offline on a movie, book or manga chapter to keep it on this device.</div>
+        </div>
+      </section>
+      <button type="button" class="lkBackBar" x-show="['movies','books','manga'].includes(tab)" @click="setTab('manage')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Offline</button>
       <section class="utilityV3Hero"><div><small>THIS DEVICE</small><h1 x-text="tab==='manage' ? 'Your offline library' : ({movies:'Movies &amp; TV',books:'Books',manga:'Manga',downloads:'Downloads'})[tab]"></h1><p x-text="tab==='manage' ? 'Everything saved for when the network disappears, organised and ready to open.' : tab==='movies' ? 'Watch saved video or prepare another browser-friendly copy.' : tab==='books' ? 'Read downloaded books and add more from PiMedia.' : tab==='manga' ? 'Browse saved series by title, then open the exact chapter you want.' : 'See every active, completed and failed device transfer.'"></p></div><div class="utilityV3HeroStats"><span><strong x-text="managerKindCount('all')"></strong><small>saved items</small></span><span><strong x-text="fmtSize(managerTotalSize()) || '0 B'"></strong><small>local storage</small></span><button type="button" @click="refresh()" :disabled="loading"><span class="spinner sm" x-show="loading"></span><b x-text="loading?'Refreshing…':'Refresh device'"></b></button></div></section>
       <nav class="pmLibFilter pmOfflineFilter" aria-label="Offline filter"><template x-for="f in [['manage','All'],['movies','Movies &amp; TV'],['books','Books'],['manga','Manga']]" :key="'off-f-'+f[0]"><button type="button" :class="{on:tab===f[0]}" @click="setTab(f[0])" x-html="f[1]"></button></template></nav>
       <button type="button" class="pmInProgress" x-show="downloadRows().length && tab!=='downloads'" x-cloak @click="setTab('downloads')"><i></i><span x-text="downloadRows().length + (downloadRows().length===1 ? ' save' : ' saves') + ' in progress on this device'"></span><b>View ›</b></button>
@@ -2552,6 +2603,65 @@
       <form @submit.prevent><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="filterText" type="search" placeholder="Search every download and import" data-main-search/><button type="button" @click="filterText=''" x-text="filterText ? 'Clear' : 'Search'"></button></form>
       <span><button type="button" @click="refreshQueueAndActivity()" aria-label="Refresh downloads"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M19 12a7 7 0 1 1-2-5"/></svg></button><button type="button" @click="$store.palette.toggle()" aria-label="Open apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsSection('health')" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span>
     </header>
+    <!-- Desktop Downloads page (library kit): tabs, one list grouped by what needs you, detail panel -->
+    <section class="lk lkSplit lkDl" aria-label="Downloads">
+      <div class="lkMain">
+        <div class="lkHead"><div><h1>Downloads</h1><p x-text="lkSummary()"></p></div>
+          <div class="lkActs">
+            <button type="button" class="lkBtn gsAdv" @click="detailsOpen = !detailsOpen" x-text="detailsOpen ? 'Hide detailed queues' : 'Detailed queues'"></button>
+            <button type="button" class="lkBtn" @click="archiveAllCompleted()" :disabled="isBusy('queue-archive-all') || queueStats.recent <= 0" x-text="isBusy('queue-archive-all') ? 'Archiving…' : 'Archive finished'"></button>
+          </div>
+        </div>
+        <div class="lkTb">
+          <div class="lkSeg">
+            <button type="button" :class="{on: filterStatus==='all'}" @click="filterStatus='all'">All</button>
+            <button type="button" :class="{on: filterStatus==='active'}" @click="filterStatus='active'">Active<i x-show="lkCounts.active" x-text="lkCounts.active"></i></button>
+            <button type="button" :class="{on: filterStatus==='review'}" @click="filterStatus='review'">Needs review<i x-show="lkCounts.review" x-text="lkCounts.review"></i></button>
+            <button type="button" :class="{on: filterStatus==='done'}" @click="filterStatus='done'">Done</button>
+            <button type="button" :class="{on: filterStatus==='failed'}" @click="filterStatus='failed'">Failed<i x-show="lkCounts.failed" x-text="lkCounts.failed"></i></button>
+            <button type="button" :class="{on: filterStatus==='archived'}" @click="filterStatus='archived'">Archived</button>
+          </div>
+          <span class="lkGrow"></span>
+          <label class="lkDd"><small>Type</small><select x-model="filterType" aria-label="Download type"><option value="all">Everything</option><option value="torrent">Movies &amp; TV</option><option value="music">Music</option><option value="video">Video</option></select></label>
+        </div>
+        <div class="lkBody">
+          <template x-for="sec in lkSections" :key="'lk-' + sec[0]">
+            <div x-show="groupedUnified[sec[0]].length">
+              <div class="lkGrp"><span x-text="sec[1]"></span><em x-text="groupedUnified[sec[0]].length"></em></div>
+              <div class="lkRows">
+                <template x-for="row in groupedUnified[sec[0]]" :key="row.key">
+                  <div class="lkRow" role="button" tabindex="0" :class="{on: lkSelKey===row.key}" style="grid-template-columns:40px minmax(0,1fr) auto" @click="lkSelKey = (lkSelKey===row.key ? '' : row.key)" @keydown.enter="lkSelKey = row.key">
+                    <span class="lkTi" :class="lkTone(row)" x-html="lkIcon(row)"></span>
+                    <div class="lkTt"><b x-text="row.title"></b><small x-text="lkSub(row)"></small>
+                      <div class="lkBar" x-show="row.progress !== null && row.progress !== undefined && (row.phase==='active' || row.phase==='queued')"><b :style="'width:' + Math.max(0, Math.min(100, row.progress || 0)) + '%'"></b></div></div>
+                    <div class="lkEnd" @click.stop>
+                      <span class="lkChip" :class="{orange: row.phase==='review', red: row.phase==='attention' || row.tone==='bad', green: row.tone==='ok' && row.phase!=='review'}" x-text="lkStatus(row)"></span>
+                      <button type="button" class="lkBtn sm main" x-show="row.primary && (row.phase==='review' || row.phase==='attention')" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+          <div class="lkEmpty" x-show="!unifiedItems.length"><b>Nothing here</b>New downloads, imports and anything stuck will show up here.</div>
+        </div>
+      </div>
+      <aside class="lkInsp" aria-label="Download details">
+        <template x-if="lkSelected">
+          <div style="display:contents">
+            <div class="lkHero"><span class="lkTi" :class="lkTone(lkSelected)" x-html="lkIcon(lkSelected)"></span>
+              <div><div class="lkK" x-text="unifiedMediaLabel(lkSelected) + ' · ' + unifiedPhaseLabel(lkSelected)"></div><h3 x-text="lkSelected.title"></h3><small x-text="lkSub(lkSelected)"></small></div></div>
+            <div class="lkBar" style="max-width:none" x-show="lkSelected.progress !== null && lkSelected.progress !== undefined"><b :style="'width:' + Math.max(0, Math.min(100, lkSelected.progress || 0)) + '%'"></b></div>
+            <div class="lkInspActs">
+              <button type="button" class="lkBtn main" x-show="lkSelected.primary" @click="runUnifiedPrimary(lkSelected)" x-text="lkSelected.primary"></button>
+              <button type="button" class="lkBtn" x-show="lkSelected.secondary && lkSelected.secondary !== 'Details'" :class="{gsAdv: lkSelected.secondary==='Doctor'}" @click="runUnifiedSecondary(lkSelected)" x-text="lkSelected.secondary"></button>
+            </div>
+            <div class="lkKv"><template x-for="d in unifiedDetailRows(lkSelected)" :key="d.label"><div><span x-text="d.label"></span><b x-text="d.value"></b></div></template></div>
+          </div>
+        </template>
+        <div class="lkEmpty" x-show="!lkSelected" style="padding:60px 10px"><b>Pick a download</b>Its details and actions show up here.</div>
+      </aside>
+    </section>
     <section class="queueV2Hero">
       <div class="queueV2HeroCopy">
         <span>Download centre · live</span>
@@ -3793,6 +3903,55 @@
     <header class="utilityDesktopV2Top"><div><small>PIMEDIA / FILES</small><strong x-text="path ? path.split('/').pop() : (root || 'Browse')"></strong></div><form @submit.prevent="doSearch()"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="searchQ" placeholder="Search every file and folder" data-main-search/><button type="submit" :disabled="searching" x-text="searching?'Searching…':'Search'"></button></form><span><button type="button" @click="mobileAppSwitcherOpen=true" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsOverlay()" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></span></header>
     <div class="utilityDesktopV2Switcher" x-show="mobileAppSwitcherOpen" x-cloak @click.self="mobileAppSwitcherOpen=false"><section><header><span><small>PiMedia</small><h2>Go somewhere else</h2><p>Switch apps without losing your folder.</p></span><button type="button" @click="mobileAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="'files-desktop-switch:'+app.id"><button type="button" :class="{active:app.id==='files'}" @click="mobileVisitApp(app.id)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><b><strong x-text="app.n"></strong><small x-text="app.id==='files'?'You are here':'Open workspace'"></small></b></button></template></div></section></div>
     <main class="filesDesktopV3Content" x-show="!offlinePlayer.open" x-cloak>
+      <!-- Desktop Files page (library kit): roots as tabs, breadcrumb, one row style, floating selection bar -->
+      <section class="lk lkFiles" aria-label="Files">
+        <div class="lkHead"><div><h1 x-text="searchResults.length ? 'Search results' : (path ? path.split('/').pop() : 'Files')"></h1><p x-text="searchResults.length ? searchResults.length + ' matches in ' + (root || 'this storage') : lkSummary()"></p></div>
+          <div class="lkActs">
+            <button type="button" class="lkBtn" data-pm-write @click="openMkdir()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New folder</button>
+            <button type="button" class="lkBtn" data-pm-write @click="triggerUpload()" :disabled="uploading"><svg viewBox="0 0 24 24"><path d="M12 21V9"/><path d="m7 14 5-5 5 5"/><path d="M5 3h14"/></svg><span x-text="uploading ? 'Uploading…' : 'Upload'"></span></button>
+            <button type="button" class="lkBtn icon" @click="refreshCurrentDir()" :disabled="refreshing||loading" aria-label="Refresh folder"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+          </div>
+        </div>
+        <div class="lkTb">
+          <div class="lkSeg"><template x-for="r in rootOptions" :key="'lk-root:'+r._key"><button type="button" :class="{on: root===r.name}" @click="switchRoot(r.name)" x-text="r.name.charAt(0).toUpperCase()+r.name.slice(1).replace(/-/g,' ')"></button></template></div>
+          <div class="lkCrumb"><span>›</span><button type="button" @click="clearSearch();loadDir('')" x-text="(root||'Root').charAt(0).toUpperCase()+(root||'Root').slice(1)"></button><template x-for="crumb in breadcrumbs" :key="'lk-crumb:'+crumb.path"><span style="display:contents;opacity:1"><span>›</span><button type="button" @click="loadDir(crumb.path)" x-text="crumb.name"></button></span></template></div>
+          <span class="lkGrow"></span>
+          <label class="lkFlt"><svg class="lkIco" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" x-model="filterText" placeholder="Filter this folder" aria-label="Filter this folder" /></label>
+          <label class="lkDd"><small>Sort</small><select x-model="sortBy" aria-label="Sort files"><option value="name">Name</option><option value="modified">Modified</option><option value="size">Size</option></select></label>
+          <div class="lkVt"><button type="button" :class="{on: viewMode==='grid'}" @click="viewMode='grid'" aria-label="Grid view"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button><button type="button" :class="{on: viewMode!=='grid'}" @click="viewMode='list'" aria-label="List view"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button></div>
+        </div>
+        <div class="lkBody">
+          <div class="lkEmpty" x-show="loading||searching"><b x-text="searching ? 'Searching…' : 'Opening folder…'"></b></div>
+          <div x-show="!loading && !searching && viewMode!=='grid' && desktopFileRows().length">
+            <div class="lkRh" style="grid-template-columns:18px 40px minmax(0,1fr) 100px 130px 30px"><span></span><span></span><button type="button" class="lkSortH" @click="lkSort('name')">NAME</button><button type="button" class="lkSortH" style="text-align:right" @click="lkSort('size')">SIZE</button><button type="button" class="lkSortH" @click="lkSort('modified')">MODIFIED</button><span></span></div>
+            <div class="lkRows"><template x-for="(item,index) in desktopFileRows()" :key="'lk-file:'+(item.rel||item.name)">
+              <div class="lkRow" role="button" tabindex="0" style="grid-template-columns:18px 40px minmax(0,1fr) 100px 130px 30px" :class="{sel: selected.has(item.rel)}" @click="clickEntryAdvanced(item,index,$event)" @dblclick="dblClickEntry(item,$event)" @contextmenu="openCtxMenu(item,index,$event)">
+                <button type="button" class="lkCb" :class="{on: selected.has(item.rel)}" @click.stop="lkCheck(item)" :aria-label="'Select ' + item.name"><svg x-show="selected.has(item.rel)" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></button>
+                <span class="lkTi" :class="lkFileTone(item)"><svg viewBox="0 0 24 24"><path x-show="item.is_dir" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path x-show="!item.is_dir" d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6"/></svg></span>
+                <div class="lkTt"><b x-text="item.name"></b><small x-text="item.is_dir ? 'Folder' : [fileTypeLabel(item), isFileOffline(item) ? 'Saved offline' : ''].filter(Boolean).join(' · ')"></small></div>
+                <span class="lkC lkN" x-text="item.is_dir ? '' : (item.size ? fmtSize(item.size) : '')"></span>
+                <span class="lkC" x-text="item.mtime ? fmtDate(item.mtime) : ''"></span>
+                <button type="button" class="lkMo" @click.stop="openFileSheet(item,$event)" aria-label="More actions"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+              </div>
+            </template></div>
+          </div>
+          <div class="lkGrid" style="--lk-cw:120px" x-show="!loading && !searching && viewMode==='grid' && desktopFileRows().length"><template x-for="(item,index) in desktopFileRows()" :key="'lk-gfile:'+(item.rel||item.name)">
+            <button type="button" class="lkCv" :class="{on: selected.has(item.rel)}" @click="clickEntryAdvanced(item,index,$event)" @dblclick="dblClickEntry(item,$event)" @contextmenu="openCtxMenu(item,index,$event)">
+              <span class="lkArt" :class="lkFileTone(item)"><svg viewBox="0 0 24 24"><path x-show="item.is_dir" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path x-show="!item.is_dir" d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6"/></svg><span class="lkCk" :class="{on: selected.has(item.rel)}" x-show="selectionMode || selected.has(item.rel)" @click.stop="lkCheck(item)"><svg x-show="selected.has(item.rel)" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span></span>
+              <b x-text="item.name"></b><small x-text="item.is_dir ? 'Folder' : (item.size ? fmtSize(item.size) : fileTypeLabel(item))"></small>
+            </button>
+          </template></div>
+          <div class="lkEmpty" x-show="!loading && !searching && !desktopFileRows().length"><b x-text="searchResults.length || filterText ? 'Nothing matches' : 'This folder is empty'"></b>Upload a file or make a new folder.</div>
+          <div class="lkSelbar" x-show="selectedCount" x-cloak>
+            <span x-text="selectedCount + ' selected'"></span>
+            <button type="button" class="lkBtn sm" @click="selectAll()">Select all</button>
+            <button type="button" class="lkBtn sm" x-show="selectedCount===1" data-pm-write @click="openRename(lkFirstSelected())"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>Rename</button>
+            <button type="button" class="lkBtn sm" x-show="selectedCount===1 && !lkFirstSelected()?.is_dir" @click="downloadFile(lkFirstSelected(),$event)"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Download</button>
+            <button type="button" class="lkBtn sm danger" data-pm-write :disabled="deletingSelected" @click="deleteSelected()"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span x-text="deletingSelected ? 'Deleting…' : 'Delete'"></span></button>
+            <button type="button" class="lkBtn sm icon" @click="clearSelection()" aria-label="Clear selection"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+        </div>
+      </section>
       <section class="utilityV3Hero files"><div><small>PINAS / <span x-text="(root||'FILES').toUpperCase()"></span></small><h1 x-text="path ? path.split('/').pop() : 'Your server files'"></h1><p>Browse, search, upload and manage every connected storage root without leaving PiMedia.</p></div><div class="utilityV3HeroStats"><span><strong x-text="folderCount"></strong><small>folders here</small></span><span><strong x-text="fileCount"></strong><small>files here</small></span><button class="primary" data-pm-write @click="triggerUpload()" :disabled="uploading" x-text="uploading?'Uploading…':'Upload files'"></button></div></section>
       <section class="filesDesktopV3Layout"><div class="utilityV3Panel filesBrowser"><header class="utilityV3PanelHead"><span><small>FILE MANAGER</small><h2 x-text="searchResults.length ? searchResults.length+' search results' : (path ? '/'+path : '/')"></h2><p x-text="searchResults.length ? 'Results across '+(root||'this storage root') : folderCount+' folders · '+fileCount+' files · '+totalSize"></p></span><div class="filesV3Actions"><button @click="refreshCurrentDir()" :disabled="refreshing||loading">↻ Refresh</button><button data-pm-write @click="triggerUpload()" :disabled="uploading" x-text="uploading ? 'Uploading…' : '↑ Upload'"></button><button data-pm-write @click="openMkdir()">＋ Folder</button><button :class="{active:selectionMode}" @click="selectionMode=!selectionMode;selected=new Set()">✓ Select</button><button :class="{active:viewMode==='list'}" @click="viewMode='list'">List</button><button :class="{active:viewMode==='grid'}" @click="viewMode='grid'">Grid</button></div></header><div class="filesV3Roots"><template x-for="r in rootOptions" :key="'v3-root:'+r._key"><button :class="{active:root===r.name}" @click="switchRoot(r.name)"><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z"/></svg><span x-text="r.name.charAt(0).toUpperCase()+r.name.slice(1)"></span></button></template></div><div class="filesV3Path"><button @click="loadDir('')">Root</button><template x-for="crumb in breadcrumbs" :key="'v3-crumb:'+crumb.path"><span>› <button @click="loadDir(crumb.path)" x-text="crumb.name"></button></span></template><button x-show="searchResults.length" class="clear" @click="clearSearch()">Clear search</button></div><div class="filesV3Toolbar"><label class="utilityV3Search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="filterText" placeholder="Filter this folder"/></label><div><button :class="{active:sortBy==='name'}" @click="sortBy='name';sortAsc=!sortAsc">Name <span x-show="sortBy==='name'" x-text="sortAsc?'↑':'↓'"></span></button><button :class="{active:sortBy==='modified'}" @click="sortBy='modified';sortAsc=!sortAsc">Modified <span x-show="sortBy==='modified'" x-text="sortAsc?'↑':'↓'"></span></button><button :class="{active:sortBy==='size'}" @click="sortBy='size';sortAsc=!sortAsc">Size <span x-show="sortBy==='size'" x-text="sortAsc?'↑':'↓'"></span></button></div></div><div class="filesV3Loading" x-show="loading||searching"><span class="spinner"></span><strong x-text="searching?'Searching PiNAS…':'Opening folder…'"></strong></div><div class="filesV3Rows" :class="viewMode" x-show="!loading &amp;&amp; !searching"><template x-for="(item,index) in desktopFileRows()" :key="'v3-file:'+(item.rel||item.name)"><article :class="{selected:selected.has(item.rel),folder:item.is_dir}" @click="clickEntryAdvanced(item,index,$event)" @dblclick="dblClickEntry(item,$event)" @contextmenu="openCtxMenu(item,index,$event)"><span class="filesV3Icon" :class="desktopFileIcon(item)"><svg viewBox="0 0 24 24"><path x-show="item.is_dir" d="M3 7h7l2-3h9v16H3Z"/><path x-show="!item.is_dir" d="M6 2h8l4 4v16H6Z M14 2v5h5"/><path x-show="desktopFileIcon(item)==='video'" d="m10 10 5 3-5 3Z"/><path x-show="desktopFileIcon(item)==='audio'" d="M10 17V8l8-2v9"/></svg><i x-show="selectionMode" x-text="selected.has(item.rel)?'✓':''"></i></span><div><strong x-text="item.name"></strong><small x-text="item.is_dir?'Folder':[fileTypeLabel(item),item.size?fmtSize(item.size):'',item.mtime?fmtDate(item.mtime):''].filter(Boolean).join(' · ')"></small></div><span class="filesV3Status" x-show="!item.is_dir &amp;&amp; isFileOffline(item)">Offline</span><button @click.stop="openFileSheet(item,$event)" aria-label="More file actions">•••</button></article></template><button class="utilityV3Empty" x-show="!desktopFileRows().length" data-pm-write @click="openMkdir()"><span>＋</span><strong x-text="searchResults.length?'No matching files':'This folder is empty'"></strong><small>Upload a file, create a folder or switch storage roots.</small></button></div></div><aside><section class="utilityV3Panel filesQuick"><header><small>QUICK ACTIONS</small><h3>Work here</h3></header><button data-pm-write @click="triggerUpload()"><span><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 19h14"/></svg></span><b><strong>Upload files</strong><small>Add from this computer</small></b></button><button data-pm-write @click="openMkdir()"><span><svg viewBox="0 0 24 24"><path d="M3 7h7l2-3h9v16H3Z M12 10v6M9 13h6"/></svg></span><b><strong>New folder</strong><small x-text="path?'Inside /'+path:'At this root'"></small></b></button><button @click="mobileVisitApp('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small x-text="offlineItems.length+' local items'"></small></b></button></section><section class="utilityV3Panel filesOffline"><header><small>ON THIS DEVICE</small><h3>Recent offline files</h3></header><template x-for="item in offlineItems.slice(0,5)" :key="'v3-offline-file:'+item.id"><button @click="openOfflineItem(item)"><span x-text="offlineFileIcon(item).slice(0,2).toUpperCase()"></span><b><strong x-text="item.label"></strong><small x-text="offlineFileMeta(item)"></small></b><i>›</i></button></template><button class="empty" x-show="!offlineItems.length" @click="mobileVisitApp('offline')"><b><strong>No offline files yet</strong><small>Save one for travel or poor reception.</small></b></button></section></aside></section><input type="file" x-ref="desktopV3UploadInput" hidden @change="handleUpload($event)"/>
     </main>
