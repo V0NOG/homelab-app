@@ -210,7 +210,7 @@ async def _torrent_recommendation_section(
         if len(public) >= limit:
             break
 
-    return {"id": section_id, "title": title, "items": public}
+    return {"id": section_id, "title": title, "reason": reason, "items": public}
 
 
 def _public_seed(item: dict) -> dict:
@@ -522,6 +522,9 @@ async def _personalized_torrent_sections(
     return sections
 
 
+_DISCOVER_RAIL_LIMIT = 30
+
+
 async def _build_torrent_recommendations(
     refresh: bool = False,
     owner: str = "",
@@ -553,13 +556,19 @@ async def _build_torrent_recommendations(
         (movie_items, movie_status),
         (tv_items, tv_status),
         (anime_items, anime_status),
+        (top_movie_items, top_movie_status),
+        (top_tv_items, top_tv_status),
     ) = await asyncio.gather(
-        _personalized_torrent_sections(owner, jellyfin_id=jellyfin_id, requester=requester),
-        _tailored_torrent_section(owner),
-        tmdb.trending("all", "week", limit=40),
-        tmdb.popular("movie", limit=40),
-        tmdb.popular("tv", limit=40),
-        tmdb.discover_anime(limit=40),
+        _personalized_torrent_sections(owner, jellyfin_id=jellyfin_id, requester=requester, limit=_DISCOVER_RAIL_LIMIT),
+        _tailored_torrent_section(owner, limit=_DISCOVER_RAIL_LIMIT),
+        # Up to three TMDB pages per rail: titles already in Jellyfin are
+        # dropped, and a single page often left only two or three cards.
+        tmdb.trending("all", "week", limit=60),
+        tmdb.popular("movie", limit=60),
+        tmdb.popular("tv", limit=60),
+        tmdb.discover_anime(limit=60),
+        tmdb.top_rated("movie", limit=60),
+        tmdb.top_rated("tv", limit=60),
     )
     if tailored:
         sections.append(tailored)
@@ -571,7 +580,7 @@ async def _build_torrent_recommendations(
             "Trending Now",
             "Popular this week",
             trending_items,
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "trending", "message": trending_status})
@@ -582,7 +591,7 @@ async def _build_torrent_recommendations(
             "Popular movies not found in Jellyfin",
             movie_items,
             media_type="movie",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "movies", "message": movie_status})
@@ -593,7 +602,7 @@ async def _build_torrent_recommendations(
             "Popular shows not found in Jellyfin",
             tv_items,
             media_type="tv",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "tv", "message": tv_status})
@@ -604,10 +613,32 @@ async def _build_torrent_recommendations(
             "Anime worth adding",
             anime_items,
             media_type="anime",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "anime", "message": anime_status})
+    if top_movie_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "top-movies",
+            "Acclaimed Movies",
+            "Highest rated films you don't have yet",
+            top_movie_items,
+            media_type="movie",
+            limit=_DISCOVER_RAIL_LIMIT,
+        ))
+    else:
+        errors.append({"scope": "top-movies", "message": top_movie_status})
+    if top_tv_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "top-tv",
+            "Acclaimed TV",
+            "Highest rated series you don't have yet",
+            top_tv_items,
+            media_type="tv",
+            limit=_DISCOVER_RAIL_LIMIT,
+        ))
+    else:
+        errors.append({"scope": "top-tv", "message": top_tv_status})
 
     filtered_sections = []
     for section in sections:

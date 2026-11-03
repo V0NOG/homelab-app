@@ -14,7 +14,7 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
     assert 'app.css?v=454' in html
     assert "PIMEDIA_ASSET_VERSION = '473'" in html
-    assert "pimedia-shell-v485" in sw
+    assert "pimedia-shell-v486" in sw
 
 
 def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
