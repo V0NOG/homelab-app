@@ -379,6 +379,20 @@
     if (window.Alpine?.version) wait();
   }
 
+  // On desktop each page scrolls inside its own workspace (so the top bar can
+  // stay pinned the same way everywhere). Code that scrolls the window to the
+  // top also scrolls whichever workspace is showing.
+  const PAGE_SCROLLERS = '.musicDesktopV2Workspace, .booksDesktopV2Workspace, .homeDesktopV2Workspace, .torrentDesktopV3Workspace, .mangaDesktopV2 .torrentCinemaMain';
+  const nativeScrollTo = window.scrollTo.bind(window);
+  window.scrollTo = function scrollTo(a, b) {
+    nativeScrollTo(a, b);
+    const top = (a && typeof a === 'object') ? a.top : b;
+    if (typeof top !== 'number') return;
+    document.querySelectorAll(PAGE_SCROLLERS).forEach((el) => {
+      if (el.getClientRects().length && el.scrollHeight > el.clientHeight) el.scrollTop = top;
+    });
+  };
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 })();
