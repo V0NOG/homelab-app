@@ -258,10 +258,15 @@ async def watch_item(item_id: str, req: Request, season: str = ""):
     _check_id(item_id)
     if not _configured():
         raise HTTPException(status_code=503, detail="Jellyfin is not configured")
-    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS)
+    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS + ",ProviderIds")
     if not isinstance(row, dict) or not row.get("Id"):
         raise HTTPException(status_code=404, detail="Title not found")
     card = _card(row)
+    # The TMDB id lets the series page list seasons and episodes that are
+    # not downloaded yet, next to the ones Jellyfin already has.
+    providers = row.get("ProviderIds") if isinstance(row.get("ProviderIds"), dict) else {}
+    tmdb_id = str(providers.get("Tmdb") or providers.get("tmdb") or "").strip()
+    card["tmdb_id"] = int(tmdb_id) if tmdb_id.isdigit() else None
     card["cast"] = [
         {"name": p.get("Name"), "role": p.get("Role")}
         for p in (row.get("People") or [])[:12] if isinstance(p, dict) and p.get("Type") == "Actor"

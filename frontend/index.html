@@ -28,10 +28,10 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=17" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <link rel="stylesheet" href="/css/watch.css?v=3" />
+  <link rel="stylesheet" href="/css/watch.css?v=4" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
-  <script>window.PIMEDIA_ASSET_VERSION = '473';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '474';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2009,7 +2009,7 @@
                 <div class="pmWatchTitleIn">
                   <button type="button" class="pmWBack" @click="wCloseTitle()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
                   <div class="pmWatchTitleMain">
-                    <small class="kick" x-text="[wTitleItem().type === 'series' ? 'Series' : 'Movie', wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') : '', 'In your library'].filter(Boolean).join(' · ').toUpperCase()"></small>
+                    <small class="kick" x-text="[wTitleItem().type === 'series' ? 'Series' : 'Movie', wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') + ' in your library' : 'In your library', wMissingSeasonCount() ? wMissingSeasonCount() + ' not downloaded' : ''].filter(Boolean).join(' · ').toUpperCase()"></small>
                     <img class="logo" x-show="wTitleItem().logo" :src="wTitleItem().logo" alt="" @error="$el.style.display='none'; $el.nextElementSibling.style.display=''">
                     <h1 x-text="wTitleItem().title" :style="wTitleItem().logo ? 'display:none' : ''"></h1>
                     <div class="meta">
@@ -2031,12 +2031,13 @@
                     <div class="pmWEpisodes" x-show="wTitleItem().type === 'series'">
                       <div class="head">
                         <div class="pmWSeason" @click.outside="wSeasonOpen=false">
-                          <button type="button" class="pmWSelect" @click="wSeasonOpen=!wSeasonOpen" :disabled="(wTitle?.seasons || []).length < 2"><span x-text="wSeasonLabel()"></span><svg viewBox="0 0 24 24" x-show="(wTitle?.seasons || []).length > 1"><path d="M6 9l6 6 6-6"/></svg></button>
-                          <div class="pmWSeasonMenu" x-show="wSeasonOpen" x-cloak><template x-for="s in wTitle?.seasons || []" :key="s.id"><button type="button" :class="{ on: s.id === wTitle?.season_id }" @click="wPickSeason(s.id)"><span x-text="s.title"></span><small x-show="s.count" x-text="s.count + ' episodes'"></small></button></template></div>
+                          <button type="button" class="pmWSelect" @click="wSeasonOpen=!wSeasonOpen" :disabled="wSeasonRows().length < 2"><span x-text="wSeasonLabel()"></span><svg viewBox="0 0 24 24" x-show="wSeasonRows().length > 1"><path d="M6 9l6 6 6-6"/></svg></button>
+                          <div class="pmWSeasonMenu" x-show="wSeasonOpen" x-cloak><template x-for="s in wSeasonRows()" :key="s.key"><button type="button" :class="{ on: s.id ? (!wMissingSeason && s.id === wTitle?.season_id) : wMissingSeason === s.number, missing: s.state === 'missing', partial: s.state === 'partial' }" @click="wPickSeasonRow(s)"><span x-text="s.title"></span><small x-show="wSeasonRowNote(s)" x-text="wSeasonRowNote(s)"></small></button></template></div>
                         </div>
                         <small x-text="wSeasonStats()"></small>
+                        <button type="button" class="pmWBtn glass pmWGet" x-show="wMissingSeason || wMissingEpisodes().length" @click="wGetMissing({ missingOnly: !wMissingSeason })"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span x-text="wMissingSeason ? 'Download season ' + wMissingSeason : 'Download ' + wMissingEpisodes().length + ' missing'"></span></button>
                       </div>
-                      <template x-for="e in wTitle?.episodes || []" :key="e.id">
+                      <template x-for="e in wMissingSeason ? [] : (wTitle?.episodes || [])" :key="e.id">
                         <div class="pmWEp" :class="{ on: wTitle?.next_up?.id === e.id }">
                           <span class="n" x-text="e.episode ?? ''"></span>
                           <button type="button" class="art" @click="wPlay(e)" :aria-label="'Play ' + e.title"><img :src="e.thumb || e.backdrop || e.poster" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i x-show="e.progress_pct || e.played" :style="'width:' + (e.played ? 100 : e.progress_pct) + '%'"></i></button>
@@ -2044,7 +2045,16 @@
                           <div class="side"><small x-text="runtimeLabel(e.runtime_seconds)"></small><button type="button" class="pmWTick" :class="{ on: e.played }" @click="wTogglePlayed(e)" :aria-label="e.played ? 'Mark unwatched' : 'Mark watched'" :title="e.played ? 'Watched' : 'Mark watched'"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button><button type="button" class="pmWTick pmWDl" :class="{ on: wIsOffline(e) }" :disabled="!!wOfflineBusy[e.id]" @click="wDownload(e)" :aria-label="wOfflineLabel(e) + ': ' + e.title" :title="wOfflineLabel(e)"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg></button></div>
                         </div>
                       </template>
-                      <p class="pmWEmpty" x-show="!(wTitle?.episodes || []).length && !wTitleLoading">No episodes in this season yet.</p>
+                      <template x-for="m in wMissingEpisodes()" :key="'missing-' + wCurrentSeasonNumber() + '-' + m.number">
+                        <div class="pmWEp missing">
+                          <span class="n" x-text="m.number"></span>
+                          <div class="art ghost" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+                          <div class="txt"><b x-text="m.name"></b><p x-text="m.overview || (m.airDate ? 'Aired ' + m.airDate : '')"></p></div>
+                          <div class="side"><small>Not downloaded</small><button type="button" class="pmWBtn glass sm" @click="wGetMissing({ episode: m.number })" :aria-label="'Download episode ' + m.number">Download</button></div>
+                        </div>
+                      </template>
+                      <p class="pmWEmpty" x-show="!wMissingSeason && !(wTitle?.episodes || []).length && !wMissingEpisodes().length && !wTitleLoading">No episodes in this season yet.</p>
+                      <p class="pmWEmpty" x-show="wMissingSeason && !wMissingEpisodes().length">Loading episodes…</p>
                     </div>
                   </div>
                   <aside class="pmWatchTitleSide">
@@ -9113,8 +9123,8 @@
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=463"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=448"></script>
-<script defer src="/js/views/watch.js?v=3"></script>
+<script defer src="/js/views/torrents.js?v=449"></script>
+<script defer src="/js/views/watch.js?v=4"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
 <script defer src="/js/views/music-cinema.js?v=458"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
