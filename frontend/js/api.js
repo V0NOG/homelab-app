@@ -630,6 +630,7 @@ const API = (() => {
     watchHome:        () => cachedGet('/api/v1/watch/home', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
     watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
     watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
+    watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
     watchProgress:    (body) => post('/api/v1/watch/progress', body, { timeoutMs: 8000 }),
     watchFavorite:    (id, favorite) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/favorite`, { favorite }), '/api/v1/watch/home'),

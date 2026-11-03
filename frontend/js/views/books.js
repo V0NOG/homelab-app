@@ -26,6 +26,9 @@ function booksView() {
     recentlyAdded: [],
     recentLoading: false,
     offlineBooks: [],
+    offlineAudiobooks: [],
+    audiobookOfflineBusy: {},
+    _audiobookObjectUrls: [],
     offlineLoading: false,
     offlineStatus: '',
     offlineBookMap: {},
@@ -242,6 +245,9 @@ function booksView() {
         window.addEventListener('pimedia:offline-mode-change', (event) => {
           if (event.detail?.offline) this._loadOfflineBooks();
         });
+        window.addEventListener('pimedia:offline-downloads-changed', (event) => {
+          if (event.detail?.kind === 'audiobook') this._loadOfflineAudiobooks();
+        });
       }
       if (!this._smartSearchBound) {
         this._smartSearchBound = true;
@@ -436,6 +442,7 @@ function booksView() {
         await window.PiMediaOffline?.init?.();
         this.offlineBooks = await window.PiMediaOffline.listBooks();
         this._syncOfflineBookMap();
+        await this._loadOfflineAudiobooks();
         this.offlineStatus = this.offlineBooks.length
           ? `${this.offlineBooks.length} saved book${this.offlineBooks.length === 1 ? '' : 's'} available offline.`
           : 'No books saved offline yet.';
@@ -3821,17 +3828,118 @@ function booksView() {
       }
     },
 
-    playAudiobook(item = this.audioSelected, trackIndex = null) {
+    async playAudiobook(item = this.audioSelected, trackIndex = null) {
       if (!item) return false;
-      const queue = this.audiobookPreviewQueue(item);
+      let queue = this.audiobookPreviewQueue(item);
       if (!queue.length) {
         Alpine.store('app').toast('This audiobook has no playable local tracks yet', 'warn');
         return false;
+      }
+      // A downloaded copy plays from this device, so it keeps working offline.
+      const saved = this.offlineAudiobookRecord(item);
+      if (saved && window.PiMediaOffline?.audiobookTrackUrls) {
+        try {
+          const result = await window.PiMediaOffline.audiobookTrackUrls(saved);
+          for (const url of this._audiobookObjectUrls) { try { URL.revokeObjectURL(url); } catch {} }
+          this._audiobookObjectUrls = [...result.urls, result.coverObjectUrl].filter(Boolean);
+          const byRel = new Map(saved.tracks.map((track, index) => [track.rel, result.urls[index]]));
+          queue = queue.map(entry => {
+            const url = byRel.get(entry.key.slice('audiobook:'.length));
+            return url ? { ...entry, url, streamUrl: url, provider: 'offline', artworkUrl: result.coverObjectUrl || entry.artworkUrl } : entry;
+          });
+        } catch (e) {
+          if (Alpine.store('app')?.offlineMode || navigator.onLine === false) {
+            Alpine.store('app').toast(e.message || 'The offline copy could not be opened', 'bad', 7000);
+            return false;
+          }
+        }
       }
       const index = trackIndex == null ? this.audiobookResumeTrackIndex(item) : Math.max(0, Math.min(queue.length - 1, Number(trackIndex) || 0));
       this.audioSelected = { ...item, _kind: 'audiobook' };
       Alpine.store('previewPlayer')?.play(queue[index], queue);
       return true;
+    },
+
+    async _loadOfflineAudiobooks() {
+      try {
+        this.offlineAudiobooks = await window.PiMediaOffline?.listAudiobooks?.() || [];
+      } catch {
+        this.offlineAudiobooks = [];
+      }
+      // With no connection the server library can't load, so list what this
+      // device has instead.
+      if (Alpine.store('app')?.offlineMode && !this.audioLibraryItems.length) {
+        this.audioLibraryItems = this.offlineAudiobooks.map(record => ({
+          id: record.book_id,
+          title: record.title,
+          author: record.author,
+          tracks: (record.tracks || []).map((track, index) => ({ id: track.rel, rel: track.rel, title: track.title, filename: track.filename, index })),
+          track_count: (record.tracks || []).length,
+          size: record.size,
+          _offline: true,
+        }));
+      }
+    },
+
+    offlineAudiobookRecord(item = {}) {
+      const key = window.PiMediaOffline?.audiobookKey?.(item?.id || item?.rel || '') || '';
+      return (this.offlineAudiobooks || []).find(record => record.id === key) || null;
+    },
+
+    isAudiobookOffline(item = {}) {
+      return !!this.offlineAudiobookRecord(item);
+    },
+
+    audiobookOfflineLabel(item = {}) {
+      const key = item?.id || item?.rel || '';
+      return this.audiobookOfflineBusy[key] || (this.isAudiobookOffline(item) ? 'Remove download' : 'Download');
+    },
+
+    async toggleAudiobookOffline(item = this.audioSelected) {
+      const key = item?.id || item?.rel || '';
+      if (!key || this.audiobookOfflineBusy[key] || !window.PiMediaOffline?.saveAudiobook) return;
+      const title = this.audioDisplayTitle(item);
+      if (this.isAudiobookOffline(item)) {
+        await window.PiMediaOffline.removeAudiobook(key);
+        await this._loadOfflineAudiobooks();
+        Alpine.store('app').toast(`Removed ${title} from this device`, 'ok');
+        return;
+      }
+      const tracks = this.audiobookTracks(item).map(track => ({
+        ...track,
+        rel: track.rel || track.path,
+        url: API.audiobookStreamUrl(track.rel || track.path),
+      }));
+      const jobId = `audiobook-offline:${key}`;
+      const downloads = Alpine.store('offlineDownloads');
+      const setBusy = text => { this.audiobookOfflineBusy = { ...this.audiobookOfflineBusy, [key]: text }; };
+      setBusy('Downloading…');
+      downloads?.upsert({ id: jobId, kind: 'audiobook', title, subtitle: 'Saving to this device', status: 'active', done: 0, total: 100, progress: 0 });
+      try {
+        await window.PiMediaOffline.saveAudiobook({
+          id: key,
+          title,
+          author: this.audioDisplayAuthor(item),
+          coverUrl: this.bookRealCoverUrl?.(item) || '',
+        }, tracks, progress => {
+          setBusy(`Downloading ${progress.progress}%`);
+          downloads?.upsert({
+            id: jobId, kind: 'audiobook', title, status: 'active',
+            subtitle: progress.parts > 1 ? `Part ${progress.part} of ${progress.parts}` : 'Saving to this device',
+            done: progress.saved, total: progress.total, progress: progress.progress,
+          });
+        });
+        await this._loadOfflineAudiobooks();
+        downloads?.complete(jobId, { title, subtitle: 'Ready offline' });
+        Alpine.store('app').toast(`${title} is ready offline`, 'ok', 6000);
+      } catch (e) {
+        downloads?.fail(jobId, e.message || 'Could not download this audiobook', { title });
+        Alpine.store('app').toast(e.message || 'Could not download this audiobook', 'bad', 8000);
+      } finally {
+        const next = { ...this.audiobookOfflineBusy };
+        delete next[key];
+        this.audiobookOfflineBusy = next;
+      }
     },
 
     isAudiobookActive(item = {}) {

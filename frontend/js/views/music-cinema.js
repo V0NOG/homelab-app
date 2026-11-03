@@ -803,6 +803,14 @@ function musicCinemaView() {
       this.deleteLibrarySelected();
     },
 
+    async songMenuToggleOffline() {
+      const track = this.libraryTrackFor(this.songMenuItem || this.songMenuTarget) || this.songMenuItem;
+      this.closeSongMenu();
+      if (!track) return;
+      if (this.isMusicOffline(track)) await this.removeMusicOffline(track);
+      else await this.saveMusicOffline(track);
+    },
+
     async songMenuAddPlaylist() {
       const track = this.libraryTrackFor(this.songMenuItem || this.songMenuTarget);
       this.closeSongMenu();

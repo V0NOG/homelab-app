@@ -13,12 +13,14 @@ carries it, and text subtitles are converted to WebVTT and never burned in.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import secrets
 import time
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
 from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -294,6 +296,60 @@ async def watch_item(item_id: str, req: Request, season: str = ""):
         similar = _items(await jf._get(f"/Items/{item_id}/Similar", UserId=uid, Fields=ITEM_FIELDS, Limit=12))
         result["similar"] = [_card(r) for r in similar]
     return JSONResponse(result)
+
+
+def _library_file(jellyfin_path: str, roots: dict[str, Path]) -> Optional[tuple[str, str, Path]]:
+    """Find Jellyfin's file inside PiMedia's own Movies/TV folders.
+
+    Jellyfin and PiMedia mount the same library at different places (for
+    example /media/Movies vs /mnt/media/Movies), so match the longest tail of
+    Jellyfin's path that exists under one of PiMedia's named roots.
+    """
+    parts = PurePosixPath(str(jellyfin_path or "").replace("\\", "/")).parts
+    for name in ("movies", "tv", "media"):
+        root = roots.get(name)
+        if root is None:
+            continue
+        base = root.resolve()
+        for start in range(1, len(parts)):
+            candidate = (base / Path(*parts[start:])).resolve()
+            if str(candidate).startswith(str(base) + os.sep) and candidate.is_file():
+                return name, candidate.relative_to(base).as_posix(), candidate
+    return None
+
+
+@router.get("/items/{item_id}/offline-source")
+async def watch_offline_source(item_id: str, req: Request):
+    """Where a movie or episode lives in PiMedia's Files roots, so the page
+    can save it offline through the same browser-video copy as Files does."""
+    claims = require_auth(req)
+    uid = _user(claims)
+    _check_id(item_id)
+    if not _configured():
+        raise HTTPException(status_code=503, detail="Jellyfin is not configured")
+    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields="Path,MediaSources")
+    if not isinstance(row, dict) or not row.get("Id"):
+        raise HTTPException(status_code=404, detail="Title not found")
+    if str(row.get("Type") or "") not in {"Movie", "Episode"}:
+        raise HTTPException(status_code=400, detail="Choose a movie or an episode to download")
+    sources = [s for s in row.get("MediaSources") or [] if isinstance(s, dict)]
+    paths = [str(row.get("Path") or "")] + [str(s.get("Path") or "") for s in sources]
+    from app.routers.files import _named_roots
+    roots = _named_roots(claims)
+    found = next((hit for hit in (_library_file(p, roots) for p in paths if p) if hit), None)
+    if found is None:
+        raise HTTPException(status_code=404, detail="PiMedia can't see this file in its Movies or TV folders")
+    root, rel, target = found
+    card = _card(row)
+    return JSONResponse({
+        "root": root,
+        "path": rel,
+        "filename": target.name,
+        "size": target.stat().st_size,
+        "title": card.get("title"),
+        "series_title": card.get("series_title"),
+        "type": card.get("type"),
+    })
 
 
 @router.post("/items/{item_id}/favorite")

@@ -114,3 +114,18 @@ def test_frontend_wires_the_player():
     html = (root / "index.html").read_text()
     assert 'id="pmPlayer"' in html and "/js/views/watch.js?v=" in html and "/css/watch.css?v=" in html
     assert (root / "vendor" / "hls-1.5.17.min.js").is_file()
+
+
+def test_library_file_maps_jellyfin_paths_into_pimedia_roots(tmp_path):
+    movies, tv, media = tmp_path / "Movies", tmp_path / "TV", tmp_path
+    (movies / "Heat (1995)").mkdir(parents=True)
+    (movies / "Heat (1995)" / "Heat.mkv").write_bytes(b"x")
+    (tv / "Show" / "Season 01").mkdir(parents=True)
+    (tv / "Show" / "Season 01" / "Show S01E01.mkv").write_bytes(b"x")
+    roots = {"media": media, "movies": movies, "tv": tv}
+
+    root, rel, target = watch._library_file("/media/Movies/Heat (1995)/Heat.mkv", roots)
+    assert (root, rel) == ("movies", "Heat (1995)/Heat.mkv") and target.is_file()
+    assert watch._library_file("/data/tv/Show/Season 01/Show S01E01.mkv", roots)[:2] == ("tv", "Show/Season 01/Show S01E01.mkv")
+    assert watch._library_file("/media/Movies/Missing/Missing.mkv", roots) is None
+    assert watch._library_file("/media/../../etc/passwd", {"movies": movies}) is None
