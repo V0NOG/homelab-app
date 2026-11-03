@@ -511,7 +511,7 @@ html.gs-glass .gsTools .gsBtn.is-danger { border-color: rgba(255,120,110,.4); ba
 
 /* Phone and tablet: one toast at a time, so a burst never covers the page. */
 @media (max-width: 1023px) {
-  html.gs-glass .toastHost > .toast:not(:last-child) { display: none !important; }
+  html.gs-glass .toastHost > .toast:not(:last-of-type) { display: none !important; }
 }
 .gsRowMenu { cursor: pointer; border-radius: 8px; padding: 4px 8px; }
 .gsRowMenu:hover, .gsRowMenu:focus-visible { background: var(--gs-hover, rgba(255,255,255,.1)); outline: none; }

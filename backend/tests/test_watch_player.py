@@ -1,0 +1,116 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.auth import jwt
+from app.routers import watch
+from app.services.media import jellyfin as jf
+
+T = 10_000_000
+STREAMS = [
+    {"Type": "Video", "Index": 0, "Height": 1080},
+    {"Type": "Audio", "Index": 1, "Language": "eng", "DisplayTitle": "English", "Channels": 6, "IsDefault": True},
+    {"Type": "Audio", "Index": 2, "Language": "jpn", "DisplayTitle": "Japanese", "Channels": 2},
+    {"Type": "Subtitle", "Index": 3, "Language": "eng", "DisplayTitle": "English", "Codec": "subrip"},
+    {"Type": "Subtitle", "Index": 4, "Language": "eng", "DisplayTitle": "English SDH", "Codec": "pgssub"},
+]
+
+
+def _client(monkeypatch, *, direct: bool):
+    settings = SimpleNamespace(jwt_secret="watch-test-secret", jwt_expire_minutes=60,
+                               jellyfin_url="http://jf.local:8096", jellyfin_api_key="KEY")
+    monkeypatch.setattr(jwt, "get_settings", lambda: settings)
+    monkeypatch.setattr(watch, "get_settings", lambda: settings)
+    monkeypatch.setattr(jf, "get_settings", lambda: settings)
+    calls = []
+
+    async def fake_get(path, **params):
+        calls.append(("GET", path, params))
+        if path.startswith("/Users/viewer-1/Items/"):
+            return {"Id": "item0001", "Type": "Episode", "Name": "Pilot", "SeriesId": "series01", "SeriesName": "Show",
+                    "RunTimeTicks": 3600 * T, "UserData": {"PlaybackPositionTicks": 600 * T},
+                    "MediaSources": [{"Id": "source01"}]}
+        if path == "/MediaSegments/item0001":
+            return {"Items": [{"Type": "Intro", "StartTicks": 30 * T, "EndTicks": 90 * T}, {"Type": "Unknown", "StartTicks": 0, "EndTicks": 9 * T}]}
+        return {"Items": []}
+
+    async def fake_post(path, body=None, **params):
+        calls.append(("POST", path, body))
+        if path.endswith("/PlaybackInfo"):
+            source = {"Id": "source01", "MediaStreams": STREAMS, "DefaultAudioStreamIndex": 1}
+            if direct and body.get("EnableDirectPlay"):
+                source["SupportsDirectPlay"] = True
+            else:
+                source["TranscodingUrl"] = f"/videos/item0001/master.m3u8?AudioStreamIndex={body.get('AudioStreamIndex', 1)}&api_key=KEY&PlaySessionId=abc"
+            return 200, {"MediaSources": [source], "PlaySessionId": "abc"}
+        return 204, None
+
+    monkeypatch.setattr(jf, "_get", fake_get)
+    monkeypatch.setattr(watch, "_post", fake_post)
+
+    async def fake_send(method, path, params, body=None):
+        calls.append((method, path, body))
+        return 204
+
+    monkeypatch.setattr(watch, "_send", fake_send)
+    app = FastAPI()
+    app.include_router(watch.router, prefix="/api/v1/watch")
+    token = jwt.create_token({"sub": "viewer", "jellyfin_id": "viewer-1", "role": "user"})
+    return TestClient(app), {"Authorization": f"Bearer {token}"}, calls
+
+
+def test_play_direct_file_lists_text_subtitles_and_resumes(monkeypatch):
+    watch._SESSIONS.clear()
+    client, headers, calls = _client(monkeypatch, direct=True)
+    res = client.post("/api/v1/watch/items/item0001/play", json={}, headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["kind"] == "file"
+    assert data["url"].endswith("/file")
+    assert data["start_seconds"] == 600
+    assert [a["index"] for a in data["audio"]] == [1, 2]
+    assert data["audio"][0]["selected"] is True
+    # Image subtitles (PGS) cannot become WebVTT and are not offered.
+    assert [s["index"] for s in data["subtitles"]] == [3]
+    assert data["segments"] == [{"type": "intro", "start": 30.0, "end": 90.0}]
+    session = watch._SESSIONS[data["token"]]
+    assert "KEY" not in session.locator and session.user == "viewer-1"
+    info = next(c for c in calls if c[1].endswith("/PlaybackInfo"))
+    assert info[2]["UserId"] == "viewer-1" and info[2]["SubtitleStreamIndex"] == -1
+
+
+def test_other_audio_track_is_an_hls_stream_without_secrets(monkeypatch):
+    watch._SESSIONS.clear()
+    client, headers, _ = _client(monkeypatch, direct=True)
+    data = client.post("/api/v1/watch/items/item0001/play", json={"audio_index": 2}, headers=headers).json()
+    assert data["kind"] == "hls"
+    assert [a["index"] for a in data["audio"] if a["selected"]] == [2]
+    session = watch._SESSIONS[data["token"]]
+    assert "api_key" not in session.locator and "AudioStreamIndex=2" in session.locator
+
+
+def test_stream_routes_need_a_live_token_and_progress_is_owner_only(monkeypatch):
+    watch._SESSIONS.clear()
+    client, headers, _ = _client(monkeypatch, direct=True)
+    assert client.get("/api/v1/watch/stream/nope/file").status_code == 404
+    data = client.post("/api/v1/watch/items/item0001/play", json={}, headers=headers).json()
+    other = {"Authorization": "Bearer " + jwt.create_token({"sub": "x", "jellyfin_id": "someone-else"})}
+    res = client.post("/api/v1/watch/progress", json={"token": data["token"], "position": 5}, headers=other)
+    assert res.status_code == 403
+    assert client.post("/api/v1/watch/progress", json={"token": data["token"], "position": 700, "event": "stop"}, headers=headers).json()["ok"]
+    assert data["token"] not in watch._SESSIONS
+
+
+def test_item_ids_are_validated(monkeypatch):
+    client, headers, _ = _client(monkeypatch, direct=True)
+    assert client.get("/api/v1/watch/items/..%2F..%2Fetc", headers=headers).status_code in (400, 404)
+    assert client.get("/api/v1/watch/items/bad id!", headers=headers).status_code == 400
+
+
+def test_frontend_wires_the_player():
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    html = (root / "index.html").read_text()
+    assert 'id="pmPlayer"' in html and "/js/views/watch.js?v=" in html and "/css/watch.css?v=" in html
+    assert (root / "vendor" / "hls-1.5.17.min.js").is_file()

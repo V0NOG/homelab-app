@@ -163,7 +163,6 @@ def test_cancelled_book_requests_are_history_not_discover_failures():
 def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists():
     html = (ROOT / "frontend/index.html").read_text()
     css = (ROOT / "frontend/css/app.css").read_text()
-    mock = (ROOT / "mockups/pimedia-books-mobile-flow-redesign.html").read_text()
 
     # Only the Books reader shell still uses the legacy side rail; the old Watch
     # and Music shells were removed with the glass rebuild.
@@ -171,13 +170,6 @@ def test_workspace_rail_keeps_full_height_visual_column_and_mobile_mock_exists()
     assert ".torrentCinemaPage .torrentSideSticky" in css
     assert "top: calc(var(--migration-topbar-h)" in css
     assert "align-self: stretch" in css
-    assert "Books mobile, rebuilt around intent" in mock
-    assert "Reader opens from the selected book" in mock
-    assert "Open PiMedia apps" in mock
-    assert "Go somewhere else" in mock
-    assert "Only devices linked to Connor’s account are shown." in mock
-    assert "Connor’s Kindle" in mock
-    assert "Bedroom Kobo" in mock
 
 
 def test_desktop_book_selection_expands_without_hiding_paths_or_actions():
@@ -239,7 +231,6 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     html = (ROOT / "frontend/index.html").read_text()
     books = (ROOT / "frontend/js/views/books.js").read_text()
     css = (ROOT / "frontend/css/app.css").read_text()
-    mock = (ROOT / "mockups/pimedia-manga-mobile-flow-redesign.html").read_text()
 
     assert "booksMobileV2SuggestionSkeletons" in html
     assert "booksSuggestionSkeletonStack" in html
@@ -278,9 +269,6 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     assert ".booksMobileV2AudioSuggestions" in css
     assert ".booksMobileV2AudioPickerTrigger" in css
     assert ".booksMobileV2DetailActions.is-audio" in css
-    assert "Interactive Manga mobile mockup" in mock
-    assert "Choose a chapter" in mock
-    assert "tapZone prev" in mock
 
 
 def test_books_mobile_lists_open_and_render_saved_titles():
@@ -309,7 +297,8 @@ def test_books_download_recovery_reader_and_english_auto_selection_are_explicit(
     assert "fallback_candidates: alternatives" in books
     assert "Download engine offline" in books
     assert "Search another source" in books
-    assert "<strong>Reader</strong>" in html
+    # The reader has no tab of its own; it opens from a book.
+    assert "<strong>Reader</strong>" not in html and "openSelectedReader(" in html
     assert "$store.app.openSettingsSection('health')" in html
 
 

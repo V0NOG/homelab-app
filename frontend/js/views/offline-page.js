@@ -1539,6 +1539,18 @@ function offlineView() {
       }
     },
 
+    // ── Library-kit Offline page (desktop) ───────────────────────────────
+    lkQuotaLeft: '',
+    lkSavingRows() {
+      return this.downloadRows().filter(job => ['active', 'queued', 'paused', 'pausing', 'cancelling'].includes(job.status));
+    },
+    async lkCheckStorage() {
+      try {
+        const est = await navigator.storage?.estimate?.();
+        if (est?.quota) this.lkQuotaLeft = this.fmtSize(Math.max(0, est.quota - (est.usage || 0)));
+      } catch {}
+    },
+
     downloadRows() {
       return Alpine.store('offlineDownloads')?.items || [];
     },

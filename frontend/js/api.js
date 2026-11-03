@@ -622,6 +622,18 @@ const API = (() => {
     servicesStorage:       () => get('/api/services/storage'),
     storageCategories:        () => get('/api/services/storage/categories'),
     storageCategoriesRefresh: () => get('/api/services/storage/categories?refresh=true'),
+    // Watch: the user's Jellyfin library and in-app playback
+    watchArtCookie:   () => {
+      const t = token();
+      if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/watch/img`;
+    },
+    watchHome:        () => cachedGet('/api/v1/watch/home', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
+    watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
+    watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
+    watchProgress:    (body) => post('/api/v1/watch/progress', body, { timeoutMs: 8000 }),
+    watchFavorite:    (id, favorite) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/favorite`, { favorite }), '/api/v1/watch/home'),
+    watchPlayed:      (id, played) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/played`, { played }), '/api/v1/watch/home'),
     jellyfinRecentlyAdded: () => cachedGet('/api/v1/jellyfin/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     jellyfinNowPlaying:    () => get('/api/v1/jellyfin/now-playing', { timeoutMs: 2500 }),
     jellyfinRefresh:       () => post('/api/v1/jellyfin/refresh'),

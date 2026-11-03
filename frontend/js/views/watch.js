@@ -1,0 +1,640 @@
+/* Watch: the user's Jellyfin library (Netflix-style home, Movies, TV, title
+ * pages) and the in-app player. The player is a global store so any page can
+ * open it: Alpine.store('player').play(itemId).
+ *
+ * Playback follows the pios web player: the server picks direct play or an
+ * H.264/AAC HLS transcode, another audio track is a new stream, and text
+ * subtitles arrive as WebVTT which this file renders itself (so size and
+ * delay can be changed). hls.js is loaded on first use, Safari plays HLS
+ * natively.
+ */
+(() => {
+  const HLS_SRC = '/vendor/hls-1.5.17.min.js';
+  const PREFS_KEY = 'pm_player_prefs';
+  const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const SUB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']];
+  const QUALITIES = [['auto', 'Auto (best)'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p (data saver)']];
+  const SEGMENT_LABELS = { intro: 'Skip intro', recap: 'Skip recap', outro: 'Skip credits', preview: 'Skip preview', commercial: 'Skip ad' };
+
+  let hlsLoading = null;
+  function loadHls() {
+    if (window.Hls) return Promise.resolve(window.Hls);
+    if (hlsLoading) return hlsLoading;
+    hlsLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = HLS_SRC;
+      s.onload = () => resolve(window.Hls);
+      s.onerror = () => { hlsLoading = null; reject(new Error('Could not load the video engine')); };
+      document.head.appendChild(s);
+    });
+    return hlsLoading;
+  }
+
+  function readPrefs() {
+    try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {}; } catch { return {}; }
+  }
+  function writePrefs(p) {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* optional */ }
+  }
+
+  function parseTime(t) {
+    const parts = t.trim().split(':').map(Number);
+    while (parts.length < 3) parts.unshift(0);
+    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  }
+  function parseVtt(text) {
+    const cues = [];
+    const blocks = String(text || '').replace(/\r/g, '').split(/\n\n+/);
+    for (const block of blocks) {
+      const lines = block.split('\n');
+      const i = lines.findIndex(l => l.includes('-->'));
+      if (i < 0) continue;
+      const [a, b] = lines[i].split('-->');
+      const start = parseTime(a), end = parseTime(String(b).trim().split(/\s+/)[0]);
+      const body = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+      if (body && end > start) cues.push({ start, end, text: body });
+    }
+    return cues.sort((x, y) => x.start - y.start);
+  }
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+  }
+  function runtimeLabel(sec) {
+    sec = Number(sec) || 0;
+    if (!sec) return '';
+    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    return h ? `${h} h ${m} m` : `${m} min`;
+  }
+
+  window.PiMediaWatchFmt = { fmt, runtimeLabel };
+
+  document.addEventListener('alpine:init', () => {
+    const prefs = readPrefs();
+
+    Alpine.store('player', {
+      open: false,
+      loading: false,
+      error: '',
+      item: null,
+      token: '',
+      kind: '',
+      duration: 0,
+      current: 0,
+      buffered: 0,
+      paused: true,
+      waiting: false,
+      volume: Number(prefs.volume ?? 1),
+      muted: !!prefs.muted,
+      audio: [],
+      subtitles: [],
+      subIndex: -1,
+      cues: [],
+      caption: '',
+      segments: [],
+      next: null,
+      menu: '',
+      speed: 1,
+      subSize: prefs.subSize || 'm',
+      subDelay: 0,
+      quality: prefs.quality || 'auto',
+      controls: true,
+      ended: false,
+      upNext: 0,
+      upNextDismissed: false,
+      hover: null,
+      episodes: [],
+      episodesSeason: '',
+      fullscreen: false,
+      SPEEDS, SUB_SIZES, QUALITIES,
+      _hls: null,
+      _hideTimer: null,
+      _progressTimer: null,
+      _upNextTimer: null,
+      _lastReport: 0,
+      _keyHandler: null,
+
+      video() { return document.getElementById('pmPlayerVideo'); },
+      root() { return document.getElementById('pmPlayer'); },
+      fmt, runtimeLabel,
+
+      title() {
+        const it = this.item || {};
+        return it.type === 'episode' ? (it.series_title || it.title) : (it.title || '');
+      },
+      subtitle() {
+        const it = this.item || {};
+        if (it.type === 'episode') return [it.code, it.title].filter(Boolean).join(' · ');
+        return [it.year, runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ');
+      },
+      pct() { return this.duration ? Math.min(100, this.current / this.duration * 100) : 0; },
+      bufferedPct() { return this.duration ? Math.min(100, this.buffered / this.duration * 100) : 0; },
+      remaining() { return '−' + fmt(Math.max(0, this.duration - this.current)); },
+      activeSegment() {
+        const t = this.current;
+        return this.segments.find(s => t >= s.start && t < s.end - 1) || null;
+      },
+      skipLabel() { const s = this.activeSegment(); return s ? (SEGMENT_LABELS[s.type] || 'Skip') : ''; },
+      selectedAudio() { return this.audio.find(a => a.selected) || this.audio[0] || null; },
+      selectedSub() { return this.subtitles.find(s => s.index === this.subIndex) || null; },
+      audioLabel(a) { return [a.language && a.label && !a.label.toLowerCase().includes(String(a.language).toLowerCase()) ? a.language : '', a.label].filter(Boolean).join(' '); },
+      speedLabel() { return this.speed === 1 ? 'Normal' : this.speed + '×'; },
+      subSizeLabel() { return (SUB_SIZES.find(s => s[0] === this.subSize) || SUB_SIZES[1])[1]; },
+      qualityLabel() { return (QUALITIES.find(q => q[0] === this.quality) || QUALITIES[0])[1]; },
+      upNextVisible() {
+        if (!this.next || this.upNextDismissed || !this.duration) return false;
+        if (this.ended) return true;
+        const outro = this.segments.find(s => s.type === 'outro');
+        const at = outro ? outro.start : this.duration - 25;
+        return this.current >= at && this.current < this.duration;
+      },
+      markers() {
+        return this.duration ? this.segments.filter(s => s.start < this.duration).map(s => ({
+          type: s.type, left: s.start / this.duration * 100, width: Math.max(0.4, (Math.min(s.end, this.duration) - s.start) / this.duration * 100),
+        })) : [];
+      },
+
+      async play(itemId, opts = {}) {
+        if (!itemId) return;
+        if (this.open && this.token) await this._stop('stop');
+        Object.assign(this, {
+          open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
+          menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
+          subDelay: 0, speed: 1, episodes: [], episodesSeason: '',
+        });
+        document.documentElement.classList.add('pm-player-open');
+        this._bindKeys();
+        this.poke();
+        try {
+          const body = { quality: this.quality };
+          if (opts.audio_index != null) body.audio_index = opts.audio_index;
+          if (opts.start != null) body.start_seconds = opts.start;
+          if (opts.replace_token) body.replace_token = opts.replace_token;
+          const data = await API.watchPlay(itemId, body);
+          if (!this.open) return;
+          this.item = data.item;
+          this.token = data.token;
+          this.kind = data.kind;
+          this.duration = Number(data.duration || 0);
+          this.audio = data.audio || [];
+          this.subtitles = data.subtitles || [];
+          this.segments = data.segments || [];
+          this.next = data.next || null;
+          await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
+          if (opts.keepSub != null) this.setSub(opts.keepSub, false);
+          else this._autoSub();
+        } catch (e) {
+          this.loading = false;
+          this.error = e?.message || 'This title could not be played.';
+        }
+      },
+
+      async _attach(url, kind, start) {
+        const v = this.video();
+        if (!v) throw new Error('Player is not ready');
+        this._detach();
+        v.volume = this.volume;
+        v.muted = this.muted;
+        v.playbackRate = this.speed;
+        const native = kind === 'file' || v.canPlayType('application/vnd.apple.mpegurl');
+        if (native) {
+          v.src = url;
+          const seek = () => { if (start > 1) v.currentTime = start; v.removeEventListener('loadedmetadata', seek); };
+          v.addEventListener('loadedmetadata', seek);
+        } else {
+          const Hls = await loadHls();
+          if (!Hls?.isSupported()) throw new Error('This browser cannot play streamed video.');
+          const hls = new Hls({ startPosition: start > 1 ? start : -1, enableWorker: false, maxBufferLength: 40, backBufferLength: 60 });
+          this._hls = hls;
+          hls.on(Hls.Events.ERROR, (_e, d) => {
+            if (!d.fatal) return;
+            if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+            this.error = d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped loading. Check the server and try again.' : 'This video could not be played.';
+            this.loading = false;
+          });
+          hls.loadSource(url);
+          hls.attachMedia(v);
+        }
+        try { await v.play(); } catch { this.paused = true; }
+        this._startProgress();
+      },
+
+      _detach() {
+        const v = this.video();
+        if (this._hls) { try { this._hls.destroy(); } catch {} this._hls = null; }
+        if (v) { v.removeAttribute('src'); try { v.load(); } catch {} }
+      },
+
+      _autoSub() {
+        const p = readPrefs();
+        if (p.subLang) {
+          const match = this.subtitles.find(s => !s.forced && s.language === p.subLang) || this.subtitles.find(s => s.language === p.subLang);
+          if (match) return this.setSub(match.index, false);
+        }
+        const forced = this.subtitles.find(s => s.forced);
+        this.setSub(forced ? forced.index : -1, false);
+      },
+
+      async setSub(index, remember = true) {
+        this.subIndex = index;
+        this.cues = [];
+        this.caption = '';
+        if (remember) {
+          const p = readPrefs();
+          p.subLang = index < 0 ? '' : (this.selectedSub()?.language || '');
+          writePrefs(p);
+        }
+        const sub = this.selectedSub();
+        if (!sub) return;
+        try {
+          const res = await fetch(sub.url, { cache: 'no-store' });
+          if (!res.ok) throw new Error();
+          if (this.subIndex !== index) return;
+          this.cues = parseVtt(await res.text());
+          this._tickCaption();
+        } catch {
+          Alpine.store('app')?.toast?.('Those subtitles could not be loaded.', 'warn');
+        }
+      },
+
+      toggleSubs() {
+        if (this.subIndex >= 0) return this.setSub(-1);
+        const p = readPrefs();
+        const pick = this.subtitles.find(s => s.language === p.subLang && !s.forced) || this.subtitles.find(s => !s.forced) || this.subtitles[0];
+        if (pick) this.setSub(pick.index);
+      },
+
+      _tickCaption() {
+        if (!this.cues.length) { this.caption = ''; return; }
+        const t = this.current - this.subDelay;
+        let lo = 0, hi = this.cues.length - 1, hit = '';
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1, c = this.cues[mid];
+          if (t < c.start) hi = mid - 1;
+          else if (t >= c.end) lo = mid + 1;
+          else { hit = c.text; break; }
+        }
+        this.caption = hit;
+      },
+
+      async setAudio(index) {
+        if (this.selectedAudio()?.index === index) { this.menu = ''; return; }
+        const pos = this.video()?.currentTime || this.current;
+        this.menu = '';
+        await this.play(this.item.id, { item: this.item, audio_index: index, start: pos, replace_token: this.token, keepSub: this.subIndex });
+      },
+
+      async setQuality(q) {
+        this.quality = q;
+        const p = readPrefs(); p.quality = q; writePrefs(p);
+        const pos = this.video()?.currentTime || this.current;
+        this.menu = '';
+        await this.play(this.item.id, { item: this.item, audio_index: this.selectedAudio()?.index, start: pos, replace_token: this.token, keepSub: this.subIndex });
+      },
+
+      setSpeed(s) { this.speed = s; const v = this.video(); if (v) v.playbackRate = s; },
+      setSubSize(s) { this.subSize = s; const p = readPrefs(); p.subSize = s; writePrefs(p); },
+      nudgeSubDelay(d) { this.subDelay = Math.round((this.subDelay + d) * 10) / 10; this._tickCaption(); },
+
+      toggle() {
+        const v = this.video(); if (!v) return;
+        if (this.ended) { this.ended = false; v.currentTime = 0; }
+        if (v.paused) v.play().catch(() => {}); else v.pause();
+        this.poke();
+      },
+      seekBy(d) { const v = this.video(); if (v) { v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d)); this.poke(); } },
+      seekTo(sec) { const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; } },
+      seekFromEvent(e) {
+        const r = e.currentTarget.getBoundingClientRect();
+        this.seekTo((Math.min(Math.max(e.clientX - r.left, 0), r.width) / r.width) * this.duration);
+      },
+      hoverFromEvent(e) {
+        const r = e.currentTarget.getBoundingClientRect();
+        const x = Math.min(Math.max(e.clientX - r.left, 0), r.width);
+        this.hover = { left: x / r.width * 100, time: fmt(x / r.width * this.duration) };
+      },
+      skipSegment() { const s = this.activeSegment(); if (s) this.seekTo(s.end); },
+      setVolume(v) {
+        this.volume = Math.max(0, Math.min(1, Number(v)));
+        this.muted = this.volume === 0;
+        const el = this.video(); if (el) { el.volume = this.volume; el.muted = this.muted; }
+        const p = readPrefs(); p.volume = this.volume; p.muted = this.muted; writePrefs(p);
+      },
+      toggleMute() {
+        this.muted = !this.muted;
+        const el = this.video(); if (el) el.muted = this.muted;
+        const p = readPrefs(); p.muted = this.muted; writePrefs(p);
+      },
+      async toggleFullscreen() {
+        const root = this.root(), v = this.video();
+        try {
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+          } else if (root?.requestFullscreen) {
+            await root.requestFullscreen();
+          } else if (v?.webkitEnterFullscreen) {
+            v.webkitEnterFullscreen();
+          }
+        } catch {}
+      },
+      async pip() {
+        const v = this.video();
+        try {
+          if (document.pictureInPictureElement) await document.exitPictureInPicture();
+          else if (v?.requestPictureInPicture) await v.requestPictureInPicture();
+        } catch { Alpine.store('app')?.toast?.('Picture in picture is not available here.', 'warn'); }
+      },
+      canPip() { return !!document.pictureInPictureEnabled; },
+
+      playNext() {
+        if (!this.next) return;
+        const n = this.next;
+        this.play(n.id, { item: n, start: 0, keepSub: this.subIndex });
+      },
+      cancelUpNext() { this.upNextDismissed = true; this.upNext = 0; clearInterval(this._upNextTimer); this._upNextTimer = null; },
+
+      async openMenu(name) {
+        this.menu = this.menu === name ? '' : name;
+        this.poke();
+        if (this.menu === 'episodes' && this.item?.series_id && !this.episodes.length) {
+          await this.loadEpisodes(this.item.season_id || '');
+        }
+      },
+      async loadEpisodes(season) {
+        try {
+          const data = await API.watchItem(this.item.series_id, season);
+          this.episodes = data.episodes || [];
+          this.episodesSeason = data.season_id || season;
+          this._seasons = data.seasons || [];
+        } catch { this.episodes = []; }
+      },
+      seasons() { return this._seasons || []; },
+      _seasons: [],
+
+      poke() {
+        this.controls = true;
+        clearTimeout(this._hideTimer);
+        this._hideTimer = setTimeout(() => {
+          if (!this.paused && !this.menu && !this.loading) this.controls = false;
+        }, 3200);
+      },
+
+      // video element events
+      onTime() {
+        const v = this.video(); if (!v) return;
+        this.current = v.currentTime;
+        if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
+        if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
+        this._tickCaption();
+        if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
+      },
+      onPlay() { this.paused = false; this.loading = false; this.waiting = false; this.poke(); this._report('progress'); },
+      onPause() { this.paused = true; this.controls = true; this._report('pause'); },
+      onWaiting() { this.waiting = true; },
+      onPlaying() { this.waiting = false; this.loading = false; },
+      onEnded() {
+        this.ended = true; this.paused = true; this.controls = true;
+        this._report('ended');
+        if (this.next && !this.upNextDismissed && !this._upNextTimer) this._startUpNext();
+      },
+      onError() {
+        if (this._hls) return;
+        const v = this.video();
+        if (!v?.error) return;
+        this.loading = false;
+        this.error = v.error.code === 4 ? 'This video uses a format this device cannot play.' : 'The video could not be loaded.';
+      },
+
+      _startUpNext() {
+        this.upNext = 10;
+        clearInterval(this._upNextTimer);
+        this._upNextTimer = setInterval(() => {
+          if (this.upNextDismissed || !this.open) { clearInterval(this._upNextTimer); this._upNextTimer = null; return; }
+          if (this.paused && !this.ended) return;
+          this.upNext -= 1;
+          if (this.upNext <= 0) { clearInterval(this._upNextTimer); this._upNextTimer = null; this.playNext(); }
+        }, 1000);
+      },
+
+      _startProgress() {
+        clearInterval(this._progressTimer);
+        this._progressTimer = setInterval(() => { if (!this.paused) this._report('progress'); }, 15000);
+      },
+
+      _report(event) {
+        if (!this.token) return Promise.resolve();
+        const now = Date.now();
+        if (event === 'progress' && now - this._lastReport < 5000) return Promise.resolve();
+        this._lastReport = now;
+        return API.watchProgress({
+          token: this.token, event, position: this.video()?.currentTime || this.current,
+          paused: this.paused, subtitle_index: this.subIndex >= 0 ? this.subIndex : null,
+        }).catch(() => {});
+      },
+
+      async _stop(event) {
+        clearInterval(this._progressTimer);
+        clearInterval(this._upNextTimer); this._upNextTimer = null;
+        const token = this.token;
+        if (token && !this.ended) await this._report(event || 'stop');
+        this.token = '';
+        this._detach();
+      },
+
+      async close() {
+        await this._stop('stop');
+        if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
+        this.open = false;
+        this.menu = '';
+        document.documentElement.classList.remove('pm-player-open');
+        this._unbindKeys();
+        API.invalidateCache?.('/api/v1/watch/home');
+        window.dispatchEvent(new CustomEvent('pimedia:watch-changed'));
+      },
+
+      _bindKeys() {
+        if (this._keyHandler) return;
+        this._keyHandler = (e) => {
+          if (!this.open || e.target?.closest?.('input,textarea,select')) return;
+          const k = e.key;
+          const handled = {
+            ' ': () => this.toggle(), k: () => this.toggle(),
+            ArrowLeft: () => this.seekBy(-10), ArrowRight: () => this.seekBy(10), j: () => this.seekBy(-10), l: () => this.seekBy(10),
+            ArrowUp: () => this.setVolume(this.volume + 0.1), ArrowDown: () => this.setVolume(this.volume - 0.1),
+            m: () => this.toggleMute(), f: () => this.toggleFullscreen(), c: () => this.toggleSubs(),
+            n: () => this.playNext(), s: () => this.skipSegment(), p: () => this.pip(),
+            '>': () => this.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed) + 1)]),
+            '<': () => this.setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(this.speed) - 1)]),
+            '?': () => this.openMenu('help'),
+            Escape: () => { if (this.menu) this.menu = ''; else if (!document.fullscreenElement) this.close(); },
+          }[k];
+          if (!handled) return;
+          e.preventDefault();
+          e.stopPropagation();
+          handled();
+          this.poke();
+        };
+        document.addEventListener('keydown', this._keyHandler, true);
+        document.addEventListener('fullscreenchange', this._fsHandler = () => { this.fullscreen = !!document.fullscreenElement; });
+      },
+      _unbindKeys() {
+        if (this._keyHandler) document.removeEventListener('keydown', this._keyHandler, true);
+        if (this._fsHandler) document.removeEventListener('fullscreenchange', this._fsHandler);
+        this._keyHandler = null;
+      },
+    });
+  });
+
+  // ── Library component (lives inside the Watch tab) ──────────────────────
+  window.pmWatch = function pmWatch() {
+    return {
+      wHome: null,
+      wHomeLoading: false,
+      wHomeError: '',
+      wGrid: [],
+      wGridType: '',
+      wGridTotal: 0,
+      wGridSort: 'added',
+      wGridQuery: '',
+      wGridLoading: false,
+      wTitle: null,
+      wTitleLoading: false,
+      wSeasonOpen: false,
+      wBill: 0,
+      fmt, runtimeLabel,
+
+      wHomeMode: false,
+      wInitHome() {
+        this.wHomeMode = true;
+        API.watchArtCookie();
+        this.wLoadHome();
+        window.addEventListener('pimedia:watch-changed', () => this.wLoadHome(true));
+      },
+      wInit() {
+        API.watchArtCookie();
+        window.addEventListener('pimedia:watch-open', (event) => {
+          const it = event.detail;
+          if (!it) return;
+          if (typeof this.setTorrentDesktopSection === 'function' && !['home', 'movies', 'shows'].includes(this.desktopTorrentSection)) this.setTorrentDesktopSection('home');
+          setTimeout(() => this.wOpenTitle(it), 30);
+        });
+        window.addEventListener('pimedia:watch-changed', () => { this.wLoadHome(true); if (this.wTitle) this.wOpenTitle(this.wTitle.item, this.wTitle.season_id, true); });
+      },
+      wSection() {
+        return this.desktopTorrentSection;
+      },
+      wSync(section) {
+        if (this.wTitle) this.wTitle = null;
+        if (section === 'home' && !this.wHome && !this.wHomeLoading) this.wLoadHome();
+        if (section === 'movies' || section === 'shows') {
+          const type = section === 'movies' ? 'movie' : 'series';
+          if (this.wGridType !== type) { this.wGridType = type; this.wGrid = []; this.wGridQuery = ''; this.wLoadGrid(); }
+        }
+      },
+      async wLoadHome(force = false) {
+        if (this.wHomeLoading) return;
+        this.wHomeLoading = true;
+        this.wHomeError = '';
+        try {
+          if (force) API.invalidateCache?.('/api/v1/watch/home');
+          this.wHome = await API.watchHome();
+        } catch (e) {
+          this.wHomeError = e?.message || 'Your library could not be loaded.';
+        } finally { this.wHomeLoading = false; }
+      },
+      async wLoadGrid(more = false) {
+        this.wGridLoading = true;
+        try {
+          const data = await API.watchLibrary({ type: this.wGridType, sort: this.wGridSort, q: this.wGridQuery, start: more ? this.wGrid.length : 0, limit: 60 });
+          this.wGrid = more ? [...this.wGrid, ...(data.items || [])] : (data.items || []);
+          this.wGridTotal = data.total || this.wGrid.length;
+        } catch { if (!more) this.wGrid = []; }
+        finally { this.wGridLoading = false; }
+      },
+      wBillboard() { return this.wHome?.billboard || null; },
+      wRows() { return this.wHome?.rows || []; },
+      wMeta(it) {
+        if (!it) return [];
+        return [it.year, it.rating, it.type === 'series' ? (it.unplayed_count ? `${it.unplayed_count} unwatched` : 'Series') : runtimeLabel(it.runtime_seconds), (it.genres || []).slice(0, 2).join(' · ')].filter(Boolean);
+      },
+      wCardSub(it) {
+        if (it.type === 'episode') {
+          const left = it.runtime_seconds && it.position_seconds ? `${Math.max(1, Math.round((it.runtime_seconds - it.position_seconds) / 60))} min left` : 'Up next';
+          return [it.code, left].filter(Boolean).join(' · ');
+        }
+        if (it.position_seconds && it.runtime_seconds) return `${runtimeLabel(it.runtime_seconds - it.position_seconds)} left`;
+        return [it.year, it.type === 'series' ? 'Series' : runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ');
+      },
+      wCardTitle(it) { return it.type === 'episode' ? (it.series_title || it.title) : it.title; },
+      wWideArt(it) { return it.thumb || it.backdrop || it.poster; },
+      wActivate(it) {
+        if (!it) return;
+        if (it.type === 'episode' || (it.type === 'movie' && it.position_seconds)) return this.wPlay(it);
+        this.wOpenTitle(it);
+      },
+      wPlay(it, start) {
+        Alpine.store('player').play(it.id, { item: it, ...(start != null ? { start } : {}) });
+      },
+      async wOpenTitle(it, season = '', quiet = false) {
+        if (!it?.id) return;
+        if (this.wHomeMode) {
+          Alpine.store('app').showTab('torrent_cinema');
+          setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:watch-open', { detail: it })), 60);
+          return;
+        }
+        if (!quiet) { this.wTitleLoading = true; this.wTitle = { item: it, episodes: [], seasons: [] }; }
+        try {
+          const id = it.type === 'episode' && it.series_id ? it.series_id : it.id;
+          const data = await API.watchItem(id, season);
+          this.wTitle = data;
+          if (!quiet) Alpine.nextTick(() => document.querySelector('.pmWatchTitle')?.scrollTo?.({ top: 0 }));
+        } catch (e) {
+          if (!quiet) { this.wTitle = null; Alpine.store('app')?.toast?.(e?.message || 'That title could not be opened.', 'error'); }
+        } finally { this.wTitleLoading = false; }
+      },
+      wCloseTitle() { this.wTitle = null; },
+      wTitleItem() { return this.wTitle?.item || {}; },
+      wPrimary() {
+        const t = this.wTitle; if (!t) return null;
+        const it = t.item || {};
+        if (it.type === 'series') {
+          const n = t.next_up;
+          if (n) return { label: n.position_seconds ? `Resume ${n.code || ''}`.trim() : `Play ${n.code || ''}`.trim(), item: n };
+          const first = (t.episodes || [])[0];
+          return first ? { label: `Play ${first.code || ''}`.trim(), item: first } : null;
+        }
+        return { label: it.position_seconds ? 'Resume' : 'Play', item: it };
+      },
+      wSeasonLabel() {
+        const s = (this.wTitle?.seasons || []).find(x => x.id === this.wTitle?.season_id);
+        return s?.title || 'Season';
+      },
+      wSeasonStats() {
+        const eps = this.wTitle?.episodes || [];
+        const watched = eps.filter(e => e.played).length;
+        return `${eps.length} episode${eps.length === 1 ? '' : 's'}${watched ? ` · ${watched} watched` : ''}`;
+      },
+      async wPickSeason(id) {
+        this.wSeasonOpen = false;
+        if (!this.wTitle) return;
+        const it = this.wTitle.item;
+        await this.wOpenTitle(it, id, true);
+      },
+      async wToggleFavorite(it) {
+        const next = !it.favorite;
+        it.favorite = next;
+        try { await API.watchFavorite(it.id, next); Alpine.store('app')?.toast?.(next ? `Added ${it.title} to My list` : `Removed ${it.title} from My list`, 'ok'); this.wLoadHome(true); }
+        catch { it.favorite = !next; Alpine.store('app')?.toast?.('Jellyfin did not save that change.', 'error'); }
+      },
+      async wTogglePlayed(it) {
+        const next = !it.played;
+        it.played = next;
+        try { await API.watchPlayed(it.id, next); }
+        catch { it.played = !next; Alpine.store('app')?.toast?.('Jellyfin did not save that change.', 'error'); }
+      },
+      wSearch() { this.wLoadGrid(false); },
+    };
+  };
+})();

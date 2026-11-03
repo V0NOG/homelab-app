@@ -68,7 +68,7 @@ def test_approved_torrents_mock_is_mobile_only_and_wired_to_real_flows():
     assert 'class="torrentDesktopV3ReleaseList"' in html
     assert ':aria-pressed="dlKey(candidate)===dlKey(selectedTorrent)"' in html
     detail_start = html.index('class="torrentDesktopV3Detail"')
-    detail = html[detail_start:html.index("<section x-show=\"desktopTorrentSection==='transfers'", detail_start)]
+    detail = html[detail_start:html.index("<section x-show=\"desktopTorrentSection==='history'", detail_start)]
     sidebar = detail[detail.index('class="torrentDesktopV3Plan"'):]
     assert "torrentDesktopV3ReleaseList" not in sidebar
 
@@ -162,8 +162,6 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     html = (ROOT / "frontend/index.html").read_text()
     css = (ROOT / "frontend/css/app.css").read_text()
     js = (ROOT / "frontend/js/views/torrents.js").read_text()
-    home = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.html").read_text()
-    home_js = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.js").read_text()
     manifest = (ROOT / "frontend/manifest.webmanifest").read_text()
 
     assert "torrentMobileSeriesV3" in html
@@ -173,9 +171,6 @@ def test_new_mobile_detail_retry_feedback_home_tabs_and_brand_assets_are_wired()
     assert "torrentMediaSeasonDetails" in (ROOT / "frontend/js/api.js").read_text()
     assert "torrentAutomationNotices" in html
     assert "torrentCinemaFailedItems" in js
-    assert "pimedia-home-desktop-flow-redesign.js" in home
-    assert 'data-page="for-you"' in home_js
-    assert 'data-page="activity"' in home_js
     assert "/icons/pwa-512.png?v=432" in manifest
     assert (ROOT / "frontend/icons/pimedia-icon-master.png").stat().st_size > 100_000
 

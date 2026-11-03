@@ -164,8 +164,28 @@ document.addEventListener('alpine:init', () => {
     // Theme — reactive so glass switcher + bindings update
     theme: localStorage.getItem('hl_theme') || 'dark',
 
-    // Toast system
+    // Toast system (glass toasts: actions, countdown ring, hover pauses,
+    // at most 3 visible; the rest fold into the notification centre).
     _toasts: [],
+    _toastTimers: {},
+    toastMaxVisible: 3,
+
+    // Notification centre (the bell in every top bar). Persisted per browser
+    // for 7 days so a missed toast is never lost.
+    notifications: (() => {
+      try {
+        const raw = JSON.parse(localStorage.getItem('hl_notifications_v1') || '[]');
+        const cutoff = Date.now() - 7 * 864e5;
+        return Array.isArray(raw) ? raw.filter(n => n && n.time > cutoff).slice(0, 60) : [];
+      } catch { return []; }
+    })(),
+    notifPanelOpen: false,
+    notifFilter: 'all',
+    notifPanelPos: { top: 76, right: 22 },
+
+    // Shared glass confirm dialog: `await $store.app.confirm({...})`.
+    confirmDialog: { open: false, title: '', message: '', confirmLabel: 'Confirm', cancelLabel: 'Cancel', tone: 'primary', icon: 'info', checkLabel: '', checkDetail: '', checked: false, thumb: '' },
+    _confirmResolve: null,
 
     // Queue poll interval
     _pollTimer: null,
@@ -604,17 +624,218 @@ document.addEventListener('alpine:init', () => {
       localStorage.setItem('hl_sidebar_collapsed', this.sidebarCollapsed ? '1' : '0');
     },
 
-    toast(msg, type = 'info', duration) {
-      if (duration == null) duration = type === 'bad' ? 8000 : 3500;
+    toast(msg, type = 'info', duration, opts = {}) {
+      if (duration && typeof duration === 'object') { opts = duration; duration = opts.duration; }
+      opts = opts || {};
+      const actions = Array.isArray(opts.actions) ? opts.actions.filter(a => a && a.label) : [];
+      if (duration == null) {
+        duration = type === 'bad' ? 8000 : type === 'warn' ? 6500 : actions.length ? 6000 : 4000;
+      }
+      const sticky = !!opts.sticky;
+      const title = String(opts.title || msg || '');
+      const detail = opts.title ? String(msg || opts.detail || '') : String(opts.detail || '');
+      // A keyed toast (download progress, retry countdown…) updates in place.
+      if (opts.key) {
+        const existing = this._toasts.find(t => t.key === opts.key);
+        if (existing) {
+          Object.assign(existing, { title, detail, type, actions, thumb: opts.thumb || existing.thumb, progress: opts.progress ?? null, duration, sticky });
+          existing.cycle = (existing.cycle || 0) + 1;
+          this._armToast(existing.id, duration, sticky);
+          return existing.id;
+        }
+      }
       const id = Date.now() + Math.random();
-      const t = { id, msg, type, show: false };
+      const t = { id, key: opts.key || '', title, detail, msg: title, type, actions, thumb: opts.thumb || '', progress: opts.progress ?? null, duration, sticky, show: false, paused: false, cycle: 0 };
       this._toasts.push(t);
       requestAnimationFrame(() => {
-        const idx = this._toasts.findIndex(x => x.id === id);
-        if (idx !== -1) this._toasts[idx].show = true;
+        const live = this._toasts.find(x => x.id === id);
+        if (live) live.show = true;
       });
-      setTimeout(() => this._removeToast(id), duration);
+      this._armToast(id, duration, sticky);
+      const record = opts.record ?? (type === 'bad' || type === 'warn' || actions.length > 0);
+      if (record) this.notify({ type, title, detail, route: opts.route || null, thumb: opts.thumb || '', read: type !== 'bad' && type !== 'warn' && !document.hidden });
       return id;
+    },
+
+    _armToast(id, duration, sticky) {
+      clearTimeout(this._toastTimers[id]);
+      const t = this._toasts.find(x => x.id === id);
+      if (!t) return;
+      t.remaining = duration;
+      t.startedAt = Date.now();
+      if (sticky) return;
+      this._toastTimers[id] = setTimeout(() => this._removeToast(id), duration);
+    },
+
+    pauseToast(id) {
+      const t = this._toasts.find(x => x.id === id);
+      if (!t || t.paused || t.sticky) return;
+      clearTimeout(this._toastTimers[id]);
+      t.remaining = Math.max(800, (t.remaining || t.duration) - (Date.now() - (t.startedAt || Date.now())));
+      t.paused = true;
+    },
+
+    resumeToast(id) {
+      const t = this._toasts.find(x => x.id === id);
+      if (!t || !t.paused) return;
+      t.paused = false;
+      t.startedAt = Date.now();
+      clearTimeout(this._toastTimers[id]);
+      this._toastTimers[id] = setTimeout(() => this._removeToast(id), t.remaining);
+    },
+
+    runToastAction(t, action) {
+      try { if (typeof action.run === 'function') action.run(); else if (action.route) this.openRoute(action.route); } catch {}
+      if (!action.keepOpen) this._removeToast(t.id);
+    },
+
+    visibleToasts() {
+      return this._toasts.slice(-this.toastMaxVisible);
+    },
+
+    hiddenToastCount() {
+      return Math.max(0, this._toasts.length - this.toastMaxVisible);
+    },
+
+    toastIcon(type) {
+      const d = {
+        ok: '<path d="M20 6 9 17l-5-5"/>',
+        bad: '<path d="M18 6 6 18M6 6l12 12"/>',
+        warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+        info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>',
+        trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>',
+        restart: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+        folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        x: '<path d="M18 6 6 18M6 6l12 12"/>',
+      }[type] || '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>';
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    },
+
+    // ── Notification centre ────────────────────────────────────────────────
+    notify({ type = 'info', title = '', detail = '', route = null, thumb = '', read = false } = {}) {
+      if (!title) return;
+      const last = this.notifications[0];
+      if (last && last.title === title && last.detail === detail && Date.now() - last.time < 15000) return;
+      this.notifications.unshift({ id: Date.now() + Math.random(), type, title, detail, route, thumb, time: Date.now(), read: !!read || this.notifPanelOpen });
+      this.notifications = this.notifications.slice(0, 60);
+      this._saveNotifications();
+    },
+
+    _saveNotifications() {
+      try { localStorage.setItem('hl_notifications_v1', JSON.stringify(this.notifications.slice(0, 60))); } catch {}
+    },
+
+    needsYouItems() {
+      const out = [];
+      const review = Number(this.activitySummary?.needs_review || 0);
+      const alerts = Number(this.activitySummary?.alerts || 0);
+      if (review > 0) out.push({ id: 'review', title: `${review} download${review === 1 ? ' is' : 's are'} ready to move`, detail: 'Check the files and destination before they go into your library.', action: 'Review', route: { tab: 'queue' } });
+      if (alerts > 0) out.push({ id: 'alerts', title: `${alerts} item${alerts === 1 ? ' needs' : 's need'} attention`, detail: 'Failed or stuck requests are waiting in Downloads.', action: 'Open', route: { tab: 'queue' } });
+      return out;
+    },
+
+    notifUnreadCount() {
+      return this.notifications.filter(n => !n.read).length;
+    },
+
+    notifBadge() {
+      return this.needsYouItems().length + this.notifUnreadCount();
+    },
+
+    notifFiltered() {
+      const f = this.notifFilter;
+      if (f === 'problems') return this.notifications.filter(n => n.type === 'bad' || n.type === 'warn');
+      if (f === 'done') return this.notifications.filter(n => n.type === 'ok');
+      return this.notifications;
+    },
+
+    notifGroups() {
+      const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+      const list = this.notifFiltered();
+      const today = list.filter(n => n.time >= startOfDay.getTime());
+      const earlier = list.filter(n => n.time < startOfDay.getTime());
+      return [{ label: 'Today', items: today }, { label: 'Earlier', items: earlier }].filter(g => g.items.length);
+    },
+
+    notifTime(ts) {
+      const d = new Date(ts);
+      const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+      if (ts >= startOfDay.getTime()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    },
+
+    toggleNotifPanel(anchor) {
+      if (this.notifPanelOpen) { this.closeNotifPanel(); return; }
+      try {
+        const r = anchor?.getBoundingClientRect?.();
+        if (r && r.width) {
+          const right = Math.max(10, window.innerWidth - r.right - 8);
+          this.notifPanelPos = { top: Math.round(r.bottom + 10), right: Math.round(window.innerWidth < 520 ? 10 : right) };
+        }
+      } catch {}
+      this.notifPanelOpen = true;
+      this._loadActivityAlerts?.(true);
+      // Clear the stack of toasts: everything is in the panel now.
+      this._toasts.forEach(t => this._removeToast(t.id));
+    },
+
+    closeNotifPanel() {
+      if (!this.notifPanelOpen) return;
+      this.notifPanelOpen = false;
+      this.markNotificationsRead();
+    },
+
+    markNotificationsRead() {
+      let changed = false;
+      this.notifications.forEach(n => { if (!n.read) { n.read = true; changed = true; } });
+      if (changed) this._saveNotifications();
+    },
+
+    clearNotifications() {
+      this.notifications = [];
+      this._saveNotifications();
+    },
+
+    openRoute(route) {
+      if (!route) return;
+      this.notifPanelOpen = false;
+      if (route.section) { this.openSettingsSection?.(route.section); return; }
+      if (route.tab) this.showTab(route.tab);
+      // Home has no tabs; its history and picks pages open from links like this.
+      if (route.homeSection) {
+        this.pendingHomeSection = route.homeSection; // read by Home if it has not started yet
+        window.dispatchEvent(new CustomEvent('pimedia:home-section', { detail: route.homeSection }));
+      }
+    },
+
+    // ── Shared glass confirm dialog ────────────────────────────────────────
+    confirm(opts = {}) {
+      if (typeof opts === 'string') opts = { message: opts };
+      if (this._confirmResolve) this._confirmResolve(false);
+      const tone = opts.tone || (opts.danger ? 'danger' : 'primary');
+      this.confirmDialog = {
+        open: true,
+        title: opts.title || 'Are you sure?',
+        message: opts.message || '',
+        confirmLabel: opts.confirmLabel || (tone === 'danger' ? 'Delete' : 'Confirm'),
+        cancelLabel: opts.cancelLabel || 'Cancel',
+        tone,
+        icon: opts.icon || (tone === 'danger' ? 'trash' : 'info'),
+        checkLabel: opts.checkLabel || '',
+        checkDetail: opts.checkDetail || '',
+        checked: opts.checked !== false && !!opts.checkLabel,
+        thumb: opts.thumb || '',
+      };
+      Alpine.nextTick(() => document.querySelector('.gsConfirm [data-confirm-cancel]')?.focus());
+      return new Promise(resolve => { this._confirmResolve = resolve; });
+    },
+
+    resolveConfirm(ok) {
+      const resolve = this._confirmResolve;
+      this._confirmResolve = null;
+      const checked = !!this.confirmDialog.checked;
+      this.confirmDialog = { ...this.confirmDialog, open: false };
+      if (resolve) resolve(ok ? { ok: true, checked } : false);
     },
 
     guide(title, text, duration = 7000) {
@@ -649,6 +870,8 @@ document.addEventListener('alpine:init', () => {
     },
 
     _removeToast(id) {
+      clearTimeout(this._toastTimers[id]);
+      delete this._toastTimers[id];
       const idx = this._toasts.findIndex(t => t.id === id);
       if (idx !== -1) {
         this._toasts[idx].show = false;
@@ -786,7 +1009,7 @@ document.addEventListener('alpine:init', () => {
         };
         const next = this.activitySummary.needs_review;
         if (this._needsReviewNoticeReady && next > this._lastNeedsReviewCount) {
-          this.toast(`${next} item${next === 1 ? '' : 's'} need review`, 'warn', 5500);
+          this.toast(`${next} download${next === 1 ? ' is' : 's are'} ready to move`, 'warn', { detail: 'Check the files and destination first.', actions: [{ label: 'Review', primary: true, route: { tab: 'queue' } }], record: false });
         }
         this._needsReviewNoticeReady = true;
         this._lastNeedsReviewCount = next;
@@ -876,13 +1099,20 @@ document.addEventListener('alpine:init', () => {
       }
       const previous = { ...this._queueNotifySeen };
       this._snapshotQueueNotifications(torrents, music, yt);
-      if (!document.hidden) return;
 
       const notify = (item, kind, title, body) => {
         const key = this._queueNotificationKey(item, kind);
         const state = this._queueNotificationState(item, kind);
         if (!key || previous[key] === state) return;
-        this.showBrowserNotification(title, body, { tag: `${key}:${state}`, url: '/?tab=queue' });
+        const tone = /attention|failed/i.test(title) ? 'bad' : /review/i.test(title) ? 'warn' : 'ok';
+        const thumb = item?.poster_url || item?.poster || item?.cover_url || item?.thumbnail || '';
+        if (document.hidden) {
+          this.notify({ type: tone, title, detail: body, route: { tab: 'queue' }, thumb });
+          this.showBrowserNotification(title, body, { tag: `${key}:${state}`, url: '/?tab=queue' });
+          return;
+        }
+        const action = tone === 'warn' ? 'Review' : tone === 'bad' ? 'Open' : 'View';
+        this.toast(body, tone, { title, thumb, record: true, route: { tab: 'queue' }, actions: [{ label: action, primary: tone === 'warn', route: { tab: 'queue' } }] });
       };
 
       for (const item of torrents || []) {

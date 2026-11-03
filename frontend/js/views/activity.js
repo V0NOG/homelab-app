@@ -81,6 +81,12 @@ function activityView() {
         this.refreshReviewSoon();
         if (Alpine.store('app').activeTab === 'activity') this.queueRefresh();
       });
+      const openHomeSection = section => {
+        Alpine.store('app').pendingHomeSection = '';
+        this.homeDesktopSetSection(section);
+      };
+      window.addEventListener('pimedia:home-section', event => openHomeSection(event.detail));
+      if (Alpine.store('app').pendingHomeSection) openHomeSection(Alpine.store('app').pendingHomeSection);
       window.addEventListener('pimedia:activity-refresh', () => {
         this.refreshReviewSoon();
         this.queueRefresh();
@@ -277,7 +283,7 @@ function activityView() {
     },
 
     homeDesktopSectionLabel() {
-      return { overview: 'Overview', 'for-you': 'For you', activity: 'Activity' }[this.homeDesktopSection] || 'Overview';
+      return { overview: 'Home', 'for-you': 'Picked for you', activity: 'Activity' }[this.homeDesktopSection] || 'Home';
     },
 
     homeDesktopVisitApp(tab) {
@@ -292,7 +298,7 @@ function activityView() {
     homeDesktopApps() {
       const counts = this.dashboard?.summary || {};
       return [
-        { tab: 'torrent_cinema', label: 'Torrents', sub: `${this.homeActiveDownloadCount()} active transfer${this.homeActiveDownloadCount() === 1 ? '' : 's'}` },
+        { tab: 'torrent_cinema', label: 'Watch', sub: `${this.homeActiveDownloadCount()} active transfer${this.homeActiveDownloadCount() === 1 ? '' : 's'}` },
         { tab: 'music_cinema', label: 'Music', sub: 'Songs, albums and playlists' },
         { tab: 'books', label: 'Books', sub: 'Library, reader and audiobooks' },
         { tab: 'manga_cinema', label: 'Manga', sub: `${this.homeMangaUpdates || 0} update${this.homeMangaUpdates === 1 ? '' : 's'} today` },
@@ -1677,6 +1683,11 @@ function activityView() {
 
     openContinueItem(item) {
       if (!item) return;
+      if (item.target === 'jellyfin' && item.id && Alpine.store('player')) {
+        const raw = item.raw || {};
+        Alpine.store('player').play(item.id, { item: { id: item.id, type: raw.type || 'movie', title: raw.title || item.title } });
+        return;
+      }
       if (item.target === 'jellyfin' && item.id) {
         const port = window.location.port === '8096' ? '' : ':8096';
         window.open(`${window.location.protocol}//${window.location.hostname}${port}/web/#/details?id=${encodeURIComponent(item.id)}`, '_blank', 'noopener');

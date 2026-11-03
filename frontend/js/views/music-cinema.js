@@ -101,6 +101,7 @@ function musicCinemaView() {
     desktopAppSwitcherOpen: false,
     desktopPlayerOpen: false,
     desktopLibraryMode: 'songs',
+    musicAlbum: null,
     desktopPlaylistEditing: false,
     mobileLibraryMode: 'songs',
     mobileLibraryHeading: '',
@@ -229,7 +230,10 @@ function musicCinemaView() {
     },
 
     setSection(section) {
+      // On desktop, music transfers are part of the shared Downloads app.
+      if (section === 'queue' && !window.matchMedia?.('(max-width: 760px)')?.matches) return Alpine.store('app')?.showTab?.('queue');
       const next = ['discover', 'search', 'detail', 'queue', 'library', 'playlists', 'repair'].includes(section) ? section : 'discover';
+      this.musicAlbum = null;
       const previous = this.section;
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
@@ -281,6 +285,64 @@ function musicCinemaView() {
       this.desktopLibraryMode = ['songs', 'albums', 'artists'].includes(mode) ? mode : 'songs';
       this.libraryFilter = '';
       this.resetLibraryWindow();
+    },
+
+    // ── Streaming-style home + album page (desktop) ──
+    musicGreeting() {
+      const hour = new Date().getHours();
+      const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+      const name = String(Alpine.store('app')?.user?.display_name || Alpine.store('app')?.user?.username || '').trim();
+      return name ? `${part}, ${name.split(/\s+/)[0]}` : part;
+    },
+
+    musicRecentAlbums(limit = 12, kind = 'album') {
+      const rows = new Map();
+      for (const item of this.libraryItems || []) {
+        const label = String(kind === 'artist' ? this.itemArtist(item) : this.itemAlbum(item) || '').trim();
+        if (!label) continue;
+        const key = `${kind}:${label.toLowerCase()}`;
+        const row = rows.get(key);
+        if (row) {
+          row.count += 1;
+          if (!this.coverUrl(row.item) && this.coverUrl(item)) row.item = item;
+          continue;
+        }
+        if (rows.size >= limit) continue;
+        rows.set(key, { key, kind, label, count: 1, item, artist: this.itemArtist(item) });
+      }
+      return [...rows.values()];
+    },
+
+    musicOpenCollection(row) {
+      if (!row) return;
+      this.musicAlbum = row;
+      Alpine.nextTick(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    },
+
+    musicAlbumTracks() {
+      const row = this.musicAlbum;
+      if (!row) return [];
+      const want = String(row.label || '').trim().toLowerCase();
+      const pick = row.kind === 'artist' ? item => this.itemArtist(item) : item => this.itemAlbum(item);
+      return (this.libraryItems || []).filter(item => String(pick(item) || '').trim().toLowerCase() === want);
+    },
+
+    musicAlbumMeta() {
+      const tracks = this.musicAlbumTracks();
+      const secs = tracks.reduce((sum, item) => sum + (Number(item.duration) || 0), 0);
+      const mins = Math.round(secs / 60);
+      const year = tracks.map(item => item.year).find(Boolean);
+      return [this.musicAlbum?.kind === 'artist' ? 'Artist' : (this.musicAlbum?.artist || ''), year, `${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'}${mins ? `, ${mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min'}` : ''}`].filter(Boolean).join(' · ');
+    },
+
+    musicPlayList(list, start = 0, shuffle = false) {
+      let rows = (list || []).slice();
+      if (shuffle) rows = rows.map(item => [Math.random(), item]).sort((a, b) => a[0] - b[0]).map(pair => pair[1]);
+      const targets = rows.map(item => this.previewLibraryTarget(item)).filter(Boolean);
+      const first = targets[shuffle ? 0 : Math.min(start, targets.length - 1)];
+      if (!first) { Alpine.store('app')?.toast?.('Nothing here can be played yet.', 'warn'); return; }
+      const player = Alpine.store('previewPlayer');
+      player?.play(first, shuffle ? targets : targets.slice(Math.min(start, targets.length - 1)));
     },
 
     desktopLibraryCollections(mode = this.desktopLibraryMode) {

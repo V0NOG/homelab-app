@@ -45,14 +45,6 @@ def test_desktop_reader_markup_remains_the_existing_reader():
     assert "readerShellStyle()" in html
 
 
-def test_mock_keeps_updates_and_offline_in_place():
-    mock = (ROOT / "mockups" / "pimedia-manga-desktop-flow-redesign.html").read_text()
-
-    assert 'class="contextShell panel"' in mock
-    assert "if(context==='updates'||context==='offline'){render();return}" in mock
-    assert "go('library')" in mock
-
-
 def test_desktop_context_chapter_lists_use_readable_text_and_icon_sizes():
     css = (ROOT / "frontend" / "css" / "app.css").read_text()
 

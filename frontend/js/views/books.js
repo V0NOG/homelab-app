@@ -1451,8 +1451,8 @@ function booksView() {
 
     booksDesktopSectionLabel() {
       return {
-        search: 'Discover', detail: 'Discover', library: 'Library', lists: 'Lists',
-        audio: 'Audiobooks', queue: 'Transfers', reader: 'Reader', recommendations: 'Discover',
+        search: 'Home', detail: 'Home', library: 'Library', lists: 'Library',
+        audio: 'Library', queue: 'Transfers', reader: 'Reader', recommendations: 'Home',
       }[this.section] || 'Books';
     },
 
@@ -1502,6 +1502,13 @@ function booksView() {
         return (item?.rel || item?.path) ? (this.isAudiobookActive(item) ? 'Pause / resume' : 'Listen now') : 'Find audiobook';
       }
       return this.isBookOffline(item) ? 'Open reader' : 'Download & read';
+    },
+
+    booksHeroItem() {
+      const going = this.booksDesktopContinueItem();
+      if (going) return { item: going, kind: 'continue', label: going._kind === 'audiobook' ? 'CONTINUE LISTENING' : 'CONTINUE READING' };
+      const latest = (this.combinedLibraryItems() || [])[0];
+      return latest ? { item: latest, kind: 'recent', label: 'NEW ON YOUR SHELF' } : null;
     },
 
     booksDesktopContinueItem() {

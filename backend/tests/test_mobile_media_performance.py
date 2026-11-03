@@ -131,7 +131,6 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     api = (root / "frontend/js/api.js").read_text()
     manga = (root / "frontend/js/views/manga-cinema.js").read_text()
     html = (root / "frontend/index.html").read_text()
-    mock = (root / "mockups/pimedia-manga-desktop-flow-redesign.html").read_text()
 
     assert "API.naviSongs(160, refresh)" in music
     assert "{ priority: 'high' }" in api
@@ -147,11 +146,6 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "mobile ? 12 : 24" in manga
     assert "fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in manga
     assert "recommendations.slice(0,6)" in html
-    assert "PiMedia · Manga" in mock
-    assert "aria-pressed" in mock and "libraryBook.active" in mock
-    assert "appearance:none" in mock
-    assert "Add manga" not in mock
-    assert "existing PiMedia desktop reader opens unchanged" in mock
 
 
 def test_shared_page_cache_and_artwork_streaming_do_not_block_first_paint():

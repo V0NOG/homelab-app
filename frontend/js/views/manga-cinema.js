@@ -143,7 +143,7 @@ function mangaCinemaView() {
 	    },
 
 	    mangaDesktopSectionLabel() {
-	      const labels = { dashboard: 'Discover', results: 'Discover', detail: 'Series detail', library: 'Library', updates: 'Updates', offline: 'Offline', reader: 'Reader' };
+	      const labels = { dashboard: 'Home', results: 'Home', detail: 'Series detail', library: 'Library', updates: 'Library', offline: 'Library', reader: 'Reader' };
 	      return labels[this.section] || 'Manga';
 	    },
 

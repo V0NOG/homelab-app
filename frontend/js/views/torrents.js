@@ -264,7 +264,7 @@ function reviewModal() {
     async deleteReviewItem() {
       if (!this.reviewItem || this.deleteLoading || this.approveLoading) return;
       const label = this.reviewItem.title || this.reviewItem.name || 'this download';
-      if (!confirm(`Delete ${label} and remove its downloaded files?`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Delete ${label}?`, message: 'The staged download and its files are removed. Nothing in your library changes.', confirmLabel: 'Delete download and files', tone: 'danger' })) return;
       this.deleteLoading = true;
       try {
         await API.torrentDelete(this.reviewItem.id);
@@ -333,7 +333,7 @@ function torrentsView() {
     mobileTorrentSourcesOpen: false,
     mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
-    desktopTorrentSection: 'discover',
+    desktopTorrentSection: 'home',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',
     desktopTorrentSearchSelected: null,
@@ -580,8 +580,11 @@ function torrentsView() {
     },
 
     setTorrentDesktopSection(name) {
-      const next = ['discover', 'search', 'transfers', 'history'].includes(name) ? name : 'discover';
+      // Transfers live in the Downloads app now; old links still land there.
+      if (name === 'transfers') return Alpine.store('app')?.showTab?.('queue');
+      const next = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(name) ? name : 'home';
       this.desktopTorrentSection = next;
+      if (['home', 'movies', 'shows'].includes(next) && this.section === 'detail') this.setSection('search');
       if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
       this.desktopTorrentSearchSelected = null;
       this.desktopTorrentManualMode = false;
@@ -591,11 +594,6 @@ function torrentsView() {
         this.setSection('search');
         if (!this.torrentRecommendations.length && !this.torrentRecommendationsLoading) this._loadRecommendations(false);
         if (next === 'search' && !this.torrentSeedResults.length) this.torrentSeedResults = this.torrentSeedDefaultResults(18);
-      } else if (next === 'transfers') {
-        this.cinemaSection = 'queue';
-        this.setSection('search');
-        Alpine.store('queue')?.poll?.();
-        Alpine.store('queue')?.loadTorrentExtras?.();
       } else if (next === 'history') {
         this.cinemaSection = 'lists';
         this.setSection('search');
@@ -611,7 +609,7 @@ function torrentsView() {
       if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
         return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
       }
-      return { discover: 'Discover', search: 'Search', transfers: 'Transfers', history: 'History' }[this.desktopTorrentSection] || 'Torrents';
+      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Find new', search: 'Find new', history: 'History' }[this.desktopTorrentSection] || 'Watch';
     },
 
     async torrentDesktopSubmitSearch(owner = this.torrentSeedSearchOwner || 'desktop-top') {
@@ -752,12 +750,12 @@ function torrentsView() {
     },
 
     closeTorrentDesktopDetail() {
-      const target = ['discover', 'search', 'transfers', 'history'].includes(this.desktopTorrentDetailReturn)
+      const target = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(this.desktopTorrentDetailReturn)
         ? this.desktopTorrentDetailReturn
         : 'discover';
       this.selectedTorrent = null;
       this.section = 'search';
-      this.cinemaSection = target === 'transfers' ? 'queue' : (target === 'history' ? 'lists' : 'discover');
+      this.cinemaSection = target === 'history' ? 'lists' : 'discover';
       this.desktopTorrentSection = target;
       this.desktopTorrentManualMode = false;
       this.manualTorrentOpen = false;
@@ -820,7 +818,7 @@ function torrentsView() {
     async torrentRemoveFailedTransfer(item) {
       if (!item?.id || !this.torrentCanRemoveTransfer(item) || this.torrentTransferRemovingId) return;
       const label = item.title || item.name || 'this failed download';
-      if (!confirm(`Remove ${label} from transfers? Any remaining staged files for this failed request will also be removed.`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Remove ${label}?`, message: 'It leaves Transfers, and any staged files left from this failed request are deleted.', confirmLabel: 'Remove', tone: 'danger' })) return;
       this.torrentTransferRemovingId = String(item.id);
       try {
         await API.torrentDelete(item.id);
@@ -1189,7 +1187,8 @@ function torrentsView() {
 
     async torrentMobileCancelQueueItem() {
       const item = this.torrentCinemaQueueDetailItem();
-      if (!item?.id || !confirm(`Cancel ${item.title || item.name || 'this torrent'}?`)) return;
+      if (!item?.id) return;
+      if (!await Alpine.store('app').confirm({ title: `Cancel ${item.title || item.name || 'this torrent'}?`, message: 'The download stops. You can request it again later.', confirmLabel: 'Cancel download', cancelLabel: 'Keep downloading', tone: 'danger', icon: 'x' })) return;
       try {
         await API.torrentCancel(item.id);
         Alpine.store('app')?.toast?.('Torrent cancelled', 'ok');
@@ -3215,7 +3214,7 @@ function torrentsView() {
       const item = this.torrentCinemaReviewItem();
       if (!item?.id || this.cinemaReviewDeleting || this.cinemaReviewApproving) return;
       const label = item.title || item.name || 'this download';
-      if (!confirm(`Delete ${label} and remove its downloaded files?`)) return;
+      if (!await Alpine.store('app').confirm({ title: `Delete ${label}?`, message: 'The staged download and its files are removed. Nothing in your library changes.', confirmLabel: 'Delete download and files', tone: 'danger' })) return;
       this.cinemaReviewDeleting = true;
       try {
         await API.torrentDelete(item.id);
