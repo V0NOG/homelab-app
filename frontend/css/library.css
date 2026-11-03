@@ -564,3 +564,20 @@ html.gs-glass .lkSelbar {
   html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent :is(input:not([type=checkbox]):not([type=radio]), select) { background: var(--lk-well) !important; color: var(--lk-ink) !important; border-color: var(--lk-edge) !important; }
   html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent .pill:not(.bad) { background: var(--lk-fill2) !important; color: var(--lk-soft) !important; border-color: transparent !important; }
 }
+
+/* ══ One glass tint (2026-11-03, round 2) ══════════════════════════════════
+   The sidebar, the top bars and the page cards were three different glass
+   tints (lightest → darkest). They now share the page-card glass exactly:
+   same tint, sheen, edge, depth and blur. Inner panes (Settings nav,
+   detail panels) are a flat .08 shade with no second blur on top. */
+@media (min-width: 1024px) {
+  html.gs-glass :is(.gsSide, header.gsTopBar, .settingsPageOverlay > .pageHdr) {
+    background: var(--gs-sheen), var(--gs-tint-panel) !important;
+    border-color: var(--gs-edge-soft) !important;
+    -webkit-backdrop-filter: blur(26px) saturate(150%) !important; backdrop-filter: blur(26px) saturate(150%) !important;
+  }
+  html.gs-glass .settingsPageOverlay > .pageHdr::before,
+  html.gs-glass .settingsPageOverlay > .pageHdr::after { display: none !important; }
+  html.gs-glass .settingsPageOverlay .settingsSidebar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(0,0,0,.08) !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent::before { display: none !important; }
+}
