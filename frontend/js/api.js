@@ -531,6 +531,18 @@ const API = (() => {
     bookRecommendationSignal: (body) => post('/api/v1/books/recommendations/signal', body),
     bookMetadata: (title = '', author = '', isbn = '') =>
       cachedGet(`/api/v1/books/metadata?${qs({ title, author, isbn })}`, { timeoutMs: 7000, cacheMs: 86400000 }),
+    // Library covers are <img> sources, which cannot send the Authorization
+    // header. Scope the short-lived preview cookie to the cover endpoint only
+    // (same approach as music library covers); refreshed at most every 5 min.
+    primeBookCoverAuth: () => {
+      const t = token();
+      const now = Date.now();
+      const state = (globalThis.__pimediaBookCoverAuth ||= { at: 0, token: '' });
+      if (!t || (state.at && now - state.at < 300000 && state.token === t)) return;
+      state.at = now;
+      state.token = t;
+      document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books/library-cover`;
+    },
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
     booksLibraryMatch: (title, author = '') =>

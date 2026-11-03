@@ -408,7 +408,8 @@ def test_cached_preview_prevents_repeated_search(monkeypatch):
     assert calls["search"] == 1
 
 
-def test_generate_survives_external_provider_absence_and_schedules_no_download(monkeypatch):
+def test_generate_survives_external_provider_absence_and_schedules_no_download(isolated_recommendations, monkeypatch):
+    isolated_recommendations.music_recommendation_provider = "none"
     async def fake_random(*args, **kwargs):
         return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora", "duration": 185, "playCount": 10}]
 
@@ -567,3 +568,74 @@ def test_cinematic_playlist_songs_precede_recommendations_in_scrollable_editor()
     recommendations = html.index('<strong>Recommended songs</strong>')
     assert track_list < recommendations
     assert "grid-row: 7;" not in css
+
+
+def test_default_provider_is_keyless_deezer_when_lastfm_missing(isolated_recommendations):
+    assert recs.provider().id == "deezer"
+    assert recs._provider_status()["available"] is True
+    isolated_recommendations.music_recommendation_provider = "lastfm"
+    assert recs.provider().id == "deezer"  # Last.fm chosen without a key
+    isolated_recommendations.lastfm_api_key = "key"
+    assert recs.provider().id == "lastfm"
+
+
+def test_deezer_provider_parses_top_tracks_albums_and_related():
+    provider = recs.DeezerRecommendationProvider()
+    recs.DeezerRecommendationProvider._ARTIST_IDS.clear()
+
+    async def fake_get(path, params=None):
+        if path == "/search/artist":
+            return {"data": [{"id": 9, "name": "Linkin Park"}]}
+        if path == "/artist/9/top":
+            return {"data": [{"title": "Numb", "duration": 185, "artist": {"name": "Linkin Park"}, "album": {"title": "Meteora", "cover_xl": "https://cdn-images.dzcdn.net/x.jpg"}}]}
+        if path == "/artist/9/albums":
+            return {"data": [
+                {"title": "Single", "record_type": "single", "fans": 900},
+                {"title": "Hybrid Theory", "record_type": "album", "fans": 500, "cover_xl": "https://cdn-images.dzcdn.net/h.jpg"},
+            ]}
+        if path == "/artist/9/related":
+            return {"data": [{"name": "Papa Roach"}]}
+        return {}
+
+    provider._get = fake_get
+    tracks = asyncio.run(provider.get_recommended_tracks("Linkin Park"))
+    albums = asyncio.run(provider.get_recommended_albums("Linkin Park"))
+    similar = asyncio.run(provider.get_similar_artists("Linkin Park"))
+    assert tracks[0]["track"] == "Numb" and tracks[0]["artwork"].endswith("x.jpg")
+    assert albums[0]["album"] == "Hybrid Theory"
+    assert similar[0]["artist"] == "Papa Roach"
+    item = recs._external_item("u", "track", "Linkin Park", "Numb", "", "r", "deezer", row=tracks[0])
+    assert item["artworkUrl"].endswith("x.jpg")
+    assert item["album"]["name"] == "Meteora"
+    assert item["id"] == recs.recommendation_id("u", "track", "Linkin Park", "Numb", "")
+
+
+def test_generate_adds_discover_picks_without_lastfm(monkeypatch):
+    async def fake_random(*args, **kwargs):
+        return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora", "playCount": 10}]
+
+    async def fake_empty(*args, **kwargs):
+        return []
+
+    async def fake_match(item, user=None, password=None):
+        return {"status": "missing"}
+
+    class FakeDeezer(recs.NullRecommendationProvider):
+        id = "deezer"
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": f"{artist} hit", "artwork": "https://cdn-images.dzcdn.net/a.jpg"}]
+
+        async def get_similar_artists(self, artist, limit=8):
+            return [{"artist": "Papa Roach", "reason": f"Similar to {artist}"}]
+
+    monkeypatch.setattr(recs.nav, "random_songs", fake_random)
+    monkeypatch.setattr(recs.nav, "starred_tracks", fake_empty)
+    monkeypatch.setattr(recs.nav, "recently_added", fake_empty)
+    monkeypatch.setattr(recs, "library_match", fake_match)
+    monkeypatch.setattr(recs, "provider", lambda: FakeDeezer())
+    payload = asyncio.run(recs.generate({"sub": "tester"}))
+    discover = [s for s in payload["sections"] if s["group"] == "discover"]
+    titles = {i["track"]["name"] for s in discover for i in s["items"]}
+    assert {"Linkin Park hit", "Papa Roach hit"} <= titles
+    assert all(i["libraryStatus"] == "missing" for s in discover for i in s["items"])

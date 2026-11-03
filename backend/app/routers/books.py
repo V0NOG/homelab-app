@@ -27,7 +27,9 @@ from app.services.books import oceanofpdf
 from app.services.books import gutenberg
 from app.services.books import recommendations as book_recommendations
 from app.services.books import activity as book_activity
+from app.services.books import covers as book_covers
 from app.services.files import manager as fm
+from app.auth.jwt import verify_token
 
 logger = logging.getLogger("routers.books")
 router = APIRouter()
@@ -387,8 +389,41 @@ async def books_cover_test(
         "isbn": isbn,
         "coverUrl": cover,
         "googleBooksApiKeyConfigured": bool((get_settings().google_books_api_key or "").strip()),
-        "providerOrder": ["google_books", "openlibrary"],
+        "providerOrder": ["google_books", "openlibrary", "apple_books"],
     }
+
+
+def _require_cover_auth(req: Request) -> dict:
+    """<img> tags cannot send the Authorization header, so cover requests may
+    also authenticate with the short-lived hl_preview_token cookie that the
+    client scopes to this path (same pattern as music library covers)."""
+    try:
+        return require_auth(req)
+    except HTTPException as e:
+        if e.status_code != 401:
+            raise
+    token = (req.cookies.get("hl_preview_token") or "").strip()
+    claims = verify_token(token) if token else None
+    if not claims:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return claims
+
+
+@router.get("/library-cover")
+async def books_library_cover(req: Request, rel: str = Query("", max_length=1200), refresh: bool = False):
+    _require_cover_auth(req)
+    target = _resolve_library_book(rel)
+    library_rel = str(target.relative_to(get_settings().final_books_dir.resolve()))
+    try:
+        cover = await asyncio.wait_for(
+            book_covers.ensure_cover(target, library_rel, force=refresh),
+            timeout=12,
+        )
+    except asyncio.TimeoutError:
+        cover = None
+    if not cover:
+        raise HTTPException(status_code=404, detail="No cover found for this book yet")
+    return FileResponse(cover, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.get("/library-match")
@@ -472,6 +507,19 @@ async def books_download(req: Request, claims=Depends(require_auth)):
     book_recommendations.record_signal(
         user_lists.owner_key(claims), "download", title=title,
     )
+    # Resolve the cover now so the library card has real art the moment it
+    # appears. Bounded so a slow catalogue never delays the download reply;
+    # the library-cover endpoint finishes the job lazily if this times out.
+    author = str(body.get("author") or "").strip()[:200]
+    try:
+        await asyncio.wait_for(book_covers.ensure_cover(
+            dest, dest.name,
+            title=title, author=author,
+            isbn=str(body.get("isbn") or "")[:20],
+            hint_url=str(body.get("cover_url") or "")[:2000],
+        ), timeout=8)
+    except Exception as e:
+        logger.info("Cover not ready for %s yet: %s", dest.name, e)
     return JSONResponse({
         "success": True,
         "path": str(dest),
@@ -485,6 +533,7 @@ async def books_download(req: Request, claims=Depends(require_auth)):
             "size": size,
             "mtime": dest.stat().st_mtime,
             "ext": dest.suffix.lower().lstrip("."),
+            "cover_url": book_covers.library_cover_url(dest.name, dest.stat().st_mtime),
         },
     })
 
