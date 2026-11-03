@@ -16,6 +16,9 @@ function offlineView() {
     loading: false,
     status: '',
     videoItems: [],
+    musicItems: [],
+    audiobookItems: [],
+    _playerObjectUrls: [],
     bookItems: [],
     bookSearchQuery: '',
     bookSearchResults: [],
@@ -141,8 +144,17 @@ function offlineView() {
         meta: [`Chapter ${item.chapter?.chapter || '?'}`, `${item.page_count || item.pages?.length || 0} pages`, this.mangaRecordProgress(item)].filter(Boolean).join(' · '),
         size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
       }));
+      const music = (this.musicItems || []).map(item => ({
+        key: `music:${item.id}`, kind: 'music', label: 'Song', title: item.title || 'Offline song',
+        meta: [item.artist, item.album].filter(Boolean).join(' · '), size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
+      }));
+      const audiobooks = (this.audiobookItems || []).map(item => ({
+        key: `audiobook:${item.id}`, kind: 'audiobook', label: 'Audiobook', title: item.title || 'Offline audiobook',
+        meta: [item.author, `${(item.tracks || []).length} part${(item.tracks || []).length === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+        size: Number(item.size || 0), savedAt: item.saved_at || 0, item,
+      }));
       const q = this.managerQuery.trim().toLowerCase();
-      return [...videos, ...books, ...manga]
+      return [...videos, ...books, ...manga, ...music, ...audiobooks]
         .filter(row => this.managerKind === 'all' || row.kind === this.managerKind)
         .filter(row => !q || `${row.title} ${row.meta} ${row.label}`.toLowerCase().includes(q))
         .sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
@@ -194,7 +206,7 @@ function offlineView() {
     },
 
     setMobileManagerFilter(kind = 'all', recent = false) {
-      this.managerKind = ['all', 'video', 'book', 'manga'].includes(kind) ? kind : 'all';
+      this.managerKind = ['all', 'video', 'book', 'manga', 'music', 'audiobook'].includes(kind) ? kind : 'all';
       this.mobileRecentOnly = !!recent;
       this.mobileMangaGroupKey = '';
     },
@@ -207,7 +219,7 @@ function offlineView() {
     },
 
     managerTotalSize() {
-      return [...(this.videoItems || []), ...(this.bookItems || []), ...(this.mangaItems || [])]
+      return [...(this.videoItems || []), ...(this.bookItems || []), ...(this.mangaItems || []), ...(this.musicItems || []), ...(this.audiobookItems || [])]
         .reduce((total, item) => total + Number(item.size || 0), 0);
     },
 
@@ -215,12 +227,14 @@ function offlineView() {
       if (kind === 'video') return this.videoItems.length;
       if (kind === 'book') return this.bookItems.length;
       if (kind === 'manga') return this.mangaItems.length;
-      return this.videoItems.length + this.bookItems.length + this.mangaItems.length;
+      if (kind === 'music') return this.musicItems.length;
+      if (kind === 'audiobook') return this.audiobookItems.length;
+      return this.videoItems.length + this.bookItems.length + this.mangaItems.length + this.musicItems.length + this.audiobookItems.length;
     },
 
     desktopOfflineArtwork(item = {}, kind = '') {
       const source = item?.series || item || {};
-      const palettes = { video: ['#2777d8', '#101b2c'], book: ['#4db67c', '#0d2418'], manga: ['#f29a45', '#2a1609'] };
+      const palettes = { video: ['#2777d8', '#101b2c'], book: ['#4db67c', '#0d2418'], manga: ['#f29a45', '#2a1609'], music: ['#e2557a', '#2a0d18'], audiobook: ['#9a6cf0', '#1d1236'] };
       const colors = palettes[kind] || ['#72b8ff', '#24203d'];
       const image = source.coverUrl || source.cover_url || source.cover_object_url || source.posterUrl || source.poster_url || source.thumbnail || source.image || item.coverUrl || item.cover_url || item.cover_object_url || item.posterUrl || item.poster_url || '';
       if (image) return `--utility-cover:url("${String(image).replace(/"/g, '%22')}");--utility-cover-a:${colors[0]};--utility-cover-b:${colors[1]}`;
@@ -236,6 +250,10 @@ function offlineView() {
       if (row.kind === 'book') {
         this.setTab('books');
         await this.openBook(row.item);
+      } else if (row.kind === 'music') {
+        await this.playOfflineMusic(row.item);
+      } else if (row.kind === 'audiobook') {
+        await this.playOfflineAudiobook(row.item);
       } else if (row.kind === 'manga') {
         if (row.group) return this.openMobileMangaGroup(row.group);
         this.setTab('manga');
@@ -262,6 +280,8 @@ function offlineView() {
       if (!row) return this.closeManagerDelete();
       this.managerDeleteOpen = false;
       if (row.kind === 'book') await this.removeBook(row.item);
+      else if (row.kind === 'music') await this.removeOfflineAudio(() => window.PiMediaOffline.removeMusic(row.item), 'Removed offline song');
+      else if (row.kind === 'audiobook') await this.removeOfflineAudio(() => window.PiMediaOffline.removeAudiobook(row.item.id), 'Removed offline audiobook');
       else if (row.kind === 'manga' && row.group) await this.removeMangaGroup(row.group);
       else if (row.kind === 'manga') await this.removeManga(row.item);
       else await this.removeVideo(row.item);
@@ -284,9 +304,69 @@ function offlineView() {
         await window.PiMediaOffline?.init?.();
         const rows = await window.PiMediaOffline?.listFiles?.().catch(() => []) || [];
         this.videoItems = rows.filter(item => this.isVideo(item));
+        this.musicItems = await window.PiMediaOffline?.listMusic?.().catch(() => []) || [];
+        this.audiobookItems = await window.PiMediaOffline?.listAudiobooks?.().catch(() => []) || [];
         Alpine.store('app')?._refreshOfflineCounts?.();
       } catch {
         this.videoItems = [];
+      }
+    },
+
+    // Songs and audiobooks play in the shared mini player from blob URLs, so
+    // they work with no connection.
+    _swapPlayerObjectUrls(urls) {
+      for (const url of this._playerObjectUrls) { try { URL.revokeObjectURL(url); } catch {} }
+      this._playerObjectUrls = urls.filter(Boolean);
+    },
+
+    async playOfflineMusic(item) {
+      try {
+        const result = await window.PiMediaOffline.musicObjectUrl(item);
+        this._swapPlayerObjectUrls([result.url, result.coverObjectUrl]);
+        Alpine.store('previewPlayer')?.play({
+          key: `offline-music:${item.id}`, id: `offline-music:${item.id}`, url: result.url, streamUrl: result.url,
+          title: item.title, sub: [item.artist, item.album].filter(Boolean).join(' · '), artist: item.artist, album: item.album,
+          artworkUrl: result.coverObjectUrl || '', provider: 'offline', sourceLabel: 'On this device', duration: item.duration || 0,
+        });
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not play the offline song', 'bad', 7000);
+      }
+    },
+
+    async playOfflineAudiobook(item) {
+      try {
+        const result = await window.PiMediaOffline.audiobookTrackUrls(item);
+        this._swapPlayerObjectUrls([...result.urls, result.coverObjectUrl]);
+        const tracks = item.tracks || [];
+        const queue = tracks.map((track, index) => ({
+          key: `audiobook:${track.rel}`, id: `audiobook:${track.rel}`, url: result.urls[index], streamUrl: result.urls[index],
+          mediaKind: 'audiobook', sourceLabel: 'Audiobook', provider: 'offline',
+          title: tracks.length === 1 ? item.title : (track.title || `Part ${index + 1}`),
+          sub: [item.title, tracks.length > 1 ? `Part ${index + 1} of ${tracks.length}` : item.author].filter(Boolean).join(' · '),
+          artist: item.author, album: item.title, bookTitle: item.title, artworkUrl: result.coverObjectUrl || '', trackIndex: index,
+        }));
+        if (!queue.length) throw new Error('This audiobook has no saved parts');
+        let index = 0;
+        try {
+          const progress = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+          const latest = queue.map((entry, i) => ({ i, row: progress?.[entry.key] }))
+            .filter(entry => Number(entry.row?.time || 0) > 0)
+            .sort((a, b) => Number(b.row.updatedAt || 0) - Number(a.row.updatedAt || 0))[0];
+          index = latest?.i || 0;
+        } catch {}
+        Alpine.store('previewPlayer')?.play(queue[index], queue);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not play the offline audiobook', 'bad', 7000);
+      }
+    },
+
+    async removeOfflineAudio(remove, message) {
+      try {
+        await remove();
+        await this.loadSaved();
+        Alpine.store('app').toast(message, 'ok');
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove it from this device', 'bad');
       }
     },
 

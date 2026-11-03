@@ -122,7 +122,7 @@ document.addEventListener('alpine:init', () => {
       this.installHintOpen = false;
       try { localStorage.setItem('hl_install_hint_dismissed', '1'); } catch (_) {}
     },
-    offlineMediaCounts: { manga: 0, books: 0, files: 0 },
+    offlineMediaCounts: { manga: 0, books: 0, files: 0, music: 0, audiobooks: 0 },
     _navStack: [],
     _forwardStack: [],
     _suppressNavPush: false,
@@ -271,12 +271,14 @@ document.addEventListener('alpine:init', () => {
       if (!window.PiMediaOffline) return;
       try {
         await window.PiMediaOffline.init();
-        const [manga, books, files] = await Promise.all([
+        const [manga, books, files, music, audiobooks] = await Promise.all([
           window.PiMediaOffline.listMangaChapters().catch(() => []),
           window.PiMediaOffline.listBooks().catch(() => []),
           window.PiMediaOffline.listFiles?.().catch(() => []) || [],
+          window.PiMediaOffline.listMusic?.().catch(() => []) || [],
+          window.PiMediaOffline.listAudiobooks?.().catch(() => []) || [],
         ]);
-        this.offlineMediaCounts = { manga: manga.length, books: books.length, files: files.length };
+        this.offlineMediaCounts = { manga: manga.length, books: books.length, files: files.length, music: music.length, audiobooks: audiobooks.length };
       } catch {}
     },
 

@@ -506,6 +506,8 @@
       fmt, runtimeLabel,
 
       wHomeMode: false,
+      wOfflineIds: {},
+      wOfflineBusy: {},
       wInitHome() {
         this.wHomeMode = true;
         API.watchArtCookie();
@@ -514,6 +516,8 @@
       },
       wInit() {
         API.watchArtCookie();
+        this.wOfflineRefresh();
+        window.addEventListener('pimedia:offline-downloads-changed', () => this.wOfflineRefresh());
         window.addEventListener('pimedia:watch-open', (event) => {
           const it = event.detail;
           if (!it) return;
@@ -635,6 +639,58 @@
         catch { it.played = !next; Alpine.store('app')?.toast?.('Jellyfin did not save that change.', 'error'); }
       },
       wSearch() { this.wLoadGrid(false); },
+
+      // Offline copies: the server makes a browser-playable MP4 of the
+      // Jellyfin file and this browser keeps it (see PiMediaOffline).
+      async wOfflineRefresh() {
+        try {
+          const rows = await window.PiMediaOffline?.listFiles?.() || [];
+          const ids = {};
+          for (const row of rows) if (row.jellyfin_id) ids[row.jellyfin_id] = row.id;
+          this.wOfflineIds = ids;
+        } catch { this.wOfflineIds = {}; }
+      },
+      wIsOffline(it) { return !!(it?.id && this.wOfflineIds[it.id]); },
+      wOfflineLabel(it) {
+        if (!it?.id) return '';
+        return this.wOfflineBusy[it.id] || (this.wIsOffline(it) ? 'Downloaded' : 'Download');
+      },
+      async wDownload(it) {
+        if (!it?.id || this.wOfflineBusy[it.id] || !window.PiMediaOffline?.saveLibraryVideo) return;
+        if (this.wIsOffline(it)) { Alpine.store('app').showTab('offline'); return; }
+        const label = it.type === 'episode' ? [it.series_title, it.code, it.title].filter(Boolean).join(' · ') : it.title;
+        const jobId = `watch-offline:${it.id}`;
+        const downloads = Alpine.store('offlineDownloads');
+        const setBusy = text => { this.wOfflineBusy = { ...this.wOfflineBusy, [it.id]: text }; };
+        setBusy('Preparing…');
+        downloads?.upsert({ id: jobId, kind: 'video', title: label, subtitle: 'Finding the file', status: 'active', done: 1, total: 100, progress: 1 });
+        try {
+          const src = await API.watchOfflineSource(it.id);
+          await window.PiMediaOffline.saveLibraryVideo({
+            root: src.root, rel: src.path, filename: src.filename, size: src.size, title: label,
+            jellyfin_id: it.id, series_title: it.series_title || '', poster_url: it.poster || '',
+          }, p => {
+            const saving = p.phase === 'save';
+            setBusy(`${saving ? 'Saving' : 'Converting'} ${p.progress}%`);
+            downloads?.upsert({
+              id: jobId, kind: 'video', title: label, status: 'active',
+              subtitle: saving ? 'Saving to this device' : 'Making a playable copy on the server',
+              done: p.progress, total: 100, progress: p.progress, root: src.root, rel: src.path, cancelable: !saving,
+            });
+          });
+          downloads?.complete(jobId, { title: label, subtitle: 'Ready offline', cancelable: false });
+          Alpine.store('app')?.toast?.(`${label} is ready offline`, 'ok', 6000);
+          await this.wOfflineRefresh();
+        } catch (e) {
+          const message = e?.message || 'Could not download this for offline';
+          downloads?.fail(jobId, message, { title: label, cancelable: false });
+          Alpine.store('app')?.toast?.(message, 'bad', 8000);
+        } finally {
+          const next = { ...this.wOfflineBusy };
+          delete next[it.id];
+          this.wOfflineBusy = next;
+        }
+      },
     };
   };
 })();
