@@ -211,7 +211,8 @@ html[data-theme="light"].gs-glass :is(.torrentDesktopV3PageHead, .musicDesktopV2
   }
   html.gs-glass .homeDesktopV2Body { --pm-pad-top: 16px; --pm-fade-top: -16px; }
 }
-html[data-theme="light"].gs-glass :is(.musicDesktopV2Page, .booksDesktopV2Main, .torrentDesktopV3Body, .homeDesktopV2Body, .settingsPageOverlay .settingsContent)::before {
+/* media panels stay dark in light theme, so only Settings gets a light fade */
+html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent::before {
   background: linear-gradient(180deg, rgba(240,244,248,.92), rgba(240,244,248,0));
 }
 
