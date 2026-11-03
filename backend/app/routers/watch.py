@@ -12,6 +12,7 @@ carries it, and text subtitles are converted to WebVTT and never burned in.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -467,6 +468,7 @@ class StreamSession:
     segments: list[str] = field(default_factory=list)
     caption_text: dict[int, str] = field(default_factory=dict)
     last_position: float = 0.0
+    trickplay_width: Optional[int] = None
 
 
 _SESSIONS: "OrderedDict[str, StreamSession]" = OrderedDict()
@@ -563,6 +565,39 @@ async def _segments(item_id: str) -> list[dict]:
     return out
 
 
+TRICKPLAY_TARGET_WIDTH = 320
+
+
+def _trickplay(row: dict, media_source_id: str) -> Optional[dict]:
+    """Jellyfin's trickplay sheets for this source, closest to 320 px wide.
+
+    `Trickplay` maps media source id -> width -> {Width, Height, TileWidth,
+    TileHeight, ThumbnailCount, Interval (ms)}.  Each sheet is a grid of
+    TileWidth x TileHeight thumbnails, one every Interval milliseconds.
+    """
+    data = row.get("Trickplay")
+    if not isinstance(data, dict) or not data:
+        return None
+    by_width = data.get(media_source_id) or next((v for v in data.values() if isinstance(v, dict)), None)
+    if not isinstance(by_width, dict):
+        return None
+    options = []
+    for info in by_width.values():
+        if not isinstance(info, dict):
+            continue
+        try:
+            opt = {k: int(info.get(k) or 0) for k in ("Width", "Height", "TileWidth", "TileHeight", "ThumbnailCount", "Interval")}
+        except (TypeError, ValueError):
+            continue
+        if all(opt.values()):
+            options.append(opt)
+    if not options:
+        return None
+    best = min(options, key=lambda o: abs(o["Width"] - TRICKPLAY_TARGET_WIDTH))
+    return {"width": best["Width"], "height": best["Height"], "cols": best["TileWidth"], "rows": best["TileHeight"],
+            "count": best["ThumbnailCount"], "interval": best["Interval"] / 1000}
+
+
 async def _next_episode(uid: str, row: dict) -> Optional[dict]:
     if str(row.get("Type")) != "Episode" or not row.get("SeriesId"):
         return None
@@ -587,7 +622,7 @@ async def watch_play(item_id: str, req: Request):
     if isinstance(previous, str) and previous in _SESSIONS and _SESSIONS[previous].user == uid:
         await _stop_session(_SESSIONS.pop(previous))
 
-    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS + ",MediaSources")
+    row = await jf._get(f"/Users/{uid}/Items/{item_id}", Fields=ITEM_FIELDS + ",MediaSources,Trickplay")
     if not isinstance(row, dict) or not row.get("Id"):
         raise HTTPException(status_code=404, detail="Title not found")
     kind = str(row.get("Type") or "")
@@ -632,8 +667,12 @@ async def watch_play(item_id: str, req: Request):
         media_source_id=str(source.get("Id") or media_source_id), play_session_id=play_session_id,
         kind=session_kind, locator=locator, subtitles=subs, audio_index=selected, runtime_seconds=runtime,
     )
+    trickplay = _trickplay(row, session.media_source_id) or _trickplay(row, media_source_id)
+    session.trickplay_width = trickplay["width"] if trickplay else None
     _store(session)
     base = f"/api/v1/watch/stream/{session.token}"
+    if trickplay:
+        trickplay["url"] = f"{base}/trickplay/{{index}}.jpg"
     ud = row.get("UserData") if isinstance(row.get("UserData"), dict) else {}
     position = (ud.get("PlaybackPositionTicks") or 0) / TICKS
     start = body.get("start_seconds")
@@ -653,6 +692,8 @@ async def watch_play(item_id: str, req: Request):
         "audio": audio_tracks,
         "subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in subs.items()],
         "segments": await _segments(item_id),
+        "trickplay": trickplay,
+        "can_fetch_subtitles": not subs,
         "next": await _next_episode(uid, row),
         "quality": str(body.get("quality") or "auto"),
     })
@@ -825,3 +866,87 @@ async def stream_subtitle(token: str, index: int):
             text = ASS_BRACES.sub("", text)
         session.caption_text[index] = text
     return PlainTextResponse(text, media_type="text/vtt", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/stream/{token}/trickplay/{index}.jpg")
+async def stream_trickplay(token: str, index: int):
+    """One trickplay sheet (a grid of scrub-preview thumbnails)."""
+    session = _session(token)
+    if not session.trickplay_width or not 0 <= index < 10_000:
+        raise HTTPException(status_code=404, detail="No previews for this title")
+    query = urlencode({"MediaSourceId": session.media_source_id})
+    url = f"{jf._base()}/Videos/{session.item_id}/Trickplay/{session.trickplay_width}/{index}.jpg?{query}"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=6), trust_env=False) as client:
+            r = await client.get(url, headers=jf._headers())
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Previews could not be reached")
+    if r.status_code >= 400:
+        raise HTTPException(status_code=404, detail="No preview sheet")
+    return Response(r.content, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+# ── missing subtitles: ask Jellyfin's subtitle providers (OpenSubtitles) ─────
+
+_LANG_RE = re.compile(r"^[a-z]{3}$")
+SUBTITLE_WAIT_SECONDS = 12.0
+
+
+def _rank_subtitle(option: dict) -> tuple:
+    return (bool(option.get("IsHashMatch")), not option.get("IsForced"), not option.get("HearingImpaired"),
+            float(option.get("CommunityRating") or 0), int(option.get("DownloadCount") or 0))
+
+
+async def _source_subtitles(uid: str, session: StreamSession) -> dict[int, dict]:
+    row = await jf._get(f"/Users/{uid}/Items/{session.item_id}", Fields="MediaSources,MediaStreams")
+    sources = [s for s in (row.get("MediaSources") if isinstance(row, dict) else None) or [] if isinstance(s, dict)]
+    source = next((s for s in sources if str(s.get("Id")) == session.media_source_id), sources[0] if sources else None)
+    if source is None:
+        return {}
+    return _tracks(source, session.audio_index)[1]
+
+
+async def fetch_missing_subtitles(uid: str, session: StreamSession, language: str) -> dict[int, dict]:
+    """Download the best remote subtitle for a title that has none.
+
+    Jellyfin does the work (its OpenSubtitles plugin searches by file hash and
+    name, then stores the file); we pick the closest match, wait for the
+    new stream to appear on the item and return the playable tracks.
+    """
+    found = await _source_subtitles(uid, session)
+    if found:
+        return found
+    options = await jf._get(f"/Items/{session.item_id}/RemoteSearch/Subtitles/{language}",
+                            timeout=25.0, isPerfectMatch="false")
+    options = [o for o in options if isinstance(o, dict) and o.get("Id")] if isinstance(options, list) else []
+    if not options:
+        return {}
+    for option in sorted(options, key=_rank_subtitle, reverse=True)[:3]:
+        status = await _send("POST", f"/Items/{session.item_id}/RemoteSearch/Subtitles/{option['Id']}", {})
+        if status >= 400:
+            continue
+        deadline = time.monotonic() + SUBTITLE_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            await asyncio.sleep(1.5)
+            found = await _source_subtitles(uid, session)
+            if found:
+                return found
+    return {}
+
+
+@router.post("/stream/{token}/subtitles/fetch")
+async def stream_fetch_subtitles(token: str, req: Request):
+    uid = _user(require_auth(req))
+    session = _session(token)
+    if session.user != uid:
+        raise HTTPException(status_code=403, detail="Not your stream")
+    body = await _json_body(req)
+    language = str(body.get("language") or "eng").lower()
+    if not _LANG_RE.match(language):
+        language = "eng"
+    subs = await fetch_missing_subtitles(uid, session, language)
+    if subs:
+        session.subtitles = subs
+        session.caption_text.clear()
+    base = f"/api/v1/watch/stream/{session.token}"
+    return JSONResponse({"subtitles": [{**s, "url": f"{base}/subs/{i}.vtt"} for i, s in session.subtitles.items()]})

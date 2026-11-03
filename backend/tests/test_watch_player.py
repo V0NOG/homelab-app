@@ -129,3 +129,72 @@ def test_library_file_maps_jellyfin_paths_into_pimedia_roots(tmp_path):
     assert watch._library_file("/data/tv/Show/Season 01/Show S01E01.mkv", roots)[:2] == ("tv", "Show/Season 01/Show S01E01.mkv")
     assert watch._library_file("/media/Movies/Missing/Missing.mkv", roots) is None
     assert watch._library_file("/media/../../etc/passwd", {"movies": movies}) is None
+
+
+def test_trickplay_picks_sheet_closest_to_320():
+    row = {"Trickplay": {"source01": {
+        "160": {"Width": 160, "Height": 90, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 300, "Interval": 10000},
+        "320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10, "ThumbnailCount": 300, "Interval": 10000},
+    }}}
+    t = watch._trickplay(row, "source01")
+    assert t == {"width": 320, "height": 180, "cols": 10, "rows": 10, "count": 300, "interval": 10.0}
+    assert watch._trickplay({}, "source01") is None
+
+
+def test_play_returns_trickplay_and_tiles_are_proxied(monkeypatch):
+    watch._SESSIONS.clear()
+    client, headers, calls = _client(monkeypatch, direct=True)
+    original = jf._get
+
+    async def with_trickplay(path, **params):
+        row = await original(path, **params)
+        if path.startswith("/Users/viewer-1/Items/"):
+            row["Trickplay"] = {"source01": {"320": {"Width": 320, "Height": 180, "TileWidth": 10, "TileHeight": 10,
+                                                     "ThumbnailCount": 50, "Interval": 10000}}}
+        return row
+
+    monkeypatch.setattr(jf, "_get", with_trickplay)
+    data = client.post("/api/v1/watch/items/item0001/play", json={}, headers=headers).json()
+    assert data["trickplay"]["url"] == f"/api/v1/watch/stream/{data['token']}/trickplay/{{index}}.jpg"
+    assert data["can_fetch_subtitles"] is False
+    assert watch._SESSIONS[data["token"]].trickplay_width == 320
+
+
+def test_missing_subtitles_are_downloaded_best_match_first(monkeypatch):
+    watch._SESSIONS.clear()
+    client, headers, calls = _client(monkeypatch, direct=True)
+    downloaded = []
+    monkeypatch.setattr(watch, "SUBTITLE_WAIT_SECONDS", 3.0)
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(watch.asyncio, "sleep", no_sleep)
+
+    async def fake_get(path, **params):
+        if "/RemoteSearch/Subtitles/" in path:
+            assert path.endswith("/eng")
+            return [{"Id": "low", "DownloadCount": 5}, {"Id": "hash", "IsHashMatch": True, "DownloadCount": 1}]
+        if path.startswith("/Users/viewer-1/Items/"):
+            streams = [{"Type": "Video", "Index": 0}, {"Type": "Audio", "Index": 1}]
+            if downloaded:
+                streams.append({"Type": "Subtitle", "Index": 2, "Codec": "srt", "Language": "eng", "IsExternal": True})
+            return {"Id": "item0001", "Type": "Movie", "RunTimeTicks": 3600 * T, "MediaSources": [{"Id": "source01", "MediaStreams": streams}]}
+        return {"Items": []}
+
+    async def fake_send(method, path, params, body=None):
+        if "/RemoteSearch/Subtitles/" in path:
+            downloaded.append(path.rsplit("/", 1)[-1])
+        return 204
+
+    monkeypatch.setattr(jf, "_get", fake_get)
+    monkeypatch.setattr(watch, "_send", fake_send)
+    session = watch.StreamSession(token="tok", user="viewer-1", item_id="item0001", media_source_id="source01",
+                                  play_session_id="p", kind="file", locator="x", subtitles={}, audio_index=1,
+                                  runtime_seconds=3600)
+    watch._store(session)
+    res = client.post("/api/v1/watch/stream/tok/subtitles/fetch", json={"language": "eng"}, headers=headers)
+    assert res.status_code == 200
+    assert downloaded == ["hash"]
+    assert [s["index"] for s in res.json()["subtitles"]] == [2]
+    assert res.json()["subtitles"][0]["url"].endswith("/subs/2.vtt")
