@@ -1,0 +1,67 @@
+name: Mobile v2 regression checks
+on:
+  push:
+    branches: [codex/pimedia-mobile-v2]
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'mobile/**'
+      - 'demo/**'
+      - 'tests/e2e/mobile-v2.spec.js'
+      - 'playwright.mobile-v2.config.js'
+      - '.github/workflows/mobile-v2-checks.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.mobile-v2.config.js
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: mobile-browser-failures
+          path: test-results/
+  hardware-back:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Homeport
+        working-directory: mobile
+        run: |
+          npm ci
+          npx cap sync android
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build APK and exercise Android Back key
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          working-directory: mobile/android
+          script: ./gradlew --no-daemon :app:assembleDebug :app:connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: homeport-back-test
+          path: |
+            mobile/android/app/build/reports/androidTests/
+            mobile/android/app/build/outputs/apk/debug/*.apk

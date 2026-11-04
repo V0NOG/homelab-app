@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v492';
+const CACHE_NAME = 'pimedia-shell-v493';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -33,6 +33,9 @@ const STATIC_ASSETS = [
   '/js/api.js',
   '/js/offline.js',
   '/js/app.js',
+  '/js/mobile-v2-icons.js',
+  '/js/mobile-v2.js',
+  '/css/mobile-v2.css',
   '/js/shader.js',
   '/js/views/activity.js',
   '/js/views/torrents.js',

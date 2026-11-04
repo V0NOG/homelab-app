@@ -8,6 +8,7 @@ import html
 import json
 import mimetypes
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -248,6 +249,17 @@ class DemoData:
         if path.endswith("/doctor"): return 200, {"ok": True, "summary": "Download and staging state agree", "checks": [{"name": "Transmission", "ok": True}, {"name": "Staging files", "ok": True}]}
         if path.startswith("/api/v1/torrents/prepare/"): return 200, {"files": [{"name": "The.Wild.Robot.2024.mkv", "rel": "The.Wild.Robot.2024.mkv", "size": 3_600_000_000, "ext": ".mkv", "default_action": "keep"}, {"name": "sample.mkv", "rel": "sample.mkv", "size": 50_000_000, "ext": ".mkv", "default_action": "remove"}], "suggested_dest": "movies", "suggested_title": "The Wild Robot", "suggested_year": "2024", "tmdb_matches": [MEDIA[3]]}
 
+        if path == "/api/v1/jellyfin/library" or path.startswith("/api/v1/jellyfin/library/"):
+            library = [{**x, "Id": x['id'], "Name": x['title'], "Type": "Series" if x['type'] == "tv" else "Movie", "ProductionYear": x['year'], "Overview": x['overview']} for x in MEDIA]
+            if path.endswith('/episodes'):
+                return 200, {"items": [{**library[0], "Id":"episode-1", "Type":"Episode", "Name":"Episode one", "ParentIndexNumber":1, "IndexNumber":1}], "total":1}
+            if path != "/api/v1/jellyfin/library":
+                return 200, {"item":next((x for x in library if x['Id']==path.rsplit('/',1)[-1]),library[0])}
+            kind = query.get('kind', ['movies'])[0]
+            search = query.get('search', [''])[0].lower()
+            library = [x for x in library if (search in x['Name'].lower() if search else x['Type'] == ('Series' if kind in ('tv','anime') else 'Movie'))]
+            return 200, {"items":library, "total":len(library)}
+
         if path == "/api/v1/jellyfin/recently-added": return 200, {"items": MEDIA[:4]}
         if path == "/api/v1/jellyfin/now-playing": return 200, {"sessions": [{"id": "session-1", "user": "alex", "title": "Severance", "subtitle": "S02 E06 · Attila", "progress": 43, "device": "Living Room TV", "image": art("Severance")} ]}
         if path == "/api/v1/jellyfin/check-titles": return 200, {"items": [], "matches": {}}
@@ -383,9 +395,15 @@ class DemoHandler(SimpleHTTPRequestHandler):
 
     def _serve_art(self) -> bool:
         parsed = urlparse(self.path)
-        if not parsed.path.startswith("/demo/art/"):
+        jellyfin_art = re.fullmatch(r"/api/v1/jellyfin/items/([^/]+)/image", parsed.path)
+        if jellyfin_art:
+            # Mobile v2 loads posters by Jellyfin id; draw the demo title instead.
+            item = next((x for x in MEDIA if x["id"] == unquote(jellyfin_art.group(1))), None)
+            label = item["title"] if item else "PiMedia"
+        elif parsed.path.startswith("/demo/art/"):
+            label = unquote(Path(parsed.path).stem).replace("-", " ").title() or "PiMedia"
+        else:
             return False
-        label = unquote(Path(parsed.path).stem).replace("-", " ").title() or "PiMedia"
         palette = abs(hash(label)) % 360
         svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl({palette} 62% 28%)"/><stop offset="1" stop-color="hsl({(palette + 68) % 360} 72% 48%)"/></linearGradient></defs><rect width="600" height="900" rx="28" fill="url(#g)"/><circle cx="480" cy="130" r="115" fill="white" opacity=".09"/><path d="M55 650h490" stroke="white" opacity=".2"/><text x="55" y="715" fill="white" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="54" font-weight="750">{html.escape(label[:18])}</text><text x="57" y="770" fill="white" opacity=".7" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="24" letter-spacing="7">PIMEDIA DEMO</text></svg>'''.encode()
         self.send_response(200)
@@ -434,7 +452,7 @@ class DemoHandler(SimpleHTTPRequestHandler):
         return True
 
     def do_GET(self) -> None:
-        if self._serve_api("GET") or self._serve_art() or self._serve_demo_index() or self._serve_demo_app():
+        if self._serve_art() or self._serve_api("GET") or self._serve_demo_index() or self._serve_demo_app():
             return
         super().do_GET()
 

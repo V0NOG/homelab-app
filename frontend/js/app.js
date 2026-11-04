@@ -115,7 +115,9 @@ document.addEventListener('alpine:init', () => {
         const ua = navigator.userAgent || '';
         const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
         const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)')?.matches;
-        return ios && !standalone && !/Homeport\//.test(ua) && localStorage.getItem('hl_install_hint_dismissed') !== '1';
+        const show = ios && !standalone && !/Homeport\//.test(ua) && localStorage.getItem('hl_install_hint_dismissed') !== '1' && localStorage.getItem('hl_install_hint_seen') !== '1';
+        if (show) localStorage.setItem('hl_install_hint_seen', '1');
+        return show;
       } catch (_) { return false; }
     })(),
     dismissInstallHint() {
@@ -507,6 +509,9 @@ document.addEventListener('alpine:init', () => {
     },
 
     goBack() {
+      const mobile = Alpine.store('mobile');
+      if (mobile?.enabled && mobile.surface && mobile.page === 'home' &&
+          !mobile.detail && !mobile.sheet && !mobile.nowPlaying && !mobile.video) return false;
       const detail = { action: 'back', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;
@@ -588,7 +593,7 @@ document.addEventListener('alpine:init', () => {
         this._edgeSwipe = null;
         return;
       }
-      const edge = Math.min(110, Math.max(54, width * 0.28));
+      const edge = Alpine.store('mobile')?.enabled ? 24 : Math.min(110, Math.max(54, width * 0.28));
       const fromLeft = touch && touch.clientX <= edge;
       if (!touch || !fromLeft || !this._touchTargetAllowsEdgeBack(event.target)) {
         this._edgeSwipe = null;
