@@ -3551,7 +3551,8 @@ function booksView() {
         this.pendingBookReader = null;
         try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
         this.bookAcquisitionState = 'needs-source';
-        this.bookLibraryStatus = `${pending.title} could not be downloaded: ${failed.error || failed.status_message || 'the source stopped responding'}. Choose Find another source to pick a different release.`;
+        const reason = String(failed.error || failed.status_message || 'the source stopped responding').trim().replace(/[.\s]+$/, '');
+        this.bookLibraryStatus = `${pending.title} could not be downloaded: ${reason}. Choose Find another source to pick a different release.`;
         Alpine.store('app').toast(this.bookLibraryStatus, 'warn', 9000);
         return;
       }
