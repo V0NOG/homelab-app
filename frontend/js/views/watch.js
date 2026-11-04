@@ -105,6 +105,9 @@
       upNext: 0,
       upNextDismissed: false,
       hover: null,
+      scrubbing: false,
+      trickplay: null,
+      subsFetching: false,
       episodes: [],
       episodesSeason: '',
       fullscreen: false,
@@ -113,6 +116,7 @@
       _hideTimer: null,
       _progressTimer: null,
       _upNextTimer: null,
+      _skipPreviewTimer: null,
       _lastReport: 0,
       _keyHandler: null,
 
@@ -162,7 +166,7 @@
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
-          subDelay: 0, speed: 1, episodes: [], episodesSeason: '',
+          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
         document.documentElement.classList.add('pm-player-open');
         this._bindKeys();
@@ -181,10 +185,12 @@
           this.audio = data.audio || [];
           this.subtitles = data.subtitles || [];
           this.segments = data.segments || [];
+          this.trickplay = data.trickplay || null;
           this.next = data.next || null;
           await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else this._autoSub();
+          if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
         } catch (e) {
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
@@ -259,6 +265,24 @@
         }
       },
 
+      // No subtitles on this title: ask the server to download the best match
+      // (Jellyfin's OpenSubtitles plugin). It is saved to the library, so the
+      // next play on any device (pios too) already has it.
+      async _fetchMissingSubs(token) {
+        if (this.subsFetching) return;
+        this.subsFetching = true;
+        const p = readPrefs();
+        const language = /^[a-z]{3}$/.test(p.subLang || '') ? p.subLang : 'eng';
+        try {
+          const data = await API.watchFetchSubtitles(token, language);
+          if (this.token !== token || !data?.subtitles?.length) return;
+          this.subtitles = data.subtitles;
+          if (p.subLang) this._autoSub();
+          Alpine.store('app')?.toast?.('Subtitles found for this title.', 'ok');
+        } catch { /* optional: the title just stays without subtitles */ }
+        finally { if (this.token === token) this.subsFetching = false; }
+      },
+
       toggleSubs() {
         if (this.subIndex >= 0) return this.setSub(-1);
         const p = readPrefs();
@@ -304,7 +328,18 @@
         if (v.paused) v.play().catch(() => {}); else v.pause();
         this.poke();
       },
-      seekBy(d) { const v = this.video(); if (v) { v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d)); this.poke(); } },
+      seekBy(d) {
+        const v = this.video(); if (!v) return;
+        v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d));
+        this.poke();
+        // Skipping with buttons or keys shows where it landed on the timeline.
+        if (this.duration && !this.scrubbing) {
+          const sec = v.currentTime;
+          this.hover = { left: sec / this.duration * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec), skip: true };
+          clearTimeout(this._skipPreviewTimer);
+          this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
+        }
+      },
       seekTo(sec) { const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; } },
       seekFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
@@ -313,7 +348,50 @@
       hoverFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
         const x = Math.min(Math.max(e.clientX - r.left, 0), r.width);
-        this.hover = { left: x / r.width * 100, time: fmt(x / r.width * this.duration) };
+        const sec = r.width ? x / r.width * this.duration : 0;
+        this.hover = { left: x / r.width * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec) };
+      },
+      // Scrubbing by drag (mouse, touch or pen): the preview follows the
+      // finger and the video only seeks on release.
+      scrubStart(e) {
+        if (!this.duration) return;
+        this.scrubbing = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        this.hoverFromEvent(e);
+        this.poke();
+      },
+      scrubMove(e) {
+        if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e);
+        if (this.scrubbing) this.poke();
+      },
+      scrubEnd(e) {
+        if (!this.scrubbing) return;
+        this.scrubbing = false;
+        this.hoverFromEvent(e);
+        if (this.hover) this.seekTo(this.hover.sec);
+        if (e.pointerType !== 'mouse') this.hover = null;
+      },
+      scrubLeave() { if (!this.scrubbing) this.hover = null; },
+      // Jellyfin trickplay: sheets of cols x rows thumbnails, one per interval.
+      thumbAt(sec) {
+        const t = this.trickplay;
+        if (!t || !t.count) return null;
+        const n = Math.min(t.count - 1, Math.max(0, Math.floor(sec / t.interval)));
+        const perSheet = t.cols * t.rows;
+        const sheet = Math.floor(n / perSheet), cell = n % perSheet;
+        return {
+          url: t.url.replace('{index}', sheet), w: t.width, h: t.height,
+          x: (cell % t.cols) * t.width, y: Math.floor(cell / t.cols) * t.height,
+          sw: t.cols * t.width, sh: t.rows * t.height,
+        };
+      },
+      thumbStyle() {
+        const th = this.hover?.thumb;
+        if (!th) return '';
+        // Shown at 220px wide whatever the sheet resolution.
+        const k = 220 / th.w;
+        return `width:${Math.round(th.w * k)}px;height:${Math.round(th.h * k)}px;background-image:url("${th.url}");`
+          + `background-size:${Math.round(th.sw * k)}px ${Math.round(th.sh * k)}px;background-position:-${Math.round(th.x * k)}px -${Math.round(th.y * k)}px`;
       },
       skipSegment() { const s = this.activeSegment(); if (s) this.seekTo(s.end); },
       setVolume(v) {
