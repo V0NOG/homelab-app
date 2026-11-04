@@ -1460,7 +1460,7 @@ function booksView() {
     booksDesktopSectionLabel() {
       return {
         search: 'Home', detail: 'Home', library: 'Library', lists: 'Library',
-        audio: 'Library', queue: 'Transfers', reader: 'Reader', recommendations: 'Home',
+        audio: 'Audiobooks', queue: 'Transfers', reader: 'Reader', recommendations: 'Home',
       }[this.section] || 'Books';
     },
 
