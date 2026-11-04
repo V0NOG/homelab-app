@@ -87,6 +87,12 @@ def _natural_key(value: str) -> list[object]:
     return [int(part) if part.isdigit() else part.casefold() for part in re.split(r"(\d+)", value)]
 
 
+def _audiobook_cover_url(book_id: str, mtime: float) -> str:
+    from app.services.books.audiobook_covers import cover_url
+
+    return cover_url(book_id, mtime)
+
+
 def audiobook_library(root: Path, limit: int = 120) -> list[dict]:
     """Group an audiobook folder into a book with its ordered playable tracks.
 
@@ -151,6 +157,7 @@ def audiobook_library(root: Path, limit: int = 120) -> list[dict]:
             "parent": "" if single_at_root else name,
             "track_count": len(tracks),
             "tracks": tracks,
+            "cover_url": _audiobook_cover_url(group_key, newest),
         })
     books.sort(key=lambda item: float(item.get("mtime") or 0), reverse=True)
     return books[:max(0, limit)]

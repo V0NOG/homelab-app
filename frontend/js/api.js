@@ -564,7 +564,7 @@ const API = (() => {
       if (!t || (state.at && now - state.at < 300000 && state.token === t)) return;
       state.at = now;
       state.token = t;
-      document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books/library-cover`;
+      document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books`;
     },
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
