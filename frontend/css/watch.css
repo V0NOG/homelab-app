@@ -285,3 +285,18 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 }
 .torrentDesktopV3Rail.pmDiscoverRail > button { scroll-snap-align: start; }
 .torrentDesktopV3Rail.pmDiscoverRail > button > span:first-child { aspect-ratio: 2 / 3 !important; height: auto !important; }
+
+/* Saved copies (Offline page and Watch > Downloaded) */
+.pmPChip.local { background: rgba(48,209,88,.18); color: #8ff0a8; border-color: rgba(48,209,88,.42); }
+.pmPlayer.noticing .pmPBottom, .pmPlayer.noticing .pmPCaption, .pmPlayer.noticing .pmPSkip { display: none; }
+.pmPlayer.noticing video { opacity: 0; }
+.pmPNotice { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; width: min(540px, calc(100% - 32px)); display: grid; justify-items: center; gap: 10px; text-align: center; padding: 28px 24px 22px; border-radius: 24px; background: rgba(22,30,42,.86); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 30px 80px rgba(0,0,0,.45); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); animation: pmNoticeIn .32s cubic-bezier(.2,.8,.2,1); }
+.pmPNoticeArt { width: 92px; aspect-ratio: 2 / 3; border-radius: 12px; background: #1b2433 center / cover no-repeat; box-shadow: 0 12px 30px rgba(0,0,0,.45); margin-bottom: 4px; }
+.pmPNotice strong { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.pmPNotice p { margin: 0; color: rgba(255,255,255,.76); font-size: 14px; line-height: 1.45; }
+.pmPNotice small { color: rgba(255,255,255,.6); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pmPNoticeBar { width: 100%; height: 6px; border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden; margin-top: 4px; }
+.pmPNoticeBar i { display: block; height: 100%; border-radius: inherit; background: var(--pm-blue); transition: width .4s ease; }
+.pmPNoticeActs { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
+@keyframes pmNoticeIn { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@media (prefers-reduced-motion: reduce) { .pmPNotice { animation: none; } }

@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=17" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <link rel="stylesheet" href="/css/watch.css?v=6" />
+  <link rel="stylesheet" href="/css/watch.css?v=7" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=1" />
@@ -499,39 +499,6 @@
         <div class="emptyState compact flush" x-show="!filteredVideoItems().length">
           <div class="emptyStateTitle" x-text="mediaSavedRoot === 'tv' ? 'No offline TV episodes' : 'No offline movies'"></div>
           <div class="emptyStateText">Use Add Offline to save finished library files to this device.</div>
-        </div>
-      </section>
-
-      <section class="card offlinePanel offlinePlayerPanel" x-show="mediaView==='watch' && player.open" x-cloak>
-        <div class="recentCardHeader">
-          <div>
-            <h2 class="title" x-text="player.item?.title || player.item?.filename || 'Offline video'"></h2>
-            <p class="hint" x-text="player.status || 'Loaded from this device.'"></p>
-          </div>
-          <div class="row gap wrap">
-            <button class="btn sm" type="button" @click="openVideoOutside()" :disabled="player.preparing">
-              <span class="spinner sm" x-show="player.preparing" aria-hidden="true"></span>
-              <span x-text="player.preparing ? 'Preparing...' : 'Open Outside App'"></span>
-            </button>
-            <button class="btn sm primary" type="button" @click="fullscreenVideo()" x-show="player.kind === 'video'">Fullscreen</button>
-            <button class="btn sm" type="button" @click="closeVideo()">Close</button>
-          </div>
-        </div>
-        <div class="offlineMediaStage">
-          <video x-show="player.kind === 'video'" :src="player.url" :type="player.type" controls playsinline preload="metadata" @error="videoFailed()"></video>
-          <div class="emptyState compact flush" x-show="player.kind === 'converting'">
-            <div class="spinner" aria-hidden="true"></div>
-            <div class="emptyStateTitle">Making an in-app copy</div>
-            <div class="emptyStateText">PiMedia is converting this saved file to MP4/H.264/AAC, then it will save that playable copy back to offline storage and open it here.</div>
-            <div class="offlineConvertProgress" x-show="player.progress">
-              <div class="progressBar"><span :style="'width:' + Math.max(2, Math.min(100, player.progress || 0)) + '%'"></span></div>
-              <div class="mini" x-text="player.progressLabel || (Math.round(player.progress || 0) + '%')"></div>
-            </div>
-          </div>
-          <div class="emptyState compact flush" x-show="player.kind === 'download'">
-            <div class="emptyStateTitle">External player may be needed</div>
-            <div class="emptyStateText">This file is saved locally, but this device cannot decode it in the browser. Reconnect to PiMedia and press Watch again to create an in-app MP4 copy, or use Open Outside App.</div>
-          </div>
         </div>
       </section>
     </div>
@@ -9002,7 +8969,7 @@
 
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
-     :class="{ idle: !p.controls, paused: p.paused, ['sub-'+p.subSize]: true }"
+     :class="{ idle: !p.controls && !p.notice, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
   <video id="pmPlayerVideo" playsinline preload="auto" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
@@ -9011,18 +8978,31 @@
 
   <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
-  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error"><span class="pmPSpin"></span></div>
+  <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error && !p.notice"><span class="pmPSpin"></span></div>
+
+  <!-- A saved copy that is still being made playable, or one this device cannot play. -->
+  <section class="pmPNotice" x-show="p.notice" x-cloak>
+    <span class="pmPNoticeArt" x-show="p.item?.poster" :style="{ backgroundImage: p.item?.poster ? 'url(&quot;' + p.item.poster + '&quot;)' : 'none' }"></span>
+    <strong x-text="p.title() || 'Offline video'"></strong>
+    <p x-text="p.notice?.message"></p>
+    <div class="pmPNoticeBar" x-show="p.notice && p.notice.progress != null"><i :style="'width:' + Math.max(2, Math.min(100, p.notice?.progress || 0)) + '%'"></i></div>
+    <small x-show="p.notice?.progressLabel" x-text="p.notice?.progressLabel"></small>
+    <div class="pmPNoticeActs">
+      <template x-for="a in (p.notice?.actions || [])" :key="a.label"><button type="button" class="pmPBtn" :class="{ primary: a.primary }" @click="p.runNoticeAction(a)" x-text="a.label"></button></template>
+      <button type="button" class="pmPBtn" @click="p.close()" >Close</button>
+    </div>
+  </section>
 
   <div class="pmPError" x-show="p.error" x-cloak>
     <strong>Couldn't play this</strong><p x-text="p.error"></p>
-    <div><button type="button" class="pmPBtn" @click="p.close()">Close</button><button type="button" class="pmPBtn primary" @click="p.play(p.item?.id, { item: p.item, start: p.current })">Try again</button></div>
+    <div><button type="button" class="pmPBtn" @click="p.close()">Close</button><button type="button" class="pmPBtn primary" x-show="p.canRetry()" @click="p.retry()">Try again</button></div>
   </div>
 
   <header class="pmPTop">
     <button type="button" class="pmPIcon glass" @click="p.close()" aria-label="Close player"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
-    <span class="pmPChip" x-show="p.kind" x-text="p.kind === 'file' ? 'Direct play' : (p.quality === 'auto' ? 'Streaming' : p.qualityLabel())"></span>
-    <button type="button" class="pmPPill" x-show="p.item?.series_id" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
+    <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
+    <button type="button" class="pmPPill" x-show="p.item?.series_id && !p.local" @click="p.openMenu('episodes')"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Episodes</button>
   </header>
 
   <button type="button" class="pmPSkip" x-show="p.skipLabel() && !p.upNextVisible()" x-cloak @click="p.skipSegment()"><span x-text="p.skipLabel()"></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -9083,7 +9063,7 @@
   </section>
 
   <section class="pmPMenu settings" x-show="p.menu === 'settings'" x-cloak @click.outside="p.menu=''">
-    <div class="col"><h6>Quality</h6>
+    <div class="col" x-show="!p.local"><h6>Quality</h6>
       <template x-for="q in p.QUALITIES" :key="q[0]"><button type="button" :class="{ on: p.quality === q[0] }" @click="p.setQuality(q[0])"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span x-text="q[1]"></span></button></template>
     </div>
     <div class="col"><h6>Speed</h6>
@@ -9126,7 +9106,7 @@
 <script defer src="/js/app.js?v=463"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=450"></script>
-<script defer src="/js/views/watch.js?v=7"></script>
+<script defer src="/js/views/watch.js?v=8"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
 <script defer src="/js/views/music-cinema.js?v=460"></script>
@@ -9137,7 +9117,7 @@
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=420"></script>
 <script defer src="/js/views/books.js?v=439"></script>
-<script defer src="/js/views/offline-page.js?v=427"></script>
+<script defer src="/js/views/offline-page.js?v=428"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=8"></script>
