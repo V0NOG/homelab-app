@@ -124,6 +124,22 @@
 .pmWatch .pmWTick.pmWDl { color: rgba(255,255,255,.6); }
 .pmWatch .pmWTick.pmWDl:disabled { opacity: .5; cursor: progress; }
 .pmWEmpty { color: var(--pm-mute); font-size: 13px; padding: 14px 8px; }
+/* Seasons/episodes TMDB knows about that are not in Jellyfin yet. */
+.pmWEpisodes .head .pmWGet { margin-left: auto; height: 34px; padding: 0 14px; font-size: 13px; }
+.pmWSeasonMenu:has(button.missing) { min-width: 300px; }
+.pmWSeasonMenu span, .pmWSeasonMenu small { white-space: nowrap; }
+.pmWSeasonMenu button.missing span { color: var(--pm-mute); }
+.pmWSeasonMenu button.missing small { color: #f0b35a; }
+.pmWSeasonMenu button.partial small { color: #8fc8ff; }
+.pmWEp.missing .n, .pmWEp.missing .txt b { color: var(--pm-mute); }
+.pmWEp .art.ghost { display: grid; place-items: center; border: 1px dashed rgba(255,255,255,.18); background: rgba(255,255,255,.03); color: rgba(255,255,255,.4); }
+.pmWEp .art.ghost svg { width: 22px; height: 22px; }
+.pmWBtn.sm { height: 30px; padding: 0 12px; font-size: 12.5px; border-radius: 10px; }
+@media (max-width: 760px) {
+  .pmWEpisodes .head { flex-wrap: wrap; }
+  .pmWEpisodes .head .pmWGet { margin-left: 0; width: 100%; justify-content: center; }
+  .pmWEp.missing .side { grid-column: 1 / -1; flex-direction: row; justify-content: flex-end; }
+}
 .pmWatchTitleSide { padding-top: 150px; display: flex; flex-direction: column; gap: 12px; }
 .pmWatchTitleSide .tile { padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 .pmWatchTitleSide h6 { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: var(--pm-mute); margin: 0 0 6px; text-transform: uppercase; }

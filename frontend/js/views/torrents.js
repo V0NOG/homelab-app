@@ -1414,7 +1414,7 @@ function torrentsView() {
       });
     },
 
-    async openTorrentSeedDetail(seed) {
+    async openTorrentSeedDetail(seed, options = {}) {
       if (!seed) return;
       let resolvedSeed = seed;
       const initialTitle = seed.title || seed.label || seed.name || seed.Name || this.torrentSeedQuery || '';
@@ -1461,10 +1461,14 @@ function torrentsView() {
       this.torrentSeedSelected = resolvedSeed;
       this.torrentSeedQuery = title;
       this.torrentSeedOpen = false;
-      this.torrentDetailSeason = '01';
+      // The Watch series page can open this workspace on a specific season
+      // or episode that is not downloaded yet.
+      const startSeason = Math.max(1, Number(options.season || 1) || 1);
+      const startEpisode = Math.max(0, Number(options.episode || 0) || 0);
+      this.torrentDetailSeason = String(startSeason).padStart(2, '0');
       this.torrentDetailSeasonCount = 0;
-      this.torrentDetailDownloadScope = 'season';
-      this.torrentDetailEpisode = '01';
+      this.torrentDetailDownloadScope = startEpisode ? 'episode' : 'season';
+      this.torrentDetailEpisode = String(startEpisode || 1).padStart(2, '0');
       this.torrentDetailSeasonEpisodes = {};
       this.torrentDetailSeasonReleasedEpisodes = {};
       this.torrentDetailLibraryEpisodes = {};
@@ -1505,9 +1509,34 @@ function torrentsView() {
       })).filter(row => row.title && row.title !== item.title);
       this.results = [item, ...incoming].slice(0, 12);
       this.status = `Finding torrent candidates for ${title || 'selected title'}...`;
-      this.openTorrentDetail(item, 'search');
+      this.openTorrentDetail(item, options.returnSection || 'search');
       await this.loadTorrentMediaDetails(item);
       await this.resolveSelectedTorrentCandidates(item, { replaceSelected: true });
+    },
+
+    // Called from the Watch series page: download a season (or one episode)
+    // that Jellyfin does not have yet, without searching for the show first.
+    async torrentDownloadFromLibrary(media = {}, options = {}) {
+      const season = Math.max(1, Number(options.season || 1) || 1);
+      const episode = Math.max(0, Number(options.episode || 0) || 0);
+      await this.openTorrentSeedDetail({
+        title: media.title,
+        label: media.title,
+        type: 'tv',
+        source: media.tmdbId ? 'tmdb' : 'jellyfin',
+        tmdbId: media.tmdbId || null,
+        year: media.year || '',
+        posterUrl: media.posterUrl || '',
+        overview: media.overview || '',
+        searchQuery: media.title,
+      }, { season, episode });
+      if (episode) {
+        this.mobileTorrentScope = 'episode';
+      } else if (options.missingOnly && this.torrentMobileOwnedEpisodeCount()) {
+        await this.setTorrentMobileScope('missing');
+      } else {
+        this.mobileTorrentScope = this.torrentDetailIsCurrentlyAiring() ? 'released' : 'season';
+      }
     },
 
     torrentMediaKind(item = this.selectedTorrent || {}) {
@@ -1695,12 +1724,65 @@ function torrentsView() {
       if (current > maxEpisode) this.torrentDetailEpisode = String(maxEpisode).padStart(2, '0');
     },
 
+    // Torrent rows and library items often arrive without a TMDB id (for
+    // example a "Breaking.Bad.S01..." search result). Without one the season
+    // picker only knew about the season in the release name, so look the
+    // show up by its clean title instead of guessing.
+    torrentCleanMediaTitle(item = {}) {
+      const raw = String(item?.mediaTitle || item?.searchTitle || item?.seriesName || item?.series_name || this.torrentCinemaTitle(item) || '');
+      return raw
+        .replace(/[._]+/g, ' ')
+        .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+        .split(/\b(?:S\d{1,2}(?:E\d{1,3})?|Season\s*\d+|Complete|(?:19|20)\d{2}|\d{3,4}p|WEB|BluRay|HDTV)\b/i)[0]
+        .replace(/[-\s]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    },
+
+    async resolveTorrentTmdbIdentity(item = {}, kind = this.torrentMediaKind(item)) {
+      const title = this.torrentCleanMediaTitle(item);
+      if (!title || title === 'Untitled') return null;
+      try {
+        const data = await API.torrentRecommendationSeeds(title, 6);
+        const wanted = kind === 'movie' ? 'movie' : 'tv';
+        const norm = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const rows = (data.items || []).filter(row => String(row.type || '').toLowerCase() === wanted && /^\d+$/.test(String(row.tmdbId || '')));
+        const year = String(item?.year || '').slice(0, 4);
+        return rows.find(row => norm(row.title) === norm(title) && (!year || String(row.year) === year))
+          || rows.find(row => norm(row.title) === norm(title))
+          || rows[0]
+          || null;
+      } catch {
+        return null;
+      }
+    },
+
     async loadTorrentMediaDetails(item = this.selectedTorrent || {}) {
       const kind = this.torrentMediaKind(item);
-      const tmdbId = item?.tmdbId || item?.tmdb_id || item?.id || '';
+      let tmdbId = item?.tmdbId || item?.tmdb_id || item?.id || '';
       const hasTmdbIdentity = String(item?.source || '').toLowerCase() === 'tmdb' || item?.tmdbId || item?.tmdb_id;
+      if (!['movie', 'tv', 'anime'].includes(kind)) return;
+      if (!hasTmdbIdentity || !/^\d+$/.test(String(tmdbId || '').trim())) {
+        this.torrentMediaDetailsStatus = 'Looking up the show...';
+        const match = await this.resolveTorrentTmdbIdentity(item, kind);
+        if (!match) {
+          this.torrentMediaDetailsStatus = 'Episode information unavailable';
+          return;
+        }
+        tmdbId = match.tmdbId;
+        const selectedTitle = this.torrentCleanMediaTitle(this.selectedTorrent || {}).toLowerCase();
+        if (!this.selectedTorrent || selectedTitle === this.torrentCleanMediaTitle(item).toLowerCase()) {
+          this.selectedTorrent = {
+            ...(this.selectedTorrent || item),
+            tmdbId: match.tmdbId,
+            year: (this.selectedTorrent || item).year || match.year || '',
+            posterUrl: (this.selectedTorrent || item).posterUrl || match.posterUrl || '',
+            overview: (this.selectedTorrent || item).overview || match.overview || '',
+          };
+        }
+      }
       const numericTmdbId = String(tmdbId || '').trim();
-      if (!['movie', 'tv', 'anime'].includes(kind) || !numericTmdbId || !/^\d+$/.test(numericTmdbId) || !hasTmdbIdentity) return;
+      if (!/^\d+$/.test(numericTmdbId)) return;
       this.torrentMediaDetailsStatus = 'Loading media facts...';
       try {
         const data = await API.torrentMediaDetails(kind, numericTmdbId);
@@ -1732,7 +1814,7 @@ function torrentsView() {
         this.selectedTorrent = { ...(this.selectedTorrent || item), ...patch };
         this.torrentMediaDetailsStatus = data?.provider?.available === false ? (data.provider.message || '') : '';
       } catch (e) {
-        this.torrentMediaDetailsStatus = '';
+        this.torrentMediaDetailsStatus = 'Episode information unavailable';
       }
     },
 
@@ -2203,7 +2285,7 @@ function torrentsView() {
           searchTitle: media.searchTitle || media.mediaTitle || this.torrentCinemaTitle(media),
           posterUrl: this.torrentCinemaPoster(media) || this.torrentCinemaPosterSvg(this.torrentCinemaTitle(media)),
           overview: media.overview || media.description || '',
-          tmdbId: media.tmdbId || media.tmdb_id || media.id || '',
+          tmdbId: media.tmdbId || media.tmdb_id || factsSource.tmdbId || factsSource.tmdb_id || media.id || '',
           type: kind,
           year: media.year || String(media.release_date || media.first_air_date || '').slice(0, 4),
           category: this.normalizeSearchCategory(kind === 'movie' ? 'movies' : kind),
