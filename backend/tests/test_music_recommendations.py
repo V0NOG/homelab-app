@@ -639,3 +639,38 @@ def test_generate_adds_discover_picks_without_lastfm(monkeypatch):
     titles = {i["track"]["name"] for s in discover for i in s["items"]}
     assert {"Linkin Park hit", "Papa Roach hit"} <= titles
     assert all(i["libraryStatus"] == "missing" for s in discover for i in s["items"])
+
+
+def test_stale_cache_from_older_build_is_regenerated(isolated_recommendations, monkeypatch):
+    calls = {"n": 0}
+
+    async def fake_random(*args, **kwargs):
+        calls["n"] += 1
+        return [{"id": "s1", "title": "Numb", "artist": "Linkin Park", "album": "Meteora"}]
+
+    async def fake_empty(*args, **kwargs):
+        return []
+
+    async def fake_match(item, user=None, password=None):
+        return {"status": "missing"}
+
+    class FakeDeezer(recs.NullRecommendationProvider):
+        id = "deezer"
+
+        async def get_recommended_tracks(self, artist, limit=8):
+            return [{"artist": artist, "track": "New hit"}]
+
+    monkeypatch.setattr(recs.nav, "random_songs", fake_random)
+    monkeypatch.setattr(recs.nav, "starred_tracks", fake_empty)
+    monkeypatch.setattr(recs.nav, "recently_added", fake_empty)
+    monkeypatch.setattr(recs, "library_match", fake_match)
+    monkeypatch.setattr(recs, "provider", lambda: FakeDeezer())
+    old = {"enabled": True, "generatedAt": __import__("time").time(), "provider": {"id": "none", "available": False},
+           "sections": [{"title": "Recommended for You", "key": "recommended_for_you", "group": "library", "items": [{"id": "x"}]}]}
+    recs._write_json(recs._user_recommendation_cache_path("tester"), old)
+    payload = asyncio.run(recs.generate({"sub": "tester"}))
+    assert calls["n"] == 1
+    assert any(s["group"] == "discover" for s in payload["sections"])
+    # The fresh payload is reused on the next load.
+    asyncio.run(recs.generate({"sub": "tester"}))
+    assert calls["n"] == 1

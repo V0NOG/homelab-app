@@ -610,12 +610,43 @@ def provider() -> RecommendationProvider:
     return DeezerRecommendationProvider()
 
 
+_CACHE_VERSION = 2
+# A payload with no discovery picks renders an empty "Made for you" shelf, so
+# it is only reused briefly: a transient provider failure must not blank the
+# shelf for the whole TTL.
+_EMPTY_DISCOVER_TTL_SECONDS = 120
+
+
+def _has_discover(payload: dict[str, Any]) -> bool:
+    return any(s.get("group") == "discover" and s.get("items") for s in payload.get("sections") or [] if isinstance(s, dict))
+
+
+def _cache_usable(payload: Any) -> bool:
+    """Reject payloads cached by an older build or a different provider.
+
+    Before the Deezer provider, every cached payload was library-only; serving
+    it after an upgrade left "Made for you" empty until the user pressed
+    Refresh.
+    """
+    if not isinstance(payload, dict) or payload.get("cacheVersion") != _CACHE_VERSION:
+        return False
+    cached_provider = (payload.get("provider") or {}).get("id")
+    return cached_provider == _provider_status().get("id")
+
+
+def _cache_ttl(payload: Any) -> float:
+    ttl = float(_settings().music_recommendations_ttl_seconds)
+    if isinstance(payload, dict) and (payload.get("provider") or {}).get("available") and not _has_discover(payload):
+        return min(ttl, _EMPTY_DISCOVER_TTL_SECONDS)
+    return ttl
+
+
 async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str, Any]:
     settings = _settings()
     user_key = user_key_from_claims(claims)
     now = time.time()
     cached = _CACHE.get(user_key)
-    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+    if not refresh and cached and now - cached[0] < _cache_ttl(cached[1]) and _cache_usable(cached[1]):
         payload = refresh_live_payload(cached[1])
         remember_payload(user_key, payload)
         schedule_preview_lookups(payload)
@@ -623,7 +654,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if not refresh:
         persisted = _read_json(_user_recommendation_cache_path(user_key), {})
         persisted_at = float(persisted.get("generatedAt") or 0) if isinstance(persisted, dict) else 0
-        if persisted_at and now - persisted_at < settings.music_recommendations_ttl_seconds and persisted.get("sections"):
+        if persisted_at and now - persisted_at < _cache_ttl(persisted) and persisted.get("sections") and _cache_usable(persisted):
             _CACHE[user_key] = (persisted_at, persisted)
             payload = refresh_live_payload(persisted)
             remember_payload(user_key, payload)
@@ -683,6 +714,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
 
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
@@ -1111,6 +1143,7 @@ async def generate_from_seed(
     sections = [sec] if sec else []
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
@@ -1402,6 +1435,7 @@ async def generate_from_playlist(
     )
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
