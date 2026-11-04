@@ -6995,7 +6995,7 @@
         <nav class="booksMobileV2Nav" x-show="!bookMobileDetailOpen && !bookMobileDeliveryOpen && !bookMobileAppSwitcherOpen && !bookMobileTransferDetailOpen" aria-label="Books navigation">
           <button type="button" :class="{active:bookMobileSectionActive('search')}" @click="setBookMobileSection('search')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></span>Discover</button>
           <button type="button" :class="{active:bookMobileSectionActive('library')}" @click="setBookMobileSection('library')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h9a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3Z"/><path d="M8 16.5h9M17 7.5h2a2 2 0 0 1 2 2v10h-4"/></svg></span>Library</button>
-          <button type="button" :class="{active:bookMobileSectionActive('audio')}" @click="setBookMobileSection('audio')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/></svg></span>Audio</button>
+          <button type="button" :class="{active:bookMobileSectionActive('audio')}" @click="setBookMobileSection('audio')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/></svg></span>Audiobooks</button>
           <button type="button" :class="{active:bookMobileSectionActive('queue')}" @click="setBookMobileSection('queue')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v12m0 0-3-3m3 3 3-3M17 20V8m0 0-3 3m3-3 3 3"/></svg></span>Transfers<i x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></i></button>
         </nav>
 
@@ -7041,7 +7041,8 @@
           <small class="booksDesktopV2SideLabel">Books</small>
           <nav aria-label="Books sections">
             <button type="button" :class="{active:['search','detail','recommendations'].includes(section)}" @click="setSection('search')"><span><svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg></span><b><strong>Home</strong><small>Find your next book</small></b></button>
-            <button type="button" :class="{active:['library','lists','audio'].includes(section)}" @click="setSection('library')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg></span><b><strong>Library</strong><small>Books, audiobooks &amp; lists</small></b><i x-text="combinedLibraryItems().length"></i></button>
+            <button type="button" :class="{active:['library','lists'].includes(section)}" @click="setSection('library')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23ZM20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg></span><b><strong>Library</strong><small>Books &amp; reading lists</small></b><i x-text="combinedLibraryItems().length"></i></button>
+            <button type="button" :class="{active:section==='audio'}" @click="setSection('audio')"><span><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/></svg></span><b><strong>Audiobooks</strong><small>Listen, download &amp; find more</small></b><i x-text="audioLibraryItems.length || ''"></i></button>
           </nav>
           <section class="booksDesktopV2SideStatus">
             <span class="booksDesktopV2Live"></span><div><strong>Library online</strong><small x-text="combinedLibraryItems().length + ' titles · ' + offlineBooks.length + ' offline' "></small></div>
@@ -7132,7 +7133,7 @@
             </section>
 
             <section x-show="section==='audio'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>Your books</small><h1>Library</h1><p>Audiobooks you can play here, plus more to find.</p></div><button type="button" @click="audiobookshelfUrl ? window.open(audiobookshelfUrl,'_blank','noopener') : refreshAudiobookshelf()" x-text="audiobookshelfUrl ? 'Open Audiobookshelf' : (audiobookshelfLoading ? 'Connecting…' : 'Connect Audiobookshelf')"></button></header>
+              <header class="booksDesktopV2PageHead"><div><small>Listen</small><h1>Audiobooks</h1><p>Play your audiobooks here, download them for offline listening, or find more.</p></div><button type="button" @click="audiobookshelfUrl ? window.open(audiobookshelfUrl,'_blank','noopener') : refreshAudiobookshelf()" x-text="audiobookshelfUrl ? 'Open Audiobookshelf' : (audiobookshelfLoading ? 'Connecting…' : 'Connect Audiobookshelf')"></button></header>
               <nav class="pmLibFilter" aria-label="Library filter"><button type="button" @click="setSection('library')">Books</button><button type="button" class="on" @click="setSection('audio')">Audiobooks</button><button type="button" @click="setSection('lists')">Lists</button></nav>
               <section class="booksDesktopV2AudioHero"><div><small>AUDIOBOOKS AT HOME</small><h2>Find the story. Choose the source.</h2><p>Continue from your library first, then search cached and connected audiobook catalogues.</p><form class="booksDesktopV2AudioSearch" @submit.prevent="searchAudio()"><input x-model="audioQuery" type="search" placeholder="Title, author or narrator" @focus="audioSearchOpen=true; scheduleAudioPageSuggestions()" @input="scheduleAudioPageSuggestions()" /><button type="submit" :disabled="audioLoading || !audioQuery.trim()" x-text="audioLoading ? 'Searching…' : 'Search audio'"></button></form></div><template x-if="audioLibraryItems.length"><article><span class="booksDesktopV2AudioArt" :style="($store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook') ? $store.previewPlayer.artStyle() : ('background-image:url(&quot;'+bookCoverUrl(audioLibraryItems[0])+'&quot;)')"></span><div><small x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? 'NOW PLAYING' : 'CONTINUE LISTENING'"></small><strong x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? ($store.previewPlayer.item?.bookTitle || $store.previewPlayer.item?.title) : audioDisplayTitle(audioLibraryItems[0])"></strong><p x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? $store.previewPlayer.item?.sub : audioDisplayAuthor(audioLibraryItems[0])"></p><div class="booksDesktopV2AudioSeek" @click="$store.previewPlayer.active && $store.previewPlayer.seekFromPointer($event)"><i :style="'width:'+($store.previewPlayer.duration ? ($store.previewPlayer.time/$store.previewPlayer.duration*100) : 0)+'%'"></i></div><nav><button class="primary" type="button" @click="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? $store.previewPlayer.toggle() : playAudiobook({...audioLibraryItems[0],_kind:'audiobook'})" x-text="$store.previewPlayer.playing ? 'Pause' : 'Play'"></button><button type="button" @click="booksDesktopOpenDetail({...audioLibraryItems[0],_kind:'audiobook'},'audiobook')">Details</button></nav></div></article></template><div class="booksDesktopV2AudioEmpty" x-show="!audioLibraryItems.length">Your next audiobook will appear here after it is added to Audiobookshelf.</div></section>
               <section class="booksDesktopV2AudioResults" x-show="audioLoading || audioResults.length || audioStatus" x-cloak><header><div><small>SEARCH RESULTS</small><h2 x-text="audioQuery || 'Audiobook search'"></h2></div><p x-text="audioStatus"></p></header><div><template x-for="(item,index) in audioResults" :key="'desktop-audio-result:' + audioResultKey(item,index)"><article><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''" x-text="bookCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioMetaLine(item)"></small></span><button type="button" @click="selectAudioItem(item); queueAudiobook(item)" :disabled="!audioItemDownloadable(item) || audioItemDownloadBusy(item)" x-text="audioItemDownloadBusy(item) ? 'Adding…' : (audioItemDownloadable(item) ? 'Download' : 'Unavailable')"></button></article></template><div class="booksDesktopV2Empty" x-show="!audioLoading && !audioResults.length" x-text="audioStatus || 'No downloadable source found.'"></div></div></section>
@@ -9125,7 +9126,7 @@
 <script defer src="/js/app.js?v=463"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=450"></script>
-<script defer src="/js/views/watch.js?v=6"></script>
+<script defer src="/js/views/watch.js?v=7"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
 <script defer src="/js/views/music-cinema.js?v=460"></script>
@@ -9135,8 +9136,8 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=420"></script>
-<script defer src="/js/views/books.js?v=437"></script>
-<script defer src="/js/views/offline-page.js?v=426"></script>
+<script defer src="/js/views/books.js?v=439"></script>
+<script defer src="/js/views/offline-page.js?v=427"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=8"></script>
