@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v495';
+const CACHE_NAME = 'pimedia-shell-v496';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -53,7 +53,10 @@ const STATIC_ASSETS = [
   '/js/glass-shell.js',
   '/js/feedback.js',
   '/js/page-motion.js',
-  '/js/remote-playback.js'
+  '/js/remote-playback.js',
+  '/css/pm3.css',
+  '/js/phone/pm3-icons.js',
+  '/js/phone/pm3.js'
 ];
 
 self.addEventListener('install', event => {

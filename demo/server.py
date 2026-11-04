@@ -128,6 +128,35 @@ def manga_item(index: int, row: tuple[str, str, str, str]) -> dict:
 MANGA = [manga_item(i, row) for i, row in enumerate(MANGA_ROWS, 1)]
 
 
+def watch_card(index: int, row: tuple[str, int, str, str], progress: float = 0) -> dict:
+    """The card shape /api/v1/watch/* returns for one Jellyfin item."""
+    title, year, kind, overview = row
+    series = kind in {"tv", "anime"}
+    return {
+        "id": f"watch-{index}", "type": "series" if series else "movie", "title": title,
+        "series_id": None, "series_title": None, "code": None, "year": year,
+        "overview": overview, "rating": "M" if series else "PG-13", "score": round(8.6 - index * .15, 1),
+        "genres": ["Drama", "Sci-Fi"] if index % 2 else ["Adventure"],
+        "runtime_seconds": None if series else 9000 + index * 300,
+        "position_seconds": int((9000 + index * 300) * progress / 100), "progress_pct": progress,
+        "played": False, "favorite": index == 2, "unplayed_count": 4 if series else None,
+        "poster": art(title), "thumb": None, "backdrop": art(title + " wide"), "logo": None, "has_backdrop": True,
+    }
+
+
+WATCH = [watch_card(i, row, 56 if i == 1 else 0) for i, row in enumerate(MOVIES, 1)]
+
+
+def watch_episode(series: dict, season: int, number: int) -> dict:
+    return {
+        **series, "id": f"{series['id']}-s{season}e{number}", "type": "episode", "title": f"Episode {number}",
+        "series_id": series["id"], "series_title": series["title"], "code": f"S{season} E{number}",
+        "season": season, "episode": number, "runtime_seconds": 2700, "unplayed_count": None,
+        "position_seconds": 900 if (season, number) == (1, 3) else 0, "progress_pct": 33 if (season, number) == (1, 3) else 0,
+        "played": season == 1 and number < 3, "thumb": art(f"{series['title']} {season} {number}"),
+    }
+
+
 class DemoData:
     """Produces fixtures and keeps harmless demo actions in memory."""
 
@@ -248,6 +277,32 @@ class DemoData:
         if path == "/api/v1/torrents/queue/events": return 200, {"items": [{"id": "qe-1", "event": "download_progress", "title": "Foundation S03E04", "message": "67% downloaded", "ts": NOW - 40}, {"id": "qe-2", "event": "moved", "title": "Shōgun S01", "message": "Moved into TV library", "ts": NOW - 7200}]}
         if path.endswith("/doctor"): return 200, {"ok": True, "summary": "Download and staging state agree", "checks": [{"name": "Transmission", "ok": True}, {"name": "Staging files", "ok": True}]}
         if path.startswith("/api/v1/torrents/prepare/"): return 200, {"files": [{"name": "The.Wild.Robot.2024.mkv", "rel": "The.Wild.Robot.2024.mkv", "size": 3_600_000_000, "ext": ".mkv", "default_action": "keep"}, {"name": "sample.mkv", "rel": "sample.mkv", "size": 50_000_000, "ext": ".mkv", "default_action": "remove"}], "suggested_dest": "movies", "suggested_title": "The Wild Robot", "suggested_year": "2024", "tmdb_matches": [MEDIA[3]]}
+
+        if path == "/api/v1/watch/home":
+            cont = [WATCH[0], watch_episode(WATCH[1], 1, 3), watch_episode(WATCH[5], 2, 1)]
+            return 200, {"configured": True, "billboard": WATCH[0], "rows": [
+                {"key": "continue", "title": "Continue watching", "kind": "wide", "items": cont},
+                {"key": "top", "title": "Top 10 in your library", "kind": "top", "items": WATCH},
+                {"key": "movies", "title": "New movies", "kind": "poster", "items": [w for w in WATCH if w["type"] == "movie"]},
+                {"key": "shows", "title": "New episodes", "kind": "poster", "items": [w for w in WATCH if w["type"] == "series"]},
+            ]}
+        if path == "/api/v1/watch/library":
+            kind = query.get("type", ["movie"])[0]
+            q = query.get("q", [""])[0].lower()
+            rows = [w for w in WATCH if kind == "all" or w["type"] == kind]
+            rows = [w for w in rows if q in w["title"].lower()] if q else rows
+            return 200, {"items": rows, "total": len(rows)}
+        if path.startswith("/api/v1/watch/items/") and method == "GET":
+            item_id = path.split("/")[5]
+            base = next((w for w in WATCH if w["id"] == item_id.split("-s")[0]), WATCH[0])
+            out: dict = {"item": {**base, "cast": [{"name": "Demo Actor", "role": "Lead"}], "tagline": None, "quality": "4K", "has_subtitles": True}, "similar": [w for w in WATCH if w["id"] != base["id"]][:5]}
+            if base["type"] == "series":
+                season = query.get("season", ["season-1"])[0]
+                number = int(season.split("-")[-1]) if season.split("-")[-1].isdigit() else 1
+                out.update({"seasons": [{"id": f"season-{n}", "title": f"Season {n}", "number": n, "count": 8} for n in (1, 2)],
+                            "season_id": f"season-{number}", "episodes": [watch_episode(base, number, e) for e in range(1, 9)],
+                            "next_up": watch_episode(base, 1, 3)})
+            return 200, out
 
         if path == "/api/v1/jellyfin/recently-added": return 200, {"items": MEDIA[:4]}
         if path == "/api/v1/jellyfin/now-playing": return 200, {"sessions": [{"id": "session-1", "user": "alex", "title": "Severance", "subtitle": "S02 E06 · Attila", "progress": 43, "device": "Living Room TV", "image": art("Severance")} ]}
