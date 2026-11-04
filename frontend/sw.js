@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v486';
+const CACHE_NAME = 'pimedia-shell-v488';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -15,6 +15,7 @@ const STATIC_ASSETS = [
   '/css/watch.css',
   '/css/streaming.css',
   '/css/library.css',
+  '/css/scrollbars.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',
@@ -36,6 +37,7 @@ const STATIC_ASSETS = [
   '/js/views/activity.js',
   '/js/views/torrents.js',
   '/js/views/watch.js',
+  '/js/carousel-arrows.js',
   '/js/views/queue.js',
   '/js/views/music-cinema.js',
   '/js/views/setup.js',
