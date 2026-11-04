@@ -531,6 +531,18 @@ const API = (() => {
     bookRecommendationSignal: (body) => post('/api/v1/books/recommendations/signal', body),
     bookMetadata: (title = '', author = '', isbn = '') =>
       cachedGet(`/api/v1/books/metadata?${qs({ title, author, isbn })}`, { timeoutMs: 7000, cacheMs: 86400000 }),
+    // Library covers are <img> sources, which cannot send the Authorization
+    // header. Scope the short-lived preview cookie to the cover endpoint only
+    // (same approach as music library covers); refreshed at most every 5 min.
+    primeBookCoverAuth: () => {
+      const t = token();
+      const now = Date.now();
+      const state = (globalThis.__pimediaBookCoverAuth ||= { at: 0, token: '' });
+      if (!t || (state.at && now - state.at < 300000 && state.token === t)) return;
+      state.at = now;
+      state.token = t;
+      document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/books/library-cover`;
+    },
     bookCoverTest: (title = '', author = '', isbn = '') =>
       get(`/api/v1/books/cover-test?${qs({ title, author, isbn })}`),
     booksLibraryMatch: (title, author = '') =>
@@ -632,7 +644,11 @@ const API = (() => {
     watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
     watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
     watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
-    watchProgress:    (body) => post('/api/v1/watch/progress', body, { timeoutMs: 8000 }),
+    // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
+    watchProgress:    (body) => (['stop', 'ended'].includes(body?.event)
+      ? invalidateAfter(post('/api/v1/watch/progress', body, { timeoutMs: 8000 }), '/api/v1/watch/home')
+      : post('/api/v1/watch/progress', body, { timeoutMs: 8000 })),
+    watchFetchSubtitles: (token, language) => post(`/api/v1/watch/stream/${encodeURIComponent(token)}/subtitles/fetch`, { language }, { timeoutMs: 90000 }),
     watchFavorite:    (id, favorite) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/favorite`, { favorite }), '/api/v1/watch/home'),
     watchPlayed:      (id, played) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/played`, { played }), '/api/v1/watch/home'),
     jellyfinRecentlyAdded: () => cachedGet('/api/v1/jellyfin/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),

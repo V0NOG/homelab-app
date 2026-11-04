@@ -28,10 +28,11 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=17" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <link rel="stylesheet" href="/css/watch.css?v=3" />
+  <link rel="stylesheet" href="/css/watch.css?v=6" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
-  <script>window.PIMEDIA_ASSET_VERSION = '473';</script>
+  <link rel="stylesheet" href="/css/scrollbars.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '475';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1225,7 +1226,7 @@
                     <button type="button" class="gsBtn" x-show="gsHomeHero().kind==='continue'" @click="homeDesktopSetSection('for-you')">More for you</button>
                   </div>
                 </div>
-                <span class="gsHomeFeatureArt" x-show="gsHomeHeroImage()" :style="'background-image:url(&quot;'+gsHomeHeroImage()+'&quot;)'"></span>
+                <span class="gsHomeFeatureArt" x-show="gsHomeHeroImage()" :style="{ backgroundImage: 'url(&quot;'+gsHomeHeroImage()+'&quot;)' }"></span>
               </section>
               </div>
 
@@ -2009,7 +2010,7 @@
                 <div class="pmWatchTitleIn">
                   <button type="button" class="pmWBack" @click="wCloseTitle()"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
                   <div class="pmWatchTitleMain">
-                    <small class="kick" x-text="[wTitleItem().type === 'series' ? 'Series' : 'Movie', wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') : '', 'In your library'].filter(Boolean).join(' · ').toUpperCase()"></small>
+                    <small class="kick" x-text="[wTitleItem().type === 'series' ? 'Series' : 'Movie', wTitle?.seasons?.length ? wTitle.seasons.length + (wTitle.seasons.length === 1 ? ' season' : ' seasons') + ' in your library' : 'In your library', wMissingSeasonCount() ? wMissingSeasonCount() + ' not downloaded' : ''].filter(Boolean).join(' · ').toUpperCase()"></small>
                     <img class="logo" x-show="wTitleItem().logo" :src="wTitleItem().logo" alt="" @error="$el.style.display='none'; $el.nextElementSibling.style.display=''">
                     <h1 x-text="wTitleItem().title" :style="wTitleItem().logo ? 'display:none' : ''"></h1>
                     <div class="meta">
@@ -2031,20 +2032,30 @@
                     <div class="pmWEpisodes" x-show="wTitleItem().type === 'series'">
                       <div class="head">
                         <div class="pmWSeason" @click.outside="wSeasonOpen=false">
-                          <button type="button" class="pmWSelect" @click="wSeasonOpen=!wSeasonOpen" :disabled="(wTitle?.seasons || []).length < 2"><span x-text="wSeasonLabel()"></span><svg viewBox="0 0 24 24" x-show="(wTitle?.seasons || []).length > 1"><path d="M6 9l6 6 6-6"/></svg></button>
-                          <div class="pmWSeasonMenu" x-show="wSeasonOpen" x-cloak><template x-for="s in wTitle?.seasons || []" :key="s.id"><button type="button" :class="{ on: s.id === wTitle?.season_id }" @click="wPickSeason(s.id)"><span x-text="s.title"></span><small x-show="s.count" x-text="s.count + ' episodes'"></small></button></template></div>
+                          <button type="button" class="pmWSelect" @click="wSeasonOpen=!wSeasonOpen" :disabled="wSeasonRows().length < 2"><span x-text="wSeasonLabel()"></span><svg viewBox="0 0 24 24" x-show="wSeasonRows().length > 1"><path d="M6 9l6 6 6-6"/></svg></button>
+                          <div class="pmWSeasonMenu" x-show="wSeasonOpen" x-cloak><template x-for="s in wSeasonRows()" :key="s.key"><button type="button" :class="{ on: s.id ? (!wMissingSeason && s.id === wTitle?.season_id) : wMissingSeason === s.number, missing: s.state === 'missing', partial: s.state === 'partial' }" @click="wPickSeasonRow(s)"><span x-text="s.title"></span><small x-show="wSeasonRowNote(s)" x-text="wSeasonRowNote(s)"></small></button></template></div>
                         </div>
                         <small x-text="wSeasonStats()"></small>
+                        <button type="button" class="pmWBtn glass pmWGet" x-show="wMissingSeason || wMissingEpisodes().length" @click="wGetMissing({ missingOnly: !wMissingSeason })"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span x-text="wMissingSeason ? 'Download season ' + wMissingSeason : 'Download ' + wMissingEpisodes().length + ' missing'"></span></button>
                       </div>
-                      <template x-for="e in wTitle?.episodes || []" :key="e.id">
+                      <template x-for="e in wMissingSeason ? [] : (wTitle?.episodes || [])" :key="e.id">
                         <div class="pmWEp" :class="{ on: wTitle?.next_up?.id === e.id }">
                           <span class="n" x-text="e.episode ?? ''"></span>
-                          <button type="button" class="art" @click="wPlay(e)" :aria-label="'Play ' + e.title"><img :src="e.thumb || e.backdrop || e.poster" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i x-show="e.progress_pct || e.played" :style="'width:' + (e.played ? 100 : e.progress_pct) + '%'"></i></button>
+                          <button type="button" class="art" @click="wPlay(e)" :aria-label="'Play ' + e.title"><img :src="e.thumb || e.backdrop || e.poster" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i x-show="e.progress_pct || e.played" :style="{ width: (e.played ? 100 : e.progress_pct) + '%' }"></i></button>
                           <div class="txt"><b x-text="e.title"></b><p x-text="e.overview"></p></div>
                           <div class="side"><small x-text="runtimeLabel(e.runtime_seconds)"></small><button type="button" class="pmWTick" :class="{ on: e.played }" @click="wTogglePlayed(e)" :aria-label="e.played ? 'Mark unwatched' : 'Mark watched'" :title="e.played ? 'Watched' : 'Mark watched'"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button><button type="button" class="pmWTick pmWDl" :class="{ on: wIsOffline(e) }" :disabled="!!wOfflineBusy[e.id]" @click="wDownload(e)" :aria-label="wOfflineLabel(e) + ': ' + e.title" :title="wOfflineLabel(e)"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 20h14"/></svg></button></div>
                         </div>
                       </template>
-                      <p class="pmWEmpty" x-show="!(wTitle?.episodes || []).length && !wTitleLoading">No episodes in this season yet.</p>
+                      <template x-for="m in wMissingEpisodes()" :key="'missing-' + wCurrentSeasonNumber() + '-' + m.number">
+                        <div class="pmWEp missing">
+                          <span class="n" x-text="m.number"></span>
+                          <div class="art ghost" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></div>
+                          <div class="txt"><b x-text="m.name"></b><p x-text="m.overview || (m.airDate ? 'Aired ' + m.airDate : '')"></p></div>
+                          <div class="side"><small>Not downloaded</small><button type="button" class="pmWBtn glass sm" @click="wGetMissing({ episode: m.number })" :aria-label="'Download episode ' + m.number">Download</button></div>
+                        </div>
+                      </template>
+                      <p class="pmWEmpty" x-show="!wMissingSeason && !(wTitle?.episodes || []).length && !wMissingEpisodes().length && !wTitleLoading">No episodes in this season yet.</p>
+                      <p class="pmWEmpty" x-show="wMissingSeason && !wMissingEpisodes().length">Loading episodes…</p>
                     </div>
                   </div>
                   <aside class="pmWatchTitleSide">
@@ -2088,7 +2099,7 @@
                               <span class="wide"><span class="art"><img :src="wWideArt(it)" alt="" loading="lazy"><span class="pl"><svg viewBox="0 0 24 24" class="fill"><path d="M7 5v14l11-7z"/></svg></span><i class="pb" x-show="it.progress_pct"><b :style="'width:' + it.progress_pct + '%'"></b></i></span><b x-text="wCardTitle(it)"></b><small x-text="wCardSub(it)"></small></span>
                             </template>
                             <template x-if="row.kind !== 'wide'">
-                              <span class="poster" :class="{ ranked: row.kind === 'top' }"><span class="rank" x-show="row.kind === 'top'" x-text="i + 1"></span><span class="art"><img :src="it.poster" alt="" loading="lazy"><span class="tag" x-show="row.key === 'shows' && it.unplayed_count" x-text="'NEW EPS'"></span></span></span>
+                              <span class="poster" :class="{ ranked: row.kind === 'top', two: row.kind === 'top' && i >= 9 }"><span class="rank" x-show="row.kind === 'top'" x-text="i + 1"></span><span class="art"><img :src="it.poster" alt="" loading="lazy"><span class="tag" x-show="row.key === 'shows' && it.unplayed_count" x-text="'NEW EPS'"></span></span></span>
                             </template>
                           </button>
                         </template>
@@ -2126,8 +2137,8 @@
                 <div class="torrentDesktopV3HeroArt"><template x-for="(item,index) in [...torrentCinemaRecommendationItems('tv',1),...torrentCinemaRecommendationItems('anime',1),...torrentCinemaRecommendationItems('movie',1)]" :key="'torrent-v3-hero-'+index"><span :style="'background-image:url(&quot;'+(torrentCinemaPoster(item)||item.fallbackPosterUrl)+'&quot;)'" :aria-label="torrentCinemaTitle(item)"></span></template></div>
               </section>
               <p class="torrentDesktopV3Personal"><i></i><span x-text="'Private to ' + ($store.app.user?.username || 'this account') + ' · shaped by Jellyfin watch history and PiMedia downloads'"></span></p>
-              <template x-for="rail in [{kind:'tv',eyebrow:'TV for you'},{kind:'movie',eyebrow:'Movies for you'},{kind:'anime',eyebrow:'Anime for you'}]" :key="'torrent-v3-rail-'+rail.kind">
-                <section class="torrentDesktopV3RailSection"><header><div><small x-text="rail.eyebrow"></small><h2 x-text="torrentDesktopRecommendationHeading(rail.kind)"></h2></div><button type="button" @click="desktopTorrentFilter=rail.kind; setTorrentDesktopSection('search')" x-text="rail.kind==='tv' ? 'See all TV' : (rail.kind==='movie' ? 'See all movies' : 'See all anime')"></button></header><div class="torrentDesktopV3Rail"><template x-for="item in torrentCinemaRecommendationItems(rail.kind,5)" :key="'torrent-v3-rec-'+rail.kind+'-'+item._key"><button type="button" @click="torrentDesktopOpenMedia(item)"><span><img :src="torrentCinemaPoster(item)||item.fallbackPosterUrl" alt="" loading="lazy"/></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.reason || item.subtitle || torrentCinemaSubtitle(item)"></small></button></template></div></section>
+              <template x-for="rail in torrentDiscoverRails()" :key="'torrent-v3-rail-'+rail.key">
+                <section class="torrentDesktopV3RailSection"><header><div><small x-text="rail.eyebrow"></small><h2 x-text="rail.title"></h2></div><button type="button" @click="desktopTorrentFilter=(rail.kind==='all'?'all':rail.kind); setTorrentDesktopSection('search')" x-text="rail.kind==='tv' ? 'See all TV' : (rail.kind==='movie' ? 'See all movies' : (rail.kind==='anime' ? 'See all anime' : 'Search everything'))"></button></header><div class="torrentDesktopV3Rail pmDiscoverRail"><template x-for="item in rail.items" :key="'torrent-v3-rec-'+rail.key+'-'+item._key"><button type="button" @click="torrentDesktopOpenMedia(item)"><span><img :src="torrentCinemaPoster(item)||item.fallbackPosterUrl" alt="" loading="lazy"/></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.year ? (item.year + (item.rating ? ' · ★ ' + item.rating : '')) : (item.subtitle || torrentCinemaSubtitle(item))"></small></button></template></div></section>
               </template>
               <section class="torrentDesktopV3RailSection torrentDesktopV3Overview"><header><div><small>At a glance</small><h2>Everything moving normally</h2></div><button type="button" @click="$store.app.showTab('queue')">Open Downloads</button></header><div><article><strong x-text="torrentCinemaActiveItems().length"></strong><small>Downloading</small></article><article><strong x-text="torrentDesktopImportingItems().length"></strong><small>Waiting to import</small></article><article><strong x-text="torrentDesktopHistoryItems(200).filter(item=>torrentDesktopHistoryStatus(item)==='Imported').length"></strong><small>Completed requests</small></article><article><strong class="healthy">Healthy</strong><small>Automation status</small></article></div></section>
             </section>
@@ -2359,7 +2370,7 @@
           <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="currentPlayerLibraryTrack() ? openCurrentPlaylistPicker() : $store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack() ? '＋ Playlist' : '＋ Library'"></button></header>
           <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.artStyle()"></span>
           <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
-          <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
+          <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="{ left: ($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%' }" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
           <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
           <div class="musicMobileV2PlayerControls"><button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button><button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button><button type="button" class="main" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><template x-if="!$store.previewPlayer.playing"><svg class="musicPlayerPlayGlyph" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></template><template x-if="$store.previewPlayer.playing"><svg class="musicPlayerPauseGlyph" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></template></button><button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button><button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button></div>
           <section class="musicMobileV2SourceBox"><header><div><h3 x-text="$store.previewPlayer.item?.provider === 'offline' ? 'Playing from this device' : ($store.previewPlayer.item?.streamUrl ? 'Playing from your library' : 'Playing a private preview')"></h3><p x-text="$store.previewPlayer.item?.provider || 'Music source'"></p></div><span class="musicMobileV2Chip is-green" x-text="$store.previewPlayer.item?.provider === 'offline' ? 'Offline' : 'Connected'"></span></header><div class="musicMobileV2Actions" x-show="currentPlayerLibraryTrack()"><button type="button" :disabled="!!offlineMusicBusy" @click="isMusicOffline(currentPlayerLibraryTrack()) ? removeMusicOffline(currentPlayerLibraryTrack()) : saveMusicOffline(currentPlayerLibraryTrack())" x-text="offlineMusicBusy ? 'Working…' : (isMusicOffline(currentPlayerLibraryTrack()) ? 'Remove download' : 'Download offline')"></button><button type="button" @click="window.PiMediaOffline?.exportMusic?.(offlineMusicItems.find(row=>String(row.track_id)===String(currentPlayerLibraryTrack()?.id)))" x-show="isMusicOffline(currentPlayerLibraryTrack())">Export file</button></div></section>
@@ -2439,7 +2450,7 @@
                 <template x-for="row in musicRecentAlbums($store.previewPlayer.active ? 5 : 6)" :key="'quick-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><b><strong x-text="row.label"></strong></b><i class="pp" @click.stop="musicOpenCollection(row); $nextTick(() => musicPlayList(musicAlbumTracks()))"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></i></button></template>
               </div>
               <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Made for you</h2><p>New picks based on what you play. Nothing you already own.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
-              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
+              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p><p class="musicDesktopV2Empty" x-show="!recommendationsLoading && !recommendationItems().length" x-text="recommendationStatus || 'No new picks yet. Play or star a few songs, then press Refresh.'"></p></div>
               <header class="musicDesktopV2SectionHead" x-show="musicRecentAlbums(1).length"><span><small>In your library</small><h2>Recently added</h2></span><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">See all</button></header>
               <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="row in musicRecentAlbums(14)" :key="'recent-album-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.artist || row.sub"></small></button></template></div>
               <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Songs you added</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
@@ -8997,7 +9008,7 @@
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
   <div class="pmPShade"></div>
 
-  <div class="pmPCaption" x-show="p.caption" :style="'bottom:' + (p.controls ? '128px' : '56px')"><span x-text="p.caption"></span></div>
+  <div class="pmPCaption" x-show="p.caption" :style="{ bottom: p.controls ? '128px' : '56px' }"><span x-text="p.caption"></span></div>
 
   <div class="pmPCenter" x-show="(p.loading || p.waiting) && !p.error"><span class="pmPSpin"></span></div>
 
@@ -9028,11 +9039,11 @@
 
   <footer class="pmPBottom">
     <div class="pmPTimes"><span x-text="p.fmt(p.current)"></span><span x-text="p.remaining()"></span></div>
-    <div class="pmPScrub" @click="p.seekFromEvent($event)" @mousemove="p.hoverFromEvent($event)" @mouseleave="p.hover=null" role="slider" aria-label="Seek" :aria-valuenow="Math.round(p.current)" :aria-valuemax="Math.round(p.duration)">
+    <div class="pmPScrub" :class="{ scrubbing: p.scrubbing }" @pointerdown.prevent="p.scrubStart($event)" @pointermove="p.scrubMove($event)" @pointerup="p.scrubEnd($event)" @pointercancel="p.scrubbing=false; p.hover=null" @mouseleave="p.scrubLeave()" role="slider" aria-label="Seek" :aria-valuenow="Math.round(p.current)" :aria-valuemax="Math.round(p.duration)">
       <i class="buf" :style="'width:' + p.bufferedPct() + '%'"></i>
       <template x-for="m in p.markers()" :key="m.type + m.left"><i class="mark" :class="m.type" :style="'left:' + m.left + '%;width:' + m.width + '%'"></i></template>
-      <b :style="'width:' + p.pct() + '%'"></b><em :style="'left:' + p.pct() + '%'"></em>
-      <span class="pmPBubble" x-show="p.hover" :style="'left:' + (p.hover?.left || 0) + '%'" x-text="p.hover?.time"></span>
+      <b :style="'width:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></b><em :style="'left:' + (p.scrubbing && p.hover ? p.hover.left : p.pct()) + '%'"></em>
+      <span class="pmPBubble" :class="{ thumb: p.hover?.thumb }" x-show="p.hover" :style="'left:clamp(' + (p.hover?.thumb ? 110 : 24) + 'px, ' + (p.hover?.left || 0) + '%, calc(100% - ' + (p.hover?.thumb ? 110 : 24) + 'px))'"><i class="pmPThumb" x-show="p.hover?.thumb" :style="p.thumbStyle()"></i><span x-text="p.hover?.time"></span></span>
     </div>
     <div class="pmPCtl">
       <button type="button" class="pmPIcon" @click="p.toggle()" :aria-label="p.paused ? 'Play' : 'Pause'">
@@ -9098,7 +9109,7 @@
     <div class="list">
       <template x-for="e in p.episodes" :key="e.id">
         <button type="button" :class="{ on: e.id === p.item?.id }" @click="p.menu=''; p.play(e.id, { item: e, keepSub: p.subIndex })">
-          <span class="art"><img :src="e.thumb || e.backdrop" alt="" loading="lazy"><i x-show="e.progress_pct" :style="'width:' + e.progress_pct + '%'"></i></span>
+          <span class="art"><img :src="e.thumb || e.backdrop" alt="" loading="lazy"><i x-show="e.progress_pct" :style="{ width: e.progress_pct + '%' }"></i></span>
           <span class="txt"><b x-text="(e.episode != null ? e.episode + '. ' : '') + e.title"></b><small x-text="p.runtimeLabel(e.runtime_seconds) + (e.played ? ' · Watched' : '')"></small></span>
         </button>
       </template>
@@ -9109,21 +9120,22 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=458"></script>
+<script defer src="/js/api.js?v=460"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=463"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=448"></script>
-<script defer src="/js/views/watch.js?v=4"></script>
+<script defer src="/js/views/torrents.js?v=450"></script>
+<script defer src="/js/views/watch.js?v=7"></script>
+<script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
-<script defer src="/js/views/music-cinema.js?v=458"></script>
+<script defer src="/js/views/music-cinema.js?v=459"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=420"></script>
-<script defer src="/js/views/books.js?v=435"></script>
+<script defer src="/js/views/books.js?v=437"></script>
 <script defer src="/js/views/offline-page.js?v=427"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
