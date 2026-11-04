@@ -862,6 +862,45 @@ function torrentsView() {
       return 'Imported';
     },
 
+    // Find new: one horizontal rail per recommendation section. The three
+    // "for you" rails come first, then every other backend section (trending,
+    // popular, acclaimed, anime), each with up to 30 titles.
+    torrentDiscoverRails() {
+      const sections = this.torrentRecommendations || [];
+      const eyebrows = { tv: 'TV for you', movie: 'Movies for you', anime: 'Anime for you' };
+      const used = new Set();
+      const rails = ['tv', 'movie', 'anime'].map(kind => {
+        const personal = sections.find(row => String(row.id || '').toLowerCase() === `personal-${kind}`);
+        if (personal) used.add(personal.id);
+        return {
+          key: `for-${kind}`, kind, eyebrow: eyebrows[kind],
+          title: this.torrentDesktopRecommendationHeading(kind),
+          items: this.torrentCinemaRecommendationItems(kind, 30),
+        };
+      });
+      for (const section of sections) {
+        if (used.has(section.id)) continue;
+        const kind = ['movies', 'top-movies'].includes(section.id) ? 'movie'
+          : (['tv', 'top-tv'].includes(section.id) ? 'tv' : (section.id === 'anime' ? 'anime' : 'all'));
+        const items = (section.items || []).slice(0, 30).map((item, index) => {
+          const title = this.torrentCinemaTitle(item);
+          const fallbackPosterUrl = this.torrentCinemaPosterSvg(title);
+          return { ...item, id: item.id || item.tmdbId || item.title, title, posterUrl: this.torrentCinemaPoster(item) || item.posterUrl || fallbackPosterUrl, fallbackPosterUrl, subtitle: this.torrentCinemaSubtitle(item), searchQuery: item.searchQuery || item.title || title, _key: `${section.id}-${item.id || item.tmdbId || item.title || 'item'}-${index}` };
+        });
+        rails.push({ key: `sec-${section.id}`, kind, eyebrow: section.reason || section.subtitle || 'Worth adding', title: section.title || 'Recommended', items });
+      }
+      // Without watch history the "for you" rails fall back to the same
+      // popular titles as a backend section; show each set of titles once.
+      const seen = new Set();
+      return rails.filter(rail => {
+        if (!rail.items.length) return false;
+        const signature = rail.items.slice(0, 6).map(item => String(item.tmdbId || item.id || item.title)).join('|');
+        if (seen.has(signature)) return false;
+        seen.add(signature);
+        return true;
+      });
+    },
+
     torrentDesktopRecommendationHeading(kind) {
       const target = String(kind || '').toLowerCase();
       const section = (this.torrentRecommendations || []).find(row => {
