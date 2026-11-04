@@ -952,9 +952,17 @@ async def books_recently_added(req: Request):
     from app.services.media import library_scan
     from app.services.books import activity as book_activity
     settings = get_settings()
+    from app.services.books import covers as book_covers
     items = await asyncio.to_thread(library_scan.recent_books, settings.final_books_dir, 500)
     identities = [claims.get("sub"), claims.get("username"), claims.get("display_name"), claims.get("jellyfin_id")]
-    return JSONResponse({"items": book_activity.filter_for_user(items, identities)})
+    visible = book_activity.filter_for_user(items, identities)
+    # Every library book gets a server cover URL (embedded EPUB art or a
+    # catalogue lookup, cached on disk). The client falls back to its
+    # generated card only if that request 404s.
+    for item in visible:
+        if item.get("rel") and not item.get("cover_url"):
+            item["cover_url"] = book_covers.library_cover_url(item["rel"], item.get("mtime"))
+    return JSONResponse({"items": visible})
 
 
 @router.get("/api/v1/audiobooks/recently-added")
