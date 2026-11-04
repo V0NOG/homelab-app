@@ -1,0 +1,335 @@
+/* Audiobooks: shelf, book page and the full-screen player (tablet + desktop).
+   Phones keep the v3 mobile shell; the full player below also works there. */
+
+.pmAb, .pmAbPlayer {
+  --ab-text: #f6f9fc;
+  --ab-soft: #dbe5ec;
+  --ab-mute: #aebdc8;
+  --ab-faint: #7f909c;
+  --ab-line: rgba(232,244,255,.14);
+  --ab-fill: rgba(255,255,255,.08);
+  --ab-fill-2: rgba(255,255,255,.12);
+  --ab-accent: #9fe0b8;
+  --ab-ink: #0f1e2d;
+  --ab-card: rgba(12,20,28,.45);
+}
+
+/* ── shared bits ─────────────────────────────────────────────── */
+.pmAb .pmAbCover {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; overflow: hidden;
+  background: linear-gradient(140deg,#2a3c52,#16222f) center/cover no-repeat; box-shadow: 0 12px 28px rgba(0,0,0,.35);
+  border: 0; padding: 0; color: var(--ab-soft); font: 800 28px/1 inherit;
+}
+.pmAb .pmAbCover > i { font-style: normal; opacity: .7; }
+/* Book covers are often portrait. Show the whole cover on a blurred fill of
+   itself instead of cropping it into a square. */
+.pmAb .pmAbCover, .pmAbPlayerArt { isolation: isolate; }
+.pmAb .pmAbCover::before, .pmAb .pmAbCover::after, .pmAbPlayerArt::before, .pmAbPlayerArt::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: inherit; background-repeat: no-repeat; background-position: center; border-radius: inherit; pointer-events: none;
+}
+.pmAb .pmAbCover::before, .pmAbPlayerArt::before { background-size: cover; filter: blur(18px) saturate(1.2) brightness(.7); transform: scale(1.2); }
+.pmAb .pmAbCover::after, .pmAbPlayerArt::after { background-size: contain; background-color: transparent; }
+.pmAb .pmAbCover, .pmAbPlayerArt { overflow: hidden; }
+.pmAb .pmAbBar, .pmAbPlayer .pmAbBar { display: block; height: 4px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
+.pmAb .pmAbBar i { display: block; height: 100%; border-radius: inherit; background: var(--ab-text); transition: width .4s ease; }
+.pmAb .pmAbPrimary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 22px 0 18px; border: 0; border-radius: 999px;
+  background: var(--ab-text); color: var(--ab-ink); font: 700 15px/1 inherit; cursor: pointer; white-space: nowrap;
+  transition: transform .15s ease, box-shadow .2s ease;
+}
+.pmAb .pmAbPrimary:hover { box-shadow: 0 0 22px rgba(214,238,255,.35); }
+.pmAb .pmAbPrimary:active { transform: scale(.97); }
+.pmAb .pmAbPrimary svg { width: 18px; height: 18px; fill: currentColor !important; stroke: none !important; }
+.pmAb .pmAbGhost {
+  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--ab-line); background: var(--ab-fill); color: var(--ab-soft); font: 600 14px/1 inherit; white-space: nowrap;
+}
+.pmAb .pmAbGhost:hover { background: var(--ab-fill-2); color: var(--ab-text); }
+.pmAb .pmAbChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pmAb .pmAbChips button {
+  height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ab-line); background: rgba(255,255,255,.06);
+  color: var(--ab-soft); font: 600 13px/1 inherit; cursor: pointer;
+}
+.pmAb .pmAbChips button.on { background: rgba(248,252,255,.94); color: var(--ab-ink); border-color: transparent; }
+.pmAb .pmAbEmpty, .pmAbPlayer .pmAbEmpty { margin: 18px 12px; color: var(--ab-mute); font-size: 14px; }
+.pmAb .pmAbLink, .pmAbPlayer .pmAbLink { border: 0; background: none; padding: 0; color: var(--ab-mute); font: 600 13px/1.4 inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pmAb .pmAbLink:hover, .pmAbPlayer .pmAbLink:hover { color: var(--ab-text); }
+
+/* ── home ────────────────────────────────────────────────────── */
+.pmAb { color: var(--ab-text); padding-bottom: 48px; }
+.pmAbHome { display: flex; flex-direction: column; gap: 22px; animation: pmAbIn .32s cubic-bezier(.2,.8,.2,1); }
+.pmAbHead { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pmAbHead > div { flex: 1; min-width: 220px; }
+.pmAbHead h1 { margin: 0; font-size: 34px; letter-spacing: -.02em; line-height: 1.1; }
+.pmAbHead p { margin: 4px 0 0; color: var(--ab-mute); font-size: 14px; }
+.pmAbHead .pmAbAdd { height: 44px; }
+.pmAbFilterSearch {
+  display: flex; align-items: center; gap: 8px; width: min(300px,100%); height: 44px; padding: 0 16px; border-radius: 999px;
+  background: rgba(8,14,22,.34); border: 1px solid var(--ab-line); color: var(--ab-mute); box-sizing: border-box;
+}
+.pmAbFilterSearch svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; flex: none; }
+.pmAbFilterSearch input { all: unset; flex: 1; min-width: 0; color: var(--ab-text); font-size: 14px; }
+
+.pmAbHero {
+  position: relative; display: flex; gap: 28px; padding: 24px; border-radius: 24px; overflow: hidden; isolation: isolate;
+  border: 1px solid var(--ab-line); min-height: 252px; box-sizing: border-box; background: #142231;
+}
+.pmAbHeroBg { position: absolute; inset: -40px; z-index: -1; background: center/cover no-repeat; filter: blur(48px) saturate(1.3) brightness(.5); transform: scale(1.1); }
+.pmAbHeroBg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6,12,18,.25), rgba(6,12,18,.05)); }
+.pmAb .pmAbHeroCover { width: 204px; flex: none; align-self: center; border-radius: 16px; cursor: pointer; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+.pmAbHeroText { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.pmAbHeroText small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: var(--ab-accent); }
+.pmAbHeroText h2 { margin: 0; font-size: 32px; letter-spacing: -.02em; line-height: 1.1; overflow-wrap: anywhere; }
+.pmAbHeroText p { margin: 0; color: var(--ab-soft); font-size: 14px; }
+.pmAbHeroText .pmAbHeroChapter { margin-top: 6px; color: var(--ab-text); }
+.pmAbHeroBar { display: flex; align-items: center; gap: 12px; max-width: 520px; }
+.pmAbHeroBar .pmAbBar { flex: 1; height: 6px; }
+.pmAbHeroBar small { letter-spacing: 0; font-weight: 600; color: var(--ab-soft); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pmAbHeroActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.pmAbHeroSide { width: 300px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.pmAbHeroSide > small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: var(--ab-soft); }
+.pmAb .pmAbMiniCard {
+  display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 16px; text-align: left; cursor: pointer;
+  background: rgba(8,14,22,.32); border: 1px solid var(--ab-line); color: var(--ab-text);
+}
+.pmAb .pmAbMiniCard:hover { background: rgba(8,14,22,.45); }
+.pmAb .pmAbMiniCard .pmAbCover { width: 56px; flex: none; border-radius: 10px; font-size: 16px; box-shadow: none; }
+.pmAb .pmAbMiniCard > span:last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pmAb .pmAbMiniCard b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAb .pmAbMiniCard small { font-size: 12px; color: var(--ab-mute); }
+.pmAb .pmAbMiniCard .pmAbBar { height: 3px; }
+
+.pmAbEmptyHero {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 48px 24px; border-radius: 24px;
+  border: 1px dashed rgba(232,244,255,.22); background: rgba(12,20,28,.35);
+}
+.pmAbEmptyIcon { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: var(--ab-fill-2); }
+.pmAbEmptyIcon svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.pmAbEmptyHero h2 { margin: 6px 0 0; font-size: 24px; }
+.pmAbEmptyHero p { margin: 0; max-width: 460px; color: var(--ab-mute); font-size: 14px; line-height: 1.5; }
+.pmAbEmptyHero > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+
+.pmAbShelf { display: flex; flex-direction: column; gap: 14px; }
+.pmAbShelf > header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pmAbShelf h3, .pmAbFind h3 { margin: 0; font-size: 20px; flex: 1; }
+.pmAbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 20px; }
+.pmAb .pmAbCard { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ab-text); text-align: left; cursor: pointer; }
+.pmAb .pmAbCard .pmAbCover { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease; }
+.pmAb .pmAbCard:hover .pmAbCover { transform: translateY(-3px); box-shadow: 0 18px 36px rgba(0,0,0,.45); }
+.pmAb .pmAbCard b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAb .pmAbCard small { margin-top: -4px; font-size: 12px; color: var(--ab-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAb .pmAbCover u { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.35); text-decoration: none; }
+.pmAb .pmAbCover u s { display: block; height: 100%; background: var(--ab-text); }
+.pmAbPlayingBadge { position: absolute; top: 8px; right: 8px; display: flex; align-items: flex-end; gap: 2px; height: 22px; padding: 4px 6px; border-radius: 8px; background: rgba(8,14,22,.7); box-sizing: border-box; }
+.pmAbPlayingBadge s { width: 3px; height: 100%; background: var(--ab-accent); border-radius: 2px; animation: pmAbEq 1s ease-in-out infinite; text-decoration: none; }
+.pmAbPlayingBadge s:nth-child(2) { animation-delay: -.3s; }
+.pmAbPlayingBadge s:nth-child(3) { animation-delay: -.6s; }
+
+.pmAbFind { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 22px; background: var(--ab-card); border: 1px solid var(--ab-line); }
+.pmAbFind > header p { margin: 4px 0 0; color: var(--ab-mute); font-size: 13px; line-height: 1.45; max-width: 620px; }
+.pmAbFindForm { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 999px; background: rgba(8,14,22,.5); border: 1px solid rgba(232,244,255,.2); }
+.pmAbFindForm svg { width: 18px; height: 18px; fill: none; stroke: var(--ab-mute); stroke-width: 2; flex: none; }
+.pmAbFindForm input { all: unset; flex: 1; min-width: 0; color: var(--ab-text); font-size: 15px; }
+.pmAbFindForm button { height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ab-text); color: var(--ab-ink); font: 700 14px/1 inherit; cursor: pointer; }
+.pmAbFindForm button:disabled { opacity: .55; cursor: default; }
+.pmAb .pmAbFind .booksDesktopV2AudioResults { margin: 0; }
+.pmAbRecs > small { display: block; margin: 6px 0 8px; font-size: 11px; letter-spacing: .12em; font-weight: 800; color: var(--ab-mute); }
+.pmAbRecs > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.pmAbRecs button { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; border: 0; background: transparent; color: var(--ab-text); text-align: left; cursor: pointer; }
+.pmAbRecs button:hover { background: var(--ab-fill); }
+.pmAbRecs button > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pmAbRecs strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAbRecs small { font-size: 12px; color: var(--ab-mute); }
+.pmAbFootnote { margin: 4px 0 0; }
+
+/* ── book page ───────────────────────────────────────────────── */
+.pmAbDetail { position: relative; isolation: isolate; padding: 4px 0 24px; animation: pmAbIn .32s cubic-bezier(.2,.8,.2,1); }
+.pmAbDetailBg { position: absolute; left: -60px; right: -60px; top: -80px; height: 520px; z-index: -1; background: center/cover no-repeat; filter: blur(60px) saturate(1.4) brightness(.5); opacity: .8; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.pmAb .pmAbBack {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 8px; border-radius: 999px; cursor: pointer;
+  background: var(--ab-fill); border: 1px solid var(--ab-line); color: var(--ab-soft); font: 600 14px/1 inherit;
+}
+.pmAb .pmAbBack svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.pmAbDetailGrid { display: flex; gap: 40px; margin-top: 22px; }
+.pmAbDetailSide { width: 320px; flex: none; display: flex; flex-direction: column; gap: 12px; }
+.pmAb .pmAbDetailCover { width: 100%; border-radius: 20px; box-shadow: 0 26px 60px rgba(0,0,0,.5); font-size: 48px; }
+.pmAb .pmAbWide { width: 100%; height: 50px; margin-top: 6px; font-size: 16px; }
+.pmAbTiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.pmAbTiles button {
+  height: 60px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer;
+  border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font: 600 12px/1.2 inherit; padding: 0 4px; text-align: center;
+}
+.pmAbTiles button:hover { background: var(--ab-fill-2); }
+.pmAbTiles button.on { color: var(--ab-accent); border-color: rgba(159,224,184,.35); }
+.pmAbTiles svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+.pmAbDetailMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.pmAbEyebrow { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: var(--ab-accent); }
+.pmAbDetailMain h1 { margin: -4px 0 0; font-size: 44px; letter-spacing: -.025em; line-height: 1.05; overflow-wrap: anywhere; }
+.pmAbBy { margin: 0; font-size: 16px; color: var(--ab-soft); }
+.pmAbBy b { color: var(--ab-text); }
+.pmAbMeta { display: flex; flex-wrap: wrap; gap: 10px; }
+.pmAbMeta > div { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(232,244,255,.1); }
+.pmAbMeta small { font-size: 10px; letter-spacing: .12em; font-weight: 800; color: var(--ab-mute); }
+.pmAbMeta b { font-size: 14px; }
+.pmAbDescription { margin: 2px 0 0; max-width: 720px; font-size: 14px; line-height: 1.6; color: var(--ab-soft); }
+.pmAbChapters { margin-top: 6px; border-radius: 20px; background: rgba(10,18,26,.45); border: 1px solid var(--ab-line); overflow: hidden; }
+.pmAbChapters > header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid rgba(232,244,255,.1); }
+.pmAbChapters > header nav { flex: 1; }
+.pmAbChapters > header > small { font-size: 12px; color: var(--ab-mute); }
+.pmAbChapters > div { display: flex; flex-direction: column; padding: 6px; }
+
+/* chapter / bookmark rows (book page + player) */
+.pmAbRow, .pmAbBookmark > button:first-child {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 11px 12px; border: 0; border-radius: 12px; box-sizing: border-box;
+  background: transparent; color: var(--ab-text); text-align: left; cursor: pointer; font: inherit;
+}
+button.pmAbRow:hover, .pmAbBookmark > button:first-child:hover { background: rgba(255,255,255,.06); }
+.pmAbRow .n { width: 28px; flex: none; text-align: right; font-size: 13px; color: var(--ab-mute); font-variant-numeric: tabular-nums; }
+.pmAbRow .n svg { width: 16px; height: 16px; fill: none; stroke: var(--ab-accent); stroke-width: 2; }
+.pmAbRow .t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.pmAbRow .t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAbRow .t i { display: block; height: 3px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+.pmAbRow .t i s { display: block; height: 100%; background: var(--ab-accent); text-decoration: none; }
+.pmAbRow small { font-size: 12px; color: var(--ab-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pmAbRow.played .t b { color: var(--ab-mute); }
+.pmAbRow.played small { color: var(--ab-faint); }
+.pmAbRow.current { background: rgba(255,255,255,.1); }
+.pmAbRow.current .t b { color: #fff; }
+.pmAbRow.current small { color: var(--ab-accent); }
+.pmAbBookmark { padding: 0; gap: 4px; }
+.pmAbBookmark > button:first-child { flex: 1; }
+.pmAbRemove { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--ab-mute); cursor: pointer; }
+.pmAbRemove:hover { background: rgba(255,255,255,.08); color: var(--ab-text); }
+.pmAbRemove svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* ── full-screen player ──────────────────────────────────────── */
+.pmAbPlayer {
+  position: fixed; inset: 0; z-index: 2600; overflow: hidden auto; overscroll-behavior: contain; isolation: isolate;
+  background: #0b1118; color: var(--ab-text); font-family: inherit;
+}
+.pmAbPlayerBackdrop { position: fixed; inset: -120px; z-index: -1; background: #1a2836 center/cover no-repeat; filter: blur(90px) saturate(1.5) brightness(.42); }
+.pmAbPlayerBackdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 40%, transparent, rgba(5,9,14,.55)); }
+.pmAbPlayerTop { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 22px 28px 8px; }
+.pmAbPlayerTop > span { flex: 1; text-align: center; font-size: 13px; font-weight: 600; color: var(--ab-soft); }
+.pmAbPlayerTop > span b { color: var(--ab-text); }
+.pmAbIconBtn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 999px; cursor: pointer; border: 1px solid rgba(232,244,255,.18); background: rgba(255,255,255,.08); color: var(--ab-text); }
+.pmAbIconBtn:hover { background: rgba(255,255,255,.14); }
+.pmAbIconBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.pmAbPlayerBody { display: flex; gap: 40px; padding: 4px 28px 28px; min-height: calc(100vh - 86px); min-height: calc(100dvh - 86px); box-sizing: border-box; }
+.pmAbPlayerMain { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+.pmAbPlayerArt {
+  position: relative; width: min(380px, 42vh, 80vw); aspect-ratio: 1; border-radius: 22px; display: grid; place-items: center;
+  background: #22364a center/cover no-repeat; box-shadow: 0 40px 90px rgba(0,0,0,.55); transition: transform .4s cubic-bezier(.2,.8,.2,1);
+}
+.pmAbPlayer:not(:has(.pmAbPlay[aria-label="Pause"])) .pmAbPlayerArt { transform: scale(.94); }
+.pmAbPlayerTitle { text-align: center; display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.pmAbPlayerTitle h2 { color: var(--ab-text); -webkit-text-fill-color: currentColor; background: none; opacity: 1; margin: 0; font-size: 30px; letter-spacing: -.02em; line-height: 1.12; }
+.pmAbPlayerTitle p { margin: 0; font-size: 15px; color: var(--ab-soft); }
+.pmAbPlayerSeek { width: min(560px, 100%); display: flex; flex-direction: column; gap: 8px; }
+.pmAbPlayerSeekHead { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 600; }
+.pmAbPlayerSeekHead b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAbPlayerSeekHead span { color: var(--ab-mute); white-space: nowrap; }
+.pmAbScrub { position: relative; height: 6px; border-radius: 6px; background: rgba(255,255,255,.18); cursor: pointer; touch-action: none; }
+.pmAbScrub::before { content: ""; position: absolute; inset: -12px 0; }
+.pmAbScrub i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--ab-text); }
+.pmAbScrub b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 99px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: transform .15s ease; }
+.pmAbScrub:hover b, .pmAbScrub:active b { transform: scale(1.25); }
+.pmAbPlayerTimes { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ab-mute); font-variant-numeric: tabular-nums; }
+.pmAbPlayerTimes span:nth-child(2) { text-align: center; }
+.pmAbControls { display: flex; align-items: center; gap: 34px; }
+.pmAbControls svg { stroke-linejoin: round; }
+.pmAbControls button { display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--ab-soft); cursor: pointer; transition: transform .12s ease, opacity .2s; }
+.pmAbControls button:active { transform: scale(.92); }
+.pmAbControls button:disabled { opacity: .35; cursor: default; }
+.pmAbSkipChapter svg { width: 26px; height: 26px; fill: currentColor; }
+.pmAbJump { position: relative; width: 46px; height: 46px; color: var(--ab-text) !important; }
+.pmAbJump svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.pmAbJump b { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-38%); font-size: 11px; font-weight: 800; }
+.pmAbPlay { width: 78px; height: 78px; border-radius: 999px; background: var(--ab-text) !important; color: var(--ab-ink) !important; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+.pmAbPlay svg { width: 32px; height: 32px; fill: currentColor; }
+.pmAbTools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.pmAbMenuWrap { position: relative; }
+.pmAbTool { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 88px; padding: 0; border: 0; background: none; color: var(--ab-soft); font: 600 12px/1.2 inherit; cursor: pointer; text-align: center; }
+.pmAbTool > span { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,255,255,.08); border: 1px solid var(--ab-line); font-size: 14px; font-weight: 800; color: var(--ab-text); transition: background .2s; }
+.pmAbTool:hover > span { background: rgba(255,255,255,.14); }
+.pmAbTool.on > span { background: rgba(159,224,184,.2); border-color: rgba(159,224,184,.45); color: var(--ab-accent); }
+.pmAbTool.on { color: var(--ab-accent); }
+.pmAbTool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pmAbTool em { font-style: normal; }
+.pmAbMenu {
+  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 5; min-width: 168px; padding: 6px;
+  display: flex; flex-direction: column; border-radius: 16px; background: rgba(18,28,38,.96); border: 1px solid rgba(232,244,255,.16);
+  box-shadow: 0 24px 60px rgba(0,0,0,.5); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+}
+.pmAbMenu button { height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ab-soft); font: 600 14px/1 inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.pmAbMenu button:hover { background: rgba(255,255,255,.08); color: var(--ab-text); }
+.pmAbMenu button.on { color: var(--ab-ink); background: rgba(248,252,255,.94); }
+
+.pmAbPanel {
+  width: 440px; flex: none; align-self: stretch; display: flex; flex-direction: column; overflow: hidden; border-radius: 26px; max-height: calc(100vh - 114px); max-height: calc(100dvh - 114px);
+  background: rgba(12,20,28,.42); border: 1px solid var(--ab-line); box-shadow: inset 0 1px 1px rgba(255,255,255,.22);
+  backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); position: sticky; top: 86px;
+}
+.pmAbTabs { display: flex; gap: 6px; padding: 14px 14px 10px; }
+.pmAbTabs button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font: 600 13px/1 inherit; cursor: pointer; }
+.pmAbTabs button.on { background: rgba(248,252,255,.94); color: var(--ab-ink); border-color: transparent; }
+.pmAbList { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.pmAbAbout { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 22px 22px; }
+.pmAbAbout h3 { margin: 6px 0 2px; font-size: 20px; }
+.pmAbAbout .by { margin: 0 0 12px; color: var(--ab-mute); font-size: 14px; }
+.pmAbAbout p { font-size: 14px; line-height: 1.6; color: var(--ab-soft); }
+.pmAbAbout dl { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.pmAbAbout dl div { padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.pmAbAbout dt { font-size: 10px; letter-spacing: .12em; font-weight: 800; color: var(--ab-mute); text-transform: uppercase; }
+.pmAbAbout dd { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
+.pmAbToolChapters { display: none; }
+
+@keyframes pmAbIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pmAbEq { 0%,100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+.pmAbPlayingBadge s { transform-origin: bottom; }
+
+/* ── tablet and narrower ─────────────────────────────────────── */
+@media (max-width: 1180px) {
+  .pmAbHeroSide { display: none; }
+  .pmAb .pmAbHeroCover { width: 176px; }
+  .pmAbHeroText h2 { font-size: 26px; }
+  .pmAbGrid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px; }
+
+  .pmAbPlayerBody { flex-direction: column; align-items: center; gap: 26px; padding: 0 24px 24px; min-height: 0; }
+  .pmAbPlayerMain { width: 100%; justify-content: flex-start; padding-top: 8px; }
+  .pmAbPlayerArt { width: min(440px, 70vw, 42vh); }
+  .pmAbPanel { width: min(760px, 100%); position: static; max-height: none; align-self: center; }
+  .pmAbList { max-height: none; overflow: visible; }
+  .pmAbToolChapters { display: flex; }
+}
+@media (max-width: 980px) {
+  .pmAbDetailGrid { flex-direction: column; align-items: center; gap: 22px; }
+  .pmAbDetailSide { width: min(420px, 100%); align-items: center; }
+  .pmAb .pmAbDetailCover { width: min(300px, 70vw); }
+  .pmAbTiles { width: 100%; }
+  .pmAbDetailMain { width: 100%; align-items: center; text-align: center; }
+  .pmAbDetailMain h1 { font-size: 36px; }
+  .pmAbMeta { justify-content: center; }
+  .pmAbChapters { width: 100%; text-align: left; }
+  .pmAbHead h1 { font-size: 30px; }
+}
+@media (max-width: 640px) {
+  .pmAbHero { flex-direction: column; align-items: flex-start; padding: 18px; }
+  .pmAb .pmAbHeroCover { width: 140px; align-self: flex-start; }
+  .pmAbPlayerTop { padding: 14px 16px 6px; }
+  .pmAbPlayerBody { padding: 0 16px 20px; }
+  .pmAbControls { gap: 20px; }
+  .pmAbPlay { width: 70px; height: 70px; }
+  .pmAbTool { width: 74px; }
+  .pmAbPlayerTitle h2 { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmAbHome, .pmAbDetail { animation: none; }
+  .pmAbPlayingBadge s { animation: none; }
+  .pmAbPlayerArt { transition: none; }
+}
+/* The cover's shadow must sit under the title, not over it. */
+.pmAbPlayerMain > * { position: relative; z-index: 1; }
+.pmAbPlayerMain > .pmAbPlayerArt { z-index: 0; }
+.pmAbDetailSide > *, .pmAbHero > :not(.pmAbHeroBg) { position: relative; }

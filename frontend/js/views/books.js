@@ -183,6 +183,11 @@ function booksView() {
     audiobookshelfStatus: '',
     audiobookshelfLibraries: [],
     audiobookshelfUrl: '',
+    audioPageItem: null,
+    audioPageTab: 'chapters',
+    audioShelfFilter: 'all',
+    audioShelfQuery: '',
+    audioFindOpen: false,
     bookSeedQuery: '',
     bookSeedResults: [],
     bookSeedSelected: null,
@@ -280,7 +285,9 @@ function booksView() {
         window.addEventListener('pimedia:books-audiobook-open', (event) => {
           const item = event.detail?.item || Alpine.store('previewPlayer')?.item?.bookItem;
           this.setSection('audio');
-          if (item) {
+          if (item && !this.isBookMobileLayout() && (item.rel || item.path)) {
+            this.openAudiobookPage(item);
+          } else if (item) {
             this.openAudiobookDetail({ ...item, _kind: 'audiobook' }, { search: false, detail: true });
           }
         });
@@ -1626,6 +1633,7 @@ function booksView() {
         if (this._sectionHistory.length > 20) this._sectionHistory.shift();
       }
       this.section = next;
+      this.audioPageItem = null;
       if (this.isBookMobileLayout()) {
         if (next === 'search') this.bookMobileDiscoverPane = 'explore';
         if (next === 'library') this.bookMobileLibraryPane = 'books';
@@ -1740,6 +1748,10 @@ function booksView() {
     async booksDesktopOpenDetail(item, kind = '') {
       if (!item) return;
       const isAudio = kind === 'audiobook' || item?._kind === 'audiobook' || item?.category === 'audiobooks';
+      if (isAudio && (item.rel || item.path) && this.audiobookTracks(item).length && !this.isBookMobileLayout()) {
+        this.openAudiobookPage(item);
+        return;
+      }
       this.booksDesktopDetailKind = isAudio ? 'audiobook' : 'book';
       this.booksDesktopDetailItem = { ...item, _kind: isAudio ? 'audiobook' : (item?._kind || 'book') };
       this.booksDesktopDetailOpen = true;
@@ -4003,6 +4015,10 @@ function booksView() {
     },
 
     goBackSection() {
+      if (this.audioPageItem && this.section === 'audio') {
+        this.closeAudiobookPage();
+        return true;
+      }
       const prev = this._sectionHistory.pop();
       if (!prev || prev === this.section) return false;
       this._sectionForward.push(this.section);
@@ -4352,6 +4368,197 @@ function booksView() {
         delete next[key];
         this.audiobookOfflineBusy = next;
       }
+    },
+
+    audioPlayer() {
+      return Alpine.store('previewPlayer');
+    },
+
+    audioProgress(item = {}) {
+      return this.audioPlayer()?.audiobookProgress?.(item) || { started: false, finished: false, trackIndex: 0, count: 0, percent: 0, leftSeconds: 0, totalSeconds: 0 };
+    },
+
+    audioLastListened(item = {}) {
+      const player = this.audioPlayer();
+      void player?.progressTick;
+      if (this.isAudiobookActive(item)) return Date.now();
+      try {
+        const rows = JSON.parse(localStorage.getItem('hl_audiobook_progress_v1') || '{}');
+        return Math.max(0, ...this.audiobookTracks(item).map(track => Number(rows?.[`audiobook:${track.rel || track.path}`]?.updatedAt || 0)));
+      } catch {
+        return 0;
+      }
+    },
+
+    audioInProgressItems() {
+      return this.audioLibraryItems
+        .map(item => ({ item, at: this.audioLastListened(item) }))
+        .filter(row => row.at > 0 && !this.audioProgress(row.item).finished)
+        .sort((a, b) => b.at - a.at)
+        .map(row => row.item);
+    },
+
+    audioOtherInProgress(current = {}) {
+      const key = this.bookLibraryItemKey({ ...current, _kind: 'audiobook' });
+      return this.audioInProgressItems().filter(item => this.bookLibraryItemKey({ ...item, _kind: 'audiobook' }) !== key);
+    },
+
+    audioContinueItem() {
+      const playing = this.audioPlayer()?.currentBook?.();
+      if (playing) {
+        const key = this.bookLibraryItemKey({ ...playing, _kind: 'audiobook' });
+        return this.audioLibraryItems.find(item => this.bookLibraryItemKey({ ...item, _kind: 'audiobook' }) === key) || playing;
+      }
+      return this.audioInProgressItems()[0] || null;
+    },
+
+    audioShelfItems() {
+      const q = this.audioShelfQuery.trim().toLowerCase();
+      return this.audioLibraryItems.filter(item => {
+        if (q && ![this.audioDisplayTitle(item), this.audioDisplayAuthor(item)].join(' ').toLowerCase().includes(q)) return false;
+        const progress = this.audioProgress(item);
+        switch (this.audioShelfFilter) {
+          case 'progress': return progress.started && !progress.finished;
+          case 'new': return !progress.started && !progress.finished;
+          case 'finished': return progress.finished;
+          case 'offline': return this.isAudiobookOffline(item);
+          default: return true;
+        }
+      });
+    },
+
+    audioShelfFilters() {
+      return [
+        { id: 'all', label: 'All' },
+        { id: 'progress', label: 'In progress' },
+        { id: 'new', label: 'Not started' },
+        { id: 'finished', label: 'Finished' },
+        { id: 'offline', label: 'Downloaded' },
+      ];
+    },
+
+    audioSummaryLine() {
+      const total = this.audioLibraryItems.length;
+      if (!total) return 'Nothing here yet. Add one to start listening.';
+      const going = this.audioInProgressItems().length;
+      return [`${total} audiobook${total === 1 ? '' : 's'}`, going ? `${going} in progress` : ''].filter(Boolean).join(' · ');
+    },
+
+    audioTimeLeftLabel(item = {}) {
+      const progress = this.audioProgress(item);
+      if (progress.finished) return 'Finished';
+      if (!progress.started) return this.audioLengthLabel(item);
+      if (progress.leftSeconds) return `${this.audioPlayer().formatLong(progress.leftSeconds)} left`;
+      return `${progress.percent}% listened`;
+    },
+
+    audioLengthLabel(item = {}) {
+      const count = this.audiobookTracks(item).length || Number(item.track_count || 1);
+      return count > 1 ? `${count} chapters` : 'Not started';
+    },
+
+    audioChapterLine(item = {}) {
+      const progress = this.audioProgress(item);
+      const tracks = this.audiobookTracks(item);
+      if (!progress.started) return tracks.length > 1 ? `${tracks.length} chapters` : '';
+      const track = tracks[progress.trackIndex];
+      const name = track ? String(track.title || track.filename || '').replace(/\.[^.]+$/, '') : '';
+      return tracks.length > 1 ? `Chapter ${progress.trackIndex + 1} of ${tracks.length}${name && !/^(chapter|part|track)?\s*\d+$/i.test(name) ? ' · ' + name : ''}` : 'Whole book';
+    },
+
+    audioResumeLabel(item = {}) {
+      if (this.isAudiobookActive(item)) return this.audioPlayer()?.playing ? 'Pause' : 'Resume';
+      const progress = this.audioProgress(item);
+      if (progress.finished) return 'Listen again';
+      if (!progress.started) return 'Play';
+      return progress.count > 1 ? `Resume chapter ${progress.trackIndex + 1}` : 'Resume';
+    },
+
+    async audioListen(item = {}, openPlayer = true) {
+      if (!item) return;
+      const player = this.audioPlayer();
+      if (this.isAudiobookActive(item)) {
+        player.toggle();
+        return;
+      }
+      const ok = await this.playAudiobook({ ...item, _kind: 'audiobook' });
+      if (ok && openPlayer && !this.isBookMobileLayout()) player.expanded = true;
+    },
+
+    openAudiobookPage(item = {}) {
+      if (!item) return;
+      const key = this.bookLibraryItemKey({ ...item, _kind: 'audiobook' });
+      const fresh = this.audioLibraryItems.find(row => this.bookLibraryItemKey({ ...row, _kind: 'audiobook' }) === key);
+      if (this.section !== 'audio') this.setSection('audio');
+      this.audioPageItem = { ...(fresh || item), _kind: 'audiobook' };
+      this.audioPageTab = 'chapters';
+      this.booksDesktopDetailOpen = false;
+      this.hydrateBookCovers([this.audioPageItem], 1);
+      this.enrichAudiobookMetadata(this.audioPageItem).then(enriched => {
+        if (enriched && this.audioPageItem && this.bookLibraryItemKey({ ...this.audioPageItem, _kind: 'audiobook' }) === key) this.audioPageItem = { ...enriched, _kind: 'audiobook' };
+      });
+      window.requestAnimationFrame(() => document.querySelector('.booksDesktopV2Main, .booksDesktopV2 main')?.scrollTo?.({ top: 0 }));
+    },
+
+    closeAudiobookPage() {
+      this.audioPageItem = null;
+    },
+
+    audioPageChapters(item = this.audioPageItem) {
+      const player = this.audioPlayer();
+      const progress = this.audioProgress(item);
+      const tracks = this.audiobookTracks(item);
+      return tracks.map((track, index) => {
+        const current = this.isAudiobookActive(item) ? player.openKey === `audiobook:${track.rel || track.path}` : (progress.started && index === progress.trackIndex);
+        const played = progress.finished || (progress.started && index < progress.trackIndex);
+        const estimate = progress.secondsPerByte && track.size ? track.size * progress.secondsPerByte : 0;
+        let meta = played ? 'Played' : (estimate ? player.formatTime(estimate) : '');
+        if (current) meta = progress.chapterLeft ? `${player.formatLong(progress.chapterLeft)} left` : 'Up next';
+        const name = String(track.title || track.filename || '').replace(/\.[^.]+$/, '');
+        return { index, track, current, played, meta, title: name || `Chapter ${index + 1}` };
+      });
+    },
+
+    audioPlayChapter(item, index, startAt = 0) {
+      const player = this.audioPlayer();
+      if (this.isAudiobookActive(item)) {
+        player.playChapter(index, startAt);
+        return;
+      }
+      this.playAudiobook({ ...item, _kind: 'audiobook' }, index).then(ok => { if (ok && startAt) player._resumeTime = startAt; });
+    },
+
+    audioToggleFinished(item = this.audioPageItem) {
+      const player = this.audioPlayer();
+      const finished = this.audioProgress(item).finished;
+      if (!finished && this.isAudiobookActive(item)) player.close();
+      player.setAudiobookFinished(item, !finished);
+      Alpine.store('app').toast(finished ? 'Marked as not finished' : `${this.audioDisplayTitle(item)} marked as finished`, 'ok', 3000);
+    },
+
+    audioSizeLabel(bytes = 0) {
+      const n = Number(bytes) || 0;
+      if (!n) return '';
+      return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`;
+    },
+
+    audioFormatLabel(item = {}) {
+      const exts = [...new Set(this.audiobookTracks(item).map(track => String(track.ext || track.filename?.split('.').pop() || item.ext || '').toUpperCase()).filter(Boolean))];
+      return [exts.slice(0, 2).join(' + '), this.audioSizeLabel(item.size)].filter(Boolean).join(' · ');
+    },
+
+    audioCoverStyle(item = {}) {
+      const url = this.bookCoverUrl(item);
+      return url ? `background-image:url("${url}")` : '';
+    },
+
+    openAudioFind() {
+      this.audioFindOpen = true;
+      this.$nextTick?.(() => {
+        const input = document.querySelector('.pmAbFind input');
+        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        input?.focus?.();
+      });
     },
 
     isAudiobookActive(item = {}) {
