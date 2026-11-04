@@ -334,6 +334,7 @@ function torrentsView() {
     mobileTorrentManualMode: false,
     mobileTorrentAppSwitcherOpen: false,
     desktopTorrentSection: 'home',
+    _torrentDesktopPrevSection: '',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',
     desktopTorrentSearchSelected: null,
@@ -579,10 +580,27 @@ function torrentsView() {
       Alpine.store('app')?.showTab?.(tab);
     },
 
+    // Back button on "What do you want to watch?" (search page).
+    torrentDesktopBack() {
+      if (this.directTorrentMode) { this.directTorrentMode = false; return; }
+      const prev = this._torrentDesktopPrevSection;
+      this.setTorrentDesktopSection(prev && prev !== 'search' ? prev : 'home');
+    },
+
+    torrentDesktopBackLabel() {
+      if (this.directTorrentMode) return 'Back to search';
+      const labels = { home: 'Watch', movies: 'Movies', shows: 'TV shows', discover: 'Find new', history: 'History' };
+      const prev = this._torrentDesktopPrevSection;
+      return 'Back to ' + (labels[prev && prev !== 'search' ? prev : 'home'] || 'Watch');
+    },
+
     setTorrentDesktopSection(name) {
       // Transfers live in the Downloads app now; old links still land there.
       if (name === 'transfers') return Alpine.store('app')?.showTab?.('queue');
       const next = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(name) ? name : 'home';
+      // Remember where the user came from so the search page's Back button
+      // returns there rather than always to Home.
+      if (next !== this.desktopTorrentSection) this._torrentDesktopPrevSection = this.desktopTorrentSection;
       this.desktopTorrentSection = next;
       if (['home', 'movies', 'shows'].includes(next) && this.section === 'detail') this.setSection('search');
       if (next !== 'history') this.desktopTorrentHistoryFilter = 'all';
