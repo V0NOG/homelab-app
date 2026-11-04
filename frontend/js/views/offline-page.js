@@ -258,6 +258,8 @@ function offlineView() {
         if (row.group) return this.openMobileMangaGroup(row.group);
         this.setTab('manga');
         this.openManga(row.item);
+      } else if (await this.playVideoInPlayer(row.item)) {
+        // Played in the Watch player.
       } else {
         this.setTab('movies');
         this.setMediaView('watch');
@@ -837,11 +839,29 @@ function offlineView() {
       }
     },
 
+    // Browser-playable copies open in the same full-screen player as Watch.
+    async playVideoInPlayer(item) {
+      const video = this.normaliseVideo(item);
+      const player = Alpine.store('player');
+      if (!player?.playLocal || !(this.definitelyBrowserPlayable(video) || this.playable(video))) return false;
+      try {
+        const result = await window.PiMediaOffline.fileObjectUrl(video);
+        await player.playLocal(result.url, {
+          key: video.id,
+          item: { id: video.jellyfin_id || video.id, title: video.title || video.filename, poster: video.poster_url || '', series_title: video.series_title || '' },
+        });
+        return true;
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
+        return true;
+      }
+    },
+
     offlineVideoUrl(item) {
       const url = String(item?.url || '');
       if (!url.startsWith('/__offline_files/')) return '';
       if (!item?.browser_playable && !this.playable(item)) return '';
-      if (navigator.serviceWorker?.controller || window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone) return url;
+      if (navigator.serviceWorker?.controller) return url;
       return '';
     },
 

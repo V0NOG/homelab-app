@@ -487,12 +487,158 @@ class LastFmRecommendationProvider(NullRecommendationProvider):
         return out
 
 
+class DeezerRecommendationProvider(NullRecommendationProvider):
+    """Keyless discovery provider backed by Deezer's public catalogue API.
+
+    Last.fm needs an API key, and without one the "Made for you" shelf was
+    always empty (every library-only pick is filtered out client-side as
+    "already owned"). Deezer needs no key, returns artwork, and exposes
+    related artists, top tracks and albums, so it is the default whenever
+    Last.fm is not configured.
+    """
+
+    id = "deezer"
+    _BASE = "https://api.deezer.com"
+    _ARTIST_IDS: dict[str, tuple[float, int]] = {}
+
+    async def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(timeout=6.0, trust_env=False) as client:
+                r = await client.get(f"{self._BASE}{path}", params=params or {})
+            data = r.json() if r.status_code < 400 else {}
+            if isinstance(data, dict) and data.get("error"):
+                logger.info("Deezer recommendation request %s returned %s", path, data.get("error"))
+                return {}
+            return data if isinstance(data, dict) else {}
+        except Exception as e:
+            logger.info("Deezer recommendation request failed: %s", e)
+            return {}
+
+    @staticmethod
+    def _rows(data: dict[str, Any]) -> list[dict[str, Any]]:
+        rows = data.get("data") if isinstance(data, dict) else None
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+    async def _artist_id(self, artist: str) -> int:
+        key = normalize_text(artist)
+        if not key:
+            return 0
+        cached = self._ARTIST_IDS.get(key)
+        if cached and time.time() - cached[0] < 7 * 24 * 3600:
+            return cached[1]
+        rows = self._rows(await self._get("/search/artist", {"q": artist, "limit": "5"}))
+        best = 0
+        for row in rows:
+            if normalize_text(row.get("name") or "") == key:
+                best = int(row.get("id") or 0)
+                break
+        if not best and rows:
+            best = int(rows[0].get("id") or 0)
+        self._ARTIST_IDS[key] = (time.time(), best)
+        return best
+
+    @staticmethod
+    def _cover(album: Any) -> str:
+        if not isinstance(album, dict):
+            return ""
+        return str(album.get("cover_xl") or album.get("cover_big") or album.get("cover_medium") or "")
+
+    async def get_similar_artists(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        artist_id = await self._artist_id(artist)
+        if not artist_id:
+            return []
+        rows = self._rows(await self._get(f"/artist/{artist_id}/related", {"limit": str(limit)}))
+        return [{"artist": r.get("name") or "", "reason": f"Similar to {artist}"} for r in rows if r.get("name")][:limit]
+
+    async def get_similar_tracks(self, artist: str, track: str, limit: int = 8) -> list[dict[str, Any]]:
+        # Deezer has no public track-similarity endpoint: take top tracks from
+        # the closest related artists instead.
+        similar = await self.get_similar_artists(artist, limit=4)
+        out: list[dict[str, Any]] = []
+        per_artist = max(2, limit // max(1, len(similar)))
+        for row in similar:
+            for t in await self.get_recommended_tracks(row["artist"], limit=per_artist):
+                out.append({**t, "reason": f"Similar to {track}" if track else f"Similar to {artist}"})
+            if len(out) >= limit:
+                break
+        return out[:limit]
+
+    async def get_recommended_tracks(self, artist: str, limit: int = 8) -> list[dict[str, Any]]:
+        artist_id = await self._artist_id(artist)
+        if not artist_id:
+            return []
+        rows = self._rows(await self._get(f"/artist/{artist_id}/top", {"limit": str(limit)}))
+        out = []
+        for t in rows:
+            name = t.get("title") or ""
+            t_artist = (t.get("artist") or {}).get("name") if isinstance(t.get("artist"), dict) else ""
+            album = t.get("album") if isinstance(t.get("album"), dict) else {}
+            if name:
+                out.append({
+                    "artist": t_artist or artist,
+                    "track": name,
+                    "album": album.get("title") or "",
+                    "artwork": self._cover(album),
+                    "duration": int(t.get("duration") or 0),
+                    "reason": f"Because you listen to {artist}",
+                })
+        return out[:limit]
+
+    async def get_recommended_albums(self, artist: str, limit: int = 6) -> list[dict[str, Any]]:
+        artist_id = await self._artist_id(artist)
+        if not artist_id:
+            return []
+        rows = self._rows(await self._get(f"/artist/{artist_id}/albums", {"limit": str(max(limit * 3, 10))}))
+        # Deezer returns singles and EPs too; prefer full albums by fan count.
+        albums = [r for r in rows if str(r.get("record_type") or "album").lower() == "album"] or rows
+        albums.sort(key=lambda r: int(r.get("fans") or 0), reverse=True)
+        out = []
+        for a in albums[:limit]:
+            if a.get("title"):
+                out.append({"artist": artist, "album": a.get("title") or "", "artwork": self._cover(a), "reason": "You may have missed this album"})
+        return out
+
+
 def provider() -> RecommendationProvider:
     settings = _settings()
     configured = (settings.music_recommendation_provider or "").strip().lower()
+    if configured in {"none", "off", "disabled"}:
+        return NullRecommendationProvider()
     if configured in {"lastfm", "last.fm"} and settings.lastfm_api_key:
         return LastFmRecommendationProvider(settings.lastfm_api_key)
-    return NullRecommendationProvider()
+    # Default (and fallback when Last.fm is chosen without a key): Deezer.
+    return DeezerRecommendationProvider()
+
+
+_CACHE_VERSION = 2
+# A payload with no discovery picks renders an empty "Made for you" shelf, so
+# it is only reused briefly: a transient provider failure must not blank the
+# shelf for the whole TTL.
+_EMPTY_DISCOVER_TTL_SECONDS = 120
+
+
+def _has_discover(payload: dict[str, Any]) -> bool:
+    return any(s.get("group") == "discover" and s.get("items") for s in payload.get("sections") or [] if isinstance(s, dict))
+
+
+def _cache_usable(payload: Any) -> bool:
+    """Reject payloads cached by an older build or a different provider.
+
+    Before the Deezer provider, every cached payload was library-only; serving
+    it after an upgrade left "Made for you" empty until the user pressed
+    Refresh.
+    """
+    if not isinstance(payload, dict) or payload.get("cacheVersion") != _CACHE_VERSION:
+        return False
+    cached_provider = (payload.get("provider") or {}).get("id")
+    return cached_provider == _provider_status().get("id")
+
+
+def _cache_ttl(payload: Any) -> float:
+    ttl = float(_settings().music_recommendations_ttl_seconds)
+    if isinstance(payload, dict) and (payload.get("provider") or {}).get("available") and not _has_discover(payload):
+        return min(ttl, _EMPTY_DISCOVER_TTL_SECONDS)
+    return ttl
 
 
 async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str, Any]:
@@ -500,7 +646,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     user_key = user_key_from_claims(claims)
     now = time.time()
     cached = _CACHE.get(user_key)
-    if not refresh and cached and now - cached[0] < settings.music_recommendations_ttl_seconds:
+    if not refresh and cached and now - cached[0] < _cache_ttl(cached[1]) and _cache_usable(cached[1]):
         payload = refresh_live_payload(cached[1])
         remember_payload(user_key, payload)
         schedule_preview_lookups(payload)
@@ -508,7 +654,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
     if not refresh:
         persisted = _read_json(_user_recommendation_cache_path(user_key), {})
         persisted_at = float(persisted.get("generatedAt") or 0) if isinstance(persisted, dict) else 0
-        if persisted_at and now - persisted_at < settings.music_recommendations_ttl_seconds and persisted.get("sections"):
+        if persisted_at and now - persisted_at < _cache_ttl(persisted) and persisted.get("sections") and _cache_usable(persisted):
             _CACHE[user_key] = (persisted_at, persisted)
             payload = refresh_live_payload(persisted)
             remember_payload(user_key, payload)
@@ -568,6 +714,7 @@ async def generate(claims: dict[str, Any], *, refresh: bool = False) -> dict[str
 
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
@@ -727,20 +874,43 @@ async def _discover_missing(
             seen.add(ident)
             bucket.append(item)
 
-    for artist in fav_artists[:2]:
+    # Fetch every favourite artist's picks at once: a serial loop made the
+    # Music home wait several seconds per artist before painting anything.
+    async def artist_picks(artist: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         try:
             tracks, albums = await asyncio.gather(
-                rec_provider.get_recommended_tracks(artist, limit=5),
+                rec_provider.get_recommended_tracks(artist, limit=6),
                 rec_provider.get_recommended_albums(artist, limit=2),
             )
+            return tracks or [], albums or []
         except Exception:
-            continue
+            return [], []
+
+    async def similar_picks(artist: str) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+        try:
+            similar = await rec_provider.get_similar_artists(artist, limit=3)
+        except Exception:
+            return []
+        rows = [row for row in similar[:3] if row.get("artist")]
+        results = await asyncio.gather(
+            *(rec_provider.get_recommended_tracks(row.get("artist") or "", limit=3) for row in rows),
+            return_exceptions=True,
+        )
+        return [(row, res if isinstance(res, list) else []) for row, res in zip(rows, results)]
+
+    top_artists = fav_artists[:4]
+    picks, similar_sets = await asyncio.gather(
+        asyncio.gather(*(artist_picks(artist) for artist in top_artists)),
+        asyncio.gather(*(similar_picks(artist) for artist in fav_artists[:2])),
+    )
+
+    for artist, (tracks, albums) in zip(top_artists, picks):
         bucket: list[dict[str, Any]] = []
         candidates = [
-            _external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "", row.get("reason") or f"Because you listen to {artist}", rec_provider.id, f"discover_{_slug(artist)}")
+            _external_item(user_key, "track", row.get("artist") or artist, row.get("track") or "", "", row.get("reason") or f"Because you listen to {artist}", rec_provider.id, f"discover_{_slug(artist)}", row=row)
             for row in tracks
         ] + [
-            _external_item(user_key, "album", row.get("artist") or artist, "", row.get("album") or "", row.get("reason") or "You may have missed this album", rec_provider.id, f"discover_{_slug(artist)}")
+            _external_item(user_key, "album", row.get("artist") or artist, "", row.get("album") or "", row.get("reason") or "You may have missed this album", rec_provider.id, f"discover_{_slug(artist)}", row=row)
             for row in albums
         ]
         await add_missing(candidates, bucket)
@@ -750,19 +920,9 @@ async def _discover_missing(
             groups.append({"title": title, "key": f"discover_{_slug(title)}_{_slug(artist)}", "items": bucket})
 
     similar_bucket: list[dict[str, Any]] = []
-    for artist in fav_artists[:1]:
-        try:
-            similar = await rec_provider.get_similar_artists(artist, limit=2)
-        except Exception:
-            similar = []
-        for row in similar[:2]:
+    for artist, rows in zip(fav_artists[:2], similar_sets):
+        for row, tracks in rows:
             similar_artist = row.get("artist") or ""
-            if not similar_artist:
-                continue
-            try:
-                tracks = await rec_provider.get_recommended_tracks(similar_artist, limit=4)
-            except Exception:
-                continue
             candidates: list[dict[str, Any]] = []
             for track_row in tracks:
                 candidates.append(_external_item(
@@ -774,6 +934,7 @@ async def _discover_missing(
                     row.get("reason") or f"Similar to {artist}",
                     rec_provider.id,
                     "discover_similar_artists",
+                    row=track_row,
                 ))
             await add_missing(candidates, similar_bucket)
     if similar_bucket:
@@ -781,15 +942,24 @@ async def _discover_missing(
     return groups
 
 
-def _external_item(user_key: str, item_type: str, artist: str, track: str, album: str, reason: str, source: str, section: str = "discover_and_add") -> dict[str, Any]:
+def _external_item(user_key: str, item_type: str, artist: str, track: str, album: str, reason: str, source: str, section: str = "discover_and_add", row: dict[str, Any] | None = None) -> dict[str, Any]:
     rid = recommendation_id(user_key, item_type, artist, track, album)
+    row = row or {}
+    # Providers like Deezer return the album and cover with each track; keep
+    # them so cards show real artwork without a second lookup. The album name
+    # stays out of the recommendation id so ids are stable across providers.
+    display_album = album or str(row.get("album") or "")
+    try:
+        duration = int(row.get("duration") or 0)
+    except Exception:
+        duration = 0
     return {
         "id": rid,
         "type": item_type,
         "artist": {"id": "", "name": artist},
-        "album": {"id": "", "name": album},
-        "track": {"id": "", "name": track, "duration": 0},
-        "artworkUrl": "",
+        "album": {"id": "", "name": display_album},
+        "track": {"id": "", "name": track, "duration": duration},
+        "artworkUrl": str(row.get("artwork") or ""),
         "reason": reason,
         "recommendationSource": source,
         "libraryStatus": "missing",
@@ -802,9 +972,11 @@ def _external_item(user_key: str, item_type: str, artist: str, track: str, album
 def _provider_status() -> dict[str, Any]:
     settings = _settings()
     configured = (settings.music_recommendation_provider or "").strip().lower()
-    if configured in {"lastfm", "last.fm"}:
-        return {"id": "lastfm", "available": bool(settings.lastfm_api_key), "message": "" if settings.lastfm_api_key else "Last.fm API key is not configured"}
-    return {"id": "none", "available": False, "message": "External discovery provider is not configured"}
+    if configured in {"none", "off", "disabled"}:
+        return {"id": "none", "available": False, "message": "External discovery is turned off"}
+    if configured in {"lastfm", "last.fm"} and settings.lastfm_api_key:
+        return {"id": "lastfm", "available": True, "message": ""}
+    return {"id": "deezer", "available": True, "message": ""}
 
 
 async def search_seed_candidates(
@@ -920,6 +1092,7 @@ async def generate_from_seed(
                     row.get("reason") or f"Similar to {track}",
                     rec_provider.id,
                     "seed_track",
+                    row=row,
                 ))
         else:
             similar_artists = await rec_provider.get_similar_artists(artist, limit=5)
@@ -934,6 +1107,7 @@ async def generate_from_seed(
                     row.get("reason") or f"Because you like {artist}",
                     rec_provider.id,
                     "seed_artist",
+                    row=row,
                 ))
         # Similar artists make the seed useful for discovering other artists,
         # not just top tracks from the same artist. Run these in a small batch
@@ -956,6 +1130,7 @@ async def generate_from_seed(
                     row.get("reason") or f"Similar to {artist}",
                     rec_provider.id,
                     "seed_similar_artist",
+                    row=track_row,
                 ))
     except Exception as e:
         logger.info("seed recommendations failed for %s/%s: %s", artist, track, e)
@@ -968,6 +1143,7 @@ async def generate_from_seed(
     sections = [sec] if sec else []
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),
@@ -1105,6 +1281,7 @@ async def generate_from_playlist(
                 f"Fits {playlist_name} · similar to {seed_label}",
                 rec_provider.id,
                 f"playlist_{_slug(playlist_name)}",
+                row=row,
             )
             item["score"] = base_score
             item["_playlist_votes"] = {normalize_text(seed_label)}
@@ -1258,6 +1435,7 @@ async def generate_from_playlist(
     )
     payload = {
         "enabled": True,
+        "cacheVersion": _CACHE_VERSION,
         "generatedAt": now,
         "ttlSeconds": settings.music_recommendations_ttl_seconds,
         "provider": _provider_status(),

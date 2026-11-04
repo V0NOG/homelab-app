@@ -417,6 +417,7 @@ function booksView() {
 	      this.recentLoading = true;
 	      try {
 	        const data = await API.booksRecentlyAdded();
+	        API.primeBookCoverAuth?.();
 	        this.recentlyAdded = (data.items || []).slice(0, 24);
 	        this.hydrateBookCovers(this.recentlyAdded.slice(0, 16), 4);
 	        await this._loadOfflineBooks();
@@ -1459,7 +1460,7 @@ function booksView() {
     booksDesktopSectionLabel() {
       return {
         search: 'Home', detail: 'Home', library: 'Library', lists: 'Library',
-        audio: 'Library', queue: 'Transfers', reader: 'Reader', recommendations: 'Home',
+        audio: 'Audiobooks', queue: 'Transfers', reader: 'Reader', recommendations: 'Home',
       }[this.section] || 'Books';
     },
 
@@ -2667,7 +2668,9 @@ function booksView() {
 	        item.thumbnail,
 	        item.image,
 	      ].map(value => String(value || '').trim()).filter(Boolean);
-	      return candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
+	      const url = candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
+	      if (url.startsWith('/api/v1/books/library-cover')) API.primeBookCoverAuth?.();
+	      return url;
     },
 
     bookGeneratedCoverUrl(item) {
@@ -3537,6 +3540,22 @@ function booksView() {
       }
       const pending = this.pendingBookReader;
       if (!pending?.title || Date.now() - Number(pending.requestedAt || 0) > 7 * 24 * 60 * 60 * 1000) return;
+      // Stop waiting when the download for this book has failed: before, a
+      // dead torrent left the page polling library-match forever with no
+      // explanation.
+      const failed = this.bookDownloadItems().find(row =>
+        ['failed', 'error'].includes(String(row?.status || '').toLowerCase())
+        && Number(row?.created_at || row?.updated_at || 0) * 1000 >= Number(pending.requestedAt || 0) - 60000
+        && this.bookTitlesLikelyMatch({ title: row.media_title || row.title || row.transmission_name || '' }, pending));
+      if (failed) {
+        this.pendingBookReader = null;
+        try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
+        this.bookAcquisitionState = 'needs-source';
+        const reason = String(failed.error || failed.status_message || 'the source stopped responding').trim().replace(/[.\s]+$/, '');
+        this.bookLibraryStatus = `${pending.title} could not be downloaded: ${reason}. Choose Find another source to pick a different release.`;
+        Alpine.store('app').toast(this.bookLibraryStatus, 'warn', 9000);
+        return;
+      }
       const local = await this.findLibraryBook(pending);
       if (local?.rel) await this.openSelectedReader(local);
     },
@@ -4979,18 +4998,28 @@ function booksView() {
       window.open(item.download_url, '_blank', 'noopener,noreferrer');
     },
 
+    bookDownloadBody(item = {}) {
+      // Send who wrote it and any real cover we already know, so the server
+      // can store proper cover art with the file. Never send the generated
+      // placeholder card as a cover.
+      return {
+        source: item._src,
+        title: item.title,
+        extension: item.extension,
+        download_url: item.download_url,
+        author: this.bookAuthor(this.selectedBook && this.bookTitlesLikelyMatch(this.selectedBook, item) ? this.selectedBook : item) || item.author || '',
+        isbn: item.isbn || '',
+        cover_url: this.bookRealCoverUrl(item) || (this.selectedBook ? this.bookRealCoverUrl(this.selectedBook) : '') || '',
+      };
+    },
+
     async downloadBook(item, opts = {}) {
       if (this.bookIsDirectDownload(item)) {
         const key = item.download_url || item.id || item.title;
         if (this._dl[key]) return { busy: true };
         this._dl = { ...this._dl, [key]: true };
         try {
-          const res = await API.booksDownload({
-            source: item._src,
-            title: item.title,
-            extension: item.extension,
-            download_url: item.download_url,
-          });
+          const res = await API.booksDownload(this.bookDownloadBody(item));
           item._savedPath = res.path || item._savedPath;
           item._libraryRel = res.library_rel || res.item?.rel || item._libraryRel;
           if (item._libraryRel) item.rel = item._libraryRel;
@@ -5575,12 +5604,7 @@ function booksView() {
       if (item._savedPath) return item._savedPath;
       let dl;
       try {
-        dl = await API.booksDownload({
-          source: item._src,
-          title: item.title,
-          extension: item.extension,
-          download_url: item.download_url,
-        });
+        dl = await API.booksDownload(this.bookDownloadBody(item));
       } catch (e) {
         if (e?.status === 502 || e?.code === 'PROVIDER_UNAVAILABLE') {
           this.bookDeliveryStatus = `${this.sourceLabel(item)} could not provide that file. Try another edition or the torrent fallback.`;
@@ -5606,7 +5630,7 @@ function booksView() {
         media_title: libraryTitle,
         media_author: item.author || this.bookAuthor(this.selectedBook || item),
         media_year: item.year || '',
-        media_cover_url: this.bookCoverUrl(this.selectedBook || item),
+        media_cover_url: this.bookRealCoverUrl(this.selectedBook || item) || this.bookRealCoverUrl(item) || '',
         fallback_candidates: alternatives,
       };
     },

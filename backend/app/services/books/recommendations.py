@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote_plus
 
+import re
+
 import httpx
 
 from app.config import get_settings
@@ -406,7 +408,51 @@ async def find_cover(title: str, author: str = "", isbn: str = "") -> str:
         if cover:
             _cache_set(cache_key, {"coverUrl": cover})
             return cover
+    # Google Books rate-limits keyless servers (HTTP 429) and Open Library has
+    # gaps for new releases. Apple Books needs no key and covers most
+    # commercial ebooks, so it is the last catalogue tried.
+    cover = await _find_apple_books_cover(title, author)
+    if cover:
+        _cache_set(cache_key, {"coverUrl": cover})
+        return cover
     _cache_set(cache_key, {"coverUrl": ""})
+    return ""
+
+
+APPLE_BOOKS_SEARCH = "https://itunes.apple.com/search"
+
+
+async def _find_apple_books_cover(title: str, author: str = "") -> str:
+    title = " ".join((title or "").split())
+    author = " ".join((author or "").split())
+    if not title:
+        return ""
+    try:
+        async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
+            res = await client.get(APPLE_BOOKS_SEARCH, params={
+                "term": f"{title} {author}".strip(),
+                "media": "ebook",
+                "entity": "ebook",
+                "limit": 8,
+            })
+            res.raise_for_status()
+            data = res.json()
+    except Exception:
+        return ""
+    want_title = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
+    want_author = re.sub(r"[^a-z0-9]+", " ", author.casefold()).strip()
+    for row in (data.get("results") or []) if isinstance(data, dict) else []:
+        if not isinstance(row, dict):
+            continue
+        got_title = re.sub(r"[^a-z0-9]+", " ", str(row.get("trackName") or "").casefold()).strip()
+        got_author = re.sub(r"[^a-z0-9]+", " ", str(row.get("artistName") or "").casefold()).strip()
+        if not got_title or (want_title not in got_title and got_title not in want_title):
+            continue
+        if want_author and got_author and want_author not in got_author and got_author not in want_author:
+            continue
+        art = str(row.get("artworkUrl100") or row.get("artworkUrl60") or "")
+        if art:
+            return re.sub(r"/\d+x\d+bb\.", "/600x600bb.", art)
     return ""
 
 
