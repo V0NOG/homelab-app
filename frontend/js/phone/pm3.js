@@ -297,7 +297,7 @@
   /* ---------- classic pages ---------- */
   // Opens one of the existing app pages for features not rebuilt here yet.
   const TAB_SEL = {
-    torrent_cinema: '.torrentCinemaPage', music_cinema: '.musicCinemaPage', books: '.booksCinemaPage', manga_cinema: '.mangaCinemaPage',
+    torrent_cinema: '.torrentCinemaPage', music_cinema: '.musicCinemaPage', books: '.booksCinemaPage', manga_cinema: '.mangaCinemaPage', offline: '.offlinePage',
   };
   function classic(tab, after, label) {
     const a = app();
@@ -333,7 +333,9 @@
   }
   function exitClassic(fromPop) {
     if (!S.classic) return;
+    const c = S.classic;
     S.classic = null;
+    if (c.close) c.close();
     if (!fromPop) popHist();
     sync(true);
   }
@@ -415,7 +417,7 @@
     if (t === 'search') focusSearch();
   }
   function closeSheet() { if (S.sheet) { S.sheet = null; popHist(); } }
-  function openSheet(n, p) { S.sheet = { n, p: p || {} }; pushHist(); render(true); }
+  function openSheet(n, p) { const had = !!S.sheet; S.sheet = { n, p: p || {} }; if (!had) pushHist(); render(true); }
   function back(fromPop) {
     if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
     const s = stack();
@@ -611,8 +613,8 @@
     const d = val('dash');
     const list = (d && d.needs_review) || [];
     const alerts = (d && d.alerts) || [];
-    const rows = [...alerts.slice(0, 3).map(a => row({ tile: ['warn', '#ff8d28'], t: a.title || 'Something needs a look', s: a.message || '', chev: 1, act: 'classic:queue' })),
-      ...list.slice(0, 4).map(n => row({ tile: ['link', '#6155f5'], t: n.title || 'Download', s: n.message || 'Needs a quick check', chev: 1, ...(n.item && n.item.id ? { go: 'dlx', p: { id: n.item.id } } : { act: 'classic:queue' }) }))];
+    const rows = [...alerts.slice(0, 3).map(a => row({ tile: ['warn', '#ff8d28'], t: a.title || 'Something needs a look', s: a.message || '', chev: 1, go: 'dl' })),
+      ...list.slice(0, 4).map(n => row({ tile: ['link', '#6155f5'], t: n.title || 'Download', s: n.message || 'Needs a quick check', chev: 1, ...(n.item && n.item.id ? { go: 'dlx', p: { id: n.item.id } } : { go: 'dl' }) }))];
     return group(rows, { h: 'Needs you', cls: 'needs' });
   }
   function keepReading() {
@@ -660,7 +662,7 @@
   };
   R.bell = {
     tab: 'any', large: 'Notifications', title: 'Notifications',
-    acts: () => [{ txt: 'Activity', act: 'classic:activity' }],
+    acts: () => [{ txt: 'Activity', go: 'activity' }],
     body() {
       return gate(['notes'], 'list', 'notifications', () => {
         const list = items(val('notes'));
@@ -869,7 +871,7 @@
         else h += empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and PiMedia finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
         const req = musicRequests();
         h += req.length ? H('Your requests', { go: 'musicreqs' }) + group(req) : '';
-        h += group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, act: 'classic:music_cinema' })]);
+        h += group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
         return h;
       });
     },
@@ -882,13 +884,13 @@
       const k = p.kind || 'albums';
       if (k === 'downloaded') {
         const n = (app()?.offlineMediaCounts || {}).music || 0;
-        return group([row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, s: n ? `${n} song${n === 1 ? '' : 's'}` : 'Nothing saved yet', chev: 1, act: 'classic:offline' })], { f: 'Songs you save play without a connection.' });
+        return group([row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, s: n ? `${n} song${n === 1 ? '' : 's'}` : 'Nothing saved yet', chev: 1, go: 'offline', p: { k: 'music' } })], { f: 'Songs you save play without a connection.' });
       }
       if (k === 'playlists') {
         return gate(['naviPlaylists'], 'list', 'playlists', () => {
           const list = items(val('naviPlaylists'));
           const rows = list.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs${pl.duration ? ' · ' + fmtDur(pl.duration) : ''}`, chev: 1, go: 'playlist', p: { id: pl.id, name: pl.name } }));
-          rows.push(row({ lead: `<span class="ntile big">${ic('plus')}</span>`, t: 'New or imported playlist', s: 'From Spotify or a CSV file', chev: 1, act: 'classic:music_cinema' }));
+          rows.push(row({ lead: `<span class="ntile big">${ic('plus')}</span>`, t: 'New or imported playlist', s: 'Start one, or import from Spotify or a CSV file', chev: 1, sheet: 'plnew' }));
           return group(rows, { cls: 'flushl' });
         });
       }
@@ -939,7 +941,7 @@
         return `<div class="alh"><span class="mosaic hero">${mosaicArt(covers)}</span><h1>${esc(pl.name || p.name)}</h1><div class="alm">${esc(`${tracks.length} songs`)}</div>` +
           `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 }, dis: !tracks.length })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key }, dis: !tracks.length })}</div></div>` +
           (tracks.length ? group(tracks.map((s, i) => songRow(s, i, key)), { cls: 'flushl' }) : empty({ ic: 'note', t: 'This playlist is empty', s: 'Add songs to it from the Music page.' })) +
-          group([row({ icon: 'edit', t: 'Edit playlist', chev: 1, act: 'classic:music_cinema' })]);
+          group([row({ icon: 'edit', t: 'Rename or delete playlist', chev: 1, sheet: 'plmore', p: { id: p.id, name: pl.name || p.name } })]);
       });
     },
   };
@@ -958,7 +960,7 @@
           else b += empty({ ic: 'book', t: 'Your shelf is empty', s: 'Search for a book, or add files to the Books folder on the server.', b: btn('Find books', { k: softK(), act: 'findbooks', p: { q: '' } }) });
           b += group([
             row({ tile: ['search', '#34c759'], t: 'Find books', s: 'Download ebooks or send them to your e-reader', chev: 1, act: 'findbooks', p: { q: '' } }),
-            row({ tile: ['book', '#0088ff'], t: 'Library, lists and downloads', chev: 1, act: 'booksec', p: { s: 'library' } }),
+            row({ tile: ['folder', '#0088ff'], t: 'Browse book files', chev: 1, go: 'files' }),
             row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', s: 'Send books to your e-readers', chev: 1, go: 'ereaders' }),
           ]);
           return b;
@@ -966,7 +968,7 @@
       } else if (s === 'audio') {
         h += gate(['audio'], 'grid', 'audiobooks', () => {
           const list = items(val('audio'));
-          if (!list.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), act: 'booksec', p: { s: 'audio' } }) });
+          if (!list.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), go: 'audiofind' }) });
           let b = '';
           const started = list.map((it, i) => [it, i]).filter(([it]) => { const q = audioPct(it); return q > 0 && q < 100; });
           if (started.length) {
@@ -975,17 +977,17 @@
             b += `<div class="pad"><div class="cont"${B + go('abook', { i })}>${sqart(bookCover(it), 'cci sqc', audioTitle(it))}<div class="cct"><span class="ce">Continue listening</span><b>${esc(audioTitle(it))}</b><span>${esc(audioAuthor(it))}</span>${bar(q)}<span>${q}% listened</span>${btn('Play', { sm: 1, ic: 'play', act: 'playaudio', p: { i } })}</div></div></div>`;
           }
           b += H('Your audiobooks', { go: 'audiolib' }) + rail(list.slice(0, 12).map((it, i) => audioCard(it, i)).join(''), 'sq');
-          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay', chev: 1, act: 'booksec', p: { s: 'audio' } }), row({ tile: ['info', '#8e8e93'], t: 'From your server', s: 'Add files to the Audiobooks folder on the server and they show up here.' })]);
+          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay', chev: 1, go: 'audiofind' }), row({ tile: ['info', '#8e8e93'], t: 'From your server', s: 'Add files to the Audiobooks folder on the server and they show up here.' })]);
           return b;
         });
       } else {
         h += gate(['manga'], 'grid', 'manga', () => {
           const list = items(val('manga'));
-          if (!list.length) return empty({ ic: 'manga', t: 'No manga yet', s: 'Follow a series and new chapters show up here.', b: btn('Find manga', { k: softK(), act: 'findmanga', p: { q: '' } }) });
+          if (!list.length) return empty({ ic: 'manga', t: 'No manga yet', s: 'Follow a series and new chapters show up here.', b: btn('Find manga', { k: softK(), go: 'mfind' }) });
           const fresh = list.map((m, i) => [m, i]).filter(([m]) => Number(m.unread_count) > 0);
           let b = group(fresh.slice(0, 5).map(([m, i]) => row({ img: m.cover_url || m.coverUrl, imgc: 'po', t: m.title, s: `Chapter ${m.latest_chapter || '?'}${m.updated_at ? ' · ' + ago(m.updated_at) : ''}`, right: pill(`${m.unread_count} new`, 'new'), act: 'openmanga', p: { i } })), { h: 'New chapters' });
           b += H('Reading') + `<div class="grid3">${list.map((m, i) => mangaCard(m, i)).join('')}</div>`;
-          b += group([row({ icon: 'search', t: 'Find manga', chev: 1, act: 'findmanga', p: { q: '' } }), row({ icon: 'get', t: 'Saved chapters', chev: 1, act: 'classic:offline' })]);
+          b += group([row({ icon: 'search', t: 'Find manga', chev: 1, go: 'mfind' }), row({ icon: 'get', t: 'Saved chapters', chev: 1, go: 'offline', p: { k: 'manga' } })]);
           return b;
         });
       }
@@ -1014,13 +1016,13 @@
           `<div class="alm">${esc([tracks.length > 1 ? `${tracks.length} parts` : '', it.size ? `${Math.round(it.size / 1048576)} MB` : ''].filter(Boolean).join(' · '))}</div>` +
           (q > 0 && q < 100 ? `<div class="bkp">${bar(q)}<span>${q}% listened</span></div>` : '') + '</div>';
         h += `<div class="dbody">${btn(q > 0 && q < 100 ? 'Resume' : 'Play', { full: 1, ic: 'play', act: 'playaudio', p: { i: p.i }, cls: 'big' })}` +
-          `<div class="iacts">${[['get', 'Save offline', 'abookclassic'], ['speed', 'Speed', 'expandaudio'], ['moon', 'Sleep timer', 'expandaudio'], ['list', 'Parts', 'expandaudio']].map(([i, l, a]) => `<button class="ia"${act(a, { i: p.i })}><span>${ic(i)}</span>${esc(l)}</button>`).join('')}</div></div>`;
+          `<div class="iacts">${[['get', (view('.booksCinemaPage')?.isAudiobookOffline?.(it) ? 'Saved' : 'Save offline'), 'abookoffline'], ['speed', 'Speed', 'expandaudio'], ['moon', 'Sleep timer', 'expandaudio'], ['list', 'Parts', 'expandaudio']].map(([i, l, a]) => `<button class="ia"${act(a, { i: p.i })}><span>${ic(i)}</span>${esc(l)}</button>`).join('')}</div></div>`;
         if (tracks.length > 1) {
           h += `<div class="chh"><b>Parts</b><span class="chc">${tracks.length}</span></div>` +
             group(tracks.slice(0, ui('abAll', 0) ? tracks.length : 12).map((t, n) => row({ lead: `<span class="chn">${n + 1}</span>`, t: t.title || t.filename || `Part ${n + 1}`, act: 'playaudio', p: { i: p.i, t: n } })), { cls: 'chl' }) +
             (tracks.length > 12 && !ui('abAll', 0) ? `<div class="pad">${btn(`Show all ${tracks.length} parts`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:abAll:1' })}</div>` : '');
         }
-        h += group([row({ icon: 'book', t: 'More options', s: 'Download for offline, find the ebook, details', chev: 1, act: 'abookclassic', p: { i: p.i } })]);
+        h += group([row({ icon: 'book', t: 'Find the ebook', chev: 1, act: 'findbooks', p: { q: audioTitle(it) } })]);
         return h;
       });
     },
@@ -1044,7 +1046,7 @@
       if (k === 'phone') {
         const c = app()?.offlineMediaCounts || {};
         const r = [['film', '#0088ff', 'Movies & TV', c.files], ['note', '#ff2d55', 'Music', c.music], ['book', '#34c759', 'Books', c.books], ['lyrics', '#ff8d28', 'Audiobooks', c.audiobooks], ['manga', '#6155f5', 'Manga', c.manga]];
-        return h + group(r.map(([i, col, t, n]) => row({ tile: [i, col], t, v: n ? String(n) : '', chev: 1, act: 'classic:offline' })), { f: `Everything saved on this ${phoneName()} plays without a connection.` });
+        return h + group(r.map(([i, col, t, n]) => row({ tile: [i, col], t, v: n ? String(n) : '', chev: 1, go: 'offline', p: { k: ({ 'Movies & TV': 'video', Music: 'music', Books: 'book', Audiobooks: 'audio', Manga: 'manga' })[t] } })), { f: `Everything saved on this ${phoneName()} plays without a connection.` });
       }
       return h + gate(['torrents'], 'list', 'downloads', () => {
         const q = items(val('torrents'));
@@ -1057,7 +1059,7 @@
         b += group(musicRequests(), { h: 'Music requests' });
         b += group(done.map(torrentRow), { h: 'Finished' });
         if (!needs.length && !active.length && !done.length) b += empty({ ic: 'dl', t: 'Nothing downloading', s: 'Things you get show up here until they are ready.' });
-        b += group([row({ icon: 'list', t: 'Full download queue', s: 'Review, retry, history and recovery', chev: 1, act: 'classic:queue' })]);
+        b += group([row({ icon: 'list', t: 'Full history and recovery', s: 'Older downloads and advanced repair', chev: 1, act: 'classic:queue' })]);
         return b;
       });
     },
@@ -1073,21 +1075,22 @@
       h += group([
         row({ tile: ['half', '#0088ff'], t: 'Appearance', chev: 1, go: 'appearance' }),
         row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }),
-        row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, chev: 1, act: 'classic:offline' }),
-        row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, act: 'settings:navidrome' }),
-        row({ tile: ['apps', '#6155f5'], t: 'Apps', chev: 1, act: 'settings:apps' }),
-        row({ tile: ['help', '#8e8e93'], t: 'Help', chev: 1, act: 'settings:help' }),
+        row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, chev: 1, go: 'offline' }),
+        row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, go: 'navlink' }),
+        row({ tile: ['apps', '#6155f5'], t: 'Phone apps', chev: 1, go: 'apps' }),
+        row({ tile: ['help', '#8e8e93'], t: 'Help', chev: 1, go: 'help' }),
       ]);
       h += group([
-        row({ tile: ['folder', '#0088ff'], t: admin() ? 'Files' : 'My files', chev: 1, act: 'classic:files' }),
+        row({ tile: ['folder', '#0088ff'], t: admin() ? 'Files' : 'My files', chev: 1, go: 'files' }),
         row({ tile: ['dl', '#34c759'], t: 'Downloads', chev: 1, go: 'dl' }),
-        row({ tile: ['bell', '#ff8d28'], t: 'Activity', s: 'Requests, alerts and recommendations', chev: 1, act: 'classic:activity' }),
+        row({ tile: ['bell', '#ff8d28'], t: 'Activity', s: 'Requests, alerts and recommendations', chev: 1, go: 'activity' }),
       ]);
       if (admin()) {
         h += group([
           row({ tile: ['server', '#34c759'], t: 'Server health', chev: 1, go: 'health' }),
           row({ tile: ['disk', '#ff8d28'], t: 'Storage', chev: 1, go: 'storage' }),
-          row({ tile: ['people', '#6155f5'], t: 'Users and settings', chev: 1, act: 'classic:settings' }),
+          row({ tile: ['people', '#6155f5'], t: 'Users', chev: 1, go: 'users' }),
+          row({ tile: ['sliders', '#8e8e93'], t: 'All settings', chev: 1, act: 'classic:settings' }),
         ], { h: 'Server' });
       } else {
         h += group([row({ tile: ['sliders', '#8e8e93'], t: 'All settings', chev: 1, act: 'classic:settings' })]);
@@ -1335,7 +1338,7 @@
           ...kobos.map(d => row({ tile: ['tablet', '#6155f5'], t: `Send to ${d.label || 'Kobo'}`, s: d.kepubify ? 'Converted to KEPUB first' : 'EPUB', act: 'kobo', p: { i: p.i, d: d.id } })),
         ];
         h += send.length ? group(send, { h: 'Send to e-reader' }) : group([row({ tile: ['tablet', '#8e8e93'], t: 'Set up Kindle or Kobo', s: 'Add your Kindle address or pair a Kobo once', chev: 1, go: 'ereaders' })], { h: 'Send to e-reader' });
-        h += group([row({ icon: 'more', t: 'More options', s: 'Download to this phone, lists, other editions', chev: 1, act: 'openbookclassic', p: { i: p.i } })]);
+        h += group([row({ icon: 'get', t: `Save to this ${phoneName()}`, s: 'Read it with no connection', act: 'bookoffline', p: { i: p.i } }), row({ icon: 'search', t: 'Find other editions', chev: 1, act: 'findbooks', p: { q: it.title } })]);
         return h;
       });
     },
@@ -1353,7 +1356,7 @@
         const st = String(t.ui_state || t.status || '');
         const pr = pct(t.progress);
         let h = '';
-        if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then PiMedia files it into your library.', b: btn('Review', { sm: 1, act: 'classic:queue' }) });
+        if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then PiMedia files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
         if (st === 'failed') h += banner({ k: 'warn', ic: 'warn', t: 'This download failed', s: t.error || t.message || 'Retrying usually fixes it. If not, find another release.' });
         if (st === 'active') h += `<div class="pad">${bar(pr, { wavy: 1 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
         h += group([
@@ -1460,6 +1463,419 @@
     },
   };
 
+  /* ---------- Readers ---------- */
+  // The full-screen readers stay the existing ones. When the reader closes,
+  // you land back here, not on the old page behind it.
+  let readerTimer = 0;
+  function readerMode(tab, open, isOpen, close) {
+    classic(tab, vw => {
+      if (!vw) return false;
+      const c = S.classic;
+      if (c) c.close = () => { try { if (isOpen(vw) && close) close(vw); } catch { /* reader already gone */ } };
+      Promise.resolve().then(() => open(vw)).catch(e => toast((e && e.message) || "Couldn't open that"));
+      clearInterval(readerTimer);
+      let seen = false, n = 0;
+      readerTimer = setInterval(() => {
+        n += 1;
+        if (S.classic !== c) { clearInterval(readerTimer); return; }
+        if (isOpen(vw)) seen = true;
+        else if (seen) { clearInterval(readerTimer); exitClassic(); }
+        else if (n > 80) clearInterval(readerTimer);
+      }, 300);
+      return true;
+    }, 'Reader');
+  }
+  const mangaReader = (series, chapter, page) => readerMode('manga_cinema', async vw => {
+    await vw.openSeries(series, false, { keepSection: true });
+    await vw.openChapter(chapter, page != null ? { returnSection: 'library', pageIndex: page } : { returnSection: 'library' });
+  }, vw => !!vw.readerOpen, vw => vw.closeReader());
+  const bookReader = it => readerMode('books', vw => (vw.openSelectedReader ? vw.openSelectedReader(it) : vw.openBookDetail(it, { resolve: true })),
+    vw => !!vw.bookReaderItem, vw => vw.closeBookReader());
+
+  /* ---------- Manga ---------- */
+  const mSeries = p => ({ source: p.src, source_id: p.sid, title: p.t || 'Manga', cover_url: p.img || '' });
+  const mParams = m => ({ src: m.source || m.provider || '', sid: m.source_id || m.sourceId || '', t: m.title || '', img: m.cover_url || m.coverUrl || m.image || '' });
+  const mLib = p => items(val('manga')).find(x => x.source === p.src && String(x.source_id) === String(p.sid));
+  const chNum = c => { const n = parseFloat(c && c.chapter); return Number.isFinite(n) ? n : null; };
+  function chapterFor(chs, lib) {
+    if (!chs.length) return null;
+    if (lib) {
+      const id = lib.last_read_chapter_id;
+      const byId = id && chs.find(c => c.source_id === id || c.id === id);
+      if (byId) return byId;
+      const cur = parseFloat(lib.current_chapter);
+      if (Number.isFinite(cur)) {
+        const ex = chs.find(c => chNum(c) === cur);
+        if (ex) return ex;
+      }
+    }
+    return chs.slice().sort((a, b) => (chNum(a) ?? 1e9) - (chNum(b) ?? 1e9))[0];
+  }
+  function mangaRow(m, o = {}) {
+    return row({ img: m.cover_url || m.coverUrl || m.image || '', imgc: 'po', t: m.title || 'Manga', s: o.s || [m.authors && m.authors[0], m.latest_chapter ? `Chapter ${m.latest_chapter}` : '', srcName(m.source)].filter(Boolean).join(' · '), chev: 1, go: 'mseries', p: mParams(m) });
+  }
+  R.mfind = {
+    tab: 'read', large: 'Find manga', title: 'Find manga',
+    body() {
+      const q = ui('mgqRun', '');
+      let h = field('mgq', 'Title or author', 'mgsearch');
+      if (q) {
+        const k = 'mgs:' + q;
+        need(k, () => API.mangaSearch(q, '', 24), 120000);
+        return h + gate([k], 'list', 'search results', () => {
+          const list = items(val(k));
+          return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: `Results for “${q}”` }) : empty({ ic: 'manga', t: 'Nothing found', s: 'Try the English title, or fewer words.' });
+        });
+      }
+      need('mrecs', () => API.mangaRecommendations(16), 600000);
+      return h + gate(['mrecs'], 'list', 'suggestions', () => {
+        const list = items(val('mrecs'));
+        return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: 'You might like' }) : '';
+      });
+    },
+  };
+  R.mseries = {
+    tab: 'read', kind: 'detail', title: p => p.t || 'Manga',
+    acts: p => [{ ic: 'retry', act: 'mrefresh', p, l: 'Check for new chapters' }],
+    body(p) {
+      need('manga');
+      const k = 'mch:' + p.src + ':' + p.sid;
+      need(k, () => API.mangaChapters(p.src, p.sid, false, 2000), 300000);
+      return gate([k], 'detail', 'this series', () => {
+        const v = val(k) || {};
+        const chs = v.chapters || [];
+        const lib = mLib(p);
+        const sorted = chs.slice().sort((a, b) => (chNum(b) ?? -1) - (chNum(a) ?? -1));
+        const order = ui('mord', 'new');
+        const list = order === 'new' ? sorted : sorted.slice().reverse();
+        const nextCh = chapterFor(chs, lib);
+        const cover = p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '';
+        const status = v.chapter_status || {};
+        let h = `<div class="bkh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'bki', p.t)}<h1>${esc(p.t || 'Manga')}</h1>` +
+          `<div class="alm">${esc([chs.length ? `${chs.length} chapters` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
+        const started = lib && (lib.last_read_chapter_id || lib.current_chapter);
+        h += `<div class="dbody">${nextCh ? btn(started ? `Continue · Chapter ${nextCh.chapter || ''}` : `Start · Chapter ${nextCh.chapter || 1}`, { full: 1, ic: 'book', cls: 'big', act: 'mread', p: { ...p, c: nextCh.id || nextCh.source_id, pg: started ? (lib.last_read_page_index || 0) : 0 } }) : ''}` +
+          `<div class="albtn">${lib ? btn('Following', { k: softK(), ic: 'check', act: 'munfollow', p: { ...p, lid: lib.id } }) : btn('Follow', { k: softK(), ic: 'plus', act: 'mfollow', p })}${btn('Save offline', { k: softK(), ic: 'get', sheet: 'msave', p })}</div></div>`;
+        if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters yet', s: 'This source has no readable chapters. Try another result in Find manga.' });
+        const all = ui('mall', 0);
+        h += `<div class="chh"><b>Chapters</b><span class="chc">${chs.length}</span></div><div class="pad">${seg('mord', [['new', 'Newest first'], ['old', 'Oldest first']], order)}</div>` +
+          group(list.slice(0, all ? list.length : 60).map(c => row({ lead: `<span class="chn">${esc(c.chapter || '•')}</span>`, t: c.title && c.title !== `Chapter ${c.chapter}` ? c.title : `Chapter ${c.chapter || ''}`,
+            s: [c.published_at ? ago(c.published_at) : '', srcName(c.source)].filter(Boolean).join(' · '),
+            right: nextCh && (c.id || c.source_id) === (nextCh.id || nextCh.source_id) && started ? pill('Reading', 'new') : '', act: 'mread', p: { ...p, c: c.id || c.source_id } })), { cls: 'chl' }) +
+          (list.length > 60 && !all ? `<div class="pad">${btn(`Show all ${list.length} chapters`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:mall:1' })}</div>` : '');
+        return h;
+      });
+    },
+  };
+
+  SH.msave = p => ({
+    title: 'Save for offline reading',
+    body: group([5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
+  });
+
+  /* ---------- Audiobook search ---------- */
+  R.audiofind = {
+    tab: 'read', large: 'Find audiobooks', title: 'Find audiobooks',
+    body() {
+      const q = ui('aqRun', '');
+      let h = field('aq', 'Title or author', 'asearch');
+      if (!q) return h + empty({ ic: 'lyrics', t: 'Search AudioBookBay', s: 'Find an audiobook and PiMedia downloads it into your Audiobooks library.' });
+      const k = 'afs:' + q;
+      need(k, async () => {
+        const job = await API.torrentSearchJobCreate(q, 'audiobookbay', 'audiobooks', 1);
+        const end = Date.now() + 60000;
+        while (Date.now() < end) {
+          await new Promise(r => setTimeout(r, 1500));
+          const v = await API.torrentSearchJobGet(job.job_id).catch(() => null);
+          if (v && v.status === 'done') return v;
+          if (v && v.status === 'error') throw new Error(v.error || 'Search failed');
+        }
+        throw new Error('Search timed out');
+      }, 300000);
+      return h + gate([k], 'list', 'audiobooks', () => {
+        const list = items(val(k)).map(it => {
+          const hash = String(it.info_hash || it.infoHash || '').trim();
+          return { ...it, magnet: String(it.magnet || '').startsWith('magnet:') ? it.magnet : (/^[a-f0-9]{40}$/i.test(hash) ? `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(it.title || '')}` : '') };
+        });
+        LISTS.abb = list;
+        if (!list.length) return empty({ ic: 'lyrics', t: 'Nothing found', s: 'Try just the title, or the author’s last name.' });
+        return group(list.map((it, i) => row({ lead: `<span class="ntile">${ic('lyrics')}</span>`, t: it.title, s: [it.author, fmtBytes(it.size) || it.size_text || it.size_str, it.seeders != null ? `${it.seeders} sharing` : ''].filter(Boolean).join(' · '),
+          right: ui('ag_' + i, '') === 'done' ? pill('Queued', 'ok') : btn('Get', { sm: 1, k: softK(), act: 'aget', p: { i }, dis: !it.magnet }) })), { cls: 'flushl', h: `Results for “${q}”` });
+      });
+    },
+  };
+
+  /* ---------- Saved on this phone ---------- */
+  async function loadOffline() {
+    const O = window.PiMediaOffline;
+    if (!O) return { rows: [] };
+    await O.init?.();
+    const [files, music, audio, books, manga, est] = await Promise.all([
+      O.listFiles?.().catch(() => []) || [], O.listMusic?.().catch(() => []) || [], O.listAudiobooks?.().catch(() => []) || [],
+      O.listBooks?.().catch(() => []) || [], O.listMangaChapters?.().catch(() => []) || [], O.estimate?.().catch(() => null),
+    ]);
+    const rows = [];
+    files.filter(f => /\.(mkv|mp4|m4v|mov|webm|avi)$/i.test(f.filename || f.name || f.path || '') || f.kind === 'video').forEach(f => rows.push({ k: 'video', t: f.title || f.filename || 'Video', s: fmtBytes(f.size), at: f.saved_at, item: f }));
+    music.forEach(m => rows.push({ k: 'music', t: m.title || 'Song', s: [m.artist, m.album].filter(Boolean).join(' · '), at: m.saved_at, item: m }));
+    audio.forEach(a => rows.push({ k: 'audio', t: a.title || 'Audiobook', s: [a.author, `${(a.tracks || []).length} parts`].filter(Boolean).join(' · '), at: a.saved_at, item: a }));
+    books.forEach(b => rows.push({ k: 'book', t: b.title || b.filename || 'Book', s: [b.author, fmtBytes(b.size)].filter(Boolean).join(' · '), at: b.saved_at, item: b }));
+    const groups = new Map();
+    manga.forEach(r => {
+      const key = `${r.series?.source || r.source}:${r.series?.source_id || r.series_source_id || r.series?.title}`;
+      if (!groups.has(key)) groups.set(key, { k: 'manga', t: r.series?.title || 'Manga', recs: [], at: 0, item: r });
+      const g = groups.get(key);
+      g.recs.push(r);
+      g.at = Math.max(g.at, Number(r.saved_at) || 0);
+    });
+    groups.forEach(g => { g.recs.sort((a, b) => (chNum(a.chapter) ?? 0) - (chNum(b.chapter) ?? 0)); g.s = `${g.recs.length} chapter${g.recs.length === 1 ? '' : 's'}`; rows.push(g); });
+    rows.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    return { rows, est };
+  }
+  const OFF_K = { video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
+  R.offline = {
+    tab: 'any', large: p => `Saved on this ${phoneName()}`, title: 'Saved',
+    body(p) {
+      need('offline', loadOffline, 15000);
+      return gate(['offline'], 'list', 'saved items', () => {
+        const { rows = [], est } = val('offline') || {};
+        LISTS.off = rows;
+        const kinds = [...new Set(rows.map(r => r.k))];
+        const f = ui('offk', p.k || 'all');
+        let h = '';
+        if (est && est.usage) h += `<div class="stc"><div class="stt"><b>Space used</b><span>${esc(fmtBytes(est.usage))}${est.quota ? ` of ${esc(fmtBytes(est.quota))}` : ''}</span></div>${est.quota ? `<div class="stbar"><i class="s1" style="width:${pct((est.usage / est.quota) * 100)}%"></i></div>` : ''}</div>`;
+        if (!rows.length) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline on a song, audiobook, book or manga chapter and it plays here with no connection.' });
+        if (kinds.length > 1) h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
+        h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({ tile: [OFF_K[r.k][0], OFF_K[r.k][1]], t: r.t, s: r.s, act: 'offopen', p: { i },
+          right: `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>` })), { cls: 'flushl' });
+        return h;
+      });
+    },
+  };
+  SH.offdel = p => {
+    const r = (LISTS.off || [])[+p.i] || {};
+    return { title: 'Remove from this phone?', size: 'alert', body: `<p class="altx">${esc(r.t || 'This item')} stays on your server. You can save it again later.</p><div class="pad stack">${btn('Remove', { full: 1, cls: 'danger', act: 'offdel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>` };
+  };
+  SH.offmanga = p => {
+    const g = (LISTS.off || [])[+p.i] || { recs: [] };
+    return { title: g.t || 'Manga', body: group(g.recs.map((r, n) => row({ lead: `<span class="chn">${esc(r.chapter?.chapter || n + 1)}</span>`, t: `Chapter ${r.chapter?.chapter || n + 1}`, s: `${r.page_count || (r.pages || []).length || 0} pages`, act: 'offmread', p: { i: p.i, n } })), { cls: 'chl' }) };
+  };
+  async function offlineOpen(p) {
+    const r = (LISTS.off || [])[+p.i];
+    if (!r) return;
+    const vw = view('.offlinePage');
+    if (r.k === 'manga') { openSheet('offmanga', p); return; }
+    if (!vw) { toast("Couldn't open it here"); return; }
+    try {
+      if (r.k === 'music') await vw.playOfflineMusic(r.item);
+      else if (r.k === 'audio') await vw.playOfflineAudiobook(r.item);
+      else if (r.k === 'video') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
+      else if (r.k === 'book') readerMode('offline', v => { v.setTab('books'); return v.openBook(r.item); }, v => !!(v.bookReader && v.bookReader.bookReaderItem), v => { v.closeBook(); v.setBookView('library'); });
+      render(true);
+    } catch (e) { toast(e.message || "Couldn't open it"); }
+  }
+
+  /* ---------- Files ---------- */
+  const isAdminRoot = r => r && r.name === 'media';
+  R.files = {
+    tab: 'any', kind: 'list', large: p => p.t || (admin() ? 'Files' : 'My files'), title: p => p.t || (admin() ? 'Files' : 'My files'),
+    acts: p => (p.root ? [{ ic: 'plus', sheet: 'fnew', p, l: 'New folder or upload' }] : []),
+    body(p) {
+      if (!p.root) {
+        need('froots', () => API.filesRoots(), 300000);
+        return gate(['froots'], 'list', 'your folders', () => {
+          const roots = ((val('froots') || {}).roots || []);
+          if (!roots.length) return empty({ ic: 'folder', t: 'No folders', s: 'Ask the admin to give you a media folder.' });
+          return group(roots.map(r => row({ tile: [isAdminRoot(r) ? 'server' : 'folder', isAdminRoot(r) ? '#8e8e93' : '#0088ff'], t: r.label || r.name, chev: 1, go: 'files', p: { root: r.name, path: '', t: r.label || r.name } })));
+        });
+      }
+      const k = 'fl:' + p.root + ':' + (p.path || '');
+      need(k, () => API.filesList(p.path || '', p.root), 20000);
+      return gate([k], 'list', 'this folder', () => {
+        const list = items(val(k)).slice().sort((a, b) => (b.is_dir - a.is_dir) || String(a.name).localeCompare(String(b.name)));
+        LISTS['f:' + k] = list;
+        if (!list.length) return empty({ ic: 'folder', t: 'This folder is empty', s: 'Tap + to add a folder or upload a file.' });
+        return `<div class="count">${list.length} item${list.length === 1 ? '' : 's'}</div>` + group(list.map((f, i) => f.is_dir
+          ? row({ tile: ['folder-f', '#0088ff'], t: f.name, chev: 1, go: 'files', p: { root: p.root, path: f.rel, t: f.name }, right: `<button class="ib sm"${sh('fmore', { k, i, root: p.root })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>` })
+          : row({ tile: [/\.(mkv|mp4|avi|mov|m4v)$/i.test(f.name) ? 'film' : /\.(mp3|flac|m4a|ogg|wav|m4b)$/i.test(f.name) ? 'note' : /\.(epub|pdf|mobi|azw3?)$/i.test(f.name) ? 'book' : 'doc', '#8e8e93'], t: f.name, s: [fmtBytes(f.size), f.modified ? ago(f.modified) : ''].filter(Boolean).join(' · '), sheet: 'fmore', p: { k, i, root: p.root } })), { cls: 'flushl' });
+      });
+    },
+  };
+  SH.fmore = p => {
+    const f = (LISTS['f:' + p.k] || [])[+p.i] || {};
+    return {
+      title: f.name || 'File',
+      body: group([
+        f.is_dir ? '' : row({ icon: 'get', t: 'Download to this phone', act: 'fdl', p }),
+        row({ icon: 'edit', t: 'Rename', sheet: 'fren', p }),
+        row({ icon: 'trash', t: 'Delete', danger: 1, sheet: 'fdel', p }),
+      ]),
+    };
+  };
+  SH.fren = p => {
+    const f = (LISTS['f:' + p.k] || [])[+p.i] || {};
+    if (S.ui.fname === undefined || S.ui.fnameFor !== f.rel) { S.ui.fname = f.name || ''; S.ui.fnameFor = f.rel; }
+    return { title: 'Rename', body: `<div class="pad stack"><input class="sinput rowin" data-k="fname" data-enter="fren" data-p="${esc(enc(p))}" autocomplete="off" value="${esc(ui('fname', ''))}">${btn('Save', { full: 1, act: 'fren', p })}</div>` };
+  };
+  SH.fdel = p => {
+    const f = (LISTS['f:' + p.k] || [])[+p.i] || {};
+    return { title: `Delete ${f.is_dir ? 'this folder' : 'this file'}?`, size: 'alert', body: `<p class="altx">${esc(f.name || '')} is deleted from the server. This can’t be undone.</p><div class="pad stack">${btn('Delete', { full: 1, cls: 'danger', act: 'fdel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>` };
+  };
+  SH.fnew = p => ({
+    title: 'Add to this folder',
+    body: `<div class="pad stack"><input class="sinput rowin" data-k="fdir" data-enter="fmkdir" data-p="${esc(enc(p))}" autocomplete="off" placeholder="New folder name" value="${esc(ui('fdir', ''))}">${btn('Create folder', { full: 1, act: 'fmkdir', p })}` +
+      `<label class="btn b-${softK()} full"><input type="file" hidden data-upload="${esc(enc({ root: p.root, path: p.path || '' }))}">${ic('upload')}<span>Upload a file</span></label></div>`,
+  });
+  const curFolderKey = p => 'fl:' + p.root + ':' + (p.path || '');
+
+  /* ---------- Activity ---------- */
+  const SEV = { ok: ['ccheck', '#34c759'], warn: ['warn', '#ff8d28'], bad: ['warn', '#ff383c'], info: ['info', '#0088ff'] };
+  R.activity = {
+    tab: 'home', large: 'Activity', title: 'Activity',
+    body() {
+      const s = ui('acts', 'all');
+      need('timeline', () => API.activityTimeline(80), 20000);
+      let h = `<div class="pad">${seg('acts', [['all', 'Everything'], ['req', 'Requests']].concat(admin() ? [['audit', 'Audit']] : []), s)}</div>`;
+      if (s === 'req') {
+        need('reqs', () => API.activityRequestList(true), 20000);
+        return h + gate(['reqs'], 'list', 'requests', () => {
+          const list = items(val('reqs'));
+          if (!list.length) return empty({ ic: 'tray', t: 'No requests', s: 'When someone asks for a movie, show or book, it shows up here.' });
+          return group(list.map(r => row({ tile: [r.kind === 'book' ? 'book' : r.kind === 'music' ? 'note' : 'film', '#6155f5'], t: r.title, s: [r.owner, r.status, ago(r.created_at)].filter(Boolean).join(' · '),
+            right: admin() && /requested|pending/i.test(r.status || '') ? `<button class="ib sm"${act('reqact', { id: r.id, a: 'approve' })} aria-label="Approve">${ic('check')}</button><button class="ib sm"${act('reqact', { id: r.id, a: 'decline' })} aria-label="Decline">${ic('x')}</button>` : pill(r.status || '') })), { cls: 'flushl' });
+        });
+      }
+      if (s === 'audit') {
+        need('audit', () => API.activityAudit(120), 30000);
+        return h + gate(['audit'], 'list', 'the audit log', () => group(items(val('audit')).map(e => row({ tile: SEV[e.severity] || SEV.info, t: e.title, s: [e.owner, ago(e.ts)].filter(Boolean).join(' · ') })), { cls: 'flushl' }) || empty({ ic: 'tray', t: 'Nothing logged yet' }));
+      }
+      return h + gate(['timeline'], 'list', 'activity', () => {
+        const ev = ((val('timeline') || {}).events || []);
+        if (!ev.length) return empty({ ic: 'tray', t: 'Nothing yet', s: 'Downloads, requests and library changes show up here.' });
+        return group(ev.map(e => row({ tile: SEV[e.severity] || SEV.info, t: e.title, s: [e.message, ago(e.ts)].filter(Boolean).join(' · ') })), { cls: 'flushl' });
+      });
+    },
+  };
+
+  /* ---------- Discover ---------- */
+  R.discover = {
+    tab: 'music', large: 'Discover', title: 'Discover',
+    acts: () => [{ ic: 'retry', act: 'disrefresh', l: 'New picks' }],
+    body() {
+      need('disc', () => API.musicRecommendations(), 600000);
+      return gate(['disc'], 'list', 'recommendations', () => {
+        const v = val('disc') || {};
+        const secs = (v.sections || []).filter(x => (x.items || []).length);
+        if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and PiMedia learns what you like.' });
+        return secs.map(sec => group(sec.items.slice(0, 12).map(it => row({ img: it.artworkUrl || it.coverUrl || it.imageUrl || '', imgc: 'sq', t: it.title || it.name, s: [it.artist || it.artistName, it.album].filter(Boolean).join(' · '),
+          right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: [it.title || it.name, it.artist || it.artistName].filter(Boolean).join(' ') } }) })), { h: sec.title, cls: 'flushl' })).join('');
+      });
+    },
+  };
+
+  /* ---------- Playlists ---------- */
+  SH.plnew = () => ({
+    title: 'New playlist',
+    body: `<div class="pad stack"><input class="sinput rowin" data-k="plname" data-enter="plcreate" autocomplete="off" placeholder="Playlist name" value="${esc(ui('plname', ''))}">${btn('Create', { full: 1, act: 'plcreate' })}</div>` +
+      group([row({ icon: 'upload', t: 'Import from Spotify or a CSV file', chev: 1, act: 'classic:music_cinema' })]),
+  });
+  SH.plmore = p => ({
+    title: p.name || 'Playlist',
+    body: `<div class="pad stack"><input class="sinput rowin" data-k="plren" data-enter="plrename" data-p="${esc(enc(p))}" autocomplete="off" placeholder="Playlist name" value="${esc(ui('plren', p.name || ''))}">${btn('Rename', { full: 1, k: softK(), act: 'plrename', p })}</div>` +
+      group([row({ icon: 'trash', t: 'Delete playlist', danger: 1, sheet: 'pldel', p })]),
+  });
+  SH.pldel = p => ({ title: 'Delete this playlist?', size: 'alert', body: `<p class="altx">The songs stay in your library. Only the playlist is removed.</p><div class="pad stack">${btn('Delete', { full: 1, cls: 'danger', act: 'pldel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>` });
+  SH.addpl = p => {
+    need('naviPlaylists');
+    const pls = items(val('naviPlaylists'));
+    return { title: 'Add to a playlist', body: group([...pls.map(pl => row({ lead: `<span class="mosaic">${mosaicArt(pl.coverUrls || [])}</span>`, t: pl.name, s: `${pl.songCount || 0} songs`, act: 'pladd', p: { ...p, pl: pl.id, pn: pl.name } })), row({ lead: `<span class="ntile">${ic('plus')}</span>`, t: 'New playlist', sheet: 'plnew' })], { cls: 'flushl' }) };
+  };
+
+  /* ---------- Torrent review ---------- */
+  const DEST = [['movies', 'Movie'], ['tv', 'TV show'], ['music', 'Music'], ['audiobooks', 'Audiobook'], ['other', 'Other']];
+  const normDest = v => ({ movie: 'movies', movies: 'movies', tv: 'tv', show: 'tv', series: 'tv', anime: 'tv', music: 'music', audiobook: 'audiobooks', audiobooks: 'audiobooks' })[String(v || '').toLowerCase()] || 'other';
+  R.review = {
+    tab: 'home', title: 'Review download', large: 'Confirm where it goes',
+    body(p) {
+      const k = 'prep:' + p.id;
+      need(k, () => API.torrentPrepare(p.id), 600000);
+      return gate([k], 'list', 'this download', () => {
+        const v = val(k) || {};
+        const sug = v.suggested || {};
+        const R0 = S.ui['rv_' + p.id] || (S.ui['rv_' + p.id] = (() => {
+          const files = (v.files || []).map(f => ({ rel: f.rel, name: f.name || String(f.rel || '').split('/').pop(), size: f.size, keep: f.default_action === 'keep' && !/(^|[._\-\s/])sample([._\-\s/]|$)/i.test(f.rel || '') }));
+          const m = (v.tmdb_matches || v.candidates || [])[0] || null;
+          return { dest: normDest(m ? (m.kind || m.type) : (v.suggested_dest || sug.kind || v.category)), title: (m && (m.title || m.show || m.name)) || v.suggested_title || sug.title || sug.show || p.t || '', year: String((m && (m.year || String(m.release_date || m.first_air_date || '').slice(0, 4))) || v.suggested_year || sug.year || ''),
+            season: String(sug.season || (v.seasons || [])[0] || 1), author: v.suggested_author || sug.author || '', sub: '', split: (v.seasons || []).length > 1, files, tmdb: m };
+        })());
+        const matches = v.tmdb_matches || v.candidates || [];
+        R0.dest = ui('rvd_' + p.id, R0.dest);
+        ['title', 'year', 'season', 'author', 'sub'].forEach(f => { R0[f] = ui(`rv:${p.id}:${f}`, R0[f]); });
+        let h = `<div class="gh pad">What is it?</div>` + chips(DEST.map(([d, l]) => ({ l, on: d === R0.dest, act: `ui:rvd_${p.id}:${d}` })), { cls: 'pad' });
+        const inp = (f, ph, mode) => `<div class="row"><input class="sinput rowin" data-k="rv:${p.id}:${f}" autocomplete="off"${mode ? ` inputmode="${mode}"` : ''} placeholder="${esc(ph)}" value="${esc(R0[f] || '')}"></div>`;
+        h += group([inp('title', 'Title'), R0.dest !== 'other' ? inp('year', 'Year', 'numeric') : '', R0.dest === 'tv' ? inp('season', 'Season', 'numeric') : '', R0.dest === 'audiobooks' ? inp('author', 'Author') : '', R0.dest === 'other' ? inp('sub', 'Folder name') : ''], { h: 'Name' });
+        if (matches.length) h += group(matches.slice(0, 5).map((m, i) => row({ t: m.title || m.show || m.name, s: [String(m.year || m.release_date || m.first_air_date || '').slice(0, 4), m.kind || m.type].filter(Boolean).join(' · '), right: R0.tmdb === m ? ic('check', 'tick') : '', act: 'rvmatch', p: { id: p.id, i } })), { h: 'Matches' });
+        h += group(R0.files.map((f, i) => row({ t: f.name, s: [fmtBytes(f.size), f.keep ? 'Keep' : 'Remove'].filter(Boolean).join(' · '), toggle: !!f.keep, act: 'rvfile', p: { id: p.id, i } })), { h: 'Files', f: 'Files you turn off are deleted from the download folder.' });
+        h += `<div class="pad">${btn('Move into library', { full: 1, cls: 'big', act: 'rvgo', p: { id: p.id }, dis: !R0.files.some(f => f.keep) || !String(R0.title).trim() })}</div>`;
+        return h;
+      });
+    },
+  };
+
+  /* ---------- Settings sections ---------- */
+  R.navlink = {
+    tab: 'any', large: 'Navidrome', title: 'Navidrome',
+    body() {
+      need('navlink', () => API.navLinkGet(), 30000);
+      return gate(['navlink'], 'list', 'Navidrome', () => {
+        const v = val('navlink') || {};
+        if (v.linked) return group([row({ tile: ['ccheck', '#34c759'], t: 'Connected', s: v.nav_user ? `Signed in as ${v.nav_user}` : '' })], { f: 'Your music, playlists and play counts come from this Navidrome account.' }) +
+          group([row({ icon: 'out', t: 'Disconnect', danger: 1, act: 'navunlink' })]);
+        return group([
+          `<div class="row"><input class="sinput rowin" data-k="nvu" autocomplete="username" autocapitalize="none" placeholder="Navidrome username" value="${esc(ui('nvu', ''))}"></div>`,
+          `<div class="row"><input class="sinput rowin" data-k="nvp" data-enter="navlink" type="password" autocomplete="current-password" placeholder="Password"></div>`,
+        ], { h: 'Connect your Navidrome account', f: 'PiMedia keeps a token, not your password, and uses it to play your music.' }) + `<div class="pad">${btn('Connect', { full: 1, act: 'navlink' })}</div>`;
+      });
+    },
+  };
+  R.apps = {
+    tab: 'any', large: 'Phone apps', title: 'Phone apps',
+    body() {
+      const url = location.origin;
+      return group([row({ icon: 'link', t: 'Address to use', s: url, act: 'copy', p: { v: url } })], { f: 'Open this address on the phone. pimedia.local only works on your home Wi-Fi.' }) +
+        group([row({ t: '1. Open this page in Safari' }), row({ t: '2. Tap Share, then Add to Home Screen' }), row({ t: '3. Open PiMedia from your Home Screen' })], { h: 'iPhone and iPad' }) +
+        group([row({ icon: 'get', t: 'Download Homeport for Android', act: 'apk' }), row({ t: 'Open the file, allow installs from Chrome once, then scan the code on the desktop Settings → Apps page.' })], { h: 'Android' });
+    },
+  };
+  R.help = {
+    tab: 'any', large: 'Setup help', title: 'Setup help',
+    body() {
+      need('setup', () => API.servicesSetupInfo(), 300000);
+      return gate(['setup'], 'list', 'setup help', () => {
+        const v = val('setup') || {};
+        let h = group((v.services || []).map(s => row({ tile: ['server', '#8e8e93'], t: s.name, s: [s.purpose, s.url].filter(Boolean).join(' · '), act: s.url ? 'copy' : '', p: s.url ? { v: s.url } : null })), { h: 'Apps on your server', f: 'Tap an address to copy it into another app.' });
+        const ts = v.tailscale || {};
+        if (ts.enabled) h += group([row({ icon: 'link', t: 'Away from home', s: ts.url || ts.hostname || '', act: 'copy', p: { v: ts.url || ts.hostname || '' } })], { f: 'Use the Tailscale name with the same port when you are not on home Wi-Fi.' });
+        h += group([row({ icon: 'tablet', t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }), row({ icon: 'phone', t: 'Phone apps', chev: 1, go: 'apps' })]);
+        return h;
+      });
+    },
+  };
+  R.users = {
+    tab: 'any', large: 'Users', title: 'Users',
+    body() {
+      need('users', () => API.adminUsers(), 30000);
+      return gate(['users'], 'list', 'users', () => {
+        const v = val('users') || {};
+        const list = v.users || v.items || [];
+        const me = String(app()?.user?.username || '').toLowerCase();
+        return group(list.map(u => row({ lead: `<span class="avt">${esc(String(u.display_name || u.username || '?').charAt(0).toUpperCase())}</span>`, t: u.display_name || u.username,
+          s: [u.is_admin ? 'Admin' : 'Member', Object.entries(u.services || {}).filter(([, on]) => on).map(([k]) => SVC[k] || k).join(', ')].filter(Boolean).join(' · '),
+          toggle: u.username.toLowerCase() === me ? null : !!u.enabled, act: u.username.toLowerCase() === me ? '' : 'userena', p: { u: u.username, on: u.enabled ? 0 : 1 } })), { h: 'People on this server', f: 'Turn someone off to stop them signing in. Add people or change their apps in All settings.' }) +
+          group([row({ icon: 'sliders', t: 'Add a user or edit apps', chev: 1, act: 'settings:users' })]);
+      });
+    },
+  };
+
   /* ---------- sheets ---------- */
   SH.sort = () => ({
     title: 'Sort by', body: group(LIB_SORTS.map(([v, l]) => row({ t: l, right: ui('libsort', 'added') === v ? ic('check', 'tick') : '', act: 'ui:libsort:' + v }))),
@@ -1492,7 +1908,8 @@
         row({ icon: 'next', t: 'Play next', act: 'enqueue', p: Object.assign({ pos: 'next' }, p) }),
         row({ icon: 'queue', t: 'Add to queue', act: 'enqueue', p: Object.assign({ pos: 'end' }, p) }),
         s.albumId ? row({ icon: 'grid', t: 'Go to album', go: 'album', p: { id: s.albumId, name: s.album || '' } }) : '',
-        row({ icon: 'edit', t: 'Add to a playlist', act: 'classic:music_cinema' }),
+        row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p }),
+        String(p.k).startsWith('pl:') ? row({ icon: 'trash', t: 'Remove from this playlist', danger: 1, act: 'plrm', p: { pl: String(p.k).slice(3), i: p.i } }) : '',
       ]),
     };
   };
@@ -1550,7 +1967,7 @@
       }
       case 'readbook': {
         const it = items(val('books'))[+p.i];
-        if (it) classic('books', vw => { if (!vw) return false; (vw.openSelectedReader ? vw.openSelectedReader(it) : vw.openBookDetail(it, { resolve: true })); return true; });
+        if (it) bookReader(it);
         break;
       }
       case 'openbookclassic': { const it = items(val('books'))[+p.i]; if (it) classicOpen('books', it); break; }
@@ -1572,6 +1989,184 @@
           .catch(e => toast(e.message || "Couldn't send to Kobo"));
         break;
       }
+      case 'mgsearch': S.ui.mgqRun = String(S.ui.mgq || '').trim(); render(true); break;
+      case 'mrefresh': {
+        const k2 = 'mch:' + p.src + ':' + p.sid;
+        D[k2] = { status: 'loading', t: Date.now() };
+        render(true);
+        API.mangaChapters(p.src, p.sid, true, 2000).then(v2 => { D[k2] = { status: 'ok', v: v2, t: Date.now() }; render(true); toast('Chapters up to date'); })
+          .catch(e => { D[k2] = { status: 'error', err: e, t: Date.now() }; render(true); });
+        break;
+      }
+      case 'mread': {
+        const chs = (val('mch:' + p.src + ':' + p.sid) || {}).chapters || [];
+        const ch = chs.find(c => String(c.id || c.source_id) === String(p.c));
+        if (ch) mangaReader(mSeries(p), ch, p.pg != null ? +p.pg : null);
+        break;
+      }
+      case 'mfollow':
+        API.mangaFollow({ source: p.src, source_id: p.sid, title: p.t, cover_url: p.img || '', latest_chapter: '' })
+          .then(() => { refresh('manga'); render(true); toast(`Following ${p.t}`); }).catch(e => toast(e.message || "Couldn't follow it"));
+        break;
+      case 'munfollow':
+        API.mangaUnfollow(p.lid).then(() => { refresh('manga'); render(true); toast('Unfollowed'); }).catch(e => toast(e.message || "Couldn't unfollow"));
+        break;
+      case 'msave': {
+        closeSheet();
+        const vw = view('.offlinePage');
+        const chs = ((val('mch:' + p.src + ':' + p.sid) || {}).chapters || []).slice().sort((a, b) => (chNum(a) ?? 0) - (chNum(b) ?? 0));
+        if (!vw || !window.PiMediaOffline || !chs.length) { toast("Can't save offline here"); break; }
+        const from = chapterFor(chs, mLib(p));
+        const start = Math.max(0, chs.indexOf(from));
+        const pick = chs.slice(start, start + (+p.n || 5));
+        vw.mangaSelected = mSeries(p);
+        toast(`Saving ${pick.length} chapters…`);
+        (async () => {
+          let n = 0;
+          for (const c of pick) { try { await vw.saveMangaChapter(c, { quiet: true }); n += 1; } catch { /* keep going */ } }
+          refresh('offline');
+          toast(n ? `Saved ${n} chapter${n === 1 ? '' : 's'} for offline` : "Couldn't save those chapters");
+        })();
+        break;
+      }
+      case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
+      case 'aget': {
+        const it = (LISTS.abb || [])[+p.i];
+        if (!it || !it.magnet) break;
+        S.ui['ag_' + p.i] = 'busy';
+        API.torrentDownload(it.magnet, it.title, 'audiobooks', { workflow_owner: 'books', media_title: it.title, media_author: it.author || '' })
+          .then(() => { S.ui['ag_' + p.i] = 'done'; refresh('torrents'); render(true); toast('Downloading. It shows up in Audiobooks when it’s done'); })
+          .catch(e => { S.ui['ag_' + p.i] = ''; render(true); toast(e.message || "Couldn't start the download"); });
+        break;
+      }
+      case 'abookoffline': {
+        const it = items(val('audio'))[+p.i];
+        const vw = view('.booksCinemaPage');
+        if (!it || !vw || !vw.toggleAudiobookOffline) { toast("Can't save offline here"); break; }
+        toast(vw.isAudiobookOffline?.(it) ? 'Removing from this phone…' : 'Saving to this phone…');
+        Promise.resolve(vw.toggleAudiobookOffline(it)).then(() => { refresh('offline'); render(true); });
+        break;
+      }
+      case 'bookoffline': {
+        const it = items(val('books'))[+p.i];
+        const vw = view('.booksCinemaPage');
+        if (!it || !vw || !vw.saveBookOffline) { toast("Can't save offline here"); break; }
+        toast('Saving to this phone…');
+        Promise.resolve(vw.saveBookOffline(it)).then(r => { refresh('offline'); toast(r === null ? 'Already saved or saving' : 'Saved to this phone'); }).catch(e => toast(e.message || "Couldn't save it"));
+        break;
+      }
+      case 'offopen': offlineOpen(p); break;
+      case 'offmread': {
+        const g = (LISTS.off || [])[+p.i];
+        const rec = g && g.recs[+p.n];
+        closeSheet();
+        if (rec) readerMode('offline', v => { v.setTab('manga'); return v.openManga(rec); }, v => !!(v.mangaReader && v.mangaReader.open), v => v.closeMangaReader());
+        break;
+      }
+      case 'offdel': {
+        closeSheet();
+        const r = (LISTS.off || [])[+p.i];
+        const O = window.PiMediaOffline;
+        if (!r || !O) break;
+        const it = r.item;
+        const run = r.k === 'music' ? O.removeMusic(it) : r.k === 'audio' ? O.removeAudiobook(it.id) : r.k === 'book' ? O.removeBook(it.id || it.path)
+          : r.k === 'manga' ? Promise.all(r.recs.map(x => O.removeMangaChapter(x.chapter?.source || x.source, x.chapter?.source_id || x.chapter_id))) : O.removeFile(it.root || it.id, it.path || '');
+        Promise.resolve(run).then(() => { refresh('offline'); render(true); a$?._refreshOfflineCounts?.(); toast('Removed from this phone'); }).catch(e => toast(e.message || "Couldn't remove it"));
+        break;
+      }
+      case 'fdl': {
+        const f = (LISTS['f:' + p.k] || [])[+p.i];
+        closeSheet();
+        if (f) API.filesDownloadDirect(f.rel, p.root).catch(e => toast(e.message || "Couldn't download it"));
+        break;
+      }
+      case 'fren': {
+        const f = (LISTS['f:' + p.k] || [])[+p.i];
+        const name = String(S.ui.fname || '').trim();
+        if (!f || !name) break;
+        API.filesRename(f.rel, name, p.root).then(() => { S.ui.fname = undefined; closeSheet(); refresh(p.k); render(true); toast('Renamed'); }).catch(e => toast(e.message || "Couldn't rename it"));
+        break;
+      }
+      case 'fdel': {
+        const f = (LISTS['f:' + p.k] || [])[+p.i];
+        closeSheet();
+        if (f) API.filesDelete(f.rel, p.root).then(() => { refresh(p.k); render(true); toast('Deleted'); }).catch(e => toast(e.message || "Couldn't delete it"));
+        break;
+      }
+      case 'fmkdir': {
+        const name = String(S.ui.fdir || '').trim();
+        if (!name) { toast('Type a folder name'); break; }
+        API.filesMkdir(p.path || '', name, p.root).then(() => { S.ui.fdir = ''; closeSheet(); refresh(curFolderKey(p)); render(true); toast('Folder created'); }).catch(e => toast(e.message || "Couldn't create it"));
+        break;
+      }
+      case 'reqact': API.activityRequestAction(p.id, p.a).then(() => { refresh('reqs'); render(true); toast(p.a === 'approve' ? 'Approved' : 'Declined'); }).catch(e => toast(e.message || "Couldn't update it")); break;
+      case 'disrefresh':
+        D.disc = { status: 'loading', t: Date.now() };
+        render(true);
+        API.musicRecommendationsRefresh().then(v2 => { D.disc = { status: 'ok', v: v2, t: Date.now() }; render(true); }).catch(e => { D.disc = { status: 'error', err: e, t: Date.now() }; render(true); });
+        break;
+      case 'plcreate': {
+        const name = String(S.ui.plname || '').trim();
+        if (!name) { toast('Give it a name'); break; }
+        API.naviPlaylistCreate(name).then(() => { S.ui.plname = ''; closeSheet(); refresh('naviPlaylists'); render(true); toast('Playlist created'); }).catch(e => toast(e.message || "Couldn't create it"));
+        break;
+      }
+      case 'plrename': {
+        const name = String(S.ui.plren || '').trim();
+        if (!name) break;
+        API.naviPlaylistUpdate(p.id, { name }).then(() => { S.ui.plren = undefined; closeSheet(); refresh('naviPlaylists', 'pl:' + p.id); const c = cur(); if (c && c.p) c.p.name = name; render(true); toast('Renamed'); }).catch(e => toast(e.message || "Couldn't rename it"));
+        break;
+      }
+      case 'pldel': API.naviPlaylistDelete(p.id).then(() => { closeSheet(); refresh('naviPlaylists'); back(); toast('Playlist deleted'); }).catch(e => toast(e.message || "Couldn't delete it")); break;
+      case 'pladd': {
+        const s = (LISTS[p.k] || [])[+p.i];
+        closeSheet();
+        if (s) API.naviPlaylistUpdate(p.pl, { add_track_ids: [String(s.id)] }).then(() => { refresh('naviPlaylists', 'pl:' + p.pl); toast(`Added to ${p.pn}`); }).catch(e => toast(e.message || "Couldn't add it"));
+        break;
+      }
+      case 'plrm': {
+        closeSheet();
+        API.naviPlaylistUpdate(p.pl, { remove_indexes: [+p.i] }).then(() => { refresh('naviPlaylists', 'pl:' + p.pl); render(true); toast('Removed from playlist'); }).catch(e => toast(e.message || "Couldn't remove it"));
+        break;
+      }
+      case 'rvmatch': {
+        const v2 = val('prep:' + p.id) || {};
+        const m = (v2.tmdb_matches || v2.candidates || [])[+p.i];
+        const R0 = S.ui['rv_' + p.id];
+        if (!m || !R0) break;
+        R0.tmdb = m;
+        S.ui[`rv:${p.id}:title`] = m.title || m.show || m.name || '';
+        S.ui[`rv:${p.id}:year`] = String(m.year || m.release_date || m.first_air_date || '').slice(0, 4);
+        const d = normDest(m.kind || m.type);
+        if (d !== 'other') S.ui['rvd_' + p.id] = d;
+        render(true);
+        break;
+      }
+      case 'rvfile': { const R0 = S.ui['rv_' + p.id]; if (R0) { R0.files[+p.i].keep = !R0.files[+p.i].keep; render(true); } break; }
+      case 'rvgo': {
+        const R0 = S.ui['rv_' + p.id];
+        if (!R0) break;
+        const body = {
+          id: p.id, dest_type: R0.dest, title: String(R0.title).trim(), year: R0.year ? parseInt(R0.year, 10) || null : null,
+          season: R0.dest === 'tv' ? parseInt(R0.season, 10) || 1 : null, tv_auto_split: !!R0.split,
+          audiobook_author: R0.dest === 'audiobooks' ? String(R0.author || '').trim() : null, custom_subfolder: R0.dest === 'other' ? R0.sub : null,
+          keep_files: R0.files.filter(f => f.keep).map(f => f.rel), tmdb_id: R0.tmdb ? (R0.tmdb.tmdb_id || R0.tmdb.id || null) : null, tmdb_type: R0.tmdb ? (R0.tmdb.kind || R0.tmdb.type || null) : null,
+        };
+        toast('Moving into your library…');
+        API.torrentProcess(body).then(() => { delete S.ui['rv_' + p.id]; refresh('torrents', 'dash'); back(); toast('Done. It shows up in your library shortly'); }).catch(e => toast(e.message || "Couldn't move it"));
+        break;
+      }
+      case 'navlink': {
+        const u = String(S.ui.nvu || '').trim();
+        const pw = String(S.ui.nvp || (shadow && shadow.querySelector('input[data-k="nvp"]') || {}).value || '');
+        S.ui.nvp = '';
+        if (!u || !pw) { toast('Enter your Navidrome username and password'); break; }
+        API.navLinkSet(u, pw).then(() => { refresh('navlink', 'naviAlbums', 'naviSongs', 'naviPlaylists'); render(true); toast('Navidrome connected'); }).catch(e => toast(e.message || "Couldn't connect. Check the password"));
+        break;
+      }
+      case 'navunlink': API.navLinkDel().then(() => { refresh('navlink'); render(true); toast('Disconnected'); }).catch(e => toast(e.message || "Couldn't disconnect")); break;
+      case 'apk': location.href = '/downloads/homeport.apk'; break;
+      case 'userena': API.adminUserEnabled(p.u, !!+p.on).then(() => { refresh('users'); render(true); toast(+p.on ? 'Turned on' : 'Turned off'); }).catch(e => toast(e.message || "Couldn't change it")); break;
       case 'tq': torrentOp(p); break;
       case 'rehealth': refresh('health'); render(true); break;
       case 'kadd': {
@@ -1601,8 +2196,8 @@
       case 'optout': LS.set('off', true); S.classic = null; sync(); a$?.toast?.('Classic phone layout on. Add ?pm3=1 to the address to switch back.', 'info', 6000); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
       case 'signout': closeSheet(); a$?.logout?.(); break;
-      case 'classic': classic(v); break;
-      case 'settings': classic('settings', () => { a$?.openSettingsSection?.(v); return true; }); break;
+      case 'classic': if (['offline', 'files', 'activity'].includes(v)) navTo(v); else classic(v); break;
+      case 'settings': if ({ navidrome: 1, apps: 1, help: 1, users: 1 }[v]) navTo({ navidrome: 'navlink' }[v] || v); else classic('settings', () => { a$?.openSettingsSection?.(v); return true; }); break;
       case 'playv': playVideo(p.id); break;
       case 'season': S.ui['season_' + p.id] = p.s; closeSheet(); render(true); break;
       case 'played':
@@ -1628,19 +2223,14 @@
       case 'findmusic': S.ui.mq = S.ui.mqRun = p.q || ''; navTo('musicfind'); break;
       case 'musicreq': navTo('musicfind'); break;
       case 'findbooks': S.ui.bq = S.ui.bqRun = p.q || ''; navTo('bookfind'); break;
-      case 'booksec': classic('books', vw => { if (!vw) return false; vw.setSection?.(p.s); return true; }); break;
-      case 'findmanga':
-        classic('manga_cinema', vw => {
-          if (!vw) return false;
-          if (p.q && 'query' in vw) { vw.query = p.q; vw.search?.(); }
-          return true;
-        });
-        break;
+      case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else classic('books', vw => { if (!vw) return false; vw.setSection?.(p.s); return true; }); break;
+      case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
       case 'openbook': navTo('book', { i: p.i }); break;
-      case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) classicOpen('manga', it); break; }
+      case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
       case 'opencont': {
         const it = ((val('dash') || {}).continue_items || []).filter(x => x.kind === 'manga' || x.kind === 'book')[+p.i];
-        if (it) classicOpen(it.kind === 'manga' ? 'manga' : 'books', it);
+        if (it && it.kind === 'manga') navTo('mseries', mParams(it));
+        else if (it) bookReader(it);
         break;
       }
       case 'playaudio': {
@@ -1711,6 +2301,15 @@
       e.target.blur();
     }
   }
+  function onUpload(e) {
+    const t = e.target;
+    if (!t || !t.dataset || t.dataset.upload === undefined || !t.files || !t.files[0]) return;
+    const p = dec(t.dataset.upload);
+    const file = t.files[0];
+    closeSheet();
+    toast(`Uploading ${file.name}…`);
+    API.filesUpload(p.path || '', file, p.root).then(() => { refresh('fl:' + p.root + ':' + (p.path || '')); render(true); toast('Uploaded'); }).catch(er => toast(er.message || "Couldn't upload it"));
+  }
   function onInput(e) {
     if (e.target.dataset && e.target.dataset.k) { S.ui[e.target.dataset.k] = e.target.value; return; }
     if (e.target.matches && e.target.matches('[data-search]')) runSearch(e.target.value);
@@ -1760,6 +2359,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('click', onClick);
     shadow.addEventListener('keydown', onKey);
     shadow.addEventListener('input', onInput);
+    shadow.addEventListener('change', onUpload);
     shadow.addEventListener('touchstart', onTouchStart, { passive: true });
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
     back$ = document.createElement('button');
