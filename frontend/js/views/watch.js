@@ -112,7 +112,14 @@
       episodes: [],
       episodesSeason: '',
       fullscreen: false,
+      // A copy saved on this device is playing (or waiting to play).
+      local: false,
+      // A message shown in place of the video, for saved copies that are not
+      // ready yet: { message, progress, progressLabel, actions: [{ label, primary, run }] }.
+      notice: null,
       SPEEDS, SUB_SIZES, QUALITIES,
+      _localRetry: null,
+      _localFailed: null,
       _hls: null,
       _hideTimer: null,
       _progressTimer: null,
@@ -132,7 +139,12 @@
       subtitle() {
         const it = this.item || {};
         if (it.type === 'episode') return [it.code, it.title].filter(Boolean).join(' · ');
-        return [it.year, runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ');
+        const line = [it.year, runtimeLabel(it.runtime_seconds)].filter(Boolean).join(' · ');
+        return line || (this.local ? 'Saved on this device' : '');
+      },
+      chipLabel() {
+        if (this.local) return 'On this device';
+        return this.kind === 'file' ? 'Direct play' : (this.quality === 'auto' ? 'Streaming' : this.qualityLabel());
       },
       pct() { return this.duration ? Math.min(100, this.current / this.duration * 100) : 0; },
       bufferedPct() { return this.duration ? Math.min(100, this.buffered / this.duration * 100) : 0; },
@@ -163,7 +175,8 @@
 
       async play(itemId, opts = {}) {
         if (!itemId) return;
-        if (this.open && this.token) await this._stop('stop');
+        if (this.open && (this.token || this.local)) await this._stop('stop');
+        this._clearLocal();
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
@@ -200,6 +213,8 @@
 
       // A copy saved on this device (see PiMediaOffline): same player, no
       // server session. The position is kept per copy in localStorage.
+      // opts.retry() reopens the copy after an error; opts.onFailed(code)
+      // may return a notice (see showNotice) that replaces the error.
       async playLocal(url, opts = {}) {
         if (!url) return;
         if (this.open) await this._stop('stop');
@@ -210,8 +225,11 @@
           open: true, loading: true, error: '', item: opts.item || { title: 'Offline video' }, ended: false, upNext: 0, upNextDismissed: true,
           menu: '', current: start, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', token: '', kind: 'file', audio: [], subtitles: [],
+          trickplay: null, hover: null, scrubbing: false, subsFetching: false, local: true, notice: null,
         });
         this._local = { key, url };
+        this._localRetry = typeof opts.retry === 'function' ? opts.retry : null;
+        this._localFailed = typeof opts.onFailed === 'function' ? opts.onFailed : null;
         document.documentElement.classList.add('pm-player-open');
         this._bindKeys();
         this.poke();
@@ -221,6 +239,41 @@
           this.loading = false;
           this.error = e?.message || 'This video could not be played.';
         }
+      },
+
+      // Shows the player with a message instead of a video: a saved copy
+      // that is still being made playable, or one this device cannot play.
+      async showNotice(item, notice = {}) {
+        if (this.open && !this.notice) await this._stop('stop');
+        Object.assign(this, {
+          open: true, loading: false, waiting: false, error: '', item: item || this.item || { title: 'Offline video' },
+          ended: false, menu: '', current: 0, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
+          token: '', kind: 'file', audio: [], subtitles: [], trickplay: null, hover: null, local: true, controls: true,
+          notice: { message: '', progress: null, progressLabel: '', actions: [], ...notice },
+        });
+        document.documentElement.classList.add('pm-player-open');
+        this._bindKeys();
+      },
+      updateNotice(patch = {}) {
+        if (this.open && this.notice) this.notice = { ...this.notice, ...patch };
+      },
+      async runNoticeAction(action) {
+        try { await action?.run?.(); } catch (e) { Alpine.store('app')?.toast?.(e?.message || 'That did not work.', 'bad'); }
+      },
+      canRetry() { return !this.local || !!this._localRetry; },
+      retry() {
+        if (this.local) {
+          const again = this._localRetry;
+          if (again) { this.error = ''; again(); }
+          return;
+        }
+        this.play(this.item?.id, { item: this.item, start: this.current });
+      },
+      _clearLocal() {
+        this.local = false;
+        this.notice = null;
+        this._localRetry = null;
+        this._localFailed = null;
       },
 
       _saveLocalPosition() {
@@ -567,6 +620,13 @@
         const v = this.video();
         if (!v?.error) return;
         this.loading = false;
+        const notice = this.local && this._localFailed ? this._localFailed(v.error.code) : null;
+        if (notice) {
+          this._saveLocalPosition();
+          this._detach();
+          this.notice = { message: '', progress: null, progressLabel: '', actions: [], ...notice };
+          return;
+        }
         this.error = v.error.code === 4 ? 'This video uses a format this device cannot play.' : 'The video could not be loaded.';
       },
 
@@ -613,6 +673,7 @@
         this.open = false;
         this.menu = '';
         this._clearMediaSession();
+        this._clearLocal();
         document.documentElement.classList.remove('pm-player-open');
         this._unbindKeys();
         API.invalidateCache?.('/api/v1/watch/home');
@@ -756,7 +817,7 @@
         try {
           const record = await window.PiMediaOffline.getFile(this.wOfflineIds[it.id]);
           const result = await window.PiMediaOffline.fileObjectUrl(record);
-          await Alpine.store('player').playLocal(result.url, { key: record.id, item: { ...it, title: it.title || record.title } });
+          await Alpine.store('player').playLocal(result.url, { key: record.id, item: { ...it, title: it.title || record.title }, retry: () => this.wPlayOffline(it) });
         } catch (e) {
           Alpine.store('app')?.toast?.(e?.message || 'The saved copy could not be opened.', 'bad', 7000);
         }

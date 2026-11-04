@@ -35,9 +35,12 @@ def test_hivetoons_chapters_include_exact_upload_timestamp():
     """
 
     chapters = hivetoons._parse_chapters("baek-xx", html, 5)
-    assert len(chapters) == 1
+    # Only the newest chapter is rendered; earlier ones are gap-filled without timestamps.
+    assert len(chapters) == 5
     assert chapters[0].chapter == "188"
     assert chapters[0].published_at == "2026-08-02T20:51:28.919Z"
+    assert [c.chapter for c in chapters[1:]] == ["187", "186", "185", "184"]
+    assert all(c.published_at == "" for c in chapters[1:])
 
 
 def test_hivetoons_chapters_read_metadata_from_astro_payload():
@@ -58,4 +61,5 @@ def test_hivetoons_chapters_read_metadata_from_astro_payload():
 
     series = hivetoons._parse_series("baek-xx", html)
     assert series.latest_chapter == "188"
-    assert series.chapter_count == 1
+    # Gap-filling adds chapters 1-187 behind the rendered chapter 188.
+    assert series.chapter_count == 188

@@ -839,116 +839,117 @@ function offlineView() {
       }
     },
 
-    // Browser-playable copies open in the same full-screen player as Watch.
+    // Every saved video plays in the same full-screen player as Watch. A copy
+    // that is not ready yet shows its state inside that player too.
+    _playerItem(video) {
+      return {
+        id: video.jellyfin_id || video.id,
+        title: video.title || video.filename || 'Offline video',
+        poster: video.poster_url || '',
+        series_title: video.series_title || '',
+      };
+    },
+
+    _videoNotice(video, notice) {
+      const player = Alpine.store('player');
+      if (!player) return;
+      const key = this.videoConvertKey(video);
+      if (player.open && player.notice && player._noticeKey === key) player.updateNotice(notice);
+    },
+
+    async _openVideoNotice(video, notice) {
+      const player = Alpine.store('player');
+      if (!player?.showNotice) return;
+      await player.showNotice(this._playerItem(video), notice);
+      player._noticeKey = this.videoConvertKey(video);
+    },
+
+    _unplayableNotice(video, message) {
+      const actions = [];
+      if (this.canConvertVideo(video, true)) {
+        actions.push({ label: 'Make a playable copy', primary: true, run: () => this.convertVideoForBrowser(video, { openAfter: true }) });
+      }
+      if (window.PiMediaOffline?.shareFile) {
+        actions.push({ label: 'Open in another app', primary: !actions.length, run: () => this.openVideoOutside(video) });
+      }
+      const offline = Alpine.store('app')?.offlineMode || navigator.onLine === false;
+      if (!message && video?.browser_transcoded) {
+        message = 'This saved copy would not play. It may not have finished saving. Remove it and save it again while PiMedia is reachable.';
+      }
+      return {
+        message: message || (offline
+          ? 'This copy is in a format this device cannot play in PiMedia. Open it in VLC or Files, or make a playable copy next time PiMedia is reachable.'
+          : 'This copy is in a format this device cannot play in PiMedia. PiMedia can make a playable copy, or you can open it in another app.'),
+        progress: null,
+        progressLabel: '',
+        actions,
+      };
+    },
+
     async playVideoInPlayer(item) {
       const video = this.normaliseVideo(item);
       const player = Alpine.store('player');
-      if (!player?.playLocal || !(this.definitelyBrowserPlayable(video) || this.playable(video))) return false;
+      if (!player?.playLocal || !window.PiMediaOffline?.fileObjectUrl) return false;
+      if (!(this.definitelyBrowserPlayable(video) || this.playable(video))) return false;
       try {
         const result = await window.PiMediaOffline.fileObjectUrl(video);
         await player.playLocal(result.url, {
           key: video.id,
-          item: { id: video.jellyfin_id || video.id, title: video.title || video.filename, poster: video.poster_url || '', series_title: video.series_title || '' },
+          item: this._playerItem(video),
+          retry: () => this.playVideoInPlayer(video),
+          onFailed: code => (code === 4 || code === 3 ? this._unplayableNotice(video) : null),
         });
-        return true;
       } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
-        return true;
+        await this._openVideoNotice(video, { message: e.message || 'This saved copy could not be opened. Save it again while PiMedia is reachable.', progress: null, actions: [] });
       }
-    },
-
-    offlineVideoUrl(item) {
-      const url = String(item?.url || '');
-      if (!url.startsWith('/__offline_files/')) return '';
-      if (!item?.browser_playable && !this.playable(item)) return '';
-      if (navigator.serviceWorker?.controller) return url;
-      return '';
+      return true;
     },
 
     async openVideo(item) {
-      if (!item || !window.PiMediaOffline?.fileObjectUrl) return;
-      try {
-        const video = this.normaliseVideo(item);
-        this.closeVideo();
-        this.setMediaView('watch');
-        const cachedUrl = this.offlineVideoUrl(video);
-        if (cachedUrl) {
-          this.player = {
-            open: true,
-            item: video,
-            url: cachedUrl,
-            kind: 'video',
-            type: video.type || 'video/mp4',
-            status: 'Loaded from offline storage',
-            preparing: false,
-          };
-          return;
-        }
-        if (this.definitelyBrowserPlayable(video) || this.playable(video)) {
-          const result = await window.PiMediaOffline.fileObjectUrl(video);
-          const type = result.type || result.item?.type || '';
-          const playable = this.playable({ ...result.item, type });
-          this.player = {
-            open: true,
-            item: result.item,
-            url: result.url,
-            kind: playable ? 'video' : 'download',
-            type,
-            status: playable ? 'Loaded from offline storage' : 'Saved offline. This format may need an external player on this device.',
-            preparing: false,
-          };
-          return;
-        }
-        if (this.canConvertVideo(video)) {
-          await this.convertVideoForBrowser(video, { openAfter: true });
-          return;
-        }
-        this.player = {
-          open: true,
-          item: video,
-          url: '',
-          kind: 'download',
-          type: video.type || '',
-          status: 'This video is saved offline, but MKV/HEVC/x265 files cannot play inside this browser player.',
-          preparing: false,
-        };
-      } catch (e) {
-        Alpine.store('app').toast(e.message || 'Could not open offline video', 'bad', 7000);
+      if (!item) return;
+      const video = this.normaliseVideo(item);
+      if (await this.playVideoInPlayer(video)) return;
+      if (this.canConvertVideo(video)) {
+        await this.convertVideoForBrowser(video, { openAfter: true });
+        return;
       }
+      await this._openVideoNotice(video, this._unplayableNotice(video));
     },
 
     async convertVideoForBrowser(item, opts = {}) {
       const video = this.normaliseVideo(item);
       if (!video?.rel || !video?.root || !window.PiMediaOffline?.saveFile) {
-        Alpine.store('app')?.toast?.('This saved video is missing its original library path, so PiMedia cannot create an in-app copy. Save it offline again from Add Offline.', 'bad', 9000);
+        Alpine.store('app')?.toast?.('This saved video is missing its library path, so PiMedia cannot make a playable copy. Save it again from Add video.', 'bad', 9000);
         return;
       }
       const key = this.videoConvertKey(video);
-      if (this.videoConverting[key]) return;
+      if (this.videoConverting[key]) {
+        if (opts.openAfter) await this._openVideoNotice(video, { message: 'PiMedia is already making a playable copy of this.', progress: 2, progressLabel: 'Working...', actions: [] });
+        return;
+      }
       const title = video.title || video.filename || 'Offline video';
       const jobId = `video-browser:${video.root}:${video.rel}`;
       this.videoConverting = { ...this.videoConverting, [key]: true };
-      this.player = {
-        open: true,
-        item: video,
-        url: '',
-        kind: 'converting',
-        type: '',
-        status: 'PiMedia is transcoding this on the server. The download starts after that first pass finishes.',
-        preparing: true,
-        progress: 2,
-        progressLabel: 'Starting server transcode...',
-      };
+      if (opts.openAfter) {
+        await this._openVideoNotice(video, {
+          message: 'PiMedia is converting this file so it plays here. It keeps going if you close this.',
+          progress: 1,
+          progressLabel: 'Starting...',
+          actions: [],
+        });
+      }
       Alpine.store('offlineDownloads')?.upsert({ id: jobId, kind: 'video', title, subtitle: 'Starting server transcode...', status: 'active', done: 2, total: 100, progress: 2, root: video.root, rel: video.rel, cancelable: true });
-      const stopPolling = this.pollVideoTranscodeProgress(video, jobId, title);
+      const stopPolling = this.pollVideoTranscodeProgress(video, jobId, title, { updatePlayer: !!opts.openAfter });
       try {
         const data = await API.filesBrowserVideoLink(video.rel, video.root, { force_transcode: true });
         const url = new URL(data.direct_url || data.url, location.origin).href;
+        const outputName = data.filename || `${String(video.filename || title).replace(/\.[^.]+$/, '')}.browser.mp4`;
+        let deviceSaveStarted = false;
         const converted = await window.PiMediaOffline.saveFile({
           ...video,
           title,
-          filename: data.filename || `${String(video.filename || title).replace(/\.[^.]+$/, '')}.browser.mp4`,
-          name: data.filename || `${String(video.filename || title).replace(/\.[^.]+$/, '')}.browser.mp4`,
+          filename: outputName,
+          name: outputName,
           ext: 'mp4',
           type: 'video/mp4',
           browser_playable: true,
@@ -959,12 +960,15 @@ function offlineView() {
           const total = Number(progress.total || 1);
           const done = Number(progress.saved || progress.bytes || 0);
           const percent = Math.round((done / Math.max(1, total)) * 100);
-          this.player = {
-            ...this.player,
-            progress: percent,
-            progressLabel: total > 1 ? `Saving to this device: ${this.fmtSize(done)} / ${this.fmtSize(total)}` : 'Saving browser-compatible copy to this device...',
-            status: 'Transcode finished. Saving the playable copy to this device.',
-          };
+          if (!deviceSaveStarted && done > 0) {
+            deviceSaveStarted = true;
+            stopPolling?.();
+          }
+          this._videoNotice(video, {
+            progress: 50 + Math.round(percent / 2),
+            progressLabel: total > 1 ? `Saving to this device: ${this.fmtSize(done)} of ${this.fmtSize(total)}` : 'Saving to this device...',
+            message: 'Converted. Saving the playable copy to this device.',
+          });
           Alpine.store('offlineDownloads')?.upsert({
             id: jobId,
             kind: 'video',
@@ -973,7 +977,7 @@ function offlineView() {
             status: 'active',
             done,
             total,
-            progress: Math.round((done / Math.max(1, total)) * 100),
+            progress: percent,
             root: video.root,
             rel: video.rel,
             cancelable: false,
@@ -986,21 +990,19 @@ function offlineView() {
           invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
         });
         await this.loadSaved();
-        Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Browser-compatible copy saved offline' });
-        Alpine.store('app')?.toast?.('Browser-compatible offline copy is ready', 'ok', 6000);
-        if (opts.openAfter) await this.openVideo({ ...converted, ext: 'mp4', type: 'video/mp4', browser_playable: true, browser_transcoded: true });
+        Alpine.store('offlineDownloads')?.complete(jobId, { title, subtitle: 'Playable copy saved offline' });
+        const player = Alpine.store('player');
+        const stillWaiting = opts.openAfter && player?.open && player.notice && player._noticeKey === key;
+        if (stillWaiting) await this.playVideoInPlayer({ ...converted, ext: 'mp4', type: 'video/mp4', browser_playable: true, browser_transcoded: true });
+        else Alpine.store('app')?.toast?.(`Playable copy ready: ${title}`, 'ok', 6000);
       } catch (e) {
         Alpine.store('offlineDownloads')?.fail(jobId, e.message || 'Could not convert video', { title });
-        this.player = {
-          open: true,
-          item: video,
-          url: '',
-          kind: 'download',
-          type: video.type || '',
-          status: e.message || 'Could not create a browser-compatible copy.',
-          preparing: false,
-        };
-        Alpine.store('app')?.toast?.(e.message || 'Could not convert video', 'bad', 8000);
+        const player = Alpine.store('player');
+        if (opts.openAfter && player?.open && player._noticeKey === key) {
+          player.updateNotice({ message: e.message || 'PiMedia could not make a playable copy.', progress: null, progressLabel: '', actions: this._unplayableNotice(video).actions.filter(a => a.label !== 'Make a playable copy') });
+        } else {
+          Alpine.store('app')?.toast?.(e.message || 'Could not convert video', 'bad', 8000);
+        }
       } finally {
         stopPolling?.();
         const next = { ...this.videoConverting };
@@ -1023,14 +1025,13 @@ function offlineView() {
               ? `Server transcode: ${this.fmtSize(status.bytes || 0)} written`
               : 'Waiting for server transcode to start...');
           if (updatePlayer) {
-            this.player = {
-              ...this.player,
-              progress,
+            this._videoNotice(video, {
+              progress: Math.round(progress / 2),
               progressLabel: label,
-              status: status.complete
-                ? 'Transcode finished. Saving the playable copy to this device.'
-                : 'PiMedia is transcoding this on the server. Keep this page open.',
-            };
+              message: status.complete
+                ? 'Converted. Saving the playable copy to this device.'
+                : 'PiMedia is converting this file so it plays here. It keeps going if you close this.',
+            });
           }
           Alpine.store('offlineDownloads')?.upsert({
             id: jobId,
@@ -1055,47 +1056,18 @@ function offlineView() {
       };
     },
 
-    closeVideo() {
-      if (this.player.url) {
-        try { URL.revokeObjectURL(this.player.url); } catch {}
-      }
-      this.player = { open: false, item: null, url: '', kind: '', type: '', status: '', preparing: false, progress: 0, progressLabel: '' };
-    },
-
-    videoFailed() {
-      if (!this.player.open) return;
-      if (this.canConvertVideo(this.player.item, true)) {
-        this.convertVideoForBrowser(this.player.item, { openAfter: true });
-        return;
-      }
-      this.player = { ...this.player, kind: 'download', status: 'This device cannot play this codec in-app. The file is still saved locally.' };
-    },
-
-    async openVideoOutside(item = this.player.item) {
+    async openVideoOutside(item) {
       if (!item || !window.PiMediaOffline?.shareFile) return;
-      if (this.player.item?.id === item.id) {
-        this.player = { ...this.player, preparing: true, status: 'Preparing the saved file for VLC, Files, or another app...' };
-      }
       try {
         await window.PiMediaOffline.shareFile(item);
       } catch (e) {
         if (e?.name !== 'AbortError') Alpine.store('app').toast(e.message || 'Could not export offline video', 'bad', 7000);
-      } finally {
-        if (this.player.item?.id === item.id) this.player = { ...this.player, preparing: false };
       }
-    },
-
-    fullscreenVideo() {
-      const target = document.querySelector('.offlinePlayerPanel .offlineMediaStage video')
-        || document.querySelector('.offlinePlayerPanel .offlineMediaStage');
-      if (!target?.requestFullscreen) return;
-      target.requestFullscreen().catch(() => Alpine.store('app')?.toast?.('Fullscreen is not available on this device', 'warn'));
     },
 
     async removeVideo(item) {
       try {
         await window.PiMediaOffline.removeFile(item.id);
-        if (this.player.item?.id === item.id) this.closeVideo();
         await this.loadSaved();
         Alpine.store('app').toast('Removed offline movie/TV file', 'ok');
       } catch (e) {

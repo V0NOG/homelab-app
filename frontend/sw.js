@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v494';
+const CACHE_NAME = 'pimedia-shell-v495';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -78,6 +78,15 @@ function isArtworkRequest(request, url) {
   if (url.origin === self.location.origin && url.pathname === '/api/v1/manga/image') return true;
   if (url.origin === self.location.origin && /^\/api\/v1\/jellyfin\/items\/[^/]+\/image\/?$/i.test(url.pathname)) return true;
   return /\.(avif|webp|png|jpe?g|gif|svg|ico)$/i.test(url.pathname);
+}
+
+// When PiMedia is unreachable (away from home, server off) a request can
+// hang for a minute before failing. Give up quickly and use the saved shell.
+function fetchWithTimeout(request, ms) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), ms);
+  return fetch(request, controller ? { signal: controller.signal } : undefined)
+    .finally(() => clearTimeout(timer));
 }
 
 async function trimCache(cache, maxEntries = ARTWORK_MAX_ENTRIES) {
@@ -225,26 +234,38 @@ self.addEventListener('fetch', event => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
+    event.respondWith((async () => {
+      const cachedShell = await caches.match('/index.html');
+      try {
+        // With a saved shell, wait a few seconds at most for the server.
+        const response = cachedShell ? await fetchWithTimeout(request, 4000) : await fetch(request);
+        if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put('/index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('/index.html'))
-    );
+        }
+        return response;
+      } catch {
+        return cachedShell || Response.error();
+      }
+    })());
     return;
   }
 
   // Network-first for code assets (JS/CSS): never serve a stale code file
   // on a homelab where the network is fast and reliable. Cache is only the
   // offline fallback.
+  // A versioned file (?v=) never changes under the same URL, so a saved
+  // copy of that exact URL is served straight away.
   const isCode = url.pathname.startsWith('/js/') || url.pathname.endsWith('.css');
   if (isCode) {
     event.respondWith((async () => {
+      if (url.searchParams.has('v')) {
+        const exact = await caches.match(request);
+        if (exact) return exact;
+      }
       try {
-        const response = await fetch(request);
+        const fallback = await caches.match(request) || await caches.match(url.pathname);
+        const response = fallback ? await fetchWithTimeout(request, 4000) : await fetch(request);
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
