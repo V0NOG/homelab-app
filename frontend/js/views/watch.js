@@ -105,6 +105,9 @@
       upNext: 0,
       upNextDismissed: false,
       hover: null,
+      scrubbing: false,
+      trickplay: null,
+      subsFetching: false,
       episodes: [],
       episodesSeason: '',
       fullscreen: false,
@@ -113,6 +116,7 @@
       _hideTimer: null,
       _progressTimer: null,
       _upNextTimer: null,
+      _skipPreviewTimer: null,
       _lastReport: 0,
       _keyHandler: null,
 
@@ -162,7 +166,7 @@
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
-          subDelay: 0, speed: 1, episodes: [], episodesSeason: '',
+          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
         document.documentElement.classList.add('pm-player-open');
         this._bindKeys();
@@ -181,10 +185,12 @@
           this.audio = data.audio || [];
           this.subtitles = data.subtitles || [];
           this.segments = data.segments || [];
+          this.trickplay = data.trickplay || null;
           this.next = data.next || null;
           await this._attach(data.url, data.kind, Number(data.start_seconds || 0));
           if (opts.keepSub != null) this.setSub(opts.keepSub, false);
           else this._autoSub();
+          if (!this.subtitles.length && data.can_fetch_subtitles) this._fetchMissingSubs(data.token);
         } catch (e) {
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
@@ -259,6 +265,24 @@
         }
       },
 
+      // No subtitles on this title: ask the server to download the best match
+      // (Jellyfin's OpenSubtitles plugin). It is saved to the library, so the
+      // next play on any device (pios too) already has it.
+      async _fetchMissingSubs(token) {
+        if (this.subsFetching) return;
+        this.subsFetching = true;
+        const p = readPrefs();
+        const language = /^[a-z]{3}$/.test(p.subLang || '') ? p.subLang : 'eng';
+        try {
+          const data = await API.watchFetchSubtitles(token, language);
+          if (this.token !== token || !data?.subtitles?.length) return;
+          this.subtitles = data.subtitles;
+          if (p.subLang) this._autoSub();
+          Alpine.store('app')?.toast?.('Subtitles found for this title.', 'ok');
+        } catch { /* optional: the title just stays without subtitles */ }
+        finally { if (this.token === token) this.subsFetching = false; }
+      },
+
       toggleSubs() {
         if (this.subIndex >= 0) return this.setSub(-1);
         const p = readPrefs();
@@ -304,7 +328,18 @@
         if (v.paused) v.play().catch(() => {}); else v.pause();
         this.poke();
       },
-      seekBy(d) { const v = this.video(); if (v) { v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d)); this.poke(); } },
+      seekBy(d) {
+        const v = this.video(); if (!v) return;
+        v.currentTime = Math.max(0, Math.min((this.duration || v.duration || 0) - 1, v.currentTime + d));
+        this.poke();
+        // Skipping with buttons or keys shows where it landed on the timeline.
+        if (this.duration && !this.scrubbing) {
+          const sec = v.currentTime;
+          this.hover = { left: sec / this.duration * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec), skip: true };
+          clearTimeout(this._skipPreviewTimer);
+          this._skipPreviewTimer = setTimeout(() => { if (this.hover?.skip) this.hover = null; }, 1100);
+        }
+      },
       seekTo(sec) { const v = this.video(); if (v) { v.currentTime = Math.max(0, sec); this.ended = false; } },
       seekFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
@@ -313,7 +348,50 @@
       hoverFromEvent(e) {
         const r = e.currentTarget.getBoundingClientRect();
         const x = Math.min(Math.max(e.clientX - r.left, 0), r.width);
-        this.hover = { left: x / r.width * 100, time: fmt(x / r.width * this.duration) };
+        const sec = r.width ? x / r.width * this.duration : 0;
+        this.hover = { left: x / r.width * 100, time: fmt(sec), sec, thumb: this.thumbAt(sec) };
+      },
+      // Scrubbing by drag (mouse, touch or pen): the preview follows the
+      // finger and the video only seeks on release.
+      scrubStart(e) {
+        if (!this.duration) return;
+        this.scrubbing = true;
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+        this.hoverFromEvent(e);
+        this.poke();
+      },
+      scrubMove(e) {
+        if (this.scrubbing || e.pointerType === 'mouse') this.hoverFromEvent(e);
+        if (this.scrubbing) this.poke();
+      },
+      scrubEnd(e) {
+        if (!this.scrubbing) return;
+        this.scrubbing = false;
+        this.hoverFromEvent(e);
+        if (this.hover) this.seekTo(this.hover.sec);
+        if (e.pointerType !== 'mouse') this.hover = null;
+      },
+      scrubLeave() { if (!this.scrubbing) this.hover = null; },
+      // Jellyfin trickplay: sheets of cols x rows thumbnails, one per interval.
+      thumbAt(sec) {
+        const t = this.trickplay;
+        if (!t || !t.count) return null;
+        const n = Math.min(t.count - 1, Math.max(0, Math.floor(sec / t.interval)));
+        const perSheet = t.cols * t.rows;
+        const sheet = Math.floor(n / perSheet), cell = n % perSheet;
+        return {
+          url: t.url.replace('{index}', sheet), w: t.width, h: t.height,
+          x: (cell % t.cols) * t.width, y: Math.floor(cell / t.cols) * t.height,
+          sw: t.cols * t.width, sh: t.rows * t.height,
+        };
+      },
+      thumbStyle() {
+        const th = this.hover?.thumb;
+        if (!th) return '';
+        // Shown at 220px wide whatever the sheet resolution.
+        const k = 220 / th.w;
+        return `width:${Math.round(th.w * k)}px;height:${Math.round(th.h * k)}px;background-image:url("${th.url}");`
+          + `background-size:${Math.round(th.sw * k)}px ${Math.round(th.sh * k)}px;background-position:-${Math.round(th.x * k)}px -${Math.round(th.y * k)}px`;
       },
       skipSegment() { const s = this.activeSegment(); if (s) this.seekTo(s.end); },
       setVolume(v) {
@@ -503,6 +581,11 @@
       wTitleLoading: false,
       wSeasonOpen: false,
       wBill: 0,
+      // What TMDB says the show has, so seasons and episodes that are not
+      // downloaded yet still show up (greyed out, with a Download button).
+      wCatalog: null,
+      wMissingSeason: 0,
+      wSeasonEpisodes: {},
       fmt, runtimeLabel,
 
       wHomeMode: false,
@@ -588,11 +671,13 @@
           setTimeout(() => window.dispatchEvent(new CustomEvent('pimedia:watch-open', { detail: it })), 60);
           return;
         }
-        if (!quiet) { this.wTitleLoading = true; this.wTitle = { item: it, episodes: [], seasons: [] }; }
+        if (!quiet) { this.wTitleLoading = true; this.wTitle = { item: it, episodes: [], seasons: [] }; this.wCatalog = null; this.wSeasonEpisodes = {}; }
+        this.wMissingSeason = 0;
         try {
           const id = it.type === 'episode' && it.series_id ? it.series_id : it.id;
           const data = await API.watchItem(id, season);
           this.wTitle = data;
+          if (data?.item?.type === 'series') this.wLoadCatalog(data);
           if (!quiet) Alpine.nextTick(() => document.querySelector('.pmWatchTitle')?.scrollTo?.({ top: 0 }));
         } catch (e) {
           if (!quiet) { this.wTitle = null; Alpine.store('app')?.toast?.(e?.message || 'That title could not be opened.', 'error'); }
@@ -612,10 +697,15 @@
         return { label: it.position_seconds ? 'Resume' : 'Play', item: it };
       },
       wSeasonLabel() {
+        if (this.wMissingSeason) return `Season ${this.wMissingSeason}`;
         const s = (this.wTitle?.seasons || []).find(x => x.id === this.wTitle?.season_id);
         return s?.title || 'Season';
       },
       wSeasonStats() {
+        if (this.wMissingSeason) {
+          const n = this.wMissingEpisodes().length;
+          return n ? `${n} episode${n === 1 ? '' : 's'} · not downloaded` : 'Not downloaded';
+        }
         const eps = this.wTitle?.episodes || [];
         const watched = eps.filter(e => e.played).length;
         return `${eps.length} episode${eps.length === 1 ? '' : 's'}${watched ? ` · ${watched} watched` : ''}`;
@@ -625,6 +715,101 @@
         if (!this.wTitle) return;
         const it = this.wTitle.item;
         await this.wOpenTitle(it, id, true);
+      },
+      async wLoadCatalog(data = this.wTitle) {
+        const item = data?.item || {};
+        const key = item.id;
+        try {
+          let tmdbId = item.tmdb_id;
+          if (!tmdbId && item.title) {
+            const seeds = await API.torrentRecommendationSeeds(item.title, 6);
+            const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            const tv = (seeds.items || []).filter(row => row.type === 'tv' && row.tmdbId);
+            const match = tv.find(row => norm(row.title) === norm(item.title) && (!item.year || Number(row.year) === Number(item.year)))
+              || tv.find(row => norm(row.title) === norm(item.title));
+            tmdbId = match?.tmdbId;
+          }
+          if (!tmdbId) return;
+          const details = await API.torrentMediaDetails('tv', tmdbId);
+          if (this.wTitle?.item?.id !== key) return;
+          this.wCatalog = { tmdbId, seasons: (details.seasons || []).filter(row => Number(row.number) > 0) };
+          this.wLoadSeasonEpisodes();
+        } catch (e) {
+          if (this.wTitle?.item?.id === key) this.wCatalog = null;
+        }
+      },
+      wCurrentSeasonNumber() {
+        if (this.wMissingSeason) return this.wMissingSeason;
+        const s = (this.wTitle?.seasons || []).find(x => x.id === this.wTitle?.season_id);
+        return Number(s?.number || 0);
+      },
+      async wLoadSeasonEpisodes(number = this.wCurrentSeasonNumber()) {
+        const tmdbId = this.wCatalog?.tmdbId;
+        if (!tmdbId || !number || this.wSeasonEpisodes[number]) return;
+        try {
+          const data = await API.torrentMediaSeasonDetails('tv', tmdbId, number);
+          this.wSeasonEpisodes = { ...this.wSeasonEpisodes, [number]: data.episodes || [] };
+        } catch {}
+      },
+      // Library seasons merged with TMDB's list. state: owned | partial | missing.
+      wSeasonRows() {
+        const lib = this.wTitle?.seasons || [];
+        const rows = new Map();
+        for (const s of lib) {
+          const n = Number(s.number ?? -1);
+          rows.set(n >= 0 ? `n${n}` : `id${s.id}`, { key: s.id, id: s.id, number: n, title: s.title, owned: Number(s.count || 0), total: 0 });
+        }
+        for (const s of this.wCatalog?.seasons || []) {
+          const n = Number(s.number);
+          const aired = Number(s.airedEpisodeCount || 0);
+          const row = rows.get(`n${n}`);
+          if (row) { row.total = aired; continue; }
+          if (!aired) continue;
+          rows.set(`n${n}`, { key: `missing-${n}`, id: null, number: n, title: s.name && !/^season \d+$/i.test(s.name) ? `Season ${n} · ${s.name}` : `Season ${n}`, owned: 0, total: aired });
+        }
+        return [...rows.values()]
+          .sort((a, b) => (a.number < 0 ? 999 : a.number) - (b.number < 0 ? 999 : b.number))
+          .map(row => ({ ...row, state: !row.id ? 'missing' : (row.total && row.owned < row.total ? 'partial' : 'owned') }));
+      },
+      wSeasonRowNote(row) {
+        if (row.state === 'missing') return `Not downloaded · ${row.total} episode${row.total === 1 ? '' : 's'}`;
+        if (row.state === 'partial') return `${row.owned} of ${row.total} episodes`;
+        return row.owned ? `${row.owned} episode${row.owned === 1 ? '' : 's'}` : '';
+      },
+      wMissingSeasonCount() {
+        return this.wSeasonRows().filter(row => row.state === 'missing').length;
+      },
+      async wPickSeasonRow(row) {
+        if (!row) return;
+        if (row.id) { this.wMissingSeason = 0; await this.wPickSeason(row.id); this.wLoadSeasonEpisodes(); return; }
+        this.wSeasonOpen = false;
+        this.wMissingSeason = row.number;
+        await this.wLoadSeasonEpisodes(row.number);
+      },
+      // Aired TMDB episodes of the shown season that Jellyfin does not have.
+      wMissingEpisodes() {
+        const n = this.wCurrentSeasonNumber();
+        const all = this.wSeasonEpisodes[n] || [];
+        const today = new Date().toISOString().slice(0, 10);
+        const aired = all.filter(e => !e.airDate || e.airDate <= today);
+        if (this.wMissingSeason) return aired;
+        const have = new Set((this.wTitle?.episodes || []).map(e => Number(e.episode)));
+        return aired.filter(e => !have.has(Number(e.number)));
+      },
+      wGetMissing(opts = {}) {
+        const it = this.wTitleItem();
+        const season = Number(opts.season || this.wCurrentSeasonNumber() || 1);
+        if (typeof this.torrentDownloadFromLibrary !== 'function') {
+          Alpine.store('app')?.toast?.('Open Watch on this device to download from here.', 'warn');
+          return;
+        }
+        this.torrentDownloadFromLibrary({
+          title: it.title,
+          year: it.year,
+          tmdbId: this.wCatalog?.tmdbId || it.tmdb_id || null,
+          posterUrl: it.poster || '',
+          overview: it.overview || '',
+        }, { season, episode: opts.episode || 0, missingOnly: !!opts.missingOnly });
       },
       async wToggleFavorite(it) {
         const next = !it.favorite;

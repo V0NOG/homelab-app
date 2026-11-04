@@ -135,28 +135,60 @@ async def search_person_credits(query: str, limit: int = 8) -> tuple[list[dict],
     return out, final_status
 
 
+async def _paged(path: str, params: dict[str, Any], limit: int) -> tuple[list[dict], str]:
+    """Fetch enough 20-row TMDB pages to fill ``limit`` rows (max 3 pages).
+
+    Discovery rails drop every title already in Jellyfin, so one page often
+    left only a handful of cards. Pages are fetched together and de-duplicated.
+    """
+    limit = max(1, min(int(limit or 1), 60))
+    pages = min(3, (limit + 19) // 20)
+    results = await asyncio.gather(*(_get(path, {**params, "page": page}) for page in range(1, pages + 1)))
+    rows: list[dict] = []
+    seen: set[Any] = set()
+    status = results[0][1] if results else "ok"
+    for data, dbg in results:
+        if dbg != "ok":
+            continue
+        status = "ok"
+        for row in data.get("results") or []:
+            key = (row.get("media_type"), row.get("id"))
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append(row)
+    return rows[:limit], status
+
+
 async def trending(media_type: str = "all", time_window: str = "week", limit: int = 12) -> tuple[list[dict], str]:
     media_type = media_type if media_type in {"all", "movie", "tv"} else "all"
     time_window = time_window if time_window in {"day", "week"} else "week"
-    data, dbg = await _get(f"/trending/{media_type}/{time_window}", {})
-    return (data.get("results") or [])[: max(1, min(limit, 20))], dbg
+    rows, dbg = await _paged(f"/trending/{media_type}/{time_window}", {}, limit)
+    if media_type != "all":
+        rows = [{**row, "media_type": row.get("media_type") or media_type} for row in rows]
+    return rows, dbg
 
 
 async def popular(media_type: str = "movie", limit: int = 12) -> tuple[list[dict], str]:
     media_type = media_type if media_type in {"movie", "tv"} else "movie"
-    data, dbg = await _get(f"/{media_type}/popular", {"region": _REGION, "include_adult": False})
-    return (data.get("results") or [])[: max(1, min(limit, 20))], dbg
+    rows, dbg = await _paged(f"/{media_type}/popular", {"region": _REGION, "include_adult": False}, limit)
+    return [{**row, "media_type": media_type} for row in rows], dbg
+
+
+async def top_rated(media_type: str = "movie", limit: int = 12) -> tuple[list[dict], str]:
+    media_type = media_type if media_type in {"movie", "tv"} else "movie"
+    rows, dbg = await _paged(f"/{media_type}/top_rated", {"region": _REGION}, limit)
+    return [{**row, "media_type": media_type} for row in rows], dbg
 
 
 async def discover_anime(limit: int = 16) -> tuple[list[dict], str]:
-    data, dbg = await _get("/discover/tv", {
+    rows, dbg = await _paged("/discover/tv", {
         "include_adult": False,
         "sort_by": "popularity.desc",
         "with_genres": "16",
         "with_original_language": "ja",
-    })
-    items = [{**item, "media_type": "tv", "category": "anime"} for item in (data.get("results") or [])]
-    return items[: max(1, min(limit, 20))], dbg
+    }, limit)
+    return [{**item, "media_type": "tv", "category": "anime"} for item in rows], dbg
 
 
 async def related(media_type: str, tmdb_id: int, relation: str = "recommendations", limit: int = 16) -> tuple[list[dict], str]:
