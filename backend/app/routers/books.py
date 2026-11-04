@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth.deps import require_admin, require_auth
@@ -40,6 +40,9 @@ _BOOK_EXTS = {
 }
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MAX_BOOK_BYTES = 250 * 1024 * 1024
+_AUDIOBOOK_UPLOAD_EXTS = {".m4b", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".opus"}
+_MAX_AUDIOBOOK_FILE_BYTES = 4 * 1024 * 1024 * 1024
+_UPLOAD_CHUNK = 1024 * 1024
 
 
 def _validate_downloaded_book(path: Path) -> None:
@@ -534,6 +537,118 @@ async def books_download(req: Request, claims=Depends(require_auth)):
             "mtime": dest.stat().st_mtime,
             "ext": dest.suffix.lower().lstrip("."),
             "cover_url": book_covers.library_cover_url(dest.name, dest.stat().st_mtime),
+        },
+    })
+
+
+def _clean_upload_name(value: str, fallback: str) -> str:
+    name = _FORBIDDEN_RE.sub(" ", unicodedata.normalize("NFC", str(value or "")))
+    name = " ".join(name.split()).strip(" .")[:140]
+    return name or fallback
+
+
+@router.post("/upload")
+async def books_upload(
+    req: Request,
+    file: UploadFile = File(...),
+    kind: str = Form("book"),
+    folder: str = Form(""),
+    claims=Depends(require_auth),
+):
+    """Add a book or audiobook from the user's own device.
+
+    Any signed-in user may add to the shared Books and Audiobooks libraries
+    (the same libraries they can already download into). Only book and audio
+    file types are accepted, and the file is streamed to disk, never held in
+    memory. Audiobooks made of several files share one folder per book."""
+    kind = "audiobook" if str(kind).strip().lower() == "audiobook" else "book"
+    original = Path(str(file.filename or "")).name
+    suffix = Path(original).suffix.lower()
+    settings = get_settings()
+    if kind == "book":
+        if suffix not in _BOOK_EXTS:
+            raise HTTPException(status_code=400, detail="That file type is not a book PiMedia can keep. Use EPUB, PDF, MOBI, AZW3 and similar.")
+        dest_dir = settings.final_books_dir
+        dest = _allocate_dest(dest_dir, _safe_book_filename(Path(original).stem, suffix))
+        limit = _MAX_BOOK_BYTES
+    else:
+        if suffix not in _AUDIOBOOK_UPLOAD_EXTS:
+            raise HTTPException(status_code=400, detail="That file type is not an audiobook. Use M4B, MP3, M4A, AAC, FLAC, OGG or Opus.")
+        book_folder = _clean_upload_name(folder or Path(original).stem, "Audiobook")
+        dest_dir = settings.final_audiobooks_dir / book_folder
+        dest = _allocate_dest(dest_dir, _clean_upload_name(Path(original).stem, "Part") + suffix) if suffix else dest_dir / "Part"
+        limit = _MAX_AUDIOBOOK_FILE_BYTES
+    try:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        import shutil as _shutil
+        free = _shutil.disk_usage(str(dest_dir)).free
+    except OSError as e:
+        logger.warning("Upload target unavailable %s: %s", dest_dir, e)
+        raise HTTPException(status_code=503, detail="The library folder is not available right now")
+    if free < settings.min_free_gb * 1_000_000_000:
+        raise HTTPException(status_code=507, detail=f"The server has less than {settings.min_free_gb} GB free")
+
+    part = dest.with_suffix(dest.suffix + ".part")
+    written = 0
+    try:
+        with part.open("wb") as out:
+            while True:
+                chunk = await file.read(_UPLOAD_CHUNK)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > limit:
+                    raise HTTPException(status_code=413, detail="That file is too large")
+                await asyncio.to_thread(out.write, chunk)
+        if written < 32:
+            raise HTTPException(status_code=400, detail="That file is empty")
+        part.replace(dest)
+        if kind == "book":
+            try:
+                _validate_downloaded_book(dest)
+            except ValueError as e:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=400, detail=f"That book could not be read: {e}")
+        try:
+            dest.chmod(0o644)
+        except Exception:
+            pass
+    except HTTPException:
+        part.unlink(missing_ok=True)
+        raise
+    except Exception as e:
+        part.unlink(missing_ok=True)
+        logger.warning("Upload failed kind=%s name=%s: %s", kind, original, e)
+        raise HTTPException(status_code=500, detail="The upload could not be saved")
+    finally:
+        await file.close()
+
+    logger.info("Uploaded %s %s (%d bytes) by %s", kind, dest, written, claims.get("sub"))
+    if kind == "audiobook":
+        rel = str(dest.relative_to(settings.final_audiobooks_dir))
+        return JSONResponse({"success": True, "kind": kind, "rel": rel, "folder": dest.parent.name, "size": written})
+
+    title, author = book_covers.guess_identity(dest.name)
+    book_activity.record(
+        dest.name, title, "library_download",
+        claims.get("sub") or "unknown", claims.get("display_name") or "",
+    )
+    try:
+        await asyncio.wait_for(book_covers.ensure_cover(dest, dest.name, title=title, author=author), timeout=8)
+    except Exception as e:
+        logger.info("Cover not ready for uploaded %s yet: %s", dest.name, e)
+    stat = dest.stat()
+    return JSONResponse({
+        "success": True,
+        "kind": kind,
+        "item": {
+            "name": dest.stem,
+            "filename": dest.name,
+            "rel": dest.name,
+            "size": stat.st_size,
+            "mtime": stat.st_mtime,
+            "ext": dest.suffix.lower().lstrip("."),
+            "cover_url": book_covers.library_cover_url(dest.name, stat.st_mtime),
         },
     })
 
