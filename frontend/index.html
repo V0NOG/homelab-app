@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="/css/library.css?v=5" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=1" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=1" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=2" />
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <script>window.PIMEDIA_ASSET_VERSION = '483';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
@@ -7188,7 +7188,7 @@
               <template x-if="audioContinueItem()">
                 <section class="pmAbHero" x-data="{ get it() { return audioContinueItem() } }">
                   <span class="pmAbHeroBg" :style="audioCoverStyle(it)"></span>
-                  <button type="button" class="pmAbCover pmAbHeroCover" :style="audioCoverStyle(it)" @click="openAudiobookPage(it)" :aria-label="'Open ' + audioDisplayTitle(it)"><i x-show="!bookCoverUrl(it)" x-text="bookInitial(it)"></i></button>
+                  <button type="button" class="pmAbCover pmAbHeroCover" :style="audioCoverStyle(it)" @click="openAudiobookPage(it)" :aria-label="'Open ' + audioDisplayTitle(it)"><img x-show="bookCoverUrl(it)" :src="bookCoverUrl(it)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(it)" /><i x-show="!bookCoverUrl(it)" x-text="bookInitial(it)"></i></button>
                   <div class="pmAbHeroText">
                     <small x-text="isAudiobookActive(it) && $store.previewPlayer.playing ? 'NOW PLAYING' : 'CONTINUE LISTENING'"></small>
                     <h2 x-text="audioDisplayTitle(it)"></h2>
@@ -7204,7 +7204,7 @@
                   <div class="pmAbHeroSide" x-show="audioOtherInProgress(it).length">
                     <small>ALSO IN PROGRESS</small>
                     <template x-for="other in audioOtherInProgress(it).slice(0,2)" :key="'abside:' + bookLibraryItemKey({...other,_kind:'audiobook'})">
-                      <button type="button" class="pmAbMiniCard" @click="openAudiobookPage(other)"><span class="pmAbCover" :style="audioCoverStyle(other)"><i x-show="!bookCoverUrl(other)" x-text="bookInitial(other)"></i></span><span><b x-text="audioDisplayTitle(other)"></b><small x-text="audioTimeLeftLabel(other)"></small><span class="pmAbBar"><i :style="'width:' + audioProgress(other).percent + '%'"></i></span></span></button>
+                      <button type="button" class="pmAbMiniCard" @click="openAudiobookPage(other)"><span class="pmAbCover" :style="audioCoverStyle(other)"><img x-show="bookCoverUrl(other)" :src="bookCoverUrl(other)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(other)" /><i x-show="!bookCoverUrl(other)" x-text="bookInitial(other)"></i></span><span><b x-text="audioDisplayTitle(other)"></b><small x-text="audioTimeLeftLabel(other)"></small><span class="pmAbBar"><i :style="'width:' + audioProgress(other).percent + '%'"></i></span></span></button>
                     </template>
                   </div>
                 </section>
@@ -7222,7 +7222,7 @@
                 <div class="pmAbGrid">
                   <template x-for="item in audioShelfItems()" :key="'ab:' + bookLibraryItemKey({...item,_kind:'audiobook'})">
                     <button type="button" class="pmAbCard" @click="openAudiobookPage(item)">
-                      <span class="pmAbCover" :style="audioCoverStyle(item)"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><em x-show="isAudiobookActive(item)" class="pmAbPlayingBadge" aria-label="Playing"><s></s><s></s><s></s></em><u x-show="audioProgress(item).started || audioProgress(item).finished"><s :style="'width:' + (audioProgress(item).finished ? 100 : audioProgress(item).percent) + '%'"></s></u></span>
+                      <span class="pmAbCover" :style="audioCoverStyle(item)"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(item)" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><em x-show="isAudiobookActive(item)" class="pmAbPlayingBadge" aria-label="Playing"><s></s><s></s><s></s></em><u x-show="audioProgress(item).started || audioProgress(item).finished"><s :style="'width:' + (audioProgress(item).finished ? 100 : audioProgress(item).percent) + '%'"></s></u></span>
                       <b x-text="audioDisplayTitle(item)"></b>
                       <small x-text="[audioDisplayAuthor(item), audioTimeLeftLabel(item)].filter(Boolean).join(' · ')"></small>
                     </button>
@@ -7250,7 +7250,7 @@
                 <button type="button" class="pmAbBack" @click="closeAudiobookPage()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Audiobooks</button>
                 <div class="pmAbDetailGrid">
                   <div class="pmAbDetailSide">
-                    <span class="pmAbCover pmAbDetailCover" :style="audioCoverStyle(it)"><i x-show="!bookCoverUrl(it)" x-text="bookInitial(it)"></i></span>
+                    <span class="pmAbCover pmAbDetailCover" :style="audioCoverStyle(it)"><img x-show="bookCoverUrl(it)" :src="bookCoverUrl(it)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(it)" /><i x-show="!bookCoverUrl(it)" x-text="bookInitial(it)"></i></span>
                     <button type="button" class="pmAbPrimary pmAbWide" @click="audioListen(it)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!(isAudiobookActive(it) && $store.previewPlayer.playing)" d="M7 4.5v15l13-7.5z"/><path x-show="isAudiobookActive(it) && $store.previewPlayer.playing" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span x-text="audioResumeLabel(it)"></span></button>
                     <div class="pmAbTiles">
                       <button type="button" :class="{on: isAudiobookOffline(it)}" :disabled="!!audiobookOfflineBusy[it?.id || it?.rel || '']" @click="toggleAudiobookOffline(it)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!isAudiobookOffline(it)" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/><path x-show="isAudiobookOffline(it)" d="m5 12 4 4L19 6"/></svg><span x-text="audiobookOfflineBusy[it?.id || it?.rel || ''] || (isAudiobookOffline(it) ? 'On this device' : 'Download')"></span></button>
@@ -9034,7 +9034,7 @@
   </header>
   <div class="pmAbPlayerBody">
     <div class="pmAbPlayerMain">
-      <div class="pmAbPlayerArt" :style="p.coverStyle()"><span class="spinner" x-show="p.loading"></span></div>
+      <div class="pmAbPlayerArt" :style="p.artStyle()" x-data="{ bad: '' }"><img x-show="p.item?.artworkUrl && bad !== p.item.artworkUrl" :src="p.item?.artworkUrl || ''" alt="" @error="bad = p.item?.artworkUrl || ''" /><span class="spinner" x-show="p.loading"></span></div>
       <div class="pmAbPlayerTitle">
         <h2 x-text="p.item?.bookTitle || p.item?.title || 'Audiobook'"></h2>
         <p x-text="p.item?.artist || 'PiMedia Books'"></p>
@@ -9355,7 +9355,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=461"></script>
+<script defer src="/js/api.js?v=462"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=465"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
@@ -9370,7 +9370,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=421"></script>
-<script defer src="/js/views/books.js?v=441"></script>
+<script defer src="/js/views/books.js?v=442"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
