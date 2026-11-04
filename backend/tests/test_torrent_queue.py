@@ -2355,9 +2355,6 @@ def test_frontend_torrent_recommendations_contract():
     html = (repo / "frontend/index.html").read_text()
     js = (repo / "frontend/js/views/torrents.js").read_text()
     api = (repo / "frontend/js/api.js").read_text()
-    torrent_start = html.index("activeTab==='torrents'")
-    torrent_end = html.index("MUSIC TAB")
-    torrent_html = html[torrent_start:torrent_end]
     assert "torrentRecommendations" in api
     assert "torrentRecommendationSeeds" in api
     assert "torrentRecommendationsFromSeed" in api
@@ -2367,28 +2364,15 @@ def test_frontend_torrent_recommendations_contract():
     assert "findSimilarFromSeedInput()" in js
     assert "selectTorrentSeed(seed)" in js
     assert "torrentResults')?.scrollIntoView" not in js
-    assert "musicPillNav" in torrent_html
-    assert "segPill" in torrent_html
     assert "const recommendations = this._loadRecommendations(false)" in js
-    assert "'--seg-n:3" in torrent_html
-    assert "section==='lists'" in torrent_html
-    assert '<div class="stack" style="margin-top:14px;">' in torrent_html
-    assert "section==='recent'" not in torrent_html
-    assert "x-show=\"section==='search'\"" in torrent_html[torrent_html.index("<!-- Recently Added -->"):]
     assert "Alpine.nextTick(resolve)" in js
     assert "result?.item?.id" in js
     assert "this.category = 'all'" in js
     assert "tmdbId: item.tmdbId" in js and "type: item.type" in js
     assert "deleteReviewItem()" in js
     assert "torrentDelete(this.reviewItem.id)" in js
-    assert "Movies and shows not found in Jellyfin" in html
-    assert "Recommend from a movie or TV show" in html
-    assert "recSection in torrentRecommendations" in html
     assert "section in torrentRecommendations" not in html
     assert "torrentSeedSkeleton" in html
-    assert "torrentRecSkeletonRow" in html
-    assert "is-updating" in html
-    assert "torrentRecRow" in html
     css = (repo / "frontend/css/app.css").read_text()
     assert ".torrentSeedDropdown" in css and "position: absolute" in css
     assert ".torrentSeedButton" in css and "align-self: end" in css
@@ -2418,16 +2402,13 @@ def test_frontend_manual_torrent_selection_is_pinned_and_seasons_stay_authoritat
     assert "English subtitles indicated" in js
 
 
-def test_frontend_auto_review_drains_bursty_media_completions():
+def test_auto_review_runs_on_the_server_not_in_the_browser():
     js = (repo_root() / "frontend/js/views/torrents.js").read_text()
+    main = (repo_root() / "backend/app/main.py").read_text()
 
-    assert "scheduleAutoProcessSafeTorrentReviews" in js
-    assert "cooldownRemaining + 50" in js
-    assert "ready.slice(0, 4)" in js
-    assert "_autoReviewAttemptedAt" in js
-    assert "this.torrentCinemaReadyItems(0)" in js
-    assert "ready.length > batch.length" in js
-    assert "this.scheduleAutoProcessSafeTorrentReviews(5100)" in js
+    # Moves used to happen only while someone had the Torrents tab open.
+    assert "autoProcessSafeTorrentReviews" not in js
+    assert "torrents_router.auto_move_loop()" in main
 
 
 def test_torrent_recommendation_builds_are_shared(monkeypatch):

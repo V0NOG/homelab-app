@@ -290,7 +290,7 @@ class DemoData:
         if path == "/api/v1/books/recommendations/seeds": return 200, {"items": BOOKS}
         if path == "/api/v1/books/search": return 200, {"items": BOOKS, "results": BOOKS, "source": "demo-catalogue"}
         if path == "/api/v1/books/oceanofpdf/session": return 200, {"configured": True, "valid": True, "mode": "server", "message": "Demo catalogue ready"}
-        if path == "/api/v1/auth/kindle/status": return 200, {"linked": True, "kindle_email": "demo@kindle.com", "kindle_emails": ["demo@kindle.com"], "sender_email": "pimedia@example.com", "configured": True}
+        if path == "/api/v1/auth/kindle/status": return 200, {"linked": True, "kindle_email": "demo@kindle.com", "kindle_emails": [{"email": "demo@kindle.com", "linked_at": 0}], "sender_email": "pimedia@example.com", "configured": True}
         if path == "/api/v1/kobo/devices": return 200, {"items": [{"id": "kobo-1", "label": "Kobo Libra", "paired": True, "kepubify": True, "last_seen_at": NOW - 600}]}
 
         if path == "/api/v1/manga/sources": return 200, {"sources": [{"id": "mangakatana", "name": "MangaKatana", "enabled": True, "healthy": True}, {"id": "mgeko", "name": "MangaGeko", "enabled": True, "healthy": True}, {"id": "asurascans", "name": "Asura Scans", "enabled": True, "healthy": True}]}

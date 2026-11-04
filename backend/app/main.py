@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, youtube
+from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, watch, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -74,6 +74,10 @@ async def lifespan(app: FastAPI):
     from app.services.manga import updater as manga_updater
     manga_task = asyncio.create_task(manga_updater.update_loop())
 
+    # Move finished movie/TV downloads when the match is unambiguous.
+    from app.routers import torrents as torrents_router
+    auto_move_task = asyncio.create_task(torrents_router.auto_move_loop())
+
     yield
 
     poller_task.cancel()
@@ -83,6 +87,7 @@ async def lifespan(app: FastAPI):
     kobo_cleanup_task.cancel()
     activity_task.cancel()
     manga_task.cancel()
+    auto_move_task.cancel()
     event_service.set_loop(None)
     logger.info("Homelab shutting down")
 
@@ -186,6 +191,7 @@ def create_app() -> FastAPI:
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
     app.include_router(youtube.router, prefix="/api/v1/youtube", tags=["youtube"])
+    app.include_router(watch.router, prefix="/api/v1/watch", tags=["watch"])
     app.include_router(services.router, tags=["services"])
     app.include_router(env_settings.router, tags=["admin"])
     app.include_router(setup.router)

@@ -1,0 +1,311 @@
+/* Streaming-style pages: Music (Spotify / Apple Music), Books, Manga.
+   Desktop layouts only; phones keep the mobile v2 layouts. */
+@media (min-width: 1024px) {
+  /* ── Music home ── */
+  html.gs-glass .musicDesktopV2Page { position: relative; }
+  .pmMusicHead { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+  .pmMusicHead h1 { font-size: 28px; font-weight: 800; letter-spacing: -.03em; margin: 0; }
+  .pmMusicHead nav { margin-left: auto; display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+  .pmMusicHead nav button { border: 0; background: none; color: rgba(235,241,248,.8); font: inherit; font-size: 12.5px; font-weight: 600; height: 28px; padding: 0 12px; border-radius: 9px; cursor: pointer; }
+  .pmMusicHead nav button.on { background: rgba(255,255,255,.18); color: #fff; }
+  .pmMusicQuick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 26px; }
+  .pmMusicQuick > button { position: relative; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 12px 0 0; border: 0; border-radius: 9px; overflow: hidden; background: rgba(255,255,255,.1); color: #fff; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+  .pmMusicQuick > button:hover { background: rgba(255,255,255,.18); }
+  .pmMusicQuick > button > span { width: 60px; height: 60px; flex: none; background-size: cover; background-position: center; box-shadow: 4px 0 14px rgba(0,0,0,.25); }
+  .pmMusicQuick b { min-width: 0; display: flex; flex-direction: column; }
+  .pmMusicQuick b small { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: #8cc6ff; font-weight: 700; }
+  .pmMusicQuick strong { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmMusicQuick .pp { margin-left: auto; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #0a84ff; color: #fff; display: grid; place-items: center; box-shadow: 0 6px 14px rgba(0,0,0,.4); opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s; }
+  .pmMusicQuick > button:hover .pp { opacity: 1; transform: none; }
+  .pmMusicQuick .pp svg { width: 15px; height: 15px; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip { display: flex !important; grid-template-columns: none !important; gap: 14px !important; overflow-x: auto; overflow-y: hidden; padding-bottom: 10px; margin-bottom: 18px; scrollbar-width: thin; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > button { width: 148px !important; flex: none; }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > button > span { width: 148px !important; height: 148px !important; border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.4); }
+  html.gs-glass .musicDesktopV2Page .pmMusicStrip > p { white-space: nowrap; }
+
+  /* ── Album / artist page ── */
+  .musicDesktopV2Page.pmAlbumOpen > section:not(.pmAlbum) { display: none !important; }
+  .pmAlbum { margin: 0; padding: 18px 24px 24px; border-radius: 18px; background: linear-gradient(180deg, rgba(124,58,237,.45), rgba(24,37,50,0) 340px); }
+  .pmAlbumBack { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .pmAlbum svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .pmAlbumHead { display: flex; align-items: flex-end; gap: 24px; margin: 18px 0 22px; }
+  .pmAlbumHead .cv { width: 200px; height: 200px; flex: none; border-radius: 12px; background-size: cover; background-position: center; box-shadow: 0 24px 50px rgba(0,0,0,.5); }
+  .pmAlbumHead .cv.round { border-radius: 50%; }
+  .pmAlbumHead small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: rgba(235,241,248,.75); }
+  .pmAlbumHead h1 { font-size: clamp(34px, 4.4vw, 60px); font-weight: 900; letter-spacing: -.04em; line-height: 1; margin: 6px 0 10px; }
+  .pmAlbumHead p { font-size: 13px; color: rgba(235,241,248,.78); margin: 0; }
+  .pmAlbumActs { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .pmAlbumActs button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: none; color: rgba(255,255,255,.8); display: grid; place-items: center; cursor: pointer; }
+  .pmAlbumActs button svg { width: 24px; height: 24px; }
+  .pmAlbumActs button.big { width: 56px; height: 56px; background: #0a84ff; color: #fff; box-shadow: 0 10px 24px rgba(10,132,255,.35); }
+  .pmAlbumActs button.big svg { fill: currentColor; width: 24px; height: 24px; margin-left: 3px; }
+  .pmAlbumRows .hd, .pmAlbumRows > button { display: grid; grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) 70px; gap: 14px; align-items: center; }
+  .pmAlbumRows .hd { padding: 0 12px 8px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: rgba(225,233,243,.55); }
+  .pmAlbumRows .hd span:last-child, .pmAlbumRows > button > small { text-align: right; }
+  .pmAlbumRows > button { width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+  .pmAlbumRows > button:hover { background: rgba(255,255,255,.08); }
+  .pmAlbumRows > button.on strong, .pmAlbumRows > button.on i { color: #4ea8ff; }
+  .pmAlbumRows i { font-style: normal; color: rgba(225,233,243,.55); text-align: center; font-variant-numeric: tabular-nums; }
+  .pmAlbumRows strong { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmAlbumRows b small, .pmAlbumRows em, .pmAlbumRows > button > small { font-size: 12.5px; color: rgba(225,233,243,.6); font-style: normal; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+/* Now playing: Apple Music style, the album art tints the whole screen. */
+@media (min-width: 761px) {
+  html.gs-glass .musicDesktopV2Player { background: #06090f; }
+  html.gs-glass .musicDesktopV2Player > div { opacity: .75; filter: blur(80px) saturate(1.5) brightness(.6); transform: scale(1.35); }
+  html.gs-glass .musicDesktopV2Player > main { align-items: center; }
+  html.gs-glass .musicDesktopV2Player > main > span { border-radius: 14px; box-shadow: 0 40px 100px rgba(0,0,0,.6); }
+  html.gs-glass .musicDesktopV2Seek { background: rgba(255,255,255,.22); }
+  html.gs-glass .musicDesktopV2Seek > i { background: #fff; }
+  html.gs-glass .musicDesktopV2Player main > section > nav button.active { color: #4ea8ff; }
+  html.gs-glass .musicDesktopV2Player > header small, html.gs-glass .musicDesktopV2Player > header p, html.gs-glass .musicDesktopV2Player main > section > small { color: rgba(255,255,255,.72); }
+  html.gs-glass .musicDesktopV2Player > header > button { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  html.gs-glass .musicDesktopV2Player .musicDesktopV2Tracks > button { background: transparent; }
+  html.gs-glass .musicDesktopV2Player .musicDesktopV2Tracks > button:hover { background: rgba(255,255,255,.08); }
+}
+/* ── Books: Apple Books style ── */
+@media (min-width: 1024px) {
+  .pmBookHero { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 26px; align-items: center; padding: 22px; margin-bottom: 26px; border-radius: 18px; background: linear-gradient(120deg, rgba(255,159,10,.20), rgba(255,255,255,.04) 60%); border: 1px solid rgba(255,255,255,.1); }
+  .pmBookHero .cv { width: 150px; height: 225px; padding: 0; border: 0; border-radius: 4px 10px 10px 4px; background-size: cover; background-position: center; box-shadow: inset 4px 0 6px rgba(0,0,0,.25), 0 22px 44px rgba(0,0,0,.5); cursor: pointer; }
+  .pmBookHero small { font-size: 11px; letter-spacing: .14em; font-weight: 800; color: #ffc36b; }
+  .pmBookHero h2 { font-family: Georgia, "Iowan Old Style", serif; font-size: 30px; letter-spacing: -.02em; line-height: 1.1; margin: 6px 0 6px; }
+  .pmBookHero p { color: rgba(235,241,248,.75); font-size: 13.5px; margin: 0 0 16px; }
+  .pmBookHero .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pmBookHero .pmWBtn { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer; }
+  .pmBookHero .pmWBtn.white { background: #fff; color: #0b1219; border-color: #fff; }
+  .pmBookHero .pmWBtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf { display: flex !important; grid-template-columns: none !important; gap: 16px !important; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 12px; margin-bottom: 18px; scrollbar-width: thin; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf > button { width: 124px !important; flex: none; }
+  html.gs-glass .booksDesktopV2Main .pmBookShelf .booksDesktopV2Cover { width: 124px !important; height: 186px !important; aspect-ratio: auto !important; border-radius: 3px 8px 8px 3px !important; background-size: cover; background-position: center; box-shadow: inset 3px 0 5px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.42) !important; }
+}
+/* ── Manga: continue strip like a reader app ── */
+@media (min-width: 1024px) {
+  html.gs-glass .mangaDesktopContinueStrip { display: grid !important; grid-template-columns: 66px minmax(0, 1fr) auto !important; gap: 18px !important; align-items: center; padding: 12px 18px 12px 12px !important; border-radius: 16px !important; background: linear-gradient(110deg, rgba(255,159,10,.16), rgba(255,255,255,.05) 55%) !important; }
+  html.gs-glass .mangaDesktopContinueStrip .mangaDesktopContinueCover { width: 66px !important; height: 94px !important; border-radius: 8px !important; box-shadow: 0 10px 22px rgba(0,0,0,.4); background-size: cover; background-position: center; }
+  html.gs-glass .mangaDesktopContinueStrip strong { font-size: 16px !important; }
+  html.gs-glass .mangaDesktopContinueStrip > span:nth-child(2) > i { height: 5px !important; max-width: 420px; background: rgba(255,255,255,.14) !important; }
+  html.gs-glass .mangaDesktopContinueStrip > span:nth-child(2) > i > i { background: #ff9f0a !important; }
+  html.gs-glass .mangaDesktopContinueStrip > .chip { height: 40px !important; padding: 0 20px !important; border-radius: 12px !important; background: #fff !important; color: #0b1219 !important; border: 0 !important; font-size: 14px !important; font-weight: 700 !important; display: inline-flex; align-items: center; }
+}
+/* ── Home: Netflix-style billboard when Jellyfin has something to show ── */
+.gsHomeTop { display: contents; }
+.gsHomeCinema { grid-column: 1 / -1; order: -10; color: #f4f7fb; }
+.gsHomeCinema .pmBill { margin: 0; border-radius: 18px; height: clamp(280px, 40vh, 380px); }
+.gsHomeCinema .pmBill img.bd, .gsHomeCinema .pmBill::after { -webkit-mask-image: none; mask-image: none; }
+.gsHomeCinema .pmBill::after { background: linear-gradient(90deg, rgba(6,10,16,.9) 0%, rgba(6,10,16,.5) 45%, rgba(6,10,16,0) 75%), linear-gradient(0deg, rgba(6,10,16,.55), rgba(6,10,16,0) 45%); }
+.gsHomeCinema .pmBill .txt { bottom: 30px; }
+.gsHomeCinema .pmRow { margin-top: 18px; }
+.gsHomeCinema svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gsHomeCinema svg.fill { fill: currentColor; stroke: none; }
+.gsHomeCinema button { font: inherit; color: inherit; cursor: pointer; }
+@media (min-width: 1024px) {
+  html.gs-glass .gsHome:has(.gsHomeTop.hasCinema) .gsHomeSide > .gsPanel:first-child { grid-column: 1 / -1 !important; }
+}
+/* With the billboard showing, videos already sit in Continue watching above. */
+.gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue .gsCard[data-target="jellyfin"] { display: none; }
+.gsHome:has(.gsHomeTop.hasCinema) .gsHomeContinue:not(:has(.gsCard:not([data-target="jellyfin"]))) { display: none !important; }
+
+/* Library filter chips: Books (Books · Audiobooks · Lists) and Manga.
+   They replace separate sidebar tabs, so each page reads as one Library. */
+.pmLibFilter { display: flex; width: fit-content; max-width: 100%; justify-self: start; align-self: start; gap: 4px; padding: 3px; margin: 0 0 18px; border-radius: 12px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); }
+.pmLibFilter button { border: 0; background: none; color: rgba(235,241,248,.8); font: inherit; font-size: 12.5px; font-weight: 600; height: 30px; padding: 0 14px; border-radius: 9px; cursor: pointer; }
+.pmLibFilter button:hover { color: #fff; }
+.pmLibFilter button.on { background: rgba(255,255,255,.18); color: #fff; }
+html[data-theme="light"] .pmLibFilter { background: rgba(0,0,0,.05); border-color: rgba(0,0,0,.08); }
+html[data-theme="light"] .pmLibFilter button { color: rgba(20,28,40,.7); }
+html[data-theme="light"] .pmLibFilter button.on { background: #fff; color: #111; }
+
+/* "In progress" strip: links a page's Home to its transfers without a tab. */
+.pmInProgress { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 16px; padding: 10px 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.pmInProgress:hover { background: rgba(255,255,255,.1); }
+.pmInProgress i { width: 8px; height: 8px; border-radius: 50%; background: #0a84ff; box-shadow: 0 0 0 4px rgba(10,132,255,.2); flex: none; }
+.pmInProgress span { flex: 1; font-weight: 600; }
+.pmInProgress b { font-weight: 600; color: #0a84ff; }
+html[data-theme="light"] .pmInProgress { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+.pmLibCount { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: #0a84ff; color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; }
+
+/* Back link on pages opened from a "See all" link rather than a tab. */
+.pmBackLink { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px; padding: 0; border: 0; background: none; color: #0a84ff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pmBackLink svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.homeDesktopV2PageIntro > span > .pmBackLink { display: flex; }
+
+/* ══ Content pass: every sub-page speaks the same visual language ══════════
+   One page-heading style, one primary-button style (a white pill, as on the
+   Watch billboard and Books hero), and glass panels with real padding.
+   App accents stay for active states and small labels only. */
+@media (min-width: 1024px) {
+  /* Page headings */
+  html.gs-glass :is(.torrentDesktopV3PageHead, .musicDesktopV2Title, .booksDesktopV2PageHead, .mangaDesktopV2PageHead, .homeDesktopV2PageIntro) :is(h1) {
+    font-size: 28px !important; font-weight: 800 !important; letter-spacing: -.03em !important; line-height: 1.1 !important; margin: 2px 0 4px !important;
+  }
+  html.gs-glass :is(.torrentDesktopV3PageHead, .musicDesktopV2Title, .booksDesktopV2PageHead, .mangaDesktopV2PageHead, .homeDesktopV2PageIntro) :is(small, .torrentDesktopV3Eyebrow) {
+    color: rgba(235,241,248,.55) !important; font-size: 11px !important; font-weight: 700 !important; letter-spacing: .08em !important; text-transform: uppercase;
+  }
+  html.gs-glass :is(.torrentDesktopV3PageHead, .musicDesktopV2Title, .booksDesktopV2PageHead, .mangaDesktopV2PageHead, .homeDesktopV2PageIntro) p {
+    color: rgba(235,241,248,.62) !important; font-size: 13px !important; line-height: 1.45 !important; max-width: 640px;
+  }
+  html.gs-glass .torrentDesktopV3Eyebrow::before { display: none !important; }
+
+  /* Primary actions: white pill */
+  html.gs-glass :is(
+    .torrentDesktopV3PageSearch button[type="submit"],
+    .musicDesktopV2Title form button,
+    .booksDesktopV2Inspector button.primary,
+    .booksDesktopV2Overlay button.primary,
+    .booksDesktopV2AudioHero form button,
+    .mangaCinemaActions .btn.primary,
+    .mangaOfflineEmptyGuide .btn.primary,
+    .mangaOfflineStoragePanel .btn.primary,
+    .mangaDesktopV2 .btn.primary
+  ) {
+    background: #fff !important; background-image: none !important; color: #0b0f14 !important; border: 0 !important;
+    border-radius: 999px !important; font-weight: 700 !important; box-shadow: 0 6px 18px rgba(0,0,0,.22) !important;
+  }
+  html.gs-glass :is(.booksDesktopV2Inspector button.primary, .mangaCinemaActions .btn.primary, .mangaDesktopV2 .btn.primary):hover { background: #e9eef4 !important; }
+  /* Secondary actions that used an app colour as a fill read as glass pills. */
+  html.gs-glass :is(.mangaInspectorOfflineAction, .torrentDesktopV3PageSearch button.manual) {
+    background: rgba(255,255,255,.1) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.14) !important; border-radius: 999px !important;
+  }
+
+  /* Home: the picks and history pages sit in a glass panel like Home itself */
+  html.gs-glass :is(.homeDesktopV2ForYou, .homeDesktopV2Timeline) {
+    padding: 22px 24px 26px !important; border-radius: 22px; background: rgba(14,20,30,.42); border: 1px solid rgba(255,255,255,.1);
+    backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  }
+  html.gs-glass .homeDesktopV2PageIntro { align-items: flex-end; }
+
+  /* Music search: the top-bar field is the search box */
+  html.gs-glass .musicDesktopV2SearchHero { display: none !important; }
+}
+
+/* Fixes for squeezed columns */
+.gsAppsQr p.gsNote { display: block !important; }
+.gsAppsQr p.gsNote b { display: inline-block; }
+/* The list column is ~500px wide, so the rename/manage controls wrap under
+   the title instead of reserving 430px beside it. */
+.booksDesktopV2ListContent > header { padding-right: 0 !important; flex-wrap: wrap; gap: 10px; }
+.booksDesktopV2ListContent > header > span { flex: 1 1 220px; min-width: 0; }
+.booksDesktopV2ListContent > header > :is(.booksDesktopV2ListRename, .booksDesktopV2ListManage) { position: static !important; transform: none !important; width: auto !important; flex: 0 1 auto; }
+
+/* Light theme: the white pill becomes a dark pill */
+html[data-theme="light"].gs-glass :is(
+  .torrentDesktopV3PageSearch button[type="submit"], .musicDesktopV2Title form button,
+  .booksDesktopV2Inspector button.primary, .booksDesktopV2Overlay button.primary, .booksDesktopV2AudioHero form button, .mangaCinemaActions .btn.primary,
+  .mangaOfflineEmptyGuide .btn.primary, .mangaOfflineStoragePanel .btn.primary, .mangaDesktopV2 .btn.primary
+) { background: #111 !important; color: #fff !important; }
+html[data-theme="light"].gs-glass :is(.homeDesktopV2ForYou, .homeDesktopV2Timeline) { background: rgba(255,255,255,.6); border-color: rgba(0,0,0,.08); }
+html[data-theme="light"].gs-glass :is(.torrentDesktopV3PageHead, .musicDesktopV2Title, .booksDesktopV2PageHead, .mangaDesktopV2PageHead, .homeDesktopV2PageIntro) :is(small, .torrentDesktopV3Eyebrow, p) { color: rgba(20,28,40,.6) !important; }
+
+/* ══ Top bar and scrolling panels ══════════════════════════════════════════
+   The top bar's drop shadow was clipped by its overflow:hidden parent, which
+   left a dark rim around the rounded corners: keep only the inner highlights.
+   Content scrolling inside a page panel used to be cut off hard at the
+   panel's top edge; a sticky fade lets it slide away softly instead. */
+@media (min-width: 1024px) {
+  html.gs-glass header.gsTopBar { box-shadow: inset 0 1px 1px rgba(255,255,255,.3), inset 0 -1px 1px rgba(255,255,255,.05) !important; }
+  html.gs-glass :is(.musicDesktopV2Page, .booksDesktopV2Main, .torrentDesktopV3Body, .homeDesktopV2Body, .settingsPageOverlay .settingsContent)::before {
+    content: ''; display: block; position: sticky; z-index: 30; top: var(--pm-fade-top, -22px);
+    height: 44px; margin: calc(-1 * var(--pm-pad-top, 22px)) -30px calc(-44px + var(--pm-pad-top, 22px));
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(22,34,46,.96) 0, rgba(22,34,46,.7) 40%, rgba(22,34,46,0) 100%);
+  }
+  html.gs-glass .homeDesktopV2Body { --pm-pad-top: 16px; --pm-fade-top: -16px; }
+}
+/* media panels stay dark in light theme, so only Settings gets a light fade */
+html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent::before {
+  background: linear-gradient(180deg, rgba(240,244,248,.92), rgba(240,244,248,0));
+}
+
+/* ══ Library pages ════════════════════════════════════════════════════════
+   Music, Books and Manga libraries drop the boxed dashboard look: neutral
+   filter chips, covers without card frames, no panel-inside-a-panel. */
+@media (min-width: 1024px) {
+  /* Music: Songs · Albums · Artists · Playlists chips match the other apps */
+  html.gs-glass .musicDesktopV2Segments { display: flex !important; width: fit-content; gap: 4px !important; padding: 3px !important; margin: 0 0 16px !important; border-radius: 12px !important; background: rgba(255,255,255,.07) !important; border: 1px solid rgba(255,255,255,.1) !important; }
+  html.gs-glass .musicDesktopV2Segments button { height: 30px !important; padding: 0 14px !important; border: 0 !important; border-radius: 9px !important; background: none !important; color: rgba(235,241,248,.8) !important; font-size: 12.5px !important; font-weight: 600 !important; box-shadow: none !important; }
+  html.gs-glass .musicDesktopV2Segments button.active { background: rgba(255,255,255,.18) !important; color: #fff !important; }
+  html.gs-glass .musicDesktopV2Toolbar { margin-bottom: 12px !important; }
+  html.gs-glass .musicDesktopV2Tracks > button { border-radius: 8px !important; }
+  html.gs-glass .musicDesktopV2Tracks > button:hover { background: rgba(255,255,255,.07) !important; }
+  html.gs-glass .musicDesktopV2AlbumGrid > button { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  html.gs-glass .musicDesktopV2AlbumGrid > button > span { border-radius: 10px !important; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+  html.gs-glass .musicDesktopV2Playlists > aside > button.active { background: rgba(255,255,255,.12) !important; color: #fff !important; }
+
+  /* Books: covers sit on the page like the Home shelf */
+  html.gs-glass .booksDesktopV2LibraryGrid > button { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  html.gs-glass .booksDesktopV2LibraryGrid > button.active > span:first-child { outline: 2px solid rgba(255,255,255,.85); outline-offset: 3px; }
+  html.gs-glass .booksDesktopV2Library { border: 0 !important; background: none !important; box-shadow: none !important; }
+  html.gs-glass :is(.booksDesktopV2Inspector, .booksDesktopV2ListLayout) { border-radius: 18px !important; background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.09) !important; }
+
+  /* Manga: one panel, not panels inside the page panel */
+  html.gs-glass .mangaLibraryCinemaGrid > .panel:first-child,
+  html.gs-glass .mangaOfflineCinemaGrid > .panel:first-child { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html.gs-glass .mangaLibraryCinemaGrid > .panel:not(:first-child) { border-radius: 18px !important; background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.09) !important; box-shadow: none !important; }
+  html.gs-glass .mangaLibraryCinemaGrid .panelHeader h3 { font-size: 18px !important; font-weight: 750 !important; letter-spacing: -.01em; }
+}
+
+/* ══ Settings sub-pages ═══════════════════════════════════════════════════
+   Grouped rows like the rest of the site: big pane titles, soft rounded
+   rows, pill buttons, quiet labels. */
+@media (min-width: 761px) {
+  html.gs-glass .settingsPageOverlay .settingsContent :is(h2.title, .title) { font-size: 24px !important; font-weight: 800 !important; letter-spacing: -.025em !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent :is(h3, .settingsGroupTitle) { font-size: 15px; font-weight: 700; letter-spacing: -.005em; }
+  html.gs-glass .settingsPageOverlay .settingsContent :is(.hint, .mini) { color: rgba(235,241,248,.6) !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent :is(.svcTile, .previewBox, .optRow, .card:not(.settingsPageOverlay)) {
+    border-radius: 14px !important; background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.08) !important; box-shadow: none !important;
+  }
+  html.gs-glass .settingsPageOverlay .settingsContent .btn { border-radius: 999px !important; font-weight: 650 !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent .btn.primary { background: #fff !important; background-image: none !important; color: #0b0f14 !important; border: 0 !important; }
+  html.gs-glass .settingsPageOverlay .settingsContent .settingsHeaderRow { align-items: flex-start; margin-bottom: 16px; }
+  html.gs-glass .settingsPageOverlay .settingsContent .svcTileName { text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; font-weight: 650 !important; }
+}
+html[data-theme="light"].gs-glass .settingsPageOverlay .settingsContent .btn.primary { background: #111 !important; color: #fff !important; }
+
+/* Header buttons (Refresh, Import…) are secondary everywhere: glass pills. */
+@media (min-width: 1024px) {
+  html.gs-glass :is(.booksDesktopV2PageHead, .musicDesktopV2Title, .torrentDesktopV3PageHead, .mangaDesktopV2PageHead) > button,
+  html.gs-glass .booksDesktopV2PageActions > button {
+    background: rgba(255,255,255,.1) !important; background-image: none !important; color: #fff !important;
+    border: 1px solid rgba(255,255,255,.14) !important; border-radius: 999px !important; box-shadow: none !important; font-weight: 650 !important;
+  }
+  html.gs-glass :is(.mangaLibraryCinemaGrid, .mangaOfflineCinemaGrid, .mangaDesktopContextGrid) { margin-top: 0 !important; }
+}
+@media (min-width: 1024px) {
+  /* Manga sections are grids; rows hug their content instead of stretching. */
+  html.gs-glass .mangaDesktopV2 .torrentCinemaView { align-content: start !important; grid-template-rows: none !important; }
+  html.gs-glass .mangaDesktopV2 .torrentCinemaView > .pmLibFilter { margin-bottom: 2px; }
+  html.gs-glass .pmMangaHead { margin-bottom: 0 !important; }
+}
+@media (min-width: 1024px) {
+  /* The page head already says "Following"; keep only the panel's Refresh. */
+  html.gs-glass .mangaLibraryCinemaGrid > .panel:first-child > .panelHeader > div:first-child { display: none !important; }
+  html.gs-glass .mangaLibraryCinemaGrid > .panel:first-child > .panelHeader { justify-content: flex-end; margin-bottom: 8px; }
+}
+
+/* ══ Polish pass (Playwright audit, 1512 → 390 px) ════════════════════════ */
+/* Nothing on a desktop page reads below 11px. */
+@media (min-width: 761px) {
+  html.gs-glass :is(.booksDesktopV2Stats small, .booksDesktopV2PageHead > button, .booksDesktopV2PageActions > *, .booksDesktopV2ListContent > header p,
+    .torrentDesktopV3Facts small, .torrentDesktopV3Release > small, .homeDesktopV2Recommendations i) { font-size: 11px !important; }
+  /* Kindle & Kobo: group names are headings, linked addresses are plain rows. */
+  html.gs-glass .settingsContent .ereaderBadge { background: none !important; border: 0 !important; padding: 0 !important; color: #fff !important; font-size: 15px !important; font-weight: 700 !important; text-transform: none !important; letter-spacing: 0 !important; }
+  html.gs-glass .settingsContent .kindleAccountList { background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.08) !important; border-radius: 14px !important; }
+  html.gs-glass .settingsContent .kindleAccountList > .mini:first-child { color: rgba(235,241,248,.6) !important; }
+  /* Downloads: status badges read as words, not raw codes. */
+  html.gs-glass .unifiedQueueItem .musicProviderBadge { display: inline-block; text-transform: lowercase; }
+  html.gs-glass .unifiedQueueItem .musicProviderBadge::first-letter { text-transform: uppercase; }
+}
+@media (min-width: 1024px) {
+  /* Books transfers: the inbox is a glass panel like everything else. */
+  html.gs-glass .booksDesktopV2Transfers > section { border-radius: 18px !important; background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.09) !important; box-shadow: none !important; }
+}
+/* Laptops (1024–1279): tabs never slide under the search field. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  html.gs-glass header.gsTopBar .gsTopTabs { flex: none !important; }
+  html.gs-glass header.gsTopBar > form,
+  html.gs-glass header.gsTopBar > [class*="Search"],
+  html.gs-glass header.gsTopBar > [class*="Global"] { min-width: 150px !important; flex: 1 1 200px !important; }
+  /* Playlists: list on top, tracks get the full width. */
+  html.gs-glass .musicDesktopV2Playlists { grid-template-columns: minmax(0, 1fr) !important; }
+  html.gs-glass .musicDesktopV2Playlists > aside { display: flex !important; flex-wrap: wrap; gap: 6px; }
+}

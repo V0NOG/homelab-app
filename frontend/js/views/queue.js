@@ -353,6 +353,70 @@ function queueView() {
     get unifiedHiddenCount() {
       return Math.max(0, this.unifiedItems.length - this.unifiedVisibleItems.length);
     },
+    // ── Library-kit Downloads page (desktop) ──────────────────────────────
+    // Counts for the status tabs ignore the active status filter so every tab
+    // keeps showing its own total.
+    get lkCounts() {
+      const rows = []
+        .concat(this.torrentItems.map(item => this._unifiedTorrent(item)))
+        .concat(this.musicItems.map(item => this._unifiedMusic(item)))
+        .concat(this.ytItems.map(item => this._unifiedVideo(item)))
+        .filter(Boolean);
+      return {
+        active: rows.filter(i => i.phase === 'active' || i.phase === 'queued').length,
+        review: rows.filter(i => i.phase === 'review').length,
+        failed: rows.filter(i => i.phase === 'attention').length,
+      };
+    },
+    // Display order on the page: things that need you first.
+    lkSections: [['action', 'Needs you'], ['review', 'Ready to review'], ['downloading', 'Downloading'], ['history', 'Earlier']],
+    lkSelKey: '',
+    get lkSelected() {
+      return this.unifiedItems.find(row => row.key === this.lkSelKey) || null;
+    },
+    lkTone(row) {
+      if (row?.phase === 'attention' || row?.tone === 'bad') return 'red';
+      if (row?.phase === 'review') return 'orange';
+      if (row?.phase === 'active' || row?.phase === 'queued') return row?.type === 'music' ? 'purple' : 'blue';
+      return 'green';
+    },
+    lkIcon(row) {
+      const paths = {
+        music: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+        video: '<rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="M10 9.5v5l4.5-2.5z"/>',
+        review: '<path d="M20 6 9 17l-5-5"/>',
+        attention: '<path d="M18 6 6 18M6 6l12 12"/>',
+        down: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
+      };
+      const key = row?.phase === 'attention' ? 'attention' : row?.phase === 'review' ? 'review' : (row?.type === 'music' || row?.type === 'video') ? row.type : 'down';
+      return `<svg viewBox="0 0 24 24">${paths[key]}</svg>`;
+    },
+    // "PROCESSING" / "ready" → "Processing" / "Ready"
+    lkStatus(row) {
+      const text = String(row?.statusLabel || '').replace(/_/g, ' ').toLowerCase();
+      return text ? text[0].toUpperCase() + text.slice(1) : '';
+    },
+    // Media type, subtitle and message without repeats ("Music · Music").
+    lkSub(row) {
+      const seen = new Set();
+      return [this.unifiedMediaLabel(row), row?.sub, row?.message].filter(part => {
+        const key = String(part || '').trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).join(' · ');
+    },
+    lkSummary() {
+      const c = this.lkCounts;
+      const parts = [];
+      if (c.active) parts.push(`${c.active} downloading`);
+      if (c.review) parts.push(`${c.review} to review`);
+      if (c.failed) parts.push(`${c.failed} need you`);
+      const free = this.torrentHealth?.storage?.free_gb;
+      if (free != null) parts.push(`${free} GB free`);
+      return parts.join(' · ') || 'Nothing moving right now';
+    },
+
     get groupedUnified() {
       const buckets = { action: [], downloading: [], review: [], history: [] };
       for (const item of this.unifiedItems) {
@@ -1216,7 +1280,7 @@ function queueView() {
 
     unifiedMediaLabel(row) {
       return {
-        torrent: 'Torrent',
+        torrent: 'Watch',
         music: 'Music',
         video: 'Video',
       }[row?.type] || 'Item';

@@ -622,6 +622,23 @@ const API = (() => {
     servicesStorage:       () => get('/api/services/storage'),
     storageCategories:        () => get('/api/services/storage/categories'),
     storageCategoriesRefresh: () => get('/api/services/storage/categories?refresh=true'),
+    // Watch: the user's Jellyfin library and in-app playback
+    watchArtCookie:   () => {
+      const t = token();
+      if (t) document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/watch/img`;
+    },
+    watchHome:        () => cachedGet('/api/v1/watch/home', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
+    watchLibrary:     (opts = {}) => get('/api/v1/watch/library?' + qs(opts)),
+    watchItem:        (id, season = '') => get(`/api/v1/watch/items/${encodeURIComponent(id)}` + (season ? '?' + qs({ season }) : '')),
+    watchOfflineSource: (id) => get(`/api/v1/watch/items/${encodeURIComponent(id)}/offline-source`),
+    watchPlay:        (id, body = {}) => post(`/api/v1/watch/items/${encodeURIComponent(id)}/play`, body, { timeoutMs: 30000 }),
+    // Stopping changes Continue Watching / Next Up, so the cached home rails are dropped.
+    watchProgress:    (body) => (['stop', 'ended'].includes(body?.event)
+      ? invalidateAfter(post('/api/v1/watch/progress', body, { timeoutMs: 8000 }), '/api/v1/watch/home')
+      : post('/api/v1/watch/progress', body, { timeoutMs: 8000 })),
+    watchFetchSubtitles: (token, language) => post(`/api/v1/watch/stream/${encodeURIComponent(token)}/subtitles/fetch`, { language }, { timeoutMs: 90000 }),
+    watchFavorite:    (id, favorite) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/favorite`, { favorite }), '/api/v1/watch/home'),
+    watchPlayed:      (id, played) => invalidateAfter(post(`/api/v1/watch/items/${encodeURIComponent(id)}/played`, { played }), '/api/v1/watch/home'),
     mobileLibrary: (kind = 'movies', start = 0, search = '', sort = 'recent') => get('/api/v1/jellyfin/library?' + qs({kind, start, limit: 60, search, sort})),
     mobileEpisodes: (id, start=0) => get('/api/v1/jellyfin/library/' + encodeURIComponent(id) + '/episodes?' + qs({start})),
     mobileTitle: (id) => get('/api/v1/jellyfin/library/' + encodeURIComponent(id)),

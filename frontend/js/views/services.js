@@ -1,6 +1,6 @@
 function servicesView() {
   return {
-    section: 'health',
+    section: 'account', // Account is first for everyone; Server is in the admin group
     mobileSettingsDetail: false,
     mobileAppSwitcherOpen: false,
 
@@ -156,22 +156,14 @@ function servicesView() {
     cleanupLoading: false,
     cleanupStatus: '',
     libraryCleanup: { mangaLibrary: [], mangaHistory: [], movies: [] },
+    // Shown in Settings → Updates (Advanced). Newest first; keep it short.
     changelogItems: [
-      { version: '206', title: 'Subpage hero artwork', detail: 'Watch, Read, Listen, and Queue heroes now show relevant cover art from movies, manga/books, albums, and queue-adjacent recommendations.' },
-      { version: '205', title: 'Subpage search result placement', detail: 'Home subpage search results now appear directly below the search bar before the action cards.' },
-      { version: '204', title: 'Approved Home subpages', detail: 'Implemented Watch, Read, Listen, and Queue as full in-Home subpages with their own hero, cards, rails, and action panels.' },
-      { version: '203', title: 'Home tab workspaces', detail: 'Removed the generic Home actions card, made Watch/Read/Listen/Queue open richer in-Home workspaces, and started Home recommendations earlier.' },
-      { version: '202', title: 'Home carousel and hubs', detail: 'The Home hero now swipes and auto-rotates recommendations, Home mode buttons reveal inline hub cards, and torrent category handoff keeps the tab pill aligned.' },
-      { version: '201', title: 'Home result handoff', detail: 'Home shortcuts now stay highlighted, and opened search results land on the exact manga, torrent, book, audiobook, music, or file context.' },
-      { version: '200', title: 'Inline Home search', detail: 'Home search, recommendations, and media shortcuts now show results on Home first instead of jumping to other tabs.' },
-      { version: '199', title: 'Cinematic Home rebuild', detail: 'Rebuilt Home from the approved V2-1 mockup with a media hero, universal search, visual recommendation shelf, and quieter review panels.' },
-      { version: '198', title: 'Home visual polish', detail: 'Refined the Home dashboard with softer iOS/macOS-style glass, cleaner search, recommendation cards, and status panels.' },
-      { version: '197', title: 'Home dashboard search and recommendations', detail: 'Turned Activity into Home with universal media search, recommendation cards, and the existing review/work panels below.' },
-      { version: '196', title: 'Review dashboard and cleanup tools', detail: 'Added Needs Review, final filename previews, source badges, duplicate cleanup, and this changelog.' },
-      { version: '195', title: 'Smaller manga reader top button', detail: 'Reduced the floating reader scroll-to-top control and softened its shadow.' },
-      { version: '194', title: 'Torrent review improvements', detail: 'Added delete from review, TMDB title/year matching, and canonical movie/episode filenames.' },
-      { version: '193', title: 'Manga library sorting', detail: 'Added filters for title, updates only, recently viewed, recently updated, recently added, and A-Z.' },
-      { version: '192', title: 'Manga source and reader fixes', detail: 'Improved source matching, cover fallback, duplicate history handling, and reader navigation.' },
+      { version: '466', title: 'Every page in the new style', detail: 'Sub-pages share one heading style, white primary buttons and glass panels; squeezed columns in Reading lists and Apps are fixed.' },
+      { version: '465', title: 'Fewer tabs', detail: 'Each app is Home plus Library. Transfers live in Downloads, Playlists, Audiobooks and Lists are Library filters, and Settings starts with your Account.' },
+      { version: '464', title: 'Streaming-style Music, Books and Manga', detail: 'Music has a greeting, quick picks and album pages; Books show cover art and a hero; Home shows what to watch next.' },
+      { version: '463', title: 'Watch and the in-app player', detail: 'A Netflix-style Watch library and a player with subtitles, audio tracks, skip intro and next episode.' },
+      { version: '462', title: 'Glass notifications', detail: 'Toasts, a notification centre on the bell and one shared confirm dialog.' },
+      { version: '461', title: 'Simple and Advanced', detail: 'PiMedia starts simple; diagnostics, repair and environment tools appear with the Advanced tools switch.' },
     ],
 
     async lazyInit() {
@@ -1479,13 +1471,15 @@ function servicesView() {
       }
     },
 
-    openConfirm({ title, message, actionLabel = 'Confirm', tone = '', onConfirm }) {
-      this.confirmTitle = title || 'Confirm';
-      this.confirmMessage = message || '';
-      this.confirmActionLabel = actionLabel;
-      this.confirmTone = tone;
-      this._confirmAction = onConfirm;
-      this.confirmOpen = true;
+    async openConfirm({ title, message, actionLabel = 'Confirm', tone = '', onConfirm }) {
+      // Uses the shared glass confirm dialog; 'bad' tone is destructive.
+      const ok = await Alpine.store('app').confirm({
+        title: title || 'Are you sure?',
+        message: message || '',
+        confirmLabel: actionLabel,
+        tone: tone === 'bad' ? 'danger' : 'primary',
+      });
+      if (ok && typeof onConfirm === 'function') await onConfirm();
     },
 
     closeConfirm() {
@@ -1569,6 +1563,27 @@ function servicesView() {
     svcStatusClass(svc) {
       if (!svc) return 'pill bad';
       return svc.ok ? 'pill ok' : 'pill bad';
+    },
+
+    // ── Library-kit Server section (desktop) ──────────────────────────────
+    // [health key, name, what it does, has a library rescan]
+    lkServices: [
+      ['jellyfin', 'Jellyfin', 'Movies and TV', true],
+      ['navidrome', 'Navidrome', 'Music', true],
+      ['audiobookshelf', 'Audiobookshelf', 'Audiobooks', true],
+      ['transmission', 'Transmission', 'Downloads', false],
+      ['immich', 'Immich', 'Photos', false],
+    ],
+    lkUptime(seconds) {
+      const s = Number(seconds || 0);
+      if (s >= 86400) return `${Math.floor(s / 86400)} days`;
+      if (s >= 3600) return `${Math.floor(s / 3600)} h`;
+      return `${Math.max(1, Math.floor(s / 60))} min`;
+    },
+    lkRescan(key) {
+      if (key === 'jellyfin') return this.rescanJellyfin();
+      if (key === 'navidrome') return this.rescanNavidrome();
+      if (key === 'audiobookshelf') return this.rescanAudiobookshelf();
     },
 
     svcStatusText(svc) {
@@ -1709,17 +1724,18 @@ function servicesView() {
 
     mobileSettingsTitle() {
       return {
-        account: 'Profile & session',
-        apps: 'Phone & tablet apps',
-        ereaders: 'Linked e-readers',
-        health: 'Service health',
+        account: 'Account',
+        apps: 'Apps',
+        ereaders: 'Kindle & Kobo',
+        health: 'Server',
         storage: 'Storage',
-        library: 'Library',
-        manga: 'Manga sources',
-        navidrome: 'Music services',
-        help: 'Help & addresses',
+        library: 'Media sources',
+        manga: 'Media sources',
+        navidrome: 'Media sources',
+        help: 'Help',
         users: 'Users',
-        admin: 'Administration',
+        admin: 'Admin',
+        env: 'Environment',
         updates: 'Updates',
       }[this.section] || 'Settings';
     },

@@ -60,7 +60,7 @@
   /* ── Appearance ─────────────────────────────────────────────────────── */
   const root = document.documentElement;
   let mode = MODES.includes(read('hl_glass', 'soft')) ? read('hl_glass', 'soft') : 'soft';
-  let wallpaper = read('hl_wallpaper', WALLPAPERS[0][0]);
+  let wallpaper = read('hl_wallpaper', 'fjord-sunrise');
   if (!WALLPAPERS.some(([id]) => id === wallpaper)) wallpaper = WALLPAPERS[0][0];
 
   function applyMode() {
@@ -91,6 +91,8 @@
     get mode() { return mode; },
     get wallpaper() { return wallpaper; },
     setMode(m) { if (!MODES.includes(m)) return; mode = m; write('hl_glass', m); applyMode(); refresh(); },
+    get advanced() { return root.classList.contains('gs-advanced'); },
+    setAdvanced(on) { write('hl_advanced', on ? '1' : '0'); root.classList.toggle('gs-advanced', !!on); refresh(); window.dispatchEvent(new CustomEvent('pimedia:advanced', { detail: !!on })); },
     setWallpaper(id) { if (!WALLPAPERS.some(([w]) => w === id)) return; wallpaper = id; write('hl_wallpaper', id); setScene(); },
   };
 
@@ -108,18 +110,23 @@
     side = document.createElement('aside');
     side.className = 'gsSide gsGlass';
     side.setAttribute('aria-label', 'PiMedia');
-    let n = 0;
     const items = APPS.map(a => {
       if (a.group) return `<div class="gsGroup">${esc(a.group)}</div>`;
-      n += 1;
-      return `<button type="button" class="gsApp" data-tab="${a.tab}" title="${esc(a.label)}">${svg(a.icon)}<span class="gsLabel">${esc(a.label)}</span><span class="gsBadge" hidden></span><kbd>${n}</kbd></button>`
+      return `<button type="button" class="gsApp" data-tab="${a.tab}" title="${esc(a.label)}">${svg(a.icon)}<span class="gsLabel">${esc(a.label)}</span><span class="gsBadge" hidden></span></button>`
         + (a.subs ? `<div class="gsSubs" data-subs="${a.tab}"><div></div></div>` : '');
     }).join('');
     side.innerHTML = `
       <button type="button" class="gsBrand" data-go="activity" title="Home"><img src="/img/logo.svg" alt="" /><div><strong>PiMedia</strong><small>Home server</small></div></button>
       <button type="button" class="gsSearch" data-palette title="Search everything (⌘K)">${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
       <div class="gsScroll"><nav class="gsNav"><span class="gsLens is-gone"></span>${items}</nav></div>
-      <div class="gsFoot"><button type="button" class="gsMe" data-account><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button></div>`;
+      <div class="gsFoot">
+        <button type="button" class="gsDock gsDockDl" data-go="queue" hidden>
+          <span class="gsDockRow">${svg('queue')}<span class="gsDockText"><strong></strong><small></small></span><em></em></span>
+          <span class="gsDockBar"><b></b></span>
+        </button>
+        <div class="gsDockPlayer" aria-hidden="true"></div>
+        <button type="button" class="gsMe" data-account><span class="gsAvatar">U</span><div><strong>Account</strong><small>Profile &amp; sign out</small></div></button>
+      </div>`;
     document.body.append(side);
     nav = side.querySelector('.gsNav');
     lens = side.querySelector('.gsLens');
@@ -136,13 +143,14 @@
     window.addEventListener('resize', schedule, { passive: true });
     document.addEventListener('keydown', onKey);
 
-    // Sections live in each app's own sidebar; watch those for changes.
+    // Sections live in each app's own sidebar; watch those for changes,
+    // including x-text count updates (text nodes), so badges stay live.
     new MutationObserver(records => {
       for (const r of records) {
-        const t = r.target;
-        if (t.closest && !t.closest('.gsSide, .gsTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
+        const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        if (t?.closest && !t.closest('.gsSide, .gsTabs, .gsTopTabs') && t.closest('aside, nav, .settingsSidebar')) { schedule(); return; }
       }
-    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   }
 
   function app() { return store('app'); }
@@ -194,13 +202,17 @@
     navs.forEach(navEl => {
       navEl.querySelectorAll(':scope > button:not([class*="Brand"])').forEach(b => {
         if (b.style.display === 'none' || b.hidden) return;
+        if (b.classList.contains('gsAdv') && !root.classList.contains('gs-advanced')) return;
         const strong = b.querySelector('strong');
         const span = b.querySelector(':scope > span:not(:has(svg))') || null;
         const label = (strong?.textContent || span?.textContent || b.textContent || '').trim();
         if (!label) return;
         const badgeEl = b.querySelector(':scope > i');
         const badge = badgeEl && visible(badgeEl) ? badgeEl.textContent.trim() : '';
-        out.push({ el: b, label, badge: badge && badge !== '0' ? badge : '', on: b.classList.contains('active') });
+        // Only an <i> that shows when non-zero is something to act on. One
+        // that is always shown is a library total; leave it off the sidebar.
+        const total = !!badgeEl && !badgeEl.hasAttribute('x-show');
+        out.push({ el: b, label, badge: badge && badge !== '0' && !total ? badge : '', on: b.classList.contains('active') });
       });
     });
     return out;
@@ -216,7 +228,9 @@
     if (container.dataset.sig === sig) return;
     container.dataset.sig = sig;
     const keep = kind === 'tabs' ? container.querySelector('.gsLens') : null;
-    container.innerHTML = subs.map((s, i) => kind === 'tabs'
+    container.innerHTML = subs.map((s, i) => kind === 'top'
+      ? `<button type="button" role="tab" data-sub="${i}" aria-selected="${s.on}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}${s.badge ? `<i>${esc(s.badge)}</i>` : ''}</button>`
+      : kind === 'tabs'
       ? `<button type="button" data-sub="${i}" class="${s.on ? 'is-on' : ''}">${esc(s.label)}</button>`
       : `<button type="button" class="gsSub ${s.on ? 'is-on' : ''}" data-sub="${i}"><span class="gsLabel">${esc(s.label)}</span>${s.badge ? `<span class="gsBadge">${esc(s.badge)}</span>` : ''}</button>`).join('');
     if (keep) container.prepend(keep);
@@ -272,7 +286,10 @@
 
     // The lens follows the current app row; wait for the sections to open first.
     placeLens(lens, current, false);
-    if (lastTab !== tab) { lastTab = tab; setTimeout(() => placeLens(lens, current, false), 440); }
+    if (lastTab !== tab) { lastTab = tab; setTimeout(() => placeLens(lens, current, false), 440); setTimeout(schedule, 120); setTimeout(schedule, 600); }
+
+    paintDock();
+    paintTopBar(tab, curSubs);
 
     const user = a?.user || {};
     const name = user.display_name || user.username || user.sub || 'Account';
@@ -289,6 +306,62 @@
     if (rail) placeLens(tabsLens, tabsInner.querySelector('.is-on'), true);
   }
 
+  /* ── Sidebar dock: active downloads at a glance ───────────────────── */
+  function paintDock() {
+    const dock = side.querySelector('.gsDockDl');
+    const q = store('queue');
+    const items = (q?.torrentItems || []).filter(i => ['queued', 'downloading', 'processing', 'finalising', 'moving'].includes(String(i.status || '').toLowerCase()));
+    const count = Number(q?.activeCount || 0) || items.length;
+    dock.hidden = !count;
+    if (!count) return;
+    const lead = items.find(i => String(i.status || '').toLowerCase() === 'downloading') || items[0];
+    const pct = Math.max(0, Math.min(100, Math.round(Number(lead?.progress ?? lead?.downloadPercent ?? 0))));
+    dock.querySelector('strong').textContent = `${count} downloading`;
+    dock.querySelector('small').textContent = lead ? (lead.display_title || lead.title || lead.name || '') : 'Music and video requests';
+    dock.querySelector('em').textContent = lead ? `${pct}%` : '';
+    dock.querySelector('.gsDockBar b').style.width = `${lead ? pct : 0}%`;
+    dock.querySelector('.gsDockBar').hidden = !lead;
+  }
+
+  /* ── Desktop top bar: app name + section tabs live on the page ──────── */
+  let topTabs = null, topTitle = null, topHeader = null;
+  function currentHeader() {
+    const heads = document.querySelectorAll('header[class*="DesktopV"], header.utilityDesktopV2Top');
+    for (const h of heads) {
+      // offsetParent is null inside fixed pages (Files, Offline), so test the box.
+      const r = h.getBoundingClientRect();
+      if (r.width > 300 && r.height > 0 && getComputedStyle(h).visibility !== 'hidden') return h;
+    }
+    return null;
+  }
+  function paintTopBar(tab, subs) {
+    const wide = window.innerWidth >= 1024;
+    const header = wide && tab !== 'settings' ? currentHeader() : null;
+    if (topHeader && topHeader !== header) {
+      topHeader.classList.remove('gsTopBar');
+      topTitle?.remove(); topTabs?.remove();
+      topTitle = topTabs = null;
+    }
+    topHeader = header;
+    if (!header) return;
+    const def = APPS.find(x => x.tab === tab);
+    if (!topTitle) {
+      header.classList.add('gsTopBar');
+      topTitle = document.createElement('h1');
+      topTitle.className = 'gsTopTitle';
+      topTabs = document.createElement('div');
+      topTabs.className = 'gsTopTabs';
+      topTabs.setAttribute('role', 'tablist');
+      topTabs.addEventListener('click', onSubClick);
+      const first = header.firstElementChild;
+      first.after(topTitle, topTabs);
+    }
+    topTitle.textContent = def?.label || '';
+    const list = subs.length > 1 ? subs : [];
+    paintSubs(topTabs, list, 'top');
+    topTabs.hidden = !list.length;
+  }
+
   function start() {
     build();
     const wait = () => {
@@ -298,12 +371,27 @@
         const a = store('app');
         void a.activeTab; void a.authed; void a.attentionCount; void a.user;
         void store('queue')?.activeCount;
+        (store('queue')?.torrentItems || []).forEach(i => { void i.progress; void i.status; });
         schedule();
       });
     };
     document.addEventListener('alpine:initialized', wait, { once: true });
     if (window.Alpine?.version) wait();
   }
+
+  // On desktop each page scrolls inside its own workspace (so the top bar can
+  // stay pinned the same way everywhere). Code that scrolls the window to the
+  // top also scrolls whichever workspace is showing.
+  const PAGE_SCROLLERS = '.musicDesktopV2Workspace, .booksDesktopV2Workspace, .homeDesktopV2Workspace, .torrentDesktopV3Workspace, .mangaDesktopV2 .torrentCinemaMain';
+  const nativeScrollTo = window.scrollTo.bind(window);
+  window.scrollTo = function scrollTo(a, b) {
+    nativeScrollTo(a, b);
+    const top = (a && typeof a === 'object') ? a.top : b;
+    if (typeof top !== 'number') return;
+    document.querySelectorAll(PAGE_SCROLLERS).forEach((el) => {
+      if (el.getClientRects().length && el.scrollHeight > el.clientHeight) el.scrollTop = top;
+    });
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();

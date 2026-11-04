@@ -387,6 +387,35 @@ function filesView() {
       return this.searchResults.length ? this.searchResults : this.displayItems;
     },
 
+    // ── Library-kit Files page (desktop) ─────────────────────────────────
+    lkCheck(item) {
+      this.selectionMode = true;
+      this.toggleSelect(item);
+    },
+    lkFirstSelected() {
+      const rel = [...this.selected][0];
+      return this.desktopFileRows().find(item => item.rel === rel) || null;
+    },
+    lkSummary() {
+      const n = (count, word) => count ? `${count} ${word}${count === 1 ? '' : 's'}` : '';
+      return [n(this.folderCount, 'folder'), n(this.fileCount, 'file'), this.fileCount ? this.totalSize : ''].filter(Boolean).join(' · ') || 'Empty folder';
+    },
+    lkSort(key) {
+      if (this.sortBy === key) this.sortAsc = !this.sortAsc;
+      else { this.sortBy = key; this.sortAsc = key === 'name'; }
+    },
+    // Folder colour hints at what's inside, files by type.
+    lkFileTone(item = {}) {
+      const name = String(item.name || '').toLowerCase();
+      if (item.is_dir) {
+        if (/music|audio|song/.test(name)) return 'purple';
+        if (/book|manga|comic/.test(name)) return 'orange';
+        if (/youtube|video/.test(name)) return 'red';
+        return 'blue';
+      }
+      return { video: 'blue', audio: 'purple', book: 'orange', image: 'green' }[this.desktopFileIcon(item)] || '';
+    },
+
     desktopFileIcon(item = {}) {
       if (item.is_dir) return 'folder';
       const type = this.fileTypeLabel(item).toLowerCase();
@@ -516,6 +545,13 @@ function filesView() {
 
     async deleteSelected() {
       if (this.deletingSelected || this.selectedCount === 0) return;
+      const n = this.selectedCount;
+      const ok0 = await Alpine.store('app').confirm({
+        title: `Delete ${n} item${n !== 1 ? 's' : ''}?`,
+        message: 'They are removed from the server. This can\'t be undone.',
+        confirmLabel: 'Delete', tone: 'danger', icon: 'trash',
+      });
+      if (!ok0) return;
       this.deletingSelected = true;
       const rels = [...this.selected];
       let ok = 0, fail = 0;
@@ -564,7 +600,13 @@ function filesView() {
       if (!this.guardWrite(item)) return;
       e?.stopPropagation();
       this.deleteItem = item;
-      this.deleteOpen = true;
+      const isDir = !!(item?.is_dir || item?.type === 'dir' || item?.kind === 'folder');
+      Alpine.store('app').confirm({
+        title: `Delete ${item?.name || 'this item'}?`,
+        message: isDir ? 'The folder and everything inside it are deleted from the server. This can’t be undone.' : 'The file is deleted from the server. This can’t be undone.',
+        confirmLabel: isDir ? 'Delete folder' : 'Delete file',
+        tone: 'danger',
+      }).then(ok => { if (ok) this.confirmDelete(); else this.deleteItem = null; });
     },
 
     async confirmDelete() {
@@ -573,7 +615,7 @@ function filesView() {
       try {
         await API.filesDelete(this.deleteItem.rel, this.rootForItem(this.deleteItem));
         this.deleteOpen = false;
-        Alpine.store('app').toast('Deleted', 'ok');
+        Alpine.store('app').toast(`Deleted ${this.deleteItem?.name || ''}`.trim(), 'ok');
         await this.loadDir(this.path);
       } catch (e) {
         Alpine.store('app').toast(e.message, 'bad');

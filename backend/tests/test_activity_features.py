@@ -469,14 +469,15 @@ def test_frontend_activity_contract():
     assert 'x-init="$store.app.start()"' in html
     assert "Promise.resolve(view.lazyInit())" in app_js
     for view_name in (
-        "activity.js", "torrents.js", "music-cinema.js", "music.js",
+        "activity.js", "torrents.js", "music-cinema.js",
         "queue.js", "files.js", "services.js", "manga-cinema.js",
-        "manga.js", "books.js", "audiobooks.js", "offline-page.js",
+        "manga.js", "books.js", "offline-page.js",
     ):
         view_js = (root / "frontend/js/views" / view_name).read_text()
         assert "lazyInit()" in view_js
         assert "async init()" not in view_js
-    assert "attentionCount" in app_js and "_refreshAttentionFromQueues" in app_js
+    # The server summary is the only source of the Home badge count.
+    assert "attentionCount" in app_js and "_refreshAttentionFromQueues" not in app_js
     assert 'id="loginUsername" name="username"' in html
     assert 'id="loginPassword" name="password"' in html
     assert 'autocomplete="current-password"' in html
@@ -517,3 +518,25 @@ def test_frontend_activity_contract():
     assert "unifiedQueuePanel" in html and "Download Center" in html and "Stuck Resolver" in html and "unifiedItems" in queue_js
     assert "toggleUqSection" in queue_js and "hl_uq_collapsed" in queue_js
     assert "pimedia-shell-v" in sw
+
+
+def test_needs_review_badge_counts_each_item_once(monkeypatch, tmp_path):
+    from app.routers import torrents as torrents_router
+
+    monkeypatch.setattr(activity_router, "get_settings", lambda: _settings(tmp_path))
+    monkeypatch.setattr(activity, "get_settings", lambda: _settings(tmp_path), raising=False)
+    ready = [{"id": "a", "title": "Unsure"}, {"id": "b", "title": "Auto"}]
+    monkeypatch.setattr(torrent_queue, "all_items", lambda state="all": ready if state == "ready" else [])
+    monkeypatch.setattr(activity_router, "_queue_music_items", lambda: [{"request_id": "m1", "status": "FAILED", "title": "Song"}])
+    monkeypatch.setattr(torrents_router, "awaiting_auto_move", lambda qid: qid == "b")
+    monkeypatch.setattr(activity, "attention_is_dismissed", lambda owner, item_id: False)
+    monkeypatch.setattr(activity, "notification_preferences", lambda owner: {"failed_imports": True})
+
+    ids = [item["id"] for item in activity_router._needs_review_items("alice")]
+    assert ids.count("torrent:a") == 1 and "torrent:b" not in ids and "music:m1" in ids
+    # The summary alerts no longer repeat the same torrents and music jobs.
+    alert_ids = {alert["id"] for alert in activity_router._build_alerts_sync()}
+    assert not alert_ids & {"torrent-review", "music-failed"}
+
+    monkeypatch.setattr(activity, "notification_preferences", lambda owner: {"failed_imports": False})
+    assert [item["id"] for item in activity_router._needs_review_items("alice")] == ["torrent:a"]

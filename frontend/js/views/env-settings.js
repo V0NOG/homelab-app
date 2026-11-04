@@ -136,7 +136,7 @@ function envSettings() {
     },
 
     async envRestart() {
-      if (!confirm('Restart PiMedia now? Pages reconnect in a few seconds.')) return;
+      if (!await Alpine.store('app').confirm({ title: 'Restart PiMedia?', message: 'Everyone using PiMedia is disconnected for a few seconds. Pages reconnect by themselves.', confirmLabel: 'Restart', icon: 'restart' })) return;
       this.envRestarting = true;
       try {
         await API.adminEnvRestart();

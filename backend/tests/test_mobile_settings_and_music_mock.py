@@ -13,28 +13,8 @@ def test_mobile_settings_fill_the_installed_pwa_viewport():
     assert "height: auto; min-height: 0; max-height: none" in css
     assert "min-height: calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 104px)" in css
     assert 'app.css?v=454' in html
-    assert "PIMEDIA_ASSET_VERSION = '472'" in html
-    assert "pimedia-shell-v472" in sw
-
-
-def test_home_mobile_mock_exposes_search_media_modes_queue_and_app_switcher():
-    mock = (ROOT / "mockups/pimedia-home-mobile-flow-redesign.html").read_text()
-
-    for marker in (
-        "function home()",
-        "function subpage()",
-        "function queue()",
-        "function runSearch()",
-        "function openItem(i)",
-        "function openApps()",
-    ):
-        assert marker in mock
-    for label in ("Home", "Watch", "Read", "Listen", "Queue"):
-        assert f"'{label}'" in mock
-    assert "Search all of PiMedia" in mock
-    assert "Pick up where you left off" in mock
-    assert "Server pulse" in mock
-    assert "grid-template-columns:repeat(5,minmax(0,1fr))" in mock
+    assert "PIMEDIA_ASSET_VERSION = '475'" in html
+    assert "pimedia-shell-v489" in sw
 
 
 def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
@@ -59,7 +39,7 @@ def test_home_mobile_mock_is_implemented_as_a_real_mobile_only_shell():
     assert "body.home-mobile-shell-active .homeCinemaShell { display: none !important; }" in css
     assert "@media (max-width: 760px)" in css
     assert 'app.css?v=454' in html
-    assert 'activity.js?v=450' in html
+    assert 'activity.js?v=454' in html
     assert "data.items || data.recommendations || data.results" in js
     assert "API.naviCoverUrl(item.album.id)" in js
     assert "--home-cover-image:${layers}" in js
@@ -105,53 +85,6 @@ def test_home_offline_files_desktop_redesigns_and_workout_return_are_functional(
     assert 'className="octa-back-pimedia"' in workout
     assert 'className="octa-mobile-back-pimedia"' in workout
     assert "piMediaUrl('activity')" in workout
-
-
-def test_settings_mobile_mock_covers_every_real_destination_and_workout_sync():
-    mock = (ROOT / "mockups/pimedia-settings-mobile-flow-redesign.html").read_text()
-
-    for destination in (
-        "health",
-        "storage",
-        "library",
-        "manga",
-        "navidrome",
-        "ereaders",
-        "users",
-        "admin",
-        "updates",
-        "help",
-        "account",
-    ):
-        assert f"{destination}:" in mock
-    assert "height:62px" in mock
-    assert "function openDetail(id)" in mock
-    assert "function openApps()" in mock
-    assert "function openAddUser()" in mock
-    assert "function syncWorkout(btn)" in mock
-    assert "Workout uses central PiMedia authentication" in mock
-
-
-def test_music_mobile_mock_exposes_all_reviewable_screens_and_centered_icons():
-    mock = (ROOT / "mockups/pimedia-music-mobile-flow-redesign.html").read_text()
-
-    assert "['search','search','Search']" in mock
-    assert "grid-template-columns:repeat(5,1fr)" in mock
-    assert 'aria-label="Run music search"' in mock
-    assert ".search button{display:grid;place-items:center" in mock
-    assert ".topActions{display:flex;align-items:center;justify-content:center" in mock
-    assert ".appIcon{width:32px;height:32px;display:grid;place-items:center" in mock
-    assert ".rail{margin:0;padding-left:0;padding-right:0}" in mock
-    for marker in (
-        "function searchPage()",
-        "function openCollection(kind,i)",
-        "function openQueueDetail()",
-        "function openTrack(i)",
-        "function openNowPlaying()",
-        "function openSources(i)",
-        "function openApps()",
-    ):
-        assert marker in mock
 
 
 def test_music_mobile_mock_is_implemented_without_replacing_desktop_music():

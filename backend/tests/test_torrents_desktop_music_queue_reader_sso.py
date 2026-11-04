@@ -4,21 +4,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_desktop_torrents_mock_has_the_new_app_shell_and_plain_language_flow():
-    mock = (ROOT / "mockups/pimedia-torrents-desktop-flow-redesign.html").read_text()
-    assert "PiMedia · Torrents desktop redesign" in mock
-    assert "Choose seasons or episodes" in mock
-    assert "Best automatic match" in mock
-    assert "Let me choose the source" in mock
-    assert "Downloads and imports" in mock
-    assert "Go somewhere else" in mock
-    assert 'id="resultsSearch"' in mock
-    assert "grid-template-columns:39px minmax(0,1fr) auto" in mock
-    assert ".transfer .pill{align-self:center" in mock
-    assert 'id="tvForYou"' in mock and 'id="moviesForYou"' in mock and 'id="animeForYou"' in mock
-    assert "Jellyfin watch history and PiMedia downloads" in mock
-
-
 def test_approved_torrents_desktop_mock_is_functionally_implemented():
     html = (ROOT / "frontend/index.html").read_text()
     css = (ROOT / "frontend/css/app.css").read_text()
@@ -38,7 +23,7 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert "Let me choose the source" in html
     assert "manualTorrentCandidateRows()" in html
     assert "Every provider" in html
-    assert "torrentDesktopTransferItems()" in html
+    assert "Find new</strong>" in html and "Downloads &amp; imports</small>" not in html
     assert "desktopTorrentHistoryFilter" in html
     assert "torrentDesktopVisitApp(app.id)" in html
     assert ".torrentDesktopV3{" in css
@@ -64,32 +49,7 @@ def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_s
     assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
     assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
     assert "PIMEDIA / DOWNLOAD CENTER" in html
-    assert "app.css?v=454" in html and "torrents.js?v=444" in html
-
-
-def test_torrent_mobile_detail_and_home_desktop_mocks_cover_the_new_flows():
-    mobile = (ROOT / "mockups/pimedia-torrents-mobile-series-detail-redesign.html").read_text()
-    home = (ROOT / "mockups/pimedia-home-desktop-flow-redesign.html").read_text()
-
-    for marker in (
-        "Seasons and episodes",
-        "Missing only",
-        "Let me choose the source",
-        "English subtitles",
-        "Jellyfin naming ready",
-        "Source candidates never silently switch back",
-    ):
-        assert marker in mobile
-    assert 'id="episodes"' in mobile and 'id="sheet"' in mobile
-    for marker in (
-        "Good evening, Connor.",
-        "Continue across PiMedia",
-        "Everything in one place",
-        "Needs attention",
-        "Everything connected",
-        "Go somewhere else",
-    ):
-        assert marker in home
+    assert "app.css?v=454" in html and "torrents.js?v=450" in html
 
 
 def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity():

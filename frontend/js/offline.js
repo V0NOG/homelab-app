@@ -1,11 +1,12 @@
 const PiMediaOffline = (() => {
   const DB_NAME = 'pimedia-offline-v1';
-  const DB_VERSION = 5;
+  const DB_VERSION = 6;
   const MANGA_STORE = 'manga_chapters';
   const BOOK_STORE = 'books';
   const FILE_STORE = 'files';
   const MUSIC_STORE = 'music_tracks';
   const BLOB_STORE = 'media_blobs';
+  const AUDIOBOOK_STORE = 'audiobooks';
   const CACHE_NAME = 'pimedia-offline-media-v1';
   let dbPromise = null;
 
@@ -40,6 +41,11 @@ const PiMediaOffline = (() => {
         if (!db.objectStoreNames.contains(BLOB_STORE)) {
           const store = db.createObjectStore(BLOB_STORE, { keyPath: 'id' });
           store.createIndex('saved_at', 'saved_at');
+        }
+        if (!db.objectStoreNames.contains(AUDIOBOOK_STORE)) {
+          const store = db.createObjectStore(AUDIOBOOK_STORE, { keyPath: 'id' });
+          store.createIndex('saved_at', 'saved_at');
+          store.createIndex('title', 'title');
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -625,6 +631,9 @@ const PiMediaOffline = (() => {
       browser_transcoded: !!item?.browser_transcoded,
       original_ext: item?.original_ext || '',
       original_filename: item?.original_filename || '',
+      jellyfin_id: item?.jellyfin_id || '',
+      series_title: item?.series_title || '',
+      poster_url: item?.poster_url || '',
       url: stableUrl,
       saved_at: now,
       updated_at: now,
@@ -751,6 +760,176 @@ const PiMediaOffline = (() => {
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(result.url), 120000);
     return result.item;
+  }
+
+  // Movies and episodes: the server makes an H.264/AAC MP4 copy first (the
+  // same browser-video copy Files uses), then the browser keeps that copy.
+  // onProgress gets { phase: 'transcode' | 'save', progress, saved, total }.
+  async function saveLibraryVideo(item, onProgress) {
+    const root = String(item?.root || '');
+    const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!root || !rel) throw new Error('This video is missing its library path');
+    const api = typeof API !== 'undefined' ? API : null;
+    if (!api?.filesBrowserVideoLink) throw new Error('PiMedia is not connected');
+    await requestPersistentStorage();
+    const label = item?.title || item?.filename || rel.split('/').pop() || 'Video';
+    let saving = false;
+    let stopped = false;
+    const poll = async () => {
+      while (!stopped && !saving) {
+        try {
+          const status = await api.filesBrowserVideoStatus(rel, root);
+          if (!stopped && !saving) onProgress?.({ phase: 'transcode', progress: Math.max(2, Math.min(99, Number(status.progress || 2))), complete: !!status.complete });
+        } catch { /* status is best effort */ }
+        await new Promise(resolve => setTimeout(resolve, 2500));
+      }
+    };
+    poll();
+    try {
+      const data = await api.filesBrowserVideoLink(rel, root, { force_transcode: true });
+      const url = new URL(data.direct_url || data.url, location.origin).href;
+      const outputName = data.filename || `${String(item?.filename || label).replace(/\.[^.]+$/, '')}.browser.mp4`;
+      const outputType = data.content_type || 'video/mp4';
+      return await saveFile({
+        ...item,
+        root,
+        rel,
+        title: label,
+        filename: outputName,
+        name: outputName,
+        ext: extFromName(outputName) || 'mp4',
+        type: outputType,
+        browser_playable: true,
+        browser_transcoded: true,
+        original_ext: extFromName(item?.filename || rel),
+        original_filename: item?.filename || rel.split('/').pop() || '',
+      }, url, progress => {
+        saving = true;
+        const total = Number(progress.total || 1);
+        const saved = Number(progress.saved || progress.bytes || 0);
+        onProgress?.({ phase: 'save', saved, total, progress: Math.round((saved / Math.max(1, total)) * 100) });
+      }, {
+        contentType: outputType,
+        streamToCache: true,
+        minBytes: 512 * 1024,
+        blockedContentTypes: ['text/html', 'application/json', 'text/plain'],
+        invalidMessage: 'PiMedia could not create a browser-compatible video copy.',
+      });
+    } finally {
+      stopped = true;
+    }
+  }
+
+  function audiobookKey(itemOrId) {
+    const value = typeof itemOrId === 'object' ? (itemOrId?.id || itemOrId?.rel || itemOrId?.title) : itemOrId;
+    const clean = String(value || '').trim();
+    return clean.startsWith('audiobook:') ? clean : `audiobook:${clean}`;
+  }
+
+  function audiobookCoverKey(itemOrId) {
+    return `/__offline_audiobook_covers/${encodeURIComponent(audiobookKey(itemOrId))}`;
+  }
+
+  // An audiobook is one record listing its tracks; each track's audio lives
+  // at /__offline_files/audiobooks/<rel>, which the service worker serves.
+  async function saveAudiobook(book, tracks, onProgress) {
+    const id = audiobookKey(book);
+    const parts = (tracks || []).filter(track => track?.rel && track?.url);
+    if (id === 'audiobook:' || !parts.length) throw new Error('This audiobook has no tracks to download');
+    await requestPersistentStorage();
+    const grandTotal = parts.reduce((sum, track) => sum + Number(track.size || 0), 0);
+    let before = 0;
+    const saved = [];
+    for (const [index, track] of parts.entries()) {
+      const rel = String(track.rel).replace(/\\/g, '/').replace(/^\/+/, '');
+      const stableUrl = offlineFileBlobKey('audiobooks', rel);
+      const res = await fetch(track.url, { cache: 'reload', credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`Could not download part ${index + 1} (${res.status})`);
+      const type = res.headers.get('content-type') || preferredFileType(track, 'audio/mpeg');
+      if (!String(type).toLowerCase().startsWith('audio/') && !String(type).toLowerCase().startsWith('video/mp4')) {
+        throw new Error('The audiobook link returned a page instead of audio');
+      }
+      const report = progress => {
+        const done = before + Number(progress.saved || 0);
+        const total = Math.max(grandTotal, done, 1);
+        onProgress?.({ saved: done, total, part: index + 1, parts: parts.length, progress: Math.round((done / total) * 100) });
+      };
+      let stored = await cacheWithProgress(stableUrl, res, report, type, Number(track.size || 0));
+      if (!stored) {
+        const blob = await blobWithProgress(res, report, Number(track.size || 0));
+        stored = await putMediaBlobRecord(stableUrl, blob, type);
+        await cachePut(stableUrl, new Response(blob, { headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes' } })).catch(() => false);
+      }
+      const size = Number(stored.size || track.size || 0);
+      before += size;
+      saved.push({ rel, title: track.title || track.filename || `Part ${index + 1}`, filename: track.filename || rel.split('/').pop(), url: stableUrl, size, type });
+    }
+    let coverKey = '';
+    // Only same-origin artwork: the page's CSP blocks fetches to cover sites.
+    const sameOriginCover = (() => {
+      try { return !!book?.coverUrl && new URL(book.coverUrl, location.origin).origin === location.origin; } catch { return false; }
+    })();
+    if (sameOriginCover) {
+      try {
+        const res = await fetch(book.coverUrl, { credentials: 'same-origin' });
+        if (res.ok && String(res.headers.get('content-type') || '').startsWith('image/')) {
+          coverKey = audiobookCoverKey(id);
+          await putMediaBlob(coverKey, res);
+        }
+      } catch { /* the audio is still useful without artwork */ }
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const record = plainJson({
+      id,
+      kind: 'audiobook',
+      book_id: String(book?.id || ''),
+      title: book?.title || 'Audiobook',
+      author: book?.author || '',
+      cover_url: coverKey,
+      tracks: saved,
+      size: saved.reduce((sum, track) => sum + track.size, 0),
+      saved_at: now,
+      updated_at: now,
+    });
+    await storeOp(AUDIOBOOK_STORE, 'readwrite', store => store.put(record));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'audiobook', id } }));
+    return record;
+  }
+
+  async function getAudiobook(itemOrId) {
+    return await storeOp(AUDIOBOOK_STORE, 'readonly', store => requestResult(store.get(audiobookKey(itemOrId))));
+  }
+
+  async function listAudiobooks() {
+    return await storeOp(AUDIOBOOK_STORE, 'readonly', store => requestResult(store.getAll()))
+      .then(rows => (rows || []).sort((a, b) => Number(b.saved_at || 0) - Number(a.saved_at || 0)));
+  }
+
+  async function removeAudiobook(itemOrId) {
+    const existing = await getAudiobook(itemOrId);
+    if (!existing) return false;
+    for (const url of [...(existing.tracks || []).map(track => track.url), existing.cover_url].filter(Boolean)) {
+      await cacheDelete(url).catch(() => false);
+      await deleteMediaBlob(url).catch(() => false);
+    }
+    await storeOp(AUDIOBOOK_STORE, 'readwrite', store => store.delete(existing.id));
+    window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'audiobook', id: existing.id, removed: true } }));
+    return true;
+  }
+
+  // Playable URLs for a saved audiobook's tracks: blob URLs, so playback works
+  // with or without the service worker.
+  async function audiobookTrackUrls(itemOrId) {
+    const item = itemOrId?.tracks ? itemOrId : await getAudiobook(itemOrId);
+    if (!item) throw new Error('Offline audiobook is not saved');
+    const urls = [];
+    for (const track of item.tracks || []) {
+      const url = await mediaObjectUrl(track.url);
+      if (!url) throw new Error('Offline audiobook data is missing. Download it again while online.');
+      urls.push(url);
+    }
+    const coverObjectUrl = item.cover_url ? await mediaObjectUrl(item.cover_url).catch(() => '') : '';
+    return { item, urls, coverObjectUrl };
   }
 
   async function getFile(rootOrId, path = '') {
@@ -902,6 +1081,13 @@ const PiMediaOffline = (() => {
     removeMusic,
     musicObjectUrl,
     exportMusic,
+    saveLibraryVideo,
+    audiobookKey,
+    saveAudiobook,
+    getAudiobook,
+    listAudiobooks,
+    removeAudiobook,
+    audiobookTrackUrls,
     openBook,
     bookObjectUrl,
     bookReaderUrl,

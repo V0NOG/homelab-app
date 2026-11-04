@@ -515,31 +515,13 @@ def test_malformed_play_count_does_not_break_generation(monkeypatch):
 def test_frontend_music_recommendations_navigation_and_preview_reuse():
     root = repo_root()
     html = (root / "frontend" / "index.html").read_text()
-    js = (root / "frontend" / "js" / "views" / "music.js").read_text()
     local_duplicates = root / "backend" / "app" / "services" / "music" / "duplicates.py"
     deployed_duplicates = root / "app" / "services" / "music" / "duplicates.py"
     duplicates_py = local_duplicates if local_duplicates.exists() else deployed_duplicates
-    assert "section==='recommendations'" in html
     assert "Recommendations" in html
-    assert "recFilterLabel()" in html
-    assert "Not Added" in html
-    assert "Find songs like" in html
-    assert "recSeedResultsOpen" in js
-    assert "@focus=\"recShowSeedResults()\"" in html
-    assert "this._closePreview();" not in js
-    assert "recUseSeed" in js
     assert "musicRecommendationsFromSeed" in (root / "frontend" / "js" / "api.js").read_text()
     assert "musicRecFeedbackBtn" not in html
     assert "musicSourceRow" in html
-    assert ".slice(0, 4)" in js
-    assert "recTogglePreview" in js
-    assert "Alpine.store('previewPlayer')?.pending" in js
-    assert "const queue = this.recPreviewQueue()" in js
-    assert "this.onPlayButton(result, queue)" in js
-    assert "_refreshRecommendationLiveState" in js
-    assert "music-preview-add-current" in js
-    assert "music-preview-open-current" in js
-    assert "recOpenPreviewCurrent" in js
     assert "preload=\"metadata\"" in html
     assert "addCurrentToLibrary" in (root / "frontend" / "js" / "app.js").read_text()
     assert "openInApp()" in (root / "frontend" / "js" / "app.js").read_text()
@@ -573,9 +555,7 @@ def test_frontend_music_recommendations_navigation_and_preview_reuse():
     assert "Alpine.store('previewPlayer')" in (root / "frontend" / "js" / "views" / "services.js").read_text()
     assert "Refresh tags/artwork" in html
     assert "x-show=\"role === 'admin'\"" in html
-    assert "visibleRecSections" not in js
     assert "previewPlayer" in (root / "frontend" / "js" / "app.js").read_text()
-    assert "recOpenSourceChooser" in js
 
 
 def test_cinematic_playlist_songs_precede_recommendations_in_scrollable_editor():

@@ -62,8 +62,10 @@ html.gs-glass body { background: transparent !important; }
 html.gs-glass #gsScene { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #22394a; }
 #gsScene .gsSceneLayer { position: absolute; inset: -4%; background: center / cover no-repeat; opacity: 0; transition: opacity 900ms var(--gs-ease), filter 700ms var(--gs-ease); }
 #gsScene .gsSceneLayer.is-on { opacity: 1; }
-html.gs-soft #gsScene .gsSceneLayer { filter: blur(22px) saturate(125%); }
-#gsScene .gsSceneVeil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,18,26,.18), transparent 30%), var(--gs-veil); transition: background 600ms; }
+/* The wallpaper stays sharp (as in the approved mock); glass panels frost it. */
+html.gs-soft #gsScene .gsSceneLayer { filter: saturate(112%); }
+#gsScene .gsSceneVeil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,14,22,.42), rgba(8,14,22,.62)); transition: background 600ms; }
+html.gs-glass:not(.gs-soft) #gsScene .gsSceneVeil { background: linear-gradient(180deg, rgba(8,14,22,.26), rgba(8,14,22,.48)); }
 
 /* Area roots become see-through so the scene shows behind every app. */
 html.gs-glass .app-shell,
@@ -185,8 +187,6 @@ html.gs-glass .pmMobileHero {
 .gsApp.is-current:hover { background: transparent; }
 .gsApp .gsLabel { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gsBadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #f2705d; color: #fff; font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
-.gsApp kbd { font-family: inherit; font-size: 11px; color: var(--gs-ink-mute); opacity: 0; transition: opacity 200ms; }
-.gsSide:hover .gsApp:not(.is-current) kbd { opacity: .8; }
 .gsSubs { display: grid; grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows 420ms var(--gs-ease); }
 .gsSubs.is-open { grid-template-rows: 1fr; }
 .gsSubs > div { min-height: 0; display: grid; gap: 1px; padding-left: 30px; }

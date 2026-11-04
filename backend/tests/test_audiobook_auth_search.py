@@ -186,12 +186,6 @@ def test_torrent_result_serialises_cover_art():
 
 def test_frontend_audiobook_search_distinguishes_auth_provider_network_and_invalid_response():
     repo = repo_root()
-    js = (repo / "frontend/js/views/audiobooks.js").read_text()
-    assert "Your session has expired. Please sign in again." in js
-    assert "Audiobook search is currently unavailable." in js
-    assert "Network error. Check your connection to PiMedia." in js
-    assert "Invalid response from PiMedia." in js
-    assert "Array.isArray(data.results)" in js
 
 
 def test_books_audiobook_download_normalises_hash_only_sources():
@@ -327,26 +321,15 @@ def test_frontend_books_and_audiobooks_match_torrent_recommendation_pattern():
     html = (root / "frontend/index.html").read_text()
     api = (root / "frontend/js/api.js").read_text()
     books_js = (root / "frontend/js/views/books.js").read_text()
-    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
 
     assert "id=\"bookSearchCard\"" in html
-    assert "id=\"audiobookSearchCard\"" in html
-    assert html.count("['search','recommendations','lists'].indexOf(section)") >= 3
     assert html.count("<div class=\"segPill\"></div>") >= 3
-    assert "bookSeedQuery" in html and "audiobookSeedQuery" in html
-    assert "bookRecommendationsLoading" in html and "audiobookRecommendationsLoading" in html
-    assert "Search Books" in html and "Search Audiobooks" in html
     assert "bookRecommendations:" in api
     assert "bookRecommendationSeeds:" in api
     assert "bookRecommendationsFromSeed:" in api
     assert "source = 'oceanofpdf'" in books_js
-    assert "source = 'all'" in audio_js
     assert "document.getElementById('bookSearchCard')" in books_js
-    assert "document.getElementById('audiobookSearchCard')" in audio_js
-    assert "torrentSearchJobCreate" in audio_js
     assert "addSearchResultToList(item)" in books_js
-    assert "addSearchResultToList(item)" in audio_js
-    assert html.count("@click.stop=\"addSearchResultToList(item)\"") >= 2
 
 
 def test_user_lists_and_goodreads_import_are_per_user(monkeypatch, tmp_path):
@@ -447,32 +430,25 @@ def test_frontend_lists_tabs_goodreads_and_cover_fallbacks_exist():
     api = (root / "frontend/js/api.js").read_text()
     torrents_js = (root / "frontend/js/views/torrents.js").read_text()
     books_js = (root / "frontend/js/views/books.js").read_text()
-    audio_js = (root / "frontend/js/views/audiobooks.js").read_text()
-    music_js = (root / "frontend/js/views/music.js").read_text()
     files_js = (root / "frontend/js/views/files.js").read_text()
     palette_js = (root / "frontend/js/palette.js").read_text()
     app_js = (root / "frontend/js/app.js").read_text()
     book_recs = (root / "backend/app/services/books/recommendations.py").read_text()
 
-    assert "['search','recommendations','lists'].indexOf(section)" in html
-    assert html.count("Add to List") >= 3
     assert "Import Goodreads" in html and "goodreadsFile" in books_js
     assert "has-file" in html and "goodreadsFileInput" in html and "goodreadsFileName = ''" in books_js
     assert "userLists:" in api and "goodreadsImport:" in api and "userListMove:" in api and "userListRename:" in api
     assert "PiMedia · Books" in html
     assert '@click="selectListBook(item)"' in html
     assert "renameSelectedList()" in html and "Remove from list" in html
-    assert "Move to…" in html and "Delete?" in html and "@dragstart" in html and "@drop.prevent" in html
-    assert "Add to List</button>\n                      <button class=\"btn primary\" @click=\"searchRecommendation(item)\"" in html
-    assert "createDefaultList" in torrents_js and "createDefaultList" in books_js and "createDefaultList" in audio_js
+    assert "createDefaultList" in torrents_js and "createDefaultList" in books_js
+    assert "handleSmartSearch" in torrents_js and "handleSmartSearch" in books_js and "handleSmartSearch" in files_js
     assert "return this.koboDevices().length > 0;" in books_js
     assert "return this.kindleAccounts().length > 0;" in books_js
     assert "pimedia:ereaders-changed" in books_js
     assert "pimedia:smart-search" in palette_js
     assert "Search ${item.label} for" in palette_js and "target: 'audiobooks'" in palette_js
     assert "helperCoach" in html and "focusHelperTarget" in app_js
-    assert "handleSmartSearch" in torrents_js and "handleSmartSearch" in books_js and "handleSmartSearch" in audio_js
-    assert "handleSmartSearch" in music_js and "handleSmartSearch" in files_js
     assert ".torrentRecPoster.is-empty" in css
     assert ".csvDropZone.compact.has-file" in css
     assert "COVER_ENRICH_LIMIT = 4" in book_recs

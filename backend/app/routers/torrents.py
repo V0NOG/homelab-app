@@ -36,6 +36,7 @@ from fastapi.responses import JSONResponse
 from app.auth.deps import require_auth
 from app.config import get_settings
 from app.services import activity as activity_service
+from app.services import events
 from app.services import user_lists
 from app.services.books import recommendations as book_recommendations
 from app.services.books import activity as book_activity
@@ -86,6 +87,9 @@ _ALLOWED_BOOK_EXT  = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".djvu", ".fb2"
 _ALLOWED_BOOK_SIDECAR_EXT = {".jpg", ".jpeg", ".png", ".webp", ".opf", ".xml", ".nfo"}
 _JUNK_EXT = {".nfo", ".txt", ".sfv", ".md5", ".jpg", ".png", ".url", ".torrent"}
 _JUNK_HINTS = {"sample", "rarbg", "eztv", "yify", "ettv", "mkvcage"}
+# Loose text that rides along with releases ("Visit XYZ.txt", "Downloaded
+# from.html"). Only a real ebook when the torrent has nothing else to keep.
+_TEXT_SIDE_EXT = {".txt", ".html", ".htm", ".rtf"}
 _FORBIDDEN_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -206,7 +210,7 @@ async def _torrent_recommendation_section(
         if len(public) >= limit:
             break
 
-    return {"id": section_id, "title": title, "items": public}
+    return {"id": section_id, "title": title, "reason": reason, "items": public}
 
 
 def _public_seed(item: dict) -> dict:
@@ -518,6 +522,9 @@ async def _personalized_torrent_sections(
     return sections
 
 
+_DISCOVER_RAIL_LIMIT = 30
+
+
 async def _build_torrent_recommendations(
     refresh: bool = False,
     owner: str = "",
@@ -549,13 +556,19 @@ async def _build_torrent_recommendations(
         (movie_items, movie_status),
         (tv_items, tv_status),
         (anime_items, anime_status),
+        (top_movie_items, top_movie_status),
+        (top_tv_items, top_tv_status),
     ) = await asyncio.gather(
-        _personalized_torrent_sections(owner, jellyfin_id=jellyfin_id, requester=requester),
-        _tailored_torrent_section(owner),
-        tmdb.trending("all", "week", limit=40),
-        tmdb.popular("movie", limit=40),
-        tmdb.popular("tv", limit=40),
-        tmdb.discover_anime(limit=40),
+        _personalized_torrent_sections(owner, jellyfin_id=jellyfin_id, requester=requester, limit=_DISCOVER_RAIL_LIMIT),
+        _tailored_torrent_section(owner, limit=_DISCOVER_RAIL_LIMIT),
+        # Up to three TMDB pages per rail: titles already in Jellyfin are
+        # dropped, and a single page often left only two or three cards.
+        tmdb.trending("all", "week", limit=60),
+        tmdb.popular("movie", limit=60),
+        tmdb.popular("tv", limit=60),
+        tmdb.discover_anime(limit=60),
+        tmdb.top_rated("movie", limit=60),
+        tmdb.top_rated("tv", limit=60),
     )
     if tailored:
         sections.append(tailored)
@@ -567,7 +580,7 @@ async def _build_torrent_recommendations(
             "Trending Now",
             "Popular this week",
             trending_items,
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "trending", "message": trending_status})
@@ -578,7 +591,7 @@ async def _build_torrent_recommendations(
             "Popular movies not found in Jellyfin",
             movie_items,
             media_type="movie",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "movies", "message": movie_status})
@@ -589,7 +602,7 @@ async def _build_torrent_recommendations(
             "Popular shows not found in Jellyfin",
             tv_items,
             media_type="tv",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "tv", "message": tv_status})
@@ -600,10 +613,32 @@ async def _build_torrent_recommendations(
             "Anime worth adding",
             anime_items,
             media_type="anime",
-            limit=24,
+            limit=_DISCOVER_RAIL_LIMIT,
         ))
     else:
         errors.append({"scope": "anime", "message": anime_status})
+    if top_movie_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "top-movies",
+            "Acclaimed Movies",
+            "Highest rated films you don't have yet",
+            top_movie_items,
+            media_type="movie",
+            limit=_DISCOVER_RAIL_LIMIT,
+        ))
+    else:
+        errors.append({"scope": "top-movies", "message": top_movie_status})
+    if top_tv_status == "ok":
+        sections.append(await _torrent_recommendation_section(
+            "top-tv",
+            "Acclaimed TV",
+            "Highest rated series you don't have yet",
+            top_tv_items,
+            media_type="tv",
+            limit=_DISCOVER_RAIL_LIMIT,
+        ))
+    else:
+        errors.append({"scope": "top-tv", "message": top_tv_status})
 
     filtered_sections = []
     for section in sections:
@@ -818,9 +853,10 @@ def _guess_tv_show_season(title: str):
 
 def _collect_files(staging_dir: Path) -> list[dict]:
     out = []
-    for p in sorted(staging_dir.rglob("*")):
-        if not p.is_file():
-            continue
+    paths = [p for p in sorted(staging_dir.rglob("*")) if p.is_file()]
+    real_payload_ext = _ALLOWED_VIDEO_EXT | _ALLOWED_AUDIO_EXT | (_ALLOWED_BOOK_EXT - _TEXT_SIDE_EXT)
+    text_is_junk = any(p.suffix.lower() in real_payload_ext for p in paths)
+    for p in paths:
         try:
             rel = str(p.relative_to(staging_dir))
         except Exception:
@@ -830,7 +866,9 @@ def _collect_files(staging_dir: Path) -> list[dict]:
             size = p.stat().st_size
         except Exception:
             size = 0
-        if ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT or ext in _ALLOWED_BOOK_EXT:
+        if ext in _TEXT_SIDE_EXT and text_is_junk:
+            action = "delete"
+        elif ext in _ALLOWED_VIDEO_EXT or ext in _ALLOWED_AUDIO_EXT or ext in _ALLOWED_SUB_EXT or ext in _ALLOWED_BOOK_EXT:
             action = "keep"
         elif ext in _ALLOWED_BOOK_SIDECAR_EXT and re.search(r"(^|[._\-\s])(cover|folder|front|metadata)([._\-\s]|$)", p.name, re.I):
             action = "keep"
@@ -1966,12 +2004,17 @@ async def get_queue(
     _: None = Depends(require_auth),
 ):
     items = dl_queue.all_items(state)
+    ready = dl_queue.all_items("ready")
+    # Let the UI show "auto-moving" instead of a review badge for these.
+    for row in [*items, *ready]:
+        if row.get("queue_group") == "ready":
+            row["auto_move_pending"] = awaiting_auto_move(str(row.get("id") or ""))
     return JSONResponse({
         "queue": items,
         "total": len(items),
         "state": state,
         "active": dl_queue.all_items("active"),
-        "ready": dl_queue.all_items("ready"),
+        "ready": ready,
         "moved": dl_queue.all_items("moved"),
         "failed": dl_queue.all_items("failed"),
         "history": dl_queue.all_items("history"),
@@ -2089,6 +2132,10 @@ async def delete_download(qid: str, _: None = Depends(require_auth)):
 
 @router.get("/prepare/{qid}")
 async def prepare(qid: str, _: None = Depends(require_auth)):
+    return JSONResponse(await _prepare_payload(qid))
+
+
+async def _prepare_payload(qid: str, mark_reviewed: bool = True) -> dict:
     entry = dl_queue.get_item(qid)
     if not entry:
         raise HTTPException(status_code=404, detail="Queue item not found")
@@ -2098,8 +2145,9 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     staging_dir = Path(entry["staging_dir"])
     if not staging_dir.exists():
         raise HTTPException(status_code=404, detail="Staging directory missing")
-    await dl_queue.mark_reviewed(qid)
-    activity_router.invalidate_alerts_cache()
+    if mark_reviewed:
+        await dl_queue.mark_reviewed(qid)
+        activity_router.invalidate_alerts_cache()
 
     files = _collect_files(staging_dir)
     detected_seasons = _detect_seasons(files)
@@ -2233,7 +2281,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         is_episode = bool(re.search(r"\bS\d{1,2}E\d{1,3}\b", name_lower, re.I))
         is_sample = bool(re.search(r"(^|[._\-\s/])sample([._\-\s/]|$)", name_lower, re.I)) and not is_episode
         default_action = f["default_action"]
-        if has_primary_book and f["ext"] in {".txt", ".html", ".htm", ".rtf"}:
+        if has_primary_book and f["ext"] in _TEXT_SIDE_EXT:
             # Release notes and promotional text often sit beside the real
             # EPUB/PDF. Keep text as a book only when it is the sole format.
             default_action = "delete"
@@ -2252,7 +2300,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
     final_title = suggested.get("title") or suggested.get("show") or clean_title
     final_title, final_year = _split_title_year(final_title, suggested.get("year") or fallback_year)
 
-    return JSONResponse({
+    return {
         "success": True,
         "id": qid,
         "title": raw_title,
@@ -2274,7 +2322,7 @@ async def prepare(qid: str, _: None = Depends(require_auth)):
         # Seasons detected across the staged files — lets the UI show
         # "N seasons detected" and decide whether auto-split is useful.
         "seasons": detected_seasons,
-    })
+    }
 
 
 @router.post("/process")
@@ -2284,7 +2332,26 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
         body = await req.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON body")
+    return await _process_guarded(body, claims)
 
+
+_PROCESSING: set[str] = set()
+
+
+async def _process_guarded(body: dict, claims: dict):
+    """One move per download at a time, whether a person or auto-move started it."""
+    qid = str(body.get("id") or "").strip()
+    if qid and qid in _PROCESSING:
+        raise HTTPException(status_code=409, detail="This download is already being moved")
+    if qid:
+        _PROCESSING.add(qid)
+    try:
+        return await _process_body(body, claims)
+    finally:
+        _PROCESSING.discard(qid)
+
+
+async def _process_body(body: dict, claims: dict):
     qid = (body.get("id") or "").strip()
     if not qid:
         raise HTTPException(status_code=400, detail="id required")
@@ -2418,6 +2485,12 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
     del_rels: list = body.get("delete_files") or []
     if not keep_rels:
         keep_rels = [f["rel"] for f in files if f["default_action"] == "keep"]
+    if dest_type in {"movies", "tv", "music", "audiobooks", "youtube"}:
+        # Text files are never media for these libraries; whatever the client
+        # ticked, they are spam and get deleted with the staging folder.
+        keep_rels = [r for r in keep_rels if Path(str(r)).suffix.lower() not in _TEXT_SIDE_EXT]
+        if not keep_rels:
+            raise HTTPException(status_code=400, detail="Select at least one media file to keep")
     keep_rels_set = set(keep_rels)
     if dest_type == "books":
         selected = [f for f in files if f["rel"] in keep_rels_set]
@@ -2589,6 +2662,186 @@ async def process(req: Request, claims: dict = Depends(require_auth)):
         "delivery_target": delivery_target or None,
         "warning": scan_warning,
     })
+
+
+# ── Server-side auto-move ────────────────────────────────────────────────────
+# Finished movie/TV downloads are moved without a person opening the review
+# screen, but only when every part of the move is unambiguous. Anything else
+# stays in review exactly as before.
+
+_AUTO_MOVE_INTERVAL = 60
+_AUTO_MOVE_MIN_MOVIE_BYTES = 300 * 1024 * 1024
+_AUTO_MOVE_SKIPPED: dict[str, tuple[str, str]] = {}
+_READY_STATUSES_FOR_AUTO = {"ready", "ready_for_review"}
+_TITLE_STOPWORDS = {"the", "a", "an", "and", "of"}
+
+
+def _title_key(value: str) -> str:
+    value = unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode().lower()
+    value = value.replace("&", " and ")
+    words = re.findall(r"[a-z0-9]+", value)
+    return " ".join(w for w in words if w not in _TITLE_STOPWORDS)
+
+
+def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
+    """Return (process body, reason) when the move is high-confidence, else (None, why not)."""
+    dest = _normalise_dest_type(str(prep.get("suggested_dest") or ""))
+    if dest not in {"movies", "tv"}:
+        return None, "Only movies and TV auto-move."
+    files = prep.get("files") or []
+    videos = [
+        f for f in files
+        if f.get("ext") in _ALLOWED_VIDEO_EXT and f.get("default_action") == "keep" and not f.get("is_sample")
+    ]
+    if not videos:
+        return None, "No video file to keep."
+    subs = [f["rel"] for f in files if f.get("ext") in _ALLOWED_SUB_EXT and f.get("default_action") == "keep"]
+
+    # The release name has to match the top TMDB result, or the title the
+    # user picked when they queued it from PiMedia search.
+    raw_title = str(prep.get("title") or entry.get("title") or "")
+    suggested = prep.get("suggested") or {}
+    top = (prep.get("candidates") or [{}])[0] if prep.get("candidates") else {}
+    if dest == "tv":
+        release_name, _ = _split_title_year(_guess_tv_show_season(raw_title)[0] or _clean_title(raw_title))
+    else:
+        release_name, _ = _split_title_year(_clean_title(raw_title), _extract_year(raw_title))
+    release_key = _title_key(release_name)
+    queued_key = _title_key(str(entry.get("media_title") or ""))
+    tmdb_key = _title_key(str(top.get("title") or ""))
+    if not release_key:
+        return None, "Could not read a title from the release name."
+    if tmdb_key and tmdb_key == release_key:
+        title = str(top.get("title"))
+        source = "TMDB match"
+    elif queued_key and queued_key == release_key:
+        title = str(entry.get("media_title"))
+        source = "matches the title you searched"
+    else:
+        return None, "Title is not a confident match."
+    year = suggested.get("year") or prep.get("suggested_year")
+    if dest == "movies":
+        release_year = _extract_year(raw_title)
+        if source == "TMDB match" and release_year and top.get("year"):
+            try:
+                if abs(int(top["year"]) - int(release_year)) > 1:
+                    return None, "TMDB year does not match the release."
+            except (TypeError, ValueError):
+                pass
+        elif release_year:
+            year = release_year
+
+    body = {"id": entry.get("id"), "dest_type": dest, "title": _safe_title(title), "year": int(year) if str(year or "").isdigit() else None}
+
+    if dest == "movies":
+        videos = sorted(videos, key=lambda f: -int(f.get("size") or 0))
+        main = videos[0]
+        if int(main.get("size") or 0) < _AUTO_MOVE_MIN_MOVIE_BYTES:
+            return None, "Movie file is unusually small."
+        if len(videos) > 1 and int(videos[1].get("size") or 0) * 3 > int(main.get("size") or 0):
+            return None, "Several large videos, cannot tell which is the film."
+        # Smaller videos beside the film are extras/featurettes; leave them out.
+        body.update({"season": None, "tv_auto_split": False, "keep_files": [main["rel"], *subs]})
+        return body, f"{title} ({source})"
+
+    fallback_season = int(suggested.get("season") or 1)
+    episodes = [_media_episode_from_rel(f["rel"], fallback_season) for f in videos]
+    if any(ep is None for _, ep in episodes):
+        return None, "Not every TV file has an episode number."
+    if len(set(episodes)) != len(episodes):
+        return None, "Two files claim the same episode."
+    req_season = int(entry.get("requested_season") or 0)
+    req_episode = int(entry.get("requested_episode") or 0)
+    if req_season > 0 and req_episode > 0 and episodes != [(req_season, req_episode)]:
+        return None, "Download is not exactly the requested episode."
+    body.update({
+        "season": fallback_season,
+        "tv_auto_split": True,
+        "keep_files": [f["rel"] for f in videos] + subs,
+    })
+    count = len(episodes)
+    return body, f"{title}, {count} episode{'s' if count != 1 else ''} ({source})"
+
+
+# How long a finished movie/TV download may wait for the auto-mover's verdict
+# before badges count it as needing review anyway (the loop runs every minute).
+_AUTO_MOVE_VERDICT_GRACE = 10 * 60
+
+
+def _auto_move_signature(entry: dict) -> str:
+    return f"{entry.get('status')}:{entry.get('completed_at')}:{entry.get('staging_dir')}"
+
+
+def awaiting_auto_move(qid: str) -> bool:
+    """True while the server auto-mover still owns a finished download.
+
+    Badges skip these: the item either moves on its own within a minute or
+    lands in review once the auto-mover has decided it is not confident.
+    """
+    entry = dl_queue.get_item(str(qid or ""))
+    if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO:
+        return False
+    if str(qid) in _PROCESSING:
+        return True
+    category = _normalise_dest_type(str(entry.get("category") or ""))
+    if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
+        return False
+    if _AUTO_MOVE_SKIPPED.get(str(qid), ("", ""))[0] == _auto_move_signature(entry):
+        return False
+    try:
+        completed = float(entry.get("completed_at") or 0)
+    except (TypeError, ValueError):
+        completed = 0
+    return bool(completed) and time.time() - completed < _AUTO_MOVE_VERDICT_GRACE
+
+
+def _auto_move_left_for_review(qid: str, signature: str, reason: str) -> None:
+    _AUTO_MOVE_SKIPPED[qid] = (signature, reason)
+    # The item now really needs a person; refresh everyone's badges.
+    activity_router.invalidate_alerts_cache()
+    events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "ready", "reason": "needs_review"})
+
+
+async def auto_move_once() -> int:
+    moved = 0
+    for item in dl_queue.all_items("ready"):
+        qid = str(item.get("id") or "")
+        entry = dl_queue.get_item(qid)
+        if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO or qid in _PROCESSING:
+            continue
+        category = _normalise_dest_type(str(entry.get("category") or ""))
+        if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
+            continue
+        signature = _auto_move_signature(entry)
+        if _AUTO_MOVE_SKIPPED.get(qid, ("", ""))[0] == signature:
+            continue
+        try:
+            prep = await _prepare_payload(qid, mark_reviewed=False)
+            body, reason = _auto_move_plan(entry, prep)
+            if not body:
+                _auto_move_left_for_review(qid, signature, reason)
+                logger.info("Auto-move left %s for review: %s", qid, reason)
+                continue
+            claims = {"sub": entry.get("requested_by") or "pimedia", "display_name": "Auto-move"}
+            await dl_queue.mark_reviewed(qid)
+            await _process_guarded(body, claims)
+            moved += 1
+            logger.info("Auto-moved %s: %s", qid, reason)
+            activity_router.invalidate_alerts_cache()
+        except Exception as exc:
+            # Never retry-delete here: a failed auto-move just waits for a person.
+            _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
+            logger.warning("Auto-move failed for %s: %s", qid, exc)
+    return moved
+
+
+async def auto_move_loop() -> None:
+    while True:
+        try:
+            await auto_move_once()
+        except Exception as exc:
+            logger.warning("Auto-move loop error: %s", exc)
+        await asyncio.sleep(_AUTO_MOVE_INTERVAL)
 
 
 @router.post("/queue/{qid}/audiobookshelf/scan")
