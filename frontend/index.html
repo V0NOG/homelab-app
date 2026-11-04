@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '474';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '475';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2450,7 +2450,7 @@
                 <template x-for="row in musicRecentAlbums($store.previewPlayer.active ? 5 : 6)" :key="'quick-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><b><strong x-text="row.label"></strong></b><i class="pp" @click.stop="musicOpenCollection(row); $nextTick(() => musicPlayList(musicAlbumTracks()))"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></i></button></template>
               </div>
               <header class="musicDesktopV2SectionHead"><span><small x-text="'Made for '+($store.app.user?.display_name||$store.app.user?.username||'you')"></small><h2>Made for you</h2><p>New picks based on what you play. Nothing you already own.</p></span><button type="button" @click="refreshRecommendations()" :disabled="recommendationsLoading">Refresh</button></header>
-              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p></div>
+              <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="(item,index) in recommendationItems().slice(0,12)" :key="'desktop-rec-'+itemKey(item)+'-'+index"><button type="button" @pointerenter="queueArtworkResolution(item)" @click="openRecommendation(item)"><span :style="coverStyle(item)"></span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item)"></small></button></template><p x-show="recommendationsLoading">Loading recommendations…</p><p class="musicDesktopV2Empty" x-show="!recommendationsLoading && !recommendationItems().length" x-text="recommendationStatus || 'No new picks yet. Play or star a few songs, then press Refresh.'"></p></div>
               <header class="musicDesktopV2SectionHead" x-show="musicRecentAlbums(1).length"><span><small>In your library</small><h2>Recently added</h2></span><button type="button" @click="setSection('library');desktopSetLibraryMode('albums')">See all</button></header>
               <div class="musicDesktopV2AlbumGrid pmMusicStrip"><template x-for="row in musicRecentAlbums(14)" :key="'recent-album-'+row.key"><button type="button" @click="musicOpenCollection(row)"><span :style="coverStyle(row.item)"></span><strong x-text="row.label"></strong><small x-text="row.artist || row.sub"></small></button></template></div>
               <header class="musicDesktopV2SectionHead"><span><small>Listen again</small><h2>Songs you added</h2></span><button type="button" @click="setSection('library')">Open library</button></header>
@@ -9120,7 +9120,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=459"></script>
+<script defer src="/js/api.js?v=460"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=463"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
@@ -9128,14 +9128,14 @@
 <script defer src="/js/views/watch.js?v=6"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
-<script defer src="/js/views/music-cinema.js?v=458"></script>
+<script defer src="/js/views/music-cinema.js?v=459"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=420"></script>
-<script defer src="/js/views/books.js?v=435"></script>
+<script defer src="/js/views/books.js?v=436"></script>
 <script defer src="/js/views/offline-page.js?v=426"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
