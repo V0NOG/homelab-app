@@ -8,8 +8,10 @@ each library file a cached cover image, resolved in this order:
 2. a cover URL the client already had when it downloaded the book,
 3. a catalogue lookup (Google Books, Open Library, then Apple Books).
 
-Covers are cached under ``user_data/cache/book-covers-v1`` keyed by the
-library-relative path. A miss is remembered for a few hours so a book with no
+Covers are cached under ``user_data/cache/book-covers-v2`` keyed by the
+library-relative path. v2 (Nov 2026) checks image size and shape, so a tiny
+thumbnail, a square logo or a publisher banner is no longer kept as the cover
+when a catalogue has a proper one. A miss is remembered for a few hours so a book with no
 cover anywhere does not trigger a lookup on every page load.
 """
 from __future__ import annotations
@@ -40,7 +42,7 @@ _LOCKS: dict[str, asyncio.Lock] = {}
 
 
 def _cache_dir() -> Path:
-    path = Path(get_settings().app_user_data_dir) / "cache" / "book-covers-v1"
+    path = Path(get_settings().app_user_data_dir) / "cache" / "book-covers-v2"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -60,6 +62,75 @@ def _sniff_mime(data: bytes) -> str:
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     return ""
+
+
+def image_size(data: bytes) -> tuple[int, int] | None:
+    """Pixel size of a JPEG, PNG, GIF or WebP, read from its header."""
+    try:
+        if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:6] in (b"GIF87a", b"GIF89a") and len(data) >= 10:
+            return int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP" and len(data) >= 30:
+            chunk = data[12:16]
+            if chunk == b"VP8X":
+                return 1 + int.from_bytes(data[24:27], "little"), 1 + int.from_bytes(data[27:30], "little")
+            if chunk == b"VP8L":
+                bits = int.from_bytes(data[21:25], "little")
+                return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            if chunk == b"VP8 ":
+                return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+        if data.startswith(b"\xff\xd8"):
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    i += 1
+                    continue
+                marker = data[i + 1]
+                if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                    i += 2
+                    continue
+                length = int.from_bytes(data[i + 2:i + 4], "big")
+                if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                    return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+                if length < 2:
+                    return None
+                i += 2 + length
+    except Exception:
+        return None
+    return None
+
+
+def cover_quality(data: bytes) -> str:
+    """``good``, ``low`` (too small to look sharp), ``odd`` (not book-shaped,
+    such as a square logo or a banner) or ``unknown`` (size unreadable)."""
+    size = image_size(data)
+    if not size or not size[0] or not size[1]:
+        return "unknown"
+    width, height = size
+    ratio = width / height
+    if ratio < 0.4 or ratio > 0.95:
+        return "odd"
+    if height < 480 or width < 300:
+        return "low"
+    return "good"
+
+
+def upgrade_cover_url(url: str) -> str:
+    """Ask catalogues for their large image instead of a thumbnail."""
+    url = str(url or "").strip()
+    if not url:
+        return ""
+    if "covers.openlibrary.org" in url:
+        return re.sub(r"-(S|M)\.jpg", "-L.jpg", url)
+    if "books.google" in url or "googleusercontent" in url:
+        url = re.sub(r"&edge=curl", "", url)
+        if "fife=" not in url:
+            url += ("&" if "?" in url else "?") + "fife=w800-h1200"
+        return url
+    if "mzstatic.com" in url:
+        return re.sub(r"/\d+x\d+bb\.", "/1200x1200bb.", url)
+    return url
 
 
 def cached_cover(rel: str) -> Path | None:
@@ -108,10 +179,25 @@ def _local(tag: str) -> str:
 
 
 def extract_epub_cover(path: Path) -> tuple[bytes, str] | None:
-    """Return the EPUB's own cover image, if it declares or contains one."""
+    """Return the EPUB's own cover image, if it declares or contains one.
+
+    Images the book marks as its cover are tried first. Other images are only
+    used when they are large and book-shaped, so an inside illustration or a
+    site logo is never picked as the cover."""
+    best: tuple[bytes, str] | None = None
+    for data, mime, declared in _epub_cover_candidates(path):
+        quality = cover_quality(data)
+        if quality in ("good", "unknown") and (declared or quality == "good"):
+            return data, mime
+        if declared and quality == "low" and best is None:
+            best = (data, mime)
+    return best
+
+
+def _epub_cover_candidates(path: Path):
     try:
         if not zipfile.is_zipfile(path):
-            return None
+            return
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
             opf_path = ""
@@ -123,7 +209,8 @@ def extract_epub_cover(path: Path) -> tuple[bytes, str] | None:
                         break
             if not opf_path:
                 opf_path = next((n for n in names if n.lower().endswith(".opf")), "")
-            candidates: list[str] = []
+            declared: list[str] = []
+            others: list[str] = []
             if opf_path and opf_path in names:
                 opf = ET.fromstring(archive.read(opf_path))
                 base = posixpath.dirname(opf_path)
@@ -141,29 +228,30 @@ def extract_epub_cover(path: Path) -> tuple[bytes, str] | None:
 
                 images = [i for i in items.values() if (i.get("media-type") or "").lower().startswith("image/")]
                 # EPUB 3 marks the cover explicitly.
-                candidates += [href(i) for i in images if "cover-image" in (i.get("properties") or "")]
+                declared += [href(i) for i in images if "cover-image" in (i.get("properties") or "")]
                 # EPUB 2 points at it from <meta name="cover">.
                 if cover_id and cover_id in items:
-                    candidates.append(href(items[cover_id]))
-                candidates += [href(i) for i in images if "cover" in ((i.get("id") or "") + (i.get("href") or "")).lower()]
-                candidates += [href(i) for i in images]
-            candidates += sorted(
-                (n for n in names if re.search(r"cover[^/]*\.(jpe?g|png|webp|gif)$", n, re.IGNORECASE)),
+                    declared.append(href(items[cover_id]))
+                declared += [href(i) for i in images if re.search(r"cover", (i.get("id") or "") + " " + (i.get("href") or ""), re.IGNORECASE) and not re.search(r"back|logo|oceanofpdf", (i.get("href") or ""), re.IGNORECASE)]
+                others += [href(i) for i in images]
+            declared += sorted(
+                (n for n in names if re.search(r"cover[^/]*\.(jpe?g|png|webp|gif)$", n, re.IGNORECASE) and not re.search(r"back|logo", n, re.IGNORECASE)),
                 key=len,
             )
-            for name in candidates:
-                if not name or name not in names:
+            seen: set[str] = set()
+            for name, is_declared in [(n, True) for n in declared] + [(n, False) for n in others]:
+                if not name or name in seen or name not in names:
                     continue
+                seen.add(name)
                 info = archive.getinfo(name)
                 if info.file_size > _MAX_IMAGE_BYTES or info.file_size < _MIN_IMAGE_BYTES:
                     continue
                 data = archive.read(name)
                 mime = _sniff_mime(data)
                 if mime:
-                    return data, mime
+                    yield data, mime, is_declared
     except Exception as e:
         logger.debug("EPUB cover extraction failed for %s: %s", path, e)
-    return None
 
 
 async def fetch_image(url: str) -> tuple[bytes, str] | None:
@@ -220,6 +308,29 @@ async def _lookup_url(title: str, author: str, isbn: str = "") -> str:
         return ""
 
 
+async def _lookup_urls(title: str, author: str, isbn: str = "") -> list[str]:
+    """Large catalogue covers, best source first. Apple Books has sharp art
+    for most commercial ebooks; the general lookup covers the rest."""
+    from app.services.books import recommendations as book_recommendations
+
+    urls: list[str] = []
+    try:
+        apple = await book_recommendations._find_apple_books_cover(title, author)
+        if apple:
+            urls.append(upgrade_cover_url(apple))
+    except Exception as e:
+        logger.debug("Apple Books cover lookup failed for %s: %s", title, e)
+    general = await _lookup_url(title, author, isbn)
+    if not general and author:
+        general = await _lookup_url(title, "", isbn)
+    if general:
+        urls.append(upgrade_cover_url(general))
+        if general not in urls:
+            urls.append(general)
+    seen: set[str] = set()
+    return [u for u in urls if u and not (u in seen or seen.add(u))]
+
+
 async def ensure_cover(
     path: Path,
     rel: str,
@@ -241,30 +352,39 @@ async def ensure_cover(
         existing = cached_cover(rel)
         if existing:
             return existing
+        fallback: tuple[bytes, str, str] | None = None
+
+        def keep(image: tuple[bytes, str] | None, source: str) -> Path | None:
+            nonlocal fallback
+            if not image:
+                return None
+            quality = cover_quality(image[0])
+            if quality in ("good", "unknown"):
+                return _store(rel, image[0], image[1], source)
+            if quality == "low" and fallback is None:
+                fallback = (image[0], image[1], source)
+            return None
+
         if path.suffix.lower() == ".epub":
-            embedded = await asyncio.to_thread(extract_epub_cover, path)
-            if embedded:
-                stored = _store(rel, embedded[0], embedded[1], "epub")
-                if stored:
-                    return stored
+            stored = keep(await asyncio.to_thread(extract_epub_cover, path), "epub")
+            if stored:
+                return stored
         if hint_url and not hint_url.startswith("data:"):
-            image = await fetch_image(hint_url)
-            if image:
-                stored = _store(rel, image[0], image[1], "hint")
+            for url in dict.fromkeys([upgrade_cover_url(hint_url), hint_url]):
+                stored = keep(await fetch_image(url), "hint")
                 if stored:
                     return stored
         if not title:
             title, guessed_author = guess_identity(rel)
             author = author or guessed_author
-        url = await _lookup_url(title, author, isbn)
-        if not url and author:
-            url = await _lookup_url(title, "", isbn)
-        if url:
-            image = await fetch_image(url)
-            if image:
-                stored = _store(rel, image[0], image[1], "catalogue")
-                if stored:
-                    return stored
+        for url in await _lookup_urls(title, author, isbn):
+            stored = keep(await fetch_image(url), "catalogue")
+            if stored:
+                return stored
+        if fallback:
+            stored = _store(rel, fallback[0], fallback[1], fallback[2] + "-low")
+            if stored:
+                return stored
         try:
             (_cache_dir() / f"{cover_key(rel)}.miss").touch()
         except OSError:
