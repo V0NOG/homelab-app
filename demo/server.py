@@ -121,6 +121,7 @@ def manga_item(index: int, row: tuple[str, str, str, str]) -> dict:
         "cover_url": art(title), "coverUrl": art(title), "current_chapter": str(current),
         "latest_chapter": str(latest), "unread_count": max(0, latest-current),
         "last_read_at": NOW - index * 7200, "updated_at": NOW - index * 3600,
+        "last_checked_at": NOW - 600, "latest_found_at": NOW - index * 3600 if index < 2 else NOW - index * 86400,
     }
 
 
