@@ -82,6 +82,12 @@ function booksView() {
 	    _bookCarouselDrag: null,
 	    _bookCarouselSuppressUntil: 0,
 	    _bookCarouselRemoveWindowDrag: null,
+    bookAddOpen: false,
+    bookAddKind: 'book',
+    bookAddMode: 'find',
+    bookAddDragging: false,
+    bookUploads: [],
+    bookUploadBusy: false,
     bookReaderItem: null,
     bookReaderUrl: '',
     bookReaderKind: '',
@@ -93,7 +99,14 @@ function booksView() {
     pendingBookReader: null,
     bookPendingAcquisition: null,
     bookReaderBuffer: null,
-    bookReaderTheme: localStorage.getItem('hl_book_reader_theme') || 'dark',
+    bookReaderTheme: (() => { const t = String(localStorage.getItem('hl_book_reader_theme') || ''); return t === 'paper' ? 'sepia' : (['white', 'sepia', 'gray', 'night'].includes(t) ? t : 'night'); })(),
+    bookReaderFont: ['original', 'serif', 'sans'].includes(localStorage.getItem('hl_book_reader_font')) ? localStorage.getItem('hl_book_reader_font') : 'serif',
+    bookReaderLayout: localStorage.getItem('hl_book_reader_layout') === 'scroll' ? 'scroll' : 'pages',
+    bookReaderAaOpen: false,
+    bookReaderPage: 0,
+    bookReaderPages: 1,
+    bookReaderChapterChars: [],
+    _bookReaderFrame: null,
     bookReaderFontScale: Math.max(80, Math.min(160, Number(localStorage.getItem('hl_book_reader_font_scale')) || 100)),
     bookReaderProgress: 0,
     bookReaderLocation: '',
@@ -286,6 +299,13 @@ function booksView() {
       if (!this._bookReaderControlsBound) {
         this._bookReaderControlsBound = true;
         window.addEventListener('keydown', (event) => this.handleBookReaderKeydown(event));
+        let readerResizeTimer = null;
+        window.addEventListener('resize', () => {
+          clearTimeout(readerResizeTimer);
+          readerResizeTimer = setTimeout(() => {
+            if (this.section === 'reader' && this.bookReaderItem) this.rerenderZipBookReader();
+          }, 180);
+        });
         document.addEventListener('fullscreenchange', () => {
           this.bookReaderFullscreen = document.fullscreenElement === this.$refs?.bookReaderShell;
         });
@@ -638,6 +658,12 @@ function booksView() {
       this._bookReaderRendition = null;
       this._bookReaderBook = null;
       this._bookReaderZip = null;
+      this._bookReaderFrame = null;
+      this._bookReaderMeasureSeq = (this._bookReaderMeasureSeq || 0) + 1;
+      this.bookReaderChapterChars = [];
+      this.bookReaderPage = 0;
+      this.bookReaderPages = 1;
+      this.bookReaderAaOpen = false;
       this.bookReaderSpine = [];
       this.bookReaderSpineIndex = 0;
       this.bookReaderRenderer = '';
@@ -911,7 +937,7 @@ function booksView() {
         const tocLabels = await this.epubTocLabels(zip, manifest);
         spine = spine.map((chapter, index) => ({
           ...chapter,
-          label: tocLabels[chapter.path] || decodeURIComponent(String(chapter.href || '').split('/').pop() || '').replace(/\.(xhtml|html?)$/i, '').replace(/[_-]+/g, ' ').trim() || `Chapter ${index + 1}`,
+          label: tocLabels[chapter.path] || decodeURIComponent(String(chapter.href || '').split('/').pop() || '').replace(/\.(xhtml|html?)$/i, '').replace(/[_-]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || `Chapter ${index + 1}`,
         }));
         this._bookReaderZip = zip;
         this.bookReaderRenderer = 'zip';
@@ -920,9 +946,57 @@ function booksView() {
         this.bookReaderSpineIndex = Math.max(0, Math.min(Number(saved?.spineIndex || 0), spine.length - 1));
         host.innerHTML = '';
         await this.displayZipEpubChapter(this.bookReaderSpineIndex, { scrollRatio: Number(saved?.scrollRatio || 0) });
+        this.measureBookReaderChapters(zip, spine);
       } finally {
         this.bookReaderBusy = false;
       }
+    },
+
+    readerCleanEpubDocument(doc) {
+      // OceanofPDF (and copies of its files) inject an "OceanofPDF.com" link
+      // line at the top and bottom of every chapter. That line was the odd
+      // first thing on every page, so it is removed before the chapter shows.
+      const promo = /^(?:visit\s+|download\s+(?:more\s+)?(?:at\s+)?)?(?:https?:\/\/)?(?:www\.)?oceanofpdf\.com\.?$/i;
+      const body = doc?.body;
+      if (!body) return;
+      for (const link of Array.from(body.querySelectorAll('a[href*="oceanofpdf" i]'))) {
+        let node = link;
+        while (node.parentElement && node.parentElement !== body && promo.test((node.parentElement.textContent || '').trim())) node = node.parentElement;
+        node.remove();
+      }
+      for (const el of Array.from(body.querySelectorAll('p,div,span,i,em,b,strong,h1,h2,h3,h4,h5,h6'))) {
+        if (el.isConnected && !el.querySelector('img,svg,image') && promo.test((el.textContent || '').trim())) el.remove();
+      }
+    },
+
+    readerImageOnlySource(doc) {
+      // A cover or plate page: one picture and next to no text. These used to
+      // be stretched across several "pages"; now they are shown whole.
+      const body = doc?.body;
+      if (!body) return '';
+      const text = (body.textContent || '').replace(/\s+/g, '').length;
+      const images = Array.from(body.querySelectorAll('img, image'));
+      if (images.length !== 1 || text > 40) return '';
+      const el = images[0];
+      return el.getAttribute('src') || el.getAttribute('href') || el.getAttribute('xlink:href') || '';
+    },
+
+    bookReaderFontStack() {
+      if (this.bookReaderFont === 'sans') return '-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif';
+      if (this.bookReaderFont === 'original') return '';
+      return '"New York","Iowan Old Style","Charter","Palatino Linotype",Palatino,Georgia,serif';
+    },
+
+    bookReaderMetrics(host) {
+      const width = Math.max(280, host?.clientWidth || window.innerWidth || 1024);
+      const height = Math.max(320, host?.clientHeight || window.innerHeight || 768);
+      const scroll = this.bookReaderLayout === 'scroll';
+      const spread = !scroll && width >= 1100 && height >= 560;
+      const frameWidth = scroll ? width : Math.min(width, spread ? 1400 : 760);
+      const side = spread ? 64 : (frameWidth < 520 ? 24 : 52);
+      const top = width < 700 ? 64 : 76;
+      const bottom = width < 700 ? 72 : 84;
+      return { width, height, scroll, spread, frameWidth, side, top, bottom, columns: spread ? 2 : 1 };
     },
 
     async displayZipEpubChapter(index, opts = {}) {
@@ -932,12 +1006,14 @@ function booksView() {
       if (!zip || !chapter || !host) return;
       this.bookReaderBusy = true;
       try {
-        this.clearBookReaderObjectUrls();
         const file = this.epubZipFile(zip, chapter.path);
         if (!file) throw new Error('EPUB chapter file is missing.');
         const text = await file.async('text');
         const doc = new DOMParser().parseFromString(text, 'text/html');
         doc.querySelectorAll('script').forEach(node => node.remove());
+        this.readerCleanEpubDocument(doc);
+        const previousUrls = this._bookReaderObjectUrls || [];
+        this._bookReaderObjectUrls = [];
         const basePath = this.epubDir(chapter.path);
         for (const link of Array.from(doc.querySelectorAll('link[rel~="stylesheet"][href]'))) {
           const cssPath = this.epubJoin(basePath, link.getAttribute('href'));
@@ -959,48 +1035,94 @@ function booksView() {
             if (url) el.setAttribute(attr, url);
           }
         }
+        // SVG <image xlink:href> is namespaced, so the selector above misses it.
+        // Cover pages use exactly that, which is why covers came up broken.
+        const XLINK = 'http://www.w3.org/1999/xlink';
+        for (const el of Array.from(doc.getElementsByTagName('image'))) {
+          const value = el.getAttributeNS(XLINK, 'href') || el.getAttribute('xlink:href') || el.getAttribute('href') || '';
+          if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('data:') || value.startsWith('#')) continue;
+          const url = await this.epubAssetUrl(zip, this.epubJoin(basePath, value)).catch(() => '');
+          if (!url) continue;
+          el.setAttribute('href', url);
+          try { el.setAttributeNS(XLINK, 'xlink:href', url); } catch {}
+        }
         const title = doc.querySelector('title')?.textContent?.trim() || chapter.href || 'Chapter';
         if (!chapter.label || /^chapter \d+$/i.test(chapter.label)) {
           this.bookReaderSpine[index] = { ...chapter, label: title };
         }
+        const coverSrc = this.readerImageOnlySource(doc);
         const styles = Array.from(doc.querySelectorAll('style')).map(style => style.textContent || '').join('\n');
-        const body = doc.body?.innerHTML || text;
+        const body = coverSrc
+          ? `<div class="pm-cover"><img src="${coverSrc.replace(/"/g, '&quot;')}" alt=""></div>`
+          : (doc.body?.innerHTML || text);
         const theme = this.bookReaderThemeValues();
+        const m = this.bookReaderMetrics(host);
+        const fontPx = ((m.width < 700 ? 18 : 19) * this.bookReaderFontScale / 100).toFixed(2);
+        const family = this.bookReaderFontStack();
+        const familyRule = family ? `font-family:${family}!important;` : '';
+        const familyChildren = family ? `#pm-flow p,#pm-flow div,#pm-flow span,#pm-flow li,#pm-flow blockquote{font-family:inherit!important;}` : '';
+        const imageMax = Math.max(160, m.height - m.top - m.bottom);
+        const layout = m.scroll
+          ? `#pm-viewport{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;}
+             #pm-viewport::-webkit-scrollbar{display:none;}
+             #pm-flow{box-sizing:border-box;max-width:720px;margin:0 auto;padding:${m.top}px ${m.side}px ${m.bottom + 40}px;}`
+          : `#pm-viewport{position:fixed;inset:0;overflow:hidden;}
+             #pm-flow{box-sizing:border-box;height:100%;padding:${m.top}px ${m.side}px ${m.bottom}px;column-count:${coverSrc ? 1 : m.columns};column-gap:${m.side * 2}px;column-fill:auto;transition:transform .42s cubic-bezier(.22,.8,.25,1);will-change:transform;}`;
         const iframe = document.createElement('iframe');
         iframe.className = 'offlineBookZipFrame';
         iframe.setAttribute('sandbox', 'allow-same-origin');
         iframe.title = title;
-        const fontPx = (18 * this.bookReaderFontScale / 100).toFixed(2);
+        iframe.style.width = `${m.frameWidth}px`;
         iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><style id="pimedia-reader-overrides">
-          :root{color-scheme:light dark;}
-          html{background:${theme.bg}!important;font-size:${fontPx}px!important;}
-          body{box-sizing:border-box;margin:0 auto!important;padding:32px clamp(24px,5vw,72px) 80px!important;max-width:1120px!important;background:${theme.bg}!important;color:${theme.text}!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",serif!important;font-size:1rem!important;line-height:1.65!important;overflow-wrap:anywhere;}
-          body p,body li,body blockquote,body dd,body dt,body td,body th{font-size:inherit!important;line-height:inherit!important;}
-          img,svg{max-width:100%;height:auto;}
-          a{color:#0a84ff;}
-          p{margin:0 0 1em;}
-          h1,h2,h3{line-height:1.2;}
+          :root{color-scheme:${theme.scheme};}
+          html,body{margin:0!important;padding:0!important;height:100%!important;overflow:hidden!important;background:${theme.bg}!important;max-width:none!important;}
+          ${layout}
+          #pm-flow{color:${theme.text}!important;font-size:${fontPx}px!important;line-height:1.62!important;${familyRule}overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;}
+          ${familyChildren}
+          #pm-flow *{color:inherit;background-color:transparent!important;max-width:100%;}
+          #pm-flow p,#pm-flow li,#pm-flow blockquote,#pm-flow dd,#pm-flow dt,#pm-flow td,#pm-flow th{font-size:inherit!important;line-height:inherit!important;}
+          #pm-flow p{margin-top:0;margin-bottom:.15em;orphans:2;widows:2;}
+          #pm-flow h1,#pm-flow h2,#pm-flow h3{line-height:1.2;break-after:avoid;text-wrap:balance;}
+          #pm-flow img,#pm-flow svg{max-width:100%!important;max-height:${imageMax}px!important;height:auto!important;width:auto;object-fit:contain;break-inside:avoid;}
+          #pm-flow a{color:${theme.link};}
+          .pm-cover{height:${m.scroll ? `${imageMax}px` : '100%'};display:flex;align-items:center;justify-content:center;}
+          .pm-cover img{max-height:100%!important;max-width:100%!important;width:auto!important;height:auto!important;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.35);}
           ::selection{background:${theme.selection};}
-        </style></head><body>${body}</body></html>`;
-        iframe.addEventListener('load', () => {
-          try {
-            const scroller = iframe.contentDocument?.scrollingElement || iframe.contentDocument?.documentElement;
-            if (opts.atEnd && scroller) scroller.scrollTop = scroller.scrollHeight;
-            else if (scroller && Number(opts.scrollRatio) > 0) scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight) * Math.min(1, Number(opts.scrollRatio));
-            scroller?.addEventListener('scroll', () => this.updateZipBookReaderProgress(), { passive: true });
-            this.installBookReaderContentControls(iframe.contentDocument);
-            this.applyBookReaderTheme();
-            this.updateZipBookReaderProgress();
-          } catch {}
-        }, { once: true });
-        host.innerHTML = '';
-        host.appendChild(iframe);
+        </style></head><body><div id="pm-viewport"><div id="pm-flow">${body}</div></div></body></html>`;
+        const target = opts.atEnd ? 1 : Math.max(0, Math.min(1, Number(opts.fraction ?? opts.scrollRatio ?? 0)));
+        await new Promise(resolve => {
+          iframe.addEventListener('load', () => {
+            try {
+              this.installBookReaderContentControls(iframe.contentDocument);
+              this._bookReaderFrame = iframe;
+              const flow = iframe.contentDocument?.getElementById('pm-flow');
+              const viewport = iframe.contentDocument?.getElementById('pm-viewport');
+              if (m.scroll) {
+                viewport?.addEventListener('scroll', () => this.updateZipBookReaderProgress(), { passive: true });
+                const max = Math.max(0, (viewport?.scrollHeight || 0) - (viewport?.clientHeight || 0));
+                if (viewport) viewport.scrollTop = max * target;
+                this.bookReaderPage = 0;
+                this.bookReaderPages = 1;
+              } else if (flow && viewport) {
+                const pageWidth = Math.max(1, viewport.clientWidth);
+                const pages = Math.max(1, Math.ceil((flow.scrollWidth - 2) / pageWidth));
+                this.bookReaderPages = pages;
+                this.bookReaderPage = Math.round(target * (pages - 1));
+                flow.style.transition = 'none';
+                flow.style.transform = `translateX(${-this.bookReaderPage * pageWidth}px)`;
+                void flow.offsetWidth;
+                flow.style.transition = '';
+              }
+            } catch {}
+            resolve();
+          }, { once: true });
+          host.innerHTML = '';
+          host.appendChild(iframe);
+        });
+        for (const url of previousUrls) { try { URL.revokeObjectURL(url); } catch {} }
         this.bookReaderSpineIndex = index;
-        this.bookReaderScrollTop = 0;
-        this.bookReaderScrollMax = 0;
-        this.bookReaderProgress = Math.round(((index + 1) / Math.max(1, this.bookReaderSpine.length)) * 100);
-        this.bookReaderLocation = `Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
-        this.bookReaderStatus = `EPUB loaded · Chapter ${index + 1} of ${this.bookReaderSpine.length}`;
+        this.updateZipBookReaderProgress();
+        requestAnimationFrame(() => iframe.classList.add('is-ready'));
       } catch (e) {
         this.bookReaderStatus = e.message || 'Could not display EPUB chapter.';
         Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
@@ -1009,40 +1131,132 @@ function booksView() {
       }
     },
 
+    zipReaderSurface() {
+      const doc = this._bookReaderFrame?.contentDocument;
+      return { doc, flow: doc?.getElementById('pm-flow'), viewport: doc?.getElementById('pm-viewport') };
+    },
+
+    zipReaderChapterFraction() {
+      if (this.bookReaderLayout === 'scroll') {
+        const { viewport } = this.zipReaderSurface();
+        const max = Math.max(0, (viewport?.scrollHeight || 0) - (viewport?.clientHeight || 0));
+        return max > 0 ? Math.min(1, (viewport.scrollTop || 0) / max) : 0;
+      }
+      return this.bookReaderPages > 1 ? this.bookReaderPage / (this.bookReaderPages - 1) : 0;
+    },
+
+    zipReaderGoToPage(page) {
+      const { flow, viewport } = this.zipReaderSurface();
+      if (!flow || !viewport) return false;
+      const next = Math.max(0, Math.min(this.bookReaderPages - 1, page));
+      if (next === this.bookReaderPage) return false;
+      this.bookReaderPage = next;
+      flow.style.transform = `translateX(${-next * viewport.clientWidth}px)`;
+      this.updateZipBookReaderProgress();
+      return true;
+    },
+
+    async measureBookReaderChapters(zip, spine) {
+      const seq = (this._bookReaderMeasureSeq || 0) + 1;
+      this._bookReaderMeasureSeq = seq;
+      const sizes = [];
+      for (const chapter of spine) {
+        try {
+          const text = await this.epubZipFile(zip, chapter.path)?.async('text');
+          sizes.push(String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length);
+        } catch {
+          sizes.push(0);
+        }
+        if (this._bookReaderMeasureSeq !== seq) return;
+      }
+      this.bookReaderChapterChars = sizes;
+      this.updateZipBookReaderProgress();
+    },
+
+    bookReaderBookFraction(index = this.bookReaderSpineIndex, part = 0) {
+      const sizes = this.bookReaderChapterChars || [];
+      const total = sizes.reduce((sum, n) => sum + n, 0);
+      if (total > 0 && sizes.length === this.bookReaderSpine.length) {
+        const before = sizes.slice(0, index).reduce((sum, n) => sum + n, 0);
+        return Math.min(1, (before + part * (sizes[index] || 0)) / total);
+      }
+      return Math.min(1, (index + part) / Math.max(1, this.bookReaderSpine.length));
+    },
+
+    async seekBookReaderPercent(value) {
+      const target = Math.max(0, Math.min(1, Number(value) / 100));
+      if (this.bookReaderRenderer !== 'zip' || !this.bookReaderSpine.length) return;
+      const sizes = this.bookReaderChapterChars || [];
+      const total = sizes.reduce((sum, n) => sum + n, 0);
+      let index = Math.min(this.bookReaderSpine.length - 1, Math.floor(target * this.bookReaderSpine.length));
+      let part = 0;
+      if (total > 0 && sizes.length === this.bookReaderSpine.length) {
+        let seen = 0;
+        index = sizes.length - 1;
+        for (let i = 0; i < sizes.length; i++) {
+          if (seen + sizes[i] >= target * total) { index = i; part = sizes[i] ? (target * total - seen) / sizes[i] : 0; break; }
+          seen += sizes[i];
+        }
+      }
+      await this.displayZipEpubChapter(index, { fraction: part });
+    },
+
     canBookReaderPrev() {
-      return this.bookReaderRenderer === 'zip'
-        ? this.bookReaderScrollTop > 4 || this.bookReaderSpineIndex > 0
-        : !!this._bookReaderRendition;
+      if (this.bookReaderRenderer !== 'zip') return !!this._bookReaderRendition;
+      if (this.bookReaderLayout === 'scroll') return this.bookReaderScrollTop > 4 || this.bookReaderSpineIndex > 0;
+      return this.bookReaderPage > 0 || this.bookReaderSpineIndex > 0;
     },
 
     canBookReaderNext() {
-      return this.bookReaderRenderer === 'zip'
-        ? this.bookReaderScrollTop < this.bookReaderScrollMax - 4 || this.bookReaderSpineIndex < this.bookReaderSpine.length - 1
-        : !!this._bookReaderRendition;
+      if (this.bookReaderRenderer !== 'zip') return !!this._bookReaderRendition;
+      if (this.bookReaderLayout === 'scroll') return this.bookReaderScrollTop < this.bookReaderScrollMax - 4 || this.bookReaderSpineIndex < this.bookReaderSpine.length - 1;
+      return this.bookReaderPage < this.bookReaderPages - 1 || this.bookReaderSpineIndex < this.bookReaderSpine.length - 1;
     },
 
     updateZipBookReaderProgress() {
       if (this.bookReaderRenderer !== 'zip') return;
-      const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
-      const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
-      if (!scroller) return;
-      const top = Math.max(0, Number(scroller.scrollTop || 0));
-      const view = Math.max(1, Number(scroller.clientHeight || frame.clientHeight || 1));
-      const max = Math.max(0, Number(scroller.scrollHeight || 0) - view);
-      this.bookReaderScrollTop = top;
-      this.bookReaderScrollMax = max;
-      const pages = Math.max(1, Math.ceil((max + view) / view));
-      const page = Math.min(pages, Math.floor(top / view) + 1);
-      const chapterPart = max > 0 ? Math.min(1, top / max) : 1;
-      this.bookReaderProgress = Math.round(((this.bookReaderSpineIndex + chapterPart) / Math.max(1, this.bookReaderSpine.length)) * 100);
-      this.bookReaderLocation = `Chapter ${this.bookReaderSpineIndex + 1} of ${this.bookReaderSpine.length} · Page ${page} of ${pages}`;
-      this.saveBookReaderProgress();
+      const { viewport } = this.zipReaderSurface();
+      if (this.bookReaderLayout === 'scroll' && viewport) {
+        this.bookReaderScrollTop = Math.max(0, Number(viewport.scrollTop || 0));
+        this.bookReaderScrollMax = Math.max(0, Number(viewport.scrollHeight || 0) - Number(viewport.clientHeight || 0));
+      }
+      const part = this.zipReaderChapterFraction();
+      this.bookReaderProgress = Math.round(this.bookReaderBookFraction(this.bookReaderSpineIndex, part) * 100);
+      const chars = (this.bookReaderChapterChars || [])[this.bookReaderSpineIndex] || 0;
+      const minutes = chars ? Math.ceil((chars * (1 - part)) / 1300) : 0;
+      const left = chars ? (minutes <= 1 ? 'Less than a minute left in chapter' : `${minutes} min left in chapter`) : '';
+      const where = this.bookReaderLayout === 'scroll'
+        ? `Chapter ${this.bookReaderSpineIndex + 1} of ${this.bookReaderSpine.length}`
+        : `Page ${this.bookReaderPage + 1} of ${this.bookReaderPages}`;
+      this.bookReaderLocation = [where, left].filter(Boolean).join(' · ');
+      this.bookReaderStatus = `EPUB loaded · Chapter ${this.bookReaderSpineIndex + 1} of ${this.bookReaderSpine.length}`;
+      this.saveBookReaderProgress({ scrollRatio: part });
+    },
+
+    normalizeBookReaderTheme(theme) {
+      const value = String(theme || '').toLowerCase();
+      if (value === 'paper') return 'sepia';
+      if (value === 'dark') return 'night';
+      return ['white', 'sepia', 'gray', 'night'].includes(value) ? value : 'night';
+    },
+
+    bookReaderThemeOptions() {
+      return [
+        { id: 'white', label: 'White' },
+        { id: 'sepia', label: 'Sepia' },
+        { id: 'gray', label: 'Gray' },
+        { id: 'night', label: 'Night' },
+      ];
     },
 
     bookReaderThemeValues() {
-      return this.bookReaderTheme === 'paper'
-        ? { bg: '#f4efe3', text: '#171411', selection: 'rgba(10,132,255,.2)' }
-        : { bg: '#111318', text: '#f5f5f7', selection: 'rgba(100,168,255,.24)' };
+      const themes = {
+        white: { bg: '#ffffff', text: '#1c1c1e', link: '#0a63d1', selection: 'rgba(10,132,255,.22)', scheme: 'light' },
+        sepia: { bg: '#f6efe0', text: '#4a3220', link: '#8a4b12', selection: 'rgba(176,118,40,.26)', scheme: 'light' },
+        gray: { bg: '#4a4a4e', text: '#ececec', link: '#a8d0ff', selection: 'rgba(160,200,255,.3)', scheme: 'dark' },
+        night: { bg: '#000000', text: '#cfcfd2', link: '#86b9ff', selection: 'rgba(100,168,255,.28)', scheme: 'dark' },
+      };
+      return themes[this.normalizeBookReaderTheme(this.bookReaderTheme)];
     },
 
     bookReaderTitle() {
@@ -1099,9 +1313,39 @@ function booksView() {
     },
 
     setBookReaderTheme(theme) {
-      this.bookReaderTheme = theme === 'paper' ? 'paper' : 'dark';
+      this.bookReaderTheme = this.normalizeBookReaderTheme(theme);
       try { localStorage.setItem('hl_book_reader_theme', this.bookReaderTheme); } catch {}
       this.applyBookReaderTheme();
+    },
+
+    setBookReaderFont(font) {
+      this.bookReaderFont = ['original', 'serif', 'sans'].includes(font) ? font : 'serif';
+      try { localStorage.setItem('hl_book_reader_font', this.bookReaderFont); } catch {}
+      this.applyBookReaderTheme();
+    },
+
+    setBookReaderLayout(layout) {
+      this.bookReaderLayout = layout === 'scroll' ? 'scroll' : 'pages';
+      try { localStorage.setItem('hl_book_reader_layout', this.bookReaderLayout); } catch {}
+      this.applyBookReaderTheme();
+    },
+
+    toggleBookReaderAa(force) {
+      this.bookReaderAaOpen = typeof force === 'boolean' ? force : !this.bookReaderAaOpen;
+      if (this.bookReaderAaOpen) {
+        this.bookReaderChapterOpen = false;
+        this.bookReaderChromeVisible = true;
+      }
+    },
+
+    bookReaderChapterLabel() {
+      const chapter = this.bookReaderSpine?.[this.bookReaderSpineIndex];
+      return chapter?.label || (this.bookReaderSpine?.length ? `Chapter ${this.bookReaderSpineIndex + 1}` : '');
+    },
+
+    rerenderZipBookReader() {
+      if (this.bookReaderRenderer !== 'zip' || !this._bookReaderZip || this.bookReaderBusy) return;
+      this.displayZipEpubChapter(this.bookReaderSpineIndex, { fraction: this.zipReaderChapterFraction() });
     },
 
     applyBookReaderTheme() {
@@ -1130,17 +1374,7 @@ function booksView() {
         this._bookReaderRendition?.themes?.override?.('background', theme.bg);
         this._bookReaderRendition?.resize?.('100%', '100%');
       } catch {}
-      try {
-        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
-        const doc = frame?.contentDocument;
-        doc?.documentElement?.style?.setProperty('background', theme.bg, 'important');
-        doc?.documentElement?.style?.setProperty('font-size', `${(18 * this.bookReaderFontScale / 100).toFixed(2)}px`, 'important');
-        doc?.body?.style?.setProperty('background', theme.bg, 'important');
-        doc?.body?.style?.setProperty('color', theme.text, 'important');
-        doc?.body?.style?.setProperty('font-size', '1rem', 'important');
-        doc?.querySelectorAll?.('p,li,blockquote,dd,dt,td,th')?.forEach?.(node => node.style.setProperty('font-size', 'inherit', 'important'));
-        this.updateZipBookReaderProgress();
-      } catch {}
+      this.rerenderZipBookReader();
     },
 
     toggleBookReaderChrome() {
@@ -1162,10 +1396,19 @@ function booksView() {
     handleBookReaderKeydown(event) {
       if (Alpine.store('app')?.activeTab !== 'books' || this.section !== 'reader' || !this.bookReaderItem) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '')) return;
-      if (event.key === 'ArrowLeft') { event.preventDefault(); this.bookReaderPrev(); }
-      if (event.key === 'ArrowRight') { event.preventDefault(); this.bookReaderNext(); }
-      if (event.key.toLowerCase() === 'f') { event.preventDefault(); this.toggleBookReaderFullscreen(); }
-      if (event.key.toLowerCase() === 'h') { event.preventDefault(); this.toggleBookReaderChrome(); }
+      const key = String(event.key || '');
+      if (key === 'Escape') {
+        if (this.bookReaderAaOpen || this.bookReaderChapterOpen) {
+          event.preventDefault();
+          this.bookReaderAaOpen = false;
+          this.bookReaderChapterOpen = false;
+        }
+        return;
+      }
+      if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); this.bookReaderPrev(); }
+      if (key === 'ArrowRight' || key === 'PageDown' || (key === ' ' && this.bookReaderLayout !== 'scroll')) { event.preventDefault(); this.bookReaderNext(); }
+      if (key.toLowerCase() === 'f') { event.preventDefault(); this.toggleBookReaderFullscreen(); }
+      if (key.toLowerCase() === 'h') { event.preventDefault(); this.toggleBookReaderChrome(); }
     },
 
     installBookReaderContentControls(doc) {
@@ -1178,16 +1421,39 @@ function booksView() {
         if (event.target?.closest?.('a,button,input,select,textarea,label,[role="button"],[contenteditable="true"]')) return;
         const selection = doc.getSelection?.();
         if (selection && !selection.isCollapsed && String(selection).trim()) return;
+        if (this.bookReaderAaOpen || this.bookReaderChapterOpen) {
+          this.bookReaderAaOpen = false;
+          this.bookReaderChapterOpen = false;
+          return;
+        }
         const width = Math.max(1, doc.documentElement?.clientWidth || doc.defaultView?.innerWidth || 1);
         const ratio = Number(event.clientX || 0) / width;
-        if (ratio <= .32) {
+        if (this.bookReaderLayout !== 'scroll' && ratio <= .32) {
           event.preventDefault();
           this.bookReaderPrev();
-        } else if (ratio >= .68) {
+        } else if (this.bookReaderLayout !== 'scroll' && ratio >= .68) {
           event.preventDefault();
           this.bookReaderNext();
+        } else {
+          this.toggleBookReaderChrome();
         }
       });
+      // Swipe between pages on touch screens.
+      let start = null;
+      doc.addEventListener('touchstart', event => {
+        const t = event.touches?.[0];
+        start = t ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+      }, { passive: true });
+      doc.addEventListener('touchend', event => {
+        const t = event.changedTouches?.[0];
+        if (!start || !t || this.bookReaderLayout === 'scroll') return;
+        const dx = t.clientX - start.x;
+        const dy = t.clientY - start.y;
+        start = null;
+        if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        if (dx < 0) this.bookReaderNext();
+        else this.bookReaderPrev();
+      }, { passive: true });
     },
 
     async openBookFallback() {
@@ -1202,11 +1468,14 @@ function booksView() {
     async bookReaderPrev() {
       if (this.bookReaderRenderer === 'zip') {
         if (this.bookReaderBusy) return;
-        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
-        const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
-        if (scroller && scroller.scrollTop > 4) {
-          scroller.scrollBy({ top: -Math.max(240, scroller.clientHeight * .88), behavior: 'smooth' });
-          window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+        if (this.bookReaderLayout === 'scroll') {
+          const { viewport } = this.zipReaderSurface();
+          if (viewport && viewport.scrollTop > 4) {
+            viewport.scrollBy({ top: -Math.max(240, viewport.clientHeight * .88), behavior: 'smooth' });
+            window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+            return;
+          }
+        } else if (this.zipReaderGoToPage(this.bookReaderPage - 1)) {
           return;
         }
         if (this.bookReaderSpineIndex <= 0) return;
@@ -1222,12 +1491,16 @@ function booksView() {
     async bookReaderNext() {
       if (this.bookReaderRenderer === 'zip') {
         if (this.bookReaderBusy) return;
-        const frame = this.$refs?.bookReaderHost?.querySelector?.('.offlineBookZipFrame');
-        const scroller = frame?.contentDocument?.scrollingElement || frame?.contentDocument?.documentElement;
-        const max = scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0;
-        if (scroller && scroller.scrollTop < max - 4) {
-          scroller.scrollBy({ top: Math.max(240, scroller.clientHeight * .88), behavior: 'smooth' });
-          window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+        if (this.bookReaderChromeVisible && !this.bookReaderAaOpen && !this.bookReaderChapterOpen) this.bookReaderChromeVisible = false;
+        if (this.bookReaderLayout === 'scroll') {
+          const { viewport } = this.zipReaderSurface();
+          const max = viewport ? Math.max(0, viewport.scrollHeight - viewport.clientHeight) : 0;
+          if (viewport && viewport.scrollTop < max - 4) {
+            viewport.scrollBy({ top: Math.max(240, viewport.clientHeight * .88), behavior: 'smooth' });
+            window.setTimeout(() => this.updateZipBookReaderProgress(), 280);
+            return;
+          }
+        } else if (this.zipReaderGoToPage(this.bookReaderPage + 1)) {
           return;
         }
         if (this.bookReaderSpineIndex >= this.bookReaderSpine.length - 1) return;
@@ -1751,6 +2024,109 @@ function booksView() {
         });
       };
       requestAnimationFrame(() => requestAnimationFrame(align));
+    },
+
+    openBookAdd(kind = 'book', mode = 'find') {
+      this.bookAddKind = kind === 'audiobook' ? 'audiobook' : 'book';
+      this.bookAddMode = ['find', 'upload', 'server'].includes(mode) ? mode : 'find';
+      this.bookAddOpen = true;
+      if (!this.bookUploadBusy) this.bookUploads = [];
+    },
+
+    closeBookAdd() {
+      this.bookAddOpen = false;
+      this.bookAddDragging = false;
+    },
+
+    bookAddAccept() {
+      return this.bookAddKind === 'audiobook'
+        ? '.m4b,.m4a,.mp3,.aac,.flac,.ogg,.opus,audio/*'
+        : '.epub,.pdf,.mobi,.azw,.azw3,.txt,.fb2,.djvu,.cbz,.cbr,.rtf,.doc,.docx';
+    },
+
+    bookAddFind() {
+      const kind = this.bookAddKind;
+      this.closeBookAdd();
+      if (kind === 'audiobook') {
+        this.setSection('audio');
+        Alpine.nextTick(() => {
+          const input = Array.from(document.querySelectorAll('.booksCinemaPage input')).find(el => el.offsetParent && /narrator|audiobook/i.test(el.placeholder || ''));
+          input?.focus();
+        });
+        return;
+      }
+      this.setSection('search');
+      Alpine.nextTick(() => {
+        const input = Array.from(document.querySelectorAll('.booksDesktopV2GlobalSearch input, .booksDesktopV2HeroSearch input, .booksMobileV2HeaderSearch input')).find(el => el.offsetParent);
+        input?.focus();
+        this.openBookSuggestions?.(input?.closest('.booksDesktopV2HeroSearch') ? 'desktop-hero' : 'desktop-top');
+      });
+    },
+
+    bookUploadFolderName(files = []) {
+      const relative = String(files[0]?.webkitRelativePath || '');
+      if (relative.includes('/')) return relative.split('/').slice(-2, -1)[0] || relative.split('/')[0];
+      const stems = files.map(file => String(file.name || '').replace(/\.[^.]+$/, ''));
+      if (stems.length === 1) return stems[0];
+      // "Dune - Part 01", "Dune - Part 02" -> "Dune"
+      let prefix = stems[0];
+      for (const stem of stems.slice(1)) {
+        while (prefix && !stem.startsWith(prefix)) prefix = prefix.slice(0, -1);
+      }
+      prefix = prefix.replace(/[\s._-]*(part|track|chapter|disc|cd)?[\s._-]*\d*$/i, '').trim();
+      return prefix || stems[0];
+    },
+
+    async uploadBookFiles(fileList) {
+      const files = Array.from(fileList || []).filter(file => file && file.size > 0);
+      this.bookAddDragging = false;
+      if (!files.length || this.bookUploadBusy) return;
+      const kind = this.bookAddKind;
+      const folder = kind === 'audiobook' ? this.bookUploadFolderName(files) : '';
+      this.bookUploads = files.map(file => ({ name: file.name, size: file.size, progress: 0, status: 'waiting', message: '' }));
+      this.bookUploadBusy = true;
+      let added = 0;
+      for (let index = 0; index < files.length; index++) {
+        const set = (patch) => { this.bookUploads = this.bookUploads.map((row, i) => i === index ? { ...row, ...patch } : row); };
+        set({ status: 'uploading' });
+        try {
+          const result = await API.booksUpload(files[index], kind, folder, progress => set({ progress: Math.round(progress * 100) }));
+          set({ status: 'done', progress: 100 });
+          added += 1;
+          if (kind === 'book' && result?.item) API.bookRecommendationSignal?.({ action: 'download', title: this.bookTitle(result.item) }).catch?.(() => {});
+        } catch (e) {
+          set({ status: 'failed', message: e.message || 'Upload failed' });
+        }
+      }
+      this.bookUploadBusy = false;
+      if (!added) return;
+      if (kind === 'audiobook') {
+        await this.loadAudioTab?.(true);
+        Alpine.store('app').toast(`${folder || 'Audiobook'} added to Audiobooks`, 'ok', 5000);
+      } else {
+        await this._loadRecentlyAdded?.();
+        Alpine.store('app').toast(added === 1 ? 'Book added to your library' : `${added} books added to your library`, 'ok', 5000);
+      }
+    },
+
+    async bookAddRescan() {
+      this.closeBookAdd();
+      if (this.bookAddKind === 'audiobook') {
+        await this.loadAudioTab?.(true);
+        if (Alpine.store('app')?.user?.is_admin || Alpine.store('app')?.isAdmin) API.audiobookshelfRefresh?.().catch?.(() => {});
+        this.setSection('audio');
+        Alpine.store('app').toast('Audiobooks folder checked for new books', 'ok', 4000);
+        return;
+      }
+      this.libraryRefreshing = true;
+      try { await this._loadRecentlyAdded(); } finally { this.libraryRefreshing = false; }
+      this.setSection('library');
+      Alpine.store('app').toast('Books folder checked for new books', 'ok', 4000);
+    },
+
+    bookUploadSizeLabel(bytes = 0) {
+      const mb = Number(bytes || 0) / 1048576;
+      return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.max(0.1, mb).toFixed(mb < 10 ? 1 : 0)} MB`;
     },
 
     bookTitle(item) {
@@ -2659,7 +3035,12 @@ function booksView() {
     bookRealCoverUrl(item) {
       if (!item) return '';
       const key = this.bookCoverKey(item);
+      // A book in the library has a cover the server picked and stored (the
+      // book's own art, or a large catalogue image). Use it before any
+      // thumbnail the browser found while browsing.
+      const libraryCover = [item.cover_url, item.coverUrl].map(value => String(value || '')).find(value => value.startsWith('/api/v1/books/library-cover')) || '';
       const candidates = [
+	        libraryCover,
 	        key ? this.bookCoverCache[key] : '',
 	        item.coverUrl,
 	        item.cover_url,
@@ -2667,10 +3048,22 @@ function booksView() {
 	        item.poster_url,
 	        item.thumbnail,
 	        item.image,
-	      ].map(value => String(value || '').trim()).filter(Boolean);
+	      ].map(value => this.bookCoverLargeUrl(String(value || '').trim())).filter(Boolean);
 	      const url = candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
 	      if (url.startsWith('/api/v1/books/library-cover')) API.primeBookCoverAuth?.();
 	      return url;
+    },
+
+    bookCoverLargeUrl(url = '') {
+      // Catalogue thumbnails are 128-180px wide and look soft on a cover card.
+      if (!url || url.startsWith('/') || url.startsWith('data:') || url.startsWith('blob:')) return url;
+      if (url.includes('covers.openlibrary.org')) return url.replace(/-(S|M)\.jpg/, '-L.jpg');
+      if (url.includes('mzstatic.com')) return url.replace(/\/\d+x\d+bb\./, '/600x600bb.');
+      if (/books\.google|googleusercontent/.test(url)) {
+        const clean = url.replace(/&edge=curl/, '').replace(/^http:/, 'https:');
+        return clean.includes('fife=') ? clean : `${clean}${clean.includes('?') ? '&' : '?'}fife=w600-h900`;
+      }
+      return url;
     },
 
     bookGeneratedCoverUrl(item) {

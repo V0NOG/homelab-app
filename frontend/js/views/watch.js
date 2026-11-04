@@ -562,8 +562,52 @@
         this._tickCaption();
         if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
       },
-      onPlay() { this.paused = false; this.loading = false; this.waiting = false; this.poke(); this._report('progress'); },
-      onPause() { this.paused = true; this.controls = true; this._report('pause'); },
+      onPlay() { this.paused = false; this.loading = false; this.waiting = false; this.poke(); this._report('progress'); this._syncMediaSession(); },
+      onPause() { this.paused = true; this.controls = true; this._report('pause'); this._setSessionState('paused'); },
+
+      // Lock screen, Control Center, keyboard media keys, AirPods and car
+      // controls: the music player already had this; videos now do too.
+      _syncMediaSession() {
+        const ms = navigator.mediaSession;
+        if (!ms || !this.item) return;
+        try {
+          const it = this.item;
+          const art = it.poster || it.thumb || it.backdrop || '';
+          ms.metadata = new MediaMetadata({
+            title: it.type === 'episode' ? [it.code, it.title].filter(Boolean).join(' · ') : (it.title || 'PiMedia'),
+            artist: it.type === 'episode' ? (it.series_title || '') : [it.year].filter(Boolean).join(''),
+            album: 'PiMedia',
+            artwork: art ? [{ src: new URL(art, location.href).href, sizes: '512x512' }] : [],
+          });
+          const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
+          set('play', () => this.video()?.play?.().catch(() => {}));
+          set('pause', () => this.video()?.pause?.());
+          set('stop', () => this.close());
+          set('seekbackward', d => this.seekBy(-(d?.seekOffset || 10)));
+          set('seekforward', d => this.seekBy(d?.seekOffset || 10));
+          set('seekto', d => { const v = this.video(); if (v && d?.seekTime != null) v.currentTime = d.seekTime; });
+          set('previoustrack', null);
+          set('nexttrack', this.next ? () => this.playNext() : null);
+          this._setSessionState('playing');
+        } catch {}
+      },
+      _setSessionState(state) {
+        const ms = navigator.mediaSession;
+        if (!ms) return;
+        try { ms.playbackState = state; } catch {}
+        const v = this.video();
+        if (state !== 'none' && v && ms.setPositionState && isFinite(v.duration) && v.duration > 0) {
+          try { ms.setPositionState({ duration: v.duration, position: Math.min(v.currentTime, v.duration), playbackRate: v.playbackRate || 1 }); } catch {}
+        }
+      },
+      _clearMediaSession() {
+        const ms = navigator.mediaSession;
+        if (!ms) return;
+        try { ms.metadata = null; ms.playbackState = 'none'; } catch {}
+        for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'nexttrack']) {
+          try { ms.setActionHandler(action, null); } catch {}
+        }
+      },
       onWaiting() { this.waiting = true; },
       onPlaying() { this.waiting = false; this.loading = false; },
       onEnded() {
@@ -628,6 +672,7 @@
         if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
         this.open = false;
         this.menu = '';
+        this._clearMediaSession();
         this._clearLocal();
         document.documentElement.classList.remove('pm-player-open');
         this._unbindKeys();

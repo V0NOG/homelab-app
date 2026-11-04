@@ -1,0 +1,208 @@
+/* Small component polish, loaded after every page stylesheet. */
+
+/* ---- Playlist visibility (Music → Library → Playlists) -----------------
+   Was two separately bordered buttons inside a pink-tinted pill. Now one
+   segmented control with a sliding thumb, like iOS. */
+.musicDesktopV2Playlists main nav .pmVisSeg,
+.pmVisSeg {
+  position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; align-items: stretch;
+  height: 40px; padding: 3px; border-radius: 999px; isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.pmVisSeg .pmVisThumb {
+  position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
+  border-radius: 999px; background: rgba(255, 255, 255, .92);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 4px 14px rgba(0, 0, 0, .18);
+  transition: transform .34s cubic-bezier(.22, 1, .36, 1), background .2s ease;
+}
+.pmVisSeg.is-public .pmVisThumb { transform: translateX(100%); }
+.musicDesktopV2Playlists main nav .pmVisSeg button,
+.pmVisSeg button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 0; height: 100%; padding: 0 14px; border: 0; border-radius: 999px; background: transparent;
+  color: rgba(255, 255, 255, .72); font: inherit; font-size: 12.5px; font-weight: 650; letter-spacing: 0;
+  cursor: pointer; transition: color .2s ease;
+}
+.musicDesktopV2Playlists main nav .pmVisSeg button.active,
+.pmVisSeg button.active { color: #10151d; background: transparent; }
+.pmVisSeg button:not(.active):hover { color: #fff; }
+.pmVisSeg button:focus-visible { outline: 2px solid rgba(10, 132, 255, .9); outline-offset: 1px; }
+.pmVisSeg button svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pmVisSeg.is-busy { opacity: .7; }
+.pmVisSeg button:disabled { cursor: progress; }
+html[data-theme="light"]:not(.gs-glass) .pmVisSeg { border-color: rgba(0, 0, 0, .1); background: rgba(0, 0, 0, .05); }
+html[data-theme="light"]:not(.gs-glass) .pmVisSeg button { color: rgba(0, 0, 0, .6); }
+
+/* ---- Clear queue (expanded music player) --------------------------------
+   Was an unstyled native button: white box, near-invisible text. */
+.musicDesktopV2Player main > section > header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.pmClearQueue {
+  display: inline-flex; align-items: center; gap: 7px; flex: none;
+  height: 34px; padding: 0 12px 0 11px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .1); color: #fff;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+.pmClearQueue svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pmClearQueue b {
+  min-width: 20px; height: 20px; margin-right: -6px; padding: 0 6px; display: inline-grid; place-items: center;
+  border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: 11px; font-weight: 700;
+}
+.pmClearQueue:hover { background: rgba(255, 69, 58, .2); border-color: rgba(255, 105, 97, .5); color: #ffd7d4; }
+.pmClearQueue:active { transform: scale(.96); }
+.pmClearQueue:focus-visible { outline: 2px solid rgba(10, 132, 255, .9); outline-offset: 2px; }
+.musicMobileV2PlayerQueue > header > .pmClearQueue { height: 32px; padding: 0 12px 0 10px; font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pmVisSeg .pmVisThumb, .pmClearQueue { transition: none; }
+}
+
+/* ---- Manga Home: Fresh chapters ---------------------------------------- */
+.mangaDesktopFreshShelf > button.is-caught-up > span > b { color: #d9f5e6; background: rgba(8, 26, 18, .82); }
+.mangaDesktopFreshEmpty {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px;
+  padding: 18px 20px; border-radius: 20px; border: 1px dashed rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .04);
+}
+.mangaDesktopFreshEmpty > span { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: rgba(110, 231, 167, .14); color: #6ee7a7; }
+.mangaDesktopFreshEmpty > span svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.mangaDesktopFreshEmpty strong { display: block; font-size: 15px; }
+.mangaDesktopFreshEmpty p { margin: 3px 0 0; color: rgba(255, 255, 255, .62); font-size: 13px; line-height: 1.45; }
+@media (max-width: 700px) { .mangaDesktopFreshEmpty { grid-template-columns: auto minmax(0, 1fr); } .mangaDesktopFreshEmpty > .btn { grid-column: 1 / -1; } }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Manga reader (2026-11-04 rework)
+   Matches the rest of the site: the page sits on a blurred, dimmed copy of
+   the wallpaper; the top controls are one glass bar like every page's top
+   bar; the bottom is one dock with chapter steps, a page scrubber and a
+   labelled More menu (it replaced a row of twelve unlabelled icons).
+   ════════════════════════════════════════════════════════════════════════ */
+html.gs-glass .mangaImmersiveReader.is-redesigned { background: #06090d !important; }
+html.gs-glass .mangaImmersiveReader.is-redesigned::before {
+  content: ""; position: fixed; inset: -60px; z-index: -1; pointer-events: none;
+  background: var(--gs-wallpaper-url, none) center / cover no-repeat, #06090d;
+  filter: blur(48px) brightness(.32) saturate(1.25);
+}
+html.gs-glass .mangaImmersiveReader.is-redesigned::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(70% 55% at 50% 45%, rgba(4, 7, 11, .55), rgba(4, 7, 11, .1) 70%, transparent);
+}
+html.gs-glass .mangaImmersiveReader.is-redesigned:fullscreen::before { filter: blur(48px) brightness(.22) saturate(1.2); }
+html.gs-glass .is-redesigned .mangaImmersivePageFrame img { box-shadow: 0 18px 60px rgba(0, 0, 0, .45); }
+html.gs-glass .is-redesigned .mangaImmersiveStrip .mangaImmersivePageFrame img { box-shadow: none; }
+html.gs-glass .is-redesigned .mangaImmersiveStrip { filter: drop-shadow(0 24px 70px rgba(0, 0, 0, .45)); }
+
+/* Top bar: one glass strip instead of three floating islands. */
+html.gs-glass .is-redesigned .mangaReaderTopChrome {
+  left: 50% !important; right: auto !important; width: min(1120px, calc(100vw - 32px)); transform: translateX(-50%);
+  grid-template-columns: auto minmax(0, 1fr) auto !important; gap: 8px !important; padding: 6px;
+  border-radius: 24px; border: 1px solid rgba(232, 244, 255, .14);
+  background: linear-gradient(140deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03) 45%, rgba(190, 220, 240, .05)), rgba(22, 32, 44, .62);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 16px 44px rgba(0, 0, 0, .38);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  pointer-events: auto;
+}
+html.gs-glass .is-redesigned .mangaReaderTopChrome :is(.mangaReaderChromeButton, .mangaReaderChapterPill) {
+  border-color: transparent !important; background: transparent !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChromeButton:hover,
+html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChapterPill:hover { background: rgba(255, 255, 255, .1) !important; }
+html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChromeButton.is-active { background: rgba(10, 132, 255, .24) !important; }
+html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChapterPill { justify-self: center; width: min(100%, 520px); min-height: 44px; }
+html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChapterPill > span { text-align: center; }
+html.gs-glass .is-redesigned .mangaReaderTopActions { display: flex; align-items: center; gap: 2px; }
+
+/* Bottom dock */
+.pmReaderDock {
+  position: fixed; z-index: 112; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; width: min(860px, calc(100vw - 32px)); padding: 6px;
+  border-radius: 26px; border: 1px solid rgba(232, 244, 255, .14); color: #f4f8fc;
+  background: linear-gradient(140deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .03) 45%, rgba(190, 220, 240, .05)), rgba(22, 32, 44, .66);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 18px 50px rgba(0, 0, 0, .42);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+}
+.pmReaderDock button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pmReaderDock button:disabled { opacity: .35; cursor: default; }
+.pmReaderDock .mangaReaderIcon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pmReaderDockIcon, .pmReaderDockStep {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  height: 44px; border: 0; border-radius: 999px; background: transparent;
+  transition: background .16s ease, transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.pmReaderDockIcon { width: 44px; padding: 0; }
+.pmReaderDockStep { padding: 0 14px 0 10px; font-size: 13.5px; font-weight: 600; }
+.pmReaderDockStep.is-next { padding: 0 10px 0 14px; }
+.pmReaderDock button:not(:disabled):hover { background: rgba(255, 255, 255, .12); }
+.pmReaderDock button:not(:disabled):active { transform: scale(.93); }
+.pmReaderDockIcon.is-active { background: rgba(10, 132, 255, .28); color: #9fd0ff; }
+.pmReaderDock button:focus-visible { outline: 2px solid rgba(10, 132, 255, .9); outline-offset: 1px; }
+
+.pmReaderScrub { position: relative; flex: 1 1 auto; min-width: 90px; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 8px 0 10px; cursor: pointer; }
+.pmReaderScrubTrack { position: relative; flex: 1; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.pmReaderScrubTrack i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #5ab0ff, #0a84ff); transition: width .2s ease; }
+.pmReaderScrub input { position: absolute; inset: 0 70px 0 4px; width: auto; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pmReaderScrub small { flex: none; min-width: 58px; text-align: right; font-size: 12.5px; font-weight: 600; color: rgba(232, 240, 248, .78); font-variant-numeric: tabular-nums; }
+.pmReaderScrub:hover .pmReaderScrubTrack { height: 8px; }
+
+.pmReaderZoom { display: inline-flex; align-items: center; flex: none; height: 36px; padding: 0 2px; border-radius: 999px; background: rgba(255, 255, 255, .07); }
+.pmReaderZoom button { min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.pmReaderMoreWrap { position: relative; display: inline-flex; }
+.pmReaderMenu {
+  position: absolute; right: -6px; bottom: calc(100% + 14px); width: 260px; padding: 6px;
+  border-radius: 20px; border: 1px solid rgba(232, 244, 255, .16);
+  background: linear-gradient(140deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .03) 45%), rgba(24, 34, 46, .9);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 22px 60px rgba(0, 0, 0, .5);
+  -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%);
+}
+.pmReaderMenu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: 13px; background: transparent; text-align: left; font-size: 14px; font-weight: 500; }
+.pmReaderMenu button span { flex: 1; }
+.pmReaderMenu button .mangaReaderIcon { width: 18px; height: 18px; color: rgba(232, 240, 248, .8); }
+.pmReaderMenu kbd { padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .1); font: 600 11px/1.4 inherit; color: rgba(232, 240, 248, .7); }
+.pmReaderMenu hr { height: 1px; margin: 5px 8px; border: 0; background: rgba(255, 255, 255, .1); }
+
+/* The old tool rail and paged footer are replaced by the dock. */
+.is-redesigned .mangaReaderToolRail, .is-redesigned .mangaReaderPagedFooter { display: none !important; }
+/* Keep the last page clear of the dock. */
+.is-redesigned .mangaReaderChapterEnd { margin-bottom: 96px; }
+
+@media (max-width: 760px) {
+  html.gs-glass .is-redesigned .mangaReaderTopChrome { width: calc(100vw - 16px); top: max(8px, env(safe-area-inset-top)); padding: 4px; border-radius: 22px; gap: 2px !important; }
+  html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChapterPill { min-height: 40px; padding: 4px 6px !important; }
+  html.gs-glass .is-redesigned .mangaReaderTopChrome .mangaReaderChapterPill > span { text-align: left; }
+  .pmReaderDock { width: calc(100vw - 16px); bottom: max(8px, env(safe-area-inset-bottom)); gap: 0; padding: 4px; border-radius: 24px; }
+  .pmReaderDockStep { width: 42px; padding: 0 !important; }
+  .pmReaderDockStep span, .pmReaderZoom, .pmReaderMenuKeys { display: none !important; }
+  .pmReaderDockIcon { width: 42px; height: 42px; }
+  .pmReaderScrub { gap: 8px; padding: 0 4px 0 6px; }
+  .pmReaderScrub small { min-width: 44px; font-size: 12px; }
+  .pmReaderScrub input { right: 52px; }
+  .pmReaderMenu { right: -44px; width: min(260px, calc(100vw - 24px)); }
+}
+@media (prefers-reduced-motion: reduce) { .pmReaderDock button, .pmReaderScrubTrack i { transition: none; } }
+
+/* ---- Back button (Watch → "What do you want to watch?") ---------------- */
+.pmBackButton {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; margin: 0 0 12px -4px; padding: 0 14px 0 8px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .08); color: inherit;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .16s ease, transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.pmBackButton svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pmBackButton:hover { background: rgba(255, 255, 255, .14); }
+.pmBackButton:active { transform: scale(.95); }
+.torrentDesktopV3PageHead > .pmBackButton { display: flex; width: max-content; }
+
+/* ---- AirPlay / Cast buttons -------------------------------------------- */
+.musicDesktopV2Player > header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.pmCastPill {
+  display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .14); color: #fff;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.pmCastPill svg, .pmCastBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pmCastPill.is-active, .pmCastBtn.is-active { color: #6cb8ff; border-color: rgba(10, 132, 255, .6); }
+.pmCastPill.is-mobile { justify-self: center; margin: 10px auto 0; height: 34px; font-size: 12.5px; }

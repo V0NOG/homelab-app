@@ -78,6 +78,8 @@
     const src = `/img/glass/wp-${wallpaper}.jpg`;
     if (src === sceneSrc) return;
     sceneSrc = src;
+    // The manga reader paints a blurred, dimmed copy of the wallpaper.
+    document.documentElement.style.setProperty('--gs-wallpaper-url', `url("${src}")`);
     const layers = scene.querySelectorAll('.gsSceneLayer');
     const next = layers[sceneIdx = 1 - sceneIdx], prev = layers[1 - sceneIdx];
     const img = new Image();

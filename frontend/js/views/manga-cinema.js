@@ -166,6 +166,59 @@ function mangaCinemaView() {
 	      return this.sortLibraryRows((this.library || []).filter(item => this.hasUpdate(item)));
 	    },
 
+	    // Home "Fresh chapters" shelf. It used to list only unread updates, so
+	    // a caught-up library left the "Updated today" heading over nothing.
+	    // Now: chapters found today first, then unread ones, then the latest
+	    // chapters across the library, with an honest heading for each case.
+	    mangaFreshFoundAt(item) {
+	      const raw = Number(item?.latest_found_at || 0);
+	      return raw > 9999999999 ? Math.floor(raw / 1000) : raw;
+	    },
+
+	    mangaFreshShelf() {
+	      const rows = (this.library || []).filter(item => item?.latest_chapter);
+	      const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+	      const todayCut = Math.floor(startOfToday.getTime() / 1000);
+	      const newest = (a, b) => (this.mangaFreshFoundAt(b) - this.mangaFreshFoundAt(a))
+	        || (Number(b?.last_checked_at || 0) - Number(a?.last_checked_at || 0));
+	      const today = rows.filter(item => this.mangaFreshFoundAt(item) >= todayCut).sort(newest);
+	      const unread = rows.filter(item => this.hasUpdate(item) && !today.includes(item)).sort(newest);
+	      const rest = rows.filter(item => !today.includes(item) && !unread.includes(item)).sort(newest);
+	      // Fill the shelf in that order; every card says when its chapter
+	      // landed, so mixing in older ones never passes them off as new.
+	      const items = [...today, ...unread, ...rest];
+	      let title = 'Nothing new yet';
+	      if (today.length === 1) title = 'Updated today';
+	      else if (today.length > 1) title = `${today.length} updated today`;
+	      else if (unread.length) title = 'Waiting for you';
+	      else if (rest.length) title = 'Latest in your library';
+	      const mode = today.length ? 'today' : unread.length ? 'unread' : rest.length ? 'latest' : 'empty';
+	      return { mode, eyebrow: 'Fresh chapters', title, items };
+	    },
+
+	    mangaFreshBadge(item) {
+	      if (this.hasUpdate(item)) return this.updateBadgeLabel(item);
+	      return item?.latest_chapter ? `Ch. ${item.latest_chapter}` : 'Up to date';
+	    },
+
+	    mangaFreshLine(item) {
+	      const found = this.mangaFreshFoundAt(item);
+	      const when = found ? this.mangaFreshWhen(found) : '';
+	      const state = this.hasUpdate(item) ? 'Unread' : 'Caught up';
+	      return [when, state].filter(Boolean).join(' · ');
+	    },
+
+	    mangaFreshWhen(seconds) {
+	      const date = new Date(seconds * 1000);
+	      const today = new Date(); today.setHours(0, 0, 0, 0);
+	      const day = new Date(date); day.setHours(0, 0, 0, 0);
+	      const days = Math.round((today - day) / 86400000);
+	      if (days <= 0) return 'Today ' + new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
+	      if (days === 1) return 'Yesterday';
+	      if (days < 7) return days + ' days ago';
+	      return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date);
+	    },
+
 	    mangaDesktopSelectedItem(context = this.mangaDesktopSelectionContext) {
 	      if (context === 'offline') return this.selectedOfflineGroup()?.series || null;
 	      const rows = context === 'updates' ? this.mangaDesktopUpdateItems() : this.filteredLibrary();

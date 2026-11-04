@@ -31,8 +31,10 @@
   <link rel="stylesheet" href="/css/watch.css?v=7" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
-  <link rel="stylesheet" href="/css/scrollbars.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '479';</script>
+  <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
+  <link rel="stylesheet" href="/css/books.css?v=1" />
+  <link rel="stylesheet" href="/css/polish.css?v=2" />
+  <script>window.PIMEDIA_ASSET_VERSION = '482';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -695,13 +697,13 @@
           </select>
           <button class="btn sm" type="button" @click="bookReader.bookReaderPrev()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderPrev()">Previous</button>
           <button class="btn sm primary" type="button" @click="bookReader.bookReaderNext()" :disabled="bookReader.bookReaderBusy || !bookReader.canBookReaderNext()">Next</button>
-          <button class="btn sm" type="button" @click="setBookTheme('dark')" :class="{primary:bookReader.bookReaderTheme === 'dark'}">Dark</button>
-          <button class="btn sm" type="button" @click="setBookTheme('paper')" :class="{primary:bookReader.bookReaderTheme === 'paper'}">Paper</button>
+          <button class="btn sm" type="button" @click="setBookTheme('night')" :class="{primary:bookReader.bookReaderTheme === 'night'}">Night</button>
+          <button class="btn sm" type="button" @click="setBookTheme('sepia')" :class="{primary:bookReader.bookReaderTheme === 'sepia'}">Sepia</button>
           <button class="btn sm" type="button" @click="fullscreenBookReader()">Fullscreen</button>
           <button class="btn sm" type="button" @click="bookReader.openBookFallback()" :disabled="bookReader.bookReaderBusy">Open Outside App</button>
         </div>
         <div class="offlineBookFrameWrap"
-             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}]"
+             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': ['white','sepia'].includes(bookReader.bookReaderTheme)}]"
              @touchstart.passive="startBookReaderSwipe($event)"
              @touchmove.passive="moveBookReaderSwipe($event)"
              @touchend="finishBookReaderSwipe($event)"
@@ -712,7 +714,7 @@
           <button class="offlineReaderTapZone right" type="button" @click="turnBookPage(1)" aria-label="Next page"></button>
         </div>
         <div class="offlineBookFrameWrap offlineBookEpubWrap"
-             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': bookReader.bookReaderTheme === 'paper'}]"
+             :class="[bookPageTurnClass, {'is-fallback-fullscreen': bookReaderFullscreen, 'theme-paper': ['white','sepia'].includes(bookReader.bookReaderTheme)}]"
              @touchstart.passive="startBookReaderSwipe($event)"
              @touchmove.passive="moveBookReaderSwipe($event)"
              @touchend="finishBookReaderSwipe($event)"
@@ -2111,7 +2113,7 @@
             </section>
 
             <section x-show="desktopTorrentSection==='search' && section!=='detail'" x-cloak>
-              <header class="torrentDesktopV3PageHead"><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
+              <header class="torrentDesktopV3PageHead"><button class="pmBackButton" type="button" @click="torrentDesktopBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span x-text="torrentDesktopBackLabel()">Back</span></button><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
               <form class="torrentDesktopV3PageSearch" x-show="!directTorrentMode" @submit.prevent="torrentDesktopSubmitSearch('desktop-page')"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" placeholder="Search title, year, actor or genre" @focus="focusTorrentSeedSearch('desktop-page')" @input="scheduleTorrentSeedSearch('desktop-page')" autocomplete="off"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search everything</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button></form>
               <div x-show="!directTorrentMode"><div class="torrentDesktopV3Filters"><template x-for="choice in [{id:'all',label:'Best match'},{id:'tv',label:'Series'},{id:'movie',label:'Movies'},{id:'anime',label:'Anime'},{id:'missing',label:'Not in library'}]" :key="choice.id"><button type="button" :class="{active:desktopTorrentFilter===choice.id}" @click="desktopTorrentFilter=choice.id; desktopTorrentSearchSelected=null" x-text="choice.label"></button></template></div>
               <div class="torrentDesktopV3ResultLayout">
@@ -2336,12 +2338,12 @@
           <span class="musicMobileV2PlayerHandle" aria-hidden="true"></span>
           <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="currentPlayerLibraryTrack() ? openCurrentPlaylistPicker() : $store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack() ? '＋ Playlist' : '＋ Library'"></button></header>
           <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.artStyle()"></span>
-          <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
+          <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div><button type="button" class="pmCastPill is-mobile" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button>
           <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="{ left: ($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%' }" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
           <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
           <div class="musicMobileV2PlayerControls"><button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button><button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button><button type="button" class="main" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><template x-if="!$store.previewPlayer.playing"><svg class="musicPlayerPlayGlyph" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></template><template x-if="$store.previewPlayer.playing"><svg class="musicPlayerPauseGlyph" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></template></button><button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button><button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button></div>
           <section class="musicMobileV2SourceBox"><header><div><h3 x-text="$store.previewPlayer.item?.provider === 'offline' ? 'Playing from this device' : ($store.previewPlayer.item?.streamUrl ? 'Playing from your library' : 'Playing a private preview')"></h3><p x-text="$store.previewPlayer.item?.provider || 'Music source'"></p></div><span class="musicMobileV2Chip is-green" x-text="$store.previewPlayer.item?.provider === 'offline' ? 'Offline' : 'Connected'"></span></header><div class="musicMobileV2Actions" x-show="currentPlayerLibraryTrack()"><button type="button" :disabled="!!offlineMusicBusy" @click="isMusicOffline(currentPlayerLibraryTrack()) ? removeMusicOffline(currentPlayerLibraryTrack()) : saveMusicOffline(currentPlayerLibraryTrack())" x-text="offlineMusicBusy ? 'Working…' : (isMusicOffline(currentPlayerLibraryTrack()) ? 'Remove download' : 'Download offline')"></button><button type="button" @click="window.PiMediaOffline?.exportMusic?.(offlineMusicItems.find(row=>String(row.track_id)===String(currentPlayerLibraryTrack()?.id)))" x-show="isMusicOffline(currentPlayerLibraryTrack())">Export file</button></div></section>
-          <section class="musicMobileV2PlayerQueue" x-show="$store.previewPlayer.upcoming().length"><header><div><small>Playback queue</small><h3>Up next</h3></div><button type="button" @click="$store.previewPlayer.clearUpcoming()">Clear</button></header><div><template x-for="(track,index) in $store.previewPlayer.upcoming()" :key="'mobile-up-next-'+track.key"><article><button type="button" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><span class="musicMobileV2Art" :style="$store.previewPlayer.artStyle(track)"></span><span><strong x-text="track.title"></strong><small x-text="track.sub || track.artist || 'Queued song'"></small></span></button><button type="button" @click="$store.previewPlayer.removeQueued(track.key)" aria-label="Remove from queue">×</button></article></template></div></section>
+          <section class="musicMobileV2PlayerQueue" x-show="$store.previewPlayer.upcoming().length"><header><div><small>Playback queue</small><h3>Up next</h3></div><button type="button" class="pmClearQueue" @click="$store.previewPlayer.clearUpcoming()" :aria-label="'Clear '+$store.previewPlayer.upcoming().length+' songs from the queue'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Clear</span></button></header><div><template x-for="(track,index) in $store.previewPlayer.upcoming()" :key="'mobile-up-next-'+track.key"><article><button type="button" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><span class="musicMobileV2Art" :style="$store.previewPlayer.artStyle(track)"></span><span><strong x-text="track.title"></strong><small x-text="track.sub || track.artist || 'Queued song'"></small></span></button><button type="button" @click="$store.previewPlayer.removeQueued(track.key)" aria-label="Remove from queue">×</button></article></template></div></section>
           <section class="musicMobileV2PlayerQueue"><header><div><small>Recommended for you</small><h3>More like this</h3></div><span x-text="mobilePlayerRecommendations().length+' songs'"></span></header><div><template x-for="(item,index) in mobilePlayerRecommendations()" :key="'mobile-player-rec-'+itemKey(item)+'-'+index"><article><button type="button" @contextmenu.prevent="openSongMenu(item,$event,index)" @pointerdown="songMenuHoldStart($event,item,index)" @pointermove="songMenuHoldMove($event)" @pointerup="songMenuHoldEnd()" @click="if(!consumeSongMenuClick()) mobileOpenPlayerRecommendation(item,false)"><span class="musicMobileV2Art" :style="coverStyle(item)"></span><span><strong x-text="itemTitle(item)"></strong><small x-text="itemSubtitle(item) || 'Recommended for you'"></small></span></button><button type="button" @click="mobileOpenPlayerRecommendation(item,true)" aria-label="Preview recommended song"><svg viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></button></article></template><div class="musicMobileV2Empty" x-show="!mobilePlayerRecommendations().length">Play more music to build recommendations.</div></div></section>
         </section>
 
@@ -2444,7 +2446,7 @@
             <section x-show="section==='playlists'" x-cloak>
               <header class="musicDesktopV2Title"><span><small>Your music</small><h1>Library</h1><p>Your playlists and the ones shared with you.</p></span><form @submit.prevent="createPlaylist()"><input x-model="newPlaylistName" placeholder="New playlist name"><button type="submit" :disabled="playlistSaving">New playlist</button></form></header>
               <nav class="musicDesktopV2Segments"><template x-for="mode in ['songs','albums','artists']" :key="'pl-'+mode"><button type="button" @click="setSection('library');desktopSetLibraryMode(mode)" x-text="mode.charAt(0).toUpperCase()+mode.slice(1)"></button></template><button type="button" class="active">Playlists</button></nav>
-              <div class="musicDesktopV2Playlists"><aside><header><strong>Your playlists</strong><button type="button" @click="loadPlaylists(true)">↻</button></header><template x-for="item in playlistItems" :key="'desktop-playlist-'+item.id"><button type="button" :class="{active:playlistSelected?.id===item.id}" @click="selectPlaylist(item);desktopPlaylistEditing=false"><span :style="playlistCoverStyle(item)"></span><b><strong x-text="item.name"></strong><small x-text="(item.song_count||item.track_count||item.tracks?.length||0)+' songs · '+(item.public?'public':'private')"></small></b></button></template></aside><main x-show="playlistSelected"><header><span :style="playlistCoverStyle(playlistSelected||{})"></span><div><small>Playlist</small><h2 x-show="!desktopPlaylistEditing" x-text="playlistSelected?.name"></h2><input class="musicDesktopV2PlaylistName" x-show="desktopPlaylistEditing" x-model="playlistFormName" @keydown.enter.prevent="renamePlaylist().then(()=>desktopPlaylistEditing=false)" @keydown.escape.prevent="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name"><p x-text="(playlistSelected?.tracks||[]).length+' songs · '+playlistOwnershipLabel()"></p><nav><button class="play" type="button" @click="playPlaylist()">▶</button><button type="button" x-show="!desktopPlaylistEditing" @click="playlistFormName=playlistSelected.name;desktopPlaylistEditing=true">Rename</button><button type="button" x-show="desktopPlaylistEditing" @click="renamePlaylist().then(()=>desktopPlaylistEditing=false)">Save</button><button type="button" x-show="desktopPlaylistEditing" @click="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name">Cancel</button><span class="gsSeg gsPlaylistSeg" role="group" aria-label="Playlist visibility" x-show="playlistCanEdit()"><button type="button" :class="{active: !playlistSelected?.public}" :aria-pressed="!playlistSelected?.public" @click="setPlaylistVisibility(false)" :disabled="playlistSaving">Private</button><button type="button" :class="{active: playlistSelected?.public}" :aria-pressed="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving">Public</button></span><button type="button" class="is-danger" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button></nav></div></header>
+              <div class="musicDesktopV2Playlists"><aside><header><strong>Your playlists</strong><button type="button" @click="loadPlaylists(true)">↻</button></header><template x-for="item in playlistItems" :key="'desktop-playlist-'+item.id"><button type="button" :class="{active:playlistSelected?.id===item.id}" @click="selectPlaylist(item);desktopPlaylistEditing=false"><span :style="playlistCoverStyle(item)"></span><b><strong x-text="item.name"></strong><small x-text="(item.song_count||item.track_count||item.tracks?.length||0)+' songs · '+(item.public?'public':'private')"></small></b></button></template></aside><main x-show="playlistSelected"><header><span :style="playlistCoverStyle(playlistSelected||{})"></span><div><small>Playlist</small><h2 x-show="!desktopPlaylistEditing" x-text="playlistSelected?.name"></h2><input class="musicDesktopV2PlaylistName" x-show="desktopPlaylistEditing" x-model="playlistFormName" @keydown.enter.prevent="renamePlaylist().then(()=>desktopPlaylistEditing=false)" @keydown.escape.prevent="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name"><p x-text="(playlistSelected?.tracks||[]).length+' songs · '+playlistOwnershipLabel()"></p><nav><button class="play" type="button" @click="playPlaylist()">▶</button><button type="button" x-show="!desktopPlaylistEditing" @click="playlistFormName=playlistSelected.name;desktopPlaylistEditing=true">Rename</button><button type="button" x-show="desktopPlaylistEditing" @click="renamePlaylist().then(()=>desktopPlaylistEditing=false)">Save</button><button type="button" x-show="desktopPlaylistEditing" @click="desktopPlaylistEditing=false;playlistFormName=playlistSelected.name">Cancel</button><span class="pmVisSeg" role="radiogroup" aria-label="Playlist visibility" x-show="playlistCanEdit()" :class="{'is-public': !!playlistSelected?.public, 'is-busy': playlistSaving}"><i class="pmVisThumb" aria-hidden="true"></i><button type="button" role="radio" :class="{active: !playlistSelected?.public}" :aria-checked="!playlistSelected?.public" @click="setPlaylistVisibility(false)" :disabled="playlistSaving" title="Only you can find and edit it"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Private</button><button type="button" role="radio" :class="{active: playlistSelected?.public}" :aria-checked="!!playlistSelected?.public" @click="setPlaylistVisibility(true)" :disabled="playlistSaving" title="Everyone in Navidrome can find it"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5s1.2-6.2 3.6-8.5Z"/></svg>Public</button></span><button type="button" class="is-danger" x-show="playlistCanEdit()" @click="requestPlaylistDelete()" :disabled="playlistDeleting">Delete</button></nav></div></header>
               <div class="gsTools">
                 <div class="gsNote is-info" x-show="playlistSelected && !playlistCanEdit()" x-cloak><strong>Shared by <span x-text="playlistSelected?.owner || 'another Navidrome user'"></span></strong><small>You can play this public playlist. Only its owner can rename it or change tracks.</small></div>
                 <div class="gsNote is-danger" x-show="playlistDeleteConfirm" x-cloak role="alertdialog" aria-label="Delete playlist"><strong x-text="'Delete ' + (playlistSelected?.name || 'this playlist') + '?'"></strong><small>Only the playlist is removed from Navidrome. Your music files stay where they are.</small><span><button type="button" class="gsBtn" @click="cancelPlaylistDelete()" :disabled="playlistDeleting">Cancel</button><button type="button" class="gsBtn is-danger" @click="deletePlaylist()" :disabled="playlistDeleting" x-text="playlistDeleting ? 'Deleting…' : 'Delete playlist'"></button></span></div>
@@ -2503,7 +2505,7 @@
 
         <section class="musicDesktopV2Player" x-show="desktopPlayerOpen&&$store.previewPlayer.active" x-cloak>
           <div :style="$store.previewPlayer.artStyle()"></div>
-          <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="$store.previewPlayer.item?.title||'Music'"></h1><p x-text="$store.previewPlayer.item?.sub"></p></span><button type="button" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
+          <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="$store.previewPlayer.item?.title||'Music'"></h1><p x-text="$store.previewPlayer.item?.sub"></p></span><button type="button" class="pmCastPill" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button><button type="button" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
           <main><span :style="$store.previewPlayer.artStyle()"></span><section>
             <div class="musicDesktopV2Seek" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></b></div>
             <small><i x-text="fmtDuration($store.previewPlayer.time||0)"></i><i x-text="fmtDuration($store.previewPlayer.duration||0)"></i></small>
@@ -2514,7 +2516,7 @@
               <button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button>
               <button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button>
             </nav>
-            <header><span><small>Playback queue</small><h2 x-text="$store.previewPlayer.upcoming().length ? 'Up next' : 'Personalised from your listening history'"></h2></span><button type="button" x-show="$store.previewPlayer.upcoming().length" @click="$store.previewPlayer.clearUpcoming()">Clear queue</button></header>
+            <header><span><small>Playback queue</small><h2 x-text="$store.previewPlayer.upcoming().length ? 'Up next' : 'Personalised from your listening history'"></h2></span><button type="button" class="pmClearQueue" x-show="$store.previewPlayer.upcoming().length" @click="$store.previewPlayer.clearUpcoming()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Clear queue</span><b x-text="$store.previewPlayer.upcoming().length"></b></button></header>
             <div class="musicDesktopV2Tracks" x-show="$store.previewPlayer.upcoming().length"><template x-for="(track,index) in $store.previewPlayer.upcoming().slice(0,12)" :key="'desktop-up-next-'+track.key"><button type="button" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><i x-text="index+1"></i><span :style="$store.previewPlayer.artStyle(track)"></span><b><strong x-text="track.title"></strong><small x-text="track.sub||track.artist"></small></b><em x-text="track.album||'Queued song'"></em><small></small><i @click.stop="$store.previewPlayer.removeQueued(track.key)">×</i></button></template></div>
             <div class="musicDesktopV2Tracks" x-show="!$store.previewPlayer.upcoming().length"><template x-for="(item,index) in mobilePlayerRecommendations().slice(0,8)" :key="'desktop-player-rec-'+itemKey(item)+'-'+index"><button type="button" @contextmenu.prevent="openSongMenu(item,$event,index)" @click="mobileOpenPlayerRecommendation(item,false);desktopPlayerOpen=true"><i x-text="index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small></small><i>▶</i></button></template></div>
           </section></main>
@@ -6263,8 +6265,9 @@
                 <div class="emptyStateText" x-text="recommendationStatus || 'Search a manga title to seed recommendations.'"></div>
               </div>
             </section>
-            <header class="mangaDesktopFreshHead"><div><small>FRESH CHAPTERS</small><h2>Updated today</h2></div><button class="btn" type="button" @click="mangaDesktopSelectionContext='updates'; setSection('updates')">See all updates</button></header>
-            <div class="mangaDesktopFreshShelf" x-show="mangaDesktopUpdateItems().length"><template x-for="(item,index) in mangaDesktopUpdateItems().slice(0,6)" :key="'manga-fresh-'+index+'-'+item.source_id"><button type="button" @click="openMangaDesktopItem(item,'updates'); mangaDesktopSelectionContext='updates'; setSection('updates')"><span :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i><b x-text="updateBadgeLabel(item)"></b></span><strong x-text="item.title"></strong><small x-text="libraryLatestLine(item)"></small></button></template></div>
+            <header class="mangaDesktopFreshHead"><div><small x-text="mangaFreshShelf().eyebrow.toUpperCase()">FRESH CHAPTERS</small><h2 x-text="mangaFreshShelf().title">Updated today</h2></div><button class="btn" type="button" x-show="mangaFreshShelf().mode!=='empty'" @click="mangaDesktopSelectionContext=(mangaFreshShelf().mode==='latest'?'library':'updates'); setSection(mangaFreshShelf().mode==='latest'?'library':'updates')" x-text="mangaFreshShelf().mode==='latest' ? 'Open library' : 'See all updates'">See all updates</button></header>
+            <div class="mangaDesktopFreshShelf" x-show="mangaFreshShelf().items.length"><template x-for="(item,index) in mangaFreshShelf().items.slice(0,6)" :key="'manga-fresh-'+index+'-'+item.source_id"><button type="button" :class="{'is-caught-up': !hasUpdate(item)}" @click="const ctx=hasUpdate(item)?'updates':'library'; openMangaDesktopItem(item,ctx); mangaDesktopSelectionContext=ctx; setSection(ctx)"><span :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i><b x-text="mangaFreshBadge(item)"></b></span><strong x-text="item.title"></strong><small x-text="mangaFreshLine(item)"></small></button></template></div>
+            <div class="mangaDesktopFreshEmpty" x-show="!mangaFreshShelf().items.length" x-cloak><span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/></svg></span><div><strong>Follow a series to see new chapters here</strong><p>PiMedia checks your followed manga for new chapters and lists them here as soon as they land.</p></div><button class="btn primary" type="button" @click="$el.closest('.mangaCinemaPage')?.querySelector('[data-manga-cinema-search]')?.focus()">Find manga</button></div>
           </section>
 
           <section class="torrentCinemaDetailPage mangaDetailCinemaPage" x-show="section==='detail'" x-cloak>
@@ -6596,25 +6599,39 @@
                   <span class="mangaReaderOfflineBadge" x-show="isChapterOffline(readerChapter)">Available offline</span>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleReaderBookmark()" :class="{'is-active': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'" title="Bookmark page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleCinemaReaderFullscreen()" aria-label="Toggle fullscreen" title="Fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg></button>
-                  <button class="mangaReaderChromeButton is-icon" type="button" @click="openReaderOverlay('settings')" aria-label="Open reader settings" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>
                 </div>
               </header>
 
-              <aside class="mangaReaderToolRail" x-show="readerControlsVisible && readerMenuVisible" x-transition.opacity aria-label="Reader tools">
-                <button class="mangaReaderMobileHomeButton" type="button" @click="mangaMobileExitReader()" title="Back to Manga home"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"></path><path d="M5.5 10v10h13V10M9.5 20v-6h5v6"></path></svg><small>Manga</small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="setSection('detail'); closeMangaMobileReaderMore()" :disabled="!selected" title="Series details"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7h.01"></path></svg><small>Details</small></button>
-                <button type="button" @click="openReaderOverlay('chapters')" title="Chapter list"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"></path><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg><small>Chapters</small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="openReaderOverlay('pages'); closeMangaMobileReaderMore()" title="Pages and bookmarks"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="7" rx="1"></rect><rect x="14" y="4" width="6" height="7" rx="1"></rect><rect x="4" y="15" width="6" height="5" rx="1"></rect><rect x="14" y="15" width="6" height="5" rx="1"></rect></svg><small>Pages</small></button>
-                <button type="button" @click="openReaderOverlay('settings')" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg><small>Settings</small></button>
-                <button type="button" @click="saveOfflineChapter(readerChapter)" :disabled="$store.app.offlineMode || isChapterOffline(readerChapter)" :title="isChapterOffline(readerChapter) ? 'Chapter is saved offline' : 'Save chapter offline'"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"></path></svg><small x-text="isChapterOffline(readerChapter) ? 'Offline' : 'Save'"></small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="toggleCinemaReaderFullscreen(); closeMangaMobileReaderMore()" title="Toggle fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg><small>Full</small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="shareCinemaReader(); closeMangaMobileReaderMore()" title="Share current page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4"></path><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"></path></svg><small>Share</small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="openReaderOverlay('shortcuts'); closeMangaMobileReaderMore()" title="Keyboard shortcuts"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 9a3 3 0 1 1 4.7 2.5c-1.1.7-2.1 1.3-2.1 3M12 18h.01"></path><circle cx="12" cy="12" r="9"></circle></svg><small>Keys</small></button>
-                <button class="mangaReaderMobileOptional" type="button" @click="reportCinemaReaderIssue(); closeMangaMobileReaderMore()" title="Report reader issue"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"></path><path d="M10.3 3.8 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"></path></svg><small>Report</small></button>
-                <button class="mangaReaderMobileMoreButton" type="button" @click="toggleMangaMobileReaderMore()" :class="{'is-active':mangaMobileReaderMoreOpen}" aria-label="Show more reader tools" title="More reader tools"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg><small>More</small></button>
-                <div class="mangaReaderMobileMoreMenu" :class="{show:mangaMobileReaderMoreOpen}" @click.outside="closeMangaMobileReaderMore()" x-cloak><button type="button" @click="setSection('detail'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7h.01"></path></svg><small>Details</small></button><button type="button" @click="openReaderOverlay('pages'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="7" rx="1"></rect><rect x="14" y="4" width="6" height="7" rx="1"></rect><rect x="4" y="15" width="6" height="5" rx="1"></rect><rect x="14" y="15" width="6" height="5" rx="1"></rect></svg><small>Pages</small></button><button type="button" @click="toggleCinemaReaderFullscreen(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg><small>Full</small></button><button type="button" @click="shareCinemaReader(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4"></path><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"></path></svg><small>Share</small></button><button type="button" @click="openReaderOverlay('shortcuts'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><path d="M9.4 9a3 3 0 1 1 4.7 2.5c-1.1.7-2.1 1.3-2.1 3M12 18h.01"></path><circle cx="12" cy="12" r="9"></circle></svg><small>Keys</small></button><button type="button" @click="reportCinemaReaderIssue(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01"></path><path d="M10.3 3.8 2.4 18a2 2 0 0 0 1.8 3h15.6a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"></path></svg><small>Report</small></button></div>
-                <button type="button" @click="toggleReaderControls(false)" title="Hide reader controls"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10 10 0 0 1 12 4c5.5 0 9 6 9 6a14 14 0 0 1-2.1 2.8M6.2 6.2C4.2 7.6 3 10 3 10s3.5 6 9 6a9 9 0 0 0 3-.5"></path></svg><small>Hide</small></button>
-              </aside>
+              <!-- Reader dock (2026-11-04 rework): one glass bar in the site's style.
+                   Chapter steps and a page scrubber up front, with the rarer tools
+                   moved into a labelled More menu instead of twelve bare icons. -->
+              <nav class="pmReaderDock" x-show="readerControlsVisible && readerMenuVisible" x-transition.opacity aria-label="Reader tools" @click.stop>
+                <button class="pmReaderDockStep" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)" aria-label="Previous chapter" title="Previous chapter"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Previous</span></button>
+                <button class="pmReaderDockIcon" type="button" @click="openReaderOverlay('chapters')" aria-label="Chapter list" title="Chapters"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></button>
+                <label class="pmReaderScrub" x-show="readerPages.length">
+                  <span class="pmReaderScrubTrack"><i :style="{ width: (readerPages.length > 1 ? (readerPageIndex / (readerPages.length - 1)) * 100 : 100) + '%' }"></i></span>
+                  <input type="range" min="1" :max="Math.max(1, readerPages.length)" step="1" :value="readerPageIndex + 1" @input="jumpToReaderPage(Number($event.target.value) - 1)" :aria-label="'Page ' + (readerPageIndex + 1) + ' of ' + readerPages.length">
+                  <small x-text="readerSpreadLabel()"></small>
+                </label>
+                <span class="pmReaderZoom" x-show="readerMode === 'paged' && readerPages.length"><button type="button" @click="stepReaderZoom(-.1)" :disabled="readerZoom <= .5" aria-label="Zoom out">−</button><button type="button" @click="resetReaderZoom()" x-text="Math.round(readerZoom * 100) + '%'" aria-label="Reset zoom"></button><button type="button" @click="stepReaderZoom(.1)" :disabled="readerZoom >= 3" aria-label="Zoom in">+</button></span>
+                <button class="pmReaderDockIcon" type="button" @click="openReaderOverlay('settings')" aria-label="Reader settings" title="Reader settings"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+                <span class="pmReaderMoreWrap">
+                  <button class="pmReaderDockIcon" type="button" @click="toggleMangaMobileReaderMore()" :class="{'is-active': mangaMobileReaderMoreOpen}" :aria-expanded="mangaMobileReaderMoreOpen" aria-label="More reader tools" title="More"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
+                  <div class="pmReaderMenu" x-show="mangaMobileReaderMoreOpen" x-transition.opacity.duration.160ms @click.outside="closeMangaMobileReaderMore()" x-cloak role="menu">
+                    <button type="button" role="menuitem" @click="closeMangaMobileReaderMore(); mangaMobileExitReader()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Manga home</span></button>
+                    <button type="button" role="menuitem" @click="setSection('detail'); closeMangaMobileReaderMore()" :disabled="!selected"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Series details</span></button>
+                    <button type="button" role="menuitem" @click="openReaderOverlay('pages'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg><span>Pages and bookmarks</span></button>
+                    <button type="button" role="menuitem" @click="saveOfflineChapter(readerChapter); closeMangaMobileReaderMore()" :disabled="$store.app.offlineMode || isChapterOffline(readerChapter)"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span x-text="isChapterOffline(readerChapter) ? 'Saved offline' : 'Save chapter offline'"></span></button>
+                    <button type="button" role="menuitem" @click="toggleCinemaReaderFullscreen(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><span>Full screen</span></button>
+                    <button type="button" role="menuitem" @click="shareCinemaReader(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg><span>Share this page</span></button>
+                    <button type="button" role="menuitem" class="pmReaderMenuKeys" @click="openReaderOverlay('shortcuts'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg><span>Keyboard shortcuts</span></button>
+                    <button type="button" role="menuitem" @click="reportCinemaReaderIssue(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 17h.01"/><path d="M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg><span>Report a problem</span></button>
+                    <hr>
+                    <button type="button" role="menuitem" @click="closeMangaMobileReaderMore(); toggleReaderControls(false)"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 10.7a2 2 0 0 0 2.7 2.7M9.9 4.2A10 10 0 0 1 12 4c5.5 0 9 6 9 6a17 17 0 0 1-2.2 3M6.6 6.6C4.3 8.1 3 10 3 10s3.5 6 9 6a9.7 9.7 0 0 0 4.4-1"/></svg><span>Hide controls</span><kbd>H</kbd></button>
+                  </div>
+                </span>
+                <button class="pmReaderDockStep is-next" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)" aria-label="Next chapter" title="Next chapter"><span>Next</span><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+              </nav>
 
               <div class="mangaReaderLoading mangaImmersiveLoading" x-show="readerLoading">
                 <span class="spinner"></span>
@@ -6799,6 +6816,63 @@
        BOOKS TAB
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='books'" x-data="booksView()" x-init="bindBookQueueAutomation(); PiMediaLazyInit($data, 'books')" class="wrap torrentCinemaPage booksCinemaPage" :data-books-section="section" :class="{'booksCinemaLibraryMode': section === 'library', 'booksMobileDiscoverSelected': section === 'search' && bookMobileDiscoverPane === 'selected', 'booksMobileReaderActive': section === 'reader' && !!bookReaderItem, 'booksDesktopReaderOpen': section === 'reader' && !!bookReaderItem}">
+    <div class="booksAddScrim" x-show="bookAddOpen" x-transition.opacity x-cloak @click.self="closeBookAdd()" @keydown.escape.window="bookAddOpen && closeBookAdd()">
+      <section class="booksAddSheet" role="dialog" aria-modal="true" :aria-label="bookAddKind === 'audiobook' ? 'Add an audiobook' : 'Add a book'" x-transition.scale.origin.center>
+        <nav class="booksAddWays">
+          <div class="booksAddKind" role="tablist" aria-label="What are you adding?">
+            <button type="button" role="tab" :aria-selected="bookAddKind === 'book'" :class="{on: bookAddKind === 'book'}" @click="bookAddKind = 'book'">Book</button>
+            <button type="button" role="tab" :aria-selected="bookAddKind === 'audiobook'" :class="{on: bookAddKind === 'audiobook'}" @click="bookAddKind = 'audiobook'">Audiobook</button>
+          </div>
+          <h2 x-text="bookAddKind === 'audiobook' ? 'Add an audiobook' : 'Add a book'"></h2>
+          <p x-text="bookAddKind === 'audiobook' ? 'Pick how to bring it in. Everything ends up on the Audiobooks shelf.' : 'Pick how to bring it in. Everything ends up in your Library.'"></p>
+          <button type="button" class="booksAddWay" :class="{on: bookAddMode === 'find'}" @click="bookAddMode = 'find'">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>
+            <span><strong>Find and download</strong><small x-text="bookAddKind === 'audiobook' ? 'Search by title or author. PiMedia picks the best copy and it appears when the download finishes.' : 'Search by title, author or ISBN. PiMedia picks the best EPUB and puts it in your Library.'"></small></span>
+          </button>
+          <button type="button" class="booksAddWay" :class="{on: bookAddMode === 'upload'}" @click="bookAddMode = 'upload'">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg></span>
+            <span><strong>Upload from this device</strong><small x-text="bookAddKind === 'audiobook' ? 'Choose an M4B, or all the MP3 files of one book. They are kept together as one audiobook.' : 'Choose EPUB, PDF, MOBI or AZW3 files you already have.'"></small></span>
+          </button>
+          <button type="button" class="booksAddWay" :class="{on: bookAddMode === 'server'}" @click="bookAddMode = 'server'">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></span>
+            <span><strong>Already on the server</strong><small x-text="bookAddKind === 'audiobook' ? 'Copied files into the Audiobooks folder yourself? Check the folder again.' : 'Copied files into the Books folder yourself? Check the folder again.'"></small></span>
+          </button>
+        </nav>
+        <div class="booksAddPane">
+          <button type="button" class="booksAddClose" @click="closeBookAdd()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <div x-show="bookAddMode === 'find'" class="booksAddFind">
+            <h3 x-text="bookAddKind === 'audiobook' ? 'Search for an audiobook' : 'Search for a book'"></h3>
+            <ol>
+              <li><b>1</b><span>Type a title, author<span x-show="bookAddKind === 'book'"> or ISBN</span> in the search box.</span></li>
+              <li><b>2</b><span x-text="bookAddKind === 'audiobook' ? 'Choose the audiobook, then Download. PiMedia skips ebooks and picks the copy with the most sources.' : 'Choose the book, then Get. PiMedia picks the best English EPUB it can find.'"></span></li>
+              <li><b>3</b><span x-text="bookAddKind === 'audiobook' ? 'It shows under Transfers while it downloads, then moves onto your Audiobooks shelf by itself.' : 'It lands in your Library, ready to read here or send to your Kindle or Kobo.'"></span></li>
+            </ol>
+            <button type="button" class="booksAddPrimary" @click="bookAddFind()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span x-text="bookAddKind === 'audiobook' ? 'Search audiobooks' : 'Search books'"></span></button>
+          </div>
+          <div x-show="bookAddMode === 'upload'" class="booksAddUpload">
+            <label class="booksAddDrop" :class="{'is-dragging': bookAddDragging, 'is-busy': bookUploadBusy}" @dragover.prevent="bookAddDragging = true" @dragleave.prevent="bookAddDragging = false" @drop.prevent="uploadBookFiles($event.dataTransfer.files)">
+              <input type="file" multiple :accept="bookAddAccept()" @change="uploadBookFiles($event.target.files); $event.target.value = ''" :disabled="bookUploadBusy">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+              <strong x-text="bookUploadBusy ? 'Uploading…' : 'Drop files here or choose them'"></strong>
+              <small x-text="bookAddKind === 'audiobook' ? 'M4B, MP3, M4A, AAC, FLAC, OGG or Opus. Choose every file of one book together.' : 'EPUB, PDF, MOBI, AZW3, FB2 and similar, up to 250 MB each.'"></small>
+            </label>
+            <ul class="booksAddUploads" x-show="bookUploads.length">
+              <template x-for="(row, index) in bookUploads" :key="'book-upload:' + index + ':' + row.name">
+                <li :class="'is-' + row.status">
+                  <span><strong x-text="row.name"></strong><small x-text="row.status === 'failed' ? row.message : (row.status === 'done' ? 'Added' : (row.status === 'waiting' ? 'Waiting · ' + bookUploadSizeLabel(row.size) : row.progress + '% · ' + bookUploadSizeLabel(row.size)))"></small></span>
+                  <i :style="'--p:' + row.progress + '%'"></i>
+                </li>
+              </template>
+            </ul>
+          </div>
+          <div x-show="bookAddMode === 'server'" class="booksAddServer">
+            <h3>Check the folder again</h3>
+            <p x-text="bookAddKind === 'audiobook' ? 'Put each audiobook in its own folder inside Audiobooks on the server, for example Audiobooks/Project Hail Mary/. Then check the folder and it appears on your shelf.' : 'Put book files anywhere inside the Books folder on the server. Then check the folder and they appear in your Library.'"></p>
+            <button type="button" class="booksAddPrimary" @click="bookAddRescan()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg><span>Check the folder now</span></button>
+          </div>
+        </div>
+      </section>
+    </div>
     <div class="torrentCinemaFrame">
       <section class="booksMobileV2" aria-label="Books mobile workspace">
         <header class="booksMobileV2Top">
@@ -6876,7 +6950,7 @@
               <button type="button" @click="setBookMobileSection('lists')">Lists</button>
             </div>
             <section class="booksMobileV2Hero compact"><span>Continue</span><h2>Your reading, ready anywhere.</h2><p>Offline books stay on this device.</p></section>
-            <div class="booksMobileV2LibraryTools"><input x-model="libraryQuery" type="search" placeholder="Filter your library" /><button type="button" @click="refreshBookLibrary()" :disabled="libraryRefreshing"><span class="spinner sm" x-show="libraryRefreshing"></span><span x-show="!libraryRefreshing">↻</span></button></div>
+            <div class="booksMobileV2LibraryTools"><input x-model="libraryQuery" type="search" placeholder="Filter your library" /><button type="button" @click="refreshBookLibrary()" :disabled="libraryRefreshing"><span class="spinner sm" x-show="libraryRefreshing"></span><span x-show="!libraryRefreshing">↻</span></button><button type="button" @click="openBookAdd('book')" aria-label="Add a book or audiobook">+</button></div>
             <div class="booksMobileV2Rows">
               <template x-for="item in filteredLibraryItems()" :key="'mobile-library:' + bookLibraryItemKey(item)">
                 <button class="booksMobileV2Row" type="button" @click="openBookMobileDetail(item,item._kind)">
@@ -7048,7 +7122,7 @@
                 </div>
               </section></template>
 
-              <header class="booksDesktopV2SectionHead pmShelfHead"><div><small>ON YOUR SHELF</small><h2>Recently added</h2></div><button type="button" @click="setSection('library')">View library →</button></header>
+              <header class="booksDesktopV2SectionHead pmShelfHead"><div><small>ON YOUR SHELF</small><h2>Recently added</h2></div><div class="booksAddHeadActions"><button type="button" class="booksAddButton" @click="openBookAdd('book')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a book</button><button type="button" @click="setSection('library')">View library →</button></div></header>
               <div class="booksDesktopV2BookGrid pmBookShelf"><template x-for="item in combinedLibraryItems().slice(0,16)" :key="'desktop-recent:' + bookLibraryItemKey(item)"><button type="button" @click="booksDesktopOpenDetail(item,item._kind)"><span class="booksDesktopV2Cover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'"><b x-show="item._kind === 'audiobook'">AUDIO</b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || bookFormat(item)"></small></button></template></div>
 
               <header class="booksDesktopV2SectionHead"><div><small>CURATED FOR YOU</small><h2>Want something new?</h2></div><button type="button" @click="_loadRecommendations(true)">Refresh suggestions</button></header>
@@ -7060,7 +7134,7 @@
             </section>
 
             <section x-show="section==='library'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>Your books</small><h1>Library</h1><p>Books you have downloaded or sent to a reader.</p></div><button type="button" @click="libraryRefreshing=true; _loadRecentlyAdded().finally(()=>libraryRefreshing=false)" x-text="libraryRefreshing ? 'Refreshing…' : 'Refresh library'"></button></header>
+              <header class="booksDesktopV2PageHead"><div><small>Your books</small><h1>Library</h1><p>Books you have downloaded, uploaded or sent to a reader.</p></div><div class="booksAddHeadActions"><button type="button" @click="libraryRefreshing=true; _loadRecentlyAdded().finally(()=>libraryRefreshing=false)" x-text="libraryRefreshing ? 'Refreshing…' : 'Refresh'"></button><button type="button" class="booksAddButton" @click="openBookAdd('book')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add book</button></div></header>
               <nav class="pmLibFilter" aria-label="Library filter"><button type="button" class="on" @click="setSection('library')">Books</button><button type="button" @click="setSection('audio')">Audiobooks</button><button type="button" @click="setSection('lists')">Lists</button></nav>
               <div class="booksDesktopV2Stats gsAdv"><article><strong x-text="combinedLibraryItems().length"></strong><small>Your books</small></article><article><strong x-text="recentlyAdded.length"></strong><small>Server copies</small></article><article><strong x-text="offlineBooks.length"></strong><small>Offline here</small></article><article><strong>Private</strong><small>Per-user view</small></article></div>
               <div class="booksDesktopV2Toolbar"><label class="booksDesktopV2FilterSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input x-model="libraryQuery" @input="syncLibrarySelectionToFilter()" type="search" placeholder="Filter title, author or series" /></label><label class="booksDesktopV2Select"><span>Show</span><select x-model="libraryFilter" @change="syncLibrarySelectionToFilter()"><option value="all">All books</option><option value="ebooks">Ebooks</option><option value="offline">Offline on this device</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></label><label class="booksDesktopV2Select"><span>Sort</span><select x-model="librarySort" @change="syncLibrarySelectionToFilter()"><option value="recent">Recently added</option><option value="title">Title</option><option value="author">Author</option><option value="size">Size</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></label></div>
@@ -7100,7 +7174,7 @@
             </section>
 
             <section x-show="section==='audio'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>Listen</small><h1>Audiobooks</h1><p>Play your audiobooks here, download them for offline listening, or find more.</p></div><button type="button" @click="audiobookshelfUrl ? window.open(audiobookshelfUrl,'_blank','noopener') : refreshAudiobookshelf()" x-text="audiobookshelfUrl ? 'Open Audiobookshelf' : (audiobookshelfLoading ? 'Connecting…' : 'Connect Audiobookshelf')"></button></header>
+              <header class="booksDesktopV2PageHead"><div><small>Listen</small><h1>Audiobooks</h1><p>Play your audiobooks here, download them for offline listening, or find more.</p></div><div class="booksAddHeadActions"><button type="button" class="booksAddButton" @click="openBookAdd('audiobook')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add audiobook</button><button type="button" @click="audiobookshelfUrl ? window.open(audiobookshelfUrl,'_blank','noopener') : refreshAudiobookshelf()" x-text="audiobookshelfUrl ? 'Open Audiobookshelf' : (audiobookshelfLoading ? 'Connecting…' : 'Connect Audiobookshelf')"></button></div></header>
               <nav class="pmLibFilter" aria-label="Library filter"><button type="button" @click="setSection('library')">Books</button><button type="button" class="on" @click="setSection('audio')">Audiobooks</button><button type="button" @click="setSection('lists')">Lists</button></nav>
               <section class="booksDesktopV2AudioHero"><div><small>AUDIOBOOKS AT HOME</small><h2>Find the story. Choose the source.</h2><p>Continue from your library first, then search cached and connected audiobook catalogues.</p><form class="booksDesktopV2AudioSearch" @submit.prevent="searchAudio()"><input x-model="audioQuery" type="search" placeholder="Title, author or narrator" @focus="audioSearchOpen=true; scheduleAudioPageSuggestions()" @input="scheduleAudioPageSuggestions()" /><button type="submit" :disabled="audioLoading || !audioQuery.trim()" x-text="audioLoading ? 'Searching…' : 'Search audio'"></button></form></div><template x-if="audioLibraryItems.length"><article><span class="booksDesktopV2AudioArt" :style="($store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook') ? $store.previewPlayer.artStyle() : ('background-image:url(&quot;'+bookCoverUrl(audioLibraryItems[0])+'&quot;)')"></span><div><small x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? 'NOW PLAYING' : 'CONTINUE LISTENING'"></small><strong x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? ($store.previewPlayer.item?.bookTitle || $store.previewPlayer.item?.title) : audioDisplayTitle(audioLibraryItems[0])"></strong><p x-text="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? $store.previewPlayer.item?.sub : audioDisplayAuthor(audioLibraryItems[0])"></p><div class="booksDesktopV2AudioSeek" @click="$store.previewPlayer.active && $store.previewPlayer.seekFromPointer($event)"><i :style="'width:'+($store.previewPlayer.duration ? ($store.previewPlayer.time/$store.previewPlayer.duration*100) : 0)+'%'"></i></div><nav><button class="primary" type="button" @click="$store.previewPlayer.active && $store.previewPlayer.item?.mediaKind === 'audiobook' ? $store.previewPlayer.toggle() : playAudiobook({...audioLibraryItems[0],_kind:'audiobook'})" x-text="$store.previewPlayer.playing ? 'Pause' : 'Play'"></button><button type="button" @click="booksDesktopOpenDetail({...audioLibraryItems[0],_kind:'audiobook'},'audiobook')">Details</button></nav></div></article></template><div class="booksDesktopV2AudioEmpty" x-show="!audioLibraryItems.length">Your next audiobook will appear here after it is added to Audiobookshelf.</div></section>
               <section class="booksDesktopV2AudioResults" x-show="audioLoading || audioResults.length || audioStatus" x-cloak><header><div><small>SEARCH RESULTS</small><h2 x-text="audioQuery || 'Audiobook search'"></h2></div><p x-text="audioStatus"></p></header><div><template x-for="(item,index) in audioResults" :key="'desktop-audio-result:' + audioResultKey(item,index)"><article><span class="booksDesktopV2TinyCover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''" x-text="bookCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioMetaLine(item)"></small></span><button type="button" @click="selectAudioItem(item); queueAudiobook(item)" :disabled="!audioItemDownloadable(item) || audioItemDownloadBusy(item)" x-text="audioItemDownloadBusy(item) ? 'Adding…' : (audioItemDownloadable(item) ? 'Download' : 'Unavailable')"></button></article></template><div class="booksDesktopV2Empty" x-show="!audioLoading && !audioResults.length" x-text="audioStatus || 'No downloadable source found.'"></div></div></section>
@@ -7977,39 +8051,66 @@
           <section class="torrentView active" x-show="section==='reader'">
             <div class="contentGrid booksReaderWorkspace">
               <section class="panel booksFitPanel booksImmersiveReader" x-ref="bookReaderShell"
-                       :class="{'is-open': !!bookReaderItem, 'is-paper': bookReaderTheme === 'paper', 'chrome-hidden': !bookReaderChromeVisible}"
+                       :class="'rt-' + normalizeBookReaderTheme(bookReaderTheme) + (bookReaderItem ? ' is-open' : '') + (bookReaderChromeVisible ? '' : ' chrome-hidden') + (bookReaderLayout === 'scroll' ? ' is-scroll' : '')"
                        @click.self="toggleBookReaderChrome()">
                 <header class="booksReaderChrome booksReaderTopChrome" x-show="bookReaderItem" :class="{'is-hidden': !bookReaderChromeVisible}" :aria-hidden="!bookReaderChromeVisible">
-                  <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close reader" title="Close reader">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                  <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close book" title="Close book">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
                   </button>
-                  <button class="booksReaderIdentity booksReaderChapterTrigger" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Choose chapter">
+                  <button class="booksReaderIdentity booksReaderChapterTrigger" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Contents">
                     <strong x-text="bookReaderTitle()"></strong>
-                    <small x-text="bookReaderProgressLabel()"></small>
+                    <small x-text="bookReaderChapterLabel() || bookReaderProgressLabel()"></small>
                   </button>
                   <div class="booksReaderTopActions">
-                    <button class="booksReaderIconButton" type="button" @click="setBookReaderTheme(bookReaderTheme === 'dark' ? 'paper' : 'dark')" aria-label="Change reader theme" title="Change reader theme">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A7 7 0 0 1 12 3z"/></svg>
+                    <button class="booksReaderIconButton" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Contents" title="Contents">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
                     </button>
-                    <button class="booksReaderIconButton" type="button" @click="openBookFallback()" :disabled="bookReaderBusy" aria-label="Open outside PiMedia" title="Open outside PiMedia">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg>
+                    <button class="booksReaderIconButton booksReaderAaButton" type="button" @click.stop="toggleBookReaderAa()" :class="{'is-active': bookReaderAaOpen}" aria-label="Text and theme" title="Text and theme" :aria-expanded="bookReaderAaOpen">
+                      <span aria-hidden="true">A<small>A</small></span>
                     </button>
-                    <button class="booksReaderIconButton booksReaderRemoveButton" :class="{'is-confirming':bookReaderRemoveConfirm}" type="button" @click="removeCurrentReaderBook()" :disabled="bookReaderBusy" :aria-label="bookReaderRemoveConfirm ? 'Confirm remove downloaded book' : 'Remove downloaded book'" :title="bookReaderRemoveConfirm ? 'Tap again to remove this device copy' : 'Remove this device copy'">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"/></svg>
-                    </button>
-                    <button class="booksReaderIconButton" type="button" @click="toggleBookReaderFullscreen()" aria-label="Toggle fullscreen" title="Toggle fullscreen">
+                    <button class="booksReaderIconButton booksReaderFullscreenButton" type="button" @click="toggleBookReaderFullscreen()" aria-label="Full screen" title="Full screen (F)">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
                     </button>
                   </div>
                 </header>
 
-                <div class="booksReaderChapterScrim" x-show="bookReaderItem && bookReaderChapterOpen" @click.self="toggleBookReaderChapters(false)" x-cloak>
-                  <aside class="booksReaderChapterDrawer" role="dialog" aria-modal="true" aria-label="Book chapters">
-                    <header><div><span>Contents</span><strong x-text="bookReaderTitle()"></strong></div><button type="button" @click="toggleBookReaderChapters(false)" aria-label="Close chapters">×</button></header>
+                <div class="booksReaderAa" x-show="bookReaderItem && bookReaderAaOpen" x-transition.opacity.scale.origin.top.right x-cloak @click.stop role="dialog" aria-label="Text and theme">
+                  <div class="booksReaderAaSize">
+                    <button type="button" @click="bumpBookReaderFontScale(-10)" :disabled="bookReaderFontScale <= 80" aria-label="Smaller text">A</button>
+                    <span x-text="bookReaderFontScale + '%'"></span>
+                    <button class="is-large" type="button" @click="bumpBookReaderFontScale(10)" :disabled="bookReaderFontScale >= 160" aria-label="Larger text">A</button>
+                  </div>
+                  <div class="booksReaderThemes" role="radiogroup" aria-label="Page colour">
+                    <template x-for="option in bookReaderThemeOptions()" :key="'reader-theme:' + option.id">
+                      <button type="button" role="radio" :class="'rt-' + option.id + (normalizeBookReaderTheme(bookReaderTheme) === option.id ? ' on' : '')" :aria-checked="normalizeBookReaderTheme(bookReaderTheme) === option.id" @click="setBookReaderTheme(option.id)"><i>Aa</i><span x-text="option.label"></span></button>
+                    </template>
+                  </div>
+                  <div class="booksReaderAaRow"><span>Font</span>
+                    <div class="booksReaderSeg" role="radiogroup" aria-label="Font">
+                      <button type="button" role="radio" :aria-checked="bookReaderFont === 'serif'" :class="{on: bookReaderFont === 'serif'}" @click="setBookReaderFont('serif')" style="font-family: 'New York','Iowan Old Style',Charter,Georgia,serif">Serif</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderFont === 'sans'" :class="{on: bookReaderFont === 'sans'}" @click="setBookReaderFont('sans')">Sans</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderFont === 'original'" :class="{on: bookReaderFont === 'original'}" @click="setBookReaderFont('original')">Book's own</button>
+                    </div>
+                  </div>
+                  <div class="booksReaderAaRow"><span>Layout</span>
+                    <div class="booksReaderSeg" role="radiogroup" aria-label="Layout">
+                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'pages'" :class="{on: bookReaderLayout === 'pages'}" @click="setBookReaderLayout('pages')">Turn pages</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'scroll'" :class="{on: bookReaderLayout === 'scroll'}" @click="setBookReaderLayout('scroll')">Scroll</button>
+                    </div>
+                  </div>
+                  <div class="booksReaderAaLinks">
+                    <button type="button" @click="openBookFallback()" :disabled="bookReaderBusy">Open in another app</button>
+                    <button type="button" class="is-danger" :class="{'is-confirming':bookReaderRemoveConfirm}" @click="removeCurrentReaderBook()" :disabled="bookReaderBusy" x-text="bookReaderRemoveConfirm ? 'Tap again to remove' : 'Remove from this device'"></button>
+                  </div>
+                </div>
+
+                <div class="booksReaderChapterScrim" x-show="bookReaderItem && bookReaderChapterOpen" x-transition.opacity @click.self="toggleBookReaderChapters(false)" x-cloak>
+                  <aside class="booksReaderChapterDrawer" role="dialog" aria-modal="true" aria-label="Contents">
+                    <header><div><span>Contents</span><strong x-text="bookReaderTitle()"></strong></div><button type="button" @click="toggleBookReaderChapters(false)" aria-label="Close contents">×</button></header>
                     <div class="booksReaderChapterList">
                       <template x-for="chapter in bookReaderChapterItems()" :key="'book-reader-chapter:' + chapter.index + ':' + (chapter.href || chapter.path || '')">
                         <button type="button" :class="{active:chapter.index === bookReaderSpineIndex}" @click="selectBookReaderChapter(chapter.index)">
-                          <span x-text="chapter.label"></span><small x-text="chapter.index === bookReaderSpineIndex ? 'Reading now' : ('Chapter ' + (chapter.index + 1))"></small>
+                          <span x-text="chapter.label"></span><small x-text="chapter.index === bookReaderSpineIndex ? 'Reading now' : ''"></small>
                         </button>
                       </template>
                     </div>
@@ -8025,27 +8126,18 @@
                     <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
                   </div>
                   <button class="booksReaderTap booksReaderTapNext" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderNext()" :disabled="bookReaderBusy || !canBookReaderNext()" aria-label="Next page"></button>
-                  <div class="booksReaderBusy" x-show="bookReaderBusy"><span class="spinner"></span><small>Preparing your book…</small></div>
+                  <div class="booksReaderBusy" x-show="bookReaderBusy && !bookReaderSpine.length"><span class="spinner"></span><small>Opening your book…</small></div>
                   <div class="booksReaderInvalid" x-show="bookReaderInvalid" x-cloak @click.stop role="alert"><span>!</span><h3>This copy has no readable pages</h3><p x-text="bookReaderStatus"></p><div><button type="button" @click="removeCurrentReaderBook()" x-text="bookReaderRemoveConfirm ? 'Confirm remove copy' : 'Remove downloaded copy'"></button><button type="button" @click="openBookFallback()">Try outside PiMedia</button></div></div>
                 </div>
 
                 <footer class="booksReaderChrome booksReaderDock" x-show="bookReaderItem" :class="{'is-hidden': !bookReaderChromeVisible}" :aria-hidden="!bookReaderChromeVisible">
-                  <button class="booksReaderDockButton" type="button" @click="bookReaderPrev()" :disabled="bookReaderBusy || bookReaderKind !== 'epub' || !canBookReaderPrev()">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Previous</span>
-                  </button>
+                  <input class="booksReaderScrub" type="range" min="0" max="100" step="1" :value="bookReaderProgress" :style="'--p:' + Math.max(0, Math.min(100, bookReaderProgress)) + '%'" @change="seekBookReaderPercent($event.target.value)" :disabled="bookReaderRenderer !== 'zip'" aria-label="Position in book">
                   <div class="booksReaderProgress" aria-live="polite">
-                    <span><span :style="'width:' + Math.max(0, Math.min(100, bookReaderProgress)) + '%'" ></span></span>
                     <small x-text="bookReaderProgressLabel()"></small>
+                    <small x-text="bookReaderProgress + '%'"></small>
                   </div>
-                  <div class="booksReaderTypeSize" x-show="bookReaderKind === 'epub'">
-                    <button type="button" @click="bumpBookReaderFontScale(-10)" :disabled="bookReaderFontScale <= 80" aria-label="Decrease text size">A−</button>
-                    <strong x-text="bookReaderFontScale + '%'" ></strong>
-                    <button type="button" @click="bumpBookReaderFontScale(10)" :disabled="bookReaderFontScale >= 160" aria-label="Increase text size">A+</button>
-                  </div>
-                  <button class="booksReaderDockButton is-next" type="button" @click="bookReaderNext()" :disabled="bookReaderBusy || bookReaderKind !== 'epub' || !canBookReaderNext()">
-                    <span>Next</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-                  </button>
                 </footer>
+                <div class="booksReaderPageHint" x-show="bookReaderItem && bookReaderKind === 'epub' && bookReaderLayout !== 'scroll'" :class="{'is-shown': !bookReaderChromeVisible}" aria-hidden="true" x-text="bookReaderPages > 1 ? (bookReaderPage + 1) + ' / ' + bookReaderPages : ''"></div>
 
                 <div class="booksReaderEmpty" x-show="!bookReaderUrl && !bookReaderBuffer">
                   <span class="booksReaderEmptyMark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H14v18a3 3 0 0 1 3-3h.5a2.5 2.5 0 0 1 2.5 2.5z"/></svg></span>
@@ -8809,7 +8901,7 @@
          :style="'width:' + ($store.nowPlaying.display?.progress ?? 0) + '%'"></div>
   </div>
 
-  <audio class="musicPreviewAudioHidden"
+  <audio class="musicPreviewAudioHidden" data-pm-global-audio x-webkit-airplay="allow"
          :src="$store.previewPlayer.audioUrl"
          @loadedmetadata="$store.previewPlayer.onMetadata($event)"
          @canplay="$store.previewPlayer.onReady($event)"
@@ -8971,7 +9063,7 @@
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
      :class="{ idle: !p.controls && !p.notice, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
-  <video id="pmPlayerVideo" playsinline preload="auto" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
+  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
   <div class="pmPShade"></div>
@@ -9045,7 +9137,7 @@
       <button type="button" class="pmPIcon" x-show="p.subtitles.length" :class="{ on: p.subIndex >= 0 }" @click="p.openMenu('subs')" aria-label="Subtitles"><span class="cc">CC</span></button>
       <button type="button" class="pmPIcon" x-show="p.audio.length > 1" @click="p.openMenu('audio')" aria-label="Audio track"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
-      <button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
+      <button type="button" class="pmPIcon pmCastBtn" x-show="$store.remote?.available.video || $store.remote?.active.video" :class="{'is-active': $store.remote?.active.video}" @click="$store.remote.prompt('video')" :aria-label="$store.remote?.label('video')" :title="$store.remote?.label('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg></button><button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     </div>
@@ -9101,12 +9193,12 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=460"></script>
+<script defer src="/js/api.js?v=461"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=463"></script>
+<script defer src="/js/app.js?v=464"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=450"></script>
-<script defer src="/js/views/watch.js?v=8"></script>
+<script defer src="/js/views/torrents.js?v=451"></script>
+<script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
 <script defer src="/js/views/music-cinema.js?v=460"></script>
@@ -9115,15 +9207,17 @@
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
-<script defer src="/js/views/manga-cinema.js?v=420"></script>
-<script defer src="/js/views/books.js?v=439"></script>
-<script defer src="/js/views/offline-page.js?v=428"></script>
+<script defer src="/js/views/manga-cinema.js?v=421"></script>
+<script defer src="/js/views/books.js?v=440"></script>
+<script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
-<script defer src="/js/glass-shell.js?v=8"></script>
+<script defer src="/js/glass-shell.js?v=9"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=2"></script>
 <script defer src="/js/phone/pm3.js?v=2"></script>
+<script defer src="/js/page-motion.js?v=1"></script>
+<script defer src="/js/remote-playback.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

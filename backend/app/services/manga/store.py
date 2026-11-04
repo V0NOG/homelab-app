@@ -142,6 +142,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
             read_at INTEGER NOT NULL
         );
 
+        CREATE INDEX IF NOT EXISTS idx_manga_update_checks_library
+            ON manga_update_checks(library_id, latest_chapter, checked_at);
+
         CREATE INDEX IF NOT EXISTS idx_manga_read_history_owner
             ON manga_read_history(owner, read_at DESC);
 
@@ -516,6 +519,16 @@ def list_library(owner: str) -> list[dict[str, Any]]:
                        ORDER BY map.confidence DESC, map.updated_at DESC
                        LIMIT 1
                    ) AS mapped_cover_url,
+                   (
+                       -- When the current latest chapter was first seen, so
+                       -- the Fresh chapters shelf can tell "today" apart from
+                       -- "checked today but unchanged for weeks".
+                       SELECT MIN(chk.checked_at)
+                       FROM manga_update_checks chk
+                       WHERE chk.library_id=lib.id
+                         AND chk.ok=1
+                         AND chk.latest_chapter=lib.latest_chapter
+                   ) AS latest_found_at,
                    hist.chapter_source_id AS last_read_chapter_id,
                    hist.chapter AS last_read_chapter,
                    hist.chapter_title AS last_read_chapter_title,

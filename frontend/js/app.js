@@ -90,6 +90,11 @@ window.PiMediaLazyInit = (view, tab) => {
   window.addEventListener('app-tab-change', (event) => {
     if (event.detail === tab) start();
   });
+  // js/page-motion.js warms a tab when the pointer heads for its nav item, or
+  // once the first page has settled, so the data is already there on arrival.
+  window.addEventListener('pimedia:warm-tab', (event) => {
+    if (event.detail === tab) start();
+  });
   window.addEventListener('pimedia:auth-ready', startIfActive);
   startIfActive();
 };
