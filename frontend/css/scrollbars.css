@@ -1,39 +1,17 @@
-/* One scrollbar look for the whole site. Loaded last on purpose.
+/* No visible scrollbars anywhere. Loaded last on purpose.
 
-   Before this, pages set their own scrollbar-color (solid #26313e, #2a3949,
-   blue-grey, 15 % white...). In Chromium a page that sets scrollbar-color or
-   scrollbar-width ignores ::-webkit-scrollbar, so those pages fell back to
-   chunky native bars in colours that clashed with the glass.
+   2026-11-04: the user asked for every vertical and horizontal bar to go.
+   They sat in odd places (inside glass panels, under rails, beside the
+   workspace) and looked out of place with the glass. Everything still
+   scrolls with the wheel, trackpad, touch and keyboard; horizontal
+   carousels also keep the hover arrows from js/carousel-arrows.js.
 
-   Vertical scrollers: a thin translucent thumb on a clear track.
-   Horizontal carousels: no scrollbar at all (trackpad, shift + wheel, touch
-   and the hover arrows from js/carousel-arrows.js still scroll them). */
+   In Chromium an element that sets scrollbar-width ignores
+   ::-webkit-scrollbar, so both are set: the standard property for Chrome
+   121+, Edge and Firefox, and the pseudo-elements for Safari. */
 
-:root { --pm-sb-thumb: rgba(140, 150, 165, .38); --pm-sb-thumb-hover: rgba(140, 150, 165, .6); }
-html.gs-glass { --pm-sb-thumb: rgba(255, 255, 255, .2); --pm-sb-thumb-hover: rgba(255, 255, 255, .36); }
-
-/* Standard properties (Chrome 121+, Edge, Firefox). The colour is forced so
-   every page matches; the width is not, so rules that hide a bar still win. */
-html, html * { scrollbar-width: thin; scrollbar-color: var(--pm-sb-thumb) transparent !important; }
-
-/* Safari and older Chromium only read these. */
-::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--pm-sb-thumb); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
-::-webkit-scrollbar-thumb:hover { background: var(--pm-sb-thumb-hover); border: 3px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-
-/* Horizontal carousels, rails, strips, shelves and tab rows: hide the bar. */
-:is(.pmStrip, .pmDiscoverRail, .pmMusicStrip, .pmBookShelf, .gsShelf, .carousel, .seg,
-    [class*="Strip"], [class*="Rail"]:not([class*="Rails"]), [class*="Carousel"], [class*="Shelf"],
-    [class*="Chips"], [class*="Tabs"], [class*="Pills"], [class*="Filters"], .pmPEpisodes nav) {
-  scrollbar-width: none !important;
-}
-:is(.pmStrip, .pmDiscoverRail, .pmMusicStrip, .pmBookShelf, .gsShelf, .carousel, .seg,
-    [class*="Strip"], [class*="Rail"]:not([class*="Rails"]), [class*="Carousel"], [class*="Shelf"],
-    [class*="Chips"], [class*="Tabs"], [class*="Pills"], [class*="Filters"], .pmPEpisodes nav)::-webkit-scrollbar {
-  display: none; width: 0; height: 0;
-}
+html, html *, html *::before, html *::after { scrollbar-width: none !important; -ms-overflow-style: none; }
+::-webkit-scrollbar, *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; background: transparent !important; }
 
 /* Hover arrows for horizontal carousels (desktop pointers only). */
 .pmCarArrow { position: absolute; z-index: 6; top: var(--pm-car-top, 50%); width: 40px; height: 40px; margin-top: -20px; display: grid; place-items: center;
@@ -47,6 +25,5 @@ html, html * { scrollbar-width: thin; scrollbar-color: var(--pm-sb-thumb) transp
 .pmCarHost:hover > .pmCarArrow.can { opacity: 1; pointer-events: auto; }
 @media (hover: none), (pointer: coarse) { .pmCarArrow { display: none; } }
 
-/* On the glass desktop shell the workspace is the scroller, not the page, so
-   a reserved root gutter only showed up as an empty strip down the right. */
-@media (min-width: 1024px) { html.gs-glass { scrollbar-gutter: auto; } }
+/* With the bars gone, a reserved gutter would only show as an empty strip. */
+html, html * { scrollbar-gutter: auto !important; }
