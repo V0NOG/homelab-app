@@ -51,7 +51,10 @@ const STATIC_ASSETS = [
   '/js/views/offline-page.js',
   '/js/palette.js',
   '/js/glass-shell.js',
-  '/js/feedback.js'
+  '/js/feedback.js',
+  '/css/pm3.css',
+  '/js/phone/pm3-icons.js',
+  '/js/phone/pm3.js'
 ];
 
 self.addEventListener('install', event => {
