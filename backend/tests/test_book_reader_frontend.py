@@ -346,3 +346,39 @@ def test_approved_manga_mobile_mock_is_connected_to_live_workflows():
     assert "restoreSeriesReaderScale(chapter)" in manga
     assert "getMangaChapter" in manga
     assert ".mangaCinemaPage.mangaMobileReaderActive .torrentCinemaFrame > .torrentCinemaShell" in css
+
+
+def test_reader_rework_paginates_cleans_promos_and_shows_covers():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    css = (ROOT / "frontend/css/books.css").read_text()
+
+    # Real pages with a two-page spread on wide screens.
+    assert "column-count:${coverSrc ? 1 : m.columns}" in books
+    assert "spread ? 2 : 1" in books
+    assert "zipReaderGoToPage" in books
+    # The first page used to be a broken, stretched cover and an OceanofPDF line.
+    assert "getAttributeNS(XLINK, 'href')" in books
+    assert "readerImageOnlySource" in books
+    assert "oceanofpdf" in books.lower() and "readerCleanEpubDocument(doc)" in books
+    # Apple-style controls: Aa sheet, four page colours, fonts, layout.
+    for theme in ("white", "sepia", "gray", "night"):
+        assert f".booksImmersiveReader.rt-{theme}" in css
+    assert "toggleBookReaderAa()" in html
+    assert "setBookReaderFont('serif')" in html and "setBookReaderLayout('scroll')" in html
+    assert "seekBookReaderPercent($event.target.value)" in html
+    assert "min left in chapter" in books
+    assert "/css/books.css?v=" in html
+
+
+def test_adding_books_and_audiobooks_is_obvious():
+    html = (ROOT / "frontend/index.html").read_text()
+    books = (ROOT / "frontend/js/views/books.js").read_text()
+    api = (ROOT / "frontend/js/api.js").read_text()
+
+    assert 'class="booksAddSheet"' in html
+    assert "openBookAdd('audiobook')" in html and "openBookAdd('book')" in html
+    assert "Upload from this device" in html and "Already on the server" in html
+    assert "uploadBookFiles($event.dataTransfer.files)" in html
+    assert "bookUploadFolderName" in books
+    assert "/api/v1/books/upload" in api

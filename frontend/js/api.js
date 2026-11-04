@@ -374,6 +374,29 @@ const API = (() => {
       });
     },
 
+    // Add a book or audiobook from this device, with upload progress.
+    booksUpload: (file, kind = 'book', folder = '', onProgress = null) => new Promise((resolve, reject) => {
+      const fd = new FormData();
+      fd.append('kind', kind);
+      fd.append('folder', folder || '');
+      fd.append('file', file);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/v1/books/upload');
+      xhr.setRequestHeader('Authorization', `Bearer ${token()}`);
+      xhr.upload.onprogress = (event) => {
+        if (onProgress && event.lengthComputable) onProgress(event.loaded / Math.max(1, event.total));
+      };
+      xhr.onerror = () => reject(new Error('The upload stopped. Check your connection and try again.'));
+      xhr.onload = () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+        if (xhr.status === 401) { Alpine.store('app').logout('expired'); reject(authError()); return; }
+        if (xhr.status < 200 || xhr.status >= 300) { reject(new Error(data.detail || `Upload failed (${xhr.status})`)); return; }
+        resolve(data);
+      };
+      xhr.send(fd);
+    }),
+
     // Music
     musicProviders: ()              => get('/api/v1/music/providers'),
     musicSearch:  (q, limit, provider) =>
