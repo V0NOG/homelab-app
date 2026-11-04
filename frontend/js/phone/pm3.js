@@ -302,8 +302,12 @@
     const a = app();
     if (!a) return;
     S.classic = { tab, label: label || 'PiMedia' };
+    // An open sheet hands its history entry over instead of popping one and
+    // pushing another (history.back() is async and would eat the new entry).
+    if (S.sheet) S.sheet = null; else pushHist();
     setOn(false, true);
-    try { a.showTab(tab); } catch { /* tab not allowed */ }
+    bypass = true;
+    try { a.showTab(tab); } catch { /* tab not allowed */ } finally { bypass = false; }
     if (after) {
       let tries = 0;
       const run = () => {
@@ -326,9 +330,55 @@
       return true;
     });
   }
-  function exitClassic() {
+  function exitClassic(fromPop) {
+    if (!S.classic) return;
     S.classic = null;
+    if (!fromPop) popHist();
     sync(true);
+  }
+  // While an old page is open, its own back buttons and tab links come back
+  // here instead of wandering into the old design.
+  let bypass = false;
+  const OLD_TO_NEW = { activity: ['home'], torrent_cinema: ['watch'], music_cinema: ['music'], books: ['read', 'books'], manga_cinema: ['read', 'manga'] };
+  function hookStore(a) {
+    if (a.__pm3Hooked) return;
+    a.__pm3Hooked = true;
+    const origShow = a.showTab, origBack = a.goBack;
+    a.showTab = function (tab) {
+      if (bypass || !S.classic || !MQ.matches) return origShow.call(this, tab);
+      const t = { torrents: 'torrent_cinema', music: 'music_cinema', manga: 'manga_cinema', audiobooks: 'books' }[tab] || tab;
+      if (t === this.activeTab) return origShow.call(this, tab);
+      if (this._suppressNavPush) { exitClassic(); return undefined; }
+      const m = OLD_TO_NEW[t];
+      if (m) {
+        exitClassic();
+        if (m[1]) S.ui.rs = m[1];
+        switchTab(m[0]);
+        return undefined;
+      }
+      S.classic.tab = t;
+      return origShow.call(this, tab);
+    };
+    a.goBack = function () {
+      if (!S.classic || !MQ.matches) return origBack.call(this);
+      const handled = origBack.call(this);
+      if (!handled && S.classic) exitClassic();
+      return true;
+    };
+  }
+
+  /* ---------- history ---------- */
+  // Every page or sheet opened here adds a browser history entry, so the
+  // Android back button and browser back walk back through PiMedia instead of
+  // leaving it. Back pressed inside the app consumes its entry quietly.
+  let depth = 0, skipPop = 0;
+  function pushHist() { try { history.pushState({ pm3: true }, ''); depth += 1; } catch { /* sandboxed */ } }
+  function popHist() { if (depth > 0) { depth -= 1; skipPop += 1; try { history.back(); } catch { skipPop -= 1; } } }
+  function onPop() {
+    if (skipPop > 0) { skipPop -= 1; return; }
+    depth = Math.max(0, depth - 1);
+    if (S.classic) { exitClassic(true); return; }
+    if (S.on) back(true);
   }
 
   /* ---------- navigation ---------- */
@@ -344,11 +394,10 @@
   function saveY() { const sc = scroller(); if (sc) cur().y = sc.scrollTop; }
   function navTo(r, p) {
     if (!R[r]) return;
-    S.sheet = null;
     if (R[r].root) { switchTab(r === 'search' ? 'search' : R[r].tab, p); return; }
     saveY();
     stack().push({ r, p: p || {}, y: 0 });
-    try { history.pushState({ pm3: true }, ''); } catch { /* sandboxed */ }
+    if (S.sheet) S.sheet = null; else pushHist();
     render();
   }
   function switchTab(t, p) {
@@ -360,14 +409,16 @@
     }
     S.tab = t;
     if (p) { const s = stack(); s.length = 1; s[0].p = Object.assign({}, s[0].p, p); }
-    S.sheet = null;
+    closeSheet();
     render();
     if (t === 'search') focusSearch();
   }
-  function back() {
-    if (S.sheet) { S.sheet = null; render(true); return true; }
+  function closeSheet() { if (S.sheet) { S.sheet = null; popHist(); } }
+  function openSheet(n, p) { S.sheet = { n, p: p || {} }; pushHist(); render(true); }
+  function back(fromPop) {
+    if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
     const s = stack();
-    if (s.length > 1) { s.pop(); render(); return true; }
+    if (s.length > 1) { s.pop(); if (!fromPop) popHist(); render(); return true; }
     if (S.tab === 'search') { S.tab = S.prevTab || 'home'; render(); return true; }
     return false;
   }
@@ -1108,9 +1159,9 @@
     const a$ = app();
     switch (k) {
       case 'back': if (!back()) switchTab('home'); break;
-      case 'close': S.sheet = null; render(true); break;
+      case 'close': back(); break;
       case 'retry': retryAll(); break;
-      case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); S.sheet = null; render(true); break; }
+      case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); closeSheet(); render(true); break; }
       case 'tab': switchTab(v); break;
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
       case 'theme': a$?.setTheme?.(v); render(true); break;
@@ -1119,15 +1170,15 @@
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
       case 'optout': LS.set('off', true); S.classic = null; sync(); a$?.toast?.('Classic phone layout on. Add ?pm3=1 to the address to switch back.', 'info', 6000); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
-      case 'signout': S.sheet = null; a$?.logout?.(); break;
+      case 'signout': closeSheet(); a$?.logout?.(); break;
       case 'classic': classic(v); break;
-      case 'settings': S.sheet = null; S.classic = { tab: 'settings' }; setOn(false, true); a$?.openSettingsSection?.(v); break;
+      case 'settings': classic('settings', () => { a$?.openSettingsSection?.(v); return true; }); break;
       case 'playv': playVideo(p.id); break;
-      case 'season': S.ui['season_' + p.id] = p.s; S.sheet = null; render(true); break;
+      case 'season': S.ui['season_' + p.id] = p.s; closeSheet(); render(true); break;
       case 'played':
       case 'fav': {
         const call = k === 'played' ? API.watchPlayed(p.id, !!+p.v) : API.watchFavorite(p.id, !!+p.v);
-        S.sheet = null;
+        closeSheet();
         call.then(() => {
           Object.keys(D).forEach(key => { if (key.startsWith('witem:') || key === 'watchHome') D[key].t = 0; });
           render(true);
@@ -1182,7 +1233,7 @@
         break;
       }
       case 'expandaudio': store('previewPlayer')?.active ? store('previewPlayer').openExpanded() : handleAct('playaudio', p); break;
-      case 'playlist': S.sheet = null; playSongs(LISTS[p.k], +p.i || 0); break;
+      case 'playlist': closeSheet(); playSongs(LISTS[p.k], +p.i || 0); break;
       case 'shuffle': playSongs(LISTS[p.k], 0, true); break;
       case 'playsearch': {
         const lq = S.q.trim().toLowerCase();
@@ -1192,7 +1243,7 @@
       }
       case 'enqueue': {
         const s = (LISTS[p.k] || [])[+p.i];
-        S.sheet = null;
+        closeSheet();
         const pp = store('previewPlayer');
         if (s && pp) {
           if (!pp.active) playSongs([s], 0);
@@ -1214,7 +1265,7 @@
     e.stopPropagation();
     const p = dec(el.dataset.p);
     if (el.dataset.act) { handleAct(el.dataset.act, p, el); return; }
-    if (el.dataset.sheet) { S.sheet = { n: el.dataset.sheet, p }; render(true); return; }
+    if (el.dataset.sheet) { openSheet(el.dataset.sheet, p); return; }
     if (el.dataset.go) {
       const r = el.dataset.go;
       if (r === 'search') { switchTab('search'); return; }
@@ -1223,7 +1274,7 @@
   }
   function onKey(e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); }
-    if (e.key === 'Escape' && S.sheet) { S.sheet = null; render(true); }
+    if (e.key === 'Escape' && S.sheet) back();
     if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-search]')) {
       const q = e.target.value.trim();
       if (q) { const rec = LS.get('recent', []).filter(x => x !== q); rec.unshift(q); LS.set('recent', rec.slice(0, 8)); }
@@ -1287,7 +1338,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     back$.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>PiMedia</span>';
     back$.addEventListener('click', exitClassic);
     document.body.appendChild(back$);
-    window.addEventListener('popstate', () => { if (S.on && !S.sheet && stack().length > 1) back(); else if (S.on && S.sheet) back(); });
+    window.addEventListener('popstate', onPop);
   }
   function setOn(on, classicMode) {
     ensureHost();
@@ -1316,6 +1367,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   function start() {
     const a = app();
     if (!a) return;
+    hookStore(a);
     if (a.authed) { try { API.watchArtCookie(); } catch { /* old api */ } }
     sync();
     try {
