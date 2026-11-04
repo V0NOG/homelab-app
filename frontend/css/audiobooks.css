@@ -28,7 +28,9 @@
   content: ""; position: absolute; inset: 0; z-index: -1; background: inherit; background-repeat: no-repeat; background-position: center; border-radius: inherit; pointer-events: none;
 }
 .pmAb .pmAbCover::before, .pmAbPlayerArt::before { background-size: cover; filter: blur(18px) saturate(1.2) brightness(.7); transform: scale(1.2); }
-.pmAb .pmAbCover::after, .pmAbPlayerArt::after { background-size: contain; background-color: transparent; }
+.pmAb .pmAbCover::after, .pmAbPlayerArt::after { display: none; }
+.pmAb .pmAbCover > img, .pmAbPlayerArt > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.pmAbPlayerArt > .spinner { position: relative; z-index: 1; }
 .pmAb .pmAbCover, .pmAbPlayerArt { overflow: hidden; }
 .pmAb .pmAbBar, .pmAbPlayer .pmAbBar { display: block; height: 4px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
 .pmAb .pmAbBar i { display: block; height: 100%; border-radius: inherit; background: var(--ab-text); transition: width .4s ease; }

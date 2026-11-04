@@ -3,6 +3,7 @@ Books router — OceanofPDF search + direct download, plus PirateBay ebooks
 via the torrent flow.
 """
 import logging
+import os
 import re
 import asyncio
 from difflib import SequenceMatcher
@@ -28,6 +29,7 @@ from app.services.books import gutenberg
 from app.services.books import recommendations as book_recommendations
 from app.services.books import activity as book_activity
 from app.services.books import covers as book_covers
+from app.services.books import audiobook_covers
 from app.services.files import manager as fm
 from app.auth.jwt import verify_token
 
@@ -426,6 +428,54 @@ async def books_library_cover(req: Request, rel: str = Query("", max_length=1200
         cover = None
     if not cover:
         raise HTTPException(status_code=404, detail="No cover found for this book yet")
+    return FileResponse(cover, headers={"Cache-Control": "private, max-age=86400"})
+
+
+_AUDIOBOOK_COVER_EXTS = {".m4b", ".m4a", ".mp3", ".aac", ".flac", ".ogg", ".opus"}
+
+
+def _audiobook_tracks_for(book_id: str) -> tuple[Path, list[Path]]:
+    """The audio files of one library audiobook, by the id the library scan
+    gives it: its folder relative to the Audiobooks root, or
+    ``__file__:<name>`` for a single file at the root."""
+    root = get_settings().final_audiobooks_dir.resolve()
+    raw = str(book_id or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Missing audiobook id")
+    if raw.startswith("__file__:"):
+        name = raw.split(":", 1)[1]
+        if "/" in name or "\\" in name or name in ("", ".", ".."):
+            raise HTTPException(status_code=400, detail="Invalid audiobook id")
+        target = (root / name).resolve()
+        if target.parent != root or not target.is_file():
+            raise HTTPException(status_code=404, detail="Audiobook not found")
+        return root, [target]
+    try:
+        folder = (root / raw).resolve()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid audiobook id")
+    if folder == root or not str(folder).startswith(str(root) + os.sep) or not folder.is_dir():
+        raise HTTPException(status_code=404, detail="Audiobook not found")
+    tracks = sorted(
+        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in _AUDIOBOOK_COVER_EXTS),
+        key=lambda p: p.name.lower(),
+    )
+    return root, tracks
+
+
+@router.get("/audiobook-cover")
+async def books_audiobook_cover(req: Request, id: str = Query("", max_length=1200), refresh: bool = False):
+    _require_cover_auth(req)
+    root, tracks = await asyncio.to_thread(_audiobook_tracks_for, id)
+    try:
+        cover = await asyncio.wait_for(
+            audiobook_covers.ensure_cover(root, id, tracks, force=refresh),
+            timeout=15,
+        )
+    except asyncio.TimeoutError:
+        cover = None
+    if not cover:
+        raise HTTPException(status_code=404, detail="No cover found for this audiobook yet")
     return FileResponse(cover, headers={"Cache-Control": "private, max-age=86400"})
 
 

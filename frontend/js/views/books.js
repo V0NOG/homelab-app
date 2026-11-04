@@ -3050,7 +3050,7 @@ function booksView() {
       // A book in the library has a cover the server picked and stored (the
       // book's own art, or a large catalogue image). Use it before any
       // thumbnail the browser found while browsing.
-      const libraryCover = [item.cover_url, item.coverUrl].map(value => String(value || '')).find(value => value.startsWith('/api/v1/books/library-cover')) || '';
+      const libraryCover = [item.cover_url, item.coverUrl].map(value => String(value || '')).find(value => value.startsWith('/api/v1/books/library-cover') || value.startsWith('/api/v1/books/audiobook-cover')) || '';
       const candidates = [
 	        libraryCover,
 	        key ? this.bookCoverCache[key] : '',
@@ -3062,7 +3062,7 @@ function booksView() {
 	        item.image,
 	      ].map(value => this.bookCoverLargeUrl(String(value || '').trim())).filter(Boolean);
 	      const url = candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
-	      if (url.startsWith('/api/v1/books/library-cover')) API.primeBookCoverAuth?.();
+	      if (url.startsWith('/api/v1/books/')) API.primeBookCoverAuth?.();
 	      return url;
     },
 
