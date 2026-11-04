@@ -32,8 +32,8 @@
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=5" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
-  <link rel="stylesheet" href="/css/polish.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '477';</script>
+  <link rel="stylesheet" href="/css/polish.css?v=2" />
+  <script>window.PIMEDIA_ASSET_VERSION = '478';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2145,7 +2145,7 @@
             </section>
 
             <section x-show="desktopTorrentSection==='search' && section!=='detail'" x-cloak>
-              <header class="torrentDesktopV3PageHead"><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
+              <header class="torrentDesktopV3PageHead"><button class="pmBackButton" type="button" @click="torrentDesktopBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span x-text="torrentDesktopBackLabel()">Back</span></button><span class="torrentDesktopV3Eyebrow" x-text="directTorrentMode?'Direct provider search':'Search titles'"></span><h1 x-text="directTorrentMode?'Search Pirate Bay without automation.':'What do you want to watch?'"></h1><p x-text="directTorrentMode?'Your exact words go straight to the provider and every usable torrent is listed below.':'Search once, then choose the correct movie, series or anime before PiMedia shows any releases.'"></p></header>
               <form class="torrentDesktopV3PageSearch" x-show="!directTorrentMode" @submit.prevent="torrentDesktopSubmitSearch('desktop-page')"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input x-model="torrentSeedQuery" placeholder="Search title, year, actor or genre" @focus="focusTorrentSeedSearch('desktop-page')" @input="scheduleTorrentSeedSearch('desktop-page')" autocomplete="off"/><button class="manual" type="button" @click="openDirectTorrentSearch(torrentSeedQuery,'piratebay')">Manual</button><button type="submit" :disabled="torrentSeedLoading"><span x-show="!torrentSeedLoading">Search everything</span><span class="spinner sm" x-show="torrentSeedLoading"></span></button></form>
               <div x-show="!directTorrentMode"><div class="torrentDesktopV3Filters"><template x-for="choice in [{id:'all',label:'Best match'},{id:'tv',label:'Series'},{id:'movie',label:'Movies'},{id:'anime',label:'Anime'},{id:'missing',label:'Not in library'}]" :key="choice.id"><button type="button" :class="{active:desktopTorrentFilter===choice.id}" @click="desktopTorrentFilter=choice.id; desktopTorrentSearchSelected=null" x-text="choice.label"></button></template></div>
               <div class="torrentDesktopV3ResultLayout">
@@ -2370,7 +2370,7 @@
           <span class="musicMobileV2PlayerHandle" aria-hidden="true"></span>
           <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="currentPlayerLibraryTrack() ? openCurrentPlaylistPicker() : $store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack() ? '＋ Playlist' : '＋ Library'"></button></header>
           <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.artStyle()"></span>
-          <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div>
+          <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div><button type="button" class="pmCastPill is-mobile" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button>
           <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="{ left: ($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%' }" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
           <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
           <div class="musicMobileV2PlayerControls"><button type="button" :class="{active:$store.previewPlayer.shuffle}" @click="$store.previewPlayer.toggleShuffle()" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M4 7h3.5c4.5 0 4.5 10 9 10H20"/><path d="m17 14 3 3-3 3M4 17h3.5c1.8 0 2.9-1.6 4-3.4M14 7.8c.8-.5 1.6-.8 2.5-.8H20M17 4l3 3-3 3"/></svg></button><button type="button" @click="$store.previewPlayer.previous()" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6 9 12l9 6Z"/></svg></button><button type="button" class="main" @click="$store.previewPlayer.toggle()" :aria-label="$store.previewPlayer.playing ? 'Pause' : 'Play'"><template x-if="!$store.previewPlayer.playing"><svg class="musicPlayerPlayGlyph" viewBox="0 0 24 24"><path d="m9 7 9 5-9 5Z"/></svg></template><template x-if="$store.previewPlayer.playing"><svg class="musicPlayerPauseGlyph" viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></template></button><button type="button" @click="$store.previewPlayer.next()" :disabled="!$store.previewPlayer.hasNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="m6 6 9 6-9 6ZM18 5v14"/></svg></button><button type="button" :class="{active:$store.previewPlayer.repeat}" @click="$store.previewPlayer.toggleRepeat()" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg></button></div>
@@ -2537,7 +2537,7 @@
 
         <section class="musicDesktopV2Player" x-show="desktopPlayerOpen&&$store.previewPlayer.active" x-cloak>
           <div :style="$store.previewPlayer.artStyle()"></div>
-          <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="$store.previewPlayer.item?.title||'Music'"></h1><p x-text="$store.previewPlayer.item?.sub"></p></span><button type="button" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
+          <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="$store.previewPlayer.item?.title||'Music'"></h1><p x-text="$store.previewPlayer.item?.sub"></p></span><button type="button" class="pmCastPill" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button><button type="button" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
           <main><span :style="$store.previewPlayer.artStyle()"></span><section>
             <div class="musicDesktopV2Seek" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></b></div>
             <small><i x-text="fmtDuration($store.previewPlayer.time||0)"></i><i x-text="fmtDuration($store.previewPlayer.duration||0)"></i></small>
@@ -8858,7 +8858,7 @@
          :style="'width:' + ($store.nowPlaying.display?.progress ?? 0) + '%'"></div>
   </div>
 
-  <audio class="musicPreviewAudioHidden"
+  <audio class="musicPreviewAudioHidden" data-pm-global-audio x-webkit-airplay="allow"
          :src="$store.previewPlayer.audioUrl"
          @loadedmetadata="$store.previewPlayer.onMetadata($event)"
          @canplay="$store.previewPlayer.onReady($event)"
@@ -9020,7 +9020,7 @@
 <div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
      :class="{ idle: !p.controls, paused: p.paused, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
-  <video id="pmPlayerVideo" playsinline preload="auto" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
+  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
   <div class="pmPShade"></div>
@@ -9081,7 +9081,7 @@
       <button type="button" class="pmPIcon" x-show="p.subtitles.length" :class="{ on: p.subIndex >= 0 }" @click="p.openMenu('subs')" aria-label="Subtitles"><span class="cc">CC</span></button>
       <button type="button" class="pmPIcon" x-show="p.audio.length > 1" @click="p.openMenu('audio')" aria-label="Audio track"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.5"/><rect x="17" y="13" width="4" height="7" rx="1.5"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('settings')" aria-label="Playback settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button>
-      <button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
+      <button type="button" class="pmPIcon pmCastBtn" x-show="$store.remote?.available.video || $store.remote?.active.video" :class="{'is-active': $store.remote?.active.video}" @click="$store.remote.prompt('video')" :aria-label="$store.remote?.label('video')" :title="$store.remote?.label('video')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg></button><button type="button" class="pmPIcon" x-show="p.canPip()" @click="p.pip()" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" class="fillr"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.openMenu('help')" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M7 14h10"/></svg></button>
       <button type="button" class="pmPIcon" @click="p.toggleFullscreen()" :aria-label="p.fullscreen ? 'Exit full screen' : 'Full screen'"><svg viewBox="0 0 24 24"><path x-show="!p.fullscreen" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path x-show="p.fullscreen" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
     </div>
@@ -9141,8 +9141,8 @@
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=464"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=450"></script>
-<script defer src="/js/views/watch.js?v=7"></script>
+<script defer src="/js/views/torrents.js?v=451"></script>
+<script defer src="/js/views/watch.js?v=8"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=428"></script>
 <script defer src="/js/views/music-cinema.js?v=460"></script>
@@ -9159,6 +9159,7 @@
 <script defer src="/js/glass-shell.js?v=9"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/page-motion.js?v=1"></script>
+<script defer src="/js/remote-playback.js?v=1"></script>
 
 <!-- Alpine executes after every component factory has registered. -->
 <script defer src="/vendor/alpine-3.14.1.min.js"></script>

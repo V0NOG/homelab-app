@@ -183,3 +183,26 @@ html.gs-glass .is-redesigned .mangaReaderTopActions { display: flex; align-items
   .pmReaderMenu { right: -44px; width: min(260px, calc(100vw - 24px)); }
 }
 @media (prefers-reduced-motion: reduce) { .pmReaderDock button, .pmReaderScrubTrack i { transition: none; } }
+
+/* ---- Back button (Watch → "What do you want to watch?") ---------------- */
+.pmBackButton {
+  display: inline-flex; align-items: center; gap: 4px; height: 34px; margin: 0 0 12px -4px; padding: 0 14px 0 8px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .08); color: inherit;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .16s ease, transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.pmBackButton svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pmBackButton:hover { background: rgba(255, 255, 255, .14); }
+.pmBackButton:active { transform: scale(.95); }
+.torrentDesktopV3PageHead > .pmBackButton { display: flex; width: max-content; }
+
+/* ---- AirPlay / Cast buttons -------------------------------------------- */
+.musicDesktopV2Player > header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.pmCastPill {
+  display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .14); color: #fff;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.pmCastPill svg, .pmCastBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pmCastPill.is-active, .pmCastBtn.is-active { color: #6cb8ff; border-color: rgba(10, 132, 255, .6); }
+.pmCastPill.is-mobile { justify-self: center; margin: 10px auto 0; height: 34px; font-size: 12.5px; }

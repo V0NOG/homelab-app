@@ -41,3 +41,20 @@ def test_fresh_shelf_never_renders_an_empty_heading():
     assert 'x-text="mangaFreshShelf().title"' in html
     assert "mangaDesktopFreshEmpty" in html
     assert "mangaFreshShelf()" in js and "latest_found_at" in js
+
+
+def test_watch_search_page_has_a_back_button():
+    html = (ROOT / "frontend" / "index.html").read_text()
+    js = (ROOT / "frontend" / "js" / "views" / "torrents.js").read_text()
+    assert 'class="pmBackButton" type="button" @click="torrentDesktopBack()"' in html
+    assert "torrentDesktopBack()" in js and "_torrentDesktopPrevSection" in js
+
+
+def test_players_offer_airplay_cast_and_media_session():
+    html = (ROOT / "frontend" / "index.html").read_text()
+    watch = (ROOT / "frontend" / "js" / "views" / "watch.js").read_text()
+    remote = (ROOT / "frontend" / "js" / "remote-playback.js").read_text()
+    assert 'id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow"' in html
+    assert "$store.remote.prompt('video')" in html and "$store.remote.prompt('music')" in html
+    assert "webkitShowPlaybackTargetPicker" in remote and "remote.prompt" in remote
+    assert "_syncMediaSession()" in watch and "_clearMediaSession()" in watch
