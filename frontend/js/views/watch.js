@@ -11,6 +11,7 @@
 (() => {
   const HLS_SRC = '/vendor/hls-1.5.17.min.js';
   const PREFS_KEY = 'pm_player_prefs';
+  const LOCAL_POS_KEY = 'pm_offline_video_positions';
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const SUB_SIZES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']];
   const QUALITIES = [['auto', 'Auto (best)'], ['1080p', '1080p'], ['720p', '720p'], ['480p', '480p (data saver)']];
@@ -189,6 +190,46 @@
           this.loading = false;
           this.error = e?.message || 'This title could not be played.';
         }
+      },
+
+      // A copy saved on this device (see PiMediaOffline): same player, no
+      // server session. The position is kept per copy in localStorage.
+      async playLocal(url, opts = {}) {
+        if (!url) return;
+        if (this.open) await this._stop('stop');
+        const key = opts.key || url;
+        let start = 0;
+        try { start = Number(JSON.parse(localStorage.getItem(LOCAL_POS_KEY) || '{}')[key] || 0); } catch {}
+        Object.assign(this, {
+          open: true, loading: true, error: '', item: opts.item || { title: 'Offline video' }, ended: false, upNext: 0, upNextDismissed: true,
+          menu: '', current: start, duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
+          subDelay: 0, speed: 1, episodes: [], episodesSeason: '', token: '', kind: 'file', audio: [], subtitles: [],
+        });
+        this._local = { key, url };
+        document.documentElement.classList.add('pm-player-open');
+        this._bindKeys();
+        this.poke();
+        try {
+          await this._attach(url, 'file', start);
+        } catch (e) {
+          this.loading = false;
+          this.error = e?.message || 'This video could not be played.';
+        }
+      },
+
+      _saveLocalPosition() {
+        if (!this._local) return;
+        try {
+          const rows = JSON.parse(localStorage.getItem(LOCAL_POS_KEY) || '{}') || {};
+          const v = this.video();
+          const pos = v?.currentTime || this.current || 0;
+          const dur = v?.duration || this.duration || 0;
+          if (dur && pos / dur > 0.95) delete rows[this._local.key];
+          else rows[this._local.key] = Math.floor(pos);
+          localStorage.setItem(LOCAL_POS_KEY, JSON.stringify(rows));
+        } catch { /* optional */ }
+        if (String(this._local.url).startsWith('blob:')) { try { URL.revokeObjectURL(this._local.url); } catch {} }
+        this._local = null;
       },
 
       async _attach(url, kind, start) {
@@ -439,6 +480,7 @@
         clearInterval(this._upNextTimer); this._upNextTimer = null;
         const token = this.token;
         if (token && !this.ended) await this._report(event || 'stop');
+        this._saveLocalPosition();
         this.token = '';
         this._detach();
       },
@@ -579,7 +621,17 @@
         this.wOpenTitle(it);
       },
       wPlay(it, start) {
+        if (this.wIsOffline(it) && (Alpine.store('app')?.offlineMode || navigator.onLine === false)) return this.wPlayOffline(it);
         Alpine.store('player').play(it.id, { item: it, ...(start != null ? { start } : {}) });
+      },
+      async wPlayOffline(it) {
+        try {
+          const record = await window.PiMediaOffline.getFile(this.wOfflineIds[it.id]);
+          const result = await window.PiMediaOffline.fileObjectUrl(record);
+          await Alpine.store('player').playLocal(result.url, { key: record.id, item: { ...it, title: it.title || record.title } });
+        } catch (e) {
+          Alpine.store('app')?.toast?.(e?.message || 'The saved copy could not be opened.', 'bad', 7000);
+        }
       },
       async wOpenTitle(it, season = '', quiet = false) {
         if (!it?.id) return;
@@ -657,7 +709,7 @@
       },
       async wDownload(it) {
         if (!it?.id || this.wOfflineBusy[it.id] || !window.PiMediaOffline?.saveLibraryVideo) return;
-        if (this.wIsOffline(it)) { Alpine.store('app').showTab('offline'); return; }
+        if (this.wIsOffline(it)) return this.wPlayOffline(it);
         const label = it.type === 'episode' ? [it.series_title, it.code, it.title].filter(Boolean).join(' · ') : it.title;
         const jobId = `watch-offline:${it.id}`;
         const downloads = Alpine.store('offlineDownloads');
