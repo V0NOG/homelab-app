@@ -958,12 +958,18 @@
   @keyframes booksListRenameEnter { from { opacity:0; } to { opacity:1; } }
   @keyframes booksListRenameInput { from { opacity:0; transform:scaleX(.12); } to { opacity:1; transform:scaleX(1); } }
 
-  .booksAcquisitionFeedback { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; margin:0 0 14px; padding:12px; border:1px solid rgba(110,231,167,.25); border-radius:11px; background:rgba(110,231,167,.06); }
+  /* Flex, not a 3-column grid: the spinner is hidden most of the time, which
+     shifted the text into the spinner's auto column and pushed the button
+     out of the card. The button now wraps under the text in narrow panels. */
+  .booksAcquisitionFeedback { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0 0 14px; padding:12px 14px; border:1px solid rgba(110,231,167,.25); border-radius:11px; background:rgba(110,231,167,.06); }
+  .booksAcquisitionFeedback > div { flex:1 1 220px; min-width:0; }
+  .booksAcquisitionFeedback > .spinner { flex:0 0 auto; }
   .booksAcquisitionFeedback.is-needs-source,.booksAcquisitionFeedback.is-failed { border-color:rgba(255,174,91,.34); background:rgba(255,174,91,.07); }
   .booksAcquisitionFeedback strong,.booksAcquisitionFeedback p { display:block; margin:0; }
   .booksAcquisitionFeedback strong { font-size:10px; }
   .booksAcquisitionFeedback p { margin-top:3px; color:var(--bd-muted); font-size:8px; line-height:1.45; }
-  .booksAcquisitionFeedback > button { min-height:34px; padding:0 10px; border:1px solid var(--bd-line); border-radius:8px; background:transparent; font-size:8px; font-weight:850; }
+  .booksAcquisitionFeedback > button { flex:0 0 auto; min-height:34px; padding:0 14px; border:1px solid var(--bd-line); border-radius:999px; background:rgba(255,255,255,.06); color:inherit; font-size:8px; font-weight:850; white-space:nowrap; cursor:pointer; }
+  .booksAcquisitionFeedback > button:hover { background:rgba(255,255,255,.12); }
 
   body.books-mobile-shell-active .booksCinemaPage.booksDesktopReaderOpen .booksDesktopV2Side,
   body.books-mobile-shell-active .booksCinemaPage.booksDesktopReaderOpen .booksDesktopV2Top { opacity:0!important; visibility:hidden!important; pointer-events:none!important; }
