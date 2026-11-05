@@ -95,11 +95,12 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Scroll edge under the status bar. In the home-screen app the page draws
-   beneath the clock (black-translucent + viewport-fit=cover), so the status
-   bar strip stays solid and only the part below it fades. A backdrop blur here
-   smeared scrolled text behind the clock, which looked like a blurry top. */
-.ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 64px); pointer-events: none; background: linear-gradient(var(--page) 0, var(--page) calc(var(--sat) + 10px), color-mix(in srgb, var(--page) 70%, transparent) calc(var(--sat) + 34px), transparent); opacity: 0; transition: opacity .2s; }
+/* Scroll edge under the status bar and nav bar. The strip is solid from the
+   top of the screen to the bottom of the nav bar, so the buttons and title
+   always sit on a flat page colour; only the 12px below the bar fades. The old
+   fade started 10px under the status bar, so scrolled content showed half-faded
+   behind the top of the buttons, which read as a blurry top. */
+.ios .edge { position: absolute; z-index: 19; top: 0; left: 0; right: 0; height: calc(var(--sat) + 64px); pointer-events: none; background: linear-gradient(var(--page) 0, var(--page) calc(var(--sat) + 52px), transparent); opacity: 0; transition: opacity .2s; }
 .ios.scrolled .edge { opacity: 1; }
 
 /* iOS tab bar */
@@ -409,6 +410,8 @@
 /* ---------- media detail ---------- */
 .dh { position: relative; height: 430px; overflow: hidden; background: #000; }
 .dhi { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dhposter .dhblur { filter: blur(28px) saturate(1.3); transform: scale(1.2); opacity: .75; }
+.dhp { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 56px); transform: translateX(-50%); height: calc(100% - env(safe-area-inset-top, 0px) - 150px); aspect-ratio: 2 / 3; width: auto; max-width: 70%; object-fit: cover; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .55); }
 .dhg { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .3), transparent 25%, transparent 45%, rgba(0, 0, 0, .8)); }
 .dhc { position: absolute; left: 0; right: 0; bottom: 18px; padding: 0 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; text-align: center; }
 .dhl { max-width: 68%; max-height: 100px; object-fit: contain; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .55)); }

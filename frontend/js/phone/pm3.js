@@ -167,7 +167,7 @@
   }
   // A broken or blocked image turns into the same gradient as "no art".
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  const artFail = seed => ` onerror="this.onerror=null;this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
+  const artFail = seed => ` onerror="this.onerror=null;this.dataset.fail=this.getAttribute('src');this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
   function H(title, o = {}) {
     const t = o.go || o.sheet || o.act;
     return `<div class="sh${t ? ' tap' : ''}"${t ? B + tap(o) : ''}><h2>${esc(title)}${t ? ic('chev', 'shc') : ''}</h2>${o.right || ''}</div>`;
@@ -1055,6 +1055,15 @@
       const nf = tpl.content.querySelector(fsel);
       if (nf) kept = morphKeep(ph, tpl.content, focused, nf);
     }
+    // A redraw of the same page (data arriving, a toast, a sheet) patches the
+    // DOM instead of replacing it, so artwork that is already on screen isn't
+    // thrown away and decoded again. Replacing it made the whole page flash.
+    if (!kept && keep && !kind && ph.querySelector(`:scope > .app[data-r="${c.r}"]`)) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      morph(ph, tpl.content);
+      kept = true;
+    }
     if (!kept) ph.innerHTML = html;
     shownSheet = S.sheet;
     shownToast = S.toast;
@@ -1094,6 +1103,27 @@
     [...hn.attributes].forEach(a => { if (a.name !== 'value' && ho.getAttribute(a.name) !== a.value) ho.setAttribute(a.name, a.value); });
     return true;
   }
+  // Make `oldP`'s children match `newP`'s, keeping every node that is still
+  // the same kind of element. An image showing the same picture is left alone.
+  function morph(oldP, newP) {
+    const ok = [...oldP.childNodes], nk = [...newP.childNodes];
+    nk.forEach((n, i) => {
+      const o = ok[i];
+      if (!o) { oldP.appendChild(n); return; }
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { o.replaceWith(n); return; }
+      if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+      if (o.nodeName === 'IMG') {
+        const src = n.getAttribute('src');
+        if (src !== o.getAttribute('src') && src !== o.dataset.fail) o.replaceWith(n);
+        return;
+      }
+      [...o.attributes].forEach(a => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+      [...n.attributes].forEach(a => { if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+      if ((o.nodeName === 'INPUT' || o.nodeName === 'TEXTAREA') && o !== shadow.activeElement) o.value = n.value;
+      morph(o, n);
+    });
+    ok.slice(nk.length).forEach(o => o.remove());
+  }
   function focusSearch() {
     setTimeout(() => { const i = shadow && shadow.querySelector('[data-search]'); if (i && !S.q) i.focus(); }, 60);
   }
@@ -1102,6 +1132,11 @@
     if (!meta) return;
     const dark = theme() === 'dark' || (R[cur().r] || {}).dark;
     meta.content = ios() ? (dark ? '#000000' : '#ffffff') : (dark ? '#111418' : '#f8f9ff');
+    // iOS 26 Safari tints the status bar from a fixed element's solid background
+    // and blurs page content there when it can't find one. The #pm3 host is that
+    // fixed element, so give it (and the page) the same solid colour.
+    if (host) host.style.backgroundColor = meta.content;
+    document.documentElement.style.backgroundColor = S.on ? meta.content : '';
   }
 
   /* =====================================================================
@@ -1829,6 +1864,8 @@
       return h;
     },
   };
+  // TMDB image URLs carry their size in the path; ask for a larger one.
+  const tmdbBig = (u, size) => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, `$1${size}/`);
   function tmdbPoster(it) {
     const kind = it.type || (it.category === 'movies' ? 'movie' : 'tv');
     return `<div class="pc"${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
@@ -1850,7 +1887,13 @@
       const rk = 'rel:' + kind + ':' + query;
       need(rk, () => API.torrentSearch(query, 'all', kindCat(kind), 1), 300000);
       const meta = [kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', (d.genres || []).slice(0, 2).join(', '), p.y].filter(Boolean).join(' · ');
-      let h = `<div class="dh">${img(p.img, 'dhi', '')}<div class="dhg"></div><div class="dhc"><h1 class="dht">${esc(p.t)}</h1><div class="dhm">${esc(meta)}</div></div></div><div class="dbody">`;
+      // Search cards pass a small TMDB poster. Show the whole poster sharp (w780) over a
+      // blurred backdrop, instead of stretching the thumbnail to fill the header.
+      const poster = d.posterUrl || tmdbBig(p.img, 'w780');
+      const wide = d.backdropUrl || (!/image\.tmdb\.org/.test(p.img || '') ? p.img : '');
+      const framed = !!poster && !(p.lib && wide);
+      const art = framed ? `${img(wide || poster, 'dhi dhblur', '')}${img(poster, 'dhp', p.t)}` : img(wide || poster, 'dhi', p.t);
+      let h = `<div class="dh${framed ? ' dhposter' : ''}">${art}<div class="dhg"></div><div class="dhc"><h1 class="dht">${esc(p.t)}</h1><div class="dhm">${esc(meta)}</div></div></div><div class="dbody">`;
       if (!p.lib) h += pill('Not in your library', 'warnp');
       if (p.ov) h += `<p class="ov">${esc(p.ov)}</p>`;
       h += `<div class="meta">${d.rating ? `<span class="score">${ic('star')} ${esc(d.rating)}</span>` : ''}${series && d.seasonCount ? `<span>${d.seasonCount} season${d.seasonCount === 1 ? '' : 's'}</span>` : ''}${!series && d.runtime ? `<span>${esc(fmtDur(d.runtime * 60))}</span>` : ''}</div></div>`;
@@ -3344,7 +3387,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     host.hidden = !on && !S.hold;
     root.classList.toggle('pm3-on', on);
     root.classList.toggle('pm3-classic', !on && !!classicMode && !!S.classic);
-    if (on) render();
+    if (on) render(); else root.style.backgroundColor = '';
   }
   function wanted() {
     const a = app();
