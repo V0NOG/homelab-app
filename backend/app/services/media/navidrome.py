@@ -21,6 +21,7 @@ _API_VER = "1.16.1"
 _CLIENT = "homelab"
 _SONG_CACHE_TTL_SECONDS = 60 * 60
 _SONG_CACHE: dict[str, dict[str, Any]] = {}
+_CATALOG_DIRTY_UNTIL = 0.0
 _SONG_INFLIGHT: dict[str, asyncio.Task] = {}
 _COVER_CACHE_MAX = 384
 _COVER_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
@@ -119,7 +120,22 @@ async def _get_raw(path: str, params: Optional[dict] = None,
 
 async def start_scan() -> bool:
     resp = await _get("/rest/startScan.view")
-    return resp.get("status") == "ok"
+    ok = resp.get("status") == "ok"
+    if ok:
+        mark_catalog_changed()
+    return ok
+
+
+def mark_catalog_changed(window_seconds: float = 45.0) -> None:
+    """A scan was requested, so the cached song catalogue is out of date.
+
+    Navidrome indexes new files a few seconds after the scan starts, so any
+    catalogue cached before the window ends is treated as stale too. Without
+    this, a freshly downloaded song stayed hidden for up to an hour.
+    """
+    global _CATALOG_DIRTY_UNTIL
+    _SONG_CACHE.clear()
+    _CATALOG_DIRTY_UNTIL = max(_CATALOG_DIRTY_UNTIL, time.time() + window_seconds)
 
 
 async def recently_added(limit: int = 20,
@@ -317,6 +333,7 @@ async def songs(limit: int = 1000, *,
         not refresh
         and cached
         and now - float(cached.get("ts") or 0) < _SONG_CACHE_TTL_SECONDS
+        and float(cached.get("ts") or 0) >= _CATALOG_DIRTY_UNTIL
         and cached_is_large_enough
     ):
         rows = cached.get("items") or []

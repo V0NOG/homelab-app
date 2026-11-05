@@ -177,3 +177,42 @@ def test_torrent_search_dropdown_is_input_owned_and_manual_query_removes_year():
     assert "torrentSeedResultsQuery === value" in view
     assert "requestSeq !== this._torrentSeedRequestSeq" in view
     assert ".replace(/(?:^|\\s)[(\\[]?(?:19|20)\\d{2}[)\\]]?(?=\\s|$)/g, ' ')" in view
+
+
+@pytest.mark.asyncio
+async def test_navidrome_scan_makes_new_downloads_visible_in_song_catalog(monkeypatch):
+    navidrome._SONG_CACHE.clear()
+    navidrome._SONG_INFLIGHT.clear()
+    monkeypatch.setattr(navidrome, "_CATALOG_DIRTY_UNTIL", 0.0)
+    library = [{"id": "old", "title": "Old song", "artist": "A", "album": "B"}]
+
+    async def fake_search(limit, user=None, password=None):
+        return list(library)
+
+    async def fake_get(path, params=None, user=None, password=None):
+        return {"status": "ok"}
+
+    monkeypatch.setattr(navidrome, "_songs_from_search", fake_search)
+    monkeypatch.setattr(navidrome, "_get", fake_get)
+
+    first = await navidrome.songs(1000, user="u")
+    assert [row["id"] for row in first["items"]] == ["old"]
+
+    # A music request finishes and asks Navidrome to scan.
+    library.append({"id": "new", "title": "Risingson", "artist": "Massive Attack", "album": "Mezzanine"})
+    assert await navidrome.start_scan() is True
+
+    after = await navidrome.songs(1000, user="u")
+    assert {row["id"] for row in after["items"]} == {"old", "new"}
+    assert not after.get("cached")
+
+
+def test_player_retries_a_dropped_song_before_skipping():
+    root = Path(__file__).resolve().parents[2] / "frontend" / "js"
+    app = (root / "app.js").read_text()
+    api = (root / "api.js").read_text()
+    assert "_retryCurrent()" in app
+    assert "if (this._retryCurrent()) return;" in app
+    assert "API.refreshStreamCookies?.()" in app
+    assert "refreshStreamCookies:" in api
+    assert "Max-Age=3600; SameSite=Lax; Path=/api/v1/navidrome/tracks" not in api

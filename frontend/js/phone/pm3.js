@@ -102,13 +102,26 @@
   /* ---------- data ---------- */
   // Each source loads once, stays fresh for a minute and re-renders the page
   // when it arrives. A failed load is shown as an error with Try again.
+  let musicDone = null;
   const SOURCES = {
     watchHome: () => API.watchHome(),
     dash: () => API.activityDashboard(),
     naviAlbums: () => API.naviRecentlyAdded(),
     naviSongs: () => API.naviSongs(1000),
     naviPlaylists: () => API.naviPlaylists(),
-    musicQueue: () => API.musicQueue(),
+    // When a request finishes, reload the library so the new song shows up
+    // without waiting for the one-minute refresh.
+    musicQueue: () => API.musicQueue().then(q => {
+      const done = new Set(((q && q.history) || []).filter(x => /IMPORTED|DONE|COMPLETE/i.test(x.status || '')).map(x => x.request_id || x.id || x.title));
+      const before = musicDone;
+      musicDone = done;
+      if (before && [...done].some(k => !before.has(k))) {
+        refresh('naviSongs', 'naviAlbums');
+        // Navidrome indexes the file a few seconds after the import.
+        setTimeout(() => { refresh('naviSongs', 'naviAlbums'); if (S.on) render(true); }, 12000);
+      }
+      return q;
+    }),
     books: () => API.booksRecentlyAdded(),
     audio: () => API.audiobooksLibrary(),
     manga: () => API.mangaLibrary(),

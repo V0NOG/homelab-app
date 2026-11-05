@@ -1489,6 +1489,9 @@ document.addEventListener('alpine:init', () => {
     _scrubPointerId: null,
     _scrubElement: null,
     _resumeTime: 0,
+    _retriedKey: '',
+    _retryCount: 0,
+    _retryTimer: null,
     _lastResumeSavedAt: 0,
     // Audiobook-only listening tools. Music always plays at normal speed.
     rate: (() => { const v = Number(localStorage.getItem('hl_audiobook_rate') || 1); return v >= 0.5 && v <= 3 ? v : 1; })(),
@@ -1598,6 +1601,8 @@ document.addEventListener('alpine:init', () => {
       this._shouldAutoplay = true;
       this._fallbackTried = false;
       this._ignoreErrorsUntil = Date.now() + 900;
+      this._retriedKey = '';
+      try { API.refreshStreamCookies?.(); } catch {}
       this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
       this._armLoadTimeout();
       // Keep one media element alive across tracks. On iOS this preserves the
@@ -1794,6 +1799,8 @@ document.addEventListener('alpine:init', () => {
       this._prebufferedNext = null;
       clearTimeout(this._loadTimer);
       this._loadTimer = null;
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
       this._ignoreErrorsUntil = Date.now() + 900;
       this.openKey = '';
       this.audioUrl = '';
@@ -1964,7 +1971,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.duration && e?.target && isFinite(e.target.duration) && e.target.duration > 8) {
         this.duration = e.target.duration;
       }
-      if (this.item?.mediaKind === 'audiobook' && this._resumeTime > 0 && e?.target) {
+      if (this._resumeTime > 0 && e?.target) {
         const safeTime = Math.min(this._resumeTime, Math.max(0, (this.duration || 0) - 10));
         if (safeTime > 0) {
           try { e.target.currentTime = safeTime; } catch {}
@@ -1989,6 +1996,7 @@ document.addEventListener('alpine:init', () => {
     onPlaying(e) {
       clearTimeout(this._loadTimer);
       this._loadTimer = null;
+      this._retryCount = 0;
       this.loading = false;
       this.playing = true;
       this._shouldAutoplay = false;
@@ -2300,6 +2308,7 @@ document.addEventListener('alpine:init', () => {
       this._loadTimer = window.setTimeout(() => {
         if (!this.loading || !expectedUrl || this.audioUrl !== expectedUrl) return;
         if (this._tryFallback()) return;
+        if (this._retryCurrent()) return;
         const message = this.item?.mediaKind === 'audiobook'
           ? 'Audiobook took too long to load'
           : 'Song took too long to load';
@@ -2308,6 +2317,38 @@ document.addEventListener('alpine:init', () => {
         this.playing = false;
         try { Alpine.store('app').toast(`${message}. Try again.`, 'bad'); } catch {}
       }, 8000);
+    },
+
+    _retryCurrent() {
+      const a = this._audioEl;
+      if (!a || !this.audioUrl || !this.openKey) return false;
+      if (this._retriedKey !== this.openKey) { this._retriedKey = this.openKey; this._retryCount = 0; }
+      // Three quiet tries over ~20s also rides out a PiMedia restart.
+      const delays = [1500, 5000, 12000];
+      const at = Math.max(Number(this.time || 0), Number(a.currentTime || 0), Number(this._resumeTime || 0));
+      // A song that never started gets one retry (fresh sign-in), not three.
+      if (this._retryCount >= (at > 0 ? delays.length : 1)) return false;
+      const delay = delays[this._retryCount++];
+      const key = this.openKey, url = this.audioUrl;
+      if (at > 1) this._resumeTime = at;
+      clearTimeout(this._loadTimer);
+      this._loadTimer = null;
+      clearTimeout(this._retryTimer);
+      this.loading = true;
+      this.error = '';
+      this._retryTimer = window.setTimeout(() => {
+        if (this.openKey !== key || this.audioUrl !== url || !this._audioEl) return;
+        try { API.refreshStreamCookies?.(); } catch {}
+        this._shouldAutoplay = true;
+        this._ignoreErrorsUntil = Date.now() + 900;
+        try {
+          this._audioEl.src = new URL(url, location.href).href;
+          this._audioEl.load();
+          this._audioEl.play().catch(() => {});
+        } catch {}
+        this._armLoadTimeout();
+      }, delay);
+      return true;
     },
 
     _tryFallback() {
@@ -2329,6 +2370,10 @@ document.addEventListener('alpine:init', () => {
       clearTimeout(this._loadTimer);
       this._loadTimer = null;
       if (this._tryFallback()) return;
+      // A dropped connection or an expired stream cookie fails the song
+      // mid-play. Sign in again and pick up where it stopped once, before
+      // giving up on it and skipping (which used to empty the queue).
+      if (this._retryCurrent()) return;
       if (this.hasNext) {
         const failedKey = this.openKey;
         this.queue = this.queue.filter(x => x && x.key !== failedKey);
