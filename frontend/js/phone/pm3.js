@@ -838,6 +838,91 @@
     if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
   }
 
+  /* Movies <-> TV shows: the list slides sideways under the finger, and a
+     tap on the segmented control plays the same slide. s = 1 brings in the
+     page on the right (finger moving left), s = -1 the one on the left. */
+  function pageStart(s) {
+    const ph = shadow && shadow.getElementById('phone');
+    const c = cur();
+    if (!ph || c.r !== 'watchlib' || S.sheet) return false;
+    const k = LIB_KINDS[LIB_KINDS.indexOf(libKind(c.p)) + s];
+    if (!k) return false;
+    settleMotion();
+    const top = ph.querySelector('.app:not(.txo)');
+    const sc = top && top.querySelector(':scope > .scroll');
+    if (!sc) return false;
+    const np = Object.assign({}, c.p, { kind: k });
+    const tpl = document.createElement('template');
+    try { tpl.innerHTML = appHTML('watchlib', np); } catch { return false; }
+    const under = tpl.content.firstElementChild;
+    const usc = under && under.querySelector(':scope > .scroll');
+    if (!usc) return false;
+    retire(under);
+    // Only the list moves; the bars stay with the live page.
+    [...under.children].forEach(n => { if (n !== usc) n.style.visibility = 'hidden'; });
+    ph.insertBefore(under, top);
+    top.classList.add('txn', 'txpg', 'dragging');
+    sc.style.overflowY = 'hidden';
+    const size = ph.clientWidth || window.innerWidth;
+    drag = { axis: 'page', s, np, ph, top, under, sc, usc, size, d: 0, t: Date.now(), v: 0, dirty: false };
+    pagePaint(0);
+    return true;
+  }
+  function pagePaint(d) {
+    const g = drag;
+    g.sc.style.transform = `translate3d(${d}px,0,0)`;
+    g.usc.style.transform = `translate3d(${d + g.s * g.size}px,0,0)`;
+  }
+  function pageMove(d) {
+    const g = drag;
+    // Progress toward the neighbour, 0..size, whichever way it lies.
+    const pr = Math.max(0, Math.min(g.size, -g.s * d));
+    const now = Date.now();
+    if (now > g.t) g.v = 0.8 * ((pr - g.d) / (now - g.t)) + 0.2 * g.v;
+    g.d = pr;
+    g.t = now;
+    pagePaint(-g.s * pr);
+  }
+  function pageEnd(cancelled, force) {
+    const g = drag;
+    if (!g) return;
+    const commit = force || (!cancelled && (g.d > g.size * 0.3 || (g.v > 0.35 && g.d > 24)));
+    const to = commit ? -g.s * g.size : 0;
+    const left = Math.abs(Math.abs(to) - g.d) / g.size;
+    const o = { duration: Math.max(160, Math.round((ios() ? 420 : 320) * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    const list = [];
+    try {
+      list.push(g.sc.animate([{ transform: g.sc.style.transform || 'none' }, { transform: `translate3d(${to}px,0,0)` }], o));
+      list.push(g.usc.animate([{ transform: g.usc.style.transform || 'none' }, { transform: `translate3d(${to + g.s * g.size}px,0,0)` }], o));
+    } catch { /* old engine: snap */ }
+    const finish = () => {
+      if (drag !== g) return;
+      drag = null;
+      g.under.remove();
+      if (commit) {
+        const c = cur();
+        if (c.r === 'watchlib') { c.p = g.np; c.y = 0; }
+        render();
+        return;
+      }
+      list.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
+      g.sc.style.transform = '';
+      g.sc.style.overflowY = '';
+      g.top.classList.remove('txn', 'txpg', 'dragging');
+      if (g.dirty) render(true);
+    };
+    if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
+  }
+  function libGo(k) {
+    const c = cur();
+    if (c.r !== 'watchlib' || !LIB_KINDS.includes(k) || libKind(c.p) === k) return;
+    const s = LIB_KINDS.indexOf(k) > LIB_KINDS.indexOf(libKind(c.p)) ? 1 : -1;
+    if (canAnimate() && pageStart(s)) { pageEnd(false, true); return; }
+    c.p = Object.assign({}, c.p, { kind: k });
+    c.y = 0;
+    render();
+  }
+
   /* ---------- render ---------- */
   function appHTML(r, p) {
     const d = R[r] || R.home;
@@ -1068,16 +1153,23 @@
       });
     },
   };
+  // Movies and TV shows are one pager: the kind lives on the page itself, so
+  // the title, the segmented control and a sideways swipe always agree.
+  const LIB_KINDS = ['movie', 'series'];
+  const libKind = p => (p && p.kind === 'series' ? 'series' : 'movie');
   const LIB_SORTS = [['added', 'Recently added'], ['name', 'Name'], ['year', 'Year'], ['rating', 'Rating']];
   R.watchlib = {
-    tab: 'watch', title: p => (p.kind === 'series' ? 'TV shows' : 'Movies'), large: p => (p.kind === 'series' ? 'TV shows' : 'Movies'),
+    tab: 'watch', title: p => (libKind(p) === 'series' ? 'TV shows' : 'Movies'), large: p => (libKind(p) === 'series' ? 'TV shows' : 'Movies'),
     acts: () => [{ ic: 'sort', sheet: 'sort', l: 'Sort' }],
     body(p) {
-      const kind = ui('lib', p.kind || 'movie');
+      const kind = libKind(p);
       const sort = ui('libsort', 'added');
       const key = `wlib:${kind}:${sort}`;
       need(key, () => API.watchLibrary({ type: kind, sort, limit: 120 }));
-      const top = `<div class="pad">${seg('lib', [['movie', 'Movies'], ['series', 'TV shows']], kind)}</div>`;
+      // Load the other kind too, so a swipe slides in a ready list.
+      const other = kind === 'series' ? 'movie' : 'series';
+      need(`wlib:${other}:${sort}`, () => API.watchLibrary({ type: other, sort, limit: 120 }));
+      const top = `<div class="pad">${seg('lib', [['movie', 'Movies'], ['series', 'TV shows']], kind).replace(/data-act="ui:lib:/g, 'data-act="lib:')}</div>`;
       return top + gate([key], 'grid', 'your library', () => {
         const v = val(key) || {};
         const list = v.items || [];
@@ -2794,6 +2886,7 @@
       case 'kobodel': API.koboDeviceRemove(p.id).then(() => { refresh('kobo'); render(true); toast('Unpaired'); }).catch(er => toast(er.message || "Couldn't unpair")); break;
       case 'copy': try { navigator.clipboard.writeText(p.v); toast('Copied'); } catch { toast(p.v); } break;
 
+      case 'lib': libGo(v); break;
       case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); closeSheet(); render(true); break; }
       case 'tab': switchTab(v); break;
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
@@ -2969,9 +3062,13 @@
   // The full-screen player closes with a swipe down, like Apple Music.
   function onTouchStart(e) {
     const t = e.touches[0];
-    if (drag) { dragEnd(true); swipe = null; return; }
+    if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
     const np = t && (R[cur().r] || {}).imm && !S.sheet && !(e.composedPath()[0]?.closest?.('.npsc, .npc.q'));
     swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet)) ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24 } : null;
+    // Movies / TV shows: a sideways swipe anywhere but a sideways scroller.
+    if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && !e.composedPath()[0]?.closest?.('.rail, .car, .chips, .tabs, input')) {
+      swipe = { x: t.clientX, y: t.clientY, at: Date.now(), page: true };
+    }
   }
   // Once the gesture clearly goes the right way, the page starts to follow
   // the finger; until then a scroll can still win.
@@ -2980,6 +3077,16 @@
     const t = e.touches[0];
     if (!t) return;
     const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+    if (swipe.page) {
+      if (!drag) {
+        if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+        // Vertical scrolling wins unless the finger is clearly sideways.
+        if (Math.abs(dx) < 12 || Math.abs(dy) * 1.4 > Math.abs(dx) || !canAnimate() || !pageStart(dx < 0 ? 1 : -1)) { swipe = null; return; }
+        swipe.from = t.clientX;
+      }
+      pageMove(t.clientX - swipe.from);
+      return;
+    }
     if (!drag) {
       const main = swipe.down ? dy : dx, cross = swipe.down ? Math.abs(dx) : Math.abs(dy);
       if (main < 10 && cross < 10) return;
@@ -2994,6 +3101,7 @@
     dragMove((swipe.down ? t.clientY : t.clientX) - swipe.from);
   }
   function onTouchEnd(e) {
+    if (drag && drag.axis === 'page') { swipe = null; pageEnd(e.type === 'touchcancel'); return; }
     if (drag) { swipe = null; dragEnd(e.type === 'touchcancel'); return; }
     if (!swipe || e.type === 'touchcancel') { swipe = null; return; }
     const t = e.changedTouches[0];

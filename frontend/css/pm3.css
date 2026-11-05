@@ -891,3 +891,5 @@ label.sfield { cursor: text; }
 .rowin { height: 36px; font-size: 16px; }
 .banner.ok { --bc: var(--green); }
 .banner.ok > .ic { color: var(--green); }
+/* Movies / TV shows pager (pm3.js pageStart): only the lists slide, side by side */
+.app.txpg > .scroll { box-shadow: none !important; will-change: transform; }
