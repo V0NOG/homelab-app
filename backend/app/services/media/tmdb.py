@@ -218,7 +218,15 @@ def poster_url(path: str, size: str = "w342") -> str:
     path = (path or "").strip()
     if not path.startswith("/"):
         return ""
-    size = size if size in {"w185", "w342", "w500"} else "w342"
+    size = size if size in {"w185", "w342", "w500", "w780"} else "w342"
+    return f"https://image.tmdb.org/t/p/{size}{path}"
+
+
+def backdrop_url(path: str, size: str = "w1280") -> str:
+    path = (path or "").strip()
+    if not path.startswith("/"):
+        return ""
+    size = size if size in {"w780", "w1280", "original"} else "w1280"
     return f"https://image.tmdb.org/t/p/{size}{path}"
 
 

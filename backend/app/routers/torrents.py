@@ -1662,6 +1662,8 @@ async def media_details(
         "provider": {"id": "tmdb", "available": status == "ok", "message": status},
         "type": media_type,
         "tmdbId": tmdb_id,
+        "backdropUrl": tmdb.backdrop_url(data.get("backdrop_path") or ""),
+        "posterUrl": tmdb.poster_url(data.get("poster_path") or "", "w780"),
         "seasonCount": max(reported_season_count, detected_season_count),
         "episodeCount": int(data.get("number_of_episodes") or 0),
         "status": data.get("status") or "",
