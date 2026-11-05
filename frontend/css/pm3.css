@@ -410,6 +410,8 @@
 /* ---------- media detail ---------- */
 .dh { position: relative; height: 430px; overflow: hidden; background: #000; }
 .dhi { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dhposter .dhblur { filter: blur(28px) saturate(1.3); transform: scale(1.2); opacity: .75; }
+.dhp { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 56px); transform: translateX(-50%); height: calc(100% - env(safe-area-inset-top, 0px) - 150px); aspect-ratio: 2 / 3; width: auto; max-width: 70%; object-fit: cover; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .55); }
 .dhg { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .3), transparent 25%, transparent 45%, rgba(0, 0, 0, .8)); }
 .dhc { position: absolute; left: 0; right: 0; bottom: 18px; padding: 0 20px; display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; text-align: center; }
 .dhl { max-width: 68%; max-height: 100px; object-fit: contain; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, .55)); }

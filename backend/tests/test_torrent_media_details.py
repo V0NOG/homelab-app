@@ -91,3 +91,14 @@ def test_completed_prior_seasons_keep_their_full_episode_count(monkeypatch):
     payload = _response_json(asyncio.run(torrents.media_details("anime", 202, None)))
 
     assert [season["airedEpisodeCount"] for season in payload["seasons"]] == [12, 3]
+
+
+def test_media_details_returns_large_artwork(monkeypatch):
+    async def fake_details(kind, tmdb_id):
+        return {"backdrop_path": "/wide.jpg", "poster_path": "/tall.jpg", "seasons": []}, "ok"
+
+    monkeypatch.setattr(tmdb, "details", fake_details)
+    payload = _response_json(asyncio.run(torrents.media_details("movie", 7, None)))
+
+    assert payload["backdropUrl"] == "https://image.tmdb.org/t/p/w1280/wide.jpg"
+    assert payload["posterUrl"] == "https://image.tmdb.org/t/p/w780/tall.jpg"
