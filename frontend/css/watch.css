@@ -162,7 +162,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPShade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0) 32%), linear-gradient(180deg, rgba(0,0,0,.65), rgba(0,0,0,0) 20%); transition: opacity .3s; }
 .pmPlayer.idle .pmPShade, .pmPlayer.idle .pmPTop, .pmPlayer.idle .pmPBottom { opacity: 0; pointer-events: none; }
 .pmPTop, .pmPBottom { transition: opacity .3s; }
-.pmPTop { position: absolute; top: 20px; left: 26px; right: 26px; display: flex; align-items: center; gap: 14px; z-index: 3; }
+.pmPTop { position: absolute; top: calc(20px + env(safe-area-inset-top, 0px)); left: max(26px, env(safe-area-inset-left, 0px)); right: max(26px, env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 14px; z-index: 3; }
 .pmPTitle { min-width: 0; }
 .pmPTitle b { display: block; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pmPTitle small { display: block; font-size: 12.5px; color: rgba(255,255,255,.7); }
@@ -177,7 +177,7 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPIcon.glass { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .pmPIcon .cc { font-weight: 800; font-size: 13px; border: 2px solid currentColor; border-radius: 4px; padding: 0 3px; line-height: 16px; }
 .pmPIcon.on { color: #4ea8ff; }
-.pmPBottom { position: absolute; left: 26px; right: 26px; bottom: 18px; z-index: 3; }
+.pmPBottom { position: absolute; left: max(26px, env(safe-area-inset-left, 0px)); right: max(26px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); z-index: 3; }
 .pmPTimes { display: flex; justify-content: space-between; font-size: 12.5px; color: rgba(255,255,255,.75); font-variant-numeric: tabular-nums; }
 .pmPScrub { position: relative; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); margin: 12px 0 8px; cursor: pointer; }
 .pmPScrub::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
@@ -240,11 +240,11 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPMenu.help p { margin: 5px 10px; font-size: 13px; color: rgba(255,255,255,.85); }
 .pmPMenu kbd { display: inline-block; min-width: 22px; text-align: center; padding: 1px 6px; margin-right: 4px; border-radius: 6px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); font: inherit; font-size: 11.5px; font-weight: 700; }
 .pmPEpisodes { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(420px, 92vw); display: flex; flex-direction: column; background: rgba(16,22,32,.92); border-left: 1px solid rgba(255,255,255,.12); -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px); }
-.pmPEpisodes header { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 10px 20px; font-size: 16px; }
+.pmPEpisodes header { display: flex; align-items: center; justify-content: space-between; padding: calc(18px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px 20px; font-size: 16px; }
 .pmPEpisodes nav { display: flex; gap: 6px; padding: 0 16px 14px 20px; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,.08); overflow-x: auto; flex: none; }
 .pmPEpisodes nav button { flex: none; height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .pmPEpisodes nav button.on { background: var(--pm-blue); border-color: var(--pm-blue); }
-.pmPEpisodes .list { overflow: auto; padding: 6px 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+.pmPEpisodes .list { overflow: auto; padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) 10px; display: flex; flex-direction: column; gap: 4px; }
 .pmPEpisodes .list > button { display: grid; grid-template-columns: 128px 1fr; gap: 12px; align-items: center; text-align: left; padding: 8px; border-radius: 12px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
 .pmPEpisodes .list > button:hover, .pmPEpisodes .list > button.on { background: rgba(255,255,255,.08); }
 .pmPEpisodes .list > button.on b { color: #8cc6ff; }
@@ -255,16 +255,16 @@ html.pm-player-open, html.pm-player-open body { overflow: hidden; }
 .pmPEpisodes .txt small { font-size: 12px; color: rgba(255,255,255,.6); }
 
 @media (max-width: 760px) {
-  .pmPTop { top: 12px; left: 12px; right: 12px; gap: 10px; }
+  .pmPTop { top: calc(10px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); gap: 10px; }
   .pmPChip { display: none; }
-  .pmPBottom { left: 12px; right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); }
+  .pmPBottom { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
   .pmPNow, .pmPVol input, .pmPCtl [aria-label="Keyboard shortcuts"] { display: none; }
   .pmPIcon { width: 36px; height: 36px; }
   .pmPIcon svg { width: 22px; height: 22px; }
-  .pmPMenu { left: 10px; right: 10px; bottom: 90px; flex-direction: column; overflow: auto; }
+  .pmPMenu { left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: calc(90px + env(safe-area-inset-bottom, 0px)); max-height: calc(100% - 160px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); flex-direction: column; overflow: auto; }
   .pmPMenu .col { max-width: none; }
   .pmPMenu .col + .col { border-left: 0; padding-left: 0; border-top: 1px solid rgba(255,255,255,.1); padding-top: 8px; }
-  .pmPSkip, .pmPUpNext { right: 12px; bottom: 100px; }
+  .pmPSkip, .pmPUpNext { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .pmPUpNext img { width: 110px; height: 62px; }
   .pmBill { margin: 0; border-radius: 18px; }
   .pmBill .txt { left: 18px; right: 18px; bottom: 22px; max-width: none; }
