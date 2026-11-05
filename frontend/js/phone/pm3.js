@@ -535,6 +535,47 @@
     return `<span data-npt>${fmtT(pp.time)}</span><span></span><span data-npr>${pp.duration ? '-' + fmtT(pp.duration - pp.time) : ''}</span>`;
   }
   let npTimer = 0;
+  // Scrubbing: press the timeline and slide to move through the song. The
+  // bar and times follow the finger; the song jumps when you let go.
+  let scrub = null, scrubbedAt = 0;
+  function scrubPaint(e) {
+    const g = scrub, pp = store('previewPlayer');
+    const r = g.el.getBoundingClientRect();
+    if (!r.width) return;
+    g.f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const bar = g.el.querySelector('[data-npbar]');
+    if (bar) bar.style.width = (g.f * 100).toFixed(2) + '%';
+    const d = (pp && pp.duration) || 0, t = g.f * d;
+    const tt = g.el.querySelector('[data-npt]'), rm = g.el.querySelector('[data-npr]');
+    if (tt) tt.textContent = fmtT(t);
+    if (rm && d) rm.textContent = '-' + fmtT(d - t);
+    g.el.setAttribute('aria-valuenow', String(Math.round(g.f * 100)));
+  }
+  function onScrubDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = e.composedPath().find(n => n.nodeType === 1 && n.classList && n.classList.contains('npsc'));
+    if (!el) return;
+    scrub = { el, id: e.pointerId, f: 0 };
+    try { el.setPointerCapture(e.pointerId); } catch { /* gone */ }
+    el.classList.add('scrub');
+    scrubPaint(e);
+  }
+  function onScrubMove(e) {
+    if (!scrub || e.pointerId !== scrub.id) return;
+    if (e.cancelable) e.preventDefault();
+    scrubPaint(e);
+  }
+  function onScrubUp(e) {
+    if (!scrub || e.pointerId !== scrub.id) return;
+    const g = scrub;
+    scrub = null;
+    g.el.classList.remove('scrub');
+    try { g.el.releasePointerCapture(e.pointerId); } catch { /* gone */ }
+    if (e.type === 'pointercancel') { npTick(); return; }
+    scrubbedAt = Date.now();
+    store('previewPlayer')?.seek?.(g.f);
+    npTick();
+  }
   function npTick() {
     clearInterval(npTimer);
     npTimer = 0;
@@ -543,6 +584,7 @@
       const pp = store('previewPlayer');
       const ph = shadow && shadow.getElementById('phone');
       if (!pp || !ph || cur().r !== 'nowplaying') { clearInterval(npTimer); npTimer = 0; return; }
+      if (scrub) return;
       const bar = ph.querySelector('.app:not(.txo) .np [data-npbar]');
       if (bar) bar.style.width = npPct(pp).toFixed(2) + '%';
       const t = ph.querySelector('.app:not(.txo) .np [data-npt]'), rm = ph.querySelector('.app:not(.txo) .np [data-npr]');
@@ -718,10 +760,16 @@
       }
     } else if (kind === 'up') {
       parts.forEach(n => A(n, [{ transform: `translate3d(0,${h}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: and ? 360 : 520 }));
+      // The page you leave sinks back a little behind the player card.
+      old.style.overflow = 'hidden';
+      A(old, [{ transform: 'scale(1)', borderRadius: '0px' }, { transform: 'scale(.92)', borderRadius: and ? '28px' : '38px' }], { duration: and ? 360 : 520, fill: 'forwards' });
       const d = dimIn(old); dims.push(d); fade(d, 0, 1, { duration: 420 });
     } else if (kind === 'down') {
       old.classList.add('txtop', 'over');
       A(old, [{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(0,${h}px,0)` }], { duration: and ? 300 : 440 });
+      // ...and the page underneath comes forward again.
+      neu.style.overflow = 'hidden';
+      A(neu, [{ transform: 'scale(.92)', borderRadius: and ? '28px' : '38px' }, { transform: 'scale(1)', borderRadius: '0px' }], { duration: and ? 300 : 440 });
       const d = dimIn(neu); dims.push(d); fade(d, 1, 0, { duration: 400 });
     } else {
       // Tabs fade through: the old page dips out fast, the new one settles in
@@ -736,6 +784,7 @@
         old.remove();
         dims.forEach(d => d.remove());
         neu.classList.remove('txn');
+        neu.style.overflow = '';
         if (running === r) running = null;
         if (r.dirty) { r.dirty = false; render(true); }
       },
@@ -786,14 +835,34 @@
     top.classList.add('txn', 'dragging');
     const sc = top.querySelector(':scope > .scroll');
     if (sc) sc.style.overflowY = 'hidden';
-    drag = { axis, ph, top, under, sc, parts: partsOf(top), dim: dimIn(under), size: axis === 'x' ? (ph.clientWidth || window.innerWidth) : (ph.clientHeight || window.innerHeight), d: 0, t: Date.now(), v: 0, dirty: false };
+    // The queue scrolls inside the player card: freeze it while the card moves.
+    const qs = top.querySelector('.npc.q');
+    if (qs) qs.style.overflowY = 'hidden';
+    drag = { axis, ph, top, under, sc, qs, parts: partsOf(top), dim: dimIn(under), size: axis === 'x' ? (ph.clientWidth || window.innerWidth) : (ph.clientHeight || window.innerHeight), d: 0, t: Date.now(), v: 0, dirty: false };
     return true;
   }
+  // Pulling the player down: the card follows the finger, rounds its top
+  // corners and shrinks a little, while the page underneath grows back to
+  // full size out of the dark, so it reads as a card being put away.
+  const cardTf = (d, size) => {
+    const k = Math.min(1, d / (size * 0.6));
+    return `translate3d(0,${d}px,0) scale(${(1 - 0.08 * k).toFixed(4)})`;
+  };
+  const cardRadius = d => `${Math.round(Math.min(1, d / 70) * (ios() ? 38 : 28))}px`;
+  const underTf = f => `scale(${(0.92 + 0.08 * Math.min(1, f * 1.6)).toFixed(4)})`;
   function dragPaint(d) {
     const g = drag;
-    g.parts.forEach(n => { n.style.transform = g.axis === 'x' ? `translate3d(${d}px,0,0)` : `translate3d(0,${d}px,0)`; });
     const f = d / g.size;
-    if (g.axis === 'x') g.under.style.transform = `translate3d(${-g.size * 0.3 * (1 - f)}px,0,0)`;
+    if (g.axis === 'y') {
+      g.parts.forEach(n => { n.style.transformOrigin = '50% 0'; n.style.transform = cardTf(d, g.size); n.style.borderRadius = cardRadius(d); n.style.overflow = 'hidden'; });
+      g.under.style.transform = underTf(f);
+      g.under.style.borderRadius = ios() ? '38px' : '28px';
+      g.under.style.overflow = 'hidden';
+      g.dim.style.opacity = String(Math.max(0, 1 - f * 1.6));
+      return;
+    }
+    g.parts.forEach(n => { n.style.transform = `translate3d(${d}px,0,0)`; });
+    g.under.style.transform = `translate3d(${-g.size * 0.3 * (1 - f)}px,0,0)`;
     g.dim.style.opacity = String(1 - f);
   }
   function dragMove(d) {
@@ -808,14 +877,20 @@
   function dragEnd(cancelled) {
     const g = drag;
     if (!g) return;
-    const commit = !cancelled && (g.d > g.size * 0.4 || (g.v > 0.45 && g.d > 24));
+    // A finger that stopped before letting go isn't flicking any more.
+    if (Date.now() - g.t > 90) g.v = 0;
+    // The player card goes with a shorter pull than a page, like Apple Music.
+    const commit = !cancelled && (g.axis === 'y'
+      ? g.d > g.size * 0.25 || (g.v > 0.3 && g.d > 40)
+      : g.d > g.size * 0.4 || (g.v > 0.45 && g.d > 24));
     const to = commit ? g.size : 0;
     const left = Math.abs(to - g.d) / g.size;
     const o = { duration: Math.max(160, Math.round((g.axis === 'x' ? 420 : 460) * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
-    const tf = v => (g.axis === 'x' ? `translate3d(${v}px,0,0)` : `translate3d(0,${v}px,0)`);
+    const tf = v => (g.axis === 'x' ? `translate3d(${v}px,0,0)` : cardTf(v, g.size));
     const list = [];
     try {
       g.parts.forEach(n => list.push(n.animate([{ transform: n.style.transform || 'none' }, { transform: tf(to) }], o)));
+      if (g.axis === 'y') list.push(g.under.animate([{ transform: g.under.style.transform || 'none' }, { transform: commit ? 'scale(1)' : underTf(0) }], o));
       if (g.axis === 'x') list.push(g.under.animate([{ transform: g.under.style.transform || 'none' }, { transform: commit ? 'translate3d(0,0,0)' : tf(-g.size * 0.3) }], o));
       list.push(g.dim.animate([{ opacity: g.dim.style.opacity || 1 }, { opacity: commit ? 0 : 1 }], o));
     } catch { /* old engine: snap */ }
@@ -830,8 +905,9 @@
       }
       g.under.remove();
       list.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
-      g.parts.forEach(n => { n.style.transform = ''; });
+      g.parts.forEach(n => { n.style.transform = ''; n.style.transformOrigin = ''; n.style.borderRadius = ''; n.style.overflow = ''; });
       if (g.sc) g.sc.style.overflowY = '';
+      if (g.qs) g.qs.style.overflowY = '';
       g.top.classList.remove('txn', 'dragging');
       if (g.dirty) render(true);
     };
@@ -993,6 +1069,7 @@
     shownToast = S.toast;
     if (kind && oldApp) playMotion(kind, ph, oldApp, oldTop);
     else if (oldSheet) sheetOut(ph, oldSheet);
+    playMiniIn(ph);
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
@@ -3012,7 +3089,7 @@
         render(true);
         break;
       }
-      case 'npseek': if (p.f != null) { store('previewPlayer')?.seek?.(+p.f); npTick(); } break;
+      case 'npseek': if (Date.now() - scrubbedAt < 600) break; if (p.f != null) { store('previewPlayer')?.seek?.(+p.f); npTick(); } break;
       case 'npplay': {
         const pp = store('previewPlayer');
         const q = pp && (pp.queue || []).find(x => x && x.key === p.k);
@@ -3042,6 +3119,11 @@
   }
   function onKey(e) {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.classList && e.target.classList.contains('npsc')) {
+      e.preventDefault();
+      store('previewPlayer')?.seekBy?.(e.key === 'ArrowLeft' ? -10 : 10);
+      npTick();
+    }
     if (e.key === 'Escape' && S.sheet) back();
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) {
       e.preventDefault();
@@ -3088,23 +3170,112 @@
     }
     if (e.target.matches && e.target.matches('[data-search]')) runSearch(e.target.value);
   }
+  // The mini player: swipe left for the next song, right for the previous
+  // one. The song follows the finger, slides off, and the new one slides in
+  // from the other side, like Apple Music.
+  let mswipe = null, miniIn = null, miniInTimer = 0;
+  const miniParts = m => [...m.children].filter(n => !n.matches('.mb, .mprog'));
+  function miniMove(e) {
+    const m = mswipe, t = e.touches[0];
+    if (!t) return;
+    const dx = t.clientX - m.x, dy = t.clientY - m.y;
+    if (!m.on) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      if (Math.abs(dy) >= Math.abs(dx)) { mswipe = null; return; }
+      m.on = true;
+      m.el.classList.add('swiping');
+    }
+    if (e.cancelable) e.preventDefault();
+    const now = Date.now();
+    // Past the songs that exist, the pull gets heavy instead of going anywhere.
+    const pp = store('previewPlayer');
+    const d = dx < 0 && !(pp && pp.hasNext) ? dx / 3 : dx;
+    if (now > m.t) m.v = 0.8 * ((d - m.dx) / (now - m.t)) + 0.2 * m.v;
+    m.dx = d;
+    m.t = now;
+    const f = Math.min(1, Math.abs(d) / (m.w * 0.6));
+    m.parts.forEach(n => { n.style.transform = `translate3d(${d}px,0,0)`; n.style.opacity = String(1 - f * 0.8); });
+  }
+  function miniEnd(m, cancelled) {
+    const pp = store('previewPlayer');
+    if (Date.now() - m.t > 90) m.v = 0;
+    const next = m.dx < 0;
+    const commit = !cancelled && (next ? !!(pp && pp.hasNext) : true) &&
+      (Math.abs(m.dx) > 70 || (Math.abs(m.v) > 0.35 && Math.abs(m.dx) > 30));
+    const anim = canAnimate();
+    const o = { duration: commit ? 180 : 260, easing: commit ? 'cubic-bezier(.4, 0, 1, 1)' : 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    const to = commit ? (next ? -m.w : m.w) : 0;
+    const list = [];
+    if (anim) {
+      try {
+        m.parts.forEach(n => list.push(n.animate([{ transform: n.style.transform || 'none', opacity: n.style.opacity || 1 }, { transform: `translate3d(${to}px,0,0)`, opacity: commit ? 0 : 1 }], o)));
+      } catch { /* old engine: snap */ }
+    }
+    const done = () => {
+      if (!commit) {
+        list.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
+        m.parts.forEach(n => { n.style.transform = ''; n.style.opacity = ''; });
+        m.el.classList.remove('swiping');
+        return;
+      }
+      const title = m.el.querySelector('.mt b')?.textContent || '';
+      miniIn = anim ? { from: next ? 1 : -1, title, at: Date.now() } : null;
+      handleAct(next ? 'nexttrack' : 'prevtrack', {}, m.el);
+      render(true);
+    };
+    if (list.length) Promise.all(list.map(x => x.finished)).then(done, done); else done();
+  }
+  // After a render: slide the new song into the mini player. Until the
+  // player has switched songs, the old one stays out of sight.
+  function playMiniIn(ph) {
+    if (!miniIn) return;
+    const m = ph.querySelector('.app:not(.txo) > .mini, .app:not(.txo) > .amini');
+    if (!m) { miniIn = null; return; }
+    const parts = miniParts(m);
+    const left = 1500 - (Date.now() - miniIn.at);
+    if ((m.querySelector('.mt b')?.textContent || '') === miniIn.title && left > 0) {
+      parts.forEach(n => { n.style.opacity = '0'; });
+      clearTimeout(miniInTimer);
+      miniInTimer = setTimeout(() => { if (miniIn) { miniIn.title = null; render(true); } }, left);
+      return;
+    }
+    const from = miniIn.from;
+    miniIn = null;
+    clearTimeout(miniInTimer);
+    m.classList.add('swiping');
+    const list = [];
+    try {
+      parts.forEach(n => list.push(n.animate([{ transform: `translate3d(${from * 48}px,0,0)`, opacity: 0 }, { transform: 'translate3d(0,0,0)', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, 0, 0, 1)' })));
+    } catch { /* old engine */ }
+    Promise.all(list.map(x => x.finished)).then(() => m.classList.remove('swiping'), () => m.classList.remove('swiping'));
+  }
   // iOS home-screen apps have no browser back gesture: swipe in from the
   // left edge to go back, like a native navigation stack.
   let swipe = null;
-  // The full-screen player closes with a swipe down, like Apple Music.
+  // The full-screen player (and the Up next queue that sits on top of it)
+  // closes with a swipe down, like Apple Music. In the queue the list scrolls
+  // as usual; the card only follows the finger when the list is at the top.
   function onTouchStart(e) {
     const t = e.touches[0];
     if (drag) { if (drag.axis === 'page') pageEnd(true); else dragEnd(true); swipe = null; return; }
-    const np = t && (R[cur().r] || {}).imm && !S.sheet && !(e.composedPath()[0]?.closest?.('.npsc, .npc.q'));
-    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet)) ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24 } : null;
+    const tgt = e.composedPath()[0];
+    mswipe = null;
+    const mini = t && e.touches.length === 1 && t.clientX >= 24 && !S.sheet ? tgt?.closest?.('.mini, .amini') : null;
+    if (mini) { swipe = null; mswipe = { x: t.clientX, y: t.clientY, el: mini, parts: miniParts(mini), w: mini.clientWidth || 300, dx: 0, v: 0, t: Date.now(), on: false }; return; }
+    const np = t && (R[cur().r] || {}).imm && !S.sheet && !(tgt?.closest?.('.npsc'));
+    const qs = np ? tgt?.closest?.('.npc.q') : null;
+    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet))
+      ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
     // Movies / TV shows: a sideways swipe anywhere but a sideways scroller.
-    if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && !e.composedPath()[0]?.closest?.('.rail, .car, .chips, .tabs, input')) {
+    if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && !tgt?.closest?.('.rail, .car, .chips, .tabs, input')) {
       swipe = { x: t.clientX, y: t.clientY, at: Date.now(), page: true };
     }
   }
+  const atTop = sw => !sw.qs || sw.qs.scrollTop <= 0;
   // Once the gesture clearly goes the right way, the page starts to follow
   // the finger; until then a scroll can still win.
   function onTouchMove(e) {
+    if (mswipe) { miniMove(e); return; }
     if (!swipe) return;
     const t = e.touches[0];
     if (!t) return;
@@ -3119,27 +3290,38 @@
       pageMove(t.clientX - swipe.from);
       return;
     }
+    // Keep iOS from scrolling or rubber-banding underneath the card: once a
+    // native pan starts, Safari stops honouring preventDefault for the rest
+    // of the touch, so claim a downward pull from its first move.
+    const claim = () => { if (e.cancelable) e.preventDefault(); };
     if (!drag) {
+      if (swipe.down) {
+        // Up, or down while the queue is scrolled: that's the list scrolling.
+        if (dy < 0 || !atTop(swipe)) { if (Math.abs(dy) > 6 || !atTop(swipe)) swipe = null; return; }
+        if (Math.abs(dx) <= dy || (dy < 10 && Math.abs(dx) < 10)) claim();
+      }
       const main = swipe.down ? dy : dx, cross = swipe.down ? Math.abs(dx) : Math.abs(dy);
       if (main < 10 && cross < 10) return;
       if (main < 10 || cross > main) {
-        // A scroll, or the player's own content: only the quick flick check remains.
+        // A sideways move: only the quick flick check remains.
         if (cross > 14) swipe = null;
         return;
       }
       if (!canAnimate() || !dragStart(swipe.down ? 'y' : 'x')) return;
       swipe.from = swipe.down ? t.clientY : t.clientX;
     }
+    claim();
     dragMove((swipe.down ? t.clientY : t.clientX) - swipe.from);
   }
   function onTouchEnd(e) {
+    if (mswipe) { const m = mswipe; mswipe = null; if (m.on) miniEnd(m, e.type === 'touchcancel'); return; }
     if (drag && drag.axis === 'page') { swipe = null; pageEnd(e.type === 'touchcancel'); return; }
     if (drag) { swipe = null; dragEnd(e.type === 'touchcancel'); return; }
     if (!swipe || e.type === 'touchcancel') { swipe = null; return; }
     const t = e.changedTouches[0];
     if (swipe.down) {
       const ddy = t.clientY - swipe.y, ddx = Math.abs(t.clientX - swipe.x);
-      if (ddy > 110 && ddx < 80 && Date.now() - swipe.at < 900) back();
+      if (ddy > 110 && ddx < 80 && Date.now() - swipe.at < 900 && atTop(swipe)) back();
       swipe = null;
       return;
     }
@@ -3181,9 +3363,13 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('input', onInput);
     shadow.addEventListener('change', onUpload);
     shadow.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.live) runLive(e.target, true); });
+    shadow.addEventListener('pointerdown', onScrubDown);
+    shadow.addEventListener('pointermove', onScrubMove);
+    shadow.addEventListener('pointerup', onScrubUp);
+    shadow.addEventListener('pointercancel', onScrubUp);
     shadow.addEventListener('touchstart', onTouchStart, { passive: true });
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
-    shadow.addEventListener('touchmove', onTouchMove, { passive: true });
+    shadow.addEventListener('touchmove', onTouchMove, { passive: false });
     shadow.addEventListener('touchcancel', onTouchEnd, { passive: true });
     back$ = document.createElement('button');
     back$.id = 'pm3back';
