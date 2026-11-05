@@ -332,6 +332,7 @@
     });
   }
   function exitClassic(fromPop) {
+    holdOn(false);
     if (!S.classic) return;
     const c = S.classic;
     S.classic = null;
@@ -1583,29 +1584,64 @@
   /* ---------- Readers ---------- */
   // The full-screen readers stay the existing ones. When the reader closes,
   // you land back here, not on the old page behind it.
-  let readerTimer = 0;
-  function readerMode(tab, open, isOpen, close) {
+  let readerTimer = 0, readerWatch = null;
+  function stopReaderWatch() { if (readerWatch) { try { window.Alpine.release(readerWatch); } catch { /* old Alpine */ } readerWatch = null; } }
+  // While a reader is loading, the phone layout stays on screen ("hold") so
+  // the old page behind it never flashes up. The reader covers it once open.
+  function holdOn(on) {
+    S.hold = !!on;
+    if (!host) return;
+    document.documentElement.classList.toggle('pm3-hold', S.hold);
+    host.style.pointerEvents = S.hold ? 'none' : '';
+    host.hidden = !S.on && !S.hold;
+  }
+  function readerMode(tab, open, isOpen, close, needsClose) {
+    const stillOpen = needsClose || isOpen;
+    if (!app()) return;
+    holdOn(true);
     classic(tab, vw => {
       if (!vw) return false;
       const c = S.classic;
-      if (c) c.close = () => { try { if (isOpen(vw) && close) close(vw); } catch { /* reader already gone */ } };
-      Promise.resolve().then(() => open(vw)).catch(e => toast((e && e.message) || "Couldn't open that"));
+      if (c) c.close = () => { holdOn(false); try { if (stillOpen(vw) && close) close(vw); } catch { /* reader already gone */ } };
+      Promise.resolve().then(() => open(vw)).catch(e => {
+        if (S.classic === c) exitClassic();
+        holdOn(false);
+        toast((e && e.message) || "Couldn't open that");
+      });
       clearInterval(readerTimer);
+      stopReaderWatch();
       let seen = false, n = 0;
+      const check = () => {
+        if (S.classic !== c) { clearInterval(readerTimer); stopReaderWatch(); return; }
+        if (isOpen(vw)) {
+          seen = true;
+          // Let the reader paint first, then uncover it.
+          if (S.hold) requestAnimationFrame(() => requestAnimationFrame(() => { if (S.classic === c && isOpen(vw)) holdOn(false); }));
+        }
+        else if (seen) { clearInterval(readerTimer); stopReaderWatch(); exitClassic(); }
+      };
+      // React in the same frame the reader opens or closes, so neither the
+      // phone page nor the old page shows for a moment in between.
+      try { readerWatch = window.Alpine.effect(() => { isOpen(vw); Promise.resolve().then(check); }); } catch { readerWatch = null; }
       readerTimer = setInterval(() => {
         n += 1;
-        if (S.classic !== c) { clearInterval(readerTimer); return; }
-        if (isOpen(vw)) seen = true;
-        else if (seen) { clearInterval(readerTimer); exitClassic(); }
-        else if (n > 80) clearInterval(readerTimer);
-      }, 300);
+        check();
+        if (!seen && n > 160) { clearInterval(readerTimer); stopReaderWatch(); }
+        // A reader that never shows leaves the page it opened visible.
+        if (!seen && n === 60 && S.hold) holdOn(false);
+      }, 150);
       return true;
     }, 'Reader');
   }
+  // The reader's own back button only changes the section (readerOpen stays
+  // true), so "open" means the reader section is actually on screen.
   const mangaReader = (series, chapter, page) => readerMode('manga_cinema', async vw => {
     await vw.openSeries(series, false, { keepSection: true });
     await vw.openChapter(chapter, page != null ? { returnSection: 'library', pageIndex: page } : { returnSection: 'library' });
-  }, vw => !!vw.readerOpen, vw => vw.closeReader());
+  }, vw => !!vw.readerOpen && vw.section === 'reader', vw => {
+    if (vw.section === 'reader') vw.backToChapterList();
+    if (vw.readerOpen) vw.closeReader();
+  }, vw => !!vw.readerOpen || vw.section === 'reader');
   const bookReader = it => readerMode('books', vw => (vw.openSelectedReader ? vw.openSelectedReader(it) : vw.openBookDetail(it, { resolve: true })),
     vw => !!vw.bookReaderItem, vw => vw.closeBookReader());
 
@@ -2499,6 +2535,7 @@ html.pm3-on .app-shell, html.pm3-on .mobileDock, html.pm3-on .gsInstallHint, htm
   -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8); box-shadow: 0 8px 26px rgba(0,0,0,.35); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #pm3back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 html.pm3-classic #pm3back { display: inline-flex; }
+html.pm3-hold #pm3back { display: none !important; }
 html.pm3-classic body.has-mini-player #pm3back { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.72); border-color: rgba(0,0,0,.08); box-shadow: 0 8px 26px rgba(0,0,0,.16); }
 @media (min-width: 701px) { #pm3back { display: none !important; } }`;
@@ -2535,7 +2572,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     ensureHost();
     const root = document.documentElement;
     S.on = on;
-    host.hidden = !on;
+    host.hidden = !on && !S.hold;
     root.classList.toggle('pm3-on', on);
     root.classList.toggle('pm3-classic', !on && !!classicMode && !!S.classic);
     if (on) render();
@@ -2547,6 +2584,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
   function sync(force) {
     const want = wanted();
     if (!want) {
+      if (S.hold) holdOn(false);
       if (S.on || document.documentElement.classList.contains('pm3-classic')) { S.classic = null; setOn(false, false); }
       return;
     }
