@@ -167,7 +167,7 @@
   }
   // A broken or blocked image turns into the same gradient as "no art".
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  const artFail = seed => ` onerror="this.onerror=null;this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
+  const artFail = seed => ` onerror="this.onerror=null;this.dataset.fail=this.getAttribute('src');this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
   function H(title, o = {}) {
     const t = o.go || o.sheet || o.act;
     return `<div class="sh${t ? ' tap' : ''}"${t ? B + tap(o) : ''}><h2>${esc(title)}${t ? ic('chev', 'shc') : ''}</h2>${o.right || ''}</div>`;
@@ -894,6 +894,15 @@
       const nf = tpl.content.querySelector(fsel);
       if (nf) kept = morphKeep(ph, tpl.content, focused, nf);
     }
+    // A redraw of the same page (data arriving, a toast, a sheet) patches the
+    // DOM instead of replacing it, so artwork that is already on screen isn't
+    // thrown away and decoded again. Replacing it made the whole page flash.
+    if (!kept && keep && !kind && ph.querySelector(`:scope > .app[data-r="${c.r}"]`)) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      morph(ph, tpl.content);
+      kept = true;
+    }
     if (!kept) ph.innerHTML = html;
     shownSheet = S.sheet;
     shownToast = S.toast;
@@ -931,6 +940,27 @@
     [...ho.attributes].forEach(a => { if (!hn.hasAttribute(a.name)) ho.removeAttribute(a.name); });
     [...hn.attributes].forEach(a => { if (a.name !== 'value' && ho.getAttribute(a.name) !== a.value) ho.setAttribute(a.name, a.value); });
     return true;
+  }
+  // Make `oldP`'s children match `newP`'s, keeping every node that is still
+  // the same kind of element. An image showing the same picture is left alone.
+  function morph(oldP, newP) {
+    const ok = [...oldP.childNodes], nk = [...newP.childNodes];
+    nk.forEach((n, i) => {
+      const o = ok[i];
+      if (!o) { oldP.appendChild(n); return; }
+      if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { o.replaceWith(n); return; }
+      if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+      if (o.nodeName === 'IMG') {
+        const src = n.getAttribute('src');
+        if (src !== o.getAttribute('src') && src !== o.dataset.fail) o.replaceWith(n);
+        return;
+      }
+      [...o.attributes].forEach(a => { if (!n.hasAttribute(a.name)) o.removeAttribute(a.name); });
+      [...n.attributes].forEach(a => { if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value); });
+      if ((o.nodeName === 'INPUT' || o.nodeName === 'TEXTAREA') && o !== shadow.activeElement) o.value = n.value;
+      morph(o, n);
+    });
+    ok.slice(nk.length).forEach(o => o.remove());
   }
   function focusSearch() {
     setTimeout(() => { const i = shadow && shadow.querySelector('[data-search]'); if (i && !S.q) i.focus(); }, 60);
