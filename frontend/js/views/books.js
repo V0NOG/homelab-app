@@ -1428,22 +1428,13 @@ function booksView() {
         if (event.target?.closest?.('a,button,input,select,textarea,label,[role="button"],[contenteditable="true"]')) return;
         const selection = doc.getSelection?.();
         if (selection && !selection.isCollapsed && String(selection).trim()) return;
-        if (this.bookReaderAaOpen || this.bookReaderChapterOpen) {
-          this.bookReaderAaOpen = false;
-          this.bookReaderChapterOpen = false;
-          return;
-        }
-        const width = Math.max(1, doc.documentElement?.clientWidth || doc.defaultView?.innerWidth || 1);
-        const ratio = Number(event.clientX || 0) / width;
-        if (this.bookReaderLayout !== 'scroll' && ratio <= .32) {
-          event.preventDefault();
-          this.bookReaderPrev();
-        } else if (this.bookReaderLayout !== 'scroll' && ratio >= .68) {
-          event.preventDefault();
-          this.bookReaderNext();
-        } else {
-          this.toggleBookReaderChrome();
-        }
+        // Measure against the whole reader, not this page frame: the frame is
+        // narrower than the screen on tablets and desktops, and a tap in the
+        // margin beside the page should turn it too.
+        const frame = doc.defaultView?.frameElement;
+        const left = frame?.getBoundingClientRect?.().left || 0;
+        const area = frame?.closest?.('.booksReaderCanvas, .offlineBookFrameWrap') || frame;
+        if (this.handleBookReaderSideTap(left + Number(event.clientX || 0), area)) event.preventDefault();
       });
       // Swipe between pages on touch screens.
       let start = null;
@@ -1461,6 +1452,38 @@ function booksView() {
         if (dx < 0) this.bookReaderNext();
         else this.bookReaderPrev();
       }, { passive: true });
+    },
+
+    // Left third of the reader goes back a page, right third goes forward,
+    // the middle shows or hides the controls. Works with mouse and touch.
+    handleBookReaderSideTap(clientX, area = null) {
+      if (this.bookReaderBusy || this.bookReaderKind !== 'epub') return false;
+      if (this.bookReaderAaOpen || this.bookReaderChapterOpen) {
+        this.bookReaderAaOpen = false;
+        this.bookReaderChapterOpen = false;
+        return true;
+      }
+      const host = area || document.querySelector('.booksImmersiveReader.is-open .booksReaderCanvas') || null;
+      const rect = host?.getBoundingClientRect?.();
+      const start = rect?.width ? rect.left : 0;
+      const width = rect?.width || window.innerWidth || 1;
+      const ratio = (Number(clientX) - start) / width;
+      if (ratio <= .32) {
+        this.bookReaderPrev();
+        return true;
+      }
+      if (ratio >= .68) {
+        this.bookReaderNext();
+        return true;
+      }
+      this.toggleBookReaderChrome();
+      return true;
+    },
+
+    handleBookReaderCanvasTap(event) {
+      if (event?.target?.closest?.('a,button,input,select,textarea,label,[role="button"]')) return;
+      const area = event?.currentTarget?.closest?.('.booksReaderCanvas') || event?.currentTarget || null;
+      this.handleBookReaderSideTap(Number(event?.clientX || 0), area);
     },
 
     async openBookFallback() {
