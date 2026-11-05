@@ -1025,6 +1025,11 @@
     if (!meta) return;
     const dark = theme() === 'dark' || (R[cur().r] || {}).dark;
     meta.content = ios() ? (dark ? '#000000' : '#ffffff') : (dark ? '#111418' : '#f8f9ff');
+    // iOS 26 Safari tints the status bar from a fixed element's solid background
+    // and blurs page content there when it can't find one. The #pm3 host is that
+    // fixed element, so give it (and the page) the same solid colour.
+    if (host) host.style.backgroundColor = meta.content;
+    document.documentElement.style.backgroundColor = S.on ? meta.content : '';
   }
 
   /* =====================================================================
@@ -3166,7 +3171,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     host.hidden = !on && !S.hold;
     root.classList.toggle('pm3-on', on);
     root.classList.toggle('pm3-classic', !on && !!classicMode && !!S.classic);
-    if (on) render();
+    if (on) render(); else root.style.backgroundColor = '';
   }
   function wanted() {
     const a = app();
