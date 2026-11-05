@@ -444,6 +444,14 @@
 .ept p { margin: 3px 0 0; font-size: 13px; line-height: 17px; color: var(--label2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .epd { margin-top: 10px; color: var(--tint) !important; }
 .android .epi { border-radius: 12px; }
+.ep.miss .epi img { opacity: .38; filter: grayscale(.6); }
+.ep.miss .ept .r1 { color: var(--label2); }
+.epdl { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
+.epdl .ic { font-size: 22px; padding: 7px; border-radius: 50%; background: rgba(0, 0, 0, .45); box-sizing: content-box; }
+.ept .r2.warn, .count.warn, .row.miss .r2 { color: var(--orange); }
+.row.miss .r1 { color: var(--label2); }
+.tabs button.miss { color: var(--label2); opacity: .75; }
+.tabs button.miss.on { opacity: 1; }
 
 /* player */
 .pl { position: absolute; inset: 0; background: #000; display: flex; align-items: center; cursor: pointer; }
