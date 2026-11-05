@@ -572,12 +572,14 @@
         if (!ms || !this.item) return;
         try {
           const it = this.item;
-          const art = it.poster || it.thumb || it.backdrop || '';
+          // Episodes show their still (wide, like a streaming app's lock
+          // screen); movies their poster.
+          const art = (it.type === 'episode' ? it.thumb || it.backdrop || it.poster : it.poster || it.backdrop || it.thumb) || '';
           ms.metadata = new MediaMetadata({
             title: it.type === 'episode' ? [it.code, it.title].filter(Boolean).join(' · ') : (it.title || 'PiMedia'),
             artist: it.type === 'episode' ? (it.series_title || '') : [it.year].filter(Boolean).join(''),
             album: 'PiMedia',
-            artwork: art ? [{ src: new URL(art, location.href).href, sizes: '512x512' }] : [],
+            artwork: art ? ['512x512', '1024x1024'].map(sizes => ({ src: new URL(art, location.href).href, sizes })) : [],
           });
           const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
           set('play', () => this.video()?.play?.().catch(() => {}));

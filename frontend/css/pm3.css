@@ -893,3 +893,18 @@ label.sfield { cursor: text; }
 .banner.ok > .ic { color: var(--green); }
 /* Movies / TV shows pager (pm3.js pageStart): only the lists slide, side by side */
 .app.txpg > .scroll { box-shadow: none !important; will-change: transform; }
+
+/* Swipe-to-close player: no text selection, image drag or long-press menu
+   getting in the way of the pull, and no native pan on the player card. */
+.np { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.np img { -webkit-user-drag: none; }
+.npc:not(.q) { touch-action: none; }
+.npc.q { overscroll-behavior-y: contain; }
+/* Mini player song swipe: clip the sliding song to the capsule. */
+.mini.swiping, .amini.swiping { overflow: hidden; }
+.mini, .amini { touch-action: pan-y; }
+/* Timeline scrubbing: no page gestures on the bar, and it thickens while held. */
+.npsc { touch-action: none; padding: 14px 0 6px; margin-top: 8px; }
+.npsc .npbar { transition: height .15s ease, transform .15s ease; }
+.npsc.scrub .npbar { height: 12px; border-radius: 6px; }
+.npsc.scrub .npbar i { background: #fff; }

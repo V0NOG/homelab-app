@@ -1898,10 +1898,15 @@ document.addEventListener('alpine:init', () => {
     _syncMediaSession() {
       if (!('mediaSession' in navigator) || !this.item) return;
       try {
+        // Album art fills the lock screen, Control Center and Android's media
+        // notification; without it they show a blank square.
+        const art = this.item.artworkUrl || this.item.coverUrl || this.item.thumbnail || this.item.cover || '';
+        const src = art ? new URL(art, location.href).href : '';
         navigator.mediaSession.metadata = new MediaMetadata({
           title: this.item.title || 'Preview',
           artist: this.item.artist || this.item.sub || this.item.uploader || '',
           album: this.item.album || 'PiMedia',
+          artwork: src ? ['256x256', '512x512', '1024x1024'].map(sizes => ({ src, sizes })) : [],
         });
         navigator.mediaSession.setActionHandler('play', () => this._audioEl?.play?.().catch(() => {}));
         navigator.mediaSession.setActionHandler('pause', () => this._audioEl?.pause?.());
