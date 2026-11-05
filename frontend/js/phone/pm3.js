@@ -1752,6 +1752,8 @@
       return h;
     },
   };
+  // TMDB image URLs carry their size in the path; ask for a larger one.
+  const tmdbBig = (u, size) => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, `$1${size}/`);
   function tmdbPoster(it) {
     const kind = it.type || (it.category === 'movies' ? 'movie' : 'tv');
     return `<div class="pc"${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
@@ -1773,7 +1775,13 @@
       const rk = 'rel:' + kind + ':' + query;
       need(rk, () => API.torrentSearch(query, 'all', kindCat(kind), 1), 300000);
       const meta = [kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', (d.genres || []).slice(0, 2).join(', '), p.y].filter(Boolean).join(' · ');
-      let h = `<div class="dh">${img(p.img, 'dhi', '')}<div class="dhg"></div><div class="dhc"><h1 class="dht">${esc(p.t)}</h1><div class="dhm">${esc(meta)}</div></div></div><div class="dbody">`;
+      // Search cards pass a small TMDB poster. Show the whole poster sharp (w780) over a
+      // blurred backdrop, instead of stretching the thumbnail to fill the header.
+      const poster = d.posterUrl || tmdbBig(p.img, 'w780');
+      const wide = d.backdropUrl || (!/image\.tmdb\.org/.test(p.img || '') ? p.img : '');
+      const framed = !!poster && !(p.lib && wide);
+      const art = framed ? `${img(wide || poster, 'dhi dhblur', '')}${img(poster, 'dhp', p.t)}` : img(wide || poster, 'dhi', p.t);
+      let h = `<div class="dh${framed ? ' dhposter' : ''}">${art}<div class="dhg"></div><div class="dhc"><h1 class="dht">${esc(p.t)}</h1><div class="dhm">${esc(meta)}</div></div></div><div class="dbody">`;
       if (!p.lib) h += pill('Not in your library', 'warnp');
       if (p.ov) h += `<p class="ov">${esc(p.ov)}</p>`;
       h += `<div class="meta">${d.rating ? `<span class="score">${ic('star')} ${esc(d.rating)}</span>` : ''}${series && d.seasonCount ? `<span>${d.seasonCount} season${d.seasonCount === 1 ? '' : 's'}</span>` : ''}${!series && d.runtime ? `<span>${esc(fmtDur(d.runtime * 60))}</span>` : ''}</div></div>`;
