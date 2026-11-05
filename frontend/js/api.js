@@ -410,7 +410,7 @@ const API = (() => {
     musicPreviewStreamUrl: (url) => {
       const t = token();
       if (t) {
-        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/music`;
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/music`;
       }
       return `/api/v1/music/preview-stream?${qs({ url })}`;
     },
@@ -699,10 +699,22 @@ const API = (() => {
       }
       return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}`;
     },
+    // <audio> can't send the Authorization header, so streams sign in with a
+    // path-scoped cookie. It used to be set only when a queue was built and
+    // expired after an hour, so later songs in a long queue got 401s and the
+    // player skipped through them and stopped. The player now calls this
+    // before every track and on a failed load.
+    refreshStreamCookies: () => {
+      const t = token();
+      if (!t) return;
+      for (const path of ['/api/v1/navidrome/tracks', '/api/v1/music']) {
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=${path}`;
+      }
+    },
     naviTrackStreamUrl:    (id) => {
       const t = token();
       if (t) {
-        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=3600; SameSite=Lax; Path=/api/v1/navidrome/tracks`;
+        document.cookie = `hl_preview_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/tracks`;
       }
       return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream`;
     },
