@@ -760,7 +760,7 @@
 /* sheets */
 .shw { position: absolute; inset: 0; z-index: 50; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade .2s; }
-.sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 74%; border-radius: 40px; display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 -2px 30px rgba(0, 0, 0, .16); animation: up .32s cubic-bezier(.2, .9, .3, 1.05); --gcell: var(--scell); }
+.sheet { position: absolute; left: 8px; right: 8px; bottom: 8px; max-height: 74%; border-radius: 40px; display: flex; flex-direction: column; overflow: hidden; background: var(--sheet); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 -2px 30px rgba(0, 0, 0, .16); animation: up .5s cubic-bezier(.32, .72, 0, 1); --gcell: var(--scell); }
 .sheet.lg { left: 0; right: 0; bottom: 0; top: calc(var(--sat) + 10px); max-height: none; border-radius: 40px 40px 0 0; }
 .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--label3); margin: 6px auto 0; flex: none; }
 .shh { display: flex; align-items: center; gap: 10px; padding: 6px 14px 4px; flex: none; }
@@ -786,6 +786,10 @@
 .android .alacts { flex-direction: row-reverse; justify-content: flex-start; }
 .android .alacts .btn { width: auto; padding: 0 14px; }
 @keyframes up { from { transform: translateY(100%); } }
+/* A sheet that is already open is redrawn without replaying its entrance;
+   a closing one (.out) stays visible but can't be tapped. */
+.shw.still .scrim, .shw.still .sheet, .toast.still { animation: none; }
+.shw.out { pointer-events: none; }
 @keyframes pop { from { transform: translateY(-50%) scale(1.1); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
 
@@ -799,6 +803,19 @@
 .toast button { margin-left: auto; color: var(--tint); font-weight: 600; }
 .android .toast button { color: var(--inv-primary); }
 @keyframes drop { from { transform: translate(-50%, -30px); opacity: 0; } }
+
+/* page transitions (pm3.js motion): .txo is the page leaving, .txn the one arriving */
+#phone { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.app.txo { z-index: 0; pointer-events: none; }
+.app.txo.txtop { z-index: 28; box-shadow: 0 0 34px rgba(0, 0, 0, .22); }
+.app.txo.txtop.over { z-index: 40; }
+.app.txn { background: transparent; }
+.app.txn > .scroll { background: var(--page); }
+.ios.txn > .scroll { box-shadow: -8px 0 28px rgba(0, 0, 0, .14); }
+.app.txn > .scroll, .app.txn > header, .app.txn > .edge, .app.txo { will-change: transform; }
+.txdim { position: absolute; inset: 0; z-index: 21; pointer-events: none; background: rgba(0, 0, 0, .14); opacity: 0; }
+.app.txo > .txdim { z-index: 100; }
+.dark .txdim, .darkpage .txdim { background: rgba(0, 0, 0, .4); }
 
 @media (prefers-reduced-motion: reduce) {
   .app *, .app *::before { animation: none !important; transition: none !important; }
