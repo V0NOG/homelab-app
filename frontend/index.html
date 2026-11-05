@@ -8223,12 +8223,12 @@
                   </aside>
                 </div>
 
-                <div class="booksReaderCanvas" x-show="bookReaderItem" @click="toggleBookReaderChrome()">
+                <div class="booksReaderCanvas" x-show="bookReaderItem" @click="handleBookReaderCanvasTap($event)">
                   <button class="booksReaderTap booksReaderTapPrev" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()" aria-label="Previous page"></button>
                   <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'" @click.stop>
                     <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
                   </div>
-                  <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReaderUrl || bookReaderBuffer) && bookReaderKind === 'epub'" @click.stop>
+                  <div class="offlineBookFrameWrap offlineBookEpubWrap" x-show="(bookReaderUrl || bookReaderBuffer) && bookReaderKind === 'epub'" @click.stop="handleBookReaderCanvasTap($event)">
                     <div class="offlineBookEpubHost" x-ref="bookReaderHost"></div>
                   </div>
                   <button class="booksReaderTap booksReaderTapNext" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderNext()" :disabled="bookReaderBusy || !canBookReaderNext()" aria-label="Next page"></button>
@@ -9370,7 +9370,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=421"></script>
-<script defer src="/js/views/books.js?v=442"></script>
+<script defer src="/js/views/books.js?v=443"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
