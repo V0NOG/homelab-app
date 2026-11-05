@@ -77,6 +77,7 @@ def _search_sync(query: str, limit: int = 10) -> list[dict[str, Any]]:
             "uploader": e.get("uploader") or e.get("channel") or "",
             "duration": e.get("duration"),
             "url": f"https://www.youtube.com/watch?v={vid}",
+            "thumbnail": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg",
         })
 
     _SEARCH_CACHE[query] = (now, results)

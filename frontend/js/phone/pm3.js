@@ -150,8 +150,11 @@
   /* ---------- components ---------- */
   function img(src, cls, alt) {
     if (!src) return `<span class="${cls || ''} noart" style="${fallbackArt(alt)}"></span>`;
-    return `<img class="${cls || ''}" src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+    return `<img class="${cls || ''}" src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy" decoding="async" referrerpolicy="no-referrer"${artFail(alt)}>`;
   }
+  // A broken or blocked image turns into the same gradient as "no art".
+  const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const artFail = seed => ` onerror="this.onerror=null;this.alt='';this.classList.add('noart');this.style.cssText+=';${fallbackArt(seed).replace(/"/g, '')}';this.src='${BLANK}'"`;
   function H(title, o = {}) {
     const t = o.go || o.sheet || o.act;
     return `<div class="sh${t ? ' tap' : ''}"${t ? B + tap(o) : ''}><h2>${esc(title)}${t ? ic('chev', 'shc') : ''}</h2>${o.right || ''}</div>`;
@@ -281,17 +284,30 @@
   const audioPct = it => { const v = view('.booksCinemaPage'); try { return pct(v?.audiobookResumePercent?.(it) || it.progress || 0); } catch { return pct(it.progress); } };
   function sqart(src, cls, alt) {
     if (!src) return `<span class="sqart ${cls || ''} noart" style="${fallbackArt(alt)}"></span>`;
-    return `<span class="sqart ${cls || ''}"><img class="sqb" src="${esc(src)}" alt="" loading="lazy"><img class="sqf" src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy"></span>`;
+    return `<span class="sqart ${cls || ''}"><img class="sqb" src="${esc(src)}" alt="" loading="lazy"><img class="sqf" src="${esc(src)}" alt="${esc(alt || '')}" loading="lazy"${artFail(alt)}></span>`;
   }
   function audioCard(it, i, o = {}) {
     const p = audioPct(it);
     return `<div class="ac"${B + go('abook', { i })}><div class="aw">${sqart(bookCover(it), 'aci', audioTitle(it))}${p && p < 100 ? bar(p) : ''}</div>` +
       `<div class="pt">${esc(audioTitle(it))}</div><div class="ps">${esc(o.sub || audioAuthor(it))}</div></div>`;
   }
+  // Manga sites block hotlinking and most hosts aren't in the page's image
+  // policy, so covers load through the server's image proxy (as on desktop).
+  function mangaCover(m) {
+    const list = typeof m === 'string' ? [m] : [m && m.cover_object_url, m && (m.cover_url || m.coverUrl || m.series_cover_url || m.image || m.thumbnail),
+      ...((m && m.available_sources) || []).map(x => x.cover_url || x.coverUrl || '')];
+    const url = list.find(u => { const l = String(u || '').toLowerCase(); return u && !l.includes('default-placeholder') && !l.includes('/placeholder') && !l.includes('/og-image/'); }) || '';
+    if (!url) return '';
+    try {
+      const u = new URL(url, location.origin);
+      if (u.origin === location.origin || u.protocol === 'blob:' || u.protocol === 'data:') return u.href;
+      return '/api/v1/manga/image?url=' + encodeURIComponent(u.href);
+    } catch { return url; }
+  }
   function mangaCard(m, i) {
     const unread = Number(m.unread_count) || 0;
     const sub = m.current_chapter ? (unread ? `Ch ${m.current_chapter} · ${unread} new` : `Ch ${m.current_chapter}`) : (m.author || '');
-    return `<div class="bc"${B + act('openmanga', { i })}><div class="bw">${img(m.cover_url || m.coverUrl, 'bci', m.title)}${unread ? `<span class="badge new">${unread} new</span>` : ''}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
+    return `<div class="bc"${B + act('openmanga', { i })}><div class="bw">${img(mangaCover(m), 'bci', m.title)}${unread ? `<span class="badge new">${unread} new</span>` : ''}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
   }
 
   /* ---------- classic pages ---------- */
@@ -694,7 +710,7 @@
     const cont = ((d && d.continue_items) || []).filter(x => x.kind === 'manga' || x.kind === 'book');
     if (!cont.length) return '';
     return H('Keep reading', { go: 'read' }) + rail(cont.map((it, i) =>
-      `<div class="bc"${B + act('opencont', { i })}><div class="bw">${img(it.cover_url || it.coverUrl, 'bci', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc(it.subtitle || (it.kind === 'manga' ? 'Manga' : 'Book'))}</div></div>`).join(''), 'books');
+      `<div class="bc"${B + act('opencont', { i })}><div class="bw">${img(it.kind === 'manga' ? mangaCover(it) : (it.cover_url || it.coverUrl), 'bci', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc(it.subtitle || (it.kind === 'manga' ? 'Manga' : 'Book'))}</div></div>`).join(''), 'books');
   }
   R.home = {
     tab: 'home', root: true, large: 'Home', title: 'Home',
@@ -861,15 +877,34 @@
     }, 280);
   }
   const has = (s, q) => String(s || '').toLowerCase().includes(q);
+  // Cover art for the Browse tiles, taken from what's already in the library.
+  // A tile keeps its gradient until its source loads, or if it has no art.
+  function browseArt() {
+    ['watchHome', 'naviAlbums', 'books', 'audio', 'manga'].forEach(k => need(k));
+    const w = val('watchHome') || {};
+    const all = (w.rows || []).flatMap(r => r.items || []);
+    const wide = it => it && (it.backdrop || it.thumb || it.poster);
+    const movie = all.find(it => it.type === 'movie' && it.backdrop) || all.find(it => it.type === 'movie');
+    const tv = all.find(it => it.type !== 'movie' && it.backdrop) || all.find(it => it.type !== 'movie');
+    const first = (list, fn) => { for (const x of list) { const u = fn(x); if (u) return u; } return ''; };
+    return {
+      movie: wide(movie) || '', tv: wide(tv) || '',
+      music: first(items(val('naviAlbums')), naviCover),
+      book: first(items(val('books')), bookCover),
+      audio: first(items(val('audio')), bookCover),
+      manga: first(items(val('manga')), mangaCover),
+    };
+  }
   R.search = {
     tab: 'search', root: true, large: 'Search', title: 'Search', noMini: true,
     body() {
       const q = S.q.trim();
       if (!q) {
-        const tiles = [['Movies', 'watchlib', { kind: 'movie' }, 'film'], ['TV shows', 'watchlib', { kind: 'series' }, 'tv'], ['Music', 'music', null, 'note'], ['Books', 'read', { seg: 'books' }, 'book'], ['Audiobooks', 'read', { seg: 'audio' }, 'lyrics'], ['Manga', 'read', { seg: 'manga' }, 'manga']];
+        const art = browseArt();
+        const tiles = [['Movies', 'watchlib', { kind: 'movie' }, 'film', art.movie], ['TV shows', 'watchlib', { kind: 'series' }, 'tv', art.tv], ['Music', 'music', null, 'note', art.music], ['Books', 'read', { seg: 'books' }, 'book', art.book], ['Audiobooks', 'read', { seg: 'audio' }, 'lyrics', art.audio], ['Manga', 'read', { seg: 'manga' }, 'manga', art.manga]];
         const recent = LS.get('recent', []);
         return (recent.length ? group(recent.slice(0, 5).map(r => row({ icon: 'clock', t: r, act: 'q:' + r })), { h: 'Recent' }) : '') +
-          H('Browse') + `<div class="tiles">${tiles.map(([l, r, pp, i]) => `<div class="tl tli" style="${fallbackArt(l)}"${B + go(r, pp)}>${ic(i)}<b>${esc(l)}</b></div>`).join('')}</div>`;
+          H('Browse') + `<div class="tiles">${tiles.map(([l, r, pp, i, src]) => `<div class="tl tli${src ? ' art' : ''}" style="${fallbackArt(l)}"${B + go(r, pp)}>${src ? img(src, 'tla', l) : ''}${ic(i)}<b>${esc(l)}</b></div>`).join('')}</div>`;
       }
       const lq = q.toLowerCase();
       const small = (l, o) => btn(l, Object.assign({ sm: 1, k: softK() }, o));
@@ -885,7 +920,7 @@
         ...watch.map(it => row({ img: it.poster, imgc: 'po', t: it.series_title || it.title, s: [watchKind(it), it.year].filter(Boolean).join(' · '), go: 'title', p: { id: it.id }, right: small('Play', { act: 'playv', p: { id: it.id } }) })),
         ...books.map(([b, i]) => row({ img: bookCover(b), imgc: 'po', t: b.title, s: ['Book', b.author].filter(Boolean).join(' · '), act: 'openbook', p: { i } })),
         ...audio.map(([b, i]) => row({ img: bookCover(b), imgc: 'sq', t: audioTitle(b), s: ['Audiobook', audioAuthor(b)].filter(Boolean).join(' · '), go: 'abook', p: { i } })),
-        ...manga.map(([m, i]) => row({ img: m.cover_url || m.coverUrl, imgc: 'po', t: m.title, s: 'Manga' + (m.current_chapter ? ` · Chapter ${m.current_chapter}` : ''), act: 'openmanga', p: { i } })),
+        ...manga.map(([m, i]) => row({ img: mangaCover(m), imgc: 'po', t: m.title, s: 'Manga' + (m.current_chapter ? ` · Chapter ${m.current_chapter}` : ''), act: 'openmanga', p: { i } })),
       ];
       if (w && w.status === 'loading' && !lib.length) h += skel('list');
       else h += group(lib, { h: 'In your library' });
@@ -922,11 +957,11 @@
   function musicRequests() {
     const q = val('musicQueue') || {};
     const rows = [];
-    if (q.processing) rows.push(row({ lead: noteTile(), t: q.processing.title || 'Song', s: [q.processing.artist, q.processing.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(q.processing.progress || 5, { wavy: 1 }), go: 'musicreqs' }));
-    (q.queued || []).slice(0, 3).forEach(x => rows.push(row({ lead: noteTile(), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: pill('Queued'), go: 'musicreqs' })));
+    if (q.processing) rows.push(row({ ...songImg(q.processing), t: q.processing.title || 'Song', s: [q.processing.artist, q.processing.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(q.processing.progress || 5, { wavy: 1 }), go: 'musicreqs' }));
+    (q.queued || []).slice(0, 3).forEach(x => rows.push(row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: pill('Queued'), go: 'musicreqs' })));
     (q.history || []).slice(0, 3).forEach(x => {
       const ok = /IMPORTED|DONE|COMPLETE/i.test(x.status || '');
-      rows.push(row({ lead: noteTile(), t: x.title || 'Song', s: [x.artist, ago(x.finished_at)].filter(Boolean).join(' · '), right: pill(ok ? 'Added' : 'Failed', ok ? 'ok' : 'bad'), go: 'musicreqs' }));
+      rows.push(row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, ago(x.finished_at)].filter(Boolean).join(' · '), right: pill(ok ? 'Added' : 'Failed', ok ? 'ok' : 'bad'), go: 'musicreqs' }));
     });
     return rows;
   }
@@ -1097,7 +1132,7 @@
           const list = items(val('manga'));
           if (!list.length) return empty({ ic: 'manga', t: 'No manga yet', s: 'Follow a series and new chapters show up here.', b: btn('Find manga', { k: softK(), go: 'mfind' }) });
           const fresh = list.map((m, i) => [m, i]).filter(([m]) => Number(m.unread_count) > 0);
-          let b = group(fresh.slice(0, 5).map(([m, i]) => row({ img: m.cover_url || m.coverUrl, imgc: 'po', t: m.title, s: `Chapter ${m.latest_chapter || '?'}${m.updated_at ? ' · ' + ago(m.updated_at) : ''}`, right: pill(`${m.unread_count} new`, 'new'), act: 'openmanga', p: { i } })), { h: 'New chapters' });
+          let b = group(fresh.slice(0, 5).map(([m, i]) => row({ img: mangaCover(m), imgc: 'po', t: m.title, s: `Chapter ${m.latest_chapter || '?'}${m.updated_at ? ' · ' + ago(m.updated_at) : ''}`, right: pill(`${m.unread_count} new`, 'new'), act: 'openmanga', p: { i } })), { h: 'New chapters' });
           b += H('Reading') + `<div class="grid3">${list.map((m, i) => mangaCard(m, i)).join('')}</div>`;
           b += group([row({ icon: 'search', t: 'Find manga', chev: 1, go: 'mfind' }), row({ icon: 'get', t: 'Saved chapters', chev: 1, go: 'offline', p: { k: 'manga' } })]);
           return b;
@@ -1355,6 +1390,40 @@
   }
 
   /* ---------- Music requests ---------- */
+  // Song art for request results and the request queue. Look the song up in
+  // the artwork catalogue (as desktop does), a few at a time; until then, or
+  // if nothing matches, use the YouTube thumbnail, then the gradient.
+  const artQ = [];
+  let artBusy = 0;
+  function artPump() {
+    while (artBusy < 3 && artQ.length) {
+      const [q, done] = artQ.shift();
+      artBusy++;
+      API.musicArtworkSearch(q, 4).then(v => {
+        const list = items(v);
+        const hit = list.map(x => x.imageUrl || x.thumbUrl || '').find(Boolean) || '';
+        done.ok(hit);
+      }).catch(done.no).finally(() => { artBusy--; artPump(); });
+    }
+  }
+  const artLookup = q => new Promise((ok, no) => { artQ.push([q, { ok, no }]); artPump(); });
+  function songArtQuery(r) {
+    const title = String(r.clean_title || r.title || '').replace(/\.(mp3|flac|m4a|ogg|opus|wav|aac)$/i, '');
+    const by = String(r.artist || r.uploader || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim();
+    if (!title) return '';
+    const bare = x => x.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    return (r.provider === 'youtube' || !r.provider) && by && !bare(title).includes(bare(by)) && !/^\w+\d{3,}$/.test(by) ? `${by} ${title}` : title;
+  }
+  function songArt(r) {
+    const direct = r.artworkUrl || r.artwork_url || r.coverArtUrl || r.imageUrl || '';
+    if (direct) return direct;
+    const q = songArtQuery(r).slice(0, 120);
+    const thumb = r.thumbnail || r.thumb || '';
+    if (!q) return thumb;
+    need('mart:' + q.toLowerCase(), () => artLookup(q), 86400000);
+    return val('mart:' + q.toLowerCase()) || thumb;
+  }
+  const songImg = r => ({ img: songArt(r), imgc: 'sq', alt: r.clean_title || r.title || 'Song' });
   R.musicfind = {
     tab: 'music', large: 'Request music', title: 'Request music',
     body(p) {
@@ -1381,7 +1450,7 @@
         const key = 'mus:' + pr.id;
         LISTS[key] = rows;
         h += group(rows.map((r, i) => row({
-          lead: noteTile(), t: r.clean_title || r.title || 'Song',
+          ...songImg(r), t: r.clean_title || r.title || 'Song',
           s: [r.uploader, r.duration ? `${Math.floor(r.duration / 60)}:${String(Math.round(r.duration % 60)).padStart(2, '0')}` : '', r.bitrate ? `${r.bitrate} kbps` : '', r.size ? fmtBytes(r.size) : ''].filter(Boolean).join(' · '),
           right: (r.provider === 'youtube' ? `<button class="ib sm"${act('mprev', { k: key, i })} aria-label="Preview">${ic('play')}</button>` : '') + btn('Request', { sm: 1, k: softK(), act: 'mreq', p: { k: key, i } }),
         })), { h: name });
@@ -1399,11 +1468,11 @@
         const q = val('musicQueue') || {};
         const proc = q.processing ? [q.processing] : [];
         const queued = q.queued || [], hist = q.history || [];
-        let h = group(proc.map(x => row({ lead: noteTile(), t: x.title || 'Song', s: [x.artist, x.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(x.progress || 5, { wavy: 1 }) })), { h: 'Now' });
-        h += group(queued.map(x => row({ lead: noteTile(), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: btn('Cancel', { sm: 1, k: softK(), act: 'mcancel', p: { id: x.request_id || x.id } }) })), { h: 'Waiting' });
+        let h = group(proc.map(x => row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, x.stage || 'Downloading'].filter(Boolean).join(' · '), x: bar(x.progress || 5, { wavy: 1 }) })), { h: 'Now' });
+        h += group(queued.map(x => row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, 'Waiting'].filter(Boolean).join(' · '), right: btn('Cancel', { sm: 1, k: softK(), act: 'mcancel', p: { id: x.request_id || x.id } }) })), { h: 'Waiting' });
         h += group(hist.slice(0, 30).map(x => {
           const ok = /IMPORTED|DONE|COMPLETE/i.test(x.status || '');
-          return row({ lead: noteTile(), t: x.title || 'Song', s: [x.artist, ok ? 'Added' : (x.error || 'Failed'), ago(x.finished_at)].filter(Boolean).join(' · '),
+          return row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, ok ? 'Added' : (x.error || 'Failed'), ago(x.finished_at)].filter(Boolean).join(' · '),
             right: ok ? pill('Added', 'ok') : btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id: x.request_id || x.id } }) });
         }), { h: 'Earlier' });
         if (!proc.length && !queued.length && !hist.length) h = empty({ ic: 'note', t: 'No requests yet', s: 'Songs you ask for show up here while they download.', b: btn('Request music', { go: 'musicfind' }) });
@@ -1665,7 +1734,7 @@
     return chs.slice().sort((a, b) => (chNum(a) ?? 1e9) - (chNum(b) ?? 1e9))[0];
   }
   function mangaRow(m, o = {}) {
-    return row({ img: m.cover_url || m.coverUrl || m.image || '', imgc: 'po', t: m.title || 'Manga', s: o.s || [m.authors && m.authors[0], m.latest_chapter ? `Chapter ${m.latest_chapter}` : '', srcName(m.source)].filter(Boolean).join(' · '), chev: 1, go: 'mseries', p: mParams(m) });
+    return row({ img: mangaCover(m), imgc: 'po', t: m.title || 'Manga', s: o.s || [m.authors && m.authors[0], m.latest_chapter ? `Chapter ${m.latest_chapter}` : '', srcName(m.source)].filter(Boolean).join(' · '), chev: 1, go: 'mseries', p: mParams(m) });
   }
   R.mfind = {
     tab: 'read', large: 'Find manga', title: 'Find manga',
@@ -1702,7 +1771,7 @@
         const order = ui('mord', 'new');
         const list = order === 'new' ? sorted : sorted.slice().reverse();
         const nextCh = chapterFor(chs, lib);
-        const cover = p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '';
+        const cover = mangaCover(p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '');
         const status = v.chapter_status || {};
         let h = `<div class="bkh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'bki', p.t)}<h1>${esc(p.t || 'Manga')}</h1>` +
           `<div class="alm">${esc([chs.length ? `${chs.length} chapters` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
@@ -2098,7 +2167,7 @@
       }
       case 'mprev': {
         const r = (LISTS[p.k] || [])[+p.i];
-        if (r) store('previewPlayer')?.play({ key: 'pm3prev:' + r.url, id: r.url, url: r.url, title: r.clean_title || r.title, sub: r.uploader || 'Preview', provider: r.provider || 'youtube', duration: r.duration || 0 }, []);
+        if (r) store('previewPlayer')?.play({ key: 'pm3prev:' + r.url, id: r.url, url: r.url, title: r.clean_title || r.title, sub: r.uploader || 'Preview', provider: r.provider || 'youtube', duration: r.duration || 0, artworkUrl: songArt(r) }, []);
         break;
       }
       case 'mcancel': API.musicCancel(p.id).then(() => { refresh('musicQueue'); render(true); toast('Cancelled'); }).catch(e => toast(e.message || "Couldn't cancel")); break;
