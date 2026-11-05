@@ -2269,8 +2269,11 @@ function musicCinemaView() {
       if (String(item?.source || '').toLowerCase() !== 'navidrome') this.queueArtworkResolution(item);
       // Pointer-down warming is opportunistic; never make a click wait for a
       // separate range request before attaching the real audio stream.
+      // With autoplay on, a library song starts a song radio: it plays alone
+      // and the player fills Up next with similar songs from the library.
+      const radio = target.provider === 'navidrome' && player?.autoplay;
       player?.warm?.(target);
-      player?.play(target, this.previewLibraryQueue(item));
+      player?.play(target, radio ? [target] : this.previewLibraryQueue(item));
     },
 
     libraryPreviewState(item) {

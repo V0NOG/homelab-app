@@ -1500,6 +1500,11 @@ document.addEventListener('alpine:init', () => {
     shuffle: false,
     repeat: false,
     expanded: false,
+    // Autoplay ("song radio"): when the queue is about to run out, append
+    // library songs like the one playing. On unless the user turns it off.
+    autoplay: (() => { try { return localStorage.getItem('hl_music_autoplay') !== 'off'; } catch { return true; } })(),
+    autoplayLoading: false,
+    _autoplayFor: '',
     _audioEl: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
@@ -1643,6 +1648,56 @@ document.addEventListener('alpine:init', () => {
         } catch {}
       }
       try { Alpine.store('nowPlaying').surface = 'preview'; } catch {}
+      this._maybeAutoplay();
+    },
+
+    toggleAutoplay() {
+      this.autoplay = !this.autoplay;
+      try { localStorage.setItem('hl_music_autoplay', this.autoplay ? 'on' : 'off'); } catch {}
+      if (this.autoplay) { this._autoplayFor = ''; this._maybeAutoplay(); }
+      else this.queue = (this.queue || []).filter(row => !row?.autoplay || row.key === this.openKey);
+    },
+
+    // Songs the user queued themselves, then the autoplay picks. Up next
+    // lists show the picks under their own "Recommended" heading.
+    upcomingQueued() { return this.upcoming().filter(row => !row?.autoplay); },
+    upcomingAutoplay() { return this.upcoming().filter(row => row?.autoplay); },
+
+    _maybeAutoplay() {
+      const item = this.item;
+      if (!this.autoplay || !item || item.mediaKind === 'audiobook' || item.provider !== 'navidrome') return;
+      const seedId = String(item.id || '').trim();
+      if (!seedId || this._autoplayFor === this.openKey) return;
+      const index = this.queue.findIndex(row => row?.key === this.openKey);
+      // Only top up when fewer than three songs are left after this one, so a
+      // playlist or album plays through before the radio takes over.
+      if (index >= 0 && this.queue.length - 1 - index >= 3) return;
+      const forKey = this.openKey;
+      this._autoplayFor = forKey;
+      const exclude = this.queue.filter(row => row?.provider === 'navidrome').map(row => String(row.id || '')).filter(Boolean);
+      this.autoplayLoading = true;
+      Promise.resolve(API.naviSimilar?.(seedId, 20, exclude)).then(res => {
+        if (this.openKey !== forKey || !this.autoplay) return;
+        const have = new Set(this.queue.map(row => String(row?.id || '')));
+        const picks = (res?.items || []).filter(s => s?.id && !have.has(String(s.id))).map(s => {
+          const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
+          const streamUrl = API.naviTrackStreamUrl(s.id);
+          return {
+            key: 'radio:' + s.id, id: s.id, title: s.title || 'Song', sub: [s.artist, s.album].filter(Boolean).join(' · '),
+            artist: s.artist || '', album: s.album || '', url: streamUrl, streamUrl, provider: 'navidrome',
+            artworkUrl: cover, coverUrl: cover, duration: s.duration || 0, autoplay: true, reason: s.reason || 'Recommended',
+            sourceResult: { ...s },
+          };
+        });
+        if (!picks.length) return;
+        // The forward part of the queue runs from the current song to the end
+        // of the array (earlier songs only come back by wrapping), so the
+        // picks go at the end, after anything the user queued.
+        this.queue = this.queue.concat(picks);
+        this._prebufferedNext = null;
+        this._nextPreloadKey = '';
+        this.prebufferNext();
+      }).catch(() => {}).finally(() => { if (this.openKey === forKey) this.autoplayLoading = false; });
     },
 
     warm(item) {
@@ -1700,7 +1755,12 @@ document.addEventListener('alpine:init', () => {
       this.queue = (this.queue || []).filter(row => row?.key !== target.key);
       const currentIndex = Math.max(0, this.queue.findIndex(row => row?.key === this.openKey));
       if (position === 'next' && this.active) this.queue.splice(currentIndex + 1, 0, target);
-      else this.queue.push(target);
+      else {
+        // "Add to queue" goes ahead of autoplay picks, like other players.
+        const radioAt = this.active ? this.queue.findIndex((row, i) => i > currentIndex && row?.autoplay) : -1;
+        if (radioAt >= 0) this.queue.splice(radioAt, 0, target);
+        else this.queue.push(target);
+      }
       if (!this.active) this.play(target, this.queue);
       this._prebufferedNext = null;
       this._nextPreloadKey = '';
@@ -1717,6 +1777,7 @@ document.addEventListener('alpine:init', () => {
 
     clearUpcoming() {
       this.queue = this.item ? [this.item] : [];
+      this._autoplayFor = this.openKey;
       this._prebufferedNext = null;
       this._nextPreloadKey = '';
     },
