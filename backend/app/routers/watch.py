@@ -23,7 +23,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Optional
-from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -390,9 +390,9 @@ async def _json_body(req: Request) -> dict:
     return body if isinstance(body, dict) else {}
 
 
-async def _send(method: str, path: str, params: dict, body: Optional[dict] = None) -> int:
+async def _send(method: str, path: str, params: dict, body: Optional[dict] = None, *, timeout: float = 10.0) -> int:
     try:
-        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             r = await client.request(method, f"{jf._base()}{path}", headers=jf._headers(), params=params, json=body)
         return r.status_code
     except Exception:
@@ -894,7 +894,15 @@ async def stream_trickplay(token: str, index: int):
 # ── missing subtitles: ask Jellyfin's subtitle providers (OpenSubtitles) ─────
 
 _LANG_RE = re.compile(r"^[a-z]{3}$")
-SUBTITLE_WAIT_SECONDS = 12.0
+# Jellyfin answers the download request only after the plugin has signed in to
+# opensubtitles.com, fetched a link and saved the file, which can take well over
+# ten seconds. It answers 204 even when the download failed, so success is only
+# known once the new track shows up on the item.
+SUBTITLE_SEARCH_SECONDS = 25.0
+SUBTITLE_DOWNLOAD_SECONDS = 45.0
+SUBTITLE_WAIT_SECONDS = 15.0
+SUBTITLE_BUDGET_SECONDS = 80.0   # the browser gives up on this request after 90 s
+SUBTITLE_ATTEMPTS = 2            # each download counts against the daily opensubtitles quota
 
 
 def _rank_subtitle(option: dict) -> tuple:
@@ -917,25 +925,39 @@ async def fetch_missing_subtitles(uid: str, session: StreamSession, language: st
     Jellyfin does the work (its OpenSubtitles plugin searches by file hash and
     name, then stores the file); we pick the closest match, wait for the
     new stream to appear on the item and return the playable tracks.
+
+    A slow download is waited for, never abandoned for the next match: that
+    would spend more of the daily quota and still show nothing.
     """
     found = await _source_subtitles(uid, session)
     if found:
         return found
+    budget_end = time.monotonic() + SUBTITLE_BUDGET_SECONDS
     options = await jf._get(f"/Items/{session.item_id}/RemoteSearch/Subtitles/{language}",
-                            timeout=25.0, isPerfectMatch="false")
+                            timeout=SUBTITLE_SEARCH_SECONDS, isPerfectMatch="false")
     options = [o for o in options if isinstance(o, dict) and o.get("Id")] if isinstance(options, list) else []
     if not options:
         return {}
-    for option in sorted(options, key=_rank_subtitle, reverse=True)[:3]:
-        status = await _send("POST", f"/Items/{session.item_id}/RemoteSearch/Subtitles/{option['Id']}", {})
-        if status >= 400:
-            continue
-        deadline = time.monotonic() + SUBTITLE_WAIT_SECONDS
-        while time.monotonic() < deadline:
-            await asyncio.sleep(1.5)
+    for option in sorted(options, key=_rank_subtitle, reverse=True)[:SUBTITLE_ATTEMPTS]:
+        left = budget_end - time.monotonic()
+        if left < 5:
+            break
+        sub_id = quote(str(option["Id"]), safe="")
+        status = await _send("POST", f"/Items/{session.item_id}/RemoteSearch/Subtitles/{sub_id}", {},
+                             timeout=min(SUBTITLE_DOWNLOAD_SECONDS, left))
+        if 400 <= status < 599:
+            continue  # refused outright (not allowed, unknown id): nothing was downloaded
+        # 204, or no answer yet (599): the file may still be on its way, so wait for it.
+        deadline = min(time.monotonic() + SUBTITLE_WAIT_SECONDS, budget_end)
+        while True:
             found = await _source_subtitles(uid, session)
             if found:
                 return found
+            if time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(1.5)
+        if status == 599:
+            break  # Jellyfin is still busy with this download: don't start another
     return {}
 
 

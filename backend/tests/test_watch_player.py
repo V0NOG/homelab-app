@@ -182,7 +182,7 @@ def test_missing_subtitles_are_downloaded_best_match_first(monkeypatch):
             return {"Id": "item0001", "Type": "Movie", "RunTimeTicks": 3600 * T, "MediaSources": [{"Id": "source01", "MediaStreams": streams}]}
         return {"Items": []}
 
-    async def fake_send(method, path, params, body=None):
+    async def fake_send(method, path, params, body=None, timeout=10.0):
         if "/RemoteSearch/Subtitles/" in path:
             downloaded.append(path.rsplit("/", 1)[-1])
         return 204
@@ -198,3 +198,64 @@ def test_missing_subtitles_are_downloaded_best_match_first(monkeypatch):
     assert downloaded == ["hash"]
     assert [s["index"] for s in res.json()["subtitles"]] == [2]
     assert res.json()["subtitles"][0]["url"].endswith("/subs/2.vtt")
+
+
+def _subtitle_fetch_setup(monkeypatch, *, send_status, appears_after_polls):
+    """A title without subtitles whose download Jellyfin answers with `send_status`
+    (599 = no answer before our timeout) and whose track shows up after N item reads."""
+    watch._SESSIONS.clear()
+    client, headers, _calls = _client(monkeypatch, direct=True)
+    sent, reads = [], []
+    monkeypatch.setattr(watch, "SUBTITLE_WAIT_SECONDS", 0.5)
+
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr(watch.asyncio, "sleep", no_sleep)
+
+    async def fake_get(path, **params):
+        if "/RemoteSearch/Subtitles/" in path:
+            return [{"Id": f"919898_srt-eng-{n}", "DownloadCount": 10 - n} for n in range(1, 5)]
+        if path.startswith("/Users/viewer-1/Items/"):
+            streams = [{"Type": "Video", "Index": 0}, {"Type": "Audio", "Index": 1}]
+            if sent:
+                reads.append(1)
+            if sent and appears_after_polls is not None and len(reads) > appears_after_polls:
+                streams.insert(0, {"Type": "Subtitle", "Index": 0, "Codec": "subrip", "Language": "eng", "IsExternal": True})
+            return {"Id": "item0001", "Type": "Episode", "RunTimeTicks": 3600 * T, "MediaSources": [{"Id": "source01", "MediaStreams": streams}]}
+        return {"Items": []}
+
+    async def fake_send(method, path, params, body=None, timeout=10.0):
+        sent.append((path.rsplit("/", 1)[-1], timeout))
+        return send_status
+
+    monkeypatch.setattr(jf, "_get", fake_get)
+    monkeypatch.setattr(watch, "_send", fake_send)
+    watch._store(watch.StreamSession(token="tok", user="viewer-1", item_id="item0001", media_source_id="source01",
+                                     play_session_id="p", kind="file", locator="x", subtitles={}, audio_index=1,
+                                     runtime_seconds=3600))
+    return client.post("/api/v1/watch/stream/tok/subtitles/fetch", json={"language": "eng"}, headers=headers), sent
+
+
+def test_slow_subtitle_download_is_waited_for_not_repeated(monkeypatch):
+    # Jellyfin still busy saving the file when our request gives up: the track
+    # that arrives a little later is returned, and no second download is spent.
+    res, sent = _subtitle_fetch_setup(monkeypatch, send_status=599, appears_after_polls=3)
+    assert res.status_code == 200
+    assert [s["index"] for s in res.json()["subtitles"]] == [0]
+    assert [sub for sub, _ in sent] == ["919898_srt-eng-1"]
+    assert sent[0][1] >= 30  # the download gets far longer than a normal Jellyfin call
+
+
+def test_subtitle_download_that_never_lands_tries_one_more_match_at_most(monkeypatch):
+    # 204 but no track (quota used up, bad file): one more match, never all of them.
+    res, sent = _subtitle_fetch_setup(monkeypatch, send_status=204, appears_after_polls=None)
+    assert res.status_code == 200
+    assert res.json()["subtitles"] == []
+    assert [sub for sub, _ in sent] == ["919898_srt-eng-1", "919898_srt-eng-2"]
+
+
+def test_subtitle_download_timeout_without_a_track_stops_after_one(monkeypatch):
+    res, sent = _subtitle_fetch_setup(monkeypatch, send_status=599, appears_after_polls=None)
+    assert res.json()["subtitles"] == []
+    assert len(sent) == 1
