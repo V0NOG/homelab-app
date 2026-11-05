@@ -718,6 +718,7 @@ const API = (() => {
       }
       return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream`;
     },
+    naviSimilar:           (id, limit = 20, exclude = []) => get(`/api/v1/navidrome/similar/${encodeURIComponent(id || '')}?` + qs({ limit, exclude: (exclude || []).slice(0, 200).join(',') }), { timeoutMs: 12000 }),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),
