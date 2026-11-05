@@ -4,6 +4,30 @@ const PiMediaScriptLoads = new Map();
 const PiMediaSettingIcons = {apps:'<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',account:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',ereaders:'<svg viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 6.5h6M9 10h6M9 13.5h4"/></svg>',health:'<svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',storage:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',library:'<svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 5 3.5-1 2 15.5-3.5 1z"/></svg>',manga:'<svg viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H2zM22 5h-7a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H22z"/></svg>',navidrome:'<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>'};
 window.pmSettingIcon = key => PiMediaSettingIcons[key] || '';
 
+// Artwork for the lock screen, Control Center and the Android media
+// notification. The OS picks the size it wants, so list several. Watch
+// images take ?w= so those get real sizes; other art repeats one URL.
+window.pmMediaArtwork = (sources = []) => {
+  const out = [];
+  const seen = new Set();
+  for (const source of sources) {
+    const raw = typeof source === 'string' ? source : source?.src;
+    if (!raw || seen.has(raw)) continue;
+    seen.add(raw);
+    let url;
+    try { url = new URL(raw, location.href); } catch { continue; }
+    const ratio = Number(source?.ratio || 1);
+    const sized = url.protocol.startsWith('http') && /\/api\/v1\/watch\/img\//.test(url.pathname);
+    for (const w of [96, 256, 512, 1024]) {
+      const h = Math.round(w * ratio);
+      let src = url.href;
+      if (sized) { const u = new URL(url.href); u.searchParams.set('w', String(w)); src = u.href; }
+      out.push({ src, sizes: `${w}x${h}` });
+    }
+  }
+  return out;
+};
+
 window.PiMediaLoadScript = (src, globalName = '') => {
   if (globalName && window[globalName]) return Promise.resolve(window[globalName]);
   if (PiMediaScriptLoads.has(src)) return PiMediaScriptLoads.get(src);
@@ -1897,26 +1921,51 @@ document.addEventListener('alpine:init', () => {
 
     _syncMediaSession() {
       if (!('mediaSession' in navigator) || !this.item) return;
+      const ms = navigator.mediaSession;
+      const it = this.item;
+      const book = it.mediaKind === 'audiobook';
+      const art = it.artworkUrl || it.coverUrl || it.artworkThumbUrl || it.imageUrl || it.thumbnail || it.selectedSnapshot?.artworkUrl || it.selectedSnapshot?.coverUrl || '';
+      const meta = {
+        title: it.title || 'Preview',
+        artist: it.artist || it.sub || it.uploader || '',
+        album: book ? (it.bookTitle || it.album || 'Audiobook') : (it.album || ''),
+        artwork: window.pmMediaArtwork([art || '/icons/pwa-512.png']),
+      };
+      // Only replace metadata when it changes, so the lock screen art
+      // doesn't flicker on every play/pause.
+      const sig = JSON.stringify([meta.title, meta.artist, meta.album, art]);
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: this.item.title || 'Preview',
-          artist: this.item.artist || this.item.sub || this.item.uploader || '',
-          album: this.item.album || 'PiMedia',
-        });
-        navigator.mediaSession.setActionHandler('play', () => this._audioEl?.play?.().catch(() => {}));
-        navigator.mediaSession.setActionHandler('pause', () => this._audioEl?.pause?.());
-        navigator.mediaSession.setActionHandler('seekto', detail => {
-          if (Number.isFinite(detail.seekTime) && this._audioEl) this._audioEl.currentTime = detail.seekTime;
-        });
-        navigator.mediaSession.setActionHandler('seekbackward', detail => {
-          if (this._audioEl) this._audioEl.currentTime = Math.max(0, this._audioEl.currentTime - (detail.seekOffset || 10));
-        });
-        navigator.mediaSession.setActionHandler('seekforward', detail => {
-          if (this._audioEl) this._audioEl.currentTime = Math.min(this.duration || Infinity, this._audioEl.currentTime + (detail.seekOffset || 10));
-        });
-        navigator.mediaSession.setActionHandler('nexttrack', () => this.next());
-        navigator.mediaSession.setActionHandler('previoustrack', () => this.previous());
+        if (this._mediaSig !== sig || !ms.metadata) {
+          ms.metadata = new MediaMetadata(meta);
+          this._mediaSig = sig;
+        }
       } catch {}
+      const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
+      const audio = () => this._audioEl;
+      set('play', () => audio()?.play?.().catch(() => {}));
+      set('pause', () => audio()?.pause?.());
+      set('stop', () => audio()?.pause?.());
+      set('seekto', detail => {
+        const a = audio();
+        if (!a || !Number.isFinite(detail?.seekTime)) return;
+        if (detail.fastSeek && typeof a.fastSeek === 'function') a.fastSeek(detail.seekTime);
+        else a.currentTime = detail.seekTime;
+        this.time = detail.seekTime;
+        this._syncMediaPosition();
+      });
+      // iOS shows skip-interval buttons instead of previous/next whenever
+      // seek handlers exist. Songs get previous/next like a music app;
+      // audiobooks get 15s back / 30s forward like a podcast app.
+      const skip = (delta) => {
+        const a = audio();
+        if (!a) return;
+        a.currentTime = Math.max(0, Math.min(this.duration || Infinity, a.currentTime + delta));
+        this._syncMediaPosition();
+      };
+      set('seekbackward', book ? (d => skip(-(d?.seekOffset || 15))) : null);
+      set('seekforward', book ? (d => skip(d?.seekOffset || 30)) : null);
+      set('previoustrack', () => this.previous());
+      set('nexttrack', this.queue.length > 1 ? () => this.next() : null);
     },
 
     _syncMediaPosition() {
