@@ -811,6 +811,59 @@
     const meta = [watchKind(t), (t.genres || []).slice(0, 2).join(', '), t.year].filter(Boolean).join(' · ');
     return `<div class="dh">${img(t.backdrop || t.poster, 'dhi', '')}<div class="dhg"></div><div class="dhc">${t.logo ? img(t.logo, 'dhl', t.title) : `<h1 class="dht">${esc(t.series_title || t.title)}</h1>`}<div class="dhm">${esc(meta)}</div></div></div>`;
   }
+  // TMDB's season list for a library series, so seasons that aren't
+  // downloaded yet can be shown and fetched (same idea as the desktop Watch page).
+  const normT = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  function seriesCatalog(id, t) {
+    const key = 'wcat:' + id;
+    if (!t || t.type !== 'series') return null;
+    need(key, async () => {
+      let tmdb = t.tmdb_id;
+      const name = t.series_title || t.title;
+      if (!tmdb && name) {
+        const seeds = await API.torrentRecommendationSeeds(name, 6);
+        const tv = (seeds.items || []).filter(r => r.type === 'tv' && r.tmdbId);
+        const m = tv.find(r => normT(r.title) === normT(name) && (!t.year || +r.year === +t.year)) || tv.find(r => normT(r.title) === normT(name));
+        tmdb = m && m.tmdbId;
+      }
+      if (!tmdb) return { tmdbId: null, seasons: [] };
+      const d = await API.torrentMediaDetails('tv', tmdb);
+      return { tmdbId: tmdb, seasons: (d.seasons || []).filter(x => +x.number > 0) };
+    }, 600000);
+    return val(key);
+  }
+  function tmdbSeason(tmdb, n) {
+    if (!tmdb || !n) return null;
+    const key = 'wsep:' + tmdb + ':' + n;
+    need(key, () => API.torrentMediaSeasonDetails('tv', tmdb, n), 600000);
+    return val(key);
+  }
+  // Library seasons merged with TMDB's. state: owned | partial | missing.
+  function seasonRows(v, cat) {
+    const rows = new Map();
+    for (const s of v.seasons || []) {
+      const n = Number(s.number != null ? s.number : -1);
+      rows.set(n >= 0 ? 'n' + n : 'id' + s.id, { id: s.id, number: n, title: s.title || 'Season ' + s.number, owned: +s.count || 0, total: 0 });
+    }
+    for (const s of (cat && cat.seasons) || []) {
+      const n = +s.number, aired = +s.airedEpisodeCount || 0, r = rows.get('n' + n);
+      if (r) { r.total = aired; continue; }
+      if (aired) rows.set('n' + n, { id: null, number: n, title: 'Season ' + n, owned: 0, total: aired });
+    }
+    return [...rows.values()].sort((a, b) => (a.number < 0 ? 999 : a.number) - (b.number < 0 ? 999 : b.number))
+      .map(r => ({ ...r, state: !r.id ? 'missing' : (r.total && r.owned < r.total ? 'partial' : 'owned') }));
+  }
+  const nEp = n => `${n} episode${n === 1 ? '' : 's'}`;
+  function seasonNote(r) {
+    if (r.state === 'missing') return 'Not downloaded · ' + nEp(r.total);
+    if (r.state === 'partial') return `${r.owned} of ${r.total} episodes`;
+    return r.owned ? nEp(r.owned) : '';
+  }
+  const airedOnly = eps => { const today = new Date().toISOString().slice(0, 10); return (eps || []).filter(e => !e.airDate || e.airDate <= today); };
+  function missingEp(e, t, id, n) {
+    const meta = ['Not downloaded', e.airDate ? String(e.airDate).slice(0, 4) : ''].filter(Boolean).join(' · ');
+    return `<div class="ep miss"${B + act('getseason', { id, n, e: e.number })}><div class="epi">${img(t.backdrop || t.poster, '', e.name)}<span class="epdl">${ic('get')}</span></div><div class="ept"><div class="r1">${esc(e.number + '. ' + (e.name || 'Episode ' + e.number))}</div><div class="r2 warn">${esc(meta)}</div>${e.overview ? `<p>${esc(e.overview.slice(0, 160))}</p>` : ''}</div></div>`;
+  }
   R.title = {
     tab: 'watch', hero: true, kind: 'detail',
     title: p => { const v = val('witem:' + p.id + ':' + ui('season_' + p.id, '')); return (v && v.item && (v.item.series_title || v.item.title)) || ''; },
@@ -841,17 +894,47 @@
         h += `<div class="meta">${t.rating ? pill(t.rating) : ''}${t.quality ? pill(t.quality) : ''}${t.has_subtitles ? pill('CC') : ''}${t.score ? `<span class="score">${ic('star')} ${esc(Number(t.score).toFixed(1))}</span>` : ''}${t.runtime_seconds && !series ? `<span>${esc(fmtDur(t.runtime_seconds))}</span>` : ''}${series && v.seasons ? `<span>${v.seasons.length} season${v.seasons.length === 1 ? '' : 's'}</span>` : ''}</div></div>`;
         if (series) {
           const seasons = v.seasons || [];
+          const cat = seriesCatalog(p.id, t);
+          const rows = seasonRows(v, cat);
+          const missing = rows.filter(r => r.state === 'missing');
+          const ms = +ui('mseason_' + p.id, 0);
+          const mrow = ms ? rows.find(r => r.number === ms && r.state === 'missing') : null;
           const curS = seasons.find(s => s.id === v.season_id) || seasons[0];
+          const curRow = mrow || rows.find(r => r.id && curS && r.id === curS.id);
+          const sNum = mrow ? ms : Number((curS && curS.number) || 0);
+          const tm = cat && cat.tmdbId;
           const picker = ios()
-            ? `<button class="smenu"${sh('seasons', { id: p.id })}>${esc((curS && curS.title) || 'Season')} ${ic('updown')}</button>`
-            : `<div class="tabs">${seasons.map(s => `<button class="${s.id === v.season_id ? 'on' : ''}"${act('season', { id: p.id, s: s.id })}>${esc(s.title || 'Season ' + s.number)}</button>`).join('')}</div>`;
-          const eps = (v.episodes || []).map(e => {
-            const pr = e.played ? 100 : pct(e.progress_pct);
-            const meta = [e.runtime_seconds ? fmtDur(e.runtime_seconds) : '', e.played ? 'Watched' : ''].filter(Boolean).join(' · ');
-            return `<div class="ep"${B + act('playv', { id: e.id })}><div class="epi">${img(e.thumb || e.backdrop || t.backdrop, '', e.title)}${pr ? bar(pr) : ''}</div><div class="ept"><div class="r1">${esc(e.episode != null ? e.episode + '. ' : '')}${esc(e.title)}</div><div class="r2">${esc(meta)}</div>${e.overview ? `<p>${esc(e.overview.slice(0, 160))}</p>` : ''}</div></div>`;
-          }).join('');
-          h += seasons.length ? `<div class="pad">${picker}</div><div class="eps">${eps || empty({ ic: 'tv', t: 'No episodes in this season yet' })}</div>` : '';
-          h += group([row({ icon: 'get', t: 'Get missing seasons', s: 'Find releases for seasons you don\'t have yet', chev: 1, act: 'gettitle', p: { id: p.id } })]);
+            ? `<button class="smenu"${sh('seasons', { id: p.id })}>${esc(mrow ? mrow.title : (curS && curS.title) || 'Season')} ${ic('updown')}</button>`
+            : `<div class="tabs">${rows.map(r => r.id
+              ? `<button class="${!mrow && r.id === v.season_id ? 'on' : ''}"${act('season', { id: p.id, s: r.id })}>${esc(r.title)}</button>`
+              : `<button class="miss${mrow && r.number === ms ? ' on' : ''}"${act('mseason', { id: p.id, n: r.number })}>${esc(r.title)}</button>`).join('')}</div>`;
+          const note = curRow ? seasonNote(curRow) : '';
+          const tsd = tmdbSeason(tm, sNum);
+          let eps;
+          if (mrow) {
+            const aired = airedOnly(tsd && tsd.episodes);
+            h += `<div class="pad">${picker}</div><div class="count warn">${esc(note)}</div>`;
+            h += `<div class="pad">${btn('Download season ' + ms, { full: 1, ic: 'get', act: 'getseason', p: { id: p.id, n: ms } })}</div>`;
+            eps = tsd ? aired.map(e => missingEp(e, t, p.id, ms)).join('') : skel('list');
+            h += `<div class="eps">${eps}</div>`;
+          } else {
+            const have = new Set((v.episodes || []).map(e => Number(e.episode)));
+            const gaps = airedOnly(tsd && tsd.episodes).filter(e => !have.has(Number(e.number)));
+            const list = (v.episodes || []).map(e => {
+              const pr = e.played ? 100 : pct(e.progress_pct);
+              const meta = [e.runtime_seconds ? fmtDur(e.runtime_seconds) : '', e.played ? 'Watched' : ''].filter(Boolean).join(' · ');
+              return [Number(e.episode) || 0, `<div class="ep"${B + act('playv', { id: e.id })}><div class="epi">${img(e.thumb || e.backdrop || t.backdrop, '', e.title)}${pr ? bar(pr) : ''}</div><div class="ept"><div class="r1">${esc(e.episode != null ? e.episode + '. ' : '')}${esc(e.title)}</div><div class="r2">${esc(meta)}</div>${e.overview ? `<p>${esc(e.overview.slice(0, 160))}</p>` : ''}</div></div>`];
+            }).concat(gaps.map(e => [Number(e.number), missingEp(e, t, p.id, sNum)])).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+            eps = list;
+            if (seasons.length) {
+              h += `<div class="pad">${picker}</div>`;
+              if (gaps.length) h += `<div class="count">${esc(note)}</div><div class="pad">${btn(`Get ${gaps.length} missing episode${gaps.length === 1 ? '' : 's'}`, { full: 1, k: softK(), ic: 'get', act: 'getseason', p: { id: p.id, n: sNum } })}</div>`;
+              h += `<div class="eps">${eps || empty({ ic: 'tv', t: 'No episodes in this season yet' })}</div>`;
+            }
+          }
+          h += missing.length
+            ? group([row({ icon: 'get', t: missing.length === 1 ? `Download ${missing[0].title}` : `Download ${missing.length} missing seasons`, s: missing.length === 1 ? seasonNote(missing[0]) : missing.map(r => 'S' + r.number).join(', ') + ' aren\'t in your library', chev: 1, act: missing.length === 1 ? 'getseason' : 'mseason', p: { id: p.id, n: missing[0].number } })])
+            : group([row({ icon: 'get', t: 'Get missing seasons', s: 'Find releases for seasons you don\'t have yet', chev: 1, act: 'gettitle', p: { id: p.id } })]);
         }
         const sim = v.similar || [];
         if (sim.length) h += H('More like this') + rail(sim.map(x => poster(x)).join(''), 'posters');
@@ -1339,12 +1422,14 @@
       const seasons = (d.seasons || []).filter(x => x.number > 0);
       const season = +ui('gs_' + p.tmdb, 0) || (seasons.length ? seasons[seasons.length - 1].number : 1);
       const lib = (d.libraryEpisodes || {})[String(season)] || [];
-      const query = series ? `${p.t} S${String(season).padStart(2, '0')}` : [p.t, p.y].filter(Boolean).join(' ');
+      const [gepS, gepE] = String(ui('gep_' + p.tmdb, '')).split(':');
+      const ep = series && +gepS === season ? +gepE || 0 : 0;
+      const query = series ? `${p.t} S${String(season).padStart(2, '0')}${ep ? 'E' + String(ep).padStart(2, '0') : ''}` : [p.t, p.y].filter(Boolean).join(' ');
       const rk = 'rel:' + kind + ':' + query;
       need(rk, () => API.torrentSearch(query, 'all', kindCat(kind), 1), 300000);
       const meta = [kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', (d.genres || []).slice(0, 2).join(', '), p.y].filter(Boolean).join(' · ');
       let h = `<div class="dh">${img(p.img, 'dhi', '')}<div class="dhg"></div><div class="dhc"><h1 class="dht">${esc(p.t)}</h1><div class="dhm">${esc(meta)}</div></div></div><div class="dbody">`;
-      h += pill('Not in your library', 'warnp');
+      if (!p.lib) h += pill('Not in your library', 'warnp');
       if (p.ov) h += `<p class="ov">${esc(p.ov)}</p>`;
       h += `<div class="meta">${d.rating ? `<span class="score">${ic('star')} ${esc(d.rating)}</span>` : ''}${series && d.seasonCount ? `<span>${d.seasonCount} season${d.seasonCount === 1 ? '' : 's'}</span>` : ''}${!series && d.runtime ? `<span>${esc(fmtDur(d.runtime * 60))}</span>` : ''}</div></div>`;
       if (series && seasons.length) {
@@ -1352,22 +1437,40 @@
         const s0 = seasons.find(x => x.number === season) || {};
         const have = lib.length, total = s0.airedEpisodeCount || s0.episodeCount || 0;
         if (total) h += `<div class="count">${have ? `You have ${have} of ${total} episodes` : `${total} episodes`}${s0.airDate ? ' · ' + esc(String(s0.airDate).slice(0, 4)) : ''}</div>`;
+        if (ep) h += `<div class="pad">${chips([{ l: 'Whole season', act: 'ui:gep_' + p.tmdb + ':' }, { l: 'Episode ' + ep, on: 1, act: 'ui:gep_' + p.tmdb + ':' + season + ':' + ep }])}</div>`;
       }
       const rel = D[rk];
       if (!rel || rel.status === 'loading') h += H('Releases') + skel('list');
       else if (rel.status === 'error') h += H('Releases') + errState('releases');
       else {
         const list = rankReleases(items(rel.v));
-        h += H(series ? `Releases for season ${season}` : 'Releases');
-        h += list.length ? group(releaseRows(list, { mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '' }), { f: 'PiMedia downloads on the server and adds it to Watch when it is done.' })
+        h += H(series ? (ep ? `Releases for S${season} E${ep}` : `Releases for season ${season}`) : 'Releases');
+        h += list.length ? group(releaseRows(list, { mt: p.t, my: p.y || '', mk: kind, cat: kindCat(kind), se: series ? season : '', ep: ep || '' }), { f: 'PiMedia downloads on the server and adds it to Watch when it is done.' })
           : empty({ ic: 'search', t: 'No releases found', s: 'Nobody is sharing this right now. Try again later, or search by name.', b: btn('Search by name', { k: softK(), go: 'find', p: { q: p.t } }) });
       }
       return h;
     },
   };
+  // Series page -> release picker for one season (or one episode) of a library show.
+  function getSeason(p) {
+    const v = val('witem:' + p.id + ':' + ui('season_' + p.id, '')) || {};
+    const t = v.item || {};
+    const cat = val('wcat:' + p.id) || {};
+    const tmdb = cat.tmdbId || t.tmdb_id;
+    const name = t.series_title || t.title || '';
+    closeSheet();
+    if (!tmdb) {
+      S.ui.fq = S.ui.fqRun = p.n ? `${name} S${String(p.n).padStart(2, '0')}${p.e ? 'E' + String(p.e).padStart(2, '0') : ''}` : name;
+      navTo('find');
+      return;
+    }
+    if (p.n) S.ui['gs_' + tmdb] = +p.n;
+    S.ui['gep_' + tmdb] = p.n && p.e ? `${p.n}:${p.e}` : '';
+    navTo('get', { tmdb, kind: 'tv', lib: 1, t: name, y: t.year || '', img: t.backdrop || t.poster || '', ov: (t.overview || '').slice(0, 240) });
+  }
   SH.getrel = p => {
     const r = (LISTS.rel || [])[+p.i] || {};
-    const what = p.se ? `${p.mt} · Season ${p.se}` : p.mt;
+    const what = p.se ? `${p.mt} · Season ${p.se}${p.ep ? ' · Episode ' + p.ep : ''}` : p.mt;
     return {
       title: 'Get this release?', size: 'alert',
       body: `<p class="altx"><b>${esc(what)}</b><br>${esc([r._q, fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '))}</p>` +
@@ -1379,10 +1482,11 @@
     if (!r) return;
     closeSheet();
     const season = p.se ? +p.se : null;
-    const title = season ? `${p.mt} S${String(season).padStart(2, '0')}` : (p.my ? `${p.mt} (${p.my})` : p.mt);
+    const episode = season && p.ep ? +p.ep : null;
+    const title = season ? `${p.mt} S${String(season).padStart(2, '0')}${episode ? 'E' + String(episode).padStart(2, '0') : ''}` : (p.my ? `${p.mt} (${p.my})` : p.mt);
     try {
       await API.torrentDownload(r.magnet, title, p.cat && p.cat !== 'all' ? p.cat : (r.category || 'movies'), {
-        media_title: p.mt, media_year: p.my || '', media_type: p.mk === 'movie' ? 'movie' : p.mk, season, episode: null,
+        media_title: p.mt, media_year: p.my || '', media_type: p.mk === 'movie' ? 'movie' : p.mk, season, episode,
       });
       refresh('torrents', 'dash');
       toast('Downloading. Follow it in Downloads');
@@ -2105,7 +2209,9 @@
   SH.seasons = p => {
     const season = ui('season_' + p.id, '');
     const v = val('witem:' + p.id + ':' + season) || {};
-    return { title: 'Seasons', body: group((v.seasons || []).map(s => row({ t: s.title || 'Season ' + s.number, s: s.count ? `${s.count} episodes` : '', right: s.id === v.season_id ? ic('check', 'tick') : '', act: 'season', p: { id: p.id, s: s.id } }))) };
+    const ms = +ui('mseason_' + p.id, 0);
+    const rows = seasonRows(v, val('wcat:' + p.id));
+    return { title: 'Seasons', body: group(rows.map(r => row({ t: r.title, s: seasonNote(r), cls: r.state === 'missing' ? 'miss' : '', right: (r.id ? !ms && r.id === v.season_id : ms === r.number) ? ic('check', 'tick') : (r.id ? '' : ic('get')), act: r.id ? 'season' : 'mseason', p: r.id ? { id: p.id, s: r.id } : { id: p.id, n: r.number } }))) };
   };
   SH.titlemore = p => {
     const season = ui('season_' + p.id, '');
@@ -2421,7 +2527,9 @@
       case 'classic': if (['offline', 'files', 'activity'].includes(v)) navTo(v); else classic(v); break;
       case 'settings': if ({ navidrome: 1, apps: 1, help: 1, users: 1 }[v]) navTo({ navidrome: 'navlink' }[v] || v); else classic('settings', () => { a$?.openSettingsSection?.(v); return true; }); break;
       case 'playv': playVideo(p.id); break;
-      case 'season': S.ui['season_' + p.id] = p.s; closeSheet(); render(true); break;
+      case 'season': S.ui['season_' + p.id] = p.s; S.ui['mseason_' + p.id] = 0; closeSheet(); render(true); break;
+      case 'mseason': S.ui['mseason_' + p.id] = +p.n || 0; closeSheet(); render(true); break;
+      case 'getseason': getSeason(p); break;
       case 'played':
       case 'fav': {
         const call = k === 'played' ? API.watchPlayed(p.id, !!+p.v) : API.watchFavorite(p.id, !!+p.v);
@@ -2437,6 +2545,11 @@
       case 'gettitle': {
         const v = val('witem:' + p.id + ':' + ui('season_' + p.id, '')) || {};
         const t = v.item || {};
+        if (t.type === 'series') {
+          const miss = seasonRows(v, val('wcat:' + p.id)).find(r => r.state === 'missing');
+          getSeason({ id: p.id, n: miss ? miss.number : 0 });
+          break;
+        }
         closeSheet();
         if (t.tmdb_id) navTo('get', { tmdb: t.tmdb_id, kind: t.type === 'series' ? 'tv' : 'movie', t: t.series_title || t.title, y: t.year || '', img: t.backdrop || t.poster || '', ov: (t.overview || '').slice(0, 240) });
         else { S.ui.fq = S.ui.fqRun = t.series_title || t.title || ''; navTo('find'); }
