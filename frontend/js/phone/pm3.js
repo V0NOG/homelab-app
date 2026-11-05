@@ -476,6 +476,47 @@
     return ios() ? `<div class="mini glass"${B + act('expand')}>${inner}</div>` : `<div class="amini"${B + act('expand')}>${inner}<i class="mprog" style="width:${prog}%"></i></div>`;
   }
 
+  /* ---------- now playing (music) ---------- */
+  // Full-screen player for songs. Audiobooks keep their own player
+  // (.pmAbPlayer), which previewPlayer.openExpanded() opens.
+  const fmtT = sec => { sec = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+  const npPct = pp => (pp && pp.duration ? Math.max(0, Math.min(100, (pp.time / pp.duration) * 100)) : 0);
+  function npArt(it) { return (it && (it.artworkUrl || it.coverUrl || it.thumbnail)) || ''; }
+  function npBg(art) { return `<div class="npbg"${art ? ` style="background-image:url(&quot;${esc(art)}&quot;)"` : ''}></div>`; }
+  function npHead(label, title) {
+    return ios()
+      ? `<button class="grabber"${act('back')} aria-label="Close"></button>`
+      : `<div class="nptop"><button class="ib"${act('back')} aria-label="Close">${ic('chevd')}</button><div><span>${esc(label)}</span><b>${esc(title)}</b></div><span class="ib"></span></div>`;
+  }
+  function npNothing() {
+    return `<div class="np">${npBg('')}<div class="npc">${npHead('Now playing', '')}<div class="nolyr">${ic('note')}<b>Nothing is playing</b><span>Pick a song in Music and it plays here.</span></div></div></div>`;
+  }
+  function npTimes(pp) {
+    return `<span data-npt>${fmtT(pp.time)}</span><span></span><span data-npr>${pp.duration ? '-' + fmtT(pp.duration - pp.time) : ''}</span>`;
+  }
+  let npTimer = 0;
+  function npTick() {
+    clearInterval(npTimer);
+    npTimer = 0;
+    if (!S.on || cur().r !== 'nowplaying') return;
+    npTimer = setInterval(() => {
+      const pp = store('previewPlayer');
+      const ph = shadow && shadow.getElementById('phone');
+      if (!pp || !ph || cur().r !== 'nowplaying') { clearInterval(npTimer); npTimer = 0; return; }
+      const bar = ph.querySelector('.np [data-npbar]');
+      if (bar) bar.style.width = npPct(pp).toFixed(2) + '%';
+      const t = ph.querySelector('.np [data-npt]'), rm = ph.querySelector('.np [data-npr]');
+      if (t) t.textContent = fmtT(pp.time);
+      if (rm) rm.textContent = pp.duration ? '-' + fmtT(pp.duration - pp.time) : '';
+    }, 500);
+  }
+  function openPlayer() {
+    const pp = store('previewPlayer');
+    if (!pp || !pp.active) return;
+    if (pp.item && pp.item.mediaKind === 'audiobook') { pp.openExpanded?.(); return; }
+    if (cur().r !== 'nowplaying') navTo('nowplaying');
+  }
+
   /* ---------- chrome ---------- */
   function downloadsBadge() {
     const d = val('dash');
@@ -554,14 +595,15 @@
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
     const off = app()?.browserOnline === false ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: `Saved items still work. Open Saved on this ${phoneName()} from Account.` }) : '';
-    const hideTabs = d.noTabs || (!ios() && S.tab === 'search');
+    const imm = !!d.imm;
+    const hideTabs = imm || d.noTabs || (!ios() && S.tab === 'search');
     const m = d.noMini ? '' : miniHTML();
     const fab = !ios() && root && (r === 'home' || r === 'watch')
       ? `<button class="fab${m ? ' up' : ''}"${go('dl')}>${ic('dl')}<span>Downloads</span>${downloadsBadge() ? `<span class="nb">${downloadsBadge()}</span>` : ''}</button>` : '';
-    const cls = ['app', S.plat, theme(), 'g-' + S.glass, hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
+    const cls = ['app', S.plat, theme(), 'g-' + S.glass, imm ? 'imm' : '', d.dark ? 'darkpage' : '', hero ? 'hero' : '', hideTabs ? 'notabs' : '', m ? 'hasmini' : '', 'bare', d.cls || ''].filter(Boolean).join(' ');
     return `<div class="${cls}" data-r="${r}">` +
       `<div class="scroll"><div class="content">${lt}${off}${main}</div></div>` +
-      (ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
+      (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
       m + fab + (hideTabs ? '' : tabbar()) +
       (S.sheet ? sheetHTML(S.sheet.n, S.sheet.p) : '') +
       (S.toast ? toastHTML(S.toast) : '') + '</div>';
@@ -593,6 +635,7 @@
       if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(sel[0], sel[1]); } catch { /* type=search */ } }
     }
     setThemeColor();
+    npTick();
   }
   function focusSearch() {
     setTimeout(() => { const i = shadow && shadow.querySelector('[data-search]'); if (i && !S.q) i.focus(); }, 60);
@@ -947,6 +990,45 @@
   };
 
   /* ---------- Read: books, audiobooks, manga ---------- */
+  R.nowplaying = {
+    tab: 'music', imm: true, dark: true, noMini: true, noTabs: true, title: 'Now playing',
+    body() {
+      const pp = store('previewPlayer');
+      if (!pp || !pp.active || !pp.item) return npNothing();
+      const it = pp.item, src = it.sourceResult || {};
+      const art = npArt(it);
+      const artist = it.artist || it.sub || '';
+      const toAlbum = src.albumId ? go('album', { id: src.albumId, name: it.album || src.album || '' }) : '';
+      const pp$ = pp.loading ? 'clock' : pp.playing ? 'pause' : 'play';
+      const tg = (k, on, l) => `<button class="ib tg${on ? ' on' : ''}"${act(k)} aria-label="${l}" aria-pressed="${on ? 'true' : 'false'}">${ic(k === 'npshuffle' ? 'shuffle' : 'repeat')}</button>`;
+      return `<div class="np">${npBg(art)}<div class="npc">` +
+        npHead(it.album ? 'Playing from album' : 'Now playing', it.album || '') +
+        `<div class="npart${pp.playing || pp.loading ? '' : ' paused'}">${img(art, '', it.album || it.title)}</div>` +
+        `<div class="npti"><div><b>${esc(it.title || 'Playing')}</b><span${toAlbum}>${esc(artist)}</span></div></div>` +
+        `<div class="npsc" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(npPct(pp))}"${act('npseek')}><div class="npbar"><i data-npbar style="width:${npPct(pp).toFixed(2)}%"></i></div><div class="nptm">${npTimes(pp)}</div></div>` +
+        `<div class="npctl">${ios() ? '' : tg('npshuffle', pp.shuffle, 'Shuffle')}<button class="ib"${act('prevtrack')} aria-label="Previous">${ic('prev')}</button><button class="ib npp"${act('pp')} aria-label="${pp.playing ? 'Pause' : 'Play'}">${ic(pp$)}</button><button class="ib"${act('nexttrack')} aria-label="Next"${pp.hasNext ? '' : ' disabled'}>${ic('next')}</button>${ios() ? '' : tg('nprepeat', pp.repeat, 'Repeat')}</div>` +
+        `<div class="npbot">${ios()
+          ? `${tg('npshuffle', pp.shuffle, 'Shuffle')}<button class="ib"${go('upnext')} aria-label="Up next">${ic('queue')}</button>${tg('nprepeat', pp.repeat, 'Repeat')}`
+          : `<button class="chip"${go('upnext')}>${ic('queue')}Up next</button>`}</div>` +
+        `</div></div>`;
+    },
+  };
+  R.upnext = {
+    tab: 'music', imm: true, dark: true, noMini: true, noTabs: true, title: 'Up next',
+    body() {
+      const pp = store('previewPlayer');
+      if (!pp || !pp.active || !pp.item) return npNothing();
+      const it = pp.item, art = npArt(it);
+      const rest = (pp.upcoming?.() || []).slice(0, 50);
+      return `<div class="np">${npBg(art)}<div class="npc q">${npHead('Up next', it.album || it.title || '')}` +
+        `<div class="npmini">${img(art, '', it.title)}<div><b>${esc(it.title || 'Playing')}</b><span>${esc(it.artist || it.sub || '')}</span></div></div>` +
+        `<div class="qtg two">${[['npshuffle', 'shuffle', 'Shuffle', pp.shuffle], ['nprepeat', 'repeat', 'Repeat', pp.repeat]].map(([a, i, l, on]) => `<button class="${on ? 'on' : ''}"${act(a)} aria-pressed="${on ? 'true' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('')}</div>` +
+        (rest.length
+          ? `<div class="qh">${pp.shuffle ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(q => `<div class="qr"${B + act('npplay', { k: q.key })}>${img(npArt(q), '', q.title)}<div><b>${esc(q.title || 'Song')}</b><span>${esc(q.artist || q.sub || '')}</span></div></div>`).join('')}</div>`
+          : `<div class="qh">Nothing else is queued</div>`) +
+        `</div></div>`;
+    },
+  };
   R.read = {
     tab: 'read', root: true, large: 'Read', title: 'Read',
     body(p) {
@@ -2267,7 +2349,17 @@
       }
       case 'pp': store('previewPlayer')?.toggle?.(); setTimeout(() => render(true), 120); break;
       case 'nexttrack': store('previewPlayer')?.next?.(); setTimeout(() => render(true), 200); break;
-      case 'expand': store('previewPlayer')?.openExpanded?.(); break;
+      case 'expand': openPlayer(); break;
+      case 'prevtrack': store('previewPlayer')?.previous?.(); setTimeout(() => render(true), 200); break;
+      case 'npshuffle': store('previewPlayer')?.toggleShuffle?.(); render(true); break;
+      case 'nprepeat': store('previewPlayer')?.toggleRepeat?.(); render(true); break;
+      case 'npseek': if (p.f != null) { store('previewPlayer')?.seek?.(+p.f); npTick(); } break;
+      case 'npplay': {
+        const pp = store('previewPlayer');
+        const q = pp && (pp.queue || []).find(x => x && x.key === p.k);
+        if (q) { pp.play(q, pp.queue); back(); }
+        break;
+      }
       default: break;
     }
   }
@@ -2277,6 +2369,10 @@
     e.preventDefault();
     e.stopPropagation();
     const p = dec(el.dataset.p);
+    if (el.dataset.act === 'npseek') {
+      const r = el.getBoundingClientRect();
+      if (r.width) p.f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    }
     if (el.dataset.act) { handleAct(el.dataset.act, p, el); return; }
     if (el.dataset.sheet) { openSheet(el.dataset.sheet, p); return; }
     if (el.dataset.go) {
@@ -2317,13 +2413,21 @@
   // iOS home-screen apps have no browser back gesture: swipe in from the
   // left edge to go back, like a native navigation stack.
   let swipe = null;
+  // The full-screen player closes with a swipe down, like Apple Music.
   function onTouchStart(e) {
     const t = e.touches[0];
-    swipe = t && t.clientX < 24 && stack().length > 1 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    const np = t && (R[cur().r] || {}).imm && !S.sheet && !(e.composedPath()[0]?.closest?.('.npsc, .npc.q'));
+    swipe = t && (np || (t.clientX < 24 && stack().length > 1)) ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24 } : null;
   }
   function onTouchEnd(e) {
     if (!swipe) return;
     const t = e.changedTouches[0];
+    if (swipe.down) {
+      const ddy = t.clientY - swipe.y, ddx = Math.abs(t.clientX - swipe.x);
+      if (ddy > 110 && ddx < 80 && Date.now() - swipe.at < 900) back();
+      swipe = null;
+      return;
+    }
     const dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y);
     if (dx > 68 && dy < 60 && Date.now() - swipe.at < 900) back();
     swipe = null;
