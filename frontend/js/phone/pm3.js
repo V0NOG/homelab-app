@@ -410,7 +410,8 @@
     return S.stacks[t];
   }
   const cur = () => { const s = stack(); return s[s.length - 1]; };
-  const scroller = () => shadow && shadow.querySelector('.scroll');
+  // The live page; a page that is animating away carries .txo and is skipped.
+  const scroller = () => shadow && shadow.querySelector('.app:not(.txo) > .scroll');
   function saveY() { const sc = scroller(); if (sc) cur().y = sc.scrollTop; }
   function navTo(r, p) {
     if (!R[r]) return;
@@ -418,6 +419,7 @@
     saveY();
     stack().push({ r, p: p || {}, y: 0 });
     if (S.sheet) S.sheet = null; else pushHist();
+    motion(R[r].imm ? 'up' : 'push');
     render();
   }
   function switchTab(t, p) {
@@ -425,8 +427,8 @@
     if (t === 'search' && S.tab !== 'search') S.prevTab = S.tab;
     if (S.tab === t && !p) {
       const s = stack(t);
-      if (s.length > 1) s.length = 1; else s[0].y = 0;
-    }
+      if (s.length > 1) { s.length = 1; motion('pop'); } else s[0].y = 0;
+    } else if (S.tab !== t) motion('tab');
     S.tab = t;
     if (p) { const s = stack(); s.length = 1; s[0].p = Object.assign({}, s[0].p, p); }
     closeSheet();
@@ -438,8 +440,16 @@
   function back(fromPop) {
     if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
     const s = stack();
-    if (s.length > 1) { s.pop(); if (!fromPop) popHist(); render(); return true; }
-    if (S.tab === 'search') { S.tab = S.prevTab || 'home'; render(); return true; }
+    if (s.length > 1) {
+      const leaving = R[cur().r] || {};
+      s.pop();
+      if (!fromPop) popHist();
+      // Safari's own edge swipe already animates a browser back; don't add a second slide on top.
+      if (!(fromPop && ios() && !standalone())) motion(leaving.imm ? 'down' : 'pop');
+      render();
+      return true;
+    }
+    if (S.tab === 'search') { S.tab = S.prevTab || 'home'; motion('tab'); render(); return true; }
     return false;
   }
 
@@ -520,9 +530,9 @@
       const pp = store('previewPlayer');
       const ph = shadow && shadow.getElementById('phone');
       if (!pp || !ph || cur().r !== 'nowplaying') { clearInterval(npTimer); npTimer = 0; return; }
-      const bar = ph.querySelector('.np [data-npbar]');
+      const bar = ph.querySelector('.app:not(.txo) .np [data-npbar]');
       if (bar) bar.style.width = npPct(pp).toFixed(2) + '%';
-      const t = ph.querySelector('.np [data-npt]'), rm = ph.querySelector('.np [data-npr]');
+      const t = ph.querySelector('.app:not(.txo) .np [data-npt]'), rm = ph.querySelector('.app:not(.txo) .np [data-npr]');
       if (t) t.textContent = fmtT(pp.time);
       if (rm) rm.textContent = pp.duration ? '-' + fmtT(pp.duration - pp.time) : '';
     }, 500);
@@ -589,10 +599,10 @@
     const head = ios()
       ? `<div class="shh"><button class="gbtn glass sm"${act('close')} aria-label="Close">${ic('x')}</button><div class="sht">${esc(s.title || '')}</div>${s.right || '<span class="gsp"></span>'}</div>`
       : `<div class="shh"><div class="sht">${esc(s.title || '')}</div>${s.right || ''}</div>`;
-    return `<div class="shw"><div class="scrim"${act('close')}></div><div class="sheet ${s.size || 'med'}${s.cls ? ' ' + s.cls : ''}"><div class="grab"></div>${head}<div class="shb">${s.body}</div></div></div>`;
+    return `<div class="shw${S.sheet === shownSheet ? ' still' : ''}"><div class="scrim"${act('close')}></div><div class="sheet ${s.size || 'med'}${s.cls ? ' ' + s.cls : ''}"><div class="grab"></div>${head}<div class="shb">${s.body}</div></div></div>`;
   }
   function toastHTML(t) {
-    return `<div class="toast${ios() ? ' glass' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span></div>`;
+    return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span></div>`;
   }
   let toastTimer = 0;
   function toast(m, o = {}) {
@@ -600,6 +610,219 @@
     render(true);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { S.toast = null; render(true); }, 2600);
+  }
+
+  /* ---------- motion ---------- */
+  // Moving around feels like a native iOS app: a page you open slides in
+  // from the right over the old one, which drifts left and dims; Back (or a
+  // swipe from the left edge, which follows your finger) slides it off
+  // again; tabs crossfade; the full-screen player rises like a card and
+  // falls away when dismissed; sheets spring up and slide back down.
+  // Android gets Material's shared-axis and fade-through motion instead.
+  // Only transform and opacity animate (Web Animations API, nothing left
+  // behind afterwards), and prefers-reduced-motion turns it all off.
+  const RMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const standalone = () => navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  const EASE_IOS = 'cubic-bezier(.32, .72, 0, 1)';
+  const EASE_MD = 'cubic-bezier(.2, 0, 0, 1)';
+  const CHROME = '.tabbar, .anav, .mini, .amini, .fab, .shw, .toast, .txdim';
+  let nextMotion = null, motionAt = 0, quiet = false, running = null, drag = null;
+  let shownSheet = null, shownToast = null;
+  const canAnimate = () => !RMQ.matches && typeof Element.prototype.animate === 'function';
+  function motion(k) { if (!quiet) { nextMotion = k; motionAt = Date.now(); } }
+  function takeMotion() {
+    const k = nextMotion;
+    nextMotion = null;
+    return k && Date.now() - motionAt < 300 && canAnimate() ? k : null;
+  }
+  // The parts of a page that move: everything but the tab bar, mini player
+  // and other floating chrome, which stay put like UIKit's bars.
+  const partsOf = a => [...a.children].filter(n => !n.matches(CHROME));
+  // A page leaving the screen: inert, out of reach of every query, and
+  // without the overlays that belong to the live page.
+  function retire(a) {
+    a.classList.add('txo');
+    a.inert = true;
+    a.setAttribute('aria-hidden', 'true');
+    a.querySelectorAll(':scope > .shw, :scope > .toast').forEach(n => n.remove());
+    a.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    a.querySelectorAll('[data-search], [data-k]').forEach(n => { n.removeAttribute('data-search'); n.removeAttribute('data-k'); });
+    return a;
+  }
+  // Bars both pages share stay with the live page only: the glass tab bar
+  // would otherwise show the old one sliding underneath it.
+  function shareChrome(old, live) {
+    ['.tabbar', '.anav', '.mini', '.amini', '.fab'].forEach(c => {
+      if (live.querySelector(':scope > ' + c)) old.querySelectorAll(':scope > ' + c).forEach(n => n.remove());
+    });
+  }
+  function dimIn(a) {
+    const d = document.createElement('div');
+    d.className = 'txdim';
+    a.appendChild(d);
+    return d;
+  }
+  // Finish whatever is still moving before the next change starts.
+  function settleMotion() {
+    if (!running) return;
+    const r = running;
+    running = null;
+    r.dirty = false;
+    r.anims.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
+    r.done();
+  }
+  function playMotion(kind, ph, old, oldTop) {
+    const neu = ph.querySelector('.app:not(.txo)');
+    if (!neu) return;
+    retire(old);
+    shareChrome(old, neu);
+    ph.insertBefore(old, neu);
+    const osc = old.querySelector(':scope > .scroll');
+    if (osc) osc.scrollTop = oldTop;
+    neu.classList.add('txn');
+    const and = !ios();
+    const w = ph.clientWidth || window.innerWidth, h = ph.clientHeight || window.innerHeight;
+    const parts = partsOf(neu);
+    const anims = [];
+    const dims = [];
+    const A = (el, kf, o) => { try { anims.push(el.animate(kf, Object.assign({ duration: and ? 300 : 480, easing: and ? EASE_MD : EASE_IOS }, o))); } catch { /* old engine */ } };
+    const fade = (el, from, to, o) => A(el, [{ opacity: from }, { opacity: to }], o);
+    if (kind === 'push' || kind === 'pop') {
+      const fwd = kind === 'push';
+      if (and) {
+        // Material shared axis (X): out slides 30px and fades, in follows.
+        parts.forEach(n => A(n, [{ opacity: 0, transform: `translate3d(${fwd ? 30 : -30}px,0,0)` }, { opacity: 1, transform: 'none' }], { delay: 40 }));
+        A(old, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(${fwd ? -30 : 30}px,0,0)` }], { duration: 150 });
+      } else if (fwd) {
+        parts.forEach(n => A(n, [{ transform: `translate3d(${w}px,0,0)` }, { transform: 'translate3d(0,0,0)' }]));
+        A(old, [{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${-w * 0.3}px,0,0)` }]);
+        const d = dimIn(old); dims.push(d); fade(d, 0, 1);
+      } else {
+        old.classList.add('txtop');
+        A(old, [{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${w}px,0,0)` }], { duration: 420 });
+        parts.forEach(n => A(n, [{ transform: `translate3d(${-w * 0.3}px,0,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: 420 }));
+        const d = dimIn(neu); dims.push(d); fade(d, 1, 0, { duration: 420 });
+      }
+    } else if (kind === 'up') {
+      parts.forEach(n => A(n, [{ transform: `translate3d(0,${h}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: and ? 360 : 520 }));
+      const d = dimIn(old); dims.push(d); fade(d, 0, 1, { duration: 420 });
+    } else if (kind === 'down') {
+      old.classList.add('txtop', 'over');
+      A(old, [{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(0,${h}px,0)` }], { duration: and ? 300 : 440 });
+      const d = dimIn(neu); dims.push(d); fade(d, 1, 0, { duration: 400 });
+    } else {
+      // Tabs fade through: the old page dips out fast, the new one settles in
+      // (with a hint of zoom on Android), so text never ghosts over text.
+      partsOf(old).forEach(n => A(n, [{ opacity: 1 }, { opacity: 0 }], { duration: 100, easing: 'linear', fill: 'forwards' }));
+      parts.forEach(n => A(n, [{ opacity: 0, transform: and ? 'scale(.96)' : 'translate3d(0,6px,0)' }, { opacity: 1, transform: 'none' }],
+        { duration: and ? 260 : 240, delay: 60, easing: 'cubic-bezier(.2, 0, 0, 1)', fill: 'backwards' }));
+    }
+    const r = {
+      anims,
+      done() {
+        old.remove();
+        dims.forEach(d => d.remove());
+        neu.classList.remove('txn');
+        if (running === r) running = null;
+        if (r.dirty) { r.dirty = false; render(true); }
+      },
+    };
+    running = r;
+    Promise.all(anims.map(x => x.finished)).then(() => { if (running === r) r.done(); }, () => { /* cancelled: settleMotion cleaned up */ });
+  }
+  // A closing sheet keeps its place for a moment and slides away.
+  function sheetOut(ph, node) {
+    const a = ph.querySelector('.app:not(.txo)');
+    if (!a || !canAnimate()) return;
+    node.classList.add('out', 'still');
+    node.inert = true;
+    node.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'));
+    node.querySelectorAll('[data-search], [data-k]').forEach(n => { n.removeAttribute('data-search'); n.removeAttribute('data-k'); });
+    a.appendChild(node);
+    const sh = node.querySelector('.sheet'), sc = node.querySelector('.scrim');
+    const alert = sh && sh.classList.contains('alert');
+    const o = { duration: alert ? 180 : 300, easing: alert ? 'ease-out' : 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' };
+    const list = [];
+    try {
+      if (sc) list.push(sc.animate([{ opacity: 1 }, { opacity: 0 }], o));
+      if (sh) list.push(sh.animate(alert
+        ? [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-50%) scale(.96)' }]
+        : [{ transform: 'translateY(0)' }, { transform: 'translateY(105%)' }], o));
+    } catch { node.remove(); return; }
+    Promise.all(list.map(x => x.finished)).then(() => node.remove(), () => node.remove());
+  }
+
+  /* interactive back: the page follows the finger */
+  function dragStart(axis) {
+    const ph = shadow && shadow.getElementById('phone');
+    const s = stack();
+    if (!ph || s.length < 2 || S.sheet) return false;
+    settleMotion();
+    const top = ph.querySelector('.app:not(.txo)');
+    if (!top) return false;
+    const prev = s[s.length - 2];
+    const tpl = document.createElement('template');
+    try { tpl.innerHTML = appHTML(prev.r, prev.p); } catch { return false; }
+    const under = tpl.content.firstElementChild;
+    if (!under) return false;
+    retire(under);
+    shareChrome(under, top);
+    ph.insertBefore(under, top);
+    const usc = under.querySelector(':scope > .scroll');
+    if (usc) usc.scrollTop = prev.y || 0;
+    top.classList.add('txn', 'dragging');
+    const sc = top.querySelector(':scope > .scroll');
+    if (sc) sc.style.overflowY = 'hidden';
+    drag = { axis, ph, top, under, sc, parts: partsOf(top), dim: dimIn(under), size: axis === 'x' ? (ph.clientWidth || window.innerWidth) : (ph.clientHeight || window.innerHeight), d: 0, t: Date.now(), v: 0, dirty: false };
+    return true;
+  }
+  function dragPaint(d) {
+    const g = drag;
+    g.parts.forEach(n => { n.style.transform = g.axis === 'x' ? `translate3d(${d}px,0,0)` : `translate3d(0,${d}px,0)`; });
+    const f = d / g.size;
+    if (g.axis === 'x') g.under.style.transform = `translate3d(${-g.size * 0.3 * (1 - f)}px,0,0)`;
+    g.dim.style.opacity = String(1 - f);
+  }
+  function dragMove(d) {
+    const g = drag;
+    d = Math.max(0, d);
+    const now = Date.now();
+    if (now > g.t) g.v = 0.8 * ((d - g.d) / (now - g.t)) + 0.2 * g.v;
+    g.d = d;
+    g.t = now;
+    dragPaint(d);
+  }
+  function dragEnd(cancelled) {
+    const g = drag;
+    if (!g) return;
+    const commit = !cancelled && (g.d > g.size * 0.4 || (g.v > 0.45 && g.d > 24));
+    const to = commit ? g.size : 0;
+    const left = Math.abs(to - g.d) / g.size;
+    const o = { duration: Math.max(160, Math.round((g.axis === 'x' ? 420 : 460) * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    const tf = v => (g.axis === 'x' ? `translate3d(${v}px,0,0)` : `translate3d(0,${v}px,0)`);
+    const list = [];
+    try {
+      g.parts.forEach(n => list.push(n.animate([{ transform: n.style.transform || 'none' }, { transform: tf(to) }], o)));
+      if (g.axis === 'x') list.push(g.under.animate([{ transform: g.under.style.transform || 'none' }, { transform: commit ? 'translate3d(0,0,0)' : tf(-g.size * 0.3) }], o));
+      list.push(g.dim.animate([{ opacity: g.dim.style.opacity || 1 }, { opacity: commit ? 0 : 1 }], o));
+    } catch { /* old engine: snap */ }
+    const finish = () => {
+      if (drag !== g) return;
+      drag = null;
+      if (commit) {
+        quiet = true;
+        try { back(); } finally { quiet = false; }
+        if (S.on && shadow && shadow.getElementById('phone') === g.ph && g.under.isConnected) { g.under.remove(); render(true); }
+        return;
+      }
+      g.under.remove();
+      list.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
+      g.parts.forEach(n => { n.style.transform = ''; });
+      if (g.sc) g.sc.style.overflowY = '';
+      g.top.classList.remove('txn', 'dragging');
+      if (g.dirty) render(true);
+    };
+    if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
   }
 
   /* ---------- render ---------- */
@@ -629,7 +852,17 @@
   function render(keep) {
     if (!S.on || !shadow) return;
     if (keep === true && renderQueued) return;
+    // A finger is dragging the page: draw once it lets go.
+    if (drag) { drag.dirty = true; return; }
+    // Data that lands mid-slide waits for the slide (half a second at most)
+    // instead of cutting it short.
+    if (keep && running) { running.dirty = true; return; }
     const ph = shadow.getElementById('phone');
+    const kind = keep ? null : takeMotion();
+    settleMotion();
+    const oldApp = kind ? ph.querySelector('.app') : null;
+    const oldSheet = !S.sheet ? ph.querySelector('.app:not(.txo) > .shw:not(.out)') : null;
+    const oldTop = oldApp ? (oldApp.querySelector(':scope > .scroll') || {}).scrollTop || 0 : 0;
     const c = cur();
     const old = scroller();
     const y = keep && old ? old.scrollTop : (c.y || 0);
@@ -642,13 +875,17 @@
     // While someone is typing, swap the page around the text field instead of
     // replacing it: re-creating a focused input closes the phone keyboard.
     let kept = false;
-    if (focused && ph.contains(focused)) {
+    if (focused && !kind && ph.contains(focused)) {
       const tpl = document.createElement('template');
       tpl.innerHTML = html;
       const nf = tpl.content.querySelector(fsel);
       if (nf) kept = morphKeep(ph, tpl.content, focused, nf);
     }
     if (!kept) ph.innerHTML = html;
+    shownSheet = S.sheet;
+    shownToast = S.toast;
+    if (kind && oldApp) playMotion(kind, ph, oldApp, oldTop);
+    else if (oldSheet) sheetOut(ph, oldSheet);
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
@@ -2689,11 +2926,33 @@
   // The full-screen player closes with a swipe down, like Apple Music.
   function onTouchStart(e) {
     const t = e.touches[0];
+    if (drag) { dragEnd(true); swipe = null; return; }
     const np = t && (R[cur().r] || {}).imm && !S.sheet && !(e.composedPath()[0]?.closest?.('.npsc, .npc.q'));
-    swipe = t && (np || (t.clientX < 24 && stack().length > 1)) ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24 } : null;
+    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet)) ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24 } : null;
+  }
+  // Once the gesture clearly goes the right way, the page starts to follow
+  // the finger; until then a scroll can still win.
+  function onTouchMove(e) {
+    if (!swipe) return;
+    const t = e.touches[0];
+    if (!t) return;
+    const dx = t.clientX - swipe.x, dy = t.clientY - swipe.y;
+    if (!drag) {
+      const main = swipe.down ? dy : dx, cross = swipe.down ? Math.abs(dx) : Math.abs(dy);
+      if (main < 10 && cross < 10) return;
+      if (main < 10 || cross > main) {
+        // A scroll, or the player's own content: only the quick flick check remains.
+        if (cross > 14) swipe = null;
+        return;
+      }
+      if (!canAnimate() || !dragStart(swipe.down ? 'y' : 'x')) return;
+      swipe.from = swipe.down ? t.clientY : t.clientX;
+    }
+    dragMove((swipe.down ? t.clientY : t.clientX) - swipe.from);
   }
   function onTouchEnd(e) {
-    if (!swipe) return;
+    if (drag) { swipe = null; dragEnd(e.type === 'touchcancel'); return; }
+    if (!swipe || e.type === 'touchcancel') { swipe = null; return; }
     const t = e.changedTouches[0];
     if (swipe.down) {
       const ddy = t.clientY - swipe.y, ddx = Math.abs(t.clientX - swipe.x);
@@ -2741,6 +3000,8 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.live) runLive(e.target, true); });
     shadow.addEventListener('touchstart', onTouchStart, { passive: true });
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
+    shadow.addEventListener('touchmove', onTouchMove, { passive: true });
+    shadow.addEventListener('touchcancel', onTouchEnd, { passive: true });
     back$ = document.createElement('button');
     back$.id = 'pm3back';
     back$.type = 'button';
