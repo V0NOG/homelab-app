@@ -684,6 +684,16 @@ async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False
     return JSONResponse(await nav.songs(limit=limit, refresh=refresh, user=user, password=password))
 
 
+@router.get("/api/v1/navidrome/similar/{song_id}")
+async def navidrome_similar(req: Request, song_id: str, limit: int = 20, exclude: str = ""):
+    """Library songs like this one, for queue autoplay ("song radio")."""
+    claims = require_auth(req)
+    user, password = _navidrome_user_password(claims)
+    from app.services.music import autoplay
+    skip = {part.strip() for part in exclude.split(",") if part.strip()}
+    return JSONResponse(await autoplay.similar_songs(song_id, limit=limit, exclude=skip, user=user, password=password))
+
+
 @router.get("/api/v1/navidrome/playlists")
 async def navidrome_playlists(req: Request):
     claims = require_auth(req)
