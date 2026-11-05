@@ -1539,13 +1539,16 @@
       const pp = store('previewPlayer');
       if (!pp || !pp.active || !pp.item) return npNothing();
       const it = pp.item, art = npArt(it);
-      const rest = (pp.upcoming?.() || []).slice(0, 50);
+      const all = (pp.upcoming?.() || []).slice(0, 60);
+      const rest = all.filter(q => !q.autoplay), recs = all.filter(q => q.autoplay);
+      const qrow = q => `<div class="qr"${B + act('npplay', { k: q.key })}>${img(npArt(q), '', q.title)}<div><b>${esc(q.title || 'Song')}</b><span>${esc(q.artist || q.sub || '')}</span></div></div>`;
       return `<div class="np">${npBg(art)}<div class="npc q">${npHead('Up next', it.album || it.title || '')}` +
         `<div class="npmini">${img(art, '', it.title)}<div><b>${esc(it.title || 'Playing')}</b><span>${esc(it.artist || it.sub || '')}</span></div></div>` +
-        `<div class="qtg two">${[['npshuffle', 'shuffle', 'Shuffle', pp.shuffle], ['nprepeat', 'repeat', 'Repeat', pp.repeat]].map(([a, i, l, on]) => `<button class="${on ? 'on' : ''}"${act(a)} aria-pressed="${on ? 'true' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('')}</div>` +
+        `<div class="qtg">${[['npshuffle', 'shuffle', 'Shuffle', pp.shuffle], ['nprepeat', 'repeat', 'Repeat', pp.repeat], ['npautoplay', 'sparkle', 'Autoplay', pp.autoplay]].map(([a, i, l, on]) => `<button class="${on ? 'on' : ''}"${act(a)} aria-pressed="${on ? 'true' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('')}</div>` +
         (rest.length
-          ? `<div class="qh">${pp.shuffle ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(q => `<div class="qr"${B + act('npplay', { k: q.key })}>${img(npArt(q), '', q.title)}<div><b>${esc(q.title || 'Song')}</b><span>${esc(q.artist || q.sub || '')}</span></div></div>`).join('')}</div>`
-          : `<div class="qh">Nothing else is queued</div>`) +
+          ? `<div class="qh">${pp.shuffle ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(qrow).join('')}</div>`
+          : recs.length ? '' : `<div class="qh">${pp.autoplayLoading ? 'Finding songs like this one…' : 'Nothing else is queued'}</div>`) +
+        (recs.length ? `<div class="qh">Autoplay · similar songs</div><div class="ql">${recs.map(qrow).join('')}</div>` : '') +
         `</div></div>`;
     },
   };
@@ -2955,12 +2958,21 @@
         break;
       }
       case 'expandaudio': store('previewPlayer')?.active ? store('previewPlayer').openExpanded() : handleAct('playaudio', p); break;
-      case 'playlist': closeSheet(); playSongs(LISTS[p.k], +p.i || 0); break;
+      case 'playlist': {
+        closeSheet();
+        // A song tapped in the whole-library list starts a song radio: it
+        // plays alone and autoplay fills Up next with similar songs.
+        // Albums and playlists still play in order.
+        const list = LISTS[p.k] || [];
+        if (p.k === 'all' && list[+p.i || 0]) playSongs([list[+p.i || 0]], 0);
+        else playSongs(list, +p.i || 0);
+        break;
+      }
       case 'shuffle': playSongs(LISTS[p.k], 0, true); break;
       case 'playsearch': {
         const lq = S.q.trim().toLowerCase();
         LISTS.search = items(val('naviSongs')).filter(s => has(s.title, lq) || has(s.artist, lq) || has(s.album, lq)).slice(0, 6);
-        playSongs(LISTS.search, +p.i || 0);
+        if (LISTS.search[+p.i || 0]) playSongs([LISTS.search[+p.i || 0]], 0);
         break;
       }
       case 'enqueue': {
@@ -2980,6 +2992,13 @@
       case 'prevtrack': store('previewPlayer')?.previous?.(); setTimeout(() => render(true), 200); break;
       case 'npshuffle': store('previewPlayer')?.toggleShuffle?.(); render(true); break;
       case 'nprepeat': store('previewPlayer')?.toggleRepeat?.(); render(true); break;
+      case 'npautoplay': {
+        const pp = store('previewPlayer');
+        pp?.toggleAutoplay?.();
+        toast(pp?.autoplay ? 'Autoplay on: similar songs play after your queue' : 'Autoplay off');
+        render(true);
+        break;
+      }
       case 'npseek': if (p.f != null) { store('previewPlayer')?.seek?.(+p.f); npTick(); } break;
       case 'npplay': {
         const pp = store('previewPlayer');
@@ -3202,7 +3221,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
       });
       window.Alpine.effect(() => {
         const pp = window.Alpine.store('previewPlayer');
-        void [pp && pp.active, pp && pp.playing, pp && pp.loading, pp && pp.item && pp.item.key];
+        void [pp && pp.active, pp && pp.playing, pp && pp.loading, pp && pp.item && pp.item.key, pp && pp.queue && pp.queue.length, pp && pp.autoplayLoading];
         Promise.resolve().then(() => render(true));
       });
     } catch { /* Alpine without effect: fall back to media query + clicks */ }

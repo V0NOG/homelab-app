@@ -322,6 +322,9 @@ class DemoData:
                 self.extra_music.insert(0, item)
             return 200, {"success": True, "request_id": item["id"], "message": "Added to the demo import queue"}
         if path == "/api/v1/navidrome/songs": return 200, {"items": TRACKS[:4], "cached": True, "viewer": "demo"}
+        if path.startswith("/api/v1/navidrome/similar/"):
+            seed = path.rsplit("/", 1)[-1]
+            return 200, {"seed": {"id": seed}, "items": [{**t, "autoplay": True, "reason": "Similar song"} for t in TRACKS if str(t.get("id")) != seed]}
         if path == "/api/v1/navidrome/recently-added": return 200, {"items": TRACKS[:4]}
         if path == "/api/v1/navidrome/now-playing": return 200, {"items": [{**TRACKS[0], "username": "sam", "player": "iPhone", "progress": 58}]}
         if path == "/api/v1/navidrome/playlists/summary": return 200, {"count": 3, "viewer": "demo"}
