@@ -560,6 +560,8 @@
         if (!this.duration && isFinite(v.duration)) this.duration = v.duration;
         if (v.buffered.length) this.buffered = v.buffered.end(v.buffered.length - 1);
         this._tickCaption();
+        // Keep the lock screen scrubber honest after seeks and stalls.
+        if (!v.paused && Date.now() - (this._msPosAt || 0) > 5000) { this._msPosAt = Date.now(); this._setSessionState('playing'); }
         if (this.upNextVisible() && !this._upNextTimer && !this.ended) this._startUpNext();
       },
       onPlay() { this.paused = false; this.loading = false; this.waiting = false; this.poke(); this._report('progress'); this._syncMediaSession(); },
@@ -572,13 +574,21 @@
         if (!ms || !this.item) return;
         try {
           const it = this.item;
-          const art = it.poster || it.thumb || it.backdrop || '';
-          ms.metadata = new MediaMetadata({
-            title: it.type === 'episode' ? [it.code, it.title].filter(Boolean).join(' · ') : (it.title || 'PiMedia'),
-            artist: it.type === 'episode' ? (it.series_title || '') : [it.year].filter(Boolean).join(''),
-            album: 'PiMedia',
-            artwork: art ? [{ src: new URL(art, location.href).href, sizes: '512x512' }] : [],
-          });
+          const ep = it.type === 'episode';
+          // Episode title on top, then the show and episode code, like a
+          // streaming app. Poster first (tall), then a wide still as backup.
+          const sources = [
+            it.poster && { src: it.poster, ratio: 1.5 },
+            (it.thumb || it.backdrop) && { src: it.thumb || it.backdrop, ratio: 0.5625 },
+          ].filter(Boolean);
+          const meta = {
+            title: it.title || 'PiMedia',
+            artist: ep ? [it.series_title, it.code].filter(Boolean).join(' · ') : [it.year, it.rating].filter(Boolean).join(' · '),
+            album: ep ? (it.series_title || '') : 'Movie',
+            artwork: window.pmMediaArtwork ? window.pmMediaArtwork(sources) : [],
+          };
+          const sig = JSON.stringify([it.id, meta.title, meta.artist]);
+          if (this._mediaSig !== sig || !ms.metadata) { ms.metadata = new MediaMetadata(meta); this._mediaSig = sig; }
           const set = (action, fn) => { try { ms.setActionHandler(action, fn); } catch {} };
           set('play', () => this.video()?.play?.().catch(() => {}));
           set('pause', () => this.video()?.pause?.());
@@ -603,8 +613,9 @@
       _clearMediaSession() {
         const ms = navigator.mediaSession;
         if (!ms) return;
+        this._mediaSig = '';
         try { ms.metadata = null; ms.playbackState = 'none'; } catch {}
-        for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'nexttrack']) {
+        for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack']) {
           try { ms.setActionHandler(action, null); } catch {}
         }
       },
