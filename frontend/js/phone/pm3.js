@@ -621,21 +621,49 @@
     const focused = shadow.activeElement && shadow.activeElement.matches('[data-search],[data-k]') ? shadow.activeElement : null;
     const fsel = focused ? (focused.dataset.k ? `[data-k="${focused.dataset.k}"]` : '[data-search]') : '';
     const sel = focused ? [focused.selectionStart, focused.selectionEnd] : null;
-    ph.innerHTML = appHTML(c.r, c.p);
+    const html = appHTML(c.r, c.p);
+    // While someone is typing, swap the page around the text field instead of
+    // replacing it: re-creating a focused input closes the phone keyboard.
+    let kept = false;
+    if (focused && ph.contains(focused)) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      const nf = tpl.content.querySelector(fsel);
+      if (nf) kept = morphKeep(ph, tpl.content, focused, nf);
+    }
+    if (!kept) ph.innerHTML = html;
     const sc = scroller();
     if (sc) {
       sc.scrollTop = y;
       sc.closest('.app').classList.toggle('scrolled', sc.scrollTop > 24);
-      sc.addEventListener('scroll', () => sc.closest('.app').classList.toggle('scrolled', sc.scrollTop > 24), { passive: true });
+      sc.onscroll = () => sc.closest('.app').classList.toggle('scrolled', sc.scrollTop > 24);
     }
     const nb = ph.querySelector('.shb');
     if (nb) nb.scrollTop = sheetY;
-    if (focused) {
+    if (focused && !kept) {
       const inp = ph.querySelector(fsel);
       if (inp) { inp.focus({ preventScroll: true }); try { inp.setSelectionRange(sel[0], sel[1]); } catch { /* type=search */ } }
     }
     setThemeColor();
     npTick();
+  }
+  // Replace everything in `oldP` with `newP`'s nodes except the branch that
+  // holds the focused input `keep`, which is updated in place. Returns false
+  // (and leaves the caller to do a full replace) if the trees don't line up.
+  function morphKeep(oldP, newP, keep, nk) {
+    const has = (n, x) => n === x || (n.contains && n.contains(x));
+    const ho = [...oldP.childNodes].find(n => has(n, keep));
+    const kids = [...newP.childNodes];
+    const hn = kids.find(n => has(n, nk));
+    if (!ho || !hn || ho.nodeName !== hn.nodeName) return false;
+    if (ho !== keep && !morphKeep(ho, hn, keep, nk)) return false;
+    [...oldP.childNodes].forEach(n => { if (n !== ho) n.remove(); });
+    const i = kids.indexOf(hn);
+    ho.before(...kids.slice(0, i));
+    ho.after(...kids.slice(i + 1));
+    [...ho.attributes].forEach(a => { if (!hn.hasAttribute(a.name)) ho.removeAttribute(a.name); });
+    [...hn.attributes].forEach(a => { if (a.name !== 'value' && ho.getAttribute(a.name) !== a.value) ho.setAttribute(a.name, a.value); });
+    return true;
   }
   function focusSearch() {
     setTimeout(() => { const i = shadow && shadow.querySelector('[data-search]'); if (i && !S.q) i.focus(); }, 60);
@@ -865,6 +893,7 @@
         row({ tile: ['film', '#ff8d28'], t: `Movies & TV: “${q}”`, s: 'Search downloads from PirateBay, 1337x and Nyaa', chev: 1, act: 'findtorrent', p: { q } }),
         row({ tile: ['note', '#ff2d55'], t: `Music: “${q}”`, s: 'Request songs or albums', chev: 1, act: 'findmusic', p: { q } }),
         row({ tile: ['book', '#34c759'], t: `Books: “${q}”`, s: 'Find ebooks to download or send to your e-reader', chev: 1, act: 'findbooks', p: { q } }),
+        row({ tile: ['lyrics', '#ff8d28'], t: `Audiobooks: “${q}”`, s: 'Search AudioBookBay and add to your Audiobooks', chev: 1, act: 'findaudio', p: { q } }),
         row({ tile: ['manga', '#6155f5'], t: `Manga: “${q}”`, s: 'Search manga sources', chev: 1, act: 'findmanga', p: { q } }),
       ], { h: 'Get something new' });
       return h;
@@ -1201,8 +1230,10 @@
      PHASE 2: pages that used to open the old design
      ===================================================================== */
   // A text field with its own search button. Enter or the button runs `run`.
-  function field(k, ph, run, p) {
-    return `<div class="pad"><div class="field ffield">${ic('search')}<input class="sinput" data-k="${k}" data-enter="${run}"${p ? ` data-p="${esc(enc(p))}"` : ''} type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(ph)}" value="${esc(ui(k, ''))}">` +
+  // With `live` (ms), it also runs while typing (after a pause) and when the
+  // keyboard closes (iOS Done), so results show without pressing Search.
+  function field(k, ph, run, p, live) {
+    return `<div class="pad"><div class="field ffield">${ic('search')}<input class="sinput" data-k="${k}" data-enter="${run}"${p ? ` data-p="${esc(enc(p))}"` : ''}${live ? ` data-live="${live}"` : ''} type="search" enterkeyhint="search" autocomplete="off" placeholder="${esc(ph)}" value="${esc(ui(k, ''))}">` +
       `${ui(k, '') ? `<button class="sx"${act('clr:' + k)} aria-label="Clear">${ic('x')}</button>` : ''}</div></div>`;
   }
   const fmtBytes = n => { n = Number(n) || 0; if (!n) return ''; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return `${n >= 10 || i < 2 ? Math.round(n) : n.toFixed(1)} ${u[i]}`; };
@@ -1386,12 +1417,16 @@
     body(p) {
       if (p.q && S.ui.bq === undefined) { S.ui.bq = p.q; S.ui.bqRun = p.q; }
       const q = (S.ui.bqRun || '').trim();
-      let h = field('bq', 'Title or author', 'bookq');
+      let h = field('bq', 'Title or author', 'bookq', null, 450);
       if (!q) return h + group([row({ icon: 'info', t: 'Find an ebook', s: 'Search by title or author. Get saves it to your library on the server; then read it here or send it to your Kindle or Kobo.' })]);
       const k = 'bsearch:' + q;
-      need(k, () => API.booksSearch(q, 'oceanofpdf', 20), 300000);
-      return h + gate([k], 'list', 'book search', () => {
-        const list = items(val(k));
+      const e = need(k, () => API.booksSearch(q, 'oceanofpdf', 20), 300000);
+      const last = S.ui.bqLast && D[S.ui.bqLast] && D[S.ui.bqLast].status === 'ok' ? S.ui.bqLast : '';
+      const lk = e.status === 'loading' && last ? last : k;
+      if (lk === k && e.status === 'ok') S.ui.bqLast = k;
+      if (lk !== k) h += `<div class="pad"><div class="fhint">Searching for “${esc(q)}”…</div></div>`;
+      return h + gate([lk], 'list', 'book search', () => {
+        const list = items(val(lk));
         LISTS.bsearch = list;
         if (!list.length) return empty({ ic: 'book', t: `No ebooks for “${q}”`, s: 'Try the title only, or check the spelling.', b: btn('Search torrents instead', { k: softK(), go: 'find', p: { q: q + ' epub' } }) });
         return group(list.map((b, i) => row({ img: b.coverUrl || b.cover_url || b.cover || '', imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase()].filter(Boolean).join(' · '),
@@ -1660,7 +1695,7 @@
     tab: 'read', large: 'Find audiobooks', title: 'Find audiobooks',
     body() {
       const q = ui('aqRun', '');
-      let h = field('aq', 'Title or author', 'asearch');
+      let h = field('aq', 'Title or author', 'asearch', null, 900);
       if (!q) return h + empty({ ic: 'lyrics', t: 'Search AudioBookBay', s: 'Find an audiobook and PiMedia downloads it into your Audiobooks library.' });
       const k = 'afs:' + q;
       need(k, async () => {
@@ -2305,6 +2340,7 @@
       case 'findmusic': S.ui.mq = S.ui.mqRun = p.q || ''; navTo('musicfind'); break;
       case 'musicreq': navTo('musicfind'); break;
       case 'findbooks': S.ui.bq = S.ui.bqRun = p.q || ''; navTo('bookfind'); break;
+      case 'findaudio': S.ui.aq = S.ui.aqRun = String(p.q || '').trim(); navTo('audiofind'); break;
       case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else classic('books', vw => { if (!vw) return false; vw.setSection?.(p.s); return true; }); break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
       case 'openbook': navTo('book', { i: p.i }); break;
@@ -2386,6 +2422,7 @@
     if (e.key === 'Escape' && S.sheet) back();
     if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) {
       e.preventDefault();
+      clearTimeout(liveTimer);
       S.ui[e.target.dataset.k] = e.target.value;
       e.target.blur();
       handleAct(e.target.dataset.enter, dec(e.target.dataset.p || ''), e.target);
@@ -2406,8 +2443,26 @@
     toast(`Uploading ${file.name}…`);
     API.filesUpload(p.path || '', file, p.root).then(() => { refresh('fl:' + p.root + ':' + (p.path || '')); render(true); toast('Uploaded'); }).catch(er => toast(er.message || "Couldn't upload it"));
   }
+  // Fields with data-live run their search after a pause in typing, and on
+  // change (the keyboard's Done / blur). Runs only when the text changed.
+  let liveTimer = 0;
+  function runLive(t, now) {
+    clearTimeout(liveTimer);
+    const go = () => {
+      const k = t.dataset.k, run = String(t.value || '').trim();
+      if (run === String(S.ui[k + 'Run'] || '').trim()) return;
+      if (run && run.length < 2) return;
+      S.ui[k] = t.value;
+      handleAct(t.dataset.enter, dec(t.dataset.p || ''), t);
+    };
+    if (now) go(); else liveTimer = setTimeout(go, +t.dataset.live || 500);
+  }
   function onInput(e) {
-    if (e.target.dataset && e.target.dataset.k) { S.ui[e.target.dataset.k] = e.target.value; return; }
+    if (e.target.dataset && e.target.dataset.k) {
+      S.ui[e.target.dataset.k] = e.target.value;
+      if (e.target.dataset.live) runLive(e.target, false);
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-search]')) runSearch(e.target.value);
   }
   // iOS home-screen apps have no browser back gesture: swipe in from the
@@ -2464,6 +2519,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('keydown', onKey);
     shadow.addEventListener('input', onInput);
     shadow.addEventListener('change', onUpload);
+    shadow.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.live) runLive(e.target, true); });
     shadow.addEventListener('touchstart', onTouchStart, { passive: true });
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
     back$ = document.createElement('button');
