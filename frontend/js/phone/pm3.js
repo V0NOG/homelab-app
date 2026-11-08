@@ -671,7 +671,7 @@
   // Moving around feels like a native iOS app: a page you open slides in
   // from the right over the old one, which drifts left and dims; Back (or a
   // swipe from the left edge, which follows your finger) slides it off
-  // again; tabs crossfade; the full-screen player rises like a card and
+  // again; tabs switch instantly; the full-screen player rises like a card and
   // falls away when dismissed; sheets spring up and slide back down.
   // Android gets Material's shared-axis and fade-through motion instead.
   // Only transform and opacity animate (Web Animations API, nothing left
@@ -688,6 +688,9 @@
   function takeMotion() {
     const k = nextMotion;
     nextMotion = null;
+    // Tabs switch instantly, like UIKit's tab bar: fading one page out and the
+    // next in dimmed the whole screen for a moment and read as a flicker.
+    if (k === 'tab') return null;
     return k && Date.now() - motionAt < 300 && canAnimate() ? k : null;
   }
   // The parts of a page that move: everything but the tab bar, mini player
