@@ -2051,6 +2051,8 @@
   };
 
   /* ---------- Books ---------- */
+  const bookDirect = b => !!(b && b.direct_download !== false && b.download_url && ['oceanofpdf', 'gutenberg'].includes(b._src || b.source));
+  const bookSourceName = b => ({ oceanofpdf: 'OceanofPDF', gutenberg: 'Project Gutenberg', piratebay: 'Torrent' })[(b && (b._src || b.source)) || ''] || '';
   R.bookfind = {
     tab: 'read', large: 'Find books', title: 'Find books',
     body(p) {
@@ -2067,9 +2069,18 @@
       return h + gate([lk], 'list', 'book search', () => {
         const list = items(val(lk));
         LISTS.bsearch = list;
-        if (!list.length) return empty({ ic: 'book', t: `No ebooks for “${q}”`, s: 'Try the title only, or check the spelling.', b: btn('Search torrents instead', { k: softK(), go: 'find', p: { q: q + ' epub' } }) });
-        return group(list.map((b, i) => row({ img: b.coverUrl || b.cover_url || b.cover || '', imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase()].filter(Boolean).join(' · '),
-          right: btn(ui('bgot_' + i) ? 'Saved' : 'Get', { sm: 1, k: softK(), act: 'bookget', p: { i }, dis: !!ui('bgot_' + i) }) })));
+        const res = val(lk) || {};
+        // Say why when the direct source is down, instead of a bare "no results".
+        const why = String(res.message || (res.provider && res.provider.message) || '').trim();
+        const torrents = btn('Search torrents instead', { k: softK(), act: 'findtorrent', p: { q: q + ' epub' } });
+        if (!list.length) return empty({ ic: 'book', t: `No ebooks for “${q}”`, s: why || 'Try the title only, or check the spelling.', b: torrents });
+        const note = why ? banner({ k: 'info', ic: 'info', t: 'Only some editions are available', s: why, b: btn('Torrents', { sm: 1, k: softK(), act: 'findtorrent', p: { q: q + ' epub' } }) }) : '';
+        return note + group(list.map((b, i) => {
+          const st = ui('bgot_' + i);
+          const label = st === 'busy' ? 'Getting…' : st ? 'Saved' : (bookDirect(b) ? 'Get' : 'Find');
+          return row({ img: b.coverUrl || b.cover_url || b.cover || '', imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
+            right: btn(label, { sm: 1, k: softK(), act: 'bookget', p: { i }, dis: !!st }) });
+        }));
       });
     },
   };
@@ -2746,16 +2757,27 @@
       case 'bookq': S.ui.bqRun = S.ui.bq || ''; render(true); break;
       case 'bookget': {
         const b = (LISTS.bsearch || [])[+p.i];
-        const vw = view('.booksCinemaPage');
         if (!b) break;
+        // Not a direct file (no download link): look for it as a torrent in
+        // the new Find page rather than opening the classic Books page.
+        if (!bookDirect(b)) { S.ui.fq = S.ui.fqRun = `${b.title || ''} epub`.trim(); navTo('find'); break; }
         S.ui['bgot_' + p.i] = 'busy';
         render(true);
-        const run = vw && typeof vw.downloadBook === 'function' ? vw.downloadBook({ ...b, _src: b._src || b.source || 'oceanofpdf' }) : API.booksDownload(b);
-        Promise.resolve(run).then(res => {
-          if (res && res.busy) return;
+        API.booksDownload({
+          source: b._src || b.source, title: b.title, extension: b.extension, download_url: b.download_url,
+          author: b.author || '', isbn: b.isbn || '', cover_url: b.cover_url || b.coverUrl || '',
+        }).then(res => {
+          if (!res || res.success === false) throw new Error((res && (res.error || res.detail)) || "Couldn't get that book");
+          S.ui['bgot_' + p.i] = 'done';
           refresh('books');
-          toast('Saved to your library');
-        }).catch(e => { S.ui['bgot_' + p.i] = ''; render(true); toast(e.message || "Couldn't get that book"); });
+          render(true);
+          toast(`Saved to your library: ${b.title || 'book'}`);
+        }).catch(e => {
+          S.ui['bgot_' + p.i] = '';
+          render(true);
+          const msg = e && e.message ? e.message : "Couldn't get that book";
+          toast(e && e.status === 502 ? `${bookSourceName(b) || 'The source'} couldn't provide that file. Try another edition or Search torrents.` : msg);
+        });
         break;
       }
       case 'readbook': {
@@ -2767,10 +2789,11 @@
       case 'kindle': {
         const it = items(val('books'))[+p.i];
         if (!it) break;
+        if ((val('kindle') || {}).configured === false) { toast('Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.'); break; }
         toast('Sending to Kindle…');
         API.bookSendToKindle(it.rel ? { library_rel: it.rel } : { path: it.path }, it.title, p.e ? { kindle_email: p.e } : {})
-          .then(() => toast('Sent. It shows up on your Kindle in a few minutes'))
-          .catch(e => toast(e.message || "Couldn't send to Kindle"));
+          .then(r => toast(r && r.failed && r.failed.length ? `Sent to ${(r.kindle_emails || []).length}, ${r.failed.length} failed: ${r.failed[0].error}` : 'Sent. It shows up on your Kindle in a few minutes'))
+          .catch(e => toast(e.status === 503 ? 'Send to Kindle isn’t set up on this server yet. The admin needs to add the email (SMTP) settings.' : (e.message || "Couldn't send to Kindle")));
         break;
       }
       case 'kobo': {
