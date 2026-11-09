@@ -159,6 +159,9 @@ also falls back to matching public-domain editions from Project Gutenberg.
   and `_is_book_link()` in the service.
 - **Signed URLs expire** (~5 months out, but treat as short-lived). Always
   resolve at download time, never store/cache the signed URL.
+  The countdown page may encode query separators as JavaScript Unicode/hex
+  escapes. `_decode_cdn_url` must decode these before parsing or downloading;
+  otherwise the expiry gets appended to `md5` and the CDN returns 403.
 - **Page selectors WILL drift** — current logic: `<article>` for search
   results; `<form action=".../Fetching_Resource.php">` with hidden `id` and
   `filename` inputs (one per format) on the detail page. The original
@@ -169,7 +172,7 @@ also falls back to matching public-domain editions from Project Gutenberg.
   to call a private FlareSolverr service configured by `OCEANOFPDF_BROWSER_URL`.
   `ops/mac/docker-compose.ocean-browser.yml` enables it locally. Browser
   cookies stay with the browser transport; manually saved cookies only go to
-  oceanofpdf.com. Browser attempts time out after 30 seconds and failed
+  oceanofpdf.com. Browser attempts time out after 60 seconds and failed
   challenges trigger a cooldown. See `ops/mac/README.md` for start/stop commands.
 - **Size unknown until download** — `BookResult.size_bytes` is always 0
   for OceanofPDF. The result template hides the size pill when 0.

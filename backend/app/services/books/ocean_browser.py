@@ -33,13 +33,13 @@ def browser_request(method: str, url: str, config: dict, *, params=None, data=No
         _local.key = key
     payload = {
         "cmd": "request." + method.lower(), "url": request_url,
-        "maxTimeout": 30000, "cookies": _local.cookies,
+        "maxTimeout": 60000, "cookies": _local.cookies,
     }
     if method == "POST":
         payload["postData"] = urlencode(data or {})
     # A deployment-controlled endpoint can be private. Never inherit shell
     # proxies for this internal API or forward the provider's Cookie header.
-    with httpx.Client(timeout=35, trust_env=False) as client:
+    with httpx.Client(timeout=65, trust_env=False) as client:
         proxy = str(config.get("proxy") or "").strip()
         if proxy:
             # Reusing the exact exit path is necessary for clearance. The local
@@ -52,7 +52,7 @@ def browser_request(method: str, url: str, config: dict, *, params=None, data=No
         result.raise_for_status()
         body = result.json()
     if body.get("status") != "ok":
-        raise RuntimeError("Browser verification did not complete within 30 seconds")
+        raise RuntimeError("Browser verification did not complete within 60 seconds")
     solution = body.get("solution") or {}
     final_url = str(solution.get("url") or request_url)
     if not url_is_public(final_url):

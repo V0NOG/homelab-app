@@ -102,6 +102,15 @@ def test_download_form_chain_resolves_relative_actions(monkeypatch):
     assert signed.endswith("md5=example&expires=999")
 
 
+@pytest.mark.parametrize("separator", [r"\u0026", r"\x26", "&amp;", "&"])
+def test_download_chain_decodes_javascript_signed_url(monkeypatch, separator):
+    from urllib.parse import parse_qs, urlparse
+    html = 'var downloadUrl = "https://fs4.oceanofpdf.com/book.epub?md5=signature' + separator + 'expires=1999999999";'
+    monkeypatch.setattr(ocean, "_request_html", lambda *a, **kw: response(text=html))
+    signed = ocean._follow_form_chain(None, ocean._FETCH_RESOURCE, {"id": "1"}, ocean._BASE)
+    assert parse_qs(urlparse(signed).query) == {"md5": ["signature"], "expires": ["1999999999"]}
+
+
 def test_429_respects_retry_after(monkeypatch):
     monkeypatch.setattr(ocean, "monotonic", lambda: 100)
     sess = SimpleNamespace(request=lambda *a, **kw: response(429, headers={"Retry-After": "180"}))
@@ -177,3 +186,30 @@ def test_download_cleans_partial_file_on_failure(monkeypatch, tmp_path):
     assert not dest.exists()
     assert not dest.with_suffix(".epub.part").exists()
     assert closed == [True]
+
+
+@pytest.mark.parametrize("destination,allowed", [
+    ("https://fs2.oceanofpdf.com/book.epub", True),
+    ("http://127.0.0.1/admin", False),
+])
+def test_download_checks_each_redirect(monkeypatch, tmp_path, destination, allowed):
+    monkeypatch.setattr(ocean, "_resolve_sync", lambda *a: ("https://fs1.oceanofpdf.com/book.epub", "book.epub"))
+    calls = []
+    closed = []
+    def get(url, **kwargs):
+        calls.append(url)
+        if len(calls) == 1:
+            return SimpleNamespace(status_code=302, headers={"Location": destination}, close=lambda: closed.append("redirect"))
+        return SimpleNamespace(status_code=200, headers={}, raise_for_status=lambda: None,
+                               iter_content=lambda **kw: iter([b"book"]), close=lambda: closed.append("file"))
+    monkeypatch.setattr(ocean, "_session", lambda: SimpleNamespace(get=get))
+    dest = tmp_path / "book.epub"
+    if allowed:
+        assert ocean._download_sync("https://oceanofpdf.com/authors/a/book/", "epub", dest, 100)[0] == 4
+        assert dest.read_bytes() == b"book"
+        assert closed == ["redirect", "file"]
+    else:
+        with pytest.raises(ValueError, match="public OceanofPDF"):
+            ocean._download_sync("https://oceanofpdf.com/authors/a/book/", "epub", dest, 100)
+        assert len(calls) == 1
+        assert closed == ["redirect"]

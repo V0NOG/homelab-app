@@ -60,7 +60,7 @@ Only one HTML request runs at a time. Requests are spaced by 0.5–1 second.
 Failed challenges, 403, 429 and 503 responses pause further provider requests
 for at least 60 seconds, honoring Retry-After up to one hour. Search retains
 its existing successful-result cache and public-domain fallback. Browser
-verification has a 30-second limit per request. Search allows up to 150 seconds
+verification has a 60-second limit per request. Search allows up to 240 seconds
 for the existing three query variants and public-domain fallback.
 
 The existing optional `OCEANOFPDF_PROXY` remains available for a stable proxy
@@ -69,3 +69,8 @@ The local configuration uses the Mac's connection with no paid proxy service.
 Clearance cookies stay on the browser transport and are scoped to OceanofPDF.
 Interactive verification can still fail. Books → OceanofPDF session → Test
 performs a fresh search and download-link resolution and reports failure.
+
+The download resolver decodes JavaScript-escaped query separators in the
+countdown page's signed CDN URL before streaming the file. An undecoded
+separator merges `expires` into `md5`, causing a separate CDN 403 even when
+search and browser verification succeed.

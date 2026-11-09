@@ -469,6 +469,17 @@ def _pick_download_form(detail_html: str, preferred_ext: str) -> tuple[str, str]
     return fallback
 
 
+def _decode_cdn_url(value: str) -> str:
+    # The countdown page embeds its URL in JavaScript, including escaped
+    # ampersands. Leaving those escaped puts expires inside the md5 value.
+    value = re.sub(
+        r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))",
+        lambda match: chr(int(match.group(1) or match.group(2), 16)),
+        value,
+    )
+    return _html.unescape(value.replace(r"\/", "/"))
+
+
 def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max_hops: int = 4) -> str:
     """POST start_data through the chain of auto-submitting forms until we
     find a signed fs<N>.oceanofpdf.com URL in a response body. With a real
@@ -484,7 +495,7 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
         text = r.text or ""
         match = _CDN_URL_RE.search(text)
         if match:
-            return _html.unescape(match.group(0))
+            return _decode_cdn_url(match.group(0))
         soup = BeautifulSoup(text, "html.parser")
         form = soup.find("form", id="my_form") or next(
             (f for f in soup.find_all("form") if "fetching_resource" not in (f.get("action") or "").lower()
@@ -535,14 +546,23 @@ def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) ->
     # The fs<N>.oceanofpdf.com origin has hotlink protection that 403s when the
     # Referer is the bare https://oceanofpdf.com root (the default). Send the
     # detail page as Referer — matching a real browser's download click.
-    if not url_is_public(signed):
-        raise ValueError("OceanofPDF download must target a public address")
-    r = sess.get(signed, stream=True, timeout=60, allow_redirects=False,
-                 **_request_kwargs({"Referer": detail_url}, url=signed))
+    for _ in range(6):
+        host = (urlparse(signed).hostname or "").lower()
+        if not _CDN_HOST_RE.fullmatch(host) or not url_is_public(signed):
+            raise ValueError("OceanofPDF download must target a public OceanofPDF file server")
+        r = sess.get(signed, stream=True, timeout=60, allow_redirects=False,
+                     **_request_kwargs({"Referer": detail_url}, url=signed))
+        if r.status_code not in {301, 302, 303, 307, 308}:
+            break
+        location = r.headers.get("Location")
+        r.close()
+        if not location:
+            raise RuntimeError("OceanofPDF download redirect has no location")
+        signed = urljoin(signed, location)
+    else:
+        raise RuntimeError("Too many OceanofPDF download redirects")
     tmp = dest.with_suffix(dest.suffix + ".part")
     try:
-        if 300 <= r.status_code < 400:
-            raise RuntimeError("OceanofPDF download redirected; please resolve a fresh link")
         if r.headers.get("cf-mitigated", "").lower() == "challenge":
             raise RuntimeError("OceanofPDF download requires browser verification")
         r.raise_for_status()
