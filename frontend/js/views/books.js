@@ -1737,9 +1737,9 @@ function booksView() {
       return this.section === name;
     },
 
-    bookMobileOpenAppSwitcher() {
+    bookMobileOpenAppSwitcher(anchor) {
       this.bookMobileDeliveryOpen = false;
-      this.bookMobileAppSwitcherOpen = true;
+      window.PiMediaGlass?.openSwitcher?.(anchor);
     },
 
     bookMobileVisitApp(tab) {

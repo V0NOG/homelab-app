@@ -231,6 +231,76 @@ html.gs-glass .gsQOut svg { width: 16px; height: 16px; fill: none; stroke: curre
   html.gs-glass .settingsQuickPanel { width: 100% !important; max-height: 88dvh !important; border-radius: 28px 28px 0 0 !important; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important; transform-origin: bottom center; }
 }
 
+/* ════════════════════════════════════════════════════════════════════════
+   App switcher (the four-squares button in every top bar)
+   Same glass as the settings popover. Anchored under the button on tablet
+   and desktop, a bottom sheet on phones. Built by js/glass-shell.js.
+   ════════════════════════════════════════════════════════════════════════ */
+.gsSwitchLayer[hidden] { display: none !important; }
+.gsSwitchLayer { position: fixed; inset: 0; z-index: 2147482000; background: rgba(4, 12, 20, 0); transition: background 200ms ease; }
+.gsSwitchLayer.is-open { background: rgba(4, 12, 20, .22); }
+.gsSwitch {
+  position: absolute; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 100px); overflow: auto; overscroll-behavior: contain;
+  display: grid; gap: 8px; padding: 14px 14px 16px; box-sizing: border-box;
+  border: 1px solid var(--gs-edge-soft, rgba(232,244,255,.13)); border-radius: 26px;
+  background: var(--gs-sheen), rgba(40, 60, 76, .62);
+  box-shadow: var(--gs-depth, 0 10px 30px rgba(0,0,0,.25)), 0 30px 80px rgba(0, 0, 0, .38);
+  -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
+  color: var(--gs-ink, #f6f9fc);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Manrope", "Segoe UI", system-ui, sans-serif;
+  scrollbar-width: none;
+  opacity: 0; transform: translateY(-6px) scale(.96);
+  transition: opacity 180ms ease, transform 260ms var(--gs-spring, ease);
+}
+.gsSwitchLayer.is-open .gsSwitch { opacity: 1; transform: none; }
+.gsSwitch svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gsSwitchGrab { display: none; }
+.gsSwitchHead .gsSwitchLogo { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.1); border: 1px solid var(--gs-edge-soft); }
+.gsSwitchHead .gsSwitchLogo img { width: 26px; height: 26px; }
+.gsSwitch .gsQLabel { margin: 6px 4px 0; color: var(--gs-ink-mute, rgba(232,244,255,.62)); font-size: 11px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.gsSwitchBody { display: grid; gap: 8px; }
+.gsSwitchGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gsSwitchApp {
+  position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 10px 12px;
+  border: 1px solid var(--gs-edge-soft); border-radius: 18px; background: var(--gs-sheen), rgba(58, 82, 100, .26);
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1); transition: background 160ms, transform 220ms var(--gs-spring, ease), border-color 160ms;
+}
+.gsSwitchApp:hover, .gsSwitchApp:focus-visible { background: var(--gs-sheen), rgba(80, 110, 132, .42); outline: 0; }
+.gsSwitchApp:focus-visible { border-color: rgba(255,255,255,.45); }
+.gsSwitchApp:active { transform: scale(.97); }
+.gsSwitchApp > i { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; font-style: normal;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tint) 92%, #fff 8%), color-mix(in srgb, var(--tint) 78%, #000 22%));
+  color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 2px 8px color-mix(in srgb, var(--tint) 35%, transparent); }
+.gsSwitchApp > i svg { width: 18px; height: 18px; stroke-width: 2; }
+.gsSwitchApp > span { flex: 1; min-width: 0; }
+.gsSwitchApp strong { display: block; font-size: 14px; font-weight: 600; }
+.gsSwitchApp small { display: block; margin-top: 1px; color: var(--gs-ink-mute, rgba(232,244,255,.62)); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gsSwitchApp kbd { position: absolute; top: 7px; right: 8px; opacity: 0; transition: opacity 140ms; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 6px; border: 1px solid var(--gs-edge-soft); background: rgba(255,255,255,.06); color: var(--gs-ink-mute, rgba(232,244,255,.62)); font: 600 10.5px/16px inherit; font-family: inherit; text-align: center; }
+.gsSwitchApp:hover kbd, .gsSwitchApp:focus-visible kbd { opacity: 1; }
+.gsSwitchApp.is-here { background: var(--gs-sheen), rgba(10, 132, 255, .2); border-color: rgba(120, 190, 255, .45); }
+.gsSwitchApp.is-here small { color: #9ccfff; }
+.gsSwitchFoot { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+.gsSwitchFoot button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; font: 600 14px/1 inherit; font-family: inherit; cursor: pointer; transition: box-shadow 160ms, transform 200ms var(--gs-spring, ease); }
+.gsSwitchFoot button:active { transform: scale(.96); }
+.gsSwitchFoot .gsQAll { border: 0; background: var(--gs-lens); color: var(--gs-ink-on-lens, #0b1b26); box-shadow: var(--gs-depth); }
+.gsSwitchFoot .gsQAll:hover { box-shadow: var(--gs-depth), var(--gs-lens-glow, 0 0 0 transparent); }
+.gsSwitchFoot .gsQAll svg, .gsSwitchSet svg { width: 16px; height: 16px; stroke-width: 2; }
+.gsSwitchFoot .gsQAll kbd { padding: 2px 6px; border-radius: 6px; background: rgba(11,27,38,.1); font: 600 11px/1.2 inherit; font-family: inherit; opacity: .7; }
+.gsSwitchSet { border: 1px solid var(--gs-edge-soft); background: var(--gs-sheen), var(--gs-tint); color: var(--gs-ink); }
+.gsSwitchSet:hover { background: var(--gs-hover); }
+@media (max-width: 760px) {
+  .gsSwitchLayer.is-open { background: rgba(4, 12, 20, .4); }
+  .gsSwitchLayer.is-sheet .gsSwitch, .gsSwitch { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-height: 88dvh;
+    border-radius: 28px 28px 0 0; border-bottom: 0; padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(100%); transform-origin: bottom center !important; transition: opacity 120ms ease, transform 320ms cubic-bezier(.32, .72, 0, 1); opacity: 1; }
+  .gsSwitchLayer.is-open .gsSwitch { transform: none; }
+  .gsSwitchGrab { display: block; justify-self: center; width: 36px; height: 5px; margin-bottom: 4px; border-radius: 3px; background: rgba(255,255,255,.3); }
+  .gsSwitchApp { min-height: 62px; }
+  .gsSwitchFoot .gsQAll kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .gsSwitch, .gsSwitchLayer { transition: none !important; } }
+
 /* Watch inspector: one-tap Download, release options as the quiet second action */
 .torrentDesktopV3InspectorActions { display: grid; gap: 8px; margin-top: 16px; }
 .torrentDesktopV3InspectorActions > button { width: 100%; height: 44px; margin: 0 !important; border-radius: 12px; cursor: pointer; }
