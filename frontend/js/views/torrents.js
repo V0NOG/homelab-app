@@ -342,6 +342,17 @@ function torrentsView() {
     torrentLastQueued: null,
     torrentQuickDownloadTitle: '',
     desktopTorrentDetailReturn: 'discover',
+    // Browse page behind every "See all" on Find new (TMDB catalogue).
+    browseKind: 'movie',
+    browseSort: 'popular',
+    browseGenre: 0,
+    browseGenres: [],
+    browseItems: [],
+    browsePage: 0,
+    browseTotalPages: 0,
+    browseLoading: false,
+    browseError: '',
+    _browseSeq: 0,
     desktopTorrentAppSwitcherOpen: false,
     desktopTorrentManualMode: false,
     directTorrentMode: false,
@@ -589,7 +600,7 @@ function torrentsView() {
 
     torrentDesktopBackLabel() {
       if (this.directTorrentMode) return 'Back to search';
-      const labels = { home: 'Watch', movies: 'Movies', shows: 'TV shows', discover: 'Find new', history: 'History' };
+      const labels = { home: 'Watch', movies: 'Movies', shows: 'TV shows', discover: 'Find new', browse: this.torrentBrowseHeading(), history: 'History' };
       const prev = this._torrentDesktopPrevSection;
       return 'Back to ' + (labels[prev && prev !== 'search' ? prev : 'home'] || 'Watch');
     },
@@ -597,7 +608,7 @@ function torrentsView() {
     setTorrentDesktopSection(name) {
       // Transfers live in the Downloads app now; old links still land there.
       if (name === 'transfers') return Alpine.store('app')?.showTab?.('queue');
-      const next = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(name) ? name : 'home';
+      const next = ['home', 'movies', 'shows', 'discover', 'browse', 'search', 'history'].includes(name) ? name : 'home';
       // Remember where the user came from so the search page's Back button
       // returns there rather than always to Home.
       if (next !== this.desktopTorrentSection) this._torrentDesktopPrevSection = this.desktopTorrentSection;
@@ -607,7 +618,12 @@ function torrentsView() {
       this.desktopTorrentSearchSelected = null;
       this.desktopTorrentManualMode = false;
       if (next !== 'search') this.directTorrentMode = false;
-      if (next === 'discover' || next === 'search') {
+      if (next === 'browse') {
+        this.cinemaSection = 'discover';
+        this.setSection('search');
+        if (!this.browseItems.length && !this.browseLoading) this.torrentBrowseLoad(true);
+        if (!this.torrentRecommendations.length && !this.torrentRecommendationsLoading) this._loadRecommendations(false);
+      } else if (next === 'discover' || next === 'search') {
         this.cinemaSection = 'discover';
         this.setSection('search');
         if (!this.torrentRecommendations.length && !this.torrentRecommendationsLoading) this._loadRecommendations(false);
@@ -627,7 +643,7 @@ function torrentsView() {
       if (this.section === 'detail' || this.desktopTorrentSection === 'detail') {
         return this.torrentMediaKind(this.selectedTorrent) === 'movie' ? 'Movie detail' : 'Series detail';
       }
-      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Find new', search: 'Find new', history: 'History' }[this.desktopTorrentSection] || 'Watch';
+      return { home: 'Home', movies: 'Movies', shows: 'TV shows', discover: 'Find new', browse: this.torrentBrowseHeading(), search: 'Find new', history: 'History' }[this.desktopTorrentSection] || 'Watch';
     },
 
     async torrentDesktopSubmitSearch(owner = this.torrentSeedSearchOwner || 'desktop-top') {
@@ -684,7 +700,8 @@ function torrentsView() {
 
     async torrentDesktopOpenMedia(item = this.desktopTorrentSearchSelected) {
       if (!item) return false;
-      this.desktopTorrentDetailReturn = this.desktopTorrentSection === 'detail' ? 'search' : this.desktopTorrentSection;
+      const returnTo = this.desktopTorrentSection === 'detail' ? (this.desktopTorrentDetailReturn || 'search') : this.desktopTorrentSection;
+      this.desktopTorrentDetailReturn = returnTo;
       await this.openTorrentSeedDetail({
         ...item,
         title: this.torrentCinemaTitle(item),
@@ -694,6 +711,9 @@ function torrentsView() {
         searchQuery: item.searchQuery || this.torrentCinemaTitle(item),
       });
       this.torrentApplyDefaultScope();
+      // openTorrentDetail resets the return target to "search"; Back must go
+      // to the page the title was opened from (Find new, a browse page, ...).
+      this.desktopTorrentDetailReturn = returnTo;
       this.desktopTorrentSection = 'detail';
       this.desktopTorrentManualMode = false;
       return true;
@@ -768,7 +788,7 @@ function torrentsView() {
     },
 
     closeTorrentDesktopDetail() {
-      const target = ['home', 'movies', 'shows', 'discover', 'search', 'history'].includes(this.desktopTorrentDetailReturn)
+      const target = ['home', 'movies', 'shows', 'discover', 'browse', 'search', 'history'].includes(this.desktopTorrentDetailReturn)
         ? this.desktopTorrentDetailReturn
         : 'discover';
       this.selectedTorrent = null;
@@ -878,6 +898,119 @@ function torrentsView() {
       if (status === 'failed') return 'Failed';
       if (status === 'cancelled') return 'Cancelled';
       return 'Imported';
+    },
+
+    /* ---------- Browse ("See all") ---------- */
+    // Which catalogue a rail's "See all" opens.
+    torrentRailBrowseTarget(rail) {
+      const id = String(rail?.key || '').replace(/^sec-/, '');
+      const map = {
+        'for-movie': ['movie', 'popular'], 'for-tv': ['tv', 'popular'], 'for-anime': ['anime', 'popular'],
+        trending: ['all', 'trending'], movies: ['movie', 'popular'], tv: ['tv', 'popular'], anime: ['anime', 'popular'],
+        'top-movies': ['movie', 'top'], 'top-tv': ['tv', 'top'],
+      };
+      if (map[id]) return map[id];
+      const kind = ['movie', 'tv', 'anime'].includes(rail?.kind) ? rail.kind : 'all';
+      return [kind, kind === 'all' ? 'trending' : 'popular'];
+    },
+    torrentRailSeeAllLabel(rail) {
+      const [kind] = this.torrentRailBrowseTarget(rail);
+      return { movie: 'See all movies', tv: 'See all TV', anime: 'See all anime', all: 'See everything' }[kind];
+    },
+    torrentOpenBrowse(kind = 'movie', sort = 'popular') {
+      kind = ['movie', 'tv', 'anime', 'all'].includes(kind) ? kind : 'movie';
+      if (kind === 'all') sort = 'trending';
+      const changed = kind !== this.browseKind || sort !== this.browseSort || this.browseGenre;
+      this.browseKind = kind;
+      this.browseSort = sort;
+      this.browseGenre = 0;
+      if (changed) { this.browseItems = []; this.browseGenres = []; }
+      this.setTorrentDesktopSection('browse');
+    },
+    torrentBrowseHeading(kind = this.browseKind) {
+      return { movie: 'Movies', tv: 'TV shows', anime: 'Anime', all: 'Everything' }[kind] || 'Browse';
+    },
+    torrentBrowseSorts() {
+      if (this.browseKind === 'all') return [['trending', 'Trending']];
+      const rows = [['popular', 'Popular'], ['trending', 'Trending'], ['top', 'Top rated'], ['new', 'Newest']];
+      // TMDB has no anime trending feed; Popular already covers it.
+      return this.browseKind === 'anime' ? rows.filter(r => r[0] !== 'trending') : rows;
+    },
+    torrentBrowseSetSort(sort) {
+      if (sort === this.browseSort) return;
+      this.browseSort = sort;
+      this.torrentBrowseLoad(true);
+    },
+    torrentBrowseSetGenre(id) {
+      id = Number(id) || 0;
+      if (id === this.browseGenre) return;
+      this.browseGenre = id;
+      this.torrentBrowseLoad(true);
+    },
+    torrentBrowseGenreName() {
+      return (this.browseGenres.find(g => g.id === this.browseGenre) || {}).name || '';
+    },
+    torrentBrowseHasMore() {
+      return this.browsePage > 0 && this.browsePage < Math.min(this.browseTotalPages, 25);
+    },
+    async torrentBrowseLoad(reset = false) {
+      if (this.browseLoading && !reset) return;
+      if (!reset && !this.torrentBrowseHasMore()) return;
+      const seq = ++this._browseSeq;
+      const page = reset ? 1 : this.browsePage + 1;
+      if (reset) {
+        this.browseItems = [];
+        this.browsePage = 0;
+        this.browseTotalPages = 0;
+        Alpine.nextTick(() => document.querySelectorAll('.torrentDesktopV3Workspace, .torrentDesktopV3Body').forEach(el => el.scrollTo?.({ top: 0, behavior: 'instant' })));
+      }
+      this.browseLoading = true;
+      this.browseError = '';
+      try {
+        const data = await API.torrentBrowse(this.browseKind, this.browseSort, this.browseGenre, page);
+        if (seq !== this._browseSeq) return;
+        if (data?.genres?.length) this.browseGenres = data.genres;
+        const seen = new Set(this.browseItems.map(it => it.id));
+        const fresh = (data?.items || []).filter(it => !seen.has(it.id)).map((it, i) => ({
+          ...it,
+          fallbackPosterUrl: this.torrentCinemaPosterSvg(it.title),
+          _key: `browse-${it.id}`,
+          _delay: Math.min(i, 14) * 28,
+        }));
+        this.browseItems = [...this.browseItems, ...fresh];
+        this.browsePage = page;
+        this.browseTotalPages = Number(data?.totalPages || 0);
+        if (!this.browseItems.length && data?.status && data.status !== 'ok') {
+          this.browseError = /TMDB_API_KEY/.test(data.status) ? 'TMDB is not set up yet. Ask an admin to add a TMDB API key in Settings.' : 'TMDB did not answer. Try again in a moment.';
+        }
+      } catch (e) {
+        if (seq === this._browseSeq) this.browseError = e?.message || 'Could not load this page.';
+      } finally {
+        if (seq === this._browseSeq) this.browseLoading = false;
+      }
+    },
+    // Sentinel under the grid: load the next page as it scrolls into view.
+    torrentBrowseWatch(el) {
+      if (!('IntersectionObserver' in window)) return;
+      const io = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting) && this.desktopTorrentSection === 'browse' && !this.browseLoading) this.torrentBrowseLoad(false);
+      }, { root: el.closest('.torrentDesktopV3Workspace') || null, rootMargin: '0px 0px 600px 0px' });
+      io.observe(el);
+    },
+    torrentBrowseHero() {
+      const pool = this.browseItems.slice(0, 8).filter(it => it.backdropUrl);
+      return pool.find(it => it.libraryStatus !== 'owned') || pool[0] || null;
+    },
+    // "Picked for you" strip on the browse page: the personal rail of this kind.
+    torrentBrowseForYou() {
+      if (this.browseKind === 'all' || this.browseGenre) return [];
+      const personal = (this.torrentRecommendations || []).find(row => String(row.id || '').toLowerCase() === `personal-${this.browseKind}`);
+      if (!personal) return [];
+      return this.torrentCinemaRecommendationItems(this.browseKind, 20);
+    },
+    torrentBrowseCardSub(it) {
+      const kind = it.type === 'movie' ? 'Movie' : (it.type === 'anime' ? 'Anime' : 'Series');
+      return [this.browseKind === 'all' ? kind : '', it.year, it.rating ? '★ ' + Number(it.rating).toFixed(1) : ''].filter(Boolean).join(' · ');
     },
 
     // Find new: one horizontal rail per recommendation section. The three

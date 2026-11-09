@@ -921,3 +921,20 @@ label.sfield { cursor: text; }
 .toast .tbtn { flex: none; padding: 6px 4px 6px 10px; background: none; border: 0; font: inherit; cursor: pointer; }
 .ib[disabled] { opacity: .3; pointer-events: none; }
 .ic.rup { transform: rotate(90deg); }
+
+/* ---- Browse (See all on Find new) ---- */
+.bhero { position: relative; margin: 6px 16px 18px; border-radius: 18px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--fill); animation: bIn .5s cubic-bezier(.2, .8, .2, 1) both; }
+.android .bhero { border-radius: 28px; }
+.bhero .bhi { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: bKen 14s ease-out both; }
+.bhero .bhg { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0, 0, 0, .78), rgba(0, 0, 0, 0) 62%); }
+.bhero .bhc { position: absolute; left: 16px; right: 16px; bottom: 14px; color: #fff; display: flex; flex-direction: column; gap: 2px; }
+.bhero .bhc small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .8; }
+.bhero .bhc b { font-size: 22px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+.bhero .bhc span { font-size: 13px; opacity: .85; }
+.bhero:active { transform: scale(.98); transition: transform .15s ease; }
+.bgrid .pc { animation: bIn .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--d, 0ms); }
+.badge.own { left: auto; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #64d38a; }
+.badge.own svg { width: 13px; height: 13px; stroke-width: 3; }
+@keyframes bIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes bKen { from { transform: scale(1.08); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bhero, .bhero .bhi, .bgrid .pc { animation: none; } }

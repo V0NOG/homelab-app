@@ -1520,6 +1520,103 @@ async def recommendations(
     ))
 
 
+_BROWSE_CACHE: dict[str, tuple[float, dict]] = {}
+_BROWSE_TTL_SECONDS = 20 * 60
+
+
+async def _browse_public_items(rows: list[dict], kind: str) -> list[dict]:
+    """TMDB rows -> browse cards. Unlike recommendation rails, titles already
+    in Jellyfin stay in the grid (marked ``owned``) so pages keep 20 cards."""
+    candidates: list[dict] = []
+    seen: set[str] = set()
+    for item in rows:
+        item_kind = "anime" if kind == "anime" else _recommendation_media_type(item)
+        if item_kind not in {"movie", "tv", "anime"}:
+            continue
+        name = _recommendation_title(item)
+        if not name:
+            continue
+        year = _recommendation_year(item)
+        key = f"{item_kind}:{item.get('id')}"
+        if key in seen:
+            continue
+        seen.add(key)
+        candidates.append({**item, "_kind": item_kind, "_name": name, "_year": year})
+    availability = await jellyfin.check_titles([
+        f"{item['_name']} {item['_year']}".strip() if item["_year"] else item["_name"]
+        for item in candidates
+    ] + [item["_name"] for item in candidates])
+    public: list[dict] = []
+    for item in candidates:
+        name, year, item_kind = item["_name"], item["_year"], item["_kind"]
+        owned = bool(availability.get(f"{name} {year}".strip() if year else name) or availability.get(name))
+        public.append({
+            "id": f"{item_kind}-{item.get('id')}",
+            "tmdbId": item.get("id"),
+            "type": item_kind,
+            "title": name,
+            "year": year,
+            "overview": (item.get("overview") or "").strip()[:320],
+            "posterUrl": tmdb.poster_url(item.get("poster_path") or ""),
+            "backdropUrl": tmdb.backdrop_url(item.get("backdrop_path") or ""),
+            "rating": round(float(item.get("vote_average") or 0), 1) if item.get("vote_average") is not None else 0,
+            "genreIds": [int(g) for g in (item.get("genre_ids") or []) if str(g).isdigit()],
+            "libraryStatus": "owned" if owned else "missing",
+            "category": "movies" if item_kind == "movie" else ("anime" if item_kind == "anime" else "tv"),
+            "searchQuery": _recommendation_search_query(item),
+        })
+    return public
+
+
+@router.get("/browse")
+async def browse_catalogue(
+    kind: str = Query("movie", pattern="^(movie|tv|anime|all)$"),
+    sort: str = Query("popular", pattern="^(popular|trending|top|new)$"),
+    genre: int = Query(0, ge=0, le=100000),
+    page: int = Query(1, ge=1, le=500),
+    _: None = Depends(require_auth),
+):
+    """A paged catalogue behind every "See all" button on Watch → Find new.
+
+    TMDB discover (or trending) for one kind, optionally narrowed to a genre.
+    Titles already in Jellyfin are kept and marked so the grid stays full.
+    """
+    key = f"{kind}:{sort}:{genre}:{page}"
+    now = time.time()
+    hit = _BROWSE_CACHE.get(key)
+    if hit and now - hit[0] < _BROWSE_TTL_SECONDS:
+        return JSONResponse(hit[1])
+    if now - getattr(jellyfin, "_LIBRARY_LAST_FETCH", 0.0) > getattr(jellyfin, "_LIBRARY_TTL", 3600.0):
+        await jellyfin.refresh_library_cache()
+    genre_kind = "movie" if kind == "movie" else "tv"
+    (rows, total_pages, status), (genre_rows, _genre_status) = await asyncio.gather(
+        tmdb.browse(kind, sort, genre, page),
+        tmdb.genres(genre_kind) if kind != "all" else _no_genres(),
+    )
+    if kind == "anime":
+        genre_rows = [g for g in genre_rows if g["id"] != tmdb.ANIMATION_GENRE]
+    items = await _browse_public_items(rows, kind)
+    payload = {
+        "kind": kind,
+        "sort": sort,
+        "genre": genre,
+        "page": page,
+        "totalPages": min(total_pages, 500),
+        "items": items,
+        "genres": genre_rows,
+        "status": status,
+    }
+    if status == "ok":
+        if len(_BROWSE_CACHE) > 400:
+            _BROWSE_CACHE.clear()
+        _BROWSE_CACHE[key] = (now, payload)
+    return JSONResponse(payload)
+
+
+async def _no_genres() -> tuple[list[dict], str]:
+    return [], "ok"
+
+
 @router.get("/recommendations/seeds")
 async def recommendation_seeds(
     q: str = Query("", max_length=120),

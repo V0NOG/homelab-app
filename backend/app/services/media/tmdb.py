@@ -4,6 +4,7 @@ TMDB search client — movie and TV show lookup for the prepare/process flow.
 import asyncio
 import logging
 import re
+import time
 from typing import Any, Optional
 
 import httpx
@@ -189,6 +190,84 @@ async def discover_anime(limit: int = 16) -> tuple[list[dict], str]:
         "with_original_language": "ja",
     }, limit)
     return [{**item, "media_type": "tv", "category": "anime"} for item in rows], dbg
+
+
+_GENRE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_GENRE_TTL = 24 * 3600
+ANIMATION_GENRE = 16
+BROWSE_SORTS = ("popular", "trending", "top", "new")
+
+
+async def genres(media_type: str = "movie") -> tuple[list[dict], str]:
+    """TMDB genre list for movies or TV, cached for a day."""
+    media_type = "tv" if media_type in {"tv", "anime", "series"} else "movie"
+    cached = _GENRE_CACHE.get(media_type)
+    now = time.time()
+    if cached and now - cached[0] < _GENRE_TTL:
+        return cached[1], "ok"
+    data, dbg = await _get(f"/genre/{media_type}/list", {})
+    rows = [
+        {"id": int(g["id"]), "name": str(g.get("name") or "").strip()}
+        for g in (data.get("genres") or [])
+        if g.get("id") and g.get("name")
+    ]
+    if dbg == "ok" and rows:
+        _GENRE_CACHE[media_type] = (now, rows)
+    return rows, dbg
+
+
+async def browse(kind: str = "movie", sort: str = "popular", genre: int = 0, page: int = 1) -> tuple[list[dict], int, str]:
+    """One page (20 rows) of a browse catalogue: movies, TV, anime or everything.
+
+    Returns ``(rows, total_pages, status)``. Every row carries ``media_type``
+    and anime rows also ``category: "anime"``.
+    """
+    kind = kind if kind in {"movie", "tv", "anime", "all"} else "movie"
+    sort = sort if sort in BROWSE_SORTS else "popular"
+    page = max(1, min(int(page or 1), 500))
+    genre = int(genre or 0)
+    if kind == "all" or (sort == "trending" and kind != "anime"):
+        media = "all" if kind == "all" else kind
+        data, dbg = await _get(f"/trending/{media}/week", {"page": page})
+        rows = [
+            {**row, "media_type": row.get("media_type") or media}
+            for row in (data.get("results") or [])
+            if (row.get("media_type") or media) in {"movie", "tv"}
+        ]
+        if genre:
+            rows = [row for row in rows if genre in (row.get("genre_ids") or [])]
+        return rows, int(data.get("total_pages") or 0), dbg
+
+    media = "movie" if kind == "movie" else "tv"
+    date_key = "primary_release_date" if media == "movie" else "first_air_date"
+    params: dict[str, Any] = {"include_adult": False, "page": page}
+    if sort == "top":
+        params.update({"sort_by": "vote_average.desc", "vote_count.gte": 400 if media == "movie" else 150})
+    elif sort == "new":
+        params.update({
+            "sort_by": f"{date_key}.desc",
+            f"{date_key}.lte": time.strftime("%Y-%m-%d"),
+            "vote_count.gte": 25 if media == "movie" else 10,
+        })
+    else:  # popular (and trending anime: TMDB has no anime trending feed)
+        params["sort_by"] = "popularity.desc"
+        if media == "movie":
+            params["region"] = _REGION
+    genre_ids = [str(ANIMATION_GENRE)] if kind == "anime" else []
+    if genre and str(genre) not in genre_ids:
+        genre_ids.append(str(genre))
+    if genre_ids:
+        params["with_genres"] = ",".join(genre_ids)
+    if kind == "anime":
+        params["with_original_language"] = "ja"
+    elif media == "tv" and not genre:
+        # Keep the TV catalogue about series, not talk shows and news.
+        params["without_genres"] = "10763,10767"
+    data, dbg = await _get(f"/discover/{media}", params)
+    rows = [{**row, "media_type": media} for row in (data.get("results") or [])]
+    if kind == "anime":
+        rows = [{**row, "category": "anime"} for row in rows]
+    return rows, int(data.get("total_pages") or 0), dbg
 
 
 async def related(media_type: str, tmdb_id: int, relation: str = "recommendations", limit: int = 16) -> tuple[list[dict], str]:

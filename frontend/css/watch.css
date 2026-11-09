@@ -300,3 +300,55 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 .pmPNoticeActs { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
 @keyframes pmNoticeIn { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @media (prefers-reduced-motion: reduce) { .pmPNotice { animation: none; } }
+
+/* ---- Browse: the page behind every "See all" on Find new ------------- */
+.pmSeeAll { display: inline-flex !important; align-items: center; gap: 4px; transition: background .2s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
+.pmSeeAll svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.pmSeeAll:hover svg { transform: translateX(3px); }
+.pmBrowse { animation: pmBrowseIn .42s cubic-bezier(.2,.8,.2,1) both; }
+.pmBrowseTopBack { position: relative; z-index: 6; margin-bottom: 14px; }
+.pmBrowse.hasHero .pmBrowseTopBack { position: absolute; top: 14px; left: 4px; margin: 0; }
+.pmBrowse.hasHero .pmBrowseTopBack .pmBackButton { background: rgba(8,12,18,.42); border-color: rgba(255,255,255,.18); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); color: #fff; }
+.pmBrowseBill { animation: pmBrowseHero .7s cubic-bezier(.2,.8,.2,1) both; }
+.pmBrowseBill img.bd { animation: pmBrowseKen 18s ease-out both; }
+.pmBrowseBill .txt > * { animation: pmBrowseUp .55s cubic-bezier(.2,.8,.2,1) both; }
+.pmBrowseBill .txt > :nth-child(2) { animation-delay: .05s; }
+.pmBrowseBill .txt > :nth-child(3) { animation-delay: .1s; }
+.pmBrowseBill .txt > :nth-child(4) { animation-delay: .15s; }
+.pmBrowseBill .txt > :nth-child(5) { animation-delay: .2s; }
+.pmBrowseBar { position: sticky; top: 64px; z-index: 5; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; margin: 0 -24px; padding: 16px 24px 12px; background: linear-gradient(180deg, rgba(10,14,20,.86), rgba(10,14,20,.62)); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); border-bottom: 1px solid rgba(255,255,255,.07); }
+.pmBrowse.hasHero .pmBrowseBar { margin-top: -30px; }
+.pmBrowseTitle small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #5fb0ff; }
+.pmBrowseTitle h1 { margin: 4px 0 0; font-size: clamp(26px, 3vw, 34px); line-height: 1.05; font-weight: 800; letter-spacing: -.035em; }
+.pmBrowse .pmWSort button { transition: background .25s ease, color .25s ease; }
+.pmBrowseGenres { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 14px 2px 4px; margin: 0 -2px 8px; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
+.pmBrowseGenres::-webkit-scrollbar { display: none; }
+.pmBrowseGenres button { flex: none; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--pm-soft); font-size: 13px; font-weight: 600; transition: background .25s ease, color .25s ease, border-color .25s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
+.pmBrowseGenres button:hover { background: rgba(255,255,255,.1); color: #fff; }
+.pmBrowseGenres button:active { transform: scale(.95); }
+.pmBrowseGenres button.on { background: #fff; color: #0b1219; border-color: #fff; }
+.pmBrowseForYou { margin: 14px 0 28px; }
+.pmBrowseForYou .pmCard .poster b { margin-top: 7px; }
+.pmBrowseGridHead { font-size: 15.5px; font-weight: 700; margin: 14px 0 12px; color: var(--pm-ink); }
+.pmBrowseGrid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 16px; }
+.pmBrowseGrid .pmCard { animation: pmBrowseUp .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0ms); }
+.pmBrowseGrid .pmCard .art { transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s ease; }
+.pmBrowseGrid .pmCard:hover .art, .pmBrowseGrid .pmCard:focus-visible .art { transform: translateY(-4px) scale(1.035); }
+.pmBrowseGrid .pmCard:active .art { transform: scale(.97); transition-duration: .12s; }
+.pmBrowseGrid .pmCard .art img { opacity: 0; animation: pmBrowseFade .5s ease .1s forwards; }
+.pmCard .own { position: absolute; left: 7px; bottom: 7px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #fff; background: rgba(8,12,18,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.18); }
+.pmCard .own svg { width: 11px; height: 11px; stroke-width: 3; color: #64d38a; }
+.pmBrowseMore { display: flex; justify-content: center; min-height: 64px; align-items: center; }
+@keyframes pmBrowseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pmBrowseHero { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pmBrowseKen { from { transform: scale(1.08); } to { transform: scale(1); } }
+@keyframes pmBrowseUp { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes pmBrowseFade { to { opacity: 1; } }
+@media (max-width: 1050px) {
+  .pmBrowseBar { margin: 0 -22px; padding: 14px 22px 10px; }
+  .pmBrowseGrid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 18px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pmBrowse, .pmBrowseBill, .pmBrowseBill img.bd, .pmBrowseBill .txt > *, .pmBrowseGrid .pmCard { animation: none; }
+  .pmBrowseGrid .pmCard .art img { opacity: 1; animation: none; }
+}

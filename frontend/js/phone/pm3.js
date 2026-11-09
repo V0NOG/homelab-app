@@ -1865,7 +1865,7 @@
         return h + gate(['recs'], 'feed', 'suggestions', () => {
           const secs = (val('recs') || {}).sections || [];
           if (!secs.length) return empty({ ic: 'film', t: 'Search for anything', s: 'Type a movie or show above. Suggestions show here once TMDB is set up.' });
-          return secs.map(sec => H(sec.title) + rail((sec.items || []).map(it => tmdbPoster(it)).join(''), 'posters')).join('');
+          return secs.map(sec => H(sec.title, { go: 'browse', p: browseTarget(sec) }) + rail((sec.items || []).map(it => tmdbPoster(it)).join(''), 'posters')).join('');
         });
       }
       const tk = 'tmdbq:' + q, rk = 'relq:' + q;
@@ -1885,11 +1885,74 @@
       return h;
     },
   };
+  // "See all" on a Find new rail opens the matching browse catalogue.
+  function browseTarget(sec) {
+    const id = String(sec.id || '').toLowerCase().replace(/^personal-/, 'for-');
+    const map = { 'for-movie': ['movie', 'popular'], 'for-tv': ['tv', 'popular'], 'for-anime': ['anime', 'popular'], trending: ['all', 'trending'], movies: ['movie', 'popular'], tv: ['tv', 'popular'], anime: ['anime', 'popular'], 'top-movies': ['movie', 'top'], 'top-tv': ['tv', 'top'] };
+    let t = map[id];
+    if (!t) {
+      const kinds = new Set((sec.items || []).map(it => it.type));
+      const k = kinds.size === 1 ? [...kinds][0] : 'all';
+      t = [['movie', 'tv', 'anime'].includes(k) ? k : 'all', k === 'movie' || k === 'tv' || k === 'anime' ? 'popular' : 'trending'];
+    }
+    return { k: t[0], s: t[1] };
+  }
+  const BROWSE_NAME = { movie: 'Movies', tv: 'TV shows', anime: 'Anime', all: 'Everything' };
+  R.browse = {
+    tab: 'watch', large: p => BROWSE_NAME[p.k] || 'Browse', title: p => BROWSE_NAME[p.k] || 'Browse',
+    body(p) {
+      const k = BROWSE_NAME[p.k] ? p.k : 'movie';
+      const sorts = k === 'all' ? [['trending', 'Trending']]
+        : [['popular', 'Popular'], ['trending', 'Trending'], ['top', 'Top rated'], ['new', 'Newest']].filter(o => k !== 'anime' || o[0] !== 'trending');
+      // Opening from a rail picks its sort; after that the person's choice sticks.
+      if (S.ui.bkey !== k + ':' + (p.s || '')) { S.ui.bkey = k + ':' + (p.s || ''); S.ui.bs = sorts.some(o => o[0] === p.s) ? p.s : sorts[0][0]; S.ui.bg = '0'; S.ui.bn = '1'; }
+      const sort = ui('bs', sorts[0][0]), genre = +ui('bg', '0') || 0;
+      if (S.ui.bq !== sort + ':' + genre) { S.ui.bq = sort + ':' + genre; S.ui.bn = '1'; }
+      const pages = Math.max(1, +ui('bn', '1') || 1);
+      const key = n => `browse:${k}:${sort}:${genre}:${n}`;
+      const first = need(key(1), () => API.torrentBrowse(k, sort, genre, 1), 600000);
+      let h = '';
+      if (sorts.length > 1) h += `<div class="pad">${seg('bs', sorts, sort)}</div>`;
+      const gl = (val(key(1)) || {}).genres || S.ui['bgl_' + k] || [];
+      if (gl.length) {
+        S.ui['bgl_' + k] = gl;
+        h += chips([{ l: 'All', on: !genre, act: 'ui:bg:0' }, ...gl.map(g => ({ l: g.name, on: genre === g.id, act: 'ui:bg:' + g.id }))], { cls: 'pad scrollx' });
+      }
+      if (!first || first.status === 'loading') return h + skel('grid');
+      if (first.status === 'error') return h + errState('this page');
+      const v1 = first.v || {};
+      if (!(v1.items || []).length) {
+        return h + (v1.status && v1.status !== 'ok'
+          ? empty({ ic: 'film', t: 'Browse needs TMDB', s: 'Ask an admin to add a TMDB API key in Settings.' })
+          : empty({ ic: 'search', t: 'Nothing here', s: 'Try another genre or sort.' }));
+      }
+      const seen = new Set(), all = [];
+      let last = v1, loading = false;
+      for (let n = 1; n <= pages; n++) {
+        const e = n === 1 ? first : need(key(n), () => API.torrentBrowse(k, sort, genre, n), 600000);
+        if (!e || e.status !== 'ok') { loading = true; break; }
+        last = e.v || {};
+        (last.items || []).forEach(it => { if (!seen.has(it.id)) { seen.add(it.id); all.push(it); } });
+      }
+      const hero = all.slice(0, 6).find(it => it.backdropUrl && it.libraryStatus !== 'owned') || all.find(it => it.backdropUrl);
+      if (hero && !genre) {
+        h += `<div class="bhero"${B + go('get', { tmdb: hero.tmdbId || '', kind: hero.type, t: hero.title, y: hero.year || '', img: hero.posterUrl || '', ov: (hero.overview || '').slice(0, 240) })}>${img(hero.backdropUrl, 'bhi', hero.title)}<div class="bhg"></div><div class="bhc"><small>${esc((sorts.find(o => o[0] === sort) || [])[1] || '')} · TMDB</small><b>${esc(hero.title)}</b><span>${esc([hero.year, hero.rating ? '★ ' + Number(hero.rating).toFixed(1) : ''].filter(Boolean).join(' · '))}</span></div></div>`;
+      }
+      const gname = (gl.find(g => g.id === genre) || {}).name;
+      h += H(gname ? `All ${gname.toLowerCase()}` : 'All ' + BROWSE_NAME[k].toLowerCase());
+      h += `<div class="grid3 bgrid">${all.map((it, i) => tmdbPoster(it, i)).join('')}</div>`;
+      const more = (last.page || pages) < Math.min(last.totalPages || 0, 25);
+      if (loading) h += skel('grid');
+      else if (more) h += `<div class="pad">${btn('Show more', { full: 1, k: softK(), act: 'ui:bn:' + (pages + 1) })}</div>`;
+      return h;
+    },
+  };
   // TMDB image URLs carry their size in the path; ask for a larger one.
   const tmdbBig = (u, size) => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, `$1${size}/`);
-  function tmdbPoster(it) {
+  function tmdbPoster(it, i) {
     const kind = it.type || (it.category === 'movies' ? 'movie' : 'tv');
-    return `<div class="pc"${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
+    const own = it.libraryStatus === 'owned';
+    return `<div class="pc"${i != null ? ` style="--d:${Math.min(i % 20, 14) * 24}ms"` : ''}${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240), ...(own ? { lib: 1 } : {}) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}${own ? `<span class="badge own">${ic('check')}</span>` : ''}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
   }
   R.get = {
     tab: 'watch', hero: true, kind: 'detail', title: p => p.t || 'Get',
