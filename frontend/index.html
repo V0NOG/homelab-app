@@ -33,11 +33,11 @@
   <link rel="stylesheet" href="/css/library.css?v=7" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=1" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=3" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=4" />
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '514';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '515';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7198,6 +7198,11 @@
               <header class="booksDesktopV2SectionHead pmShelfHead"><div><small>ON YOUR SHELF</small><h2>Recently added</h2></div><div class="booksAddHeadActions"><button type="button" class="booksAddButton" @click="openBookAdd('book')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a book</button><button type="button" @click="setSection('library')">View library →</button></div></header>
               <div class="booksDesktopV2BookGrid pmBookShelf"><template x-for="item in combinedLibraryItems().slice(0,16)" :key="'desktop-recent:' + bookLibraryItemKey(item)"><button type="button" @click="booksDesktopOpenDetail(item,item._kind)"><span class="booksDesktopV2Cover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'"><b x-show="item._kind === 'audiobook'">AUDIO</b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || bookFormat(item)"></small></button></template></div>
 
+              <template x-if="audioLibraryItems.length"><div class="pmAbHomeRow">
+              <header class="booksDesktopV2SectionHead"><div><small>LISTEN</small><h2>Your audiobooks</h2></div><div class="booksAddHeadActions"><button type="button" @click="setSection('audio')">View audiobooks →</button></div></header>
+              <div class="booksDesktopV2BookGrid pmBookShelf pmAbShelfRow"><template x-for="item in (audioInProgressItems().concat(audioLibraryItems.filter(row => !audioInProgressItems().includes(row)))).slice(0,12)" :key="'home-ab:' + bookLibraryItemKey({...item,_kind:'audiobook'})"><button type="button" @click="setSection('audio'); audioSelect(item)"><span class="booksDesktopV2Cover pmAbSq" :style="audioCoverStyle(item)"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="audioProgress(item).started && !audioProgress(item).finished" x-text="audioProgress(item).percent + '%'"></b></span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioDisplayAuthor(item) || audioTimeLeftLabel(item)"></small></button></template></div>
+              </div></template>
+
               <header class="booksDesktopV2SectionHead"><div><small>CURATED FOR YOU</small><h2>Want something new?</h2></div><button type="button" @click="_loadRecommendations(true)">Refresh suggestions</button></header>
               <div class="booksDesktopV2BookGrid pmBookShelf" x-show="bookRecommendationItems().length"><template x-for="(item,index) in bookRecommendationItems().slice(0,14)" :key="'desktop-rec:' + bookSuggestionKey(item,index)"><button type="button" @click="booksDesktopOpenDetail(item,'book')"><span class="booksDesktopV2Cover" :style="bookCoverUrl(item) ? 'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)' : ''"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="index<3" x-text="index===0 ? 'TRENDING' : 'FOR YOU'"></b></span><strong x-text="bookTitle(item)"></strong><small x-text="bookAuthor(item) || 'Unknown author'"></small></button></template></div>
               <div class="booksDesktopV2Empty" x-show="!bookRecommendationsLoading && !bookRecommendationItems().length">No recommendations are ready yet. Search above or refresh the catalog.</div>
@@ -7249,28 +7254,43 @@
             <section x-show="section==='audio'" x-cloak class="pmAb">
               <template x-if="!audioPageItem">
               <div class="pmAbHome">
-              <header class="booksDesktopV2PageHead pmAbHead">
-                <div><small>Listen</small><h1>Audiobooks</h1><p x-text="audioSummaryLine()"></p></div>
-                <div class="booksAddHeadActions">
-                  <button type="button" class="pmAbFindBtn" @click="audioFindFocus()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Find new</button>
-                  <button type="button" class="booksAddButton" @click="openBookAdd('audiobook')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add audiobook</button>
+              <section class="pmAbLib" x-show="!audioSearchActive">
+                <header class="booksDesktopV2PageHead"><div><small>Your audiobooks</small><h1>Audiobooks</h1><p x-text="audioSummaryLine()"></p></div><div class="booksAddHeadActions"><button type="button" @click="audioFindFocus()">Find new</button><button type="button" class="booksAddButton" @click="openBookAdd('audiobook')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add audiobook</button></div></header>
+                <nav class="pmLibFilter" aria-label="Audiobook filter"><template x-for="f in audioShelfFilters()" :key="'abf:' + f.id"><button type="button" :class="{on: audioShelfFilter === f.id}" @click="audioShelfFilter = f.id; audioEnsureSelection()"><span x-text="f.label"></span><i class="pmLibCount" x-show="f.id === 'progress' && audioShelfFilterCount('progress')" x-text="audioShelfFilterCount('progress')"></i></button></template></nav>
+                <div class="booksDesktopV2Toolbar"><label class="booksDesktopV2FilterSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input x-model="audioShelfQuery" @input="audioEnsureSelection()" type="search" placeholder="Filter title or author" /></label><label class="booksDesktopV2Select"><span>Sort</span><select x-model="audioShelfSort"><option value="recent">Recently added</option><option value="played">Recently played</option><option value="title">Title</option><option value="author">Author</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></label></div>
+                <div class="booksDesktopV2Library pmAbLibrary">
+                  <div class="booksDesktopV2LibraryGrid">
+                    <template x-for="(item, index) in audioShelfSorted()" :key="'ab:' + bookLibraryItemKey({...item,_kind:'audiobook'})">
+                      <button type="button" :class="{active: audioIsSelected(item)}" :aria-pressed="audioIsSelected(item)" :style="'--i:' + Math.min(index, 16)" @click="audioSelect(item)" @dblclick="openAudiobookPage(item)">
+                        <span class="booksDesktopV2Cover pmAbSq" :style="audioCoverStyle(item)"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><b x-show="isAudiobookOffline(item)">OFFLINE</b><em class="pmAbPlayingBadge" x-show="isAudiobookActive(item)" aria-label="Playing"><s></s><s></s><s></s></em><u class="pmAbCoverBar" x-show="audioProgress(item).started || audioProgress(item).finished"><s :style="'width:' + (audioProgress(item).finished ? 100 : audioProgress(item).percent) + '%'"></s></u></span>
+                        <strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioDisplayAuthor(item) || audioTimeLeftLabel(item)"></small>
+                      </button>
+                    </template>
+                    <div class="booksDesktopV2Empty" x-show="audioLibraryItems.length && !audioShelfItems().length">No audiobooks match these filters.</div>
+                    <div class="booksDesktopV2Empty" x-show="!audioLibraryItems.length && !audioRecentLoading">Your audiobook shelf is empty. Add M4B or MP3 files, or use Find new to download one.</div>
+                  </div>
+                  <aside class="booksDesktopV2Inspector pmAbInspector" x-show="audioSelectedItem()" x-data="{ get it() { return audioSelectedItem() || {} } }">
+                      <span class="booksDesktopV2InspectorCover pmAbSq" :style="audioCoverStyle(it)" x-text="bookCoverUrl(it) ? '' : bookInitial(it)"></span>
+                      <small x-text="isAudiobookActive(it) && $store.previewPlayer.playing ? 'NOW PLAYING' : ('AUDIOBOOK' + (audiobookTracks(it).length > 1 ? ' · ' + audiobookTracks(it).length + ' CHAPTERS' : ''))"></small>
+                      <h2 x-text="audioDisplayTitle(it)"></h2>
+                      <p x-text="audioDisplayAuthor(it)"></p>
+                      <div><span>Progress</span><strong x-text="audioProgress(it).finished ? 'Finished' : (audioProgress(it).started ? audioProgress(it).percent + '% · ' + audioTimeLeftLabel(it) : 'Not started')"></strong><span x-show="audioProgress(it).started && !audioProgress(it).finished">Up to</span><strong x-show="audioProgress(it).started && !audioProgress(it).finished" x-text="audioChapterLine(it)"></strong><span x-show="audioFormatLabel(it)">File</span><strong x-show="audioFormatLabel(it)" x-text="audioFormatLabel(it)"></strong><span>Status</span><strong x-text="isAudiobookOffline(it) ? 'On this device' : 'On server'"></strong></div>
+                      <button class="primary" type="button" @click="audioListen(it)" x-text="audioResumeLabel(it)"></button>
+                      <button type="button" @click="openAudiobookPage(it)">Chapters &amp; bookmarks</button>
+                      <button type="button" :disabled="!!audiobookOfflineBusy[it?.id || it?.rel || '']" @click="toggleAudiobookOffline(it)" x-text="audiobookOfflineBusy[it?.id || it?.rel || ''] || (isAudiobookOffline(it) ? 'Saved offline' : 'Save offline')"></button>
+                      <button type="button" x-show="audioMatchingEbook(it)" @click="booksDesktopOpenDetail(audioMatchingEbook(it),'book')">Read the ebook</button>
+                      <button type="button" @click="audioToggleFinished(it)" x-text="audioProgress(it).finished ? 'Mark as not finished' : 'Mark as finished'"></button>
+                  </aside>
                 </div>
-              </header>
+              </section>
 
               <section class="pmAbSearch" x-show="audioSearchActive" x-cloak>
-                <header class="pmAbSearchHead">
-                  <button type="button" class="pmAbBack" @click="audioClearSearch()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All audiobooks</button>
-                  <div><small>SEARCH</small><h2 x-text="'“' + audioQuery.trim() + '”'"></h2></div>
-                </header>
+                <header class="booksDesktopV2PageHead"><div><small>Search</small><h1 x-text="'“' + audioQuery.trim() + '”'"></h1><p x-text="audioResultsStale() ? 'Press Enter to look for new audiobooks to download.' : (audioStatus || 'Your audiobooks and new ones to download.')"></p></div><div class="booksAddHeadActions"><button type="button" @click="audioClearSearch()">Back to audiobooks</button></div></header>
                 <section class="pmAbBlock" x-show="audioLibraryMatches().length">
                   <header><h3>In your library</h3><small x-text="audioLibraryMatches().length + (audioLibraryMatches().length === 1 ? ' match' : ' matches')"></small></header>
-                  <div class="pmAbGrid pmAbGridSm">
+                  <div class="booksDesktopV2LibraryGrid pmAbMatchGrid">
                     <template x-for="(item, index) in audioLibraryMatches()" :key="'abm:' + bookLibraryItemKey({...item,_kind:'audiobook'})">
-                      <button type="button" class="pmAbCard" :style="'--i:' + index" @click="openAudiobookPage(item)">
-                        <span class="pmAbCover" :style="audioCoverStyle(item)"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(item)" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><u x-show="audioProgress(item).started || audioProgress(item).finished"><s :style="'width:' + (audioProgress(item).finished ? 100 : audioProgress(item).percent) + '%'"></s></u></span>
-                        <b x-text="audioDisplayTitle(item)"></b>
-                        <small x-text="[audioDisplayAuthor(item), audioTimeLeftLabel(item)].filter(Boolean).join(' · ')"></small>
-                      </button>
+                      <button type="button" :style="'--i:' + index" @click="audioClearSearch(); audioSelect(item)"><span class="booksDesktopV2Cover pmAbSq" :style="audioCoverStyle(item)"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i></span><strong x-text="audioDisplayTitle(item)"></strong><small x-text="audioDisplayAuthor(item)"></small></button>
                     </template>
                   </div>
                 </section>
@@ -7284,9 +7304,9 @@
                   <div class="pmAbResults" x-show="!audioResultsStale() || audioLoading">
                     <template x-for="(item, index) in audioResults" :key="'abr:' + audioResultKey(item, index)">
                       <article class="pmAbResult" :style="'--i:' + index">
-                        <span class="pmAbCover pmAbResultCover" :style="audioCoverStyle(item)"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i></span>
+                        <span class="booksDesktopV2Cover pmAbSq pmAbResultCover" :style="audioCoverStyle(item)"><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i></span>
                         <span class="pmAbResultText"><b x-text="audioDisplayTitle(item)"></b><small x-text="audioMetaLine(item)"></small></span>
-                        <button type="button" class="pmAbPrimary pmAbSmall" @click="selectAudioItem(item); queueAudiobook(item)" :disabled="!audioItemDownloadable(item) || audioItemDownloadBusy(item)"><svg viewBox="0 0 24 24" aria-hidden="true" x-show="audioItemDownloadable(item)"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="fill:none !important;stroke:currentColor !important"/></svg><span x-text="audioItemDownloadBusy(item) ? 'Adding…' : (audioItemDownloadable(item) ? 'Download' : 'Unavailable')"></span></button>
+                        <button type="button" class="pmAbResultGet" @click="selectAudioItem(item); queueAudiobook(item)" :disabled="!audioItemDownloadable(item) || audioItemDownloadBusy(item)" x-text="audioItemDownloadBusy(item) ? 'Adding…' : (audioItemDownloadable(item) ? 'Download' : 'Unavailable')"></button>
                       </article>
                     </template>
                     <template x-if="audioLoading && !audioResults.length">
@@ -7296,83 +7316,6 @@
                   </div>
                 </section>
               </section>
-
-              <div class="pmAbBrowse" x-show="!audioSearchActive">
-              <template x-if="audioContinueItem()">
-                <section class="pmAbHero" x-data="{ get it() { return audioContinueItem() } }">
-                  <span class="pmAbHeroBg" :style="audioCoverStyle(it)"></span>
-                  <button type="button" class="pmAbCover pmAbHeroCover" :style="audioCoverStyle(it)" @click="openAudiobookPage(it)" :aria-label="'Open ' + audioDisplayTitle(it)"><img x-show="bookCoverUrl(it)" :src="bookCoverUrl(it)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(it)" /><i x-show="!bookCoverUrl(it)" x-text="bookInitial(it)"></i></button>
-                  <div class="pmAbHeroText">
-                    <small x-text="isAudiobookActive(it) && $store.previewPlayer.playing ? 'NOW PLAYING' : 'CONTINUE LISTENING'"></small>
-                    <h2 x-text="audioDisplayTitle(it)"></h2>
-                    <p x-text="audioDisplayAuthor(it)"></p>
-                    <p class="pmAbHeroChapter" x-text="audioChapterLine(it)"></p>
-                    <div class="pmAbHeroBar"><span class="pmAbBar"><i :style="'width:' + audioProgress(it).percent + '%'"></i></span><small x-text="audioTimeLeftLabel(it)"></small></div>
-                    <div class="pmAbHeroActions">
-                      <button type="button" class="pmAbPrimary" @click="audioListen(it)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!(isAudiobookActive(it) && $store.previewPlayer.playing)" d="M7 4.5v15l13-7.5z"/><path x-show="isAudiobookActive(it) && $store.previewPlayer.playing" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span x-text="audioResumeLabel(it)"></span></button>
-                      <button type="button" class="pmAbGhost" @click="openAudiobookPage(it)">Chapters</button>
-                      <button type="button" class="pmAbGhost" x-show="isAudiobookActive(it)" @click="$store.previewPlayer.expanded = true">Open player</button>
-                    </div>
-                  </div>
-                  <div class="pmAbHeroSide" x-show="audioOtherInProgress(it).length">
-                    <small>ALSO IN PROGRESS</small>
-                    <template x-for="other in audioOtherInProgress(it).slice(0,3)" :key="'abside:' + bookLibraryItemKey({...other,_kind:'audiobook'})">
-                      <button type="button" class="pmAbMiniCard" @click="openAudiobookPage(other)"><span class="pmAbCover" :style="audioCoverStyle(other)"><img x-show="bookCoverUrl(other)" :src="bookCoverUrl(other)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(other)" /><i x-show="!bookCoverUrl(other)" x-text="bookInitial(other)"></i></span><span><b x-text="audioDisplayTitle(other)"></b><small x-text="audioTimeLeftLabel(other)"></small><span class="pmAbBar"><i :style="'width:' + audioProgress(other).percent + '%'"></i></span></span></button>
-                    </template>
-                  </div>
-                </section>
-              </template>
-
-              <section class="pmAbEmptyHero" x-show="!audioLibraryItems.length && !audioRecentLoading">
-                <span class="pmAbEmptyIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/></svg></span>
-                <h2>Your audiobook shelf is empty</h2>
-                <p>Upload M4B or MP3 files from this computer, or search for one to download. Each book lands here when it's ready.</p>
-                <div><button type="button" class="pmAbPrimary" @click="openBookAdd('audiobook')">Add audiobook</button><button type="button" class="pmAbGhost" @click="audioFindFocus()">Find one to download</button></div>
-              </section>
-
-              <section class="pmAbShelf" x-show="audioLibraryItems.length">
-                <header class="pmAbShelfHead"><h3>Your audiobooks</h3></header>
-                <div class="pmAbToolbar">
-                  <nav class="pmLibFilter pmAbSeg" aria-label="Show" x-init="audioSegWatch($el)" x-effect="audioShelfFilter; audioLibraryItems.length; $nextTick(() => audioSegSync($el))">
-                    <i class="pmAbSegThumb" aria-hidden="true"></i>
-                    <template x-for="f in audioShelfFilters()" :key="'abf:' + f.id"><button type="button" :class="{on: audioShelfFilter === f.id}" :aria-pressed="audioShelfFilter === f.id" @click="audioShelfFilter = f.id"><span x-text="f.label"></span><em x-show="f.id !== 'all' && audioShelfFilterCount(f.id)" x-text="audioShelfFilterCount(f.id)"></em></button></template>
-                  </nav>
-                  <div class="booksDesktopV2Toolbar pmAbToolbarRight">
-                    <label class="booksDesktopV2FilterSearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input x-model="audioShelfQuery" type="search" placeholder="Filter title or author" aria-label="Filter your audiobooks" /></label>
-                    <label class="booksDesktopV2Select"><span>Sort</span><select x-model="audioShelfSort"><option value="recent">Recently added</option><option value="played">Recently played</option><option value="title">Title</option><option value="author">Author</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9 5 5 5-5"/></svg></label>
-                  </div>
-                </div>
-                <div class="pmAbGrid">
-                  <template x-for="(item, index) in audioShelfSorted()" :key="'ab:' + bookLibraryItemKey({...item,_kind:'audiobook'})">
-                    <button type="button" class="pmAbCard" :style="'--i:' + Math.min(index, 16)" @click="openAudiobookPage(item)">
-                      <span class="pmAbCover" :style="audioCoverStyle(item)"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" @error="recoverAudioCover(item)" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><em x-show="isAudiobookActive(item)" class="pmAbPlayingBadge" aria-label="Playing"><s></s><s></s><s></s></em><span class="pmAbCardPlay" role="button" tabindex="-1" :aria-label="'Play ' + audioDisplayTitle(item)" @click.stop="audioListen(item)"><svg viewBox="0 0 24 24" aria-hidden="true"><path x-show="!(isAudiobookActive(item) && $store.previewPlayer.playing)" d="M8 5.5v13l11-6.5z"/><path x-show="isAudiobookActive(item) && $store.previewPlayer.playing" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></span><u x-show="audioProgress(item).started || audioProgress(item).finished"><s :style="'width:' + (audioProgress(item).finished ? 100 : audioProgress(item).percent) + '%'"></s></u></span>
-                      <b x-text="audioDisplayTitle(item)"></b>
-                      <small x-text="[audioDisplayAuthor(item), audioTimeLeftLabel(item)].filter(Boolean).join(' · ')"></small>
-                    </button>
-                  </template>
-                </div>
-                <p class="pmAbEmpty" x-show="!audioShelfItems().length">No audiobooks match this filter.</p>
-              </section>
-
-              <section class="pmAbBlock pmAbDiscover" x-show="audioRecommendationItems().length">
-                <header><div><small>CURATED FOR YOU</small><h3>Want something new to listen to?</h3></div><button type="button" class="pmAbGhost pmAbSmallGhost" @click="audioFindFocus()">Search</button></header>
-                <div class="pmAbGrid pmAbGridSm">
-                  <template x-for="(item, index) in audioRecommendationItems().slice(0, 7)" :key="'abrec:' + bookCoverKey(item)">
-                    <button type="button" class="pmAbCard" :style="'--i:' + index" @click="audioRunTopSearch([audioDisplayTitle(item), audioDisplayAuthor(item)].filter(Boolean).join(' '))" :title="'Find ' + audioDisplayTitle(item) + ' to download'">
-                      <span class="pmAbCover" :style="audioCoverStyle(item)"><img x-show="bookCoverUrl(item)" :src="bookCoverUrl(item)" alt="" loading="lazy" decoding="async" /><i x-show="!bookCoverUrl(item)" x-text="bookInitial(item)"></i><span class="pmAbCardFind"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Find</span></span>
-                      <b x-text="audioDisplayTitle(item)"></b>
-                      <small x-text="audioDisplayAuthor(item) || 'Audiobook'"></small>
-                    </button>
-                  </template>
-                </div>
-              </section>
-
-              <footer class="pmAbFootnote">
-                <span>Audiobooks come from your Audiobookshelf library.</span>
-                <button type="button" class="pmAbLink" @click="audiobookshelfUrl ? window.open(audiobookshelfUrl,'_blank','noopener') : refreshAudiobookshelf()" x-text="audiobookshelfUrl ? 'Open Audiobookshelf' : (audiobookshelfLoading ? 'Connecting to Audiobookshelf…' : 'Connect Audiobookshelf')"></button>
-                <button type="button" class="pmAbLink" @click="setSection('library')">Your ebooks</button>
-              </footer>
-              </div>
               </div>
               </template>
 
@@ -9504,7 +9447,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=422"></script>
-<script defer src="/js/views/books.js?v=445"></script>
+<script defer src="/js/views/books.js?v=446"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
