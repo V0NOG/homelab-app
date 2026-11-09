@@ -141,10 +141,14 @@ def _search_row(row) -> MangaSearchResult | None:
     img = row.select_one("img")
     cover = ""
     if img:
-        for attr in ("src", "data-src", "data-lazy-src", "data-original"):
+        # Listing pages lazy-load covers: src holds a default-placeholder
+        # image and the real cover sits in data-src, so keep looking past
+        # attributes that only resolve to a placeholder.
+        for attr in ("data-src", "data-lazy-src", "data-original", "src"):
             if img.get(attr):
                 cover = _cover_or_empty(img.get(attr) or "")
-                break
+                if cover:
+                    break
         if not cover:
             srcset = img.get("srcset") or img.get("data-srcset") or ""
             if srcset:
@@ -253,6 +257,21 @@ def _chapter_page_paths(source_id: str, html: str) -> list[str]:
     return paths
 
 
+_RELATIVE_TIME = re.compile(
+    r"\b\d+\s+(?:second|minute|hour|day|week|month|year)s?(?:\s*,\s*\d+\s+(?:second|minute|hour|day|week|month|year)s?)*(?:\s+ago)?\b.*$",
+    re.I,
+)
+
+
+def _chapter_title(label: str) -> str:
+    """Chapter links read like "1-eng-li 21 hours, 47 minutes": the number,
+    a language/group suffix and a scraped "time since" label. None of that is
+    a real chapter title, so strip it and let the UI fall back to "Chapter N"."""
+    title = re.sub(r"^(?:Chapter:?\s*)?[0-9]+(?:\.[0-9]+)?(?:-[a-z]+)*", "", label or "", flags=re.I).strip()
+    title = _RELATIVE_TIME.sub("", title).strip(" -:·|")
+    return title
+
+
 def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]:
     soup = BeautifulSoup(html, "html.parser")
     chapters: list[MangaChapter] = []
@@ -265,7 +284,7 @@ def _parse_chapters(source_id: str, html: str, limit: int) -> list[MangaChapter]
         seen.add(slug)
         chapter = _chapter_number(slug)
         label = _clean(link.get_text(" "))
-        title = re.sub(r"^Chapter:?\s*[0-9.]+(?:-[a-z-]+)?", "", label, flags=re.I).strip()
+        title = _chapter_title(label)
         chapters.append(
             MangaChapter(
                 source="mgeko",

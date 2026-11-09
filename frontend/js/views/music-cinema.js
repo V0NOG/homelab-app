@@ -89,6 +89,10 @@ function musicCinemaView() {
     mobilePlaylistPickerOpen: false,
     mobilePlaylistPickerBusy: '',
     playlistPickerTrack: null,
+    playlistPickerQuery: '',
+    playlistPickerNaming: false,
+    playlistPickerNewName: '',
+    playlistPickerAdded: '',
     songMenuOpen: false,
     songMenuItem: null,
     songMenuTarget: null,
@@ -665,6 +669,10 @@ function musicCinemaView() {
 
     async openCurrentPlaylistPicker() {
       this.playlistPickerTrack = null;
+      this.playlistPickerQuery = '';
+      this.playlistPickerNaming = false;
+      this.playlistPickerNewName = '';
+      this.playlistPickerAdded = '';
       const track = this.playlistPickerTrack || this.currentPlayerLibraryTrack();
       if (!track?.id) {
         Alpine.store('app').toast('Add this song to your library before adding it to a playlist', 'info');
@@ -672,6 +680,53 @@ function musicCinemaView() {
       }
       this.mobilePlaylistPickerOpen = true;
       if (!this.playlistItems.length && !this.playlistLoading) await this.loadPlaylists(false);
+    },
+
+    closePlaylistPicker() {
+      this.mobilePlaylistPickerOpen = false;
+      this.playlistPickerTrack = null;
+      this.playlistPickerQuery = '';
+      this.playlistPickerNaming = false;
+      this.playlistPickerNewName = '';
+      this.playlistPickerAdded = '';
+    },
+
+    playlistPickerSong() {
+      const track = this.playlistPickerTrack || this.currentPlayerLibraryTrack() || {};
+      return { title: this.itemTitle(track) || Alpine.store('previewPlayer')?.item?.title || 'This song', artist: this.itemArtist(track) || Alpine.store('previewPlayer')?.item?.artist || '', track };
+    },
+
+    playlistPickerRows() {
+      const q = String(this.playlistPickerQuery || '').trim().toLowerCase();
+      return (this.playlistItems || [])
+        .filter(item => this.playlistCanEdit(item))
+        .filter(item => !q || String(item.name || '').toLowerCase().includes(q));
+    },
+
+    playlistPickerHasSong(playlist) {
+      const id = String((this.playlistPickerTrack || this.currentPlayerLibraryTrack())?.id || '');
+      return !!id && (playlist?.tracks || []).some(row => String(row.id || '') === id);
+    },
+
+    async createPlaylistFromPicker() {
+      const name = String(this.playlistPickerNewName || '').trim();
+      if (!name || this.playlistSaving) return;
+      this.playlistSaving = true;
+      try {
+        const data = await API.naviPlaylistCreate(name);
+        const item = data.item || null;
+        if (!item?.id) throw new Error('Could not create playlist');
+        const row = { ...item, is_owner: true, can_edit: true };
+        this.playlistItems = [row, ...this.playlistItems.filter(entry => entry.id !== row.id)];
+        this.playlistCount = this.playlistItems.length;
+        this.playlistPickerNaming = false;
+        this.playlistPickerNewName = '';
+        await this.addCurrentPlayerTrackToPlaylist({ ...row, tracks: [] });
+      } catch (error) {
+        Alpine.store('app').toast(error.message || 'Could not create playlist', 'bad');
+      } finally {
+        this.playlistSaving = false;
+      }
     },
 
     async addCurrentPlayerTrackToPlaylist(playlist) {
@@ -691,9 +746,13 @@ function musicCinemaView() {
         const data = await API.naviPlaylistUpdate(playlist.id, { add_track_ids: [String(track.id)] });
         this.playlistItems = this.playlistItems.map(row => row.id === playlist.id ? { ...row, ...(data.item || {}) } : row);
         if (this.playlistSelected?.id === playlist.id && data.item) this.playlistSelected = data.item;
-        this.mobilePlaylistPickerOpen = false;
-        this.playlistPickerTrack = null;
+        // Show the tick on the row for a moment before the sheet closes.
+        this.playlistPickerAdded = String(playlist.id);
         Alpine.store('app').toast(`${this.itemTitle(track)} added to ${playlist.name}`, 'ok');
+        setTimeout(() => {
+          if (this.playlistPickerAdded !== String(playlist.id)) return;
+          this.closePlaylistPicker();
+        }, 700);
       } catch (error) {
         Alpine.store('app').toast(error.message || 'Could not add song to playlist', 'bad');
       } finally {
