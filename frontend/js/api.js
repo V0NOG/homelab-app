@@ -247,6 +247,9 @@ const API = (() => {
         // Only rails worth keeping are persisted: an empty/"TMDB unavailable" payload must not
         // be served for a day after TMDB starts working.
         : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true, persistIf: value => (value?.sections || []).length > 0 }),
+    // Paged catalogue behind the "See all" buttons on Watch -> Find new.
+    torrentBrowse: (kind = 'movie', sort = 'popular', genre = 0, page = 1) =>
+      cachedGet(`/api/v1/torrents/browse?${qs({ kind, sort, genre, page })}`, { timeoutMs: 12000, cacheMs: 600000 }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
