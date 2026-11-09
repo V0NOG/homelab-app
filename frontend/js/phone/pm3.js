@@ -1721,17 +1721,32 @@
         });
       } else if (s === 'audio') {
         h += gate(['audio'], 'grid', 'audiobooks', () => {
-          const list = items(val('audio'));
-          if (!list.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), go: 'audiofind' }) });
-          let b = '';
-          const started = list.map((it, i) => [it, i]).filter(([it]) => { const q = audioPct(it); return q > 0 && q < 100; });
+          const all = items(val('audio')).map((it, i) => [it, i]);
+          if (!all.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), go: 'audiofind' }) });
+          // One search box: it filters what you own as you type, and offers
+          // to look for new ones to download underneath.
+          let b = field('abq', 'Search your audiobooks', 'abfilter', null, 250);
+          const q = String(ui('abqRun', '') || '').trim();
+          if (q) {
+            const words = q.toLowerCase().split(/\s+/);
+            const hits = all.filter(([it]) => { const hay = `${audioTitle(it)} ${audioAuthor(it)}`.toLowerCase(); return words.every(w => hay.includes(w)); });
+            b += group([row({ tile: ['search', '#ff8d28'], t: `Find “${q}” to download`, s: 'Search AudioBookBay', chev: 1, act: 'findaudio', p: { q } })]);
+            b += hits.length ? H('In your library') + `<div class="pad"><div class="grid2">${hits.map(([it, i]) => audioCard(it, i)).join('')}</div></div>`
+              : `<div class="count">Nothing in your library matches “${esc(q)}”.</div>`;
+            return b;
+          }
+          const started = all.filter(([it]) => { const v = audioPct(it); return v > 0 && v < 100; });
           if (started.length) {
             const [it, i] = started[0];
-            const q = audioPct(it);
-            b += `<div class="pad"><div class="cont"${B + go('abook', { i })}>${sqart(bookCover(it), 'cci sqc', audioTitle(it))}<div class="cct"><span class="ce">Continue listening</span><b>${esc(audioTitle(it))}</b><span>${esc(audioAuthor(it))}</span>${bar(q)}<span>${q}% listened</span>${btn('Play', { sm: 1, ic: 'play', act: 'playaudio', p: { i } })}</div></div></div>`;
+            const v = audioPct(it);
+            b += `<div class="pad"><div class="cont"${B + go('abook', { i })}>${sqart(bookCover(it), 'cci sqc', audioTitle(it))}<div class="cct"><span class="ce">Continue listening</span><b>${esc(audioTitle(it))}</b><span>${esc(audioAuthor(it))}</span>${bar(v)}<span>${v}% listened</span>${btn('Resume', { sm: 1, ic: 'play', act: 'playaudio', p: { i } })}</div></div></div>`;
           }
-          b += H('Your audiobooks', { go: 'audiolib' }) + rail(list.slice(0, 12).map((it, i) => audioCard(it, i)).join(''), 'sq');
-          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay', chev: 1, go: 'audiofind' }), row({ tile: ['info', '#8e8e93'], t: 'From your server', s: 'Add files to the Audiobooks folder on the server and they show up here.' })]);
+          const f = ui('abf', 'all');
+          const shown = all.filter(([it]) => { const v = audioPct(it); return f === 'progress' ? v > 0 && v < 100 : f === 'new' ? !v : f === 'done' ? v >= 100 : true; });
+          b += `<div class="pad">${seg('abf', [['all', 'All'], ['progress', 'Listening'], ['new', 'New'], ['done', 'Finished']], f)}</div>`;
+          b += shown.length ? `<div class="pad"><div class="grid2">${shown.map(([it, i]) => audioCard(it, i)).join('')}</div></div>`
+            : `<div class="count">No audiobooks here yet.</div>`;
+          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay and download', chev: 1, go: 'audiofind' }), row({ tile: ['book', '#34c759'], t: 'Your ebooks', s: 'Books you can read', chev: 1, act: 'booksec', p: { s: 'books' } })]);
           return b;
         });
       } else {
@@ -1776,7 +1791,9 @@
             group(tracks.slice(0, ui('abAll', 0) ? tracks.length : 12).map((t, n) => row({ lead: `<span class="chn">${n + 1}</span>`, t: t.title || t.filename || `Part ${n + 1}`, act: 'playaudio', p: { i: p.i, t: n } })), { cls: 'chl' }) +
             (tracks.length > 12 && !ui('abAll', 0) ? `<div class="pad">${btn(`Show all ${tracks.length} parts`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:abAll:1' })}</div>` : '');
         }
-        h += group([row({ icon: 'book', t: 'Find the ebook', chev: 1, act: 'findbooks', p: { q: audioTitle(it) } })]);
+        const tkey = t => String(t || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[:\-–—].*$/, '').replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, '');
+        const ebook = tkey(audioTitle(it)).length > 2 ? items(val('books') || []).findIndex(b => tkey(b.title || b.name) === tkey(audioTitle(it))) : -1;
+        h += group([ebook >= 0 ? row({ tile: ['book', '#34c759'], t: 'You also have the ebook', s: 'Read it in Books', chev: 1, act: 'booksec', p: { s: 'books' } }) : row({ icon: 'book', t: 'Find the ebook', chev: 1, act: 'findbooks', p: { q: audioTitle(it) } })]);
         return h;
       });
     },
@@ -3368,6 +3385,7 @@
         break;
       }
       case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
+      case 'abfilter': S.ui.abqRun = String(S.ui.abq || '').trim(); render(true); break;
       case 'aget': {
         const it = (LISTS.abb || [])[+p.i];
         if (!it || !it.magnet) break;
