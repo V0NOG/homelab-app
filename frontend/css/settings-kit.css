@@ -1,0 +1,170 @@
+/* ══ Settings content in the new UI ════════════════════════════════════════
+   Account and Server already use the library kit (.lkGb grouped rows). This
+   file brings the older Settings sections (Kindle & Kobo, Apps, Help, Media
+   sources, Users, Admin, Environment, Updates) onto the same look:
+     one glass group per block, hairlines between rows instead of boxes in
+     boxes, quiet wells for inputs, chevron disclosures, green switches,
+     kit chips, and no monospace except real keys.
+   The kit rows themselves are also switched on below 1024px so tablets and
+   phones get the new Account and Server panes instead of the old ones. */
+
+/* ── every width ─────────────────────────────────────────────────────── */
+html.gs-glass .settingsContent { --sk-r: 16px; }
+
+/* page heading + intro text */
+html.gs-glass .settingsContent :is(h2.title, h3.title) { font-size: 24px !important; font-weight: 800 !important; letter-spacing: -.025em !important; line-height: 1.1 !important; color: var(--lk-ink) !important; }
+html.gs-glass .settingsContent > div > .mini,
+html.gs-glass .settingsContent .settingsHeaderRow .hint { font-size: 12.5px !important; color: var(--lk-mute) !important; line-height: 1.45; }
+
+/* group boxes: one glass fill, one edge, one radius */
+html.gs-glass .settingsContent :is(.ereaderGroup, .helpCard, .helpIntro, .adminControlCard, .musicRecChooser, .gsAppsQr, .gsAppsCard, .userStat, .settingsChangelog, .emptyState) {
+  border-radius: var(--sk-r) !important; background: var(--lk-fill) !important; border: 1px solid var(--lk-edge) !important; box-shadow: none !important;
+}
+html.gs-glass .settingsContent :is(.adminControlCard, .ereaderGroup, .helpCard) { padding: 16px 18px !important; }
+@media (max-width: 520px) { html.gs-glass .settingsContent :is(.adminControlCard, .ereaderGroup, .helpCard) { padding: 14px !important; } }
+html.gs-glass .settingsContent :is(.ereaderGroup, .helpCard, .adminControlCard) h3 { font-size: 15px !important; font-weight: 700 !important; color: var(--lk-ink) !important; letter-spacing: -.01em; }
+html.gs-glass .settingsContent :is(.adminControlHead, .helpCardHead) p { color: var(--lk-mute) !important; font-size: 12.5px !important; }
+
+/* e-reader group titles: plain headings, not coloured badges */
+html.gs-glass .settingsContent .ereaderBadge { padding: 0 !important; border: 0 !important; background: none !important; color: var(--lk-ink) !important; font-size: 15px !important; font-weight: 700 !important; letter-spacing: -.01em !important; text-transform: none !important; box-shadow: none !important; }
+
+/* nested boxes become hairline rows inside their group */
+html.gs-glass .settingsContent .ereaderGroup .kindleAccountList,
+html.gs-glass .settingsContent .kindleAccountList { padding: 4px 0 !important; border: 0 !important; border-bottom: 1px solid var(--lk-line) !important; border-radius: 0 !important; background: none !important; }
+html.gs-glass .settingsContent .kindleAccountList > .mini:first-child { display: inline-flex; align-items: center; gap: 6px; font-size: 11px !important; letter-spacing: .1em; text-transform: uppercase; font-weight: 700 !important; color: #7ee69a !important; }
+html.gs-glass .settingsContent .kindleAccountList > .mini:first-child::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #30d158; }
+html.gs-glass .settingsContent .kindleAccountRow { display: flex !important; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0 !important; border: 0 !important; background: none !important; }
+html.gs-glass .settingsContent .kindleAccountRow + .kindleAccountRow { border-top: 1px solid var(--lk-line) !important; }
+html.gs-glass .settingsContent .kindleAccountRow > .mini { flex: 1; min-width: 0; font-size: 13.5px !important; font-weight: 600; color: var(--lk-ink) !important; overflow: hidden; text-overflow: ellipsis; }
+html.gs-glass .settingsContent .noticeRow { border-radius: 12px !important; background: var(--lk-fill2) !important; border: 0 !important; color: var(--lk-soft) !important; font-size: 12.5px !important; line-height: 1.5; box-shadow: none !important; }
+
+html.gs-glass .settingsContent .helpRows { display: flex !important; flex-direction: column; gap: 0 !important; border-top: 1px solid var(--lk-line); }
+html.gs-glass .settingsContent .helpRow { display: grid !important; grid-template-columns: minmax(84px, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 42px; padding: 6px 0 !important; border: 0 !important; border-bottom: 1px solid var(--lk-line) !important; border-radius: 0 !important; background: none !important; }
+html.gs-glass .settingsContent .helpRow > span:first-child { font-size: 12px !important; font-weight: 500 !important; color: var(--lk-mute) !important; }
+html.gs-glass .settingsContent .helpRow > code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* plain values read as text; real code (env keys) keeps a quiet chip */
+html.gs-glass .settingsContent :is(.helpRow, .kindleAccountRow) code { font: inherit !important; font-size: 13px !important; font-weight: 600 !important; color: var(--lk-soft) !important; background: none !important; padding: 0 !important; }
+html.gs-glass .settingsContent :is(.noticeRow, .setupSteps, p, .mini) code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px !important; padding: 1px 6px !important; border-radius: 6px !important; background: var(--lk-fill2) !important; color: var(--lk-soft) !important; }
+
+/* disclosures: one quiet row with a turning chevron */
+html.gs-glass .settingsContent details.setupHelp { margin-top: 12px !important; padding: 0 !important; border: 0 !important; border-top: 1px solid var(--lk-line) !important; background: none !important; }
+html.gs-glass .settingsContent details.setupHelp > summary { list-style: none; display: flex !important; align-items: center; gap: 8px; min-height: 42px; padding: 0 !important; color: var(--lk-soft) !important; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; }
+html.gs-glass .settingsContent details.setupHelp > summary::-webkit-details-marker { display: none; }
+html.gs-glass .settingsContent details.setupHelp > summary::before { content: none !important; display: none !important; }
+html.gs-glass .settingsContent details.setupHelp > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-right: 1.7px solid var(--lk-mute); border-bottom: 1.7px solid var(--lk-mute); transform: rotate(-45deg); transition: transform .15s; }
+html.gs-glass .settingsContent details.setupHelp[open] > summary::after { transform: rotate(45deg); }
+html.gs-glass .settingsContent details.setupHelp > summary:hover { color: var(--lk-ink) !important; }
+html.gs-glass .settingsContent details.setupHelp .setupSteps { color: var(--lk-soft) !important; font-size: 12.5px !important; line-height: 1.55; }
+html.gs-glass .settingsContent details.setupHelp a { color: #7fbcff !important; }
+html.gs-glass .settingsContent details.setupHelp + details.setupHelp { margin-top: 0 !important; }
+
+/* fields: forms keep a readable width instead of stretching across the card */
+html.gs-glass .settingsContent > div > .field,
+html.gs-glass .settingsContent > div > div > .field,
+html.gs-glass .settingsContent > div > div > div > .field,
+html.gs-glass .settingsContent .ereaderGroup .field { max-width: 560px; }
+html.gs-glass .settingsContent .musicSearchInlineRow > .field { max-width: none; }
+html.gs-glass .settingsContent .artworkHistoryEmpty { border: 0 !important; background: none !important; padding: 18px 0 !important; color: var(--lk-mute) !important; }
+
+html.gs-glass .settingsContent .field > label.mini,
+html.gs-glass .settingsContent label.gsSetupField > span { font-size: 12px !important; font-weight: 600 !important; color: var(--lk-mute) !important; }
+html.gs-glass .settingsContent :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea) {
+  min-height: 38px; border-radius: 10px !important; background: var(--lk-well) !important; border: 1px solid var(--lk-edge) !important; color: var(--lk-ink) !important; font-size: 13.5px !important; box-shadow: none !important;
+}
+html.gs-glass .settingsContent :is(input, select, textarea):focus { border-color: rgba(10,132,255,.8) !important; outline: 0; }
+html.gs-glass .settingsContent input::placeholder,
+html.gs-glass .settingsContent textarea::placeholder { color: var(--lk-faint) !important; }
+html.gs-glass .settingsContent pre { border-radius: 12px !important; background: var(--lk-well) !important; border: 1px solid var(--lk-edge) !important; color: var(--lk-soft) !important; }
+
+/* switch rows: title over description, green kit switch */
+html.gs-glass .settingsContent .optRow.toggleRow { display: flex !important; align-items: center; gap: 12px; padding: 10px 12px !important; border-radius: 12px !important; background: var(--lk-fill) !important; border: 1px solid var(--lk-line) !important; box-shadow: none !important; }
+html.gs-glass .settingsContent .optRow.toggleRow > span:last-child { display: flex !important; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+html.gs-glass .settingsContent .optRow.toggleRow strong { display: block !important; font-size: 13.5px !important; font-weight: 600 !important; color: var(--lk-ink) !important; }
+html.gs-glass .settingsContent .optRow.toggleRow small { display: block !important; margin: 0 !important; font-size: 12px !important; line-height: 1.4; color: var(--lk-mute) !important; }
+html.gs-glass .settingsContent .toggle .knob { background: rgba(255,255,255,.18) !important; border: 0 !important; box-shadow: none !important; }
+html.gs-glass .settingsContent .toggle input:checked + .knob { background: #30d158 !important; }
+
+/* status chips */
+html.gs-glass .settingsContent .pill { border: 0 !important; text-transform: none !important; letter-spacing: 0 !important; font-weight: 600 !important; font-size: 11.5px !important; background: var(--lk-fill2) !important; color: var(--lk-soft) !important; }
+html.gs-glass .settingsContent .pill.ok { background: rgba(48,209,88,.16) !important; color: #7ee69a !important; }
+html.gs-glass .settingsContent .pill.bad { background: rgba(255,69,58,.16) !important; color: #ff8f87 !important; }
+html.gs-glass .settingsContent .pill.info { background: rgba(10,132,255,.18) !important; color: #7fbcff !important; }
+html.gs-glass .settingsContent .pill.warn { background: rgba(255,159,10,.16) !important; color: #ffc266 !important; }
+
+/* What's new: one group, hairline rows */
+html.gs-glass .settingsContent .settingsChangelog { display: flex !important; flex-direction: column; gap: 0 !important; padding: 0 14px !important; }
+html.gs-glass .settingsContent .settingsChangeRow { display: flex !important; align-items: flex-start; gap: 12px; padding: 12px 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+html.gs-glass .settingsContent .settingsChangeRow + .settingsChangeRow { border-top: 1px solid var(--lk-line) !important; }
+html.gs-glass .settingsContent .settingsChangeRow > .pill { flex: none; margin-top: 1px; }
+html.gs-glass .settingsContent .settingsChangeRow strong { display: block; font-size: 13.5px; color: var(--lk-ink); }
+html.gs-glass .settingsContent .settingsChangeRow small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--lk-mute); }
+
+/* Admin activity rows and users */
+html.gs-glass .settingsContent .activityAuditRow { background: var(--lk-fill) !important; border: 1px solid var(--lk-line) !important; box-shadow: none !important; }
+html.gs-glass .settingsContent .userStat { text-align: left !important; padding: 12px 14px !important; }
+html.gs-glass .settingsContent .userStatLbl { text-transform: none !important; letter-spacing: 0 !important; font-size: 11.5px !important; color: var(--lk-mute) !important; }
+html.gs-glass .settingsContent .emptyState { color: var(--lk-mute) !important; }
+html.gs-glass .settingsContent .emptyState :is(strong, b, h3) { color: var(--lk-ink) !important; }
+
+/* ── below 1024px: the kit panes replace the old Account and Server panes ── */
+@media (max-width: 1023px) {
+  html.gs-glass .settingsContent > .lk.lkSetPane { display: flex; flex-direction: column; gap: 18px; color: var(--lk-ink); font-size: 13px; }
+  html.gs-glass .settingsContent > .lk.lkSetPane[style*="display: none"] { display: none !important; }
+  html.gs-glass .settingsContent > :is(.lkOldPane, .settingsHealthPane, .settingsStoragePane) { display: none !important; }
+  html.gs-glass .settingsContent .lkHead { display: flex; align-items: flex-end; gap: 12px; padding: 0; }
+  html.gs-glass .settingsContent .lkHead h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.025em; line-height: 1.1; color: var(--lk-ink); }
+  html.gs-glass .settingsContent .lkHead p { margin: 4px 0 0; font-size: 12.5px; color: var(--lk-mute); }
+  html.gs-glass .settingsContent .lkActs { margin-left: auto; display: flex; gap: 8px; }
+  html.gs-glass .settingsContent .lkBtn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--lk-edge); background: var(--lk-fill2); color: var(--lk-ink); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  html.gs-glass .settingsContent .lkBtn:disabled { opacity: .5; }
+  html.gs-glass .settingsContent .lkBtn.sm { height: 28px; padding: 0 11px; font-size: 12px; }
+  html.gs-glass .settingsContent .lkBtn.sm.icon { width: 28px; padding: 0; }
+  html.gs-glass .settingsContent .lkBtn svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .settingsContent .lkGl { display: flex; flex-direction: column; gap: 6px; }
+  html.gs-glass .settingsContent .lkGl > h5 { margin: 0; padding: 0 4px; display: flex; align-items: center; font-size: 11px; letter-spacing: .12em; font-weight: 700; color: var(--lk-faint); text-transform: uppercase; }
+  html.gs-glass .settingsContent .lkGl > h5 button { margin-left: auto; border: 0; background: none; color: var(--lk-mute); font: inherit; letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; }
+  html.gs-glass .settingsContent .lkGb { border-radius: 16px; background: var(--lk-fill); border: 1px solid var(--lk-edge); padding: 0 14px; }
+  html.gs-glass .settingsContent .lkGr { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 9px 0; }
+  html.gs-glass .settingsContent .lkGr + .lkGr { border-top: 1px solid var(--lk-line); }
+  html.gs-glass .settingsContent .lkGr .lkTt { flex: 1; min-width: 0; }
+  html.gs-glass .settingsContent .lkTi { flex: none; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--lk-fill2); color: var(--lk-soft); }
+  html.gs-glass .settingsContent .lkTi svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  html.gs-glass .settingsContent .lkTi.blue { background: rgba(10,132,255,.18); color: #6db5ff; }
+  html.gs-glass .settingsContent .lkTi.green { background: rgba(48,209,88,.16); color: #7ee69a; }
+  html.gs-glass .settingsContent .lkTi.red { background: rgba(255,69,58,.16); color: #ff8f87; }
+  html.gs-glass .settingsContent .lkTi.purple { background: rgba(191,90,242,.17); color: #d9a6f7; }
+  html.gs-glass .settingsContent .lkTt b { display: block; font-size: 13.5px; font-weight: 600; color: var(--lk-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.gs-glass .settingsContent .lkTt small { display: block; margin-top: 2px; font-size: 12px; color: var(--lk-mute); line-height: 1.35; }
+  html.gs-glass .settingsContent .lkC { color: var(--lk-mute); font-size: 12.5px; white-space: nowrap; }
+  html.gs-glass .settingsContent .lkSt { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--lk-mute); white-space: nowrap; }
+  html.gs-glass .settingsContent .lkSt i { width: 8px; height: 8px; border-radius: 50%; background: #30d158; }
+  html.gs-glass .settingsContent .lkSt.bad i { background: #ff453a; } html.gs-glass .settingsContent .lkSt.off i { background: var(--lk-faint); }
+  html.gs-glass .settingsContent .lkGauge { display: flex; height: 8px; border-radius: 5px; background: rgba(255,255,255,.12); overflow: hidden; }
+  html.gs-glass .settingsContent .lkGauge b { display: block; height: 100%; }
+  html.gs-glass .settingsContent .lkSeg { flex: none; display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--lk-well); border: 1px solid var(--lk-edge); }
+  html.gs-glass .settingsContent .lkSeg button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none; color: var(--lk-mute); font: inherit; font-size: 12.5px; font-weight: 600; }
+  html.gs-glass .settingsContent .lkSeg button.on { background: var(--lk-on); color: var(--lk-on-ink); }
+  html.gs-glass .settingsContent .lkAvatar { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #2a0d00; background: linear-gradient(135deg, #ffb36b, #ff6b8a); }
+  html.gs-glass .settingsContent .lkWalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  html.gs-glass .settingsContent .lkWalls button { position: relative; aspect-ratio: 16/10; border: 2px solid transparent; border-radius: 12px; background: center / cover no-repeat; overflow: hidden; }
+  html.gs-glass .settingsContent .lkWalls button.on { border-color: #fff; }
+  html.gs-glass .settingsContent .lkWalls span { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: 12px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+
+  /* tablet sidebar: readable labels and a proper Advanced tools switch */
+  html.gs-glass .settingsPageOverlay .settingsNavBtn:not(.active) { color: var(--lk-soft) !important; opacity: 1 !important; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch { margin-top: 14px; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: var(--lk-fill); border: 1px solid var(--lk-edge); font-size: 12.5px; color: var(--lk-ink); }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch > span { flex: 1; min-width: 0; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch b { display: block; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch small { display: block; font-size: 11px; color: var(--lk-faint); }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,.18); }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw.on { background: #30d158; }
+  html.gs-glass .settingsPageOverlay .lkAdvSwitch .lkSw.on::after { left: 18px; }
+
+  /* help rows stack on narrow phones */
+  @media (max-width: 520px) {
+    html.gs-glass .settingsContent .helpRow { grid-template-columns: minmax(0, 1fr) auto; }
+    html.gs-glass .settingsContent .helpRow > span:first-child { grid-column: 1 / -1; margin-bottom: -6px; }
+  }
+}
