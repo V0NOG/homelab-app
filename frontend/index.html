@@ -30,14 +30,14 @@
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
   <link rel="stylesheet" href="/css/watch.css?v=8" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
-  <link rel="stylesheet" href="/css/library.css?v=6" />
+  <link rel="stylesheet" href="/css/library.css?v=7" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=1" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=2" />
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/watch-history.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '506';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '507';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2625,6 +2625,7 @@
                     <div class="lkEnd" @click.stop>
                       <span class="lkChip" :class="{orange: row.phase==='review', red: row.phase==='attention' || row.tone==='bad', green: row.tone==='ok' && row.phase!=='review'}" x-text="lkStatus(row)"></span>
                       <button type="button" class="lkBtn sm main" x-show="row.primary && (row.phase==='review' || row.phase==='attention')" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
+                      <button type="button" class="lkX lkPz" x-show="lkCanPause(row) || lkIsPaused(row)" :class="{on: lkIsPaused(row)}" :disabled="isBusy('torrent-pause:' + row.item.id)" @click="lkTogglePause(row)" :aria-label="(lkIsPaused(row) ? 'Resume ' : 'Pause ') + row.title" :title="lkIsPaused(row) ? 'Resume download' : 'Pause download'" x-html="lkPauseIcon(row)"></button>
                       <button type="button" class="lkX" x-show="lkCanRemove(row)" :disabled="isBusy('lk-remove:' + row.key)" @click="lkRemove(row)" :aria-label="'Remove ' + row.title + ' from Downloads'" title="Remove from Downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
                     </div>
                   </div>
@@ -2644,6 +2645,7 @@
             <div class="lkInspActs">
               <button type="button" class="lkBtn main" x-show="lkSelected.primary" @click="runUnifiedPrimary(lkSelected)" x-text="lkSelected.primary"></button>
               <button type="button" class="lkBtn" x-show="lkSelected.secondary && lkSelected.secondary !== 'Details'" :class="{gsAdv: lkSelected.secondary==='Doctor'}" @click="runUnifiedSecondary(lkSelected)" x-text="lkSelected.secondary"></button>
+              <button type="button" class="lkBtn" x-show="lkCanPause(lkSelected)" :disabled="isBusy('torrent-pause:' + lkSelected.item.id)" @click="lkTogglePause(lkSelected)" x-text="isBusy('torrent-pause:' + lkSelected.item.id) ? 'Pausing…' : 'Pause'"></button>
               <button type="button" class="lkBtn danger" x-show="lkCanRemove(lkSelected)" :disabled="isBusy('lk-remove:' + lkSelected.key)" @click="lkRemove(lkSelected)" x-text="isBusy('lk-remove:' + lkSelected.key) ? 'Removing…' : 'Remove'"></button>
             </div>
             <div class="lkKv"><template x-for="d in unifiedDetailRows(lkSelected)" :key="d.label"><div><span x-text="d.label"></span><b x-text="d.value"></b></div></template></div>
@@ -9363,14 +9365,14 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=465"></script>
+<script defer src="/js/api.js?v=466"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=468"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=452"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=429"></script>
+<script defer src="/js/views/queue.js?v=430"></script>
 <script defer src="/js/views/music-cinema.js?v=461"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
@@ -9385,7 +9387,7 @@
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=23"></script>
+<script defer src="/js/phone/pm3.js?v=24"></script>
 <script defer src="/js/page-motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
 

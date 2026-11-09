@@ -1737,13 +1737,24 @@
   };
 
   /* ---------- Downloads ---------- */
+  // A torrent that is still downloading and already known to Transmission.
+  function canPause(t) {
+    return String(t.ui_state || '') === 'active' && ['queued', 'downloading', 'stalled', 'stopped'].includes(String(t.status || ''))
+      && Number(t.progress || 0) < 100 && t.transmission_id != null;
+  }
+  function pauseBtn(t) {
+    const paused = String(t.ui_state || '') === 'paused';
+    if (!paused && !canPause(t)) return '';
+    return `<button class="ib sm tqpz${paused ? ' on' : ''}"${act('tq', { id: t.id, op: paused ? 'resume' : 'pause' })} aria-label="${paused ? 'Resume' : 'Pause'} ${esc(t.title || 'download')}">${ic(paused ? 'play' : 'pause')}</button>`;
+  }
   function torrentRow(t) {
     const st = String(t.ui_state || t.status || '');
     const p = pct(t.progress);
     const speed = t.download_rate ? `${(t.download_rate / 1048576).toFixed(1)} MB/s` : '';
     const eta = t.eta > 0 ? `about ${fmtDur(t.eta)} left` : '';
-    const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
-    return row({ tile: [st === 'review' ? 'link' : st === 'failed' ? 'warn' : st === 'active' ? 'dl' : 'ccheck', st === 'review' ? '#6155f5' : st === 'failed' ? '#ff383c' : st === 'active' ? '#0088ff' : '#34c759'], t: t.title || 'Download', s, x: st === 'active' ? bar(p, { wavy: 1 }) : '', chev: 1, go: 'dlx', p: { id: t.id } });
+    const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'paused' ? `Paused · ${p}%` : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
+    const tile = st === 'review' ? ['link', '#6155f5'] : st === 'failed' ? ['warn', '#ff383c'] : st === 'active' ? ['dl', '#0088ff'] : st === 'paused' ? ['pause', '#8e8e93'] : ['ccheck', '#34c759'];
+    return row({ tile, t: t.title || 'Download', s, x: (st === 'active' || st === 'paused') ? bar(p, { wavy: st === 'active' ? 1 : 0 }) : '', right: pauseBtn(t), chev: 1, go: 'dlx', p: { id: t.id } });
   }
   R.dl = {
     tab: 'any', large: 'Downloads', title: 'Downloads',
@@ -1760,8 +1771,8 @@
         const q = items(val('torrents'));
         const by = s => q.filter(t => String(t.ui_state || '') === s);
         const needs = [...by('review'), ...by('failed')];
-        const active = by('active');
-        const done = q.filter(t => !['review', 'failed', 'active'].includes(String(t.ui_state || ''))).slice(0, 8);
+        const active = [...by('active'), ...by('paused')];
+        const done = q.filter(t => !['review', 'failed', 'active', 'paused'].includes(String(t.ui_state || ''))).slice(0, 8);
         let b = group(needs.map(torrentRow), { h: 'Needs you' });
         b += group(active.map(torrentRow), { h: 'Downloading' });
         b += group(musicRequests(), { h: 'Music requests' });
@@ -2146,9 +2157,10 @@
         let h = '';
         if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then PiMedia files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
         if (st === 'failed') h += banner({ k: 'warn', ic: 'warn', t: 'This download failed', s: t.error || t.message || 'Retrying usually fixes it. If not, find another release.' });
-        if (st === 'active') h += `<div class="pad">${bar(pr, { wavy: 1 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
+        if (st === 'paused') h += banner({ k: 'info', ic: 'pause', t: 'Paused', s: 'This download stays paused until you resume it.', b: btn('Resume', { sm: 1, act: 'tq', p: { id: t.id, op: 'resume' } }) });
+        if (st === 'active' || st === 'paused') h += `<div class="pad">${bar(pr, { wavy: st === 'active' ? 1 : 0 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
         h += group([
-          row({ t: 'Status', v: st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done' }),
+          row({ t: 'Status', v: st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'paused' ? 'Paused' : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done' }),
           t.download_rate ? row({ t: 'Speed', v: `${(t.download_rate / 1048576).toFixed(1)} MB/s` }) : '',
           t.size ? row({ t: 'Size', v: fmtBytes(t.size) }) : '',
           t.category ? row({ t: 'Type', v: ({ movies: 'Movie', tv: 'TV', anime: 'Anime', music: 'Music', books: 'Book', ebooks: 'Book', audiobooks: 'Audiobook' })[t.category] || t.category }) : '',
@@ -2157,8 +2169,10 @@
         ], { h: 'Details' });
         const actions = [];
         if (st === 'failed') actions.push(btn('Retry', { full: 1, ic: 'retry', act: 'tq', p: { id: t.id, op: 'retry' } }));
-        if (st === 'active') actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
-        if (st === 'failed' || st === 'active') actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
+        if (canPause(t)) actions.push(btn('Pause download', { full: 1, ic: 'pause', k: softK(), act: 'tq', p: { id: t.id, op: 'pause' } }));
+        if (st === 'paused') actions.push(btn('Resume download', { full: 1, ic: 'play', act: 'tq', p: { id: t.id, op: 'resume' } }));
+        if (st === 'active' || st === 'paused') actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
+        if (st === 'failed' || st === 'active' || st === 'paused') actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
         if (admin()) actions.push(btn('Check what went wrong', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'doctor' } }));
         if (actions.length) h += `<div class="pad stack">${actions.join('')}</div>`;
         const doc = D['doctor:' + t.id];
@@ -2174,13 +2188,13 @@
   });
   async function torrentOp(p) {
     closeSheet();
-    const fn = { retry: API.torrentRetry, cancel: API.torrentCancel, delete: API.torrentDelete, doctor: API.torrentDoctor }[p.op];
+    const fn = { retry: API.torrentRetry, pause: API.torrentPause, resume: API.torrentResume, cancel: API.torrentCancel, delete: API.torrentDelete, doctor: API.torrentDoctor }[p.op];
     if (!fn) return;
     try {
       const v = await fn(p.id);
       if (p.op === 'doctor') { D['doctor:' + p.id] = { status: 'ok', v: v || {}, t: Date.now() }; render(true); return; }
       refresh('torrents', 'dash');
-      toast({ retry: 'Retrying', cancel: 'Cancelled', delete: 'Removed' }[p.op]);
+      toast({ retry: 'Retrying', pause: 'Paused', resume: 'Resumed', cancel: 'Cancelled', delete: 'Removed' }[p.op]);
       if (p.op === 'delete') back();
     } catch (e) { toast(e.message || 'That didn’t work. Try again.'); }
   }
