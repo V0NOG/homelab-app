@@ -38,6 +38,7 @@ const STATIC_ASSETS = [
   '/js/api.js',
   '/js/offline.js',
   '/js/app.js',
+  '/js/nav-history.js',
   '/js/shader.js',
   '/js/views/activity.js',
   '/js/views/torrents.js',

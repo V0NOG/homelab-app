@@ -441,6 +441,21 @@
     return S.stacks[t];
   }
   const cur = () => { const s = stack(); return s[s.length - 1]; };
+  // Back returns to the page you were actually on, even when that was on
+  // another tab: every page opened and every tab switch remembers where you
+  // were (the tab and its whole page stack), one entry per history step.
+  function remember() {
+    if (!S.trail) S.trail = [];
+    S.trail.push({ t: S.tab, s: stack().slice() });
+    if (S.trail.length > 60) S.trail.shift();
+  }
+  // The page Back would show: the last remembered place, or the page below.
+  function backTarget() {
+    const tr = S.trail || [];
+    if (tr.length) { const e = tr[tr.length - 1]; return e.s[e.s.length - 1]; }
+    const s = stack();
+    return s.length > 1 ? s[s.length - 2] : null;
+  }
   // The live page; a page that is animating away carries .txo and is skipped.
   const scroller = () => shadow && shadow.querySelector('.app:not(.txo) > .scroll');
   function saveY() { const sc = scroller(); if (sc) cur().y = sc.scrollTop; }
@@ -448,6 +463,7 @@
     if (!R[r]) return;
     if (R[r].root) { switchTab(r === 'search' ? 'search' : R[r].tab, p); return; }
     saveY();
+    remember();
     stack().push({ r, p: p || {}, y: 0 });
     if (S.sheet) S.sheet = null; else pushHist();
     motion(R[r].imm ? 'up' : 'push');
@@ -456,12 +472,19 @@
   function switchTab(t, p) {
     saveY();
     if (t === 'search' && S.tab !== 'search') S.prevTab = S.tab;
+    // Switching tabs (or jumping to a tab's first page) is a step Back can undo.
+    // An open sheet hands its history entry over, like navTo.
+    if (S.tab !== t || p || stack(t).length > 1) {
+      remember();
+      if (S.sheet) S.sheet = null; else pushHist();
+    }
     if (S.tab === t && !p) {
       const s = stack(t);
       if (s.length > 1) { s.length = 1; motion('pop'); } else s[0].y = 0;
     } else if (S.tab !== t) motion('tab');
     S.tab = t;
-    if (p) { const s = stack(); s.length = 1; s[0].p = Object.assign({}, s[0].p, p); }
+    // A fresh first page, so the remembered copy of the old one stays as it was.
+    if (p) { const s = stack(); s.length = 1; s[0] = Object.assign({}, s[0], { p: Object.assign({}, s[0].p, p), y: 0 }); }
     closeSheet();
     render();
     if (t === 'search') focusSearch();
@@ -470,6 +493,23 @@
   function openSheet(n, p) { const had = !!S.sheet; S.sheet = { n, p: p || {} }; if (!had) pushHist(); render(true); }
   function back(fromPop) {
     if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
+    const tr = S.trail || [];
+    if (tr.length) {
+      const to = tr.pop();
+      const sameTab = to.t === S.tab, depthWas = stack().length;
+      const leaving = R[cur().r] || {};
+      saveY();
+      S.tab = to.t;
+      S.stacks[to.t] = to.s;
+      if (!fromPop) popHist();
+      // Same tab: slide back (or drop the player card); another tab: switch.
+      let kind = 'tab';
+      if (sameTab) kind = to.s.length > depthWas ? 'push' : (leaving.imm ? 'down' : 'pop');
+      // Safari's own edge swipe already animates a browser back; don't add a second slide on top.
+      if (!(fromPop && ios() && !standalone())) motion(kind);
+      render();
+      return true;
+    }
     const s = stack();
     if (s.length > 1) {
       const leaving = R[cur().r] || {};
@@ -838,12 +878,11 @@
   /* interactive back: the page follows the finger */
   function dragStart(axis) {
     const ph = shadow && shadow.getElementById('phone');
-    const s = stack();
-    if (!ph || s.length < 2 || S.sheet) return false;
+    const prev = backTarget();
+    if (!ph || !prev || S.sheet) return false;
     settleMotion();
     const top = ph.querySelector('.app:not(.txo)');
     if (!top) return false;
-    const prev = s[s.length - 2];
     const tpl = document.createElement('template');
     try { tpl.innerHTML = appHTML(prev.r, prev.p); } catch { return false; }
     const under = tpl.content.firstElementChild;
@@ -3744,7 +3783,7 @@
     if (mini) { swipe = null; mswipe = { x: t.clientX, y: t.clientY, el: mini, parts: miniParts(mini), w: mini.clientWidth || 300, dx: 0, v: 0, t: Date.now(), on: false }; return; }
     const np = t && (R[cur().r] || {}).imm && !S.sheet && !(tgt?.closest?.('.npsc'));
     const qs = np ? tgt?.closest?.('.npc.q') : null;
-    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet))
+    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && !!backTarget() && !S.sheet))
       ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
     // Movies / TV shows: a sideways swipe anywhere but a sideways scroller.
     if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && !tgt?.closest?.('.rail, .car, .chips, .tabs, input')) {
@@ -3913,7 +3952,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     if (MQ.addEventListener) MQ.addEventListener('change', () => sync());
     else if (MQ.addListener) MQ.addListener(() => sync());
     // A sign-out resets everything; a new account starts fresh.
-    window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.tab = 'home'; sync(); });
+    window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
   }
   if (window.Alpine && window.Alpine.store && window.Alpine.store('app')) start();
   else document.addEventListener('alpine:initialized', start);
