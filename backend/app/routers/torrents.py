@@ -2036,6 +2036,35 @@ async def cancel_download(qid: str, _: None = Depends(require_auth)):
     return JSONResponse({"success": True})
 
 
+@router.post("/queue/{qid}/pause")
+async def pause_download(qid: str, _: None = Depends(require_auth)):
+    try:
+        item = await dl_queue.pause(qid)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Transmission could not pause this download: {e}")
+    if item is None:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "paused": True, "item": item})
+
+
+@router.post("/queue/{qid}/resume")
+async def resume_download(qid: str, _: None = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    status = str(entry.get("status") or "").lower()
+    if status not in ("paused", "stopped", "stalled"):
+        return JSONResponse({"success": True, "id": qid, "active": True, "item": dl_queue.get_public_item(qid)})
+    ok = await dl_queue.resume(qid)
+    if not ok:
+        raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "resumed": True, "item": dl_queue.get_public_item(qid)})
+
+
 @router.post("/queue/{qid}/retry")
 async def retry_download(qid: str, _: None = Depends(require_auth)):
     entry = dl_queue.get_item(qid)
