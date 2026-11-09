@@ -440,8 +440,30 @@ async def get_chapters(source: str, source_id: str, refresh: bool = False, limit
             }
     if source not in SOURCES:
         raise KeyError(f"Unknown manga source: {source}")
-    chapters = await SOURCES[source].get_chapters(source_id, limit=limit)
+    try:
+        chapters = await SOURCES[source].get_chapters(source_id, limit=limit)
+    except Exception:
+        # A slow or blocked source should not hide chapters we already know.
+        if cached:
+            return {
+                "chapters": cached,
+                "source": source,
+                "source_id": source_id,
+                "cached": True,
+                "chapter_status": _chapter_status(cached),
+            }
+        raise
     payload = [chapter.asdict() for chapter in chapters]
+    if not payload and cached:
+        # An empty scrape (challenge page, layout change) must not wipe the
+        # chapters already stored, including the one the reader just opened.
+        return {
+            "chapters": cached,
+            "source": source,
+            "source_id": source_id,
+            "cached": True,
+            "chapter_status": _chapter_status(cached),
+        }
     store.replace_chapters(source, source_id, payload)
     return {
         "chapters": payload,

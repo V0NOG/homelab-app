@@ -87,6 +87,13 @@ async def _get_text(path: str) -> str:
         return res.text
 
 
+def _title_matches(query: str, title: str) -> bool:
+    q = re.sub(r"[^a-z0-9]+", " ", (query or "").lower()).split()
+    t = re.sub(r"[^a-z0-9]+", " ", (title or "").lower())
+    words = set(t.split())
+    return bool(q) and all(word in words or (len(word) > 3 and word in t) for word in q)
+
+
 def _best_img(node) -> str:
     if not node:
         return ""
@@ -293,8 +300,9 @@ class MangaKatanaSource(MangaSource):
     async def search(self, query: str, limit: int = 20) -> list[MangaSearchResult]:
         html = await _get_text(f"/?search={quote_plus(query)}&search_by=m_name")
         rows = await asyncio.to_thread(_parse_listing, html, max(1, min(limit, 60)))
-        q = query.lower()
-        return [row for row in rows if q in row.title.lower()][:limit] or rows[:limit]
+        # A search with no hits still renders the site's sidebar and latest
+        # listings, so only keep rows whose title actually matches the query.
+        return [row for row in rows if _title_matches(query, row.title)][:limit]
 
     async def get_series(self, source_id: str) -> MangaSearchResult:
         slug = _series_slug(source_id)
