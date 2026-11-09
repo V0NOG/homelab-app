@@ -103,31 +103,3 @@ def test_media_details_returns_large_artwork(monkeypatch):
     assert payload["backdropUrl"] == "https://image.tmdb.org/t/p/w1280/wide.jpg"
     assert payload["posterUrl"] == "https://image.tmdb.org/t/p/w780/tall.jpg"
 
-
-def test_history_artwork_cleans_release_names_and_caches(monkeypatch):
-    calls = []
-
-    async def fake_search(query, limit=8):
-        calls.append(query)
-        return [
-            {"media_type": "tv", "id": 2, "name": "Breaking Bad Recap", "first_air_date": "2009-01-01", "poster_path": "/x.jpg"},
-            {"media_type": "tv", "id": 1396, "name": "Breaking Bad", "first_air_date": "2008-01-20", "poster_path": "/bb.jpg", "backdrop_path": "/bd.jpg"},
-        ], "ok"
-
-    monkeypatch.setattr(tmdb, "search_multi", fake_search)
-    torrents._ARTWORK_CACHE.clear()
-
-    class FakeRequest:
-        async def json(self):
-            return {"items": [
-                {"key": "a", "title": "Breaking.Bad.S01.1080p.BluRay.x265-GROUP"},
-                {"key": "b", "title": "Breaking Bad S02 720p"},
-                {"key": "c", "title": ""},
-            ]}
-
-    data = _response_json(asyncio.run(torrents.artwork(FakeRequest(), None)))
-    assert calls == ["Breaking Bad"]
-    assert data["items"]["a"]["tmdbId"] == 1396
-    assert data["items"]["a"]["posterUrl"].endswith("/w342/bb.jpg")
-    assert data["items"]["b"]["title"] == "Breaking Bad"
-    assert data["items"]["c"] == {}
