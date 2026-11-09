@@ -37,7 +37,8 @@
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/watch-history.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '508';</script>
+  <link rel="stylesheet" href="/css/music-motion.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '509';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2343,7 +2344,7 @@
                  @touchcancel="mobilePlayerTouchCancel()">
           <span class="musicMobileV2PlayerHandle" aria-hidden="true"></span>
           <header class="musicMobileV2DetailTop"><button type="button" @click="mobilePlayerOpen=false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>Close</button><button type="button" @click="currentPlayerLibraryTrack() ? openCurrentPlaylistPicker() : $store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack() ? '＋ Playlist' : '＋ Library'"></button></header>
-          <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.artStyle()"></span>
+          <span class="musicMobileV2Art musicMobileV2PlayerArt" :style="$store.previewPlayer.hiresArtStyle()"></span>
           <div class="musicMobileV2PlayerText"><h2 x-text="$store.previewPlayer.item?.title || 'Music preview'"></h2><p x-text="$store.previewPlayer.item?.sub || 'Private music preview'"></p></div><button type="button" class="pmCastPill is-mobile" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button>
           <div class="musicMobileV2Seek" :class="{scrubbing:$store.previewPlayer._scrubbing}" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)" @pointercancel.stop="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%'" aria-hidden="true"></b><output x-show="$store.previewPlayer._scrubbing" :style="{ left: ($store.previewPlayer.duration ? (($store.previewPlayer.time/$store.previewPlayer.duration)*100) : 0)+'%' }" x-text="fmtDuration($store.previewPlayer.time || 0)"></output></div>
           <div class="musicMobileV2Times"><span x-text="fmtDuration($store.previewPlayer.time || 0)"></span><span x-text="fmtDuration($store.previewPlayer.duration || 0)"></span></div>
@@ -2509,10 +2510,10 @@
 
         <div class="musicDesktopV2Apps" x-show="desktopAppSwitcherOpen" x-cloak @click.self="desktopAppSwitcherOpen=false"><section><header><span><small>PiMedia</small><h2>Go somewhere else</h2><p>Music keeps playing while you switch workspaces.</p></span><button type="button" @click="desktopAppSwitcherOpen=false">×</button></header><div><template x-for="app in [{tab:'activity',label:'Home'},{tab:'torrent_cinema',label:'Watch'},{tab:'music_cinema',label:'Music'},{tab:'books',label:'Books'},{tab:'manga_cinema',label:'Manga'},{tab:'offline',label:'Offline'},{tab:'files',label:'Files'},{tab:'workout',label:'Workout'},{tab:'settings',label:'Settings'}]" :key="'desktop-music-app-'+app.tab"><button type="button" :class="{active:app.tab==='music_cinema'}" @click="desktopVisitApp(app.tab)"><span><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.tab)"></svg></span><strong x-text="app.label"></strong><small x-text="app.tab==='music_cinema'?'You are here':'Open workspace'"></small></button></template></div></section></div>
 
-        <section class="musicDesktopV2Player" x-show="desktopPlayerOpen&&$store.previewPlayer.active" x-cloak>
-          <div :style="$store.previewPlayer.artStyle()"></div>
+        <section class="musicDesktopV2Player" x-show="desktopPlayerOpen&&$store.previewPlayer.active" x-cloak x-transition:enter="mdpOpenIn" x-transition:enter-start="mdpOpenFrom" x-transition:enter-end="mdpOpenTo" x-transition:leave="mdpOpenOut" x-transition:leave-start="mdpOpenTo" x-transition:leave-end="mdpOpenFrom">
+          <div :style="$store.previewPlayer.hiresArtStyle()"></div>
           <header><button type="button" @click="desktopPlayerOpen=false" aria-label="Minimise player"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><span><small>Now playing · Navidrome</small><h1 x-text="$store.previewPlayer.item?.title||'Music'"></h1><p x-text="$store.previewPlayer.item?.sub"></p></span><button type="button" class="pmCastPill" x-show="$store.remote?.available.music || $store.remote?.active.music" :class="{'is-active': $store.remote?.active.music}" @click="$store.remote.prompt('music')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="m12 15 5 6H7Z"/></svg><span x-text="$store.remote?.label('music')"></span></button><button type="button" @click="currentPlayerLibraryTrack()?openCurrentPlaylistPicker():$store.previewPlayer.addCurrentToLibrary()" x-text="currentPlayerLibraryTrack()?'＋ Playlist':'＋ Library'"></button></header>
-          <main><span :style="$store.previewPlayer.artStyle()"></span><section>
+          <main><span class="mdpArt" x-effect="$store.previewPlayer.openKey; if(!matchMedia('(prefers-reduced-motion: reduce)').matches) $el.animate([{opacity:.35,transform:'scale(.94)'},{opacity:1,transform:'none'}],{duration:520,easing:'cubic-bezier(.2,.9,.25,1)'})" :style="$store.previewPlayer.hiresArtStyle()"></span><section>
             <div class="musicDesktopV2Seek" @pointerdown.stop.prevent="$store.previewPlayer.beginScrub($event)" @pointermove.stop.prevent="$store.previewPlayer.moveScrub($event)" @pointerup.stop.prevent="$store.previewPlayer.endScrub($event)"><i :style="'width:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></i><b :style="'left:'+($store.previewPlayer.duration?($store.previewPlayer.time/$store.previewPlayer.duration*100):0)+'%'"></b></div>
             <small><i x-text="fmtDuration($store.previewPlayer.time||0)"></i><i x-text="fmtDuration($store.previewPlayer.duration||0)"></i></small>
             <nav>
@@ -2524,12 +2525,37 @@
               <button type="button" class="pmAutoplayToggle" :class="{active:$store.previewPlayer.autoplay}" @click="$store.previewPlayer.toggleAutoplay()" :aria-pressed="$store.previewPlayer.autoplay?'true':'false'" :title="$store.previewPlayer.autoplay?'Autoplay is on: similar songs play after your queue':'Autoplay is off'" aria-label="Autoplay similar songs"><svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9ZM18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z"/></svg></button>
             </nav>
             <header><span><small>Playback queue</small><h2 x-text="$store.previewPlayer.upcoming().length ? 'Up next' : 'Personalised from your listening history'"></h2></span><button type="button" class="pmClearQueue" x-show="$store.previewPlayer.upcoming().length" @click="$store.previewPlayer.clearUpcoming()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Clear queue</span><b x-text="$store.previewPlayer.upcoming().length"></b></button></header>
-            <div class="musicDesktopV2Tracks" x-show="$store.previewPlayer.upcoming().length"><template x-for="(track,index) in $store.previewPlayer.upcoming().slice(0,12)" :key="'desktop-up-next-'+track.key"><button type="button" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><i x-text="index+1"></i><span :style="$store.previewPlayer.artStyle(track)"></span><b><strong x-text="track.title"></strong><small x-text="track.sub||track.artist"></small></b><em x-text="track.autoplay ? 'Autoplay · ' + (track.reason || 'Similar song') : (track.album||'Queued song')"></em><small></small><i @click.stop="$store.previewPlayer.removeQueued(track.key)">×</i></button></template></div>
+            <div class="musicDesktopV2Tracks mdpQueue" x-show="$store.previewPlayer.upcoming().length"><template x-for="(track,index) in $store.previewPlayer.upcoming().slice(0,12)" :key="'desktop-up-next-'+track.key"><button type="button" :class="{radio:track.autoplay}" :style="'--i:'+index" @click="$store.previewPlayer.play(track,$store.previewPlayer.queue)"><i x-text="index+1"></i><span :style="$store.previewPlayer.artStyle(track)"></span><b><strong x-text="track.title"></strong><small x-text="track.sub||track.artist"></small></b><em x-text="track.autoplay ? 'Autoplay · ' + (track.reason || 'Similar song') : (track.album||'Queued song')"></em><small></small><i class="mdpQueueRemove" role="button" tabindex="0" aria-label="Remove from queue" @click.stop="const row=$el.closest('button'); row.classList.add('leaving'); setTimeout(()=>$store.previewPlayer.removeQueued(track.key), 220)">×</i></button></template></div><p class="mdpRadioNote" x-show="$store.previewPlayer.autoplayLoading" x-transition.opacity><span></span>Finding similar songs to keep the music going…</p>
             <div class="musicDesktopV2Tracks" x-show="!$store.previewPlayer.upcoming().length"><template x-for="(item,index) in mobilePlayerRecommendations().slice(0,8)" :key="'desktop-player-rec-'+itemKey(item)+'-'+index"><button type="button" @contextmenu.prevent="openSongMenu(item,$event,index)" @click="mobileOpenPlayerRecommendation(item,false);desktopPlayerOpen=true"><i x-text="index+1"></i><span :style="coverStyle(item)"></span><b><strong x-text="itemTitle(item)"></strong><small x-text="itemArtist(item)"></small></b><em x-text="itemAlbum(item)"></em><small></small><i>▶</i></button></template></div>
           </section></main>
         </section>
 
-        <div class="musicDesktopV2PlaylistPicker" x-show="mobilePlaylistPickerOpen" x-cloak @click.self="mobilePlaylistPickerOpen=false;playlistPickerTrack=null"><section><header><span><small>Your playlists</small><h2>Add this song</h2></span><button type="button" @click="mobilePlaylistPickerOpen=false;playlistPickerTrack=null">×</button></header><template x-for="playlist in playlistItems.filter(item=>playlistCanEdit(item))" :key="'desktop-player-playlist-'+playlist.id"><button type="button" @click="addCurrentPlayerTrackToPlaylist(playlist)"><span :style="playlistCoverStyle(playlist)"></span><b><strong x-text="playlist.name"></strong><small x-text="(playlist.tracks?.length||playlist.song_count||0)+' songs · '+(playlist.public?'Public':'Private')"></small></b><i>Add</i></button></template></section></div>
+        <div class="musicDesktopV2PlaylistPicker mdpPick" x-show="mobilePlaylistPickerOpen" x-cloak @click.self="closePlaylistPicker()" @keydown.escape.window.stop="mobilePlaylistPickerOpen && closePlaylistPicker()"
+             x-transition:enter="mdpPickIn" x-transition:enter-start="mdpPickFrom" x-transition:enter-end="mdpPickTo" x-transition:leave="mdpPickOut" x-transition:leave-start="mdpPickTo" x-transition:leave-end="mdpPickFrom">
+          <section role="dialog" aria-modal="true" aria-label="Add to playlist">
+            <header>
+              <span class="mdpPickArt" :style="$store.previewPlayer.artStyle()"></span>
+              <span class="mdpPickHead"><small>Add to playlist</small><strong x-text="playlistPickerSong().title"></strong><em x-text="playlistPickerSong().artist"></em></span>
+              <button type="button" class="mdpPickClose" @click="closePlaylistPicker()" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </header>
+            <label class="mdpPickSearch" x-show="(playlistItems||[]).filter(item=>playlistCanEdit(item)).length > 5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" placeholder="Find a playlist" x-model="playlistPickerQuery" aria-label="Find a playlist"></label>
+            <div class="mdpPickNew" :class="{open: playlistPickerNaming}">
+              <button type="button" x-show="!playlistPickerNaming" @click="playlistPickerNaming=true; $nextTick(()=>$refs.mdpNewName?.focus())"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><b>New playlist</b><small>Create one and add this song</small></button>
+              <form x-show="playlistPickerNaming" x-cloak @submit.prevent="createPlaylistFromPicker()"><input x-ref="mdpNewName" type="text" maxlength="80" placeholder="Playlist name" x-model="playlistPickerNewName" @keydown.escape.stop="playlistPickerNaming=false" aria-label="New playlist name"><button type="button" class="ghost" @click="playlistPickerNaming=false;playlistPickerNewName=''">Cancel</button><button type="submit" :disabled="!playlistPickerNewName.trim() || playlistSaving" x-text="playlistSaving ? 'Creating…' : 'Create'"></button></form>
+            </div>
+            <div class="mdpPickList">
+              <template x-for="(playlist, index) in playlistPickerRows()" :key="'mdp-pick-'+playlist.id">
+                <button type="button" class="mdpPickRow" :style="'--i:'+Math.min(index,12)" :class="{busy: mobilePlaylistPickerBusy===String(playlist.id), done: playlistPickerAdded===String(playlist.id) || playlistPickerHasSong(playlist)}" :disabled="!!mobilePlaylistPickerBusy" @click="addCurrentPlayerTrackToPlaylist(playlist)">
+                  <span class="mdpPickCover" :style="playlistCoverStyle(playlist)"></span>
+                  <b><strong x-text="playlist.name"></strong><small x-text="((n)=>n+(n===1?' song':' songs'))(playlist.tracks?.length||playlist.songCount||playlist.song_count||0)+' · '+(playlist.public?'Public':'Private')"></small></b>
+                  <i class="mdpPickState" aria-hidden="true"><svg class="add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><svg class="tick" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span class="spin"></span></i>
+                </button>
+              </template>
+              <p class="mdpPickEmpty" x-show="playlistLoading && !playlistItems.length">Loading your playlists…</p>
+              <p class="mdpPickEmpty" x-show="!playlistLoading && !playlistPickerRows().length" x-text="playlistPickerQuery ? 'No playlist called “'+playlistPickerQuery+'”.' : 'You have no playlists you can add to yet. Create one above.'"></p>
+            </div>
+          </section>
+        </div>
 
         <div class="musicSongMenuBackdrop" x-show="songMenuOpen" x-cloak @pointerdown.self="closeSongMenu()">
           <section class="musicSongMenu" :class="{desktop:songMenuDesktop}" :style="songMenuDesktop ? `left:${songMenuX}px;top:${songMenuY}px` : ''" role="menu" aria-label="Song actions">
@@ -9365,16 +9391,16 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=466"></script>
+<script defer src="/js/api.js?v=467"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=470"></script>
+<script defer src="/js/app.js?v=471"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=452"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=430"></script>
-<script defer src="/js/views/music-cinema.js?v=461"></script>
+<script defer src="/js/views/music-cinema.js?v=462"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
@@ -9388,7 +9414,7 @@
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=25"></script>
+<script defer src="/js/phone/pm3.js?v=26"></script>
 <script defer src="/js/page-motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
 
