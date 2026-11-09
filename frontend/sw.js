@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v518';
+const CACHE_NAME = 'pimedia-shell-v520';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -19,6 +19,7 @@ const STATIC_ASSETS = [
   '/css/polish.css',
   '/css/books.css',
   '/css/audiobooks.css',
+  '/css/settings-kit.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',
