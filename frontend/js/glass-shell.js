@@ -364,6 +364,171 @@
     topTabs.hidden = !list.length;
   }
 
+  /* ── App switcher: the four-squares button on every page ────────────
+   * One glass popover shared by every app (it replaces the per-page
+   * "Go somewhere else" sheets). Desktop and tablet: anchored under the
+   * button like the settings popover. Phone: a bottom sheet. */
+  const SWITCH = [
+    { group: 'Media' },
+    { tab: 'activity', label: 'Home', icon: 'home', tint: '#0a84ff', note: () => { const n = app()?.attentionCount || 0; return n ? `${n} need${n === 1 ? 's' : ''} you` : 'Overview and activity'; } },
+    { tab: 'torrent_cinema', label: 'Watch', icon: 'watch', tint: '#ff453a', note: () => 'Movies and TV' },
+    { tab: 'music_cinema', label: 'Music', icon: 'music', tint: '#ff375f', note: () => 'Songs and requests' },
+    { tab: 'books', label: 'Books', icon: 'books', tint: '#ff9f0a', note: () => 'Ebooks and reading' },
+    { tab: 'audiobooks', label: 'Audiobooks', icon: 'audiobooks', tint: '#ff7a1a', note: () => 'Audiobookshelf' },
+    { tab: 'manga_cinema', label: 'Manga', icon: 'manga', tint: '#bf5af2', note: () => 'Your series' },
+    { group: 'Library' },
+    { tab: 'queue', label: 'Downloads', icon: 'queue', tint: '#30d158', note: () => { const n = Number(store('queue')?.activeCount || 0); return n ? `${n} in progress` : 'Nothing moving'; } },
+    { tab: 'files', label: 'Files', icon: 'files', tint: '#64d2ff', note: () => 'Server folders' },
+    { tab: 'offline', label: 'Offline', icon: 'offline', tint: '#5e5ce6', note: () => 'On this device' },
+    { tab: 'workout', label: 'Workout', icon: 'workout', tint: '#ff6482', note: () => 'Opens OctaRep' },
+  ];
+  I.workout = '<path d="M20.8 5.8a5.4 5.4 0 0 0-7.7 0L12 7l-1.1-1.2a5.4 5.4 0 0 0-7.7 7.6L12 22l8.8-8.6a5.4 5.4 0 0 0 0-7.6Z"/><path d="M6.5 12h3l1.2-2.5 2.1 5 1.2-2.5h3.5"/>';
+  I.audiobooks = '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/>';
+  I.close = '<path d="M18 6 6 18M6 6l12 12"/>';
+
+  let sw = null, swAnchor = null, swOpen = false, swReturn = null;
+
+  function buildSwitcher() {
+    sw = document.createElement('div');
+    sw.className = 'gsSwitchLayer';
+    sw.hidden = true;
+    sw.innerHTML = `
+      <section class="gsSwitch" role="dialog" aria-modal="true" aria-labelledby="gsSwitchTitle">
+        <span class="gsSwitchGrab" aria-hidden="true"></span>
+        <header class="gsQHead gsSwitchHead">
+          <span class="gsSwitchLogo"><img src="/img/logo.svg" alt="" /></span>
+          <span><strong id="gsSwitchTitle">Go somewhere else</strong><small>Switch apps without losing your place.</small></span>
+          <button type="button" class="gsQClose" data-close aria-label="Close">${svg('close')}</button>
+        </header>
+        <div class="gsSwitchBody"></div>
+        <footer class="gsQFoot gsSwitchFoot">
+          <button type="button" class="gsQAll" data-search>${svg('search')}<span>Search everything</span><kbd>⌘K</kbd></button>
+          <button type="button" class="gsSwitchSet" data-go="settings">${svg('settings')}<span>Settings</span></button>
+        </footer>
+      </section>`;
+    document.body.append(sw);
+    sw.addEventListener('click', (e) => {
+      if (e.target === sw) { closeSwitcher(); return; }
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.close !== undefined) { closeSwitcher(); return; }
+      if (b.dataset.search !== undefined) { closeSwitcher(false); store('palette')?.toggle?.(); return; }
+      if (b.dataset.go) visit(b.dataset.go);
+    });
+    sw.addEventListener('keydown', onSwitchKey);
+  }
+
+  function paintSwitcher() {
+    const tab = currentTab();
+    let n = 0;
+    const html = [];
+    let open = false;
+    for (const a of SWITCH) {
+      if (a.group) {
+        if (open) html.push('</div>');
+        html.push(`<p class="gsQLabel">${esc(a.group)}</p><div class="gsSwitchGrid">`);
+        open = true;
+        continue;
+      }
+      const here = a.tab === 'audiobooks' ? (tab === 'books' && audioOpen()) : (a.tab === tab && !(tab === 'books' && audioOpen()));
+      const key = APPS.filter(x => x.tab).findIndex(x => x.tab === a.tab) + 1;
+      n++;
+      html.push(`<button type="button" class="gsSwitchApp${here ? ' is-here' : ''}" data-go="${a.tab}" style="--tint:${a.tint}"${here ? ' aria-current="page"' : ''}>`
+        + `<i>${svg(a.icon)}</i><span><strong>${esc(a.label)}</strong><small>${esc(here ? 'You are here' : a.note())}</small></span>`
+        + (window.innerWidth >= 1024 && key > 0 ? `<kbd>${key}</kbd>` : '') + '</button>');
+    }
+    if (open) html.push('</div>');
+    sw.querySelector('.gsSwitchBody').innerHTML = html.join('');
+  }
+
+  function placeSwitcher() {
+    const panel = sw.querySelector('.gsSwitch');
+    if (window.innerWidth < 761 || !swAnchor || !swAnchor.isConnected) {
+      panel.style.left = panel.style.top = '';
+      sw.classList.toggle('is-sheet', window.innerWidth < 761);
+      return;
+    }
+    sw.classList.remove('is-sheet');
+    const r = swAnchor.getBoundingClientRect();
+    const w = Math.min(440, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(r.right - w, window.innerWidth - w - 12));
+    panel.style.left = `${left}px`;
+    panel.style.top = `${Math.round(r.bottom + 10)}px`;
+    panel.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px top`;
+  }
+
+  function openSwitcher(anchor) {
+    if (!sw) buildSwitcher();
+    swAnchor = anchor && anchor.getBoundingClientRect ? anchor : null;
+    swReturn = document.activeElement;
+    paintSwitcher();
+    sw.hidden = false;
+    placeSwitcher();
+    swOpen = true;
+    requestAnimationFrame(() => {
+      sw.classList.add('is-open');
+      (sw.querySelector('.gsSwitchApp.is-here') || sw.querySelector('.gsSwitchApp'))?.focus({ preventScroll: true });
+    });
+  }
+
+  function closeSwitcher(restoreFocus = true) {
+    if (!sw || !swOpen) return;
+    swOpen = false;
+    sw.classList.remove('is-open');
+    const done = () => { if (!swOpen) sw.hidden = true; };
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) done(); else setTimeout(done, 220);
+    if (restoreFocus && swReturn?.focus) swReturn.focus({ preventScroll: true });
+  }
+
+  function visit(tab) {
+    closeSwitcher(false);
+    const a = app();
+    if (!a) return;
+    if (tab === 'workout') { a.openWorkoutApp?.(); return; }
+    if (tab === 'audiobooks') { openAudiobooks(); return; }
+    if (tab === 'books' && currentTab() === 'books' && audioOpen()) { booksData()?.setSection?.('library'); return; }
+    if (tab === currentTab() && tab !== 'settings') return;
+    go(tab);
+  }
+
+  function booksData() {
+    const el = document.querySelector('.booksDesktopV2Side');
+    try { return el && window.Alpine?.$data ? Alpine.$data(el) : null; } catch { return null; }
+  }
+  function audioOpen() { return booksData()?.section === 'audio'; }
+  function openAudiobooks() {
+    if (currentTab() !== 'books') go('books');
+    const set = () => {
+      const d = booksData();
+      if (!d) return;
+      if (window.innerWidth < 761 && d.setBookMobileSection) d.setBookMobileSection('audio');
+      else d.setSection?.('audio');
+    };
+    window.Alpine?.nextTick ? Alpine.nextTick(set) : setTimeout(set, 0);
+  }
+
+  function onSwitchKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeSwitcher(); return; }
+    if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const a = APPS.filter(x => x.tab)[Number(e.key) - 1];
+      if (a) { e.preventDefault(); visit(a.tab); }
+      return;
+    }
+    const items = [...sw.querySelectorAll('.gsSwitchApp')];
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    items[Math.max(0, Math.min(items.length - 1, i + step))].focus();
+  }
+
+  window.addEventListener('resize', () => { if (swOpen) placeSwitcher(); }, { passive: true });
+
+  PiMediaGlass.openSwitcher = openSwitcher;
+  PiMediaGlass.closeSwitcher = closeSwitcher;
+
   function start() {
     build();
     const wait = () => {

@@ -266,9 +266,9 @@ function mangaCinemaView() {
 	      }
 	    },
 
-	    mangaMobileOpenAppSwitcher() {
+	    mangaMobileOpenAppSwitcher(anchor) {
 	      this.searchSuggestionOpen = false;
-	      this.mangaMobileAppSwitcherOpen = true;
+	      window.PiMediaGlass?.openSwitcher?.(anchor);
 	    },
 
 	    mangaMobileVisitApp(tab) {
