@@ -56,6 +56,7 @@ const STATIC_ASSETS = [
   '/js/glass-shell.js',
   '/js/feedback.js',
   '/js/page-motion.js',
+  '/js/motion.js',
   '/js/remote-playback.js',
   '/css/pm3.css',
   '/js/phone/pm3-icons.js',
