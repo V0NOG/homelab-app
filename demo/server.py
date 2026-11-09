@@ -258,6 +258,13 @@ class DemoData:
         if path == "/api/v1/torrents/recommendations" or path == "/api/v1/torrents/recommendations/seed":
             return 200, {"sections": [{"id": "movies", "title": "Movies picked for you", "items": [m for m in MEDIA if m["type"] == "movie"]}, {"id": "tv", "title": "Continue with great TV", "items": [m for m in MEDIA if m["type"] == "tv"]}, {"id": "anime", "title": "Anime to try next", "items": [m for m in MEDIA if m["type"] == "anime"]}], "errors": []}
         if path == "/api/v1/torrents/recommendations/seeds": return 200, {"items": MEDIA}
+        if path == "/api/v1/torrents/browse":
+            kind = query.get("kind", ["movie"])[0]
+            page = int(query.get("page", ["1"])[0] or 1)
+            names = ["Arrival", "Blade Runner 2049", "Interstellar", "Past Lives", "Oppenheimer", "Aftersun", "Spirited Away", "Your Name", "Andor", "The Bear", "Mob Psycho 100", "Vinland Saga", "Perfect Days", "Monster", "Blue Eye Samurai", "Sicario", "Prisoners", "Heat", "Alien", "Akira"]
+            items = [{"id": f"{kind}-{page}-{i}", "tmdbId": 9000 + page * 100 + i, "type": "movie" if kind == "movie" else ("anime" if kind == "anime" else "tv"), "title": f"{n}" + (f" {page}" if page > 1 else ""), "year": str(2024 - i % 9), "overview": "A demo title for the browse page.", "posterUrl": art(n), "backdropUrl": art(n + " wide"), "rating": round(8.9 - i * .1, 1), "genreIds": [], "libraryStatus": "owned" if i % 7 == 3 else "missing", "category": "movies", "searchQuery": n} for i, n in enumerate(names)]
+            genres = [{"id": g, "name": n} for g, n in [(28, "Action"), (12, "Adventure"), (35, "Comedy"), (80, "Crime"), (99, "Documentary"), (18, "Drama"), (14, "Fantasy"), (27, "Horror"), (9648, "Mystery"), (10749, "Romance"), (878, "Science Fiction"), (53, "Thriller")]]
+            return 200, {"kind": kind, "sort": query.get("sort", ["popular"])[0], "genre": int(query.get("genre", ["0"])[0] or 0), "page": page, "totalPages": 3, "items": items, "genres": genres, "status": "ok"}
         if path == "/api/v1/torrents/search":
             q = query.get("q", ["Dune"])[0]
             results = [{"id": f"search-{i}", "title": f"{q} {quality} WEB-DL", "source": source, "size_bytes": size, "seeders": seeds, "leechers": 4, "magnet": f"magnet:?xt=urn:btih:demo{i}", "category": query.get("category", ["movies"])[0], "quality": quality} for i, (quality, source, size, seeds) in enumerate([("2160p", "1337x", 15_200_000_000, 184), ("1080p", "piratebay", 3_800_000_000, 492), ("1080p x265", "nyaa", 2_100_000_000, 77)], 1)]

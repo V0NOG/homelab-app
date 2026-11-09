@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/css/glass-pages.css?v=18" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
   <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
-  <link rel="stylesheet" href="/css/watch.css?v=8" />
+  <link rel="stylesheet" href="/css/watch.css?v=9" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=7" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
@@ -37,7 +37,7 @@
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '513';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '514';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2109,9 +2109,55 @@
               </section>
               <p class="torrentDesktopV3Personal"><i></i><span x-text="'Private to ' + ($store.app.user?.username || 'this account') + ' · shaped by Jellyfin watch history and PiMedia downloads'"></span></p>
               <template x-for="rail in torrentDiscoverRails()" :key="'torrent-v3-rail-'+rail.key">
-                <section class="torrentDesktopV3RailSection"><header><div><small x-text="rail.eyebrow"></small><h2 x-text="rail.title"></h2></div><button type="button" @click="desktopTorrentFilter=(rail.kind==='all'?'all':rail.kind); setTorrentDesktopSection('search')" x-text="rail.kind==='tv' ? 'See all TV' : (rail.kind==='movie' ? 'See all movies' : (rail.kind==='anime' ? 'See all anime' : 'Search everything'))"></button></header><div class="torrentDesktopV3Rail pmDiscoverRail"><template x-for="item in rail.items" :key="'torrent-v3-rec-'+rail.key+'-'+item._key"><button type="button" @click="torrentDesktopOpenMedia(item)"><span><img :src="torrentCinemaPoster(item)||item.fallbackPosterUrl" alt="" loading="lazy"/></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.year ? (item.year + (item.rating ? ' · ★ ' + item.rating : '')) : (item.subtitle || torrentCinemaSubtitle(item))"></small></button></template></div></section>
+                <section class="torrentDesktopV3RailSection"><header><div><small x-text="rail.eyebrow"></small><h2 x-text="rail.title"></h2></div><button type="button" class="pmSeeAll" @click="torrentOpenBrowse(...torrentRailBrowseTarget(rail))"><span x-text="torrentRailSeeAllLabel(rail)"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></header><div class="torrentDesktopV3Rail pmDiscoverRail"><template x-for="item in rail.items" :key="'torrent-v3-rec-'+rail.key+'-'+item._key"><button type="button" @click="torrentDesktopOpenMedia(item)"><span><img :src="torrentCinemaPoster(item)||item.fallbackPosterUrl" alt="" loading="lazy"/></span><strong x-text="torrentCinemaTitle(item)"></strong><small x-text="item.year ? (item.year + (item.rating ? ' · ★ ' + item.rating : '')) : (item.subtitle || torrentCinemaSubtitle(item))"></small></button></template></div></section>
               </template>
               <section class="torrentDesktopV3RailSection torrentDesktopV3Overview"><header><div><small>At a glance</small><h2>Everything moving normally</h2></div><button type="button" @click="$store.app.showTab('queue')">Open Downloads</button></header><div><article><strong x-text="torrentCinemaActiveItems().length"></strong><small>Downloading</small></article><article><strong x-text="torrentDesktopImportingItems().length"></strong><small>Waiting to import</small></article><article><strong x-text="torrentDesktopHistoryItems(200).filter(item=>torrentDesktopHistoryStatus(item)==='Imported').length"></strong><small>Completed requests</small></article><article><strong class="healthy">Healthy</strong><small>Automation status</small></article></div></section>
+            </section>
+
+            <!-- Browse: the dedicated page behind every "See all" on Find new -->
+            <section class="pmWatch pmBrowse" :class="{ hasHero: !!torrentBrowseHero() }" x-show="desktopTorrentSection==='browse' && section!=='detail'" x-cloak>
+              <div class="pmBrowseTopBack"><button class="pmBackButton" type="button" @click="torrentDesktopBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span x-text="torrentDesktopBackLabel()">Back</span></button></div>
+              <template x-if="torrentBrowseHero()">
+                <section class="pmBill pmBrowseBill">
+                  <img class="bd" :src="torrentBrowseHero().backdropUrl" alt="">
+                  <div class="txt">
+                    <small class="kick" x-text="'● ' + torrentBrowseHeading() + ' · ' + ((torrentBrowseSorts().find(o => o[0] === browseSort) || [])[1] || 'Popular') + ' on TMDB'"></small>
+                    <h1 x-text="torrentBrowseHero().title"></h1>
+                    <div class="meta"><span class="score" x-show="torrentBrowseHero().rating" x-text="'★ ' + Number(torrentBrowseHero().rating || 0).toFixed(1)"></span><span x-show="torrentBrowseHero().year" x-text="torrentBrowseHero().year"></span><span x-text="torrentBrowseHero().type === 'movie' ? 'Movie' : (torrentBrowseHero().type === 'anime' ? 'Anime series' : 'Series')"></span><span class="box" x-show="torrentBrowseHero().libraryStatus === 'owned'">In your library</span></div>
+                    <p x-text="torrentBrowseHero().overview"></p>
+                    <div class="acts">
+                      <button type="button" class="pmWBtn white" @click="torrentDesktopOpenMedia(torrentBrowseHero())"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg><span x-text="torrentBrowseHero().libraryStatus === 'owned' ? 'See releases' : 'Get it'"></span></button>
+                      <button type="button" class="pmWBtn glass" @click="torrentDesktopOpenMedia(torrentBrowseHero())"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>More info</button>
+                    </div>
+                  </div>
+                </section>
+              </template>
+              <div class="pmBrowseBar">
+                <div class="pmBrowseTitle"><small x-text="browseGenre ? torrentBrowseHeading() : 'Browse'"></small><h1 x-text="browseGenre ? torrentBrowseGenreName() : torrentBrowseHeading()"></h1></div>
+                <div class="pmWSort" x-show="torrentBrowseSorts().length > 1"><template x-for="o in torrentBrowseSorts()" :key="'browse-sort-' + o[0]"><button type="button" :class="{ on: browseSort === o[0] }" @click="torrentBrowseSetSort(o[0])" x-text="o[1]"></button></template></div>
+              </div>
+              <div class="pmBrowseGenres" x-show="browseGenres.length">
+                <button type="button" :class="{ on: !browseGenre }" @click="torrentBrowseSetGenre(0)">All</button>
+                <template x-for="g in browseGenres" :key="'browse-genre-' + g.id"><button type="button" :class="{ on: browseGenre === g.id }" @click="torrentBrowseSetGenre(g.id)" x-text="g.name"></button></template>
+              </div>
+              <section class="pmRow pmBrowseForYou" x-show="torrentBrowseForYou().length">
+                <h5>Picked for you</h5>
+                <div class="pmStrip">
+                  <template x-for="it in torrentBrowseForYou()" :key="'browse-fy-' + it._key">
+                    <button type="button" class="pmCard" @click="torrentDesktopOpenMedia(it)" :aria-label="torrentCinemaTitle(it)"><span class="poster"><span class="art"><img :src="torrentCinemaPoster(it) || it.fallbackPosterUrl" alt="" loading="lazy"></span><b x-text="torrentCinemaTitle(it)"></b><small x-text="torrentBrowseCardSub(it)"></small></span></button>
+                  </template>
+                </div>
+              </section>
+              <h5 class="pmBrowseGridHead" x-show="browseItems.length" x-text="browseGenre ? 'All ' + torrentBrowseGenreName().toLowerCase() + ' ' + torrentBrowseHeading().toLowerCase() : 'All ' + torrentBrowseHeading().toLowerCase()"></h5>
+              <div class="pmGrid pmBrowseGrid">
+                <template x-for="it in browseItems" :key="it._key">
+                  <button type="button" class="pmCard" :style="'--d:' + (it._delay || 0) + 'ms'" @click="torrentDesktopOpenMedia(it)" :aria-label="it.title"><span class="art"><img :src="it.posterUrl || it.fallbackPosterUrl" alt="" loading="lazy"><span class="own" x-show="it.libraryStatus === 'owned'"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>In library</span></span><b x-text="it.title"></b><small x-text="torrentBrowseCardSub(it)"></small></button>
+                </template>
+              </div>
+              <div class="pmWState" x-show="browseLoading && !browseItems.length"><span class="spinner"></span> Loading <span x-text="torrentBrowseHeading().toLowerCase()"></span>…</div>
+              <div class="pmWState" x-show="!browseLoading && browseError && !browseItems.length"><b>This page didn't load</b><p x-text="browseError"></p><button type="button" class="pmWBtn glass" @click="torrentBrowseLoad(true)">Try again</button></div>
+              <div class="pmWState" x-show="!browseLoading && !browseError && browsePage && !browseItems.length"><b>Nothing here</b><p>Try another genre or sort.</p></div>
+              <div class="pmBrowseMore" x-init="torrentBrowseWatch($el)"><span class="spinner sm" x-show="browseLoading && browseItems.length"></span><button type="button" class="pmWBtn glass sm" x-show="!browseLoading && torrentBrowseHasMore()" @click="torrentBrowseLoad(false)">Show more</button></div>
             </section>
 
             <section x-show="desktopTorrentSection==='search' && section!=='detail'" x-cloak>
@@ -9442,12 +9488,12 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=469"></script>
+<script defer src="/js/api.js?v=470"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=471"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=453"></script>
+<script defer src="/js/views/torrents.js?v=454"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=430"></script>
@@ -9465,7 +9511,7 @@
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=28"></script>
+<script defer src="/js/phone/pm3.js?v=29"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
