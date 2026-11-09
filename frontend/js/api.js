@@ -261,7 +261,6 @@ const API = (() => {
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
-    torrentArtwork:  (items) => post('/api/v1/torrents/artwork', { items }),
     torrentQueue:    ()     => get('/api/v1/torrents/queue', { cache: 'no-store', timeoutMs: 10000 }),
     torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
     torrentRecover:  (options = {}) => post('/api/v1/torrents/queue/recover', options),
