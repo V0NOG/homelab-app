@@ -392,6 +392,24 @@
       S.classic.tab = t;
       return origShow.call(this, tab);
     };
+    // Toasts, notifications and links from the old app: show them in the
+    // phone layout's style and open the native page they point at.
+    const live = () => S.on && !S.classic && MQ.matches;
+    const origRoute = a.openRoute, origSection = a.openSettingsSection, origOverlay = a.openSettingsOverlay, origToast = a.toast;
+    if (origRoute) a.openRoute = function (route) { if (live() && routeToNative(route)) { this.notifPanelOpen = false; return undefined; } return origRoute.call(this, route); };
+    if (origSection) a.openSettingsSection = function (section) { if (live()) { navTo(SET_MAP[section || ''] || 'settings'); return undefined; } return origSection.call(this, section); };
+    if (origOverlay) a.openSettingsOverlay = function (...args) { if (live()) { navTo('settings'); return undefined; } return origOverlay.apply(this, args); };
+    if (origToast) a.toast = function (msg, type, duration, opts) {
+      const id = origToast.call(this, msg, type, duration, opts);
+      if (live()) {
+        const o = (duration && typeof duration === 'object') ? duration : (opts || {});
+        const title = String(o.title || msg || ''), detail = o.title ? String(msg || '') : '';
+        const acts = (Array.isArray(o.actions) ? o.actions : []).filter(x => x && x.label);
+        const first = acts[0];
+        toast(detail ? `${title}: ${detail}` : title, { ic: type === 'bad' || type === 'warn' ? 'warn' : 'check', btn: first ? first.label : '', run: first ? () => { if (typeof first.run === 'function') first.run(); else routeToNative(first.route); } : null, long: type === 'bad' || type === 'warn' || !!first });
+      }
+      return id;
+    };
     a.goBack = function () {
       if (!S.classic || !MQ.matches) return origBack.call(this);
       const handled = origBack.call(this);
@@ -657,14 +675,14 @@
     return `<div class="shw${S.sheet === shownSheet ? ' still' : ''}"><div class="scrim"${act('close')}></div><div class="sheet ${s.size || 'med'}${s.cls ? ' ' + s.cls : ''}"><div class="grab"></div>${head}<div class="shb">${s.body}</div></div></div>`;
   }
   function toastHTML(t) {
-    return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span></div>`;
+    return `<div class="toast${ios() ? ' glass' : ''}${t === shownToast ? ' still' : ''}${t.btn ? ' tact' : ''}">${ios() ? ic(t.ic || 'check') : ''}<span>${esc(t.m)}</span>${t.btn ? `<button class="tbtn"${act('toastgo')}>${esc(t.btn)}</button>` : ''}</div>`;
   }
   let toastTimer = 0;
   function toast(m, o = {}) {
     S.toast = Object.assign({ m }, o);
     render(true);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { S.toast = null; render(true); }, 2600);
+    toastTimer = setTimeout(() => { S.toast = null; render(true); }, o.long ? 6000 : 2600);
   }
 
   /* ---------- motion ---------- */
@@ -2675,11 +2693,428 @@
         const me = String(app()?.user?.username || '').toLowerCase();
         return group(list.map(u => row({ lead: `<span class="avt">${esc(String(u.display_name || u.username || '?').charAt(0).toUpperCase())}</span>`, t: u.display_name || u.username,
           s: [u.is_admin ? 'Admin' : 'Member', Object.entries(u.services || {}).filter(([, on]) => on).map(([k]) => SVC[k] || k).join(', ')].filter(Boolean).join(' · '),
-          toggle: u.username.toLowerCase() === me ? null : !!u.enabled, act: u.username.toLowerCase() === me ? '' : 'userena', p: { u: u.username, on: u.enabled ? 0 : 1 } })), { h: 'People on this server', f: 'Turn someone off to stop them signing in. Add people or change their apps in All settings.' }) +
-          group([row({ icon: 'sliders', t: 'Add a user or edit apps', chev: 1, act: 'settings:users' })]);
+          right: u.username.toLowerCase() === me ? '' : `<button class="ib sm"${act('openusr', { u: u.username })} aria-label="More">${ic('more')}</button>`,
+          toggle: u.username.toLowerCase() === me ? null : !!u.enabled, act: u.username.toLowerCase() === me ? '' : 'userena', p: { u: u.username, on: u.enabled ? 0 : 1 } })), { h: 'People on this server', f: 'Turn someone off to stop them signing in. Tap ⋯ to change a password or remove someone.' }) +
+          group([row({ icon: 'plus', t: 'Add a user', chev: 1, go: 'useradd' })]);
       });
     },
   };
+
+  /* ---------- All settings (every section native, nothing falls back) ---------- */
+  // Text inputs bind to S.ui by data-k; "draft" objects below hold edits until Save.
+  const inRow = (k, ph, o = {}) => `<div class="row">${o.label ? `<div class="rt rlab"><div class="r1">${esc(o.label)}</div></div>` : ''}<input class="sinput rowin${o.label ? ' rinr' : ''}" data-k="${k}"${o.enter ? ` data-enter="${o.enter}"` : ''} type="${o.type || 'text'}"${o.mode ? ` inputmode="${o.mode}"` : ''} autocomplete="off" autocapitalize="none" placeholder="${esc(ph)}" value="${esc(ui(k, o.d == null ? '' : o.d))}"></div>`;
+  const draft = (k, src) => (S.ui['dr_' + k] || (S.ui['dr_' + k] = JSON.parse(JSON.stringify(src || {}))));
+  const SET_MAP = { '': 'settings', account: 'account', ereaders: 'ereaders', apps: 'apps', help: 'help', health: 'health', storage: 'setclean', users: 'users', library: 'setclean', navidrome: 'navlink', manga: 'setmanga', admin: 'setadmin', env: 'setenv', updates: 'setupdates', appearance: 'appearance' };
+  R.settings = {
+    tab: 'any', large: 'Settings', title: 'Settings',
+    body() {
+      let h = group([
+        row({ tile: ['person', '#0088ff'], t: 'Account', chev: 1, go: 'account' }),
+        row({ tile: ['half', '#0088ff'], t: 'Appearance', chev: 1, go: 'appearance' }),
+        row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }),
+        row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, go: 'navlink' }),
+        row({ tile: ['phone', '#34c759'], t: 'Phone apps', chev: 1, go: 'apps' }),
+        row({ tile: ['help', '#8e8e93'], t: 'Setup help', chev: 1, go: 'help' }),
+      ], { h: 'You' });
+      if (admin()) {
+        h += group([
+          row({ tile: ['server', '#34c759'], t: 'Server health', chev: 1, go: 'health' }),
+          row({ tile: ['disk', '#ff8d28'], t: 'Storage', chev: 1, go: 'storage' }),
+          row({ tile: ['film', '#0088ff'], t: 'Library and cleanup', s: 'Rescan Jellyfin, remove duplicates', chev: 1, go: 'setclean' }),
+          row({ tile: ['manga', '#6155f5'], t: 'Manga sources', chev: 1, go: 'setmanga' }),
+          row({ tile: ['people', '#6155f5'], t: 'Users', chev: 1, go: 'users' }),
+        ], { h: 'Server' });
+        h += group([
+          row({ tile: ['clock', '#ff8d28'], t: 'Maintenance and schedules', s: 'Scans, recommendations, notifications', chev: 1, go: 'setadmin' }),
+          row({ tile: ['doc', '#34c759'], t: 'Backup and restore', chev: 1, go: 'setbackup' }),
+          row({ tile: ['code', '#8e8e93'], t: 'Environment', s: 'Server keys and restart', chev: 1, go: 'setenv' }),
+          row({ tile: ['list', '#0088ff'], t: 'Download history', s: 'Older downloads and recovery', chev: 1, go: 'history' }),
+        ], { h: 'Advanced' });
+      }
+      h += group([row({ tile: ['sparkle', '#ff2d55'], t: 'What’s new', v: 'v' + (window.PIMEDIA_ASSET_VERSION || ''), chev: 1, go: 'setupdates' })]);
+      return h;
+    },
+  };
+  R.setupdates = {
+    tab: 'any', large: 'What’s new', title: 'What’s new',
+    body() {
+      let list = [];
+      try { list = (typeof window.servicesView === 'function' ? window.servicesView().changelogItems : []) || []; } catch { list = []; }
+      if (!list.length) return empty({ ic: 'sparkle', t: 'Nothing listed yet' });
+      return group(list.map(it => row({ lead: pill('v' + it.version), t: it.title, s: it.detail })), { cls: 'flushl' });
+    },
+  };
+
+  // Library and cleanup: Jellyfin rescan plus the duplicate finder from desktop.
+  function dupGroups(rows, key) {
+    const by = new Map();
+    rows.forEach(r => { const k = String(key(r) || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); if (!k) return; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+    return [...by.values()].filter(g => g.length > 1);
+  }
+  R.setclean = {
+    tab: 'any', large: 'Library and cleanup', title: 'Library and cleanup',
+    body() {
+      need('cl:manga', () => API.mangaLibrary(), 30000);
+      need('cl:mhist', () => API.mangaHistoryDuplicates(), 30000);
+      need('torrents', null, 30000);
+      let h = group([
+        row({ tile: ['retry', '#0088ff'], t: 'Rescan Jellyfin library', s: 'Picks up new movies and shows now', act: 'setrun', p: { a: 'jellyfin_scan' } }),
+        row({ tile: ['note', '#ff2d55'], t: 'Rescan Navidrome', act: 'setrun', p: { a: 'navidrome_scan' } }),
+        row({ tile: ['lyrics', '#ff8d28'], t: 'Rescan Audiobookshelf', act: 'setrun', p: { a: 'audiobookshelf_scan' } }),
+        row({ tile: ['disk', '#34c759'], t: 'Find duplicates now', act: 'setrun', p: { a: 'duplicate_scan' } }),
+      ], { h: 'Libraries' });
+      h += gate(['cl:manga', 'cl:mhist', 'torrents'], 'list', 'cleanup', () => {
+        const mangaG = dupGroups(items(val('cl:manga')), m => m.title);
+        const histG = ((val('cl:mhist') || {}).groups) || [];
+        const q = val('torrents') || {};
+        const movieRows = [...(q.moved || []), ...(q.history || [])].filter(it => ['movies', 'movie', 'tv', 'anime'].includes(String(it.category || it.dest_type || '').toLowerCase()));
+        const movieG = dupGroups(movieRows, it => it.media_title || it.display_title || it.title);
+        let b = '';
+        if (!mangaG.length && !histG.length && !movieG.length) return b + empty({ ic: 'ccheck', t: 'No duplicates', s: 'Your manga list and download history are tidy.' });
+        mangaG.forEach(g => { b += group(g.map((m, i) => row({ img: mangaCover(m), imgc: 'po', t: m.title, s: [m.source, m.current_chapter ? `Reading ${m.current_chapter}` : ''].filter(Boolean).join(' · '), right: i ? `<button class="ib sm"${act('cldup', { k: 'manga', id: m.id })} aria-label="Remove">${ic('trash')}</button>` : pill('Keep', 'ok') })), { h: 'Manga followed twice' }); });
+        if (histG.length) b += group([row({ tile: ['manga', '#6155f5'], t: `${histG.length} manga with repeated history`, s: 'Merge them into one entry each', right: btn('Tidy', { sm: 1, k: softK(), act: 'cldup', p: { k: 'mhist' } }) })], { h: 'Manga history' });
+        movieG.forEach(g => { b += group(g.map((it, i) => row({ t: it.display_title || it.title, s: it.final_destination_path || ago(it.updated_at), right: i ? `<button class="ib sm"${act('cldup', { k: 'movie', id: it.id })} aria-label="Archive">${ic('trash')}</button>` : pill('Keep', 'ok') })), { h: 'Downloaded twice', f: 'Removing only clears the history row. The file in your library stays.' }); });
+        return b;
+      });
+      return h;
+    },
+  };
+
+  R.setmanga = {
+    tab: 'any', large: 'Manga sources', title: 'Manga sources',
+    body() {
+      need('msrc', () => API.mangaSources(), 300000);
+      return gate(['msrc'], 'list', 'manga sources', () => {
+        const d = draft('msrc', { sources: ((val('msrc') || {}).sources || []).slice().sort((a, b) => (a.priority || 0) - (b.priority || 0)) });
+        const n = d.sources.length;
+        return group(d.sources.map((s, i) => row({ t: s.label || s.name || s.key, s: [s.enabled ? `Checked ${i + 1}${['st', 'nd', 'rd'][i] || 'th'}` : 'Off', s.status || s.health || ''].filter(Boolean).join(' · '),
+          right: `<button class="ib sm"${act('msrcmv', { i, d: -1 })} aria-label="Move up"${i ? '' : ' disabled'}>${ic('back', 'rup')}</button><button class="ib sm"${act('msrcmv', { i, d: 1 })} aria-label="Move down"${i < n - 1 ? '' : ' disabled'}>${ic('chevd')}</button>`,
+          toggle: !!s.enabled, act: 'msrcon', p: { i } })), { h: 'Where chapters come from', f: 'PiMedia tries sources from the top down and fills gaps from the next one.' }) +
+          `<div class="pad">${btn('Save', { full: 1, act: 'msrcsave', dis: !S.ui.msrcDirty })}</div>`;
+      });
+    },
+  };
+
+  const NOTIF_ROWS = [['browser_notifications', 'Phone notifications', 'Alerts for finished downloads, reviews and failed imports.'], ['downloads_complete', 'Downloads complete', 'Quiet notices when downloads or imports finish.'], ['failed_imports', 'Failed imports', 'Import failures on Home.'], ['books_sent', 'Books sent', 'Kindle and Kobo sends.'], ['nas_warnings', 'Storage warnings', 'Low space or a missing media drive.'], ['duplicate_scans', 'Duplicate scans', 'Cleanup findings and stuck scans.']];
+  const REC_MODES = [['rediscover', 'Rediscover old library', 'Things you have but haven’t watched in a while'], ['popular_missing', 'Popular but missing', 'Well-liked titles you don’t have yet'], ['genre_mood', 'Genre mood', 'Stick to one genre or mood']];
+  const SCH_ROWS = [['storage_scan_hours', 'Storage scan'], ['duplicate_scan_hours', 'Duplicate scan'], ['recommendation_refresh_hours', 'Recommendations'], ['navidrome_scan_hours', 'Navidrome scan']];
+  const MAINT = [['storage_scan', 'Scan storage', 'disk'], ['duplicate_scan', 'Find duplicates', 'swap'], ['recommendations_refresh', 'Refresh recommendations', 'sparkle'], ['jellyfin_scan', 'Rescan Jellyfin', 'film'], ['navidrome_scan', 'Rescan Navidrome', 'note'], ['audiobookshelf_scan', 'Rescan Audiobookshelf', 'lyrics']];
+  R.setadmin = {
+    tab: 'any', large: 'Maintenance', title: 'Maintenance',
+    body() {
+      need('recprefs', () => API.recommendationPreferences(), 300000);
+      need('notifprefs', () => API.notificationPreferences(), 300000);
+      need('sched', () => API.automationSchedules(), 300000);
+      let h = group(MAINT.map(([a, t, i]) => row({ icon: i, t, right: S.ui['run_' + a] ? pill('Running') : btn('Run', { sm: 1, k: softK(), act: 'setrun', p: { a } }) })), { h: 'Run now' });
+      h += gate(['sched'], 'list', 'schedules', () => {
+        const d = draft('sched', val('sched'));
+        return group([row({ t: 'Scheduled maintenance', s: 'Run these scans by themselves', toggle: !!d.enabled, act: 'drtog', p: { k: 'sched', f: 'enabled' } }),
+          ...(d.enabled ? SCH_ROWS.map(([f, l]) => inRow('sch:' + f, 'Hours', { label: l + ' (hours)', mode: 'numeric', d: d[f] == null ? '' : d[f] })) : [])], { h: 'Schedules' }) +
+          `<div class="pad">${btn('Save schedules', { full: 1, k: softK(), act: 'drsave', p: { k: 'sched' } })}</div>`;
+      });
+      h += gate(['recprefs'], 'list', 'recommendation settings', () => {
+        const d = draft('recprefs', val('recprefs'));
+        return group([...REC_MODES.map(([m, t, s]) => row({ t, s, right: d.mode === m ? ic('check', 'tick') : '', act: 'drset', p: { k: 'recprefs', f: 'mode', v: m } })),
+          d.mode === 'genre_mood' ? inRow('rec:genre_mood', 'For example: thriller, cosy, sci-fi', { d: d.genre_mood || '' }) : '',
+          row({ t: 'Hide things already watched', toggle: !!d.hide_seen, act: 'drtog', p: { k: 'recprefs', f: 'hide_seen' } })], { h: 'Recommendations' }) +
+          `<div class="pad">${btn('Save recommendations', { full: 1, k: softK(), act: 'drsave', p: { k: 'recprefs' } })}</div>`;
+      });
+      h += gate(['notifprefs'], 'list', 'notification settings', () => {
+        const d = draft('notifprefs', val('notifprefs'));
+        return group(NOTIF_ROWS.map(([f, t, s]) => row({ t, s, toggle: !!d[f], act: 'drtog', p: { k: 'notifprefs', f } })), { h: 'Notifications' }) +
+          `<div class="pad">${btn('Save notifications', { full: 1, k: softK(), act: 'drsave', p: { k: 'notifprefs' } })}</div>`;
+      });
+      h += group([row({ icon: 'list', t: 'Audit log', s: 'Who did what, and when', chev: 1, act: 'auditlog' })]);
+      return h;
+    },
+  };
+
+  R.setbackup = {
+    tab: 'any', large: 'Backup and restore', title: 'Backup and restore',
+    body() {
+      const ex = S.ui.bkExport;
+      let h = group([
+        row({ icon: 'doc', t: ex ? 'Backup ready' : 'Make a backup', s: ex ? `${Math.max(1, Math.round(ex.length / 1024))} KB of settings, lists and preferences` : 'Settings, lists and preferences as text', act: ex ? '' : 'bkmake' }),
+        ex ? row({ icon: 'link', t: 'Copy backup', act: 'bkcopy' }) : '',
+        ex ? row({ icon: 'get', t: 'Save backup as a file', act: 'bkfile' }) : '',
+      ], { h: 'Backup', f: 'Media files aren’t included. Keep the backup somewhere safe; it can include user names.' });
+      h += `<section class="grp"><div class="gh">Restore</div><div class="gl"><div class="row"><textarea class="sinput tarea" data-k="bkText" rows="5" placeholder="Paste a backup here">${esc(ui('bkText', ''))}</textarea></div></div></section>`;
+      h += `<div class="pad">${btn('Check backup', { full: 1, k: softK(), act: 'bkpreview', dis: !String(ui('bkText', '')).trim() })}</div>`;
+      const pv = S.ui.bkPreview;
+      if (pv) {
+        h += group([...(pv.areas || pv.rows || []).map(r => row({ t: r.label || r.area || r.key, s: r.summary || r.detail || (r.count != null ? `${r.count} items` : '') })), ...(pv.warnings || []).map(w => row({ icon: 'warn', t: w }))], { h: 'This backup would restore' });
+        if (pv.can_apply) h += `<div class="pad">${btn('Restore now', { full: 1, cls: 'danger', sheet: 'bkapply' })}</div>`;
+      }
+      return h;
+    },
+  };
+  SH.bkapply = () => ({
+    title: 'Restore this backup?', size: 'alert',
+    body: `<p class="altx">It replaces the matching settings on the server.</p><div class="pad stack">${btn('Restore', { full: 1, cls: 'danger', act: 'bkapply' })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
+  });
+
+  R.setenv = {
+    tab: 'any', large: 'Environment', title: 'Environment',
+    body() {
+      need('env', () => API.adminEnv(), 300000);
+      return gate(['env'], 'list', 'environment keys', () => {
+        const v = val('env') || {};
+        const list = v.items || [];
+        const groups = ['All', ...new Set(list.map(i => i.group))];
+        const g = ui('envg', 'All');
+        const q = String(ui('envq', '')).trim().toLowerCase();
+        let h = v.pending_restart || S.ui.envRestart ? banner({ k: 'warn', ic: 'retry', t: 'Restart needed', s: 'Saved changes apply after PiMedia restarts.', b: btn('Restart', { sm: 1, sheet: 'envrestart' }) }) : '';
+        h += field('envq', 'Search keys', 'noop', null, 300);
+        h += chips(groups.map(x => ({ l: x, on: x === g, act: 'ui:envg:' + x })), { cls: 'pad' });
+        const shown = list.filter(i => (g === 'All' || i.group === g) && (!q || i.key.toLowerCase().includes(q)));
+        const by = new Map();
+        shown.forEach(i => { if (!by.has(i.group)) by.set(i.group, []); by.get(i.group).push(i); });
+        by.forEach((rows, name) => {
+          h += group(rows.map(i => row({ t: i.key, s: i.secret ? (i.set ? '••••••••' : 'Not set') : (String(i.value == null ? '' : i.value) || 'Not set'), right: i.overridden ? pill('Changed', 'new') : '', chev: 1, sheet: 'envkey', p: { k: i.key } })), { h: name });
+        });
+        return h + (shown.length ? '' : empty({ ic: list.length ? 'search' : 'code', t: list.length ? 'No keys match' : 'No keys to show', s: list.length ? '' : 'This server didn’t report any environment keys.' }));
+      });
+    },
+  };
+  SH.envkey = p => {
+    const it = ((val('env') || {}).items || []).find(i => i.key === p.k) || { key: p.k };
+    const rev = S.ui['envrev_' + p.k];
+    if (S.ui['envv_' + p.k] === undefined) S.ui['envv_' + p.k] = it.secret ? '' : String(it.value == null ? '' : it.value);
+    return {
+      title: it.key,
+      body: `${it.help || it.description ? `<p class="altx">${esc(it.help || it.description)}</p>` : ''}` +
+        group([inRow('envv_' + p.k, it.secret ? (it.set ? 'Type a new value to replace it' : 'Value') : 'Value', { type: it.secret ? 'password' : 'text' }),
+          it.secret && it.set ? row({ icon: 'eye', t: rev != null ? rev : 'Show current value', act: 'envreveal', p }) : ''], { f: 'Applies after PiMedia restarts.' }) +
+        `<div class="pad stack">${btn('Save', { full: 1, act: 'envsave', p })}${it.overridden ? btn('Reset to default', { full: 1, k: softK(), act: 'envreset', p }) : ''}</div>`,
+    };
+  };
+  SH.envrestart = () => ({
+    title: 'Restart PiMedia?', size: 'alert',
+    body: `<p class="altx">Everyone is disconnected for a few seconds. Pages reconnect by themselves.</p><div class="pad stack">${btn('Restart', { full: 1, cls: 'danger', act: 'envrestart' })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
+  });
+
+  // Download history: everything finished or archived, with restore.
+  R.history = {
+    tab: 'any', large: 'Download history', title: 'Download history',
+    body() {
+      need('torrents', null, 15000);
+      const k = ui('hist', 'done');
+      let h = `<div class="pad">${seg('hist', [['done', 'Finished'], ['arch', 'Archived']], k)}</div>`;
+      return h + gate(['torrents'], 'list', 'download history', () => {
+        const q = val('torrents') || {};
+        if (k === 'arch') {
+          const list = q.archived || [];
+          if (!list.length) return empty({ ic: 'tray', t: 'Nothing archived' });
+          return group(list.slice(0, 200).map(t => row({ t: t.display_title || t.title || 'Download', s: [t.category, ago(t.updated_at)].filter(Boolean).join(' · '), right: btn('Restore', { sm: 1, k: softK(), act: 'hrestore', p: { id: t.id } }) })), { cls: 'flushl' });
+        }
+        const list = [...(q.moved || []), ...(q.history || [])].sort((a, b) => (Number(b.updated_at) || 0) - (Number(a.updated_at) || 0));
+        if (!list.length) return empty({ ic: 'tray', t: 'No finished downloads' });
+        return group(list.slice(0, 200).map(t => row({ tile: [String(t.status) === 'failed' ? 'warn' : 'ccheck', String(t.status) === 'failed' ? '#ff383c' : '#34c759'], t: t.display_title || t.title || 'Download', s: t.final_destination_path || ago(t.updated_at), chev: 1, go: 'dlx', p: { id: t.id } })), { cls: 'flushl' }) +
+          `<div class="pad">${btn('Archive finished downloads', { full: 1, k: softK(), sheet: 'harchive' })}</div>`;
+      });
+    },
+  };
+  SH.harchive = () => ({
+    title: 'Archive finished downloads?', size: 'alert',
+    body: `<p class="altx">They move to Archived. Files in your library stay where they are.</p><div class="pad stack">${btn('Archive', { full: 1, act: 'harchive' })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
+  });
+
+  // Music: import a playlist from a CSV (Spotify via Exportify, Apple Music, etc.).
+  let csvFile = null;
+  R.musicimport = {
+    tab: 'music', large: 'Import a playlist', title: 'Import a playlist',
+    body() {
+      const pv = S.ui.csvPreview;
+      let h = group([
+        `<label class="row tap"><span class="ricon">${ic('upload')}</span><div class="rt"><div class="r1">${esc(csvFile ? csvFile.name : 'Choose a CSV file')}</div><div class="r2">Spotify (export it with Exportify), Apple Music or any CSV with title and artist</div></div><input type="file" accept=".csv,text/csv" data-csv hidden></label>`,
+      ], { f: 'PiMedia checks which songs you already have before downloading anything.' });
+      if (S.ui.csvBusy) h += `<div class="pad">${skel('list')}</div>`;
+      if (pv) {
+        const tracks = pv.tracks || [];
+        const miss = tracks.filter(t => !t.inLibrary).length;
+        h += banner({ k: 'info', ic: 'note', t: `${tracks.length} songs`, s: `${tracks.length - miss} already in your library, ${miss} to download` });
+        h += group([inRow('csvName', 'Playlist name', { d: csvFile ? csvFile.name.replace(/\.csv$/i, '') : '' }), row({ t: 'Make a Navidrome playlist', toggle: ui('csvPl', '1') === '1', act: 'ui:csvPl:' + (ui('csvPl', '1') === '1' ? '0' : '1') })]);
+        h += `<div class="pad">${btn(miss ? `Download ${miss} songs` : 'Import', { full: 1, act: 'csvgo' })}</div>`;
+        h += group(tracks.slice(0, 80).map(t => row({ t: t.title, s: t.artist, right: t.inLibrary ? pill('Have it', 'ok') : '' })), { h: 'Songs' });
+      }
+      return h;
+    },
+  };
+  function csvPick(file) {
+    csvFile = file;
+    S.ui.csvPreview = null; S.ui.csvBusy = 1; render(true);
+    const fd = new FormData();
+    fd.append('file', file);
+    API.musicCsvPreview(fd).then(d => {
+      const have = new Set(items(val('naviSongs')).map(s => (String(s.title || '') + '|' + String(s.artist || '')).toLowerCase()));
+      const tracks = (d.tracks || []).map(t => { const here = have.has((String(t.title || '') + '|' + String(t.artist || '')).toLowerCase()); return { ...t, inLibrary: !t.download || here, matchedHere: here }; });
+      S.ui.csvPreview = { tracks };
+    }).catch(e => toast(e.message || "Couldn't read that CSV")).finally(() => { S.ui.csvBusy = 0; render(true); });
+  }
+
+  SH.usermore = p => {
+    const u = (((val('users') || {}).users) || ((val('users') || {}).items) || []).find(x => x.username === p.u) || { username: p.u };
+    return {
+      title: u.display_name || u.username,
+      body: group([
+        row({ icon: 'lock', t: 'Change password', sheet: 'userpw', p }),
+        row({ icon: 'folder', t: 'Can browse all media files', toggle: !!(u.files_media_root_enabled || (u.preferences || {}).files_media_root_enabled), act: 'usermedia', p: { u: u.username, on: (u.files_media_root_enabled || (u.preferences || {}).files_media_root_enabled) ? 0 : 1 } }),
+        row({ icon: 'trash', t: 'Delete user', danger: 1, sheet: 'userdel', p }),
+      ]),
+    };
+  };
+  SH.userpw = p => ({ title: 'New password', body: group([inRow('upw', 'New password', { type: 'password' })], { f: `Changes ${p.u}’s password in Jellyfin and the other apps.` }) + `<div class="pad">${btn('Save', { full: 1, act: 'userpw', p })}</div>` });
+  SH.userdel = p => ({ title: `Delete ${p.u}?`, body: `<p class="altx">This removes them from Jellyfin and the other apps. Type their user name to confirm.</p>` + group([inRow('udel', p.u)]) + `<div class="pad">${btn('Delete', { full: 1, cls: 'danger', act: 'userdel', p })}</div>` });
+  R.useradd = {
+    tab: 'any', large: 'Add a user', title: 'Add a user',
+    body() {
+      const sv = draft('useradd', { admin: false, services: { jellyfin: true, audiobookshelf: true, navidrome: false, workout: true, immich: false } });
+      return group([inRow('nuName', 'User name'), inRow('nuPass', 'Password', { type: 'password' }), sv.services.immich ? inRow('nuMail', 'Email for Immich', { type: 'email' }) : ''], { h: 'Sign in' }) +
+        group([row({ t: 'Admin', s: 'Can change settings and manage people', toggle: !!sv.admin, act: 'drtog', p: { k: 'useradd', f: 'admin' } })]) +
+        group(Object.keys(sv.services).map(s => row({ t: SVC[s] || s, toggle: !!sv.services[s], act: 'drtog', p: { k: 'useradd', f: 'services.' + s } })), { h: 'Apps they can use' }) +
+        `<div class="pad">${btn('Create user', { full: 1, act: 'useradd' })}</div>`;
+    },
+  };
+
+  const SET_ACTS = {
+    openusr(p) { openSheet('usermore', p); },
+    setrun(p) {
+      if (S.ui['run_' + p.a]) return;
+      S.ui['run_' + p.a] = 1; render(true);
+      const run = p.a === 'jellyfin_scan' && API.jellyfinRefresh ? API.activityMaintenanceRun(p.a).catch(() => API.jellyfinRefresh()) : API.activityMaintenanceRun(p.a);
+      run.then(r => toast((r && r.message) || 'Started')).catch(e => toast(e.message || "Couldn't start it")).finally(() => { S.ui['run_' + p.a] = 0; render(true); });
+    },
+    cldup(p) {
+      const run = p.k === 'manga' ? API.mangaUnfollow(p.id) : p.k === 'mhist' ? API.mangaHistoryCompact() : API.torrentDelete(p.id);
+      run.then(r => { refresh('cl:manga', 'cl:mhist', 'torrents', 'manga'); render(true); toast(p.k === 'mhist' ? `Tidied ${(r && r.removed) || 0} rows` : 'Removed'); }).catch(e => toast(e.message || "Couldn't remove it"));
+    },
+    msrcon(p) { const d = S.ui.dr_msrc; if (!d) return; const s = d.sources[+p.i]; s.enabled = !s.enabled; S.ui.msrcDirty = 1; render(true); },
+    msrcmv(p) { const d = S.ui.dr_msrc; if (!d) return; const i = +p.i, j = i + +p.d; if (j < 0 || j >= d.sources.length) return; [d.sources[i], d.sources[j]] = [d.sources[j], d.sources[i]]; S.ui.msrcDirty = 1; render(true); },
+    msrcsave() {
+      const d = S.ui.dr_msrc; if (!d) return;
+      API.mangaSourcesSave(d.sources.map((s, i) => ({ source: s.key, enabled: !!s.enabled, priority: (i + 1) * 10 })))
+        .then(r => { D.msrc = { status: 'ok', v: r, t: Date.now() }; delete S.ui.dr_msrc; S.ui.msrcDirty = 0; render(true); toast('Saved'); }).catch(e => toast(e.message || "Couldn't save"));
+    },
+    drtog(p) {
+      const d = S.ui['dr_' + p.k]; if (!d) return;
+      const path = p.f.split('.'); let o = d;
+      while (path.length > 1) { const f = path.shift(); o = o[f] || (o[f] = {}); }
+      o[path[0]] = !o[path[0]];
+      render(true);
+    },
+    drset(p) { const d = S.ui['dr_' + p.k]; if (d) { d[p.f] = p.v; render(true); } },
+    drsave(p) {
+      const d = S.ui['dr_' + p.k]; if (!d) return;
+      const body = JSON.parse(JSON.stringify(d));
+      if (p.k === 'sched') SCH_ROWS.forEach(([f]) => { const v = S.ui['sch:' + f]; if (v !== undefined && v !== '') body[f] = Number(v) || body[f]; });
+      if (p.k === 'recprefs' && S.ui['rec:genre_mood'] !== undefined) body.genre_mood = S.ui['rec:genre_mood'];
+      let run;
+      if (p.k === 'sched') run = API.automationSchedulesSave(body);
+      else if (p.k === 'recprefs') run = API.recommendationPreferencesSave(body);
+      else {
+        const a = app();
+        run = Promise.resolve(a && a.setBrowserNotificationsPreference ? a.setBrowserNotificationsPreference(!!body.browser_notifications) : body.browser_notifications)
+          .then(ok => { body.browser_notifications = !!ok; return API.notificationPreferencesSave(body); });
+      }
+      run.then(r => { D[p.k] = { status: 'ok', v: r || body, t: Date.now() }; delete S.ui['dr_' + p.k]; render(true); toast('Saved'); window.dispatchEvent(new CustomEvent('pimedia:activity-refresh')); })
+        .catch(e => toast(e.message || "Couldn't save"));
+    },
+    auditlog() { S.ui.acts = 'audit'; navTo('activity'); },
+    bkmake() { API.settingsExport().then(d => { S.ui.bkExport = JSON.stringify(d, null, 2); render(true); }).catch(e => toast(e.message || "Couldn't make a backup")); },
+    bkcopy() { navigator.clipboard.writeText(S.ui.bkExport || '').then(() => toast('Copied')).catch(() => toast("Couldn't copy. Save it as a file instead")); },
+    bkfile() {
+      try {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([S.ui.bkExport || ''], { type: 'application/json' }));
+        a.download = `pimedia-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      } catch { toast("Couldn't save the file"); }
+    },
+    bkpreview() {
+      let payload;
+      try { payload = JSON.parse(S.ui.bkText || '{}'); } catch { toast('That isn’t a PiMedia backup'); return; }
+      API.settingsRestorePreview(payload).then(r => { S.ui.bkPreview = r || {}; render(true); }).catch(e => { S.ui.bkPreview = null; render(true); toast(e.message || "Couldn't read that backup"); });
+    },
+    bkapply() {
+      closeSheet();
+      let payload;
+      try { payload = JSON.parse(S.ui.bkText || '{}'); } catch { return; }
+      API.settingsRestoreApply(payload).then(r => { S.ui.bkPreview = null; S.ui.bkText = ''; render(true); toast(`Restored ${(r && r.applied && r.applied.length) || 0} areas`); }).catch(e => toast(e.message || 'Restore failed'));
+    },
+    envreveal(p) { API.adminEnvReveal(p.k).then(r => { S.ui['envrev_' + p.k] = String((r && r.value) || ''); render(true); }).catch(e => toast(e.message || "Couldn't show it")); },
+    envsave(p) { envWrite({ [p.k]: String(S.ui['envv_' + p.k] == null ? '' : S.ui['envv_' + p.k]) }, p.k); },
+    envreset(p) { envWrite({ [p.k]: null }, p.k); },
+    envrestart() {
+      closeSheet();
+      toast('Restarting PiMedia…');
+      API.adminEnvRestart().then(async () => {
+        const t0 = Date.now();
+        await new Promise(r => setTimeout(r, 2500));
+        while (Date.now() - t0 < 90000) {
+          try { const r = await fetch('/health', { cache: 'no-store' }); if (r.ok) break; } catch { /* still restarting */ }
+          await new Promise(r => setTimeout(r, 1500));
+        }
+        S.ui.envRestart = 0; refresh('env'); render(true); toast('PiMedia restarted');
+      }).catch(e => toast(e.message || 'Restart failed'));
+    },
+    hrestore(p) { API.torrentRestore(p.id).then(() => { refresh('torrents'); render(true); toast('Restored'); }).catch(e => toast(e.message || "Couldn't restore it")); },
+    harchive() { closeSheet(); API.torrentArchiveAll().then(r => { refresh('torrents'); render(true); toast(`Archived ${(r && r.archived) || 0}`); }).catch(e => toast(e.message || "Couldn't archive")); },
+    csvgo() {
+      const pv = S.ui.csvPreview; if (!pv || !csvFile) return;
+      const fd = new FormData();
+      fd.append('file', csvFile);
+      fd.append('playlist_name', String(ui('csvName', csvFile.name.replace(/\.csv$/i, '')) || 'Imported playlist').trim() || 'Imported playlist');
+      fd.append('make_navidrome_playlist', ui('csvPl', '1') === '1' ? 'true' : 'false');
+      const ex = pv.tracks.filter(t => t.matchedHere).map(t => ({ artist: t.artist, title: t.title }));
+      if (ex.length) fd.append('exclude', JSON.stringify(ex));
+      API.musicCsvUpload(fd).then(r => { const n = (r && r.queued) || 0; S.ui.csvPreview = null; csvFile = null; refresh('musicQueue'); back(); toast(n ? `Downloading ${n} songs` : 'Nothing new to download'); })
+        .catch(e => toast(e.message || 'Import failed'));
+    },
+    usermedia(p) { API.adminUserPreferences(p.u, { files_media_root_enabled: !!+p.on }).then(() => { refresh('users'); closeSheet(); render(true); toast('Saved'); }).catch(e => toast(e.message || "Couldn't change it")); },
+    userpw(p) {
+      const pw = String(S.ui.upw || ''); if (pw.length < 4) { toast('Use at least 4 characters'); return; }
+      API.adminUserPassword(p.u, pw).then(r => { S.ui.upw = ''; closeSheet(); toast(r && r.success === false ? 'Changed, with warnings from some apps' : 'Password changed'); }).catch(e => toast(e.message || "Couldn't change it"));
+    },
+    userdel(p) {
+      if (String(S.ui.udel || '') !== p.u) { toast('Type the user name exactly'); return; }
+      API.adminUserDelete(p.u, p.u).then(() => { S.ui.udel = ''; closeSheet(); refresh('users'); render(true); toast('User deleted'); }).catch(e => toast(e.message || "Couldn't delete"));
+    },
+    useradd() {
+      const d = S.ui.dr_useradd || {};
+      const body = { username: String(S.ui.nuName || '').trim(), password: String(S.ui.nuPass || ''), immich_email: String(S.ui.nuMail || '').trim(), admin: !!d.admin, services: d.services || {} };
+      if (!body.username || !body.password) { toast('Enter a user name and password'); return; }
+      API.adminUserCreate(body).then(r => { ['nuName', 'nuPass', 'nuMail', 'dr_useradd'].forEach(k => delete S.ui[k]); refresh('users'); back(); toast(r && r.success === false ? 'Created, with warnings from some apps' : 'User created'); })
+        .catch(e => toast(e.message || "Couldn't create the user"));
+    },
+  };
+  function envWrite(values, key) {
+    closeSheet();
+    API.adminEnvSave(values).then(r => {
+      const v = val('env') || {};
+      D.env = { status: 'ok', v: Object.assign({}, v, { items: (r && r.items) || v.items, pending_restart: true }), t: Date.now() };
+      S.ui.envRestart = 1; delete S.ui['envv_' + key]; delete S.ui['envrev_' + key];
+      render(true); toast('Saved. Restart PiMedia to apply');
+    }).catch(e => toast(e.message || "Couldn't save"));
+  }
+
+  // Old-app hand-offs (toast buttons, notification links, deep links) open
+  // the matching page here instead of the old design behind the phone layout.
+  function routeToNative(route) {
+    if (!route) return false;
+    if (route.section !== undefined && route.section !== null) { navTo(SET_MAP[route.section] || 'settings'); return true; }
+    const t = route.tab;
+    if (!t) return false;
+    if (t === 'queue' || t === 'torrents') navTo('dl');
+    else if (t === 'settings') navTo('settings');
+    else if (t === 'offline' || t === 'files') navTo(t);
+    else if (t === 'activity') switchTab('home');
+    else if (t === 'torrent_cinema') switchTab('watch');
+    else if (t === 'music_cinema' || t === 'music') switchTab('music');
+    else if (t === 'books' || t === 'audiobooks') { S.ui.rs = t === 'audiobooks' ? 'audio' : 'books'; switchTab('read'); }
+    else if (t === 'manga_cinema' || t === 'manga') { S.ui.rs = 'manga'; switchTab('read'); }
+    else return false;
+    return true;
+  }
 
   /* ---------- sheets ---------- */
   SH.sort = () => ({
@@ -2732,7 +3167,10 @@
     const [k, ...rest] = a.split(':');
     const v = rest.join(':');
     const a$ = app();
+    if (SET_ACTS[k]) { SET_ACTS[k](p, v, el); return; }
     switch (k) {
+      case 'noop': break;
+      case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (t && t.run) t.run(); break; }
       case 'back': if (!back()) switchTab('home'); break;
       case 'close': back(); break;
       case 'retry': retryAll(); break;
@@ -2789,7 +3227,7 @@
         if (it) bookReader(it);
         break;
       }
-      case 'openbookclassic': { const it = items(val('books'))[+p.i]; if (it) classicOpen('books', it); break; }
+      case 'openbookclassic': navTo('book', { i: p.i }); break;
       case 'kindle': {
         const it = items(val('books'))[+p.i];
         if (!it) break;
@@ -3017,8 +3455,8 @@
       case 'optout': LS.set('off', true); S.classic = null; sync(); a$?.toast?.('Classic phone layout on. Add ?pm3=1 to the address to switch back.', 'info', 6000); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
       case 'signout': closeSheet(); a$?.logout?.(); break;
-      case 'classic': if (['offline', 'files', 'activity'].includes(v)) navTo(v); else classic(v); break;
-      case 'settings': if ({ navidrome: 1, apps: 1, help: 1, users: 1 }[v]) navTo({ navidrome: 'navlink' }[v] || v); else classic('settings', () => { a$?.openSettingsSection?.(v); return true; }); break;
+      case 'classic': navTo({ queue: 'history', settings: 'settings', music_cinema: 'musicimport' }[v] || (['offline', 'files', 'activity'].includes(v) ? v : 'settings')); break;
+      case 'settings': navTo(SET_MAP[v] || 'settings'); break;
       case 'playv': playVideo(p.id); break;
       case 'season': S.ui['season_' + p.id] = p.s; S.ui['mseason_' + p.id] = 0; closeSheet(); render(true); break;
       case 'mseason': S.ui['mseason_' + p.id] = +p.n || 0; closeSheet(); render(true); break;
@@ -3052,7 +3490,7 @@
       case 'musicreq': navTo('musicfind'); break;
       case 'findbooks': S.ui.bq = S.ui.bqRun = p.q || ''; navTo('bookfind'); break;
       case 'findaudio': S.ui.aq = S.ui.aqRun = String(p.q || '').trim(); navTo('audiofind'); break;
-      case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else classic('books', vw => { if (!vw) return false; vw.setSection?.(p.s); return true; }); break;
+      case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { S.ui.rs = 'books'; switchTab('read'); } break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
       case 'openbook': navTo('book', { i: p.i }); break;
       case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
@@ -3069,11 +3507,7 @@
         Promise.resolve(vw.playAudiobook(it, p.t != null ? +p.t : null)).then(() => render(true));
         break;
       }
-      case 'abookclassic': {
-        const it = items(val('audio'))[+p.i];
-        classic('books', vw => { if (!vw) return false; vw.openAudiobookDetail?.(it, { detail: true }); return true; });
-        break;
-      }
+      case 'abookclassic': navTo('abook', { i: p.i }); break;
       case 'expandaudio': store('previewPlayer')?.active ? store('previewPlayer').openExpanded() : handleAct('playaudio', p); break;
       case 'playlist': {
         closeSheet();
@@ -3367,7 +3801,7 @@
      ===================================================================== */
   const HOST_CSS = `
 html.pm3-on, html.pm3-on body { overflow: hidden !important; overscroll-behavior: none; }
-html.pm3-on .app-shell, html.pm3-on .mobileDock, html.pm3-on .gsInstallHint, html.pm3-on .miniPlayer { visibility: hidden !important; }
+html.pm3-on .app-shell, html.pm3-on .mobileDock, html.pm3-on .gsInstallHint, html.pm3-on .miniPlayer, html.pm3-on .toastHost { visibility: hidden !important; }
 #pm3back { position: fixed; z-index: 400; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); height: 44px; padding: 0 16px 0 12px; border-radius: 22px; border: 1px solid rgba(255,255,255,.22);
   display: none; align-items: center; gap: 6px; font: 600 15px/1 -apple-system, BlinkMacSystemFont, Roboto, system-ui, sans-serif; color: #fff; background: rgba(20,24,32,.62);
   -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8); box-shadow: 0 8px 26px rgba(0,0,0,.35); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -3394,6 +3828,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('keydown', onKey);
     shadow.addEventListener('input', onInput);
     shadow.addEventListener('change', onUpload);
+    shadow.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.csv !== undefined && t.files && t.files[0]) { csvPick(t.files[0]); t.value = ''; } });
     shadow.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.live) runLive(e.target, true); });
     shadow.addEventListener('pointerdown', onScrubDown);
     shadow.addEventListener('pointermove', onScrubMove);
@@ -3441,8 +3876,13 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     const a = app();
     if (!a) return;
     hookStore(a);
+    // Links from phone notifications (/?tab=queue) land on the native page.
+    let deep = '';
+    try { deep = new URLSearchParams(location.search).get('tab') || ''; } catch { /* old browser */ }
     if (a.authed) { try { API.watchArtCookie(); } catch { /* old api */ } }
     sync();
+    if (S.on && (deep === 'queue' || deep === 'torrents')) navTo('dl');
+    else if (S.on && deep === 'settings') navTo('settings');
     try {
       window.Alpine.effect(() => {
         const s = window.Alpine.store('app');
