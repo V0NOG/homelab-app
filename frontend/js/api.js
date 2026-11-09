@@ -702,6 +702,16 @@ const API = (() => {
       }
       return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}`;
     },
+    // Large (1000-1200px) album art for the expanded player, looked up on
+    // iTunes/Deezer by the server and cached. 404 when nothing matches, so use
+    // it as the top layer over the normal cover.
+    naviHiresCoverUrl:     (item = {}) => {
+      const t = token();
+      if (t) {
+        document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
+      }
+      return '/api/v1/navidrome/cover/_hd?' + qs({ artist: item.artist || '', title: item.title || '', album: item.album || '', id: item.coverArt || '' });
+    },
     // <audio> can't send the Authorization header, so streams sign in with a
     // path-scoped cookie. It used to be set only when a queue was built and
     // expired after an hour, so later songs in a long queue got 401s and the
@@ -721,7 +731,7 @@ const API = (() => {
       }
       return `/api/v1/navidrome/tracks/${encodeURIComponent(id || '')}/stream`;
     },
-    naviSimilar:           (id, limit = 20, exclude = []) => get(`/api/v1/navidrome/similar/${encodeURIComponent(id || '')}?` + qs({ limit, exclude: (exclude || []).slice(0, 200).join(',') }), { timeoutMs: 12000 }),
+    naviSimilar:           (id, limit = 20, exclude = [], seed = {}) => get(`/api/v1/navidrome/similar/${encodeURIComponent(id || '_')}?` + qs({ limit, exclude: (exclude || []).slice(0, 200).join(','), title: seed?.title || '', artist: seed?.artist || '', album: seed?.album || '' }), { timeoutMs: 20000 }),
     naviNowPlaying:        () => get('/api/v1/navidrome/now-playing', { timeoutMs: 2500 }),
     naviRefresh:           () => post('/api/v1/navidrome/refresh'),
     audiobookshelfRefresh: () => post('/api/v1/audiobookshelf/refresh'),
