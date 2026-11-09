@@ -391,6 +391,48 @@ function queueView() {
       const key = row?.phase === 'attention' ? 'attention' : row?.phase === 'review' ? 'review' : (row?.type === 'music' || row?.type === 'video') ? row.type : 'down';
       return `<svg viewBox="0 0 24 24">${paths[key]}</svg>`;
     },
+    // Failed or cancelled rows can be cleared from the list (the cross icon,
+    // the row's x button and the inspector's Remove all land here).
+    lkCanRemove(row) {
+      const item = row?.item || {};
+      if (!row || item.archived) return false;
+      if (row.type === 'torrent') {
+        const status = String(item.status || item.lifecycle_status || '').toLowerCase();
+        return !!item.id && (this.torrentGroup(item) === 'failed' || ['failed', 'cancelled', 'canceled', 'removed'].includes(status));
+      }
+      if (row.type === 'music') return !!(item.request_id || item.id) && ['FAILED', 'RETRY_LATER'].includes(String(item.status || '').toUpperCase());
+      return false;
+    },
+    async lkRemove(row) {
+      if (!this.lkCanRemove(row)) return;
+      const item = row.item || {};
+      const cancelled = String(item.status || '').toLowerCase() === 'cancelled' || /cancel/i.test(String(item.message || ''));
+      const what = cancelled ? 'cancelled download' : 'failed download';
+      const ok = await Alpine.store('app').confirm({
+        title: `Remove ${row.title || 'this download'}?`,
+        message: `This ${what} leaves Downloads. Anything already in your library stays there.`,
+        confirmLabel: 'Remove',
+        tone: 'danger',
+      });
+      if (!ok) return;
+      const key = `lk-remove:${row.key}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        if (row.type === 'torrent') await API.torrentDelete(item.id);
+        else await API.musicCancel(item.request_id || item.id);
+        if (this.lkSelKey === row.key) this.lkSelKey = '';
+        Alpine.store('app').toast('Removed from Downloads', 'ok');
+        await this.refreshQueueAndActivity();
+        Alpine.store('app')._loadActivityAlerts?.(true);
+      } catch (e) {
+        Alpine.store('app').toast(e.message || 'Could not remove it', 'bad');
+      } finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
     // "PROCESSING" / "ready" → "Processing" / "Ready"
     lkStatus(row) {
       const text = String(row?.statusLabel || '').replace(/_/g, ' ').toLowerCase();

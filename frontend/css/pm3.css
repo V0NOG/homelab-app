@@ -911,3 +911,5 @@ label.sfield { cursor: text; }
 .npsc .npbar { transition: height .15s ease, transform .15s ease; }
 .npsc.scrub .npbar { height: 12px; border-radius: 6px; }
 .npsc.scrub .npbar i { background: #fff; }
+.mreqacts { display: inline-flex; align-items: center; gap: 6px; }
+.btn.sm.icon { width: 32px; padding: 0; }

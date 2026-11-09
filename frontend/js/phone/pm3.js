@@ -188,7 +188,7 @@
   }
   function btn(label, o = {}) {
     const k = o.k || 'fill';
-    return `<button class="btn b-${k}${o.full ? ' full' : ''}${o.sm ? ' sm' : ''}${o.cls ? ' ' + o.cls : ''}"${tap(o)}${o.dis ? ' disabled' : ''}>${o.ic ? ic(o.ic) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+    return `<button class="btn b-${k}${o.full ? ' full' : ''}${o.sm ? ' sm' : ''}${o.cls ? ' ' + o.cls : ''}"${tap(o)}${o.dis ? ' disabled' : ''}${o.aria ? ` aria-label="${esc(o.aria)}"` : ''}>${o.ic ? ic(o.ic) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
   }
   const softK = () => (ios() ? 'gray' : 'tonal');
   function seg(key, opts, cur) {
@@ -2042,7 +2042,7 @@
         h += group(hist.slice(0, 30).map(x => {
           const ok = /IMPORTED|DONE|COMPLETE/i.test(x.status || '');
           return row({ ...songImg(x), t: x.title || 'Song', s: [x.artist, ok ? 'Added' : (x.error || 'Failed'), ago(x.finished_at)].filter(Boolean).join(' · '),
-            right: ok ? pill('Added', 'ok') : btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id: x.request_id || x.id } }) });
+            right: ok ? pill('Added', 'ok') : `<span class="mreqacts">${btn('Retry', { sm: 1, k: softK(), act: 'mretry', p: { id: x.request_id || x.id } })}${btn('', { sm: 1, k: softK(), cls: 'icon', ic: 'x', aria: 'Remove this request', act: 'mremove', p: { id: x.request_id || x.id } })}</span>` });
         }), { h: 'Earlier' });
         if (!proc.length && !queued.length && !hist.length) h = empty({ ic: 'note', t: 'No requests yet', s: 'Songs you ask for show up here while they download.', b: btn('Request music', { go: 'musicfind' }) });
         return h + group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', chev: 1, go: 'musicfind' })]);
@@ -2742,6 +2742,7 @@
         break;
       }
       case 'mcancel': API.musicCancel(p.id).then(() => { refresh('musicQueue'); render(true); toast('Cancelled'); }).catch(e => toast(e.message || "Couldn't cancel")); break;
+      case 'mremove': API.musicCancel(p.id).then(() => { refresh('musicQueue'); render(true); toast('Removed'); }).catch(e => toast(e.message || "Couldn't remove it")); break;
       case 'mretry': API.musicRestore(p.id).then(() => { refresh('musicQueue'); render(true); toast('Trying again'); }).catch(e => toast(e.message || "Couldn't retry")); break;
       case 'bookq': S.ui.bqRun = S.ui.bq || ''; render(true); break;
       case 'bookget': {
