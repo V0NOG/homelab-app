@@ -431,7 +431,6 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
 .pmAbCrossLink b { font-size: 14px; }
 .pmAbCrossLink small { flex: 1; color: var(--ab-mute); font-size: 12.5px; }
 .pmAbCrossLink i { font-style: normal; font-size: 20px; color: var(--ab-mute); }
-.booksDesktopV2Inspector .pmAbListenLink { background: linear-gradient(140deg, rgba(255,159,69,.28), rgba(255,106,42,.22)) !important; border-color: rgba(255,159,69,.4) !important; }
 
 .pmAb .pmAbFootnote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding-top: 18px; border-top: 1px solid var(--ab-line); color: var(--ab-faint); font-size: 12.5px; }
 .pmAb .pmAbFootnote > span { margin-right: auto; }
@@ -457,3 +456,36 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
   .pmAbSegThumb { transition: none; }
 }
 .pmAb .pmAbToolbar .booksDesktopV2Select > svg { display: none !important; }
+
+/* ── 2026-11 v3: Audiobooks uses the Library page parts as-is ───────── */
+.pmAbLib .booksDesktopV2Cover.pmAbSq, .pmAbShelfRow .booksDesktopV2Cover.pmAbSq, .pmAbSearch .booksDesktopV2Cover.pmAbSq { aspect-ratio: 1 !important; height: auto !important; background-size: cover; background-position: center; position: relative; }
+.pmAbInspector .booksDesktopV2InspectorCover.pmAbSq { aspect-ratio: 1 !important; width: 150px !important; border-radius: 12px !important; background-size: cover; }
+.pmAbLib .booksDesktopV2Cover .pmAbPlayingBadge { top: 7px; right: 7px; left: auto; }
+.pmAbCoverBar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; text-decoration: none; }
+.pmAbCoverBar s { display: block; height: 100%; border-radius: inherit; background: #fff; text-decoration: none; }
+.pmAbLib .booksDesktopV2LibraryGrid > button { animation: pmAbRise .5s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.pmAbLib .booksDesktopV2LibraryGrid > button .booksDesktopV2Cover { transition: transform .4s cubic-bezier(.22,1,.36,1); }
+.pmAbLib .booksDesktopV2LibraryGrid > button:hover .booksDesktopV2Cover { transform: translateY(-3px); }
+.pmAbLib .pmLibFilter button { display: inline-flex; align-items: center; gap: 6px; }
+.pmAbInspector > div strong { white-space: normal !important; }
+
+.pmAbSearch .booksDesktopV2PageHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0; }
+.pmAbSearch .booksDesktopV2PageHead small { display: none; }
+.pmAbSearch .booksDesktopV2PageHead h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.025em; }
+.pmAbSearch .booksDesktopV2PageHead p { margin: 4px 0 0; font-size: 12.5px; color: var(--ab-mute); }
+.pmAbSearch .booksAddHeadActions button { height: 34px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--ab-line); background: var(--ab-fill-2); color: var(--ab-text); font: 600 13px/1 inherit; cursor: pointer; }
+.pmAbMatchGrid { display: grid; gap: 20px 18px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.pmAbMatchGrid > button { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: var(--ab-text); text-align: left; cursor: pointer; }
+.pmAbMatchGrid strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAbMatchGrid small { font-size: 12px; color: var(--ab-mute); }
+.pmAbMatchGrid .booksDesktopV2Cover { border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.35); display: grid; place-items: center; }
+.pmAb .pmAbResultCover { width: 56px !important; flex: none; border-radius: 9px; display: grid; place-items: center; }
+.pmAb .pmAbResultGet { height: 34px; padding: 0 16px; border-radius: 999px; border: 0; background: #fff; color: #0f1e2d; font: 700 13px/1 inherit; cursor: pointer; flex: none; transition: transform .25s cubic-bezier(.34,1.4,.5,1); }
+.pmAb .pmAbResultGet:active { transform: scale(.95); }
+.pmAb .pmAbResultGet:disabled { opacity: .5; cursor: default; }
+.pmAbShelfRow .booksDesktopV2Cover b { position: absolute; left: 8px; bottom: 8px; }
+/* detail page tabs: same white pill as the Library tabs */
+.pmAbSegThumb { background: #fff !important; }
+.pmAb .pmAbSeg.ready > button.on { color: #0f1e2d !important; }
+.pmAb .pmAbSeg { border-radius: 999px !important; }
+.pmAb .pmAbSeg > button, .pmAbSegThumb { border-radius: 999px !important; }
