@@ -337,6 +337,8 @@ function torrentsView() {
     _torrentDesktopPrevSection: '',
     desktopTorrentFilter: 'all',
     desktopTorrentHistoryFilter: 'all',
+    torrentHistoryArt: {},
+    _torrentHistoryArtAsked: {},
     desktopTorrentSearchSelected: null,
     torrentQuickDownloadActive: false,
     torrentLastQueued: null,
@@ -615,8 +617,9 @@ function torrentsView() {
       } else if (next === 'history') {
         this.cinemaSection = 'lists';
         this.setSection('search');
-        Alpine.store('queue')?.poll?.();
-        Alpine.store('queue')?.loadTorrentExtras?.();
+        Promise.resolve(Alpine.store('queue')?.poll?.()).finally(() => this.torrentLoadHistoryArt());
+        Promise.resolve(Alpine.store('queue')?.loadTorrentExtras?.()).finally(() => this.torrentLoadHistoryArt());
+        this.torrentLoadHistoryArt();
       }
       this.torrentSeedOpen = false;
       this.syncCinemaQueuePolling();
@@ -851,7 +854,7 @@ function torrentsView() {
       }
     },
 
-    torrentDesktopHistoryItems(limit = 60) {
+    torrentDesktopHistoryItems(limit = 60, filterOverride = '') {
       const store = Alpine.store('queue') || {};
       const terminal = (store.torrentItems || []).filter(item => {
         if (!this.torrentCinemaOwnsItem(item)) return false;
@@ -861,7 +864,7 @@ function torrentsView() {
       });
       const rows = [...terminal, ...(store.archivedTorrentItems || []).filter(item => this.torrentCinemaOwnsItem(item))];
       const seen = new Set();
-      const filter = String(this.desktopTorrentHistoryFilter || 'all').toLowerCase();
+      const filter = String(filterOverride || this.desktopTorrentHistoryFilter || 'all').toLowerCase();
       return rows.filter(item => {
         const key = String(item.id || item.info_hash || `${item.title}:${item.updated_at}`);
         if (!key || seen.has(key)) return false;
@@ -869,7 +872,120 @@ function torrentsView() {
         const status = this.torrentDesktopHistoryStatus(item).toLowerCase();
         if (filter !== 'all' && status !== filter) return false;
         return true;
-      }).sort((a, b) => Number(b.updated_at || b.completed_at || b.archived_at || 0) - Number(a.updated_at || a.completed_at || a.archived_at || 0)).slice(0, limit);
+      }).sort((a, b) => this.torrentHistoryWhen(b) - this.torrentHistoryWhen(a)).slice(0, limit);
+    },
+
+    // Watch history cards. Each request gets the cover it was queued with, or
+    // a TMDB poster looked up from its cleaned title, plus a readable title,
+    // season label and date. Cards are grouped by when they finished.
+    torrentHistoryKey(item) {
+      return String(item?.id || item?.info_hash || `${item?.title || ''}:${item?.updated_at || ''}`);
+    },
+
+    torrentHistoryRealCover(url) {
+      const value = String(url || '');
+      return value && !value.startsWith('data:') ? value : '';
+    },
+
+    async torrentLoadHistoryArt() {
+      const rows = this.torrentDesktopHistoryItems(200, 'all');
+      const ask = [];
+      for (const item of rows) {
+        const key = this.torrentHistoryKey(item);
+        if (this.torrentHistoryRealCover(item.media_cover_url) || this._torrentHistoryArtAsked[key]) continue;
+        this._torrentHistoryArtAsked[key] = true;
+        ask.push({ key, title: item.title || item.name || '', media_title: item.media_title || '', year: item.media_year || '' });
+      }
+      for (let start = 0; start < ask.length; start += 40) {
+        try {
+          const data = await API.torrentArtwork(ask.slice(start, start + 40));
+          this.torrentHistoryArt = { ...this.torrentHistoryArt, ...(data?.items || {}) };
+        } catch {
+          ask.slice(start, start + 40).forEach(row => { delete this._torrentHistoryArtAsked[row.key]; });
+          break;
+        }
+      }
+    },
+
+    torrentHistoryEpisodeLabel(item) {
+      const raw = String(item?.title || item?.name || '');
+      const season = Number(item?.requested_season || 0);
+      const episode = Number(item?.requested_episode || 0);
+      if (season && episode) return `S${season} · E${episode}`;
+      if (season) return `Season ${season}`;
+      const se = raw.match(/\bS(\d{1,2})E(\d{1,3})\b/i);
+      if (se) return `S${Number(se[1])} · E${Number(se[2])}`;
+      const s = raw.match(/\bS(\d{1,2})(?!\d|E)/i) || raw.match(/\bSeason[\s._-]*(\d{1,2})/i);
+      if (s) return `Season ${Number(s[1])}`;
+      if (/complete|s\d{1,2}\s*-\s*s\d{1,2}/i.test(raw)) return 'Full series';
+      return '';
+    },
+
+    torrentHistoryWhen(item) {
+      return Number(item?.moved_at || item?.history_recorded_at || item?.completed_at || item?.failed_at || item?.archived_at || item?.updated_at || item?.created_at || 0);
+    },
+
+    torrentHistoryCard(item) {
+      const key = this.torrentHistoryKey(item);
+      const art = this.torrentHistoryArt[key] || {};
+      const raw = item.title || item.name || 'Request';
+      const title = item.media_title || art.title || raw.replace(/[._]+/g, ' ').replace(/\s+(S\d{1,2}(E\d{1,3})?|Season\s*\d+|(19|20)\d{2}|1080p|720p|2160p|4k)\b.*$/i, '').trim() || raw;
+      const status = this.torrentDesktopHistoryStatus(item);
+      const category = String(item.category || '').toLowerCase();
+      const kind = art.kind || (category.includes('anime') ? 'anime' : (/movie|film/.test(category) ? 'movie' : (/tv|show|series/.test(category) ? 'tv' : '')));
+      const when = this.torrentHistoryWhen(item);
+      const date = when ? new Date(when * 1000) : null;
+      const poster = this.torrentHistoryRealCover(item.media_cover_url) || art.posterUrl || '';
+      return {
+        key, item, title, status, kind,
+        tone: status === 'Failed' || status === 'Cancelled' ? 'bad' : (status === 'Archived' ? 'muted' : 'ok'),
+        poster,
+        fallback: this.torrentCinemaPosterSvg(title),
+        episode: this.torrentHistoryEpisodeLabel(item),
+        year: item.media_year || art.year || '',
+        tmdbId: art.tmdbId || null,
+        kindLabel: { movie: 'Movie', tv: 'TV', anime: 'Anime' }[kind] || '',
+        date: date ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '',
+      };
+    },
+
+    torrentHistoryGroups() {
+      const now = new Date();
+      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+      const groups = [];
+      const byLabel = {};
+      for (const item of this.torrentDesktopHistoryItems(120)) {
+        const when = this.torrentHistoryWhen(item);
+        let label = 'Earlier';
+        if (when >= startToday) label = 'Today';
+        else if (when >= startToday - 6 * 86400) label = 'This week';
+        else if (when) {
+          const d = new Date(when * 1000);
+          label = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+            ? 'Earlier this month'
+            : d.toLocaleDateString(undefined, { month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+        }
+        if (!byLabel[label]) { byLabel[label] = { label, cards: [] }; groups.push(byLabel[label]); }
+        byLabel[label].cards.push(this.torrentHistoryCard(item));
+      }
+      return groups;
+    },
+
+    torrentHistoryCount(filter) {
+      const rows = this.torrentDesktopHistoryItems(500, 'all');
+      if (filter === 'all') return rows.length;
+      return rows.filter(item => this.torrentDesktopHistoryStatus(item).toLowerCase() === filter).length;
+    },
+
+    torrentHistoryOpen(card) {
+      if (!card) return;
+      if (card.status === 'Imported' && card.title) {
+        return this.torrentDesktopOpenMedia({
+          title: card.title, year: card.year, type: card.kind || 'movie', media_type: card.kind || 'movie',
+          tmdbId: card.tmdbId || undefined, posterUrl: card.poster || card.fallback, searchQuery: card.title,
+        });
+      }
+      return this.torrentDesktopOpenTransfer(card.item);
     },
 
     torrentDesktopHistoryStatus(item) {
@@ -2203,6 +2319,7 @@ function torrentsView() {
               ...(profile ? { profile_id: profile.id } : {}),
               media_title: item.mediaTitle,
               media_year: item.year || '',
+              media_cover_url: this.torrentHistoryRealCover(media.posterUrl) || this.torrentHistoryRealCover(item.posterUrl),
               media_type: item.type,
               season,
               episode,
@@ -4186,6 +4303,7 @@ function torrentsView() {
         const data = await API.torrentDownload(item.magnet, this.torrentQueueTitle(item), item.category, {
           ...(profile ? { profile_id: profile.id } : {}),
           media_title: item.mediaTitle || item.searchTitle || this.torrentCinemaTitle(item),
+          media_cover_url: this.torrentHistoryRealCover(item.posterUrl) || this.torrentHistoryRealCover(this.selectedTorrent?.posterUrl),
           media_year: item.year || String(item.release_date || item.first_air_date || '').slice(0, 4),
           media_type: this.torrentMediaKind(item),
           season: (this.torrentMediaKind(item) === 'tv' || this.torrentMediaKind(item) === 'anime') ? parseInt(this.torrentDetailSeason || item.season || '1', 10) : null,

@@ -179,7 +179,7 @@ document.addEventListener('alpine:init', () => {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
     },
     get canGoBack() {
-      return this.settingsOverlayOpen || this.activeTab !== 'activity' || this._navStack.length > 0;
+      return this.settingsOverlayOpen || this.activeTab !== 'activity' || this._navStack.length > 0 || !!window.PiMediaNav?.canGoBack?.();
     },
 
     // Tab routing
@@ -536,6 +536,9 @@ document.addEventListener('alpine:init', () => {
     },
 
     goBack() {
+      // Desktop/tablet: step back to the page that was actually showing
+      // (js/nav-history.js). Falls through when there's nothing recorded.
+      if (window.PiMediaNav?.back?.()) return true;
       const detail = { action: 'back', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;
@@ -563,6 +566,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     goForward() {
+      if (window.PiMediaNav?.forward?.()) return true;
       const detail = { action: 'forward', handled: false, handle: () => { detail.handled = true; } };
       window.dispatchEvent(new CustomEvent('pimedia:app-back', { detail }));
       if (detail.handled) return true;

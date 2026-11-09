@@ -258,6 +258,7 @@ const API = (() => {
     torrentDownload: (magnet, title, category, opts = {}) =>
       post('/api/v1/torrents/download', { magnet, title, category, ...opts }),
     torrentProfiles: ()     => get('/api/v1/torrents/download-profiles'),
+    torrentArtwork:  (items) => post('/api/v1/torrents/artwork', { items }),
     torrentQueue:    ()     => get('/api/v1/torrents/queue', { cache: 'no-store', timeoutMs: 10000 }),
     torrentQueueHealth: ()  => get('/api/v1/torrents/queue/health'),
     torrentRecover:  (options = {}) => post('/api/v1/torrents/queue/recover', options),
@@ -268,6 +269,8 @@ const API = (() => {
     torrentArchiveAll: ()   => post('/api/v1/torrents/queue/archive'),
     torrentCancel:   (id)   => post(`/api/v1/torrents/queue/${id}/cancel`),
     torrentRetry:    (id)   => post(`/api/v1/torrents/queue/${id}/retry`),
+    torrentPause:    (id)   => post(`/api/v1/torrents/queue/${id}/pause`),
+    torrentResume:   (id)   => post(`/api/v1/torrents/queue/${id}/resume`),
     torrentAutomationFailure: (id, reason) => post(`/api/v1/torrents/queue/${id}/automation-failure`, { reason }),
     torrentCleanupTransmission: (id) => post(`/api/v1/torrents/queue/${id}/cleanup-transmission`),
     torrentDoctor:   (id)   => get(`/api/v1/torrents/queue/${id}/doctor`),

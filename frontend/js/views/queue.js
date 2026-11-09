@@ -391,6 +391,64 @@ function queueView() {
       const key = row?.phase === 'attention' ? 'attention' : row?.phase === 'review' ? 'review' : (row?.type === 'music' || row?.type === 'video') ? row.type : 'down';
       return `<svg viewBox="0 0 24 24">${paths[key]}</svg>`;
     },
+    // Pause / resume for torrents that are still downloading.
+    lkIsPaused(row) {
+      const item = row?.item || {};
+      return row?.type === 'torrent' && !item.archived && String(item.ui_state || '').toLowerCase() === 'paused';
+    },
+    lkCanPause(row) {
+      const item = row?.item || {};
+      if (row?.type !== 'torrent' || !item.id || item.archived) return false;
+      if (this.lkIsPaused(row)) return false;
+      const status = String(item.status || '').toLowerCase();
+      return this.torrentGroup(item) === 'active'
+        && ['queued', 'downloading', 'stalled', 'stopped'].includes(status)
+        && Number(item.progress || 0) < 100
+        && item.transmission_id !== null && item.transmission_id !== undefined;
+    },
+    lkPauseIcon(row) {
+      return this.lkIsPaused(row)
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>';
+    },
+    async lkTogglePause(row) {
+      const item = row?.item || {};
+      if (!item.id) return;
+      if (this.lkIsPaused(row)) return this.resumeTorrent(item.id);
+      if (this.lkCanPause(row)) return this.pauseTorrent(item.id);
+    },
+    async pauseTorrent(id) {
+      const key = `torrent-pause:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.torrentPause(id);
+        if (result?.item?.id) this._upsertTorrentItem(result.item);
+        Alpine.store('app').toast('Download paused', 'ok');
+        await this.refreshQueueAndActivity();
+      } catch (e) { Alpine.store('app').toast(e.message || 'Could not pause it', 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
+    async resumeTorrent(id) {
+      const key = `torrent-pause:${id}`;
+      if (this._busy[key]) return;
+      this._busy = { ...this._busy, [key]: true };
+      try {
+        const result = await API.torrentResume(id);
+        if (result?.item?.id) this._upsertTorrentItem(result.item);
+        Alpine.store('app').toast('Download resumed', 'ok');
+        await this.refreshQueueAndActivity();
+      } catch (e) { Alpine.store('app').toast(e.message || 'Could not resume it', 'bad'); }
+      finally {
+        const b = { ...this._busy };
+        delete b[key];
+        this._busy = b;
+      }
+    },
     // Failed or cancelled rows can be cleared from the list (the cross icon,
     // the row's x button and the inspector's Remove all land here).
     lkCanRemove(row) {
@@ -1769,6 +1827,11 @@ function queueView() {
           handler: () => this.retryTorrent(id),
         },
         {
+          label: 'Pause',
+          hidden: !this.lkCanPause({ type: 'torrent', item }),
+          handler: () => this.pauseTorrent(id),
+        },
+        {
           label: 'Cancel',
           hidden: item.suggested_action === 'cancel' || !(id && ((item.primary_action || '').toLowerCase() === 'cancel' || ['queued','downloading','finalising'].includes((item.status || '').toLowerCase()))),
           handler: () => this.cancelTorrent(id),
@@ -1902,6 +1965,8 @@ function queueView() {
     },
 
     async retryTorrent(id) {
+      const paused = (this.torrentItems || []).find(row => row.id === id);
+      if (paused && String(paused.ui_state || '').toLowerCase() === 'paused') return this.resumeTorrent(id);
       const key = `torrent-retry:${id}`;
       if (this._busy[key]) return;
       this._busy = { ...this._busy, [key]: true };
