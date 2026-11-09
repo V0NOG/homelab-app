@@ -1,0 +1,179 @@
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from app.services.books import ocean_browser, oceanofpdf as ocean
+
+
+def response(status=200, text="<html>OK</html>", headers=None, url="https://oceanofpdf.com/"):
+    return httpx.Response(status, text=text, headers=headers, request=httpx.Request("GET", url))
+
+
+@pytest.fixture(autouse=True)
+def isolate_transport(monkeypatch):
+    monkeypatch.setattr(ocean, "_cooldowns", {})
+    monkeypatch.setattr(ocean, "_search_cache", {})
+    monkeypatch.setattr(ocean, "_last_request_at", 0)
+    monkeypatch.setattr(ocean, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(ocean, "_read_session_config", lambda: {})
+    monkeypatch.delenv("OCEANOFPDF_BROWSER_URL", raising=False)
+
+
+def test_profile_headers_and_clearance_are_scoped(monkeypatch):
+    monkeypatch.setattr(ocean, "_read_session_config", lambda: {"cookie": "cf_clearance=test"})
+    primary = ocean._request_kwargs()["headers"]
+    assert primary["Cookie"] == "cf_clearance=test"
+    assert "User-Agent" not in primary
+    assert "Sec-Ch-Ua" not in primary
+    for url in ("https://editingfree.com/", "https://fs1.oceanofpdf.com/book"):
+        assert "Cookie" not in ocean._request_kwargs(url=url)["headers"]
+
+
+def test_background_cloudflare_script_is_not_a_challenge():
+    assert not ocean._is_challenge_response(response(text='<script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script><article>A book</article>'))
+    assert ocean._is_challenge_response(response(403, headers={"CF-Mitigated": "challenge"}))
+    assert ocean._is_challenge_response(response(text="<title>Just a moment...</title>"))
+
+
+def test_challenge_uses_browser_once_and_cools_down(monkeypatch):
+    calls = []
+    def request(*args, **kwargs):
+        calls.append("http")
+        return response(403, headers={"cf-mitigated": "challenge"})
+    def browser(*args, **kwargs):
+        calls.append("browser")
+        return None
+    monkeypatch.setattr(ocean, "browser_request", browser)
+    sess = SimpleNamespace(request=request)
+    assert ocean._request_html(sess, "GET", ocean._BASE, timeout=8).status_code == 403
+    with pytest.raises(RuntimeError, match="cooling down"):
+        ocean._request_html(sess, "GET", ocean._BASE, timeout=8)
+    assert calls == ["http", "browser"]
+
+
+def test_browser_html_reaches_normal_search_parser(monkeypatch):
+    html = '<article><h2><a href="/authors/author/book/">[EPUB] A Book</a></h2>Author: Author Language: English</article>'
+    sess = SimpleNamespace(request=lambda *a, **kw: response(403, headers={"cf-mitigated": "challenge"}))
+    monkeypatch.setattr(ocean, "_session", lambda: sess)
+    monkeypatch.setattr(ocean, "browser_request", lambda *a, **kw: response(text=html))
+    outcome = ocean._search_sync_outcome("A Book", 3)
+    assert outcome.state == "ok"
+    assert len(outcome.items) == 1
+    assert outcome.items[0].extension == "epub"
+    assert not ocean._cooldowns
+
+
+def test_solver_failure_preserves_challenge_and_stale_results(monkeypatch):
+    row = ocean.BookResult("id", "Book", "Author", "", "", 0, "epub", ocean._BASE)
+    ocean._search_cache["book"] = (ocean.time() - 1000, [row])
+    monkeypatch.setattr(ocean, "_session", lambda: SimpleNamespace(
+        request=lambda *a, **kw: response(403, headers={"cf-mitigated": "challenge"})))
+    def fail(*args, **kwargs):
+        raise RuntimeError("private solver diagnostic")
+    monkeypatch.setattr(ocean, "browser_request", fail)
+    outcome = ocean._search_sync_outcome("book", 3)
+    assert outcome.state == "stale"
+    assert outcome.items == [row]
+    assert "private" not in outcome.message
+    assert ocean._cooldowns
+
+
+def test_fresh_session_test_does_not_use_cached_search(monkeypatch):
+    row = ocean.BookResult("id", "Book", "Author", "", "", 0, "epub", ocean._BASE)
+    ocean._search_cache["book"] = (ocean.time(), [row])
+    monkeypatch.setattr(ocean, "_session", lambda: SimpleNamespace(
+        request=lambda *a, **kw: response(403, headers={"cf-mitigated": "challenge"})))
+    assert ocean._search_sync_outcome("book", 3, use_cache=False).state == "challenge"
+
+
+def test_download_form_chain_resolves_relative_actions(monkeypatch):
+    pages = iter([
+        response(text='<form id="my_form" method="post" action="/next"><input name="id" value="2"></form>', url="https://editingfree.com/start"),
+        response(text='https://fs1.oceanofpdf.com/book.epub?md5=example&amp;expires=999'),
+    ])
+    calls = []
+    def request(sess, method, url, **kwargs):
+        calls.append((method, url, kwargs.get("data")))
+        return next(pages)
+    monkeypatch.setattr(ocean, "_request_html", request)
+    signed = ocean._follow_form_chain(None, ocean._FETCH_RESOURCE, {"id": "1"}, ocean._BASE)
+    assert calls[1] == ("POST", "https://editingfree.com/next", {"id": "2"})
+    assert signed.endswith("md5=example&expires=999")
+
+
+def test_429_respects_retry_after(monkeypatch):
+    monkeypatch.setattr(ocean, "monotonic", lambda: 100)
+    sess = SimpleNamespace(request=lambda *a, **kw: response(429, headers={"Retry-After": "180"}))
+    ocean._request_html(sess, "GET", ocean._BASE, timeout=8)
+    assert ocean._cooldowns["oceanofpdf.com"] == 280
+
+
+def test_redirect_drops_cookie_and_rejects_private_target(monkeypatch):
+    monkeypatch.setattr(ocean, "_read_session_config", lambda: {"cookie": "cf_clearance=test"})
+    calls = []
+    def request(method, url, **kwargs):
+        calls.append((url, kwargs["headers"]))
+        if len(calls) == 1:
+            return response(302, headers={"Location": "https://editingfree.com/form"})
+        return response(302, headers={"Location": "http://127.0.0.1/admin"})
+    with pytest.raises(ValueError, match="public"):
+        ocean._request_html(SimpleNamespace(request=request), "GET", ocean._BASE, timeout=8)
+    assert len(calls) == 2
+    assert "Cookie" in calls[0][1]
+    assert "Cookie" not in calls[1][1]
+
+
+def test_session_cookie_change_closes_worker_session(monkeypatch):
+    closed = []
+    old = SimpleNamespace(close=lambda: closed.append(True))
+    monkeypatch.setattr(ocean._session_local, "value", old, raising=False)
+    monkeypatch.setattr(ocean._session_local, "key", ("old", "", ocean._IMPERSONATE), raising=False)
+    new = object()
+    monkeypatch.setattr(ocean.cffi_requests, "Session", lambda **kw: new)
+    assert ocean._session() is new
+    assert closed == [True]
+
+
+def test_session_test_reports_challenge_instead_of_no_results(monkeypatch):
+    monkeypatch.setattr(ocean, "_search_sync_outcome", lambda *a, **kw: ocean.SearchOutcome([], "challenge", "Browser verification required"))
+    monkeypatch.setattr(ocean, "_record_test", lambda *a: None)
+    monkeypatch.setattr(ocean, "session_status", lambda: {})
+    result = ocean.test_session()
+    assert result["ok"] is False
+    assert result["message"] == "Browser verification required"
+
+
+def test_browser_adapter_encodes_post_and_keeps_cookies_private(monkeypatch):
+    monkeypatch.setenv("OCEANOFPDF_BROWSER_URL", "http://ocean-browser:8191")
+    payloads = []
+    def handle(request):
+        import json
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, json={"status": "ok", "solution": {
+            "url": "https://oceanofpdf.com/", "status": 200, "response": "<article>Book</article>",
+            "cookies": [{"name": "cf_clearance", "value": "new", "domain": ".oceanofpdf.com"},
+                        {"name": "third_party", "value": "private", "domain": "other.example"}],
+        }})
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(ocean_browser.httpx, "Client", lambda **kw: client)
+    result = ocean_browser.browser_request("POST", "https://oceanofpdf.com/Fetching_Resource.php", {"cookie": "cf_clearance=old"}, data={"filename": "a & b.epub", "id": "1"})
+    assert result.status_code == 200
+    assert payloads[0]["postData"] == "filename=a+%26+b.epub&id=1"
+    assert payloads[0]["cookies"][0]["value"] == "old"
+    assert [c["name"] for c in ocean_browser._local.cookies] == ["cf_clearance"]
+
+
+def test_download_cleans_partial_file_on_failure(monkeypatch, tmp_path):
+    signed = "https://fs1.oceanofpdf.com/book.epub"
+    monkeypatch.setattr(ocean, "_resolve_sync", lambda *a: (signed, "book.epub"))
+    closed = []
+    r = SimpleNamespace(status_code=200, headers={}, raise_for_status=lambda: None,
+                        iter_content=lambda **kw: iter([b"too much"]), close=lambda: closed.append(True))
+    monkeypatch.setattr(ocean, "_session", lambda: SimpleNamespace(get=lambda *a, **kw: r))
+    dest = tmp_path / "book.epub"
+    with pytest.raises(RuntimeError, match="byte limit"):
+        ocean._download_sync("https://oceanofpdf.com/authors/a/book/", "epub", dest, 1)
+    assert not dest.exists()
+    assert not dest.with_suffix(".epub.part").exists()
+    assert closed == [True]

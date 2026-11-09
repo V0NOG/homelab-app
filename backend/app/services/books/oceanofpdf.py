@@ -6,10 +6,9 @@ requests.get approach no longer bypasses oceanofpdf.com's Cloudflare
 protection (the site now serves a Turnstile challenge), and the download
 flow has changed since the repo was last updated.
 
-We use curl_cffi to impersonate a real Chrome TLS+HTTP/2 fingerprint —
-Cloudflare typically skips the Turnstile challenge entirely when the
-handshake looks like a real browser. cloudscraper is NOT sufficient
-because it spoofs HTTP headers but not the TLS handshake.
+curl_cffi supplies a coherent Chrome TLS/HTTP profile and browser headers.
+An optional local browser handles challenged HTML requests. Either client
+can still be challenged; repeated failures trigger a bounded cooldown.
 
 curl_cffi is sync, so call wrappers run inside asyncio.to_thread.
 """
@@ -20,9 +19,11 @@ import logging
 import os
 import re
 import threading
+import random
+from email.utils import parsedate_to_datetime
 from dataclasses import dataclass
 from pathlib import Path
-from time import time
+from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -30,26 +31,22 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
 from app.config import get_settings
+from app.services.net_safety import url_is_public
+from app.services.books.ocean_browser import browser_request
 
 logger = logging.getLogger("services.books.oceanofpdf")
 
 _BASE = "https://oceanofpdf.com"
 _SEARCH_URL = f"{_BASE}/"
 _FETCH_RESOURCE = f"{_BASE}/Fetching_Resource.php"
-_IMPERSONATE = os.getenv("OCEANOFPDF_IMPERSONATE", "chrome124").strip() or "chrome124"
+_IMPERSONATE = os.getenv("OCEANOFPDF_IMPERSONATE", "chrome").strip() or "chrome"
 _CDN_HOST_RE = re.compile(r"^fs\d+\.oceanofpdf\.com$")
 _CDN_URL_RE = re.compile(r'https?://fs\d+\.oceanofpdf\.com/[^"\'\s<>]+', re.IGNORECASE)
 _AUTHOR_RE = re.compile(r"Author:\s*(.+?)(?=\s+(?:Language|Genre|\[|$))", re.IGNORECASE)
 _LANG_RE = re.compile(r"Language:\s*([A-Za-z]+)", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(20\d{2}|19\d{2})\b")
 _FORMAT_TAG_RE = re.compile(r"\[(PDF|EPUB|MOBI)\]", re.IGNORECASE)
-_CHALLENGE_MARKERS = (
-    "cf-mitigated",
-    "challenge-platform",
-    "challenges.cloudflare.com",
-    "turnstile",
-    "/cdn-cgi/challenge-platform/",
-)
+_CHALLENGE_MARKERS = ("<title>just a moment", "<title>attention required", "cf_chl_opt", "cf-chl-")
 _SEARCH_TIMEOUT_SECONDS = 8
 _DETAIL_TIMEOUT_SECONDS = 10
 _SEARCH_CACHE_TTL_SECONDS = 15 * 60
@@ -87,13 +84,21 @@ class SearchOutcome:
 _session_local = threading.local()
 _search_cache: dict[str, tuple[float, list[BookResult]]] = {}
 _search_cache_lock = threading.Lock()
+_request_lock = threading.Lock()
+_cooldowns: dict[str, float] = {}
+_last_request_at = 0.0
 
 
 def _session() -> "cffi_requests.Session":
+    config = _read_session_config()
+    key = (config.get("cookie", ""), config.get("proxy", ""), _IMPERSONATE)
     sess = getattr(_session_local, "value", None)
-    if sess is None:
+    if sess is None or getattr(_session_local, "key", None) != key:
+        if sess is not None:
+            sess.close()
         sess = cffi_requests.Session(impersonate=_IMPERSONATE)
         _session_local.value = sess
+        _session_local.key = key
     return sess
 
 
@@ -141,6 +146,7 @@ def session_status() -> dict[str, Any]:
         "last_test_ok": data.get("last_test_ok"),
         "last_error": data.get("last_error") or "",
         "impersonate": _IMPERSONATE,
+        "browser_configured": bool(os.getenv("OCEANOFPDF_BROWSER_URL", "").strip()),
     }
 
 
@@ -156,7 +162,7 @@ def save_session(cookie: str, referer: str = "", proxy: str = "") -> dict[str, A
         "cookie_source": "stored",
     }
     _session_path().write_text(json.dumps(data, indent=2), encoding="utf-8")
-    _session_local.value = None
+    _cooldowns.clear()
     return session_status()
 
 
@@ -165,25 +171,20 @@ def clear_session() -> dict[str, Any]:
         _session_path().unlink(missing_ok=True)
     except Exception as e:
         logger.warning("OceanofPDF session config clear failed: %s", e)
-    _session_local.value = None
+    _cooldowns.clear()
     return session_status()
 
 
-def _request_kwargs(extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
+def _request_kwargs(extra_headers: dict[str, str] | None = None, *, url: str = _BASE) -> dict[str, Any]:
     data = _read_session_config()
     headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        ),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
-        "Cache-Control": "no-cache",
-        "Upgrade-Insecure-Requests": "1",
     }
     cookie = str(data.get("cookie") or "").strip()
     referer = str(data.get("referer") or _BASE).strip()
-    if cookie:
+    # Let curl_cffi supply headers matching its TLS/HTTP profile. Scope the
+    # manually supplied clearance cookie to the site that issued it.
+    if cookie and urlparse(url).hostname == "oceanofpdf.com":
         headers["Cookie"] = cookie
     if referer:
         headers["Referer"] = referer
@@ -196,12 +197,76 @@ def _request_kwargs(extra_headers: dict[str, str] | None = None) -> dict[str, An
     return kwargs
 
 
+def _retry_delay(resp) -> float:
+    value = resp.headers.get("Retry-After", "")
+    try:
+        seconds = float(value)
+    except (ValueError, TypeError):
+        try:
+            seconds = parsedate_to_datetime(value).timestamp() - time()
+        except (ValueError, TypeError, OverflowError):
+            seconds = 60
+    return max(60, min(seconds, 3600))
+
+
+def _request_html(sess, method: str, url: str, *, timeout: float, **kwargs):
+    """Bound provider traffic and try an optional local browser on challenges."""
+    global _last_request_at
+    if not _request_lock.acquire(timeout=2):
+        raise RuntimeError("OceanofPDF is busy. Please try again shortly.")
+    try:
+        host = urlparse(url).hostname or ""
+        if _cooldowns.get(host, 0) > monotonic():
+            raise RuntimeError("OceanofPDF is cooling down after a blocked request. Please try again shortly.")
+        sleep(max(0, _last_request_at + random.uniform(0.5, 1.0) - monotonic()))
+        headers = kwargs.pop("headers", None)
+        for _ in range(6):
+            if not url_is_public(url):
+                raise ValueError("OceanofPDF request must target a public HTTP(S) address")
+            r = sess.request(method, url, timeout=timeout, allow_redirects=False,
+                             **_request_kwargs(headers, url=url), **kwargs)
+            _last_request_at = monotonic()
+            if r.status_code not in {301, 302, 303, 307, 308}:
+                break
+            location = r.headers.get("Location")
+            r.close()
+            if not location:
+                raise RuntimeError("OceanofPDF returned a redirect without a location")
+            url = urljoin(url, location)
+            kwargs.pop("params", None)
+            if r.status_code == 303 or (r.status_code in {301, 302} and method == "POST"):
+                method = "GET"
+                kwargs.pop("data", None)
+        else:
+            raise RuntimeError("Too many OceanofPDF redirects")
+        if _is_challenge_response(r) and urlparse(url).hostname == "oceanofpdf.com":
+            try:
+                recovered = browser_request(method, url, _read_session_config(), **kwargs)
+            except Exception:
+                # Solver errors may contain cookies, proxy credentials or URLs.
+                logger.warning("OceanofPDF browser recovery failed")
+                recovered = None
+            if recovered is not None:
+                r.close()
+                r = recovered
+        if _is_challenge_response(r) or r.status_code in {403, 429, 503}:
+            _cooldowns[host] = monotonic() + _retry_delay(r)
+        return r
+    finally:
+        _last_request_at = monotonic()
+        _request_lock.release()
+
+
 def _is_challenge_response(resp) -> bool:
     headers = {str(k).lower(): str(v).lower() for k, v in (getattr(resp, "headers", {}) or {}).items()}
     text = (getattr(resp, "text", "") or "")[:12000].lower()
     if headers.get("cf-mitigated") == "challenge":
         return True
-    return any(marker in text for marker in _CHALLENGE_MARKERS)
+    if any(marker in text for marker in _CHALLENGE_MARKERS):
+        return True
+    return getattr(resp, "status_code", 0) in {403, 503} and any(
+        marker in text for marker in ("challenge-platform", "challenges.cloudflare.com", "turnstile")
+    )
 
 
 def _record_test(ok: bool, error: str = "") -> None:
@@ -222,9 +287,10 @@ def _record_test(ok: bool, error: str = "") -> None:
 
 def test_session(q: str = "dune") -> dict[str, Any]:
     try:
-        rows = _search_sync(q, 3)
+        outcome = _search_sync_outcome(q, 3, use_cache=False)
+        rows = outcome.items
         if not rows:
-            raise RuntimeError("No search results returned")
+            raise RuntimeError(outcome.message or "No search results returned")
         _resolve_sync(rows[0].download_url, rows[0].extension)
         ok = True
         message = f"Search and download access passed ({len(rows)} result(s))"
@@ -290,28 +356,28 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
     return out
 
 
-def _search_sync_outcome(q: str, limit: int) -> SearchOutcome:
+def _search_sync_outcome(q: str, limit: int, *, use_cache: bool = True) -> SearchOutcome:
     cache_key = " ".join((q or "").casefold().split())
     now = time()
     with _search_cache_lock:
-        cached = _search_cache.get(cache_key)
-    if cached and now - cached[0] <= _SEARCH_CACHE_TTL_SECONDS:
+        cached = _search_cache.get(cache_key) if use_cache else None
+    if use_cache and cached and now - cached[0] <= _SEARCH_CACHE_TTL_SECONDS:
         return SearchOutcome(cached[1][:limit], "ok", query=q)
 
     sess = _session()
     try:
-        r = sess.get(_SEARCH_URL, params={"s": q}, timeout=_SEARCH_TIMEOUT_SECONDS, **_request_kwargs())
+        r = _request_html(sess, "GET", _SEARCH_URL, params={"s": q}, timeout=_SEARCH_TIMEOUT_SECONDS)
         if _is_challenge_response(r):
-            message = "OceanofPDF is asking for a browser verification cookie. Update the OceanofPDF session to restore direct results."
+            message = "OceanofPDF requires browser verification. Automatic recovery has not restored access. Try again later or update the OceanofPDF session."
             logger.warning("OceanofPDF search challenged q=%r status=%s", q, getattr(r, "status_code", None))
             if cached and now - cached[0] <= _SEARCH_STALE_SECONDS:
                 return SearchOutcome(cached[1][:limit], "stale", message, q, getattr(r, "status_code", None))
             return SearchOutcome([], "challenge", message, q, getattr(r, "status_code", None))
         r.raise_for_status()
     except Exception as e:
-        logger.warning("OceanofPDF search failed q=%r: %s", q, e)
+        logger.warning("OceanofPDF search failed (%s)", type(e).__name__)
         if cached and now - cached[0] <= _SEARCH_STALE_SECONDS:
-            return SearchOutcome(cached[1][:limit], "stale", str(e), q, getattr(locals().get("r"), "status_code", None))
+            return SearchOutcome(cached[1][:limit], "stale", "OceanofPDF is unavailable; showing cached results.", q, getattr(locals().get("r"), "status_code", None))
         return SearchOutcome([], "unavailable", "OceanofPDF search is temporarily unavailable.", q, getattr(locals().get("r"), "status_code", None))
     rows = _parse_search(r.text, max(limit, 50))
     if rows:
@@ -411,7 +477,7 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
     data = dict(start_data)
     seen_actions: set[str] = set()
     for _ in range(max_hops):
-        r = sess.post(action, data=data, timeout=10, **_request_kwargs({"Referer": referer}))
+        r = _request_html(sess, "POST", action, data=data, timeout=10, headers={"Referer": referer})
         if _is_challenge_response(r):
             raise RuntimeError("OceanofPDF Cloudflare challenge during download resolution. Update the OceanofPDF session cookie.")
         r.raise_for_status()
@@ -427,7 +493,7 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
         )
         if not form or not form.get("action"):
             break
-        next_action = form["action"]
+        next_action = urljoin(str(r.url), form["action"])
         if next_action in seen_actions:
             break
         seen_actions.add(next_action)
@@ -446,7 +512,7 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
     if not _is_book_link(detail_url):
         raise ValueError("Detail URL must be an oceanofpdf.com /authors/ page")
     sess = _session()
-    r = sess.get(detail_url, timeout=_DETAIL_TIMEOUT_SECONDS, **_request_kwargs())
+    r = _request_html(sess, "GET", detail_url, timeout=_DETAIL_TIMEOUT_SECONDS)
     if _is_challenge_response(r):
         raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
     r.raise_for_status()
@@ -469,11 +535,18 @@ def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) ->
     # The fs<N>.oceanofpdf.com origin has hotlink protection that 403s when the
     # Referer is the bare https://oceanofpdf.com root (the default). Send the
     # detail page as Referer — matching a real browser's download click.
-    r = sess.get(signed, stream=True, timeout=60, **_request_kwargs({"Referer": detail_url}))
+    if not url_is_public(signed):
+        raise ValueError("OceanofPDF download must target a public address")
+    r = sess.get(signed, stream=True, timeout=60, allow_redirects=False,
+                 **_request_kwargs({"Referer": detail_url}, url=signed))
+    tmp = dest.with_suffix(dest.suffix + ".part")
     try:
+        if 300 <= r.status_code < 400:
+            raise RuntimeError("OceanofPDF download redirected; please resolve a fresh link")
+        if r.headers.get("cf-mitigated", "").lower() == "challenge":
+            raise RuntimeError("OceanofPDF download requires browser verification")
         r.raise_for_status()
         total = 0
-        tmp = dest.with_suffix(dest.suffix + ".part")
         with tmp.open("wb") as fh:
             for chunk in r.iter_content(chunk_size=1024 * 256):
                 if not chunk:
@@ -485,6 +558,7 @@ def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) ->
         tmp.replace(dest)
     finally:
         r.close()
+        tmp.unlink(missing_ok=True)
     return total, filename
 
 

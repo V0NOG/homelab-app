@@ -29,3 +29,43 @@ Jellyfin note: Docker Desktop can make LAN requests look like they come from a
 public IP, so `EnableRemoteAccess` must stay `true` in Jellyfin's
 `network.xml`; and Jellyfin 12.1 needs `EnableLegacyAuthorization=true` in
 `system.xml` because PiMedia sends `X-Emby-Token`.
+
+## Optional OceanofPDF browser
+
+OceanofPDF first uses `curl_cffi` with its bundled current Chrome profile and
+matching headers. Set `OCEANOFPDF_IMPERSONATE` to select a specific supported
+profile. HTTP 403 plus `cf-mitigated: challenge` indicates a browser challenge.
+The optional local FlareSolverr service runs Selenium/Chromium for challenged
+HTML requests, including the download form POST. Browsers close after each
+request. The API stays inside the Docker network.
+
+After this change is in the main checkout, run from the repository root
+
+```sh
+docker compose --env-file ops/mac/.env -f ops/mac/docker-compose.yml -f ops/mac/docker-compose.ocean-browser.yml up -d --build --no-deps pimedia ocean-browser
+```
+
+To stop the browser helper
+
+```sh
+docker compose --env-file ops/mac/.env -f ops/mac/docker-compose.yml -f ops/mac/docker-compose.ocean-browser.yml stop ocean-browser
+```
+
+To resume it, use the same command with `start`. To disable the fallback
+entirely, recreate PiMedia using only the base Compose file with
+`up -d --no-deps pimedia`. Other deployments can set `OCEANOFPDF_BROWSER_URL`
+to their private FlareSolverr base URL.
+
+Only one HTML request runs at a time. Requests are spaced by 0.5–1 second.
+Failed challenges, 403, 429 and 503 responses pause further provider requests
+for at least 60 seconds, honoring Retry-After up to one hour. Search retains
+its existing successful-result cache and public-domain fallback. Browser
+verification has a 30-second limit per request. Search allows up to 150 seconds
+for the existing three query variants and public-domain fallback.
+
+The existing optional `OCEANOFPDF_PROXY` remains available for a stable proxy
+endpoint. Browser recovery supports a proxy URL without embedded credentials.
+The local configuration uses the Mac's connection with no paid proxy service.
+Clearance cookies stay on the browser transport and are scoped to OceanofPDF.
+Interactive verification can still fail. Books → OceanofPDF session → Test
+performs a fresh search and download-link resolution and reports failure.
