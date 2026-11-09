@@ -685,13 +685,20 @@ async def navidrome_songs(req: Request, limit: int = 1000, refresh: bool = False
 
 
 @router.get("/api/v1/navidrome/similar/{song_id}")
-async def navidrome_similar(req: Request, song_id: str, limit: int = 20, exclude: str = ""):
-    """Library songs like this one, for queue autoplay ("song radio")."""
+async def navidrome_similar(req: Request, song_id: str, limit: int = 20, exclude: str = "",
+                            title: str = "", artist: str = "", album: str = ""):
+    """Library songs like this one, for queue autoplay ("song radio").
+
+    song_id may be "_" when the seed is not a Navidrome song (a local file, an
+    offline copy or a recommendation preview); title/artist then pick the seed.
+    """
     claims = require_auth(req)
     user, password = _navidrome_user_password(claims)
     from app.services.music import autoplay
     skip = {part.strip() for part in exclude.split(",") if part.strip()}
-    return JSONResponse(await autoplay.similar_songs(song_id, limit=limit, exclude=skip, user=user, password=password))
+    return JSONResponse(await autoplay.similar_songs("" if song_id == "_" else song_id, limit=limit, exclude=skip,
+                                                         title=title, artist=artist, album=album,
+                                                         user=user, password=password))
 
 
 @router.get("/api/v1/navidrome/playlists")
@@ -800,6 +807,27 @@ async def navidrome_album_detail(req: Request, album_id: str):
     if not item:
         raise HTTPException(status_code=404, detail="Album not found")
     return JSONResponse({"item": item})
+
+
+@router.get("/api/v1/navidrome/cover/_hd")
+async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", album: str = "", id: str = ""):
+    """Large cover art for the expanded player (iTunes/Deezer, then Navidrome full size).
+
+    Lives under /cover/ so the path-scoped hl_image_token cookie reaches it.
+    """
+    claims = _require_image_auth(req)
+    from app.services.music import hires_art
+    result = await hires_art.hires_cover(artist, title, album)
+    if not result and id:
+        user, password = _navidrome_user_password(claims)
+        resp = await nav._get_raw("/rest/getCoverArt.view", {"id": id}, user=user, password=password, timeout=8.0)
+        if resp is not None and resp.headers.get("content-type", "").startswith("image/") and resp.content:
+            result = (resp.content, resp.headers.get("content-type", "image/jpeg").split(";")[0])
+    if not result:
+        raise HTTPException(status_code=404, detail="No large cover art found")
+    data, content_type = result
+    return Response(content=data, media_type=content_type,
+                    headers={"Cache-Control": "private, max-age=2592000"})
 
 
 @router.get("/api/v1/navidrome/cover/{cover_id:path}")

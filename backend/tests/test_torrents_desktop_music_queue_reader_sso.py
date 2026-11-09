@@ -30,7 +30,7 @@ def test_approved_torrents_desktop_mock_is_functionally_implemented():
     assert ".torrentDesktopV3TopDropdown" in css
     assert ".torrentDesktopV3+.torrentCinemaShell{display:none!important}" in css
     assert "setTorrentDesktopSection(name)" in view
-    assert "torrentDesktopHistoryItems(limit = 60)" in view
+    assert "torrentDesktopHistoryItems(limit = 60, filterOverride = '')" in view
     assert "_personalized_torrent_sections" in router
     assert "jellyfin.played_items" in router
     assert "async def played_items(user_id: str" in jellyfin
@@ -49,7 +49,7 @@ def test_exact_episode_validation_uses_the_release_title_and_queue_has_current_s
     assert 'class="utilityDesktopV2Side queueDesktopV3Side"' in html
     assert 'class="utilityDesktopV2Top queueDesktopV3Top"' in html
     assert "PIMEDIA / DOWNLOAD CENTER" in html
-    assert "app.css?v=455" in html and "torrents.js?v=452" in html
+    assert "app.css?v=455" in html and "torrents.js?v=453" in html
 
 
 def test_torrent_settings_opens_full_page_and_recommendations_blend_all_activity():

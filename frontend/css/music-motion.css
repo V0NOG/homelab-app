@@ -1,0 +1,188 @@
+/* Desktop music player: motion, Up next queue and the Add to playlist sheet.
+   Easing follows Apple's springy-but-calm curves; everything is switched off
+   for people who ask the system for reduced motion. */
+
+:root {
+  --mm-spring: cubic-bezier(.2, .9, .25, 1);
+  --mm-ease: cubic-bezier(.32, .72, 0, 1);
+  --mm-glass: rgba(22, 27, 36, .72);
+  --mm-line: rgba(255, 255, 255, .12);
+  --mm-hover: rgba(255, 255, 255, .07);
+  --mm-muted: rgba(235, 240, 248, .62);
+  --mm-accent: #4ea8ff;
+  --mm-ok: #34c759;
+}
+
+/* ---------- Expanded player: open / close ---------- */
+.mdpOpenIn { transition: opacity .42s var(--mm-ease), transform .5s var(--mm-spring); }
+.mdpOpenOut { transition: opacity .26s ease, transform .3s var(--mm-ease); }
+.mdpOpenFrom { opacity: 0; transform: translateY(28px) scale(.985); }
+.mdpOpenTo { opacity: 1; transform: none; }
+.musicDesktopV2Player > main > span.mdpArt {
+  transition: transform .5s var(--mm-spring), box-shadow .5s var(--mm-ease);
+  background-color: rgba(255, 255, 255, .04);
+}
+.musicDesktopV2Player > main > span.mdpArt:hover { transform: scale(1.012); }
+.musicDesktopV2Player main > section > nav button { transition: transform .22s var(--mm-spring), color .2s ease, background-color .2s ease; }
+.musicDesktopV2Player main > section > nav button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+.musicDesktopV2Player main > section > nav button:active:not(:disabled) { transform: scale(.88); }
+.musicDesktopV2Player main > section > nav .play:hover { transform: scale(1.05); background: #fff; }
+.musicDesktopV2Player main > section > nav .play:active { transform: scale(.92); }
+.musicDesktopV2Seek > i { transition: width .25s linear; }
+.musicDesktopV2Seek > b { transition: transform .2s var(--mm-spring); }
+.musicDesktopV2Seek:hover > b { transform: translate(-50%, -50%) scale(1.2); }
+
+/* ---------- Up next ---------- */
+.musicDesktopV2Player .mdpQueue { display: grid; gap: 2px; }
+.musicDesktopV2Player .mdpQueue > button {
+  border-radius: 14px;
+  border-bottom: 0 !important;
+  animation: mmRowIn .46s var(--mm-spring) both;
+  animation-delay: calc(var(--i, 0) * 32ms);
+  transition: background-color .2s ease, transform .22s var(--mm-spring), opacity .22s ease;
+}
+.musicDesktopV2Player .mdpQueue > button:hover { background: var(--mm-hover) !important; }
+.musicDesktopV2Player .mdpQueue > button:active { transform: scale(.99); }
+.musicDesktopV2Player .mdpQueue > button > span { border-radius: 8px; transition: transform .3s var(--mm-spring); }
+.musicDesktopV2Player .mdpQueue > button:hover > span { transform: scale(1.06); }
+.musicDesktopV2Player .mdpQueue > button.radio > em { color: var(--mm-accent); }
+.musicDesktopV2Player .mdpQueue > button.leaving { opacity: 0; transform: translateX(24px) scale(.98); }
+.musicDesktopV2Player .mdpQueue .mdpQueueRemove {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+  font-style: normal; opacity: 0; transform: scale(.7);
+  transition: opacity .18s ease, transform .22s var(--mm-spring), background-color .2s ease;
+}
+.musicDesktopV2Player .mdpQueue > button:hover .mdpQueueRemove,
+.musicDesktopV2Player .mdpQueue .mdpQueueRemove:focus-visible { opacity: 1; transform: none; }
+.musicDesktopV2Player .mdpQueue .mdpQueueRemove:hover { background: rgba(255, 255, 255, .14); }
+.mdpRadioNote { display: flex; align-items: center; gap: 10px; margin: 12px 4px 0; color: var(--mm-muted); font-size: 12.5px; }
+.mdpRadioNote > span, .mdpPickState .spin {
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .2); border-top-color: var(--mm-accent);
+  animation: mmSpin .8s linear infinite;
+}
+
+/* ---------- Add to playlist sheet ---------- */
+.musicDesktopV2PlaylistPicker.mdpPick {
+  place-items: start end;
+  padding: 92px max(5vw, 24px) 24px;
+  background: rgba(2, 4, 8, .42);
+  backdrop-filter: blur(6px) saturate(1.1);
+  -webkit-backdrop-filter: blur(6px) saturate(1.1);
+}
+.mdpPickIn { transition: opacity .3s var(--mm-ease); }
+.mdpPickOut { transition: opacity .2s ease; }
+.mdpPickFrom { opacity: 0; }
+.mdpPickTo { opacity: 1; }
+.mdpPickIn > section { animation: mmSheetIn .46s var(--mm-spring) both; }
+.mdpPickOut > section { animation: mmSheetOut .2s ease both; }
+.musicDesktopV2PlaylistPicker.mdpPick > section {
+  width: min(400px, 100%);
+  max-height: min(620px, calc(100vh - 120px));
+  display: flex; flex-direction: column;
+  padding: 0; overflow: hidden;
+  border: 1px solid var(--mm-line);
+  border-radius: 22px;
+  background: var(--mm-glass);
+  backdrop-filter: blur(40px) saturate(1.6);
+  -webkit-backdrop-filter: blur(40px) saturate(1.6);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transform-origin: top right;
+}
+.mdpPick > section > header {
+  display: grid !important; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 16px 16px 14px; border-bottom: 1px solid var(--mm-line);
+}
+.mdpPickArt { width: 48px; height: 48px; border-radius: 10px; background-size: cover; background-position: center; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.mdpPickHead { min-width: 0; }
+.mdpPickHead small, .mdpPickHead strong, .mdpPickHead em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.mdpPickHead small { color: var(--mm-accent); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.mdpPickHead strong { margin-top: 2px; font-size: 15px; }
+.mdpPickHead em { color: var(--mm-muted); font-size: 12.5px; }
+.mdpPick .mdpPickClose {
+  display: grid; place-items: center; width: 32px !important; height: 32px !important; padding: 0;
+  border: 0 !important; border-radius: 50% !important; background: rgba(255, 255, 255, .08) !important; color: inherit;
+  transition: background-color .2s ease, transform .2s var(--mm-spring);
+}
+.mdpPick .mdpPickClose:hover { background: rgba(255, 255, 255, .16) !important; transform: rotate(90deg); }
+.mdpPick svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mdpPickSearch {
+  display: flex; align-items: center; gap: 8px; margin: 12px 14px 0; padding: 0 12px; height: 38px;
+  border-radius: 11px; background: rgba(255, 255, 255, .07); color: var(--mm-muted);
+}
+.mdpPickSearch:focus-within { box-shadow: 0 0 0 2px rgba(78, 168, 255, .55); }
+.mdpPickSearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #fff; font: inherit; font-size: 14px; }
+.mdpPickNew { padding: 8px 8px 4px; }
+.mdpPickNew > button, .mdpPickRow {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; padding: 8px; border: 0; border-radius: 13px; background: transparent; color: inherit; text-align: left; cursor: pointer;
+  transition: background-color .18s ease, transform .2s var(--mm-spring);
+}
+.mdpPickNew > button:hover, .mdpPickRow:hover:not(:disabled) { background: var(--mm-hover); }
+.mdpPickNew > button:active, .mdpPickRow:active:not(:disabled) { transform: scale(.985); }
+.mdpPickNew > button > span {
+  grid-row: 1 / 3; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 11px;
+  background: linear-gradient(145deg, rgba(78, 168, 255, .28), rgba(78, 168, 255, .1)); color: var(--mm-accent);
+}
+.mdpPickNew > button > span svg { width: 20px; height: 20px; }
+.mdpPickNew > button > b { align-self: end; font-size: 14px; }
+.mdpPickNew > button > small { grid-column: 2; align-self: start; color: var(--mm-muted); font-size: 12px; }
+.mdpPickNew form { display: flex; gap: 8px; padding: 6px; animation: mmRowIn .34s var(--mm-spring) both; }
+.mdpPickNew input {
+  flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--mm-line); border-radius: 11px;
+  outline: 0; background: rgba(255, 255, 255, .06); color: #fff; font: inherit; font-size: 14px;
+}
+.mdpPickNew input:focus { border-color: rgba(78, 168, 255, .7); box-shadow: 0 0 0 3px rgba(78, 168, 255, .2); }
+.mdpPickNew form button {
+  height: 38px; padding: 0 14px; border: 0; border-radius: 11px; background: var(--mm-accent); color: #fff; font: inherit; font-size: 13.5px; font-weight: 650;
+  transition: opacity .2s ease, transform .2s var(--mm-spring);
+}
+.mdpPickNew form button.ghost { background: rgba(255, 255, 255, .08); color: inherit; font-weight: 500; }
+.mdpPickNew form button:disabled { opacity: .45; }
+.mdpPickNew form button:active:not(:disabled) { transform: scale(.95); }
+.mdpPickList { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 10px; overscroll-behavior: contain; }
+.mdpPickRow { animation: mmRowIn .42s var(--mm-spring) both; animation-delay: calc(60ms + var(--i, 0) * 28ms); }
+.mdpPickRow:disabled { cursor: default; }
+.mdpPickCover { grid-row: 1 / 3; width: 46px; height: 46px; border-radius: 11px; background-size: cover; background-position: center; background-color: rgba(255, 255, 255, .06); }
+.mdpPickRow > b { grid-row: 1 / 3; min-width: 0; }
+.mdpPickRow strong, .mdpPickRow small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+.mdpPickRow strong { font-size: 14px; font-weight: 600; }
+.mdpPickRow small { margin-top: 2px; color: var(--mm-muted); font-size: 12px; }
+.mdpPickState {
+  grid-column: 3; grid-row: 1 / 3; position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, .08); color: var(--mm-muted);
+  transition: background-color .25s ease, color .25s ease, transform .3s var(--mm-spring);
+}
+.mdpPickState > * { grid-area: 1 / 1; transition: opacity .2s ease, transform .3s var(--mm-spring); }
+.mdpPickState .tick, .mdpPickState .spin { opacity: 0; transform: scale(.4); }
+.mdpPickRow:hover .mdpPickState { background: var(--mm-accent); color: #fff; transform: scale(1.06); }
+.mdpPickRow.busy .mdpPickState .add { opacity: 0; transform: scale(.4); }
+.mdpPickRow.busy .mdpPickState .spin { opacity: 1; transform: none; }
+.mdpPickRow.done .mdpPickState { background: var(--mm-ok); color: #fff; }
+.mdpPickRow.done .mdpPickState .add { opacity: 0; transform: scale(.4) rotate(-90deg); }
+.mdpPickRow.done .mdpPickState .tick { opacity: 1; transform: none; }
+.mdpPickRow.done .mdpPickState .tick path { stroke-dasharray: 22; stroke-dashoffset: 0; animation: mmTick .38s var(--mm-ease) both; }
+.mdpPickEmpty { margin: 18px 12px; color: var(--mm-muted); font-size: 13px; text-align: center; line-height: 1.45; }
+
+html[data-theme="light"] .musicDesktopV2PlaylistPicker.mdpPick > section { --mm-glass: rgba(250, 251, 253, .82); --mm-line: rgba(0, 0, 0, .1); --mm-hover: rgba(0, 0, 0, .05); --mm-muted: rgba(20, 24, 32, .58); color: #111; }
+html[data-theme="light"] .mdpPickSearch, html[data-theme="light"] .mdpPickNew input { background: rgba(0, 0, 0, .05); color: #111; }
+html[data-theme="light"] .mdpPickSearch input { color: #111; }
+html[data-theme="light"] .mdpPick .mdpPickClose, html[data-theme="light"] .mdpPickState { background: rgba(0, 0, 0, .06) !important; }
+
+@keyframes mmRowIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes mmSheetIn { from { opacity: 0; transform: translateY(-10px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes mmSheetOut { to { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes mmSpin { to { transform: rotate(360deg); } }
+@keyframes mmTick { from { stroke-dashoffset: 22; } to { stroke-dashoffset: 0; } }
+
+/* Phone Now playing: the large cover fades in over the small embedded one. */
+.npart { position: relative; }
+.npart .nphd { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s var(--mm-ease); }
+.npart .nphd.on { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mdpOpenIn, .mdpOpenOut, .mdpPickIn, .mdpPickOut { transition-duration: .01s; }
+  .mdpOpenFrom { transform: none; }
+  .mdpQueue > button, .mdpPickRow, .mdpPickIn > section, .mdpPickOut > section, .mdpPickNew form { animation: none !important; }
+  .mdpRadioNote > span, .mdpPickState .spin { animation-duration: 2s; }
+}

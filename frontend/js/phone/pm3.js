@@ -441,6 +441,21 @@
     return S.stacks[t];
   }
   const cur = () => { const s = stack(); return s[s.length - 1]; };
+  // Back returns to the page you were actually on, even when that was on
+  // another tab: every page opened and every tab switch remembers where you
+  // were (the tab and its whole page stack), one entry per history step.
+  function remember() {
+    if (!S.trail) S.trail = [];
+    S.trail.push({ t: S.tab, s: stack().slice() });
+    if (S.trail.length > 60) S.trail.shift();
+  }
+  // The page Back would show: the last remembered place, or the page below.
+  function backTarget() {
+    const tr = S.trail || [];
+    if (tr.length) { const e = tr[tr.length - 1]; return e.s[e.s.length - 1]; }
+    const s = stack();
+    return s.length > 1 ? s[s.length - 2] : null;
+  }
   // The live page; a page that is animating away carries .txo and is skipped.
   const scroller = () => shadow && shadow.querySelector('.app:not(.txo) > .scroll');
   function saveY() { const sc = scroller(); if (sc) cur().y = sc.scrollTop; }
@@ -448,6 +463,7 @@
     if (!R[r]) return;
     if (R[r].root) { switchTab(r === 'search' ? 'search' : R[r].tab, p); return; }
     saveY();
+    remember();
     stack().push({ r, p: p || {}, y: 0 });
     if (S.sheet) S.sheet = null; else pushHist();
     motion(R[r].imm ? 'up' : 'push');
@@ -456,12 +472,19 @@
   function switchTab(t, p) {
     saveY();
     if (t === 'search' && S.tab !== 'search') S.prevTab = S.tab;
+    // Switching tabs (or jumping to a tab's first page) is a step Back can undo.
+    // An open sheet hands its history entry over, like navTo.
+    if (S.tab !== t || p || stack(t).length > 1) {
+      remember();
+      if (S.sheet) S.sheet = null; else pushHist();
+    }
     if (S.tab === t && !p) {
       const s = stack(t);
       if (s.length > 1) { s.length = 1; motion('pop'); } else s[0].y = 0;
     } else if (S.tab !== t) motion('tab');
     S.tab = t;
-    if (p) { const s = stack(); s.length = 1; s[0].p = Object.assign({}, s[0].p, p); }
+    // A fresh first page, so the remembered copy of the old one stays as it was.
+    if (p) { const s = stack(); s.length = 1; s[0] = Object.assign({}, s[0], { p: Object.assign({}, s[0].p, p), y: 0 }); }
     closeSheet();
     render();
     if (t === 'search') focusSearch();
@@ -470,6 +493,23 @@
   function openSheet(n, p) { const had = !!S.sheet; S.sheet = { n, p: p || {} }; if (!had) pushHist(); render(true); }
   function back(fromPop) {
     if (S.sheet) { S.sheet = null; if (!fromPop) popHist(); render(true); return true; }
+    const tr = S.trail || [];
+    if (tr.length) {
+      const to = tr.pop();
+      const sameTab = to.t === S.tab, depthWas = stack().length;
+      const leaving = R[cur().r] || {};
+      saveY();
+      S.tab = to.t;
+      S.stacks[to.t] = to.s;
+      if (!fromPop) popHist();
+      // Same tab: slide back (or drop the player card); another tab: switch.
+      let kind = 'tab';
+      if (sameTab) kind = to.s.length > depthWas ? 'push' : (leaving.imm ? 'down' : 'pop');
+      // Safari's own edge swipe already animates a browser back; don't add a second slide on top.
+      if (!(fromPop && ios() && !standalone())) motion(kind);
+      render();
+      return true;
+    }
     const s = stack();
     if (s.length > 1) {
       const leaving = R[cur().r] || {};
@@ -539,6 +579,13 @@
   // (.pmAbPlayer), which previewPlayer.openExpanded() opens.
   const fmtT = sec => { sec = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const npPct = pp => (pp && pp.duration ? Math.max(0, Math.min(100, (pp.time / pp.duration) * 100)) : 0);
+  // A large (1000px+) cover fetched by the server fades in over the embedded
+  // one, which is often a small blurry thumbnail.
+  function npHd(it) {
+    const pp = store('previewPlayer');
+    const m = pp && pp.hiresArtStyle ? /url\("(\/api\/v1\/navidrome\/cover\/_hd[^"]*)"\)/.exec(pp.hiresArtStyle(it)) : null;
+    return m ? `<img class="nphd" src="${esc(m[1])}" alt="" decoding="async" onload="this.classList.add('on')" onerror="this.remove()">` : '';
+  }
   function npArt(it) { return (it && (it.artworkUrl || it.coverUrl || it.thumbnail)) || ''; }
   function npBg(art) { return `<div class="npbg"${art ? ` style="background-image:url(&quot;${esc(art)}&quot;)"` : ''}></div>`; }
   function npHead(label, title) {
@@ -838,12 +885,11 @@
   /* interactive back: the page follows the finger */
   function dragStart(axis) {
     const ph = shadow && shadow.getElementById('phone');
-    const s = stack();
-    if (!ph || s.length < 2 || S.sheet) return false;
+    const prev = backTarget();
+    if (!ph || !prev || S.sheet) return false;
     settleMotion();
     const top = ph.querySelector('.app:not(.txo)');
     if (!top) return false;
-    const prev = s[s.length - 2];
     const tpl = document.createElement('template');
     try { tpl.innerHTML = appHTML(prev.r, prev.p); } catch { return false; }
     const under = tpl.content.firstElementChild;
@@ -1626,7 +1672,7 @@
       const tg = (k, on, l) => `<button class="ib tg${on ? ' on' : ''}"${act(k)} aria-label="${l}" aria-pressed="${on ? 'true' : 'false'}">${ic(k === 'npshuffle' ? 'shuffle' : 'repeat')}</button>`;
       return `<div class="np">${npBg(art)}<div class="npc">` +
         npHead(it.album ? 'Playing from album' : 'Now playing', it.album || '') +
-        `<div class="npart${pp.playing || pp.loading ? '' : ' paused'}">${img(art, '', it.album || it.title)}</div>` +
+        `<div class="npart${pp.playing || pp.loading ? '' : ' paused'}">${img(art, '', it.album || it.title)}${npHd(it)}</div>` +
         `<div class="npti"><div><b>${esc(it.title || 'Playing')}</b><span${toAlbum}>${esc(artist)}</span></div></div>` +
         `<div class="npsc" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(npPct(pp))}"${act('npseek')}><div class="npbar"><i data-npbar style="width:${npPct(pp).toFixed(2)}%"></i></div><div class="nptm">${npTimes(pp)}</div></div>` +
         `<div class="npctl">${ios() ? '' : tg('npshuffle', pp.shuffle, 'Shuffle')}<button class="ib"${act('prevtrack')} aria-label="Previous">${ic('prev')}</button><button class="ib npp"${act('pp')} aria-label="${pp.playing ? 'Pause' : 'Play'}">${ic(pp$)}</button><button class="ib"${act('nexttrack')} aria-label="Next"${pp.hasNext ? '' : ' disabled'}>${ic('next')}</button>${ios() ? '' : tg('nprepeat', pp.repeat, 'Repeat')}</div>` +
@@ -1675,17 +1721,32 @@
         });
       } else if (s === 'audio') {
         h += gate(['audio'], 'grid', 'audiobooks', () => {
-          const list = items(val('audio'));
-          if (!list.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), go: 'audiofind' }) });
-          let b = '';
-          const started = list.map((it, i) => [it, i]).filter(([it]) => { const q = audioPct(it); return q > 0 && q < 100; });
+          const all = items(val('audio')).map((it, i) => [it, i]);
+          if (!all.length) return empty({ ic: 'lyrics', t: 'No audiobooks yet', s: 'Put audiobook files in the Audiobooks folder on the server, or find one to download.', b: btn('Find audiobooks', { k: softK(), go: 'audiofind' }) });
+          // One search box: it filters what you own as you type, and offers
+          // to look for new ones to download underneath.
+          let b = field('abq', 'Search your audiobooks', 'abfilter', null, 250);
+          const q = String(ui('abqRun', '') || '').trim();
+          if (q) {
+            const words = q.toLowerCase().split(/\s+/);
+            const hits = all.filter(([it]) => { const hay = `${audioTitle(it)} ${audioAuthor(it)}`.toLowerCase(); return words.every(w => hay.includes(w)); });
+            b += group([row({ tile: ['search', '#ff8d28'], t: `Find “${q}” to download`, s: 'Search AudioBookBay', chev: 1, act: 'findaudio', p: { q } })]);
+            b += hits.length ? H('In your library') + `<div class="pad"><div class="grid2">${hits.map(([it, i]) => audioCard(it, i)).join('')}</div></div>`
+              : `<div class="count">Nothing in your library matches “${esc(q)}”.</div>`;
+            return b;
+          }
+          const started = all.filter(([it]) => { const v = audioPct(it); return v > 0 && v < 100; });
           if (started.length) {
             const [it, i] = started[0];
-            const q = audioPct(it);
-            b += `<div class="pad"><div class="cont"${B + go('abook', { i })}>${sqart(bookCover(it), 'cci sqc', audioTitle(it))}<div class="cct"><span class="ce">Continue listening</span><b>${esc(audioTitle(it))}</b><span>${esc(audioAuthor(it))}</span>${bar(q)}<span>${q}% listened</span>${btn('Play', { sm: 1, ic: 'play', act: 'playaudio', p: { i } })}</div></div></div>`;
+            const v = audioPct(it);
+            b += `<div class="pad"><div class="cont"${B + go('abook', { i })}>${sqart(bookCover(it), 'cci sqc', audioTitle(it))}<div class="cct"><span class="ce">Continue listening</span><b>${esc(audioTitle(it))}</b><span>${esc(audioAuthor(it))}</span>${bar(v)}<span>${v}% listened</span>${btn('Resume', { sm: 1, ic: 'play', act: 'playaudio', p: { i } })}</div></div></div>`;
           }
-          b += H('Your audiobooks', { go: 'audiolib' }) + rail(list.slice(0, 12).map((it, i) => audioCard(it, i)).join(''), 'sq');
-          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay', chev: 1, go: 'audiofind' }), row({ tile: ['info', '#8e8e93'], t: 'From your server', s: 'Add files to the Audiobooks folder on the server and they show up here.' })]);
+          const f = ui('abf', 'all');
+          const shown = all.filter(([it]) => { const v = audioPct(it); return f === 'progress' ? v > 0 && v < 100 : f === 'new' ? !v : f === 'done' ? v >= 100 : true; });
+          b += `<div class="pad">${seg('abf', [['all', 'All'], ['progress', 'Listening'], ['new', 'New'], ['done', 'Finished']], f)}</div>`;
+          b += shown.length ? `<div class="pad"><div class="grid2">${shown.map(([it, i]) => audioCard(it, i)).join('')}</div></div>`
+            : `<div class="count">No audiobooks here yet.</div>`;
+          b += group([row({ tile: ['search', '#ff8d28'], t: 'Find audiobooks', s: 'Search AudioBookBay and download', chev: 1, go: 'audiofind' }), row({ tile: ['book', '#34c759'], t: 'Your ebooks', s: 'Books you can read', chev: 1, act: 'booksec', p: { s: 'books' } })]);
           return b;
         });
       } else {
@@ -1730,20 +1791,33 @@
             group(tracks.slice(0, ui('abAll', 0) ? tracks.length : 12).map((t, n) => row({ lead: `<span class="chn">${n + 1}</span>`, t: t.title || t.filename || `Part ${n + 1}`, act: 'playaudio', p: { i: p.i, t: n } })), { cls: 'chl' }) +
             (tracks.length > 12 && !ui('abAll', 0) ? `<div class="pad">${btn(`Show all ${tracks.length} parts`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:abAll:1' })}</div>` : '');
         }
-        h += group([row({ icon: 'book', t: 'Find the ebook', chev: 1, act: 'findbooks', p: { q: audioTitle(it) } })]);
+        const tkey = t => String(t || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[:\-–—].*$/, '').replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, '');
+        const ebook = tkey(audioTitle(it)).length > 2 ? items(val('books') || []).findIndex(b => tkey(b.title || b.name) === tkey(audioTitle(it))) : -1;
+        h += group([ebook >= 0 ? row({ tile: ['book', '#34c759'], t: 'You also have the ebook', s: 'Read it in Books', chev: 1, act: 'booksec', p: { s: 'books' } }) : row({ icon: 'book', t: 'Find the ebook', chev: 1, act: 'findbooks', p: { q: audioTitle(it) } })]);
         return h;
       });
     },
   };
 
   /* ---------- Downloads ---------- */
+  // A torrent that is still downloading and already known to Transmission.
+  function canPause(t) {
+    return String(t.ui_state || '') === 'active' && ['queued', 'downloading', 'stalled', 'stopped'].includes(String(t.status || ''))
+      && Number(t.progress || 0) < 100 && t.transmission_id != null;
+  }
+  function pauseBtn(t) {
+    const paused = String(t.ui_state || '') === 'paused';
+    if (!paused && !canPause(t)) return '';
+    return `<button class="ib sm tqpz${paused ? ' on' : ''}"${act('tq', { id: t.id, op: paused ? 'resume' : 'pause' })} aria-label="${paused ? 'Resume' : 'Pause'} ${esc(t.title || 'download')}">${ic(paused ? 'play' : 'pause')}</button>`;
+  }
   function torrentRow(t) {
     const st = String(t.ui_state || t.status || '');
     const p = pct(t.progress);
     const speed = t.download_rate ? `${(t.download_rate / 1048576).toFixed(1)} MB/s` : '';
     const eta = t.eta > 0 ? `about ${fmtDur(t.eta)} left` : '';
-    const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
-    return row({ tile: [st === 'review' ? 'link' : st === 'failed' ? 'warn' : st === 'active' ? 'dl' : 'ccheck', st === 'review' ? '#6155f5' : st === 'failed' ? '#ff383c' : st === 'active' ? '#0088ff' : '#34c759'], t: t.title || 'Download', s, x: st === 'active' ? bar(p, { wavy: 1 }) : '', chev: 1, go: 'dlx', p: { id: t.id } });
+    const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'paused' ? `Paused · ${p}%` : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
+    const tile = st === 'review' ? ['link', '#6155f5'] : st === 'failed' ? ['warn', '#ff383c'] : st === 'active' ? ['dl', '#0088ff'] : st === 'paused' ? ['pause', '#8e8e93'] : ['ccheck', '#34c759'];
+    return row({ tile, t: t.title || 'Download', s, x: (st === 'active' || st === 'paused') ? bar(p, { wavy: st === 'active' ? 1 : 0 }) : '', right: pauseBtn(t), chev: 1, go: 'dlx', p: { id: t.id } });
   }
   R.dl = {
     tab: 'any', large: 'Downloads', title: 'Downloads',
@@ -1760,8 +1834,8 @@
         const q = items(val('torrents'));
         const by = s => q.filter(t => String(t.ui_state || '') === s);
         const needs = [...by('review'), ...by('failed')];
-        const active = by('active');
-        const done = q.filter(t => !['review', 'failed', 'active'].includes(String(t.ui_state || ''))).slice(0, 8);
+        const active = [...by('active'), ...by('paused')];
+        const done = q.filter(t => !['review', 'failed', 'active', 'paused'].includes(String(t.ui_state || ''))).slice(0, 8);
         let b = group(needs.map(torrentRow), { h: 'Needs you' });
         b += group(active.map(torrentRow), { h: 'Downloading' });
         b += group(musicRequests(), { h: 'Music requests' });
@@ -2209,9 +2283,10 @@
         let h = '';
         if (st === 'review') h += banner({ k: 'info', ic: 'link', t: 'Finished. Confirm where it goes', s: 'Check the title and which files to keep, then PiMedia files it into your library.', b: btn('Review', { sm: 1, go: 'review', p: { id: t.id, t: t.title || t.name || '' } }) });
         if (st === 'failed') h += banner({ k: 'warn', ic: 'warn', t: 'This download failed', s: t.error || t.message || 'Retrying usually fixes it. If not, find another release.' });
-        if (st === 'active') h += `<div class="pad">${bar(pr, { wavy: 1 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
+        if (st === 'paused') h += banner({ k: 'info', ic: 'pause', t: 'Paused', s: 'This download stays paused until you resume it.', b: btn('Resume', { sm: 1, act: 'tq', p: { id: t.id, op: 'resume' } }) });
+        if (st === 'active' || st === 'paused') h += `<div class="pad">${bar(pr, { wavy: st === 'active' ? 1 : 0 })}<div class="dlst"><b>${pr}%</b><span>${esc([t.size ? `${fmtBytes(t.size * pr / 100)} of ${fmtBytes(t.size)}` : '', t.eta > 0 ? `about ${fmtDur(t.eta)} left` : ''].filter(Boolean).join(' · '))}</span></div></div>`;
         h += group([
-          row({ t: 'Status', v: st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done' }),
+          row({ t: 'Status', v: st === 'active' ? (t.status === 'queued' ? 'Waiting' : 'Downloading') : st === 'paused' ? 'Paused' : st === 'review' ? 'Needs review' : st === 'failed' ? 'Failed' : 'Done' }),
           t.download_rate ? row({ t: 'Speed', v: `${(t.download_rate / 1048576).toFixed(1)} MB/s` }) : '',
           t.size ? row({ t: 'Size', v: fmtBytes(t.size) }) : '',
           t.category ? row({ t: 'Type', v: ({ movies: 'Movie', tv: 'TV', anime: 'Anime', music: 'Music', books: 'Book', ebooks: 'Book', audiobooks: 'Audiobook' })[t.category] || t.category }) : '',
@@ -2220,8 +2295,10 @@
         ], { h: 'Details' });
         const actions = [];
         if (st === 'failed') actions.push(btn('Retry', { full: 1, ic: 'retry', act: 'tq', p: { id: t.id, op: 'retry' } }));
-        if (st === 'active') actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
-        if (st === 'failed' || st === 'active') actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
+        if (canPause(t)) actions.push(btn('Pause download', { full: 1, ic: 'pause', k: softK(), act: 'tq', p: { id: t.id, op: 'pause' } }));
+        if (st === 'paused') actions.push(btn('Resume download', { full: 1, ic: 'play', act: 'tq', p: { id: t.id, op: 'resume' } }));
+        if (st === 'active' || st === 'paused') actions.push(btn('Cancel download', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'cancel' } }));
+        if (st === 'failed' || st === 'active' || st === 'paused') actions.push(btn('Find another release', { full: 1, k: softK(), go: 'find', p: { q: String(t.media_title || t.title || '').replace(/\s+S\d+.*$/i, '') } }));
         if (admin()) actions.push(btn('Check what went wrong', { full: 1, k: softK(), act: 'tq', p: { id: t.id, op: 'doctor' } }));
         if (actions.length) h += `<div class="pad stack">${actions.join('')}</div>`;
         const doc = D['doctor:' + t.id];
@@ -2237,13 +2314,13 @@
   });
   async function torrentOp(p) {
     closeSheet();
-    const fn = { retry: API.torrentRetry, cancel: API.torrentCancel, delete: API.torrentDelete, doctor: API.torrentDoctor }[p.op];
+    const fn = { retry: API.torrentRetry, pause: API.torrentPause, resume: API.torrentResume, cancel: API.torrentCancel, delete: API.torrentDelete, doctor: API.torrentDoctor }[p.op];
     if (!fn) return;
     try {
       const v = await fn(p.id);
       if (p.op === 'doctor') { D['doctor:' + p.id] = { status: 'ok', v: v || {}, t: Date.now() }; render(true); return; }
       refresh('torrents', 'dash');
-      toast({ retry: 'Retrying', cancel: 'Cancelled', delete: 'Removed' }[p.op]);
+      toast({ retry: 'Retrying', pause: 'Paused', resume: 'Resumed', cancel: 'Cancelled', delete: 'Removed' }[p.op]);
       if (p.op === 'delete') back();
     } catch (e) { toast(e.message || 'That didn’t work. Try again.'); }
   }
@@ -2381,6 +2458,15 @@
   /* ---------- Manga ---------- */
   const mSeries = p => ({ source: p.src, source_id: p.sid, title: p.t || 'Manga', cover_url: p.img || '' });
   const mParams = m => ({ src: m.source || m.provider || '', sid: m.source_id || m.sourceId || '', t: m.title || '', img: m.cover_url || m.coverUrl || m.image || '' });
+  const MCH_RETRIED = new Set();
+  // Some sources put "1-eng-li 21 hours, 47 minutes" in the title slot; that's
+  // the number plus a scraped age, not a name, so show "Chapter 1" instead.
+  function chTitle(c) {
+    const n = `Chapter ${c.chapter || ''}`.trim();
+    const t = String(c.title || '').replace(/^(?:chapter:?\s*)?\d+(?:\.\d+)?(?:-[a-z]+)*/i, '')
+      .replace(/\b\d+\s+(?:second|minute|hour|day|week|month|year)s?\b.*$/i, '').replace(/\s+(?:new\s+)?available\b.*$/i, '').replace(/^[\s\-:·|]+|[\s\-:·|]+$/g, '');
+    return t && t !== n ? `${n} · ${t}` : n;
+  }
   const mLib = p => items(val('manga')).find(x => x.source === p.src && String(x.source_id) === String(p.sid));
   const chNum = c => { const n = parseFloat(c && c.chapter); return Number.isFinite(n) ? n : null; };
   function chapterFor(chs, lib) {
@@ -2430,6 +2516,17 @@
       return gate([k], 'detail', 'this series', () => {
         const v = val(k) || {};
         const chs = v.chapters || [];
+        // A cached empty list (or a source that came back blank) gets one live
+        // re-check before the page says there are no chapters.
+        if (!chs.length && !MCH_RETRIED.has(k)) {
+          MCH_RETRIED.add(k);
+          D[k] = { status: 'loading', t: Date.now() };
+          API.mangaChapters(p.src, p.sid, true, 2000)
+            .then(v2 => { D[k] = { status: 'ok', v: v2, t: Date.now() }; })
+            .catch(() => { D[k] = { status: 'ok', v, t: Date.now() }; })
+            .finally(() => { if (S.on) render(true); });
+          return skel('detail');
+        }
         const lib = mLib(p);
         const sorted = chs.slice().sort((a, b) => (chNum(b) ?? -1) - (chNum(a) ?? -1));
         const order = ui('mord', 'new');
@@ -2438,14 +2535,14 @@
         const cover = mangaCover(p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '');
         const status = v.chapter_status || {};
         let h = `<div class="bkh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'bki', p.t)}<h1>${esc(p.t || 'Manga')}</h1>` +
-          `<div class="alm">${esc([chs.length ? `${chs.length} chapters` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
+          `<div class="alm">${esc([chs.length ? `${chs.length} chapter${chs.length === 1 ? '' : 's'}` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
         const started = lib && (lib.last_read_chapter_id || lib.current_chapter);
         h += `<div class="dbody">${nextCh ? btn(started ? `Continue · Chapter ${nextCh.chapter || ''}` : `Start · Chapter ${nextCh.chapter || 1}`, { full: 1, ic: 'book', cls: 'big', act: 'mread', p: { ...p, c: nextCh.id || nextCh.source_id, pg: started ? (lib.last_read_page_index || 0) : 0 } }) : ''}` +
           `<div class="albtn">${lib ? btn('Following', { k: softK(), ic: 'check', act: 'munfollow', p: { ...p, lid: lib.id } }) : btn('Follow', { k: softK(), ic: 'plus', act: 'mfollow', p })}${btn('Save offline', { k: softK(), ic: 'get', sheet: 'msave', p })}</div></div>`;
-        if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters yet', s: 'This source has no readable chapters. Try another result in Find manga.' });
+        if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters found', s: `${srcName(p.src) || 'This source'} didn't list any chapters just now. Check again, or try another result in Find manga.`, b: btn('Check again', { k: softK(), act: 'mrefresh', p }) });
         const all = ui('mall', 0);
         h += `<div class="chh"><b>Chapters</b><span class="chc">${chs.length}</span></div><div class="pad">${seg('mord', [['new', 'Newest first'], ['old', 'Oldest first']], order)}</div>` +
-          group(list.slice(0, all ? list.length : 60).map(c => row({ lead: `<span class="chn">${esc(c.chapter || '•')}</span>`, t: c.title && c.title !== `Chapter ${c.chapter}` ? c.title : `Chapter ${c.chapter || ''}`,
+          group(list.slice(0, all ? list.length : 60).map(c => row({ lead: `<span class="chn">${esc(c.chapter || '•')}</span>`, t: chTitle(c),
             s: [c.published_at ? ago(c.published_at) : '', srcName(c.source)].filter(Boolean).join(' · '),
             right: nextCh && (c.id || c.source_id) === (nextCh.id || nextCh.source_id) && started ? pill('Reading', 'new') : '', act: 'mread', p: { ...p, c: c.id || c.source_id } })), { cls: 'chl' }) +
           (list.length > 60 && !all ? `<div class="pad">${btn(`Show all ${list.length} chapters`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:mall:1' })}</div>` : '');
@@ -3351,6 +3448,7 @@
         break;
       }
       case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
+      case 'abfilter': S.ui.abqRun = String(S.ui.abq || '').trim(); render(true); break;
       case 'aget': {
         const it = (LISTS.abb || [])[+p.i];
         if (!it || !it.magnet) break;
@@ -3793,7 +3891,7 @@
     if (mini) { swipe = null; mswipe = { x: t.clientX, y: t.clientY, el: mini, parts: miniParts(mini), w: mini.clientWidth || 300, dx: 0, v: 0, t: Date.now(), on: false }; return; }
     const np = t && (R[cur().r] || {}).imm && !S.sheet && !(tgt?.closest?.('.npsc'));
     const qs = np ? tgt?.closest?.('.npc.q') : null;
-    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && stack().length > 1 && !S.sheet))
+    swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && !!backTarget() && !S.sheet))
       ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
     // Movies / TV shows: a sideways swipe anywhere but a sideways scroller.
     if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && !tgt?.closest?.('.rail, .car, .chips, .tabs, input')) {
@@ -3962,7 +4060,7 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     if (MQ.addEventListener) MQ.addEventListener('change', () => sync());
     else if (MQ.addListener) MQ.addListener(() => sync());
     // A sign-out resets everything; a new account starts fresh.
-    window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.tab = 'home'; sync(); });
+    window.addEventListener('pimedia:auth-ready', () => { Object.keys(D).forEach(k => delete D[k]); S.stacks = {}; S.trail = []; S.tab = 'home'; sync(); });
   }
   if (window.Alpine && window.Alpine.store && window.Alpine.store('app')) start();
   else document.addEventListener('alpine:initialized', start);

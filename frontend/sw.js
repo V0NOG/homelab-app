@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pimedia-shell-v523';
+const CACHE_NAME = 'pimedia-shell-v530';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
 const ARTWORK_CACHE = 'pimedia-artwork-v5';
 const ARTWORK_MAX_ENTRIES = 900;
@@ -20,6 +20,8 @@ const STATIC_ASSETS = [
   '/css/books.css',
   '/css/audiobooks.css',
   '/css/settings-kit.css',
+  '/css/music-motion.css',
+  '/css/watch-history.css',
   '/img/glass/wp-coastal-daylight.jpg',
   '/favicon.svg',
   '/favicon.ico',
@@ -37,6 +39,7 @@ const STATIC_ASSETS = [
   '/js/api.js',
   '/js/offline.js',
   '/js/app.js',
+  '/js/nav-history.js',
   '/js/shader.js',
   '/js/views/activity.js',
   '/js/views/torrents.js',
@@ -56,6 +59,7 @@ const STATIC_ASSETS = [
   '/js/glass-shell.js',
   '/js/feedback.js',
   '/js/page-motion.js',
+  '/js/motion.js',
   '/js/remote-playback.js',
   '/css/pm3.css',
   '/js/phone/pm3-icons.js',

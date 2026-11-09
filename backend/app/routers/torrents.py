@@ -1502,6 +1502,107 @@ async def top(
     return JSONResponse({"results": [r.to_dict() for r in results]})
 
 
+# Cover art for Watch history. Older requests were queued without a cover,
+# so the history page sends the cleaned titles here and gets TMDB posters back.
+# Results (including misses) are cached in memory for the life of the process.
+_ARTWORK_CACHE: dict[str, dict] = {}
+_ARTWORK_CACHE_MAX = 2000
+_YEAR_RE = re.compile(r"\b(19[2-9]\d|20\d{2})\b")
+
+
+def _artwork_query(row: dict) -> tuple[str, str]:
+    raw_title = str(row.get("title") or "").strip()
+    media_title = str(row.get("media_title") or "").strip()
+    year = str(row.get("year") or "").strip()[:4]
+    if not year:
+        match = _YEAR_RE.search(raw_title)
+        year = match.group(1) if match else ""
+    title = media_title or _clean_title(raw_title) or raw_title
+    title = _YEAR_RE.sub(" ", title)
+    return " ".join(title.split())[:160], year
+
+
+def _artwork_pick(results: list[dict], title: str, year: str) -> dict:
+    if not results:
+        return {}
+    wanted = re.sub(r"[^a-z0-9]+", "", title.lower())
+
+    def score(item: dict) -> int:
+        name = str(item.get("title") or item.get("name") or "")
+        date = str(item.get("release_date") or item.get("first_air_date") or "")
+        points = 0
+        if re.sub(r"[^a-z0-9]+", "", name.lower()) == wanted:
+            points += 4
+        if year and date.startswith(year):
+            points += 3
+        if item.get("poster_path"):
+            points += 2
+        return points
+
+    return max(results, key=score)
+
+
+async def _artwork_lookup(title: str, year: str) -> dict:
+    key = f"{title.lower()}|{year}"
+    if key in _ARTWORK_CACHE:
+        return _ARTWORK_CACHE[key]
+    results, status = await tmdb.search_multi(title, limit=8)
+    best = _artwork_pick(results, title, year)
+    art = {}
+    if best:
+        date = str(best.get("release_date") or best.get("first_air_date") or "")
+        art = {
+            "title": str(best.get("title") or best.get("name") or title),
+            "year": date[:4],
+            "kind": "anime" if best.get("category") == "anime" else str(best.get("media_type") or ""),
+            "tmdbId": best.get("id"),
+            "posterUrl": tmdb.poster_url(best.get("poster_path") or "", "w342"),
+            "backdropUrl": tmdb.backdrop_url(best.get("backdrop_path") or "", "w780"),
+        }
+    # Do not cache transport failures, so a later visit can try again.
+    if art or status == "ok":
+        if len(_ARTWORK_CACHE) >= _ARTWORK_CACHE_MAX:
+            _ARTWORK_CACHE.clear()
+        _ARTWORK_CACHE[key] = art
+    return art
+
+
+@router.post("/artwork")
+async def artwork(req: Request, _: None = Depends(require_auth)):
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    rows = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=400, detail="items list required")
+    wanted: dict[str, tuple[str, str]] = {}
+    out: dict[str, dict] = {}
+    for row in rows[:60]:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("key") or "")[:200]
+        if not key:
+            continue
+        title, year = _artwork_query(row)
+        if title:
+            wanted[key] = (title, year)
+        else:
+            out[key] = {}
+    # Look each distinct title up once, a few at a time.
+    unique = list(dict.fromkeys(wanted.values()))
+    semaphore = asyncio.Semaphore(4)
+
+    async def one(query: tuple[str, str]) -> dict:
+        async with semaphore:
+            return await _artwork_lookup(*query)
+
+    found = dict(zip(unique, await asyncio.gather(*(one(q) for q in unique))))
+    for key, query in wanted.items():
+        out[key] = found.get(query) or {}
+    return JSONResponse({"items": out})
+
+
 @router.get("/recommendations")
 async def recommendations(
     refresh: bool = Query(False),
@@ -2131,6 +2232,35 @@ async def cancel_download(qid: str, _: None = Depends(require_auth)):
         raise HTTPException(status_code=404, detail="Queue item not found")
     activity_router.invalidate_alerts_cache()
     return JSONResponse({"success": True})
+
+
+@router.post("/queue/{qid}/pause")
+async def pause_download(qid: str, _: None = Depends(require_auth)):
+    try:
+        item = await dl_queue.pause(qid)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Transmission could not pause this download: {e}")
+    if item is None:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "paused": True, "item": item})
+
+
+@router.post("/queue/{qid}/resume")
+async def resume_download(qid: str, _: None = Depends(require_auth)):
+    entry = dl_queue.get_item(qid)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    status = str(entry.get("status") or "").lower()
+    if status not in ("paused", "stopped", "stalled"):
+        return JSONResponse({"success": True, "id": qid, "active": True, "item": dl_queue.get_public_item(qid)})
+    ok = await dl_queue.resume(qid)
+    if not ok:
+        raise HTTPException(status_code=409, detail="Torrent could not be resumed in Transmission")
+    activity_router.invalidate_alerts_cache()
+    return JSONResponse({"success": True, "id": qid, "resumed": True, "item": dl_queue.get_public_item(qid)})
 
 
 @router.post("/queue/{qid}/retry")

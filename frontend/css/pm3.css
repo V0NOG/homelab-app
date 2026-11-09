@@ -264,6 +264,9 @@
 .ib { position: relative; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; flex: none; }
 .ib.sm { width: 32px; height: 32px; font-size: 18px; color: var(--label2); }
 .ib.txt { width: auto; padding: 0 10px; font-size: 15px; font-weight: 600; }
+.ib.tqpz { color: var(--tint, #0088ff); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s ease; }
+.ib.tqpz:active { transform: scale(.88); background: color-mix(in srgb, currentColor 14%, transparent); }
+.ib.tqpz.on { color: var(--label2); }
 .android .ib { width: 48px; height: 48px; font-size: 24px; color: var(--on-sv); }
 .android .ib.sm { width: 40px; height: 40px; font-size: 20px; }
 .android .ib .ic { stroke-width: 2; }

@@ -114,6 +114,11 @@ html.gs-glass {
   html.gs-glass .lkX svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   html.gs-glass .lkX:hover:not(:disabled), html.gs-glass .lkX:focus-visible { background: rgba(255,69,58,.9); border-color: transparent; color: #fff; outline: none; }
   html.gs-glass .lkX:disabled { opacity: .5; cursor: default; }
+  html.gs-glass .lkX.lkPz { margin-right: 6px; transition: background .2s ease, color .2s ease, transform .2s cubic-bezier(.2,.8,.2,1); }
+  html.gs-glass .lkX.lkPz:hover:not(:disabled), html.gs-glass .lkX.lkPz:focus-visible { background: var(--accent, #0a84ff); color: #fff; }
+  html.gs-glass .lkX.lkPz:active:not(:disabled) { transform: scale(.9); }
+  html.gs-glass .lkX.lkPz.on { color: var(--accent, #0a84ff); }
+  html.gs-glass .lkX.lkPz.on svg { fill: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
   html.gs-glass .lkMo { width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--lk-mute); cursor: pointer; }
   html.gs-glass .lkMo:hover { background: var(--lk-fill2); color: var(--lk-ink); }
   html.gs-glass .lkMo svg { width: 16px; height: 16px; fill: currentColor; }
