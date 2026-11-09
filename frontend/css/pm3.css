@@ -913,3 +913,11 @@ label.sfield { cursor: text; }
 .npsc.scrub .npbar i { background: #fff; }
 .mreqacts { display: inline-flex; align-items: center; gap: 6px; }
 .btn.sm.icon { width: 32px; padding: 0; }
+/* Native settings forms */
+.rinr { flex: 0 0 38%; text-align: right; }
+.rlab { flex: 1; }
+.tarea { height: auto; min-height: 110px; padding: 10px 0; font-size: 14px; line-height: 19px; resize: vertical; font-family: ui-monospace, Menlo, monospace; }
+.toast.tact { pointer-events: auto; }
+.toast .tbtn { flex: none; padding: 6px 4px 6px 10px; background: none; border: 0; font: inherit; cursor: pointer; }
+.ib[disabled] { opacity: .3; pointer-events: none; }
+.ic.rup { transform: rotate(90deg); }
