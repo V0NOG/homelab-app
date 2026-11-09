@@ -207,6 +207,8 @@ def _display_state(entry: dict[str, Any]) -> dict[str, str]:
         return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Ready"}
     if status == "staging_missing":
         return {"ui_state": "review", "queue_group": "ready", "ui_state_label": "Needs Recheck"}
+    if status == "paused" and entry.get("user_paused") and progress < 100:
+        return {"ui_state": "paused", "queue_group": "active", "ui_state_label": "Paused"}
     if status in {"stopped", "stalled", "paused"}:
         label = "Complete" if progress >= 100 else "Restarting"
         group = "ready" if progress >= 100 else "active"
@@ -467,6 +469,9 @@ def _doctor_recommendation(item: dict[str, Any], tx_found: bool, staging_ok: boo
     elif status in {"staging_missing", "finalising"}:
         action = "recheck"
         reason = "Transmission says the download is complete, but PiMedia needs to verify the staging files."
+    elif is_user_paused(item):
+        action = "resume"
+        reason = "You paused this download. PiMedia leaves it alone until you resume it."
     elif status in {"stopped", "stalled", "paused"}:
         action = "wait"
         reason = "PiMedia automatically restarts requested downloads and periodically asks trackers for peers."
@@ -556,6 +561,11 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         action = "recheck"
         reason = "Completed but files are missing"
         detail = detail or "Transmission finished, but the staging path is not mounted or the payload moved unexpectedly."
+    elif is_user_paused(item) and progress < 100:
+        level = "info"
+        action = "resume"
+        reason = "Paused"
+        detail = "You paused this download. Resume it to carry on from where it stopped."
     elif status in {"stopped", "stalled", "paused"}:
         level = "warn"
         action = "cancel" if progress < 100 else "recheck"
@@ -577,7 +587,7 @@ def _health_diagnostic(item: dict[str, Any]) -> dict[str, Any]:
         reason = "Downloading"
         detail = detail or _transfer_detail(item, progress) or "Transmission is still working on this download."
 
-    if transmission_id is None and display["queue_group"] == "active":
+    if transmission_id is None and display["queue_group"] == "active" and not is_user_paused(item):
         level = "warn"
         action = "recheck"
         reason = "Transmission link missing"
@@ -841,6 +851,12 @@ def get_item(qid: str) -> Optional[dict[str, Any]]:
     return _queue.get(qid)
 
 
+def get_public_item(qid: str) -> Optional[dict[str, Any]]:
+    """The queue row in the same shape GET /queue returns."""
+    entry = _queue.get(qid)
+    return _serialize(entry) if entry else None
+
+
 def archive_summary() -> dict[str, Any]:
     archived = all_items("archived")
     by_category: dict[str, int] = {}
@@ -909,7 +925,7 @@ def queue_health_snapshot() -> dict[str, Any]:
     ready = all_items("ready")
     failed = all_items("failed")
     archived = all_items("archived")
-    stalled = [item for item in active if str(item.get("status") or "").lower() in {"stalled", "stopped", "paused"}]
+    stalled = [item for item in active if str(item.get("status") or "").lower() in {"stalled", "stopped", "paused"} and not item.get("user_paused")]
     missing = [item for item in ready + failed if str(item.get("status") or "").lower() == "staging_missing"]
     cleanup = [item for item in all_items("moved") if item.get("transmission_cleanup_available")]
     issue_count = len(failed) + len(stalled) + len(missing)
@@ -1082,6 +1098,8 @@ async def auto_recover(options: Optional[dict[str, Any]] = None) -> dict[str, An
             counts["fixed"] += 1
 
     for qid, entry in items:
+        if is_user_paused(entry):
+            continue
         status = str(entry.get("status") or "").lower()
         progress = float(entry.get("progress") or 0)
         tid = entry.get("transmission_id")
@@ -1623,6 +1641,8 @@ async def _auto_resume_after_add(qid: str, delay: float = 8.0) -> None:
         progress = float(entry.get("progress") or 0)
     if progress >= 100 or status in _READY_STATUSES or status in _TERMINAL_STATUSES:
         return
+    if is_user_paused(entry):
+        return
     if status in {"paused", "stalled", "stopped"} or state in {"paused", "stopped"}:
         await resume(qid)
 
@@ -1880,6 +1900,69 @@ async def cancel(qid: str, delete_data: bool = True) -> bool:
     return True
 
 
+def is_user_paused(entry: dict[str, Any]) -> bool:
+    """True while the user has paused this download on purpose.
+
+    Pollers, reconcile and auto-recovery must leave these alone, otherwise
+    they restart the torrent a few seconds after the user paused it.
+    """
+    return bool(entry.get("user_paused")) and str(entry.get("status") or "").lower() == "paused"
+
+
+async def pause(qid: str) -> Optional[dict[str, Any]]:
+    """Stop the torrent in Transmission and keep it paused until resumed.
+
+    Returns the updated entry, or None when the item does not exist.
+    Raises ValueError when the item is not an in-progress download.
+    """
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return None
+        status = str(entry.get("status") or "").lower()
+        progress = float(entry.get("progress") or 0)
+        if is_user_paused(entry):
+            return _serialize(entry)
+        if status not in {"queued", "downloading", "stalled", "stopped", "paused"} or progress >= 100.0:
+            raise ValueError("Only downloads that are still in progress can be paused")
+        tid = entry.get("transmission_id")
+        info_hash = entry.get("info_hash") or entry.get("transmission_hash") or ""
+
+    if tid is None and info_hash:
+        try:
+            tid = await transmission.find_id_by_hash(info_hash)
+        except Exception as e:
+            logger.warning("Transmission find for pause %s failed: %s", qid, e)
+            tid = None
+    if tid is None:
+        raise ValueError("This download is still being added to Transmission. Try again in a few seconds.")
+    await transmission.stop(tid)
+
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry:
+            return None
+        entry["user_paused"] = True
+        entry["paused_at"] = _now()
+        _append_timeline_event(entry, "user_paused", "Paused", "Download paused. It stays paused until you resume it.", "info")
+    await _update(
+        qid,
+        "paused",
+        extra={
+            "transmission_id": tid,
+            "status_message": "Paused",
+            "diagnostic": "",
+            "error": None,
+            "eta": None,
+            "eta_seconds": None,
+            "rate_download_kib": 0,
+            "rate_upload_kib": 0,
+        },
+    )
+    current = get_item(qid)
+    return _serialize(current) if current else None
+
+
 async def resume(qid: str) -> bool:
     async with _lock:
         entry = _queue.get(qid)
@@ -1887,6 +1970,8 @@ async def resume(qid: str) -> bool:
             return False
         tid = entry.get("transmission_id")
         info_hash = entry.get("info_hash") or entry.get("transmission_hash") or ""
+        was_user_paused = is_user_paused(entry)
+        kept_progress = float(entry.get("progress") or 0)
 
     if tid is None and info_hash:
         try:
@@ -1902,6 +1987,27 @@ async def resume(qid: str) -> bool:
     except Exception as e:
         logger.warning("Transmission start %s failed: %s", tid, e)
         return False
+
+    if was_user_paused:
+        async with _lock:
+            entry = _queue.get(qid)
+            if entry:
+                entry["user_paused"] = False
+                entry["paused_at"] = None
+                _append_timeline_event(entry, "user_resumed", "Resumed", "Download resumed.", "info")
+        await _update(
+            qid,
+            "downloading",
+            progress=kept_progress,
+            extra={
+                "transmission_id": tid,
+                "status_message": "Resuming",
+                "diagnostic": "",
+                "error": None,
+                "last_transfer_recovery_at": _now(),
+            },
+        )
+        return True
 
     await _update(
         qid,
@@ -2372,6 +2478,8 @@ async def reconcile_once() -> dict[str, int]:
         status = entry.get("status") or ""
         if status in _MOVED_STATUSES or status == "moving":
             continue
+        if is_user_paused(entry):
+            continue
         if status in _TERMINAL_STATUSES and status not in _REVIVABLE_TERMINAL_STATUSES:
             continue
 
@@ -2712,7 +2820,7 @@ async def poll_once() -> None:
     """Run one Transmission polling pass for active torrent queue entries."""
     async with _lock:
         active = [(qid, entry.copy()) for qid, entry in _queue.items()
-                  if entry.get("status") in _POLL_STATUSES]
+                  if entry.get("status") in _POLL_STATUSES and not is_user_paused(entry)]
 
     for qid, entry in active:
         try:

@@ -78,6 +78,8 @@
   }
 
   function enterSection(section) {
+    // Fixed overlays (sheets, pickers, players) are animated by motion.js.
+    if (getComputedStyle(section).position === 'fixed') return;
     const rect = section.getBoundingClientRect();
     // Skip small toggles (chips, badges, spinners) and anything off screen.
     if (rect.height < 120 || rect.width < 200 || rect.bottom < 0 || rect.top > innerHeight) return;

@@ -102,3 +102,4 @@ def test_media_details_returns_large_artwork(monkeypatch):
 
     assert payload["backdropUrl"] == "https://image.tmdb.org/t/p/w1280/wide.jpg"
     assert payload["posterUrl"] == "https://image.tmdb.org/t/p/w780/tall.jpg"
+

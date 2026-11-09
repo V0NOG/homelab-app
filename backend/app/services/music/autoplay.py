@@ -133,7 +133,22 @@ def build_radio(seed: dict[str, Any], catalog: list[dict[str, Any]], *,
     return out
 
 
+def find_seed(catalog: list[dict[str, Any]], title: str, artist: str, album: str = "") -> dict[str, Any] | None:
+    """Match a non-Navidrome song (local file, preview) to the library, or make a stand-in seed."""
+    t, a = _norm(title), _norm(artist)
+    if not t and not a:
+        return None
+    for song in catalog:
+        if t and a and _norm(song.get("title")) == t and _norm(song.get("artist")) == a:
+            return song
+    # Not in the library (e.g. a "Made for you" preview): seed on the artist so
+    # the radio still finds similar library songs.
+    genre = next((s.get("genre") for s in catalog if a and _norm(s.get("artist")) == a and s.get("genre")), "")
+    return {"id": "", "title": title, "artist": artist, "album": album, "genre": genre or ""}
+
+
 async def similar_songs(song_id: str, *, limit: int = 20, exclude: set[str] | None = None,
+                        title: str = "", artist: str = "", album: str = "",
                         user: Optional[str] = None, password: Optional[str] = None) -> dict[str, Any]:
     song_id = str(song_id or "").strip()
     limit = max(1, min(int(limit or 20), 50))
@@ -145,9 +160,12 @@ async def similar_songs(song_id: str, *, limit: int = 20, exclude: set[str] | No
         raw = resp.get("song")
         seed = nav._song_public(raw) if isinstance(raw, dict) else None
     if seed is None:
+        seed = find_seed(catalog, title, artist, album)
+    if seed is None:
         return {"seed": None, "items": []}
+    seed_id = str(seed.get("id") or "")
     nav_similar, artists = await asyncio.gather(
-        _navidrome_similar(song_id, limit, user, password),
+        _navidrome_similar(seed_id, limit, user, password) if seed_id else asyncio.sleep(0, result=[]),
         _similar_artists(str(seed.get("artist") or "")),
     )
     items = build_radio(seed, catalog, navidrome_similar=nav_similar, similar_artists=artists,
