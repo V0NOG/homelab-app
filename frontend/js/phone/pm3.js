@@ -539,6 +539,13 @@
   // (.pmAbPlayer), which previewPlayer.openExpanded() opens.
   const fmtT = sec => { sec = Math.max(0, Math.floor(Number(sec) || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const npPct = pp => (pp && pp.duration ? Math.max(0, Math.min(100, (pp.time / pp.duration) * 100)) : 0);
+  // A large (1000px+) cover fetched by the server fades in over the embedded
+  // one, which is often a small blurry thumbnail.
+  function npHd(it) {
+    const pp = store('previewPlayer');
+    const m = pp && pp.hiresArtStyle ? /url\("(\/api\/v1\/navidrome\/cover\/_hd[^"]*)"\)/.exec(pp.hiresArtStyle(it)) : null;
+    return m ? `<img class="nphd" src="${esc(m[1])}" alt="" decoding="async" onload="this.classList.add('on')" onerror="this.remove()">` : '';
+  }
   function npArt(it) { return (it && (it.artworkUrl || it.coverUrl || it.thumbnail)) || ''; }
   function npBg(art) { return `<div class="npbg"${art ? ` style="background-image:url(&quot;${esc(art)}&quot;)"` : ''}></div>`; }
   function npHead(label, title) {
@@ -1626,7 +1633,7 @@
       const tg = (k, on, l) => `<button class="ib tg${on ? ' on' : ''}"${act(k)} aria-label="${l}" aria-pressed="${on ? 'true' : 'false'}">${ic(k === 'npshuffle' ? 'shuffle' : 'repeat')}</button>`;
       return `<div class="np">${npBg(art)}<div class="npc">` +
         npHead(it.album ? 'Playing from album' : 'Now playing', it.album || '') +
-        `<div class="npart${pp.playing || pp.loading ? '' : ' paused'}">${img(art, '', it.album || it.title)}</div>` +
+        `<div class="npart${pp.playing || pp.loading ? '' : ' paused'}">${img(art, '', it.album || it.title)}${npHd(it)}</div>` +
         `<div class="npti"><div><b>${esc(it.title || 'Playing')}</b><span${toAlbum}>${esc(artist)}</span></div></div>` +
         `<div class="npsc" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(npPct(pp))}"${act('npseek')}><div class="npbar"><i data-npbar style="width:${npPct(pp).toFixed(2)}%"></i></div><div class="nptm">${npTimes(pp)}</div></div>` +
         `<div class="npctl">${ios() ? '' : tg('npshuffle', pp.shuffle, 'Shuffle')}<button class="ib"${act('prevtrack')} aria-label="Previous">${ic('prev')}</button><button class="ib npp"${act('pp')} aria-label="${pp.playing ? 'Pause' : 'Play'}">${ic(pp$)}</button><button class="ib"${act('nexttrack')} aria-label="Next"${pp.hasNext ? '' : ' disabled'}>${ic('next')}</button>${ios() ? '' : tg('nprepeat', pp.repeat, 'Repeat')}</div>` +

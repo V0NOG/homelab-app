@@ -71,3 +71,31 @@ def test_similar_songs_unknown_seed(monkeypatch):
     monkeypatch.setattr(autoplay.nav, "songs", fake_songs)
     monkeypatch.setattr(autoplay.nav, "_get", fake_get)
     assert asyncio.run(autoplay.similar_songs("nope")) == {"seed": None, "items": []}
+
+
+def test_find_seed_matches_library_song_by_title_and_artist():
+    from app.services.music.autoplay import find_seed
+    catalog = [{"id": "n1", "title": "Midnight City", "artist": "M83", "genre": "Synthpop"}]
+    assert find_seed(catalog, "midnight city", "m83")["id"] == "n1"
+
+
+def test_find_seed_makes_artist_seed_for_songs_outside_the_library():
+    from app.services.music.autoplay import find_seed
+    catalog = [{"id": "n1", "title": "Wait", "artist": "M83", "genre": "Synthpop"}]
+    seed = find_seed(catalog, "Outro", "M83")
+    assert seed["id"] == "" and seed["artist"] == "M83" and seed["genre"] == "Synthpop"
+    assert find_seed(catalog, "", "") is None
+
+
+def test_hires_art_picks_large_itunes_and_deezer_covers():
+    from app.services.music import hires_art
+    rows = [
+        {"artistName": "Someone Else", "collectionName": "Hurry Up", "artworkUrl100": "https://x/a/100x100bb.jpg"},
+        {"artistName": "M83", "trackName": "Midnight City", "collectionName": "Hurry Up, We're Dreaming",
+         "artworkUrl100": "https://is1-ssl.mzstatic.com/image/thumb/a/100x100bb.jpg"},
+    ]
+    url = hires_art.pick_itunes(rows, "M83", "Midnight City (Official Video)", "Hurry Up, We're Dreaming")
+    assert url.endswith("/1200x1200bb.jpg")
+    deezer = [{"title": "Midnight City", "artist": {"name": "M83"}, "album": {"title": "Hurry Up", "cover_xl": "https://d/xl.jpg"}}]
+    assert hires_art.pick_deezer(deezer, "M83", "Midnight City", "") == "https://d/xl.jpg"
+    assert hires_art.pick_deezer(deezer, "Other", "Midnight City", "") == ""

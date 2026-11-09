@@ -1505,6 +1505,7 @@ document.addEventListener('alpine:init', () => {
     autoplay: (() => { try { return localStorage.getItem('hl_music_autoplay') !== 'off'; } catch { return true; } })(),
     autoplayLoading: false,
     _autoplayFor: '',
+    _autoplayPromise: null,
     _audioEl: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
@@ -1663,21 +1664,37 @@ document.addEventListener('alpine:init', () => {
     upcomingQueued() { return this.upcoming().filter(row => !row?.autoplay); },
     upcomingAutoplay() { return this.upcoming().filter(row => row?.autoplay); },
 
-    _maybeAutoplay() {
-      const item = this.item;
-      if (!this.autoplay || !item || item.mediaKind === 'audiobook' || item.provider !== 'navidrome') return;
-      const seedId = String(item.id || '').trim();
-      if (!seedId || this._autoplayFor === this.openKey) return;
+    // Which songs can seed the radio: Navidrome songs by id, and local files,
+    // offline copies and "Made for you" previews by title and artist.
+    _autoplaySeed(item = this.item) {
+      if (!item || item.mediaKind === 'audiobook' || item.mediaKind === 'video') return null;
+      const provider = String(item.provider || '');
+      const src = item.sourceResult || item.selectedSnapshot || {};
+      const title = String(item.track || src.title || src.track || item.title || '').trim();
+      const artist = String(item.artist || src.artist || src.artistName || '').trim();
+      const album = String(item.album || src.album || '').trim();
+      if (provider === 'navidrome') return { id: String(item.id || '').trim() || '_', title, artist, album };
+      if (provider === 'offline' || provider === 'local' || item.recommendationId || item.autoplay || item.sourceLabel === 'Music') {
+        if (!title && !artist) return null;
+        return { id: provider === 'offline' && /^[A-Za-z0-9]{6,}$/.test(String(item.id || '')) ? String(item.id) : '_', title, artist, album };
+      }
+      return null;
+    },
+
+    _maybeAutoplay(force = false) {
+      const seed = this._autoplaySeed();
+      if (!this.autoplay || !seed) return Promise.resolve(false);
+      if (!force && this._autoplayFor === this.openKey) return this._autoplayPromise || Promise.resolve(false);
       const index = this.queue.findIndex(row => row?.key === this.openKey);
       // Only top up when fewer than three songs are left after this one, so a
       // playlist or album plays through before the radio takes over.
-      if (index >= 0 && this.queue.length - 1 - index >= 3) return;
+      if (!force && index >= 0 && this.queue.length - 1 - index >= 3) return Promise.resolve(false);
       const forKey = this.openKey;
       this._autoplayFor = forKey;
       const exclude = this.queue.filter(row => row?.provider === 'navidrome').map(row => String(row.id || '')).filter(Boolean);
       this.autoplayLoading = true;
-      Promise.resolve(API.naviSimilar?.(seedId, 20, exclude)).then(res => {
-        if (this.openKey !== forKey || !this.autoplay) return;
+      const request = Promise.resolve(API.naviSimilar?.(seed.id, 20, exclude, seed)).then(res => {
+        if (this.openKey !== forKey || !this.autoplay) return false;
         const have = new Set(this.queue.map(row => String(row?.id || '')));
         const picks = (res?.items || []).filter(s => s?.id && !have.has(String(s.id))).map(s => {
           const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
@@ -1689,7 +1706,7 @@ document.addEventListener('alpine:init', () => {
             sourceResult: { ...s },
           };
         });
-        if (!picks.length) return;
+        if (!picks.length) throw new Error('no picks');
         // The forward part of the queue runs from the current song to the end
         // of the array (earlier songs only come back by wrapping), so the
         // picks go at the end, after anything the user queued.
@@ -1697,7 +1714,26 @@ document.addEventListener('alpine:init', () => {
         this._prebufferedNext = null;
         this._nextPreloadKey = '';
         this.prebufferNext();
-      }).catch(() => {}).finally(() => { if (this.openKey === forKey) this.autoplayLoading = false; });
+        return true;
+      }).catch(() => {
+        // A slow server or an empty answer must not switch the radio off for
+        // this song: forget the attempt so the next check (or the end of the
+        // song) tries again.
+        if (this._autoplayFor === forKey) this._autoplayFor = '';
+        return false;
+      }).finally(() => {
+        if (this.openKey === forKey) this.autoplayLoading = false;
+        if (this._autoplayPromise === request) this._autoplayPromise = null;
+      });
+      this._autoplayPromise = request;
+      return request;
+    },
+
+    // True when the next song would only come back by wrapping round to the
+    // start of the queue: that is the end of what the user asked to hear.
+    _atQueueEnd() {
+      const index = this.queue.findIndex(row => row?.key === this.openKey);
+      return index < 0 || index >= this.queue.length - 1;
     },
 
     warm(item) {
@@ -1730,6 +1766,22 @@ document.addEventListener('alpine:init', () => {
     coverStyle(item = this.item) {
       const url = item?.artworkUrl || item?.coverUrl || '';
       return url ? `background-image:url("${String(url).replace(/"/g, '%22')}")` : this.artStyle(item);
+    },
+
+    // Sharp cover for the big player views: the server's large artwork first,
+    // the normal (often small, embedded) cover underneath as the fallback.
+    hiresArtStyle(item = this.item) {
+      const base = this.artStyle(item);
+      if (!item || item.mediaKind === 'audiobook') return base;
+      const src = item.sourceResult || {};
+      const artist = item.artist || src.artist || src.artistName || '';
+      const title = src.title || item.title || '';
+      if (!artist || !title) return base;
+      const url = API.naviHiresCoverUrl({ artist, title, album: item.album || src.album || '', coverArt: src.coverArt || item.coverArt || '' });
+      const layer = `url("${url.replace(/"/g, '%22')}")`;
+      return base.startsWith('background-image:')
+        ? base.replace('background-image:', `background-image:${layer},`)
+        : base.replace(/^background:/, `background-size:cover;background-position:center;background-image:${layer},`);
     },
 
     artStyle(item = this.item) {
@@ -1869,6 +1921,19 @@ document.addEventListener('alpine:init', () => {
       if (this.repeat) {
         this.seek(0);
         this._audioEl?.play?.().catch(() => {});
+        return;
+      }
+      // Autoplay: at the end of the queue keep the music going with similar
+      // songs instead of stopping (or looping back to the first song).
+      if (this.autoplay && !this.shuffle && this._atQueueEnd() && this._autoplaySeed()) {
+        const endedKey = this.openKey;
+        const before = this.queue.length;
+        (this._autoplayPromise || this._maybeAutoplay(true)).then(added => {
+          if (this.openKey !== endedKey) return;
+          if (added && this.queue.length > before) this.play(this.queue[before], this.queue);
+          else if (this.hasNext) this.next();
+          else this.playing = false;
+        });
         return;
       }
       if (this.hasNext) this.next();
