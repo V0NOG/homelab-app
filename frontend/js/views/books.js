@@ -187,6 +187,9 @@ function booksView() {
     audioPageTab: 'chapters',
     audioShelfFilter: 'all',
     audioShelfQuery: '',
+    audioShelfSort: 'recent',
+    audioSearchActive: false,
+    audioResultsFor: '',
     audioFindOpen: false,
     bookSeedQuery: '',
     bookSeedResults: [],
@@ -4460,6 +4463,120 @@ function booksView() {
       ];
     },
 
+    audioShelfSorted() {
+      const rows = this.audioShelfItems();
+      const by = this.audioShelfSort;
+      if (by === 'recent') return rows;
+      const text = fn => (a, b) => fn(a).localeCompare(fn(b), undefined, { sensitivity: 'base', numeric: true });
+      if (by === 'title') return [...rows].sort(text(item => this.audioDisplayTitle(item) || ''));
+      if (by === 'author') return [...rows].sort(text(item => this.audioDisplayAuthor(item) || '~'));
+      if (by === 'played') return rows.map(item => ({ item, at: this.audioLastListened(item) })).sort((a, b) => b.at - a.at).map(row => row.item);
+      return rows;
+    },
+
+    // Sliding thumb for the segmented controls on the Audiobooks pages.
+    audioSegSync(el) {
+      const b = el?.querySelector?.('button.on');
+      if (!b || !b.offsetWidth) return;
+      el.style.setProperty('--x', b.offsetLeft + 'px');
+      el.style.setProperty('--w', b.offsetWidth + 'px');
+      el.classList.add('ready');
+    },
+
+    audioSegWatch(el) {
+      if (!el || typeof ResizeObserver !== 'function') return;
+      const ro = new ResizeObserver(() => this.audioSegSync(el));
+      ro.observe(el);
+      el.addEventListener('click', () => requestAnimationFrame(() => this.audioSegSync(el)));
+    },
+
+    audioShelfFilterIndex() {
+      return Math.max(0, this.audioShelfFilters().findIndex(f => f.id === this.audioShelfFilter));
+    },
+
+    audioShelfFilterCount(id) {
+      const keep = this.audioShelfFilter;
+      const q = this.audioShelfQuery;
+      this.audioShelfFilter = id;
+      this.audioShelfQuery = '';
+      const n = this.audioShelfItems().length;
+      this.audioShelfFilter = keep;
+      this.audioShelfQuery = q;
+      return n;
+    },
+
+    // Top-bar search while Audiobooks is open: typing filters what you already
+    // own straight away; Enter (or the button) searches for new ones to download.
+    audioTopTyped() {
+      const q = this.audioQuery.trim();
+      this.audioSearchActive = Boolean(q);
+      if (!q) { this._audioSearchSeq++; this.audioLoading = false; this.audioResults = []; this.audioStatus = ''; }
+    },
+
+    audioRunTopSearch(q = this.audioQuery) {
+      q = String(q || '').trim();
+      if (!q) return;
+      this.audioQuery = q;
+      this.audioPageItem = null;
+      this.audioSearchActive = true;
+      this.audioFindOpen = true;
+      this._audioSearchSeq++;
+      this.audioLoading = false;
+      this.audioResultsFor = q;
+      this.searchAudio();
+      window.requestAnimationFrame(() => document.querySelector('.booksDesktopV2Main, .booksDesktopV2 main')?.scrollTo?.({ top: 0, behavior: 'smooth' }));
+    },
+
+    audioClearSearch() {
+      this._audioSearchSeq++;
+      this.audioLoading = false;
+      this.audioQuery = '';
+      this.audioResults = [];
+      this.audioStatus = '';
+      this.audioResultsFor = '';
+      this.audioSearchActive = false;
+    },
+
+    audioFindFocus() {
+      const input = document.querySelector('.booksDesktopV2GlobalSearch input.pmAbTopInput');
+      if (input && input.offsetParent) { input.focus(); input.select?.(); return; }
+      this.openAudioFind();
+    },
+
+    audioLibraryMatches(q = this.audioQuery) {
+      const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      return this.audioLibraryItems.filter(item => {
+        const hay = [this.audioDisplayTitle(item), this.audioDisplayAuthor(item), item.narrator, item.series].filter(Boolean).join(' ').toLowerCase();
+        return words.every(w => hay.includes(w));
+      }).slice(0, 12);
+    },
+
+    audioResultsStale() {
+      return this.audioQuery.trim() && this.audioQuery.trim() !== (this.audioResultsFor || '');
+    },
+
+    audioTitleKey(text = '') {
+      return String(text || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/[:\-–—].*$/, '').replace(/^(the|a|an)\s+/, '').replace(/[^a-z0-9]+/g, '');
+    },
+
+    // Books ↔ Audiobooks: find the same title in the other library.
+    audioMatchingEbook(item = {}) {
+      const key = this.audioTitleKey(this.audioDisplayTitle(item));
+      if (!key || key.length < 3) return null;
+      return (this.combinedLibraryItems?.() || []).find(book => this.audioTitleKey(this.bookTitle(book)) === key) || null;
+    },
+
+    bookMatchingAudiobook(book = {}) {
+      const key = this.audioTitleKey(this.bookTitle(book));
+      if (!key || key.length < 3) return null;
+      return (this.audioLibraryItems || []).find(item => this.audioTitleKey(this.audioDisplayTitle(item)) === key) || null;
+    },
+
+    audioResultCover(item = {}) {
+      return this.bookCoverUrl(item) || this.bookRealCoverUrl?.(this.audioSearchMetadata) || '';
+    },
+
     audioSummaryLine() {
       const total = this.audioLibraryItems.length;
       if (!total) return 'Nothing here yet. Add one to start listening.';
@@ -4577,10 +4694,10 @@ function booksView() {
 
     openAudioFind() {
       this.audioFindOpen = true;
+      if (this.section !== 'audio') this.setSection('audio');
       this.$nextTick?.(() => {
-        const input = document.querySelector('.pmAbFind input');
-        input?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        input?.focus?.();
+        const input = document.querySelector('.booksDesktopV2GlobalSearch input.pmAbTopInput');
+        if (input && input.offsetParent) { input.focus(); input.select?.(); }
       });
     },
 
