@@ -108,6 +108,12 @@ html.gs-glass {
   html.gs-glass .lkC { color: var(--lk-mute); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html.gs-glass .lkN { color: var(--lk-faint); text-align: right; font-variant-numeric: tabular-nums; }
   html.gs-glass .lkEnd { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  html.gs-glass .lkTi.lkTiX { cursor: pointer; transition: background .15s, color .15s; }
+  html.gs-glass .lkTi.lkTiX:hover, html.gs-glass .lkTi.lkTiX:focus-visible { background: rgba(255,69,58,.3); color: #fff; outline: none; }
+  html.gs-glass .lkX { width: 30px; height: 30px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid var(--lk-edge); background: var(--lk-fill2); color: var(--lk-soft); cursor: pointer; }
+  html.gs-glass .lkX svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  html.gs-glass .lkX:hover:not(:disabled), html.gs-glass .lkX:focus-visible { background: rgba(255,69,58,.9); border-color: transparent; color: #fff; outline: none; }
+  html.gs-glass .lkX:disabled { opacity: .5; cursor: default; }
   html.gs-glass .lkMo { width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--lk-mute); cursor: pointer; }
   html.gs-glass .lkMo:hover { background: var(--lk-fill2); color: var(--lk-ink); }
   html.gs-glass .lkMo svg { width: 16px; height: 16px; fill: currentColor; }
