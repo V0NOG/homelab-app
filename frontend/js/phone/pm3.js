@@ -2378,6 +2378,15 @@
   /* ---------- Manga ---------- */
   const mSeries = p => ({ source: p.src, source_id: p.sid, title: p.t || 'Manga', cover_url: p.img || '' });
   const mParams = m => ({ src: m.source || m.provider || '', sid: m.source_id || m.sourceId || '', t: m.title || '', img: m.cover_url || m.coverUrl || m.image || '' });
+  const MCH_RETRIED = new Set();
+  // Some sources put "1-eng-li 21 hours, 47 minutes" in the title slot; that's
+  // the number plus a scraped age, not a name, so show "Chapter 1" instead.
+  function chTitle(c) {
+    const n = `Chapter ${c.chapter || ''}`.trim();
+    const t = String(c.title || '').replace(/^(?:chapter:?\s*)?\d+(?:\.\d+)?(?:-[a-z]+)*/i, '')
+      .replace(/\b\d+\s+(?:second|minute|hour|day|week|month|year)s?\b.*$/i, '').replace(/\s+(?:new\s+)?available\b.*$/i, '').replace(/^[\s\-:·|]+|[\s\-:·|]+$/g, '');
+    return t && t !== n ? `${n} · ${t}` : n;
+  }
   const mLib = p => items(val('manga')).find(x => x.source === p.src && String(x.source_id) === String(p.sid));
   const chNum = c => { const n = parseFloat(c && c.chapter); return Number.isFinite(n) ? n : null; };
   function chapterFor(chs, lib) {
@@ -2427,6 +2436,17 @@
       return gate([k], 'detail', 'this series', () => {
         const v = val(k) || {};
         const chs = v.chapters || [];
+        // A cached empty list (or a source that came back blank) gets one live
+        // re-check before the page says there are no chapters.
+        if (!chs.length && !MCH_RETRIED.has(k)) {
+          MCH_RETRIED.add(k);
+          D[k] = { status: 'loading', t: Date.now() };
+          API.mangaChapters(p.src, p.sid, true, 2000)
+            .then(v2 => { D[k] = { status: 'ok', v: v2, t: Date.now() }; })
+            .catch(() => { D[k] = { status: 'ok', v, t: Date.now() }; })
+            .finally(() => { if (S.on) render(true); });
+          return skel('detail');
+        }
         const lib = mLib(p);
         const sorted = chs.slice().sort((a, b) => (chNum(b) ?? -1) - (chNum(a) ?? -1));
         const order = ui('mord', 'new');
@@ -2435,14 +2455,14 @@
         const cover = mangaCover(p.img || (lib && (lib.cover_url || lib.series_cover_url)) || '');
         const status = v.chapter_status || {};
         let h = `<div class="bkh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'bki', p.t)}<h1>${esc(p.t || 'Manga')}</h1>` +
-          `<div class="alm">${esc([chs.length ? `${chs.length} chapters` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
+          `<div class="alm">${esc([chs.length ? `${chs.length} chapter${chs.length === 1 ? '' : 's'}` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
         const started = lib && (lib.last_read_chapter_id || lib.current_chapter);
         h += `<div class="dbody">${nextCh ? btn(started ? `Continue · Chapter ${nextCh.chapter || ''}` : `Start · Chapter ${nextCh.chapter || 1}`, { full: 1, ic: 'book', cls: 'big', act: 'mread', p: { ...p, c: nextCh.id || nextCh.source_id, pg: started ? (lib.last_read_page_index || 0) : 0 } }) : ''}` +
           `<div class="albtn">${lib ? btn('Following', { k: softK(), ic: 'check', act: 'munfollow', p: { ...p, lid: lib.id } }) : btn('Follow', { k: softK(), ic: 'plus', act: 'mfollow', p })}${btn('Save offline', { k: softK(), ic: 'get', sheet: 'msave', p })}</div></div>`;
-        if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters yet', s: 'This source has no readable chapters. Try another result in Find manga.' });
+        if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters found', s: `${srcName(p.src) || 'This source'} didn't list any chapters just now. Check again, or try another result in Find manga.`, b: btn('Check again', { k: softK(), act: 'mrefresh', p }) });
         const all = ui('mall', 0);
         h += `<div class="chh"><b>Chapters</b><span class="chc">${chs.length}</span></div><div class="pad">${seg('mord', [['new', 'Newest first'], ['old', 'Oldest first']], order)}</div>` +
-          group(list.slice(0, all ? list.length : 60).map(c => row({ lead: `<span class="chn">${esc(c.chapter || '•')}</span>`, t: c.title && c.title !== `Chapter ${c.chapter}` ? c.title : `Chapter ${c.chapter || ''}`,
+          group(list.slice(0, all ? list.length : 60).map(c => row({ lead: `<span class="chn">${esc(c.chapter || '•')}</span>`, t: chTitle(c),
             s: [c.published_at ? ago(c.published_at) : '', srcName(c.source)].filter(Boolean).join(' · '),
             right: nextCh && (c.id || c.source_id) === (nextCh.id || nextCh.source_id) && started ? pill('Reading', 'new') : '', act: 'mread', p: { ...p, c: c.id || c.source_id } })), { cls: 'chl' }) +
           (list.length > 60 && !all ? `<div class="pad">${btn(`Show all ${list.length} chapters`, { k: ios() ? 'gray' : 'outline', full: 1, act: 'ui:mall:1' })}</div>` : '');
