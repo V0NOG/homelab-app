@@ -34,11 +34,11 @@
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=2" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=6" />
-  <link rel="stylesheet" href="/css/polish.css?v=5" />
+  <link rel="stylesheet" href="/css/polish.css?v=6" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '537';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '538';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -6262,7 +6262,7 @@
 
         <nav class="mangaMobileV2Nav" x-show="section!=='detail' && !mangaMobileAppSwitcherOpen" aria-label="Manga navigation"><button type="button" :class="{active:mangaMobileSectionActive('dashboard')}" @click="setMangaMobileSection('dashboard')"><span><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></span>Discover</button><button type="button" :class="{active:mangaMobileSectionActive('library')}" @click="setMangaMobileSection('library')"><span><svg viewBox="0 0 24 24"><path d="M5 4.5h9a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3Z"/><path d="M8 16.5h9M17 7.5h2a2 2 0 0 1 2 2v10h-4"/></svg></span>Library</button><button type="button" :class="{active:mangaMobileSectionActive('offline')}" @click="setMangaMobileSection('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4"/><path d="M5 18h14v3H5z"/></svg></span>Offline</button><button type="button" :class="{active:mangaMobileSectionActive('reader')}" @click="setMangaMobileSection('reader')"><span><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H12v18H7.5A3.5 3.5 0 0 0 4 23Z"/><path d="M20 5.5A3.5 3.5 0 0 0 16.5 2H12v18h4.5A3.5 3.5 0 0 1 20 23Z"/></svg></span>Reader</button></nav>
 
-        <section class="mangaMobileV2Detail" x-show="section==='detail'" x-cloak><header><button type="button" @click="goBackSection() || setSection('dashboard')"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mangaMobileToggleFollow()" :class="{'is-followed':isFollowed(selected)}" x-text="followLabel()"></button></header><div class="mangaMobileV2DetailHero"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(selected || {})"><i x-show="!cover(selected)" x-text="String(selected?.title || 'M').slice(0,1)"></i></span><div><span class="chip violet" x-text="sourceLabel(selected?.source) || 'Manga'"></span><h2 x-text="selected?.title || 'Manga'"></h2><small x-text="[selected?.author,selected?.status].filter(Boolean).join(' · ') || detailStatus"></small></div></div><p x-text="selected?.description || 'Progress, source availability and chapters stay together. The reader is always one tap away.'"></p><div class="mangaMobileV2DetailActions"><button class="primary" type="button" @click="mangaMobileOpenLatest()" :disabled="!mangaMobileLatestChapter()" x-text="mangaMobileLatestChapter() ? ('Read chapter ' + mangaMobileLatestChapter().chapter) : 'Loading chapters…'"></button><button type="button" @click="mangaMobileDownloadLatest()" :disabled="!mangaMobileLatestChapter() || isChapterOffline(mangaMobileLatestChapter()) || isChapterSaving(mangaMobileLatestChapter())" aria-label="Download latest chapter"><span class="spinner sm" x-show="mangaMobileLatestChapter() && isChapterSaving(mangaMobileLatestChapter())"></span><span x-show="!mangaMobileLatestChapter() || !isChapterSaving(mangaMobileLatestChapter())">↓</span></button></div><section class="mangaMobileV2SourceBox" x-show="mangaMobileSourceRows().length"><header><span><strong>Sources</strong><small>Choose the source for this series.</small></span><span class="chip green" x-text="mangaMobileSourceRows().length + ' online'"></span></header><div><template x-for="row in mangaMobileSourceRows()" :key="'manga-mobile-source:' + row.source + ':' + row.source_id"><button type="button" :class="{active:selected?.source===row.source && selected?.source_id===row.source_id}" @click="mangaMobileChooseSource(row)" x-text="sourceLabel(row.source)"></button></template></div></section><section class="mangaMobileV2ChapterBox"><header><span><strong>Chapters</strong><small x-text="chapterOrder==='desc' ? 'Newest first · tap to read' : 'Oldest first · tap to read'"></small></span><button type="button" @click="offlineDownloadScope='all'; saveOfflineSelection()" :disabled="bulkSaving" x-text="bulkSaving ? 'Downloading…' : 'Download available'"></button></header><div class="mangaMobileV2ChapterTools"><input x-model="chapterFilter" type="search" placeholder="Find a chapter"/><button type="button" @click="toggleCinemaChapterOrder()" x-text="chapterOrder==='desc' ? '↓' : '↑'"></button></div><template x-for="chapter in selectedChapterRows(20)" :key="'manga-mobile-chapter:' + (chapter.id || chapter.source + ':' + chapter.source_id)"><article><button type="button" @click="openChapter(chapter,{returnSection:'detail'})"><span><strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong><small x-text="[chapter.title,sourceLabel(chapter.source),chapter.date].filter(Boolean).join(' · ')"></small></span><span class="chip green" x-show="isChapterOffline(chapter)">Offline</span></button><button type="button" @click="saveOfflineChapter(chapter)" :disabled="isChapterOffline(chapter) || isChapterSaving(chapter)" x-text="isChapterOffline(chapter) ? 'Saved' : (isChapterSaving(chapter) ? 'Saving…' : 'Download')"></button></article></template><div class="mangaMobileV2Empty" x-show="!detailLoading && !selectedChapterRows().length">No chapters found from this source.</div></section></section>
+        <section class="mangaMobileV2Detail" x-show="section==='detail'" x-cloak><header><button type="button" @click="goBackSection() || setSection('dashboard')"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Back</button><button type="button" @click="mangaMobileToggleFollow()" :class="{'is-followed':isFollowed(selected)}" x-text="followLabel()"></button></header><div class="mangaMobileV2DetailHero"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(selected || {})"><i x-show="!cover(selected)" x-text="String(selected?.title || 'M').slice(0,1)"></i></span><div><span class="chip violet" x-text="sourceLabel(selected?.source) || 'Manga'"></span><h2 x-text="selected?.title || 'Manga'"></h2><small x-text="[selected?.author,selected?.status].filter(Boolean).join(' · ') || detailStatus"></small></div></div><p x-text="selected?.description || 'Progress, source availability and chapters stay together. The reader is always one tap away.'"></p><div class="mangaMobileV2DetailActions"><button class="primary" type="button" @click="mangaMobileOpenLatest()" :disabled="!mangaMobileLatestChapter()" x-text="mangaMobileLatestChapter() ? ('Read chapter ' + mangaMobileLatestChapter().chapter) : 'Loading chapters…'"></button><button type="button" @click="mangaMobileDownloadLatest()" :disabled="!mangaMobileLatestChapter() || isChapterOffline(mangaMobileLatestChapter()) || isChapterSaving(mangaMobileLatestChapter())" aria-label="Download latest chapter"><span class="spinner sm" x-show="mangaMobileLatestChapter() && isChapterSaving(mangaMobileLatestChapter())"></span><span x-show="!mangaMobileLatestChapter() || !isChapterSaving(mangaMobileLatestChapter())">↓</span></button></div><section class="mangaMobileV2SourceBox" x-effect="section==='detail' && selected?.source_id && loadMangaSources()" x-show="mangaSourceList().length"><header><span><strong>Sources</strong><small>Choose the site to read this series from.</small></span><span class="chip green" x-text="mangaSourceList().length + ' online'"></span></header><div><button type="button" :class="{active:mangaSourceActive(null)}" @click="chooseMangaSource(null)">Best available</button><template x-for="row in mangaSourceList()" :key="'manga-mobile-source:' + row.source + ':' + row.source_id"><button type="button" :class="{active:mangaSourceActive(row)}" @click="mangaMobileChooseSource(row)" x-text="row.label"></button></template></div></section><section class="mangaMobileV2ChapterBox"><header><span><strong>Chapters</strong><small x-text="chapterOrder==='desc' ? 'Newest first · tap to read' : 'Oldest first · tap to read'"></small></span><button type="button" @click="offlineDownloadScope='all'; saveOfflineSelection()" :disabled="bulkSaving" x-text="bulkSaving ? 'Downloading…' : 'Download available'"></button></header><div class="mangaMobileV2ChapterTools"><input x-model="chapterFilter" type="search" placeholder="Find a chapter"/><button type="button" @click="toggleCinemaChapterOrder()" x-text="chapterOrder==='desc' ? '↓' : '↑'"></button></div><template x-for="chapter in selectedChapterRows(20)" :key="'manga-mobile-chapter:' + (chapter.id || chapter.source + ':' + chapter.source_id)"><article><button type="button" @click="openChapter(chapter,{returnSection:'detail'})"><span><strong x-text="'Chapter ' + (chapter.chapter || '?')"></strong><small x-text="[chapter.title,sourceLabel(chapter.source),chapter.date].filter(Boolean).join(' · ')"></small></span><span class="chip green" x-show="isChapterOffline(chapter)">Offline</span></button><button type="button" @click="saveOfflineChapter(chapter)" :disabled="isChapterOffline(chapter) || isChapterSaving(chapter)" x-text="isChapterOffline(chapter) ? 'Saved' : (isChapterSaving(chapter) ? 'Saving…' : 'Download')"></button></article></template><div class="mangaMobileV2Empty" x-show="!detailLoading && !selectedChapterRows().length">No chapters found from this source.</div></section></section>
 
         <section class="mangaMobileV2Sheet" :class="{show:mangaMobileAppSwitcherOpen}" @click.self="mangaMobileAppSwitcherOpen=false" x-cloak>
           <div><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Manga keeps its own navigation; this opens the rest of your server.</p></span><button type="button" @click="mangaMobileAppSwitcherOpen=false" aria-label="Close">×</button></header>
@@ -6408,6 +6408,14 @@
                     <span class="chip orange" x-show="chapterStatus?.max_chapter" x-text="chapterStatus?.max_chapter ? ('Latest ' + chapterStatus.max_chapter) : ''"></span>
                   </div>
                   <h2 x-text="selected?.title || 'Series detail'"></h2>
+                  <div class="mangaDetailSources" x-effect="section==='detail' && selected?.source_id && loadMangaSources()" x-show="mangaSourceList().length > 1 || mangaSourcesLoading">
+                    <span class="mangaDetailSourcesLabel">Read from</span>
+                    <button type="button" :class="{active: mangaSourceActive(null)}" @click="chooseMangaSource(null)">Best available</button>
+                    <template x-for="row in mangaSourceList()" :key="'detail-source:' + row.source + ':' + row.source_id">
+                      <button type="button" :class="{active: mangaSourceActive(row)}" @click="chooseMangaSource(row)" :title="row.chapter_count ? row.chapter_count + ' chapters' : ''"><span x-text="row.label"></span><small x-show="row.chapter_count" x-text="row.chapter_count"></small></button>
+                    </template>
+                    <span class="spinner sm" x-show="mangaSourcesLoading" aria-label="Finding sources"></span>
+                  </div>
                   <div class="mangaDetailPlotWrap" x-data="{ more: false }">
                     <p class="detailPlot" :class="{'is-expanded': more}" x-text="selected?.description || detailStatus || 'Choose a chapter to read or save offline.'"></p>
                     <button class="mangaDetailMore" type="button" x-show="String(selected?.description || '').length > 260" @click="more = !more" x-text="more ? 'Show less' : 'Read more'"></button>
@@ -6729,6 +6737,7 @@
                 </button>
                 <div class="mangaReaderTopActions">
                   <span class="mangaReaderOfflineBadge" x-show="isChapterOffline(readerChapter)">Available offline</span>
+                  <button class="mangaReaderChromeButton mangaReaderSourceButton" type="button" @click="openReaderOverlay('sources')" :aria-label="'Source: ' + sourceLabel(readerChapter?.source || '') + '. Switch source'" title="Switch source"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span x-text="sourceLabel(readerChapter?.source || '') || 'Source'"></span></button>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleReaderBookmark()" :class="{'is-active': isReaderPageBookmarked()}" :aria-label="isReaderPageBookmarked() ? 'Remove page bookmark' : 'Bookmark page'" title="Bookmark page"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.8L6 21Z"></path></svg></button>
                   <button class="mangaReaderChromeButton is-icon" type="button" @click="toggleCinemaReaderFullscreen()" aria-label="Toggle fullscreen" title="Fullscreen"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg></button>
                 </div>
@@ -6752,6 +6761,7 @@
                   <div class="pmReaderMenu" x-show="mangaMobileReaderMoreOpen" x-transition.opacity.duration.160ms @click.outside="closeMangaMobileReaderMore()" x-cloak role="menu">
                     <button type="button" role="menuitem" @click="closeMangaMobileReaderMore(); mangaMobileExitReader()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5"/><path d="M5.5 10v10h13V10"/></svg><span>Manga home</span></button>
                     <button type="button" role="menuitem" @click="setSection('detail'); closeMangaMobileReaderMore()" :disabled="!selected"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Series details</span></button>
+                    <button type="button" role="menuitem" @click="openReaderOverlay('sources'); closeMangaMobileReaderMore()" :disabled="!readerChapter"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h13l-3-3M20 17H7l3 3"/></svg><span x-text="'Switch source · ' + (sourceLabel(readerChapter?.source || '') || 'current')"></span></button>
                     <button type="button" role="menuitem" @click="openReaderOverlay('pages'); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg><span>Pages and bookmarks</span></button>
                     <button type="button" role="menuitem" @click="saveOfflineChapter(readerChapter); closeMangaMobileReaderMore()" :disabled="$store.app.offlineMode || isChapterOffline(readerChapter)"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span x-text="isChapterOffline(readerChapter) ? 'Saved offline' : 'Save chapter offline'"></span></button>
                     <button type="button" role="menuitem" @click="toggleCinemaReaderFullscreen(); closeMangaMobileReaderMore()"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg><span>Full screen</span></button>
@@ -6765,6 +6775,15 @@
                 <button class="pmReaderDockStep is-next" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)" aria-label="Next chapter" title="Next chapter"><span>Next</span><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
               </nav>
 
+              <div class="mangaReaderSourceBanner" x-show="!readerLoading && readerPages.length && (readerFailedPageCount() >= 2 || readerSlow)" x-cloak @click.stop>
+                <span x-text="readerFailedPageCount() >= 2 ? (readerFailedPageCount() + ' pages did not load from ' + (sourceLabel(readerChapter?.source || '') || 'this source')) : ((sourceLabel(readerChapter?.source || '') || 'This source') + ' is slow to send pages')"></span>
+                <button type="button" @click="openReaderOverlay('sources')">Switch source</button>
+              </div>
+              <div class="mangaReaderEmptyState" x-show="!readerLoading && !readerPages.length && readerChapter" x-cloak @click.stop>
+                <strong>No pages came back for this chapter</strong>
+                <span x-text="readerStatus"></span>
+                <div><button type="button" @click="openChapter(readerChapter, { keepSource: true, returnSection: _readerReturnSection })">Try again</button><button class="is-primary" type="button" @click="openReaderOverlay('sources')">Switch source</button></div>
+              </div>
               <div class="mangaReaderLoading mangaImmersiveLoading" x-show="readerLoading">
                 <span class="spinner"></span>
                 <span x-text="readerStatus || 'Loading chapter…'"></span>
@@ -6773,11 +6792,12 @@
               <template x-if="readerPages.length && readerMode === 'scroll'">
                 <div class="mangaImmersiveStrip" role="region" aria-label="Long strip manga reader">
                   <template x-for="(page, index) in readerPages" :key="'manga-strip-' + index + '-' + (page.url || page.offline_url || page.src)">
-                    <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[index]}">
+                    <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[index], 'is-loading': !readerImageErrors[index] && !readerLoadedPages[index]}">
                       <img :data-reader-page="index" :src="readerPageSrc(page, index)" :style="readerImageStyle()" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" :loading="index < 5 ? 'eager' : 'lazy'" :fetchpriority="index < 2 ? 'high' : 'low'" decoding="async" @load="onCinemaReaderImageLoad(index)" @error="onCinemaReaderImageError(index)" @click.stop="handleCinemaReaderImageClick($event)" />
                       <div class="mangaReaderImageError" x-show="readerImageErrors[index]">
                         <strong x-text="'Page ' + (index + 1) + ' did not load'"></strong>
                         <button type="button" @click="retryCinemaReaderPage(index)">Retry page</button>
+                        <button type="button" @click.stop="openReaderOverlay('sources')">Try another source</button>
                       </div>
                     </figure>
                   </template>
@@ -6798,11 +6818,12 @@
                 <div class="mangaImmersivePaged" role="region" aria-label="Paged manga reader">
                   <div class="mangaImmersiveSpread" :class="{'is-double': readerPagedLayout === 'double'}">
                     <template x-for="page in readerVisiblePages()" :key="'manga-paged-' + page._readerIndex + '-' + (page.url || page.offline_url || page.src)">
-                      <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[page._readerIndex]}">
+                      <figure class="mangaImmersivePageFrame" :class="{'has-error': readerImageErrors[page._readerIndex], 'is-loading': !readerImageErrors[page._readerIndex] && !readerLoadedPages[page._readerIndex]}">
                         <img :data-reader-page="page._readerIndex" :src="readerPageSrc(page, page._readerIndex)" :style="readerImageStyle()" alt="" :width="Number(page.width) || 1000" :height="Number(page.height) || 1500" loading="eager" fetchpriority="high" decoding="async" @load="onCinemaReaderImageLoad(page._readerIndex)" @error="onCinemaReaderImageError(page._readerIndex)" @click.stop="handleCinemaReaderImageClick($event)" />
                         <div class="mangaReaderImageError" x-show="readerImageErrors[page._readerIndex]">
                           <strong x-text="'Page ' + (page._readerIndex + 1) + ' did not load'"></strong>
                           <button type="button" @click="retryCinemaReaderPage(page._readerIndex)">Retry page</button>
+                        <button type="button" @click.stop="openReaderOverlay('sources')">Try another source</button>
                         </div>
                       </figure>
                     </template>
@@ -6897,6 +6918,22 @@
                     </template>
                     <div class="mangaReaderDrawerEmpty" x-show="!readerDrawerPages().length">No bookmarked pages in this chapter yet.</div>
                   </div>
+                </section>
+
+                <section class="mangaReaderPagesPanel mangaReaderSourcesPanel" x-show="readerOverlay === 'sources'" role="dialog" aria-modal="true" aria-label="Choose source">
+                  <header><div><small x-text="'Chapter ' + (readerChapter?.chapter || '?')"></small><h3>Read from</h3></div><button type="button" @click="closeReaderOverlay()" aria-label="Close sources">×</button></header>
+                  <p class="mangaSourceHint">Pages blank or slow? Pick another site. PiMedia remembers your choice for this series.</p>
+                  <div class="mangaSourceList">
+                    <template x-for="row in mangaSourceList()" :key="'reader-source:' + row.source + ':' + row.source_id">
+                      <button type="button" @click="switchReaderSource(row); closeReaderOverlay()" :class="{'is-current': readerChapter?.source === row.source}">
+                        <span><strong x-text="row.label"></strong><small x-text="[row.chapter_count ? row.chapter_count + ' chapters' : '', row.latest_chapter ? 'up to ' + row.latest_chapter : ''].filter(Boolean).join(' · ') || 'Matched source'"></small></span>
+                        <b x-show="readerChapter?.source === row.source">Reading</b>
+                      </button>
+                    </template>
+                    <div class="mangaReaderDrawerEmpty" x-show="mangaSourcesLoading && !mangaSourceList().length"><span class="spinner sm"></span> Looking for this series on other sites…</div>
+                    <div class="mangaReaderDrawerEmpty" x-show="!mangaSourcesLoading && mangaSourceList().length < 2">No other site has this series right now.</div>
+                  </div>
+                  <footer class="mangaSourceFooter" x-show="mangaSourcePref()"><button type="button" @click="chooseMangaSource(null); closeReaderOverlay()">Go back to best available</button></footer>
                 </section>
 
                 <section class="mangaReaderShortcutsPanel" x-show="readerOverlay === 'shortcuts'" role="dialog" aria-modal="true" aria-label="Reader keyboard shortcuts">
@@ -9508,7 +9545,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=526"></script>
+<script defer src="/js/api.js?v=527"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=479"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9523,7 +9560,7 @@
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
-<script defer src="/js/views/manga-cinema.js?v=424"></script>
+<script defer src="/js/views/manga-cinema.js?v=425"></script>
 <script defer src="/js/views/books.js?v=529"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
@@ -9532,7 +9569,7 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=527"></script>
+<script defer src="/js/phone/pm3.js?v=528"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

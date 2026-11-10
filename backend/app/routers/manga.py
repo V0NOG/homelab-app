@@ -169,9 +169,22 @@ def _image_response(content: bytes, media_type: str, cache_state: str) -> Respon
     )
 
 
+# Manga page images are large (often 200 KB - 1 MB) and the Mac's link can be
+# slow, so a 4.5 s budget turned ordinary pages into 502s and empty frames.
+_IMAGE_TIMEOUT = httpx.Timeout(20.0, connect=6.0)
+
+
 async def _fetch_image(url: str):
+    """GET an image, retrying once on a timeout or dropped connection."""
+    try:
+        return await _fetch_image_once(url)
+    except (httpx.TimeoutException, httpx.TransportError):
+        return await _fetch_image_once(url)
+
+
+async def _fetch_image_once(url: str):
     """GET an image, following redirects only to allow-listed public hosts."""
-    async with httpx.AsyncClient(timeout=4.5, follow_redirects=False, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=_IMAGE_TIMEOUT, follow_redirects=False, trust_env=False) as client:
         for _ in range(_MAX_IMAGE_REDIRECTS + 1):
             if not _image_url_allowed(url) or not await _host_is_public(url):
                 raise HTTPException(status_code=400, detail="Unsupported manga image host")
@@ -250,6 +263,19 @@ async def manga_series(source: str, source_id: str, refresh: bool = Query(False)
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Source request failed: {exc}")
+
+
+@router.get("/series/{source}/{source_id}/sources")
+async def manga_series_sources(
+    source: str,
+    source_id: str,
+    title: str = Query("", max_length=300),
+    refresh: bool = Query(False),
+    _claims=Depends(require_auth),
+):
+    if source not in registry.SOURCES:
+        raise HTTPException(status_code=404, detail=f"Unknown manga source: {source}")
+    return {"sources": await registry.series_sources(source, source_id, title=title, refresh=refresh)}
 
 
 @router.get("/series/{source}/{source_id}/chapters")

@@ -2638,7 +2638,8 @@
           `<div class="alm">${esc([chs.length ? `${chs.length} chapter${chs.length === 1 ? '' : 's'}` : '', status.max_chapter ? `up to ${status.max_chapter}` : '', lib && Number(lib.unread_count) ? `${lib.unread_count} new` : ''].filter(Boolean).join(' · '))}</div></div>`;
         const started = lib && (lib.last_read_chapter_id || lib.current_chapter);
         h += `<div class="dbody">${nextCh ? btn(started ? `Continue · Chapter ${nextCh.chapter || ''}` : `Start · Chapter ${nextCh.chapter || 1}`, { full: 1, ic: 'book', cls: 'big', act: 'mread', p: { ...p, c: nextCh.id || nextCh.source_id, pg: started ? (lib.last_read_page_index || 0) : 0 } }) : ''}` +
-          `<div class="albtn">${lib ? btn('Following', { k: softK(), ic: 'check', act: 'munfollow', p: { ...p, lid: lib.id } }) : btn('Follow', { k: softK(), ic: 'plus', act: 'mfollow', p })}${btn('Save offline', { k: softK(), ic: 'get', sheet: 'msave', p })}</div></div>`;
+          `<div class="albtn">${lib ? btn('Following', { k: softK(), ic: 'check', act: 'munfollow', p: { ...p, lid: lib.id } }) : btn('Follow', { k: softK(), ic: 'plus', act: 'mfollow', p })}${btn('Save offline', { k: softK(), ic: 'get', sheet: 'msave', p })}</div></div>` +
+          group([row({ icon: 'manga', t: 'Read from', v: mSrcPref(p) ? (mSrcPref(p).label || srcName(mSrcPref(p).source)) : 'Best available', chev: 1, sheet: 'msrc', p })], { f: 'Pages blank or slow? Pick another site for this series.' });
         if (!chs.length) return h + empty({ ic: 'manga', t: 'No chapters found', s: `${srcName(p.src) || 'This source'} didn't list any chapters just now. Check again, or try another result in Find manga.`, b: btn('Check again', { k: softK(), act: 'mrefresh', p }) });
         const all = ui('mall', 0);
         h += `<div class="chh"><b>Chapters</b><span class="chc">${chs.length}</span></div><div class="pad">${seg('mord', [['new', 'Newest first'], ['old', 'Oldest first']], order)}</div>` +
@@ -2651,6 +2652,24 @@
     },
   };
 
+  // Which site to read a series from. Shared with the full reader, which
+  // takes each chapter from this source when it has it.
+  const mSrcKey = p => { const t = String(p.t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return t ? 'hl_manga_source_pref:' + t : ''; };
+  function mSrcPref(p) {
+    try { const r = JSON.parse(localStorage.getItem(mSrcKey(p)) || 'null'); return r && r.source && r.source_id ? r : null; } catch { return null; }
+  }
+  SH.msrc = p => {
+    const k = 'msrc:' + p.src + ':' + p.sid;
+    need(k, () => API.mangaSeriesSources(p.src, p.sid, p.t || ''), 600000);
+    const pref = mSrcPref(p);
+    return { title: 'Read from', body: gate([k], 'list', 'sources', () => {
+      const rows = ((val(k) || {}).sources || []);
+      const best = row({ icon: 'sparkle', t: 'Best available', s: 'PiMedia picks a site for each chapter', right: pref ? '' : pill('Using', 'ok'), act: 'msrcpick', p: { ...p, ps: '', psid: '' } });
+      return group([best, ...rows.map(r => row({ t: r.label || srcName(r.source), s: [r.chapter_count ? `${r.chapter_count} chapters` : '', r.latest_chapter ? `up to ${r.latest_chapter}` : ''].filter(Boolean).join(' · '),
+        right: pref && pref.source === r.source && pref.source_id === r.source_id ? pill('Using', 'ok') : '', act: 'msrcpick', p: { ...p, ps: r.source, psid: r.source_id, pl: r.label || '' } }))],
+        { f: rows.length < 2 ? 'No other site has this series right now.' : 'Your pick is remembered for this series.' });
+    }) };
+  };
   SH.msave = p => ({
     title: 'Save for offline reading',
     body: group([5, 10, 25].map(n => row({ icon: 'get', t: `Next ${n} chapters`, s: 'From where you are reading', act: 'msave', p: { ...p, n } })), { f: 'Saved chapters read with no connection, from Saved on this phone.' }),
@@ -3532,6 +3551,14 @@
         render(true);
         API.mangaChapters(p.src, p.sid, true, 2000).then(v2 => { D[k2] = { status: 'ok', v: v2, t: Date.now() }; render(true); toast('Chapters up to date'); })
           .catch(e => { D[k2] = { status: 'error', err: e, t: Date.now() }; render(true); });
+        break;
+      }
+      case 'msrcpick': {
+        const key = mSrcKey(p);
+        try { if (p.ps) localStorage.setItem(key, JSON.stringify({ source: p.ps, source_id: p.psid, label: p.pl || '' })); else localStorage.removeItem(key); } catch { /* private mode */ }
+        closeSheet();
+        render(true);
+        toast(p.ps ? `Reading from ${p.pl || srcName(p.ps)}` : 'Using the best available source');
         break;
       }
       case 'mread': {
