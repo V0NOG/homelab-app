@@ -479,6 +479,34 @@ html.gs-glass {
   html.gs-glass .mangaLibraryDetailPanel { justify-items: center !important; text-align: center; }
   html.gs-glass .mangaLibraryDetailPanel :is(button, .btn) { justify-content: center !important; text-align: center !important; }
   html.gs-glass .mangaDesktopUpdateRows > .queueRow.mangaLibraryRow > :first-child { width: 44px !important; height: 62px !important; }
+
+  /* Manga › Following / New chapters inspector: chapter list as kit rows (not pill buttons) */
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters { gap: 2px !important; margin-top: 18px !important; padding-top: 4px; border-top: 1px solid var(--lk-line) !important; text-align: left; max-height: 360px; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header { padding: 12px 2px 8px !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header strong { font-size: 13px !important; font-weight: 800 !important; color: var(--lk-ink) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header small { font-size: 11.5px !important; color: var(--lk-faint) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article { grid-template-columns: minmax(0, 1fr) 34px !important; align-items: center !important; gap: 6px; min-height: 0 !important; padding: 0 4px 0 0; border: 0 !important; border-radius: 12px; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article:hover { background: var(--lk-fill) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:first-child {
+    display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; align-items: center !important; gap: 10px !important;
+    height: auto !important; min-height: 0 !important; padding: 9px 4px 9px 10px !important; border: 0 !important; border-radius: 12px !important;
+    background: none !important; color: var(--lk-ink) !important; text-align: left !important; justify-content: stretch !important;
+  }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:first-child span { display: block; min-width: 0; text-align: left; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article strong { font-size: 13px !important; font-weight: 700 !important; color: var(--lk-ink) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article small { margin-top: 2px !important; font-size: 11.5px !important; font-weight: 500 !important; color: var(--lk-mute) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article i {
+    display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--lk-edge);
+    background: var(--lk-fill2); color: var(--lk-soft) !important; font-size: 11.5px !important; font-weight: 700; font-style: normal;
+  }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article:hover i { background: var(--lk-on); border-color: transparent; color: var(--lk-on-ink) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:last-child {
+    display: grid !important; place-items: center !important; width: 32px !important; height: 32px !important; min-height: 0 !important; padding: 0 !important;
+    border-radius: 50% !important; border: 1px solid var(--lk-edge) !important; background: var(--lk-fill) !important; color: var(--lk-soft) !important;
+  }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:last-child:hover:not(:disabled) { background: var(--lk-fill2) !important; color: var(--lk-ink) !important; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:last-child:disabled { opacity: .45; cursor: default; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters svg { width: 16px !important; height: 16px !important; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 }
 
 /* Light theme follow-ups from the 1100px sweep */
