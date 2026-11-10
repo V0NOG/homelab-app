@@ -4504,6 +4504,11 @@ function booksView() {
         || rows[0] || null;
     },
 
+    // Desktop shows the side panel; tablets open the audiobook page on tap.
+    audioWideLayout() {
+      return window.innerWidth >= 1024;
+    },
+
     audioIsSelected(item) {
       const sel = this.audioSelectedItem();
       return Boolean(sel) && this.audioKey(sel) === this.audioKey(item);

@@ -59,5 +59,5 @@ def test_switcher_closes_and_recommendations_do_not_wait_for_library():
 
     assert "this.mangaDesktopAppSwitcherOpen = false" in script
     assert '<button class="active" type="button" @click="mangaMobileVisitApp(\'manga_cinema\')">' in html
-    assert "this.loadRecommendations();\n        Promise.allSettled([this.loadSources(), this.loadLibrary()]);" in script
+    assert "this.loadRecommendations();\n        Promise.allSettled([this.loadSources(), this.loadLibrary()]).then(() => this.loadDiscover());" in script
     assert "const fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in script

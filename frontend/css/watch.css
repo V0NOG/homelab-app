@@ -316,8 +316,13 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 .pmBrowseBill .txt > :nth-child(3) { animation-delay: .1s; }
 .pmBrowseBill .txt > :nth-child(4) { animation-delay: .15s; }
 .pmBrowseBill .txt > :nth-child(5) { animation-delay: .2s; }
-.pmBrowseBar { position: sticky; top: 64px; z-index: 5; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; margin: 0 -24px; padding: 16px 24px 12px; background: linear-gradient(180deg, rgba(10,14,20,.86), rgba(10,14,20,.62)); -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5); border-bottom: 1px solid rgba(255,255,255,.07); }
-.pmBrowse.hasHero .pmBrowseBar { margin-top: -30px; }
+.pmBrowseBar { position: sticky; top: 76px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 4px 0 0; padding: 14px 14px 14px 24px; border-radius: 22px; border: 1px solid rgba(232,244,255,.13); background-color: rgba(26,41,55,.6); background-image: linear-gradient(140deg, rgba(255,255,255,.17), rgba(255,255,255,.035) 42%, rgba(255,255,255,.01) 64%, rgba(190,220,240,.08)); -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5); box-shadow: inset 0 1px 1px rgba(255,255,255,.3), inset 0 -1px 1px rgba(255,255,255,.05), 0 18px 40px rgba(0,0,0,.28); }
+/* Sort control: the same pill track and white active pill as the top bar. */
+.pmBrowseBar .pmWSort { gap: 2px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.22); border: 1px solid rgba(232,244,255,.13); }
+.pmBrowseBar .pmWSort button { height: 34px; padding: 0 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: rgba(235,241,248,.78); }
+.pmBrowseBar .pmWSort button:hover { color: #fff; background: rgba(255,255,255,.08); }
+.pmBrowseBar .pmWSort button.on { background: rgba(240,244,248,.94); color: #0b1219; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.pmBrowse.hasHero .pmBrowseBar { margin-top: -34px; }
 .pmBrowseTitle small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #5fb0ff; }
 .pmBrowseTitle h1 { margin: 4px 0 0; font-size: clamp(26px, 3vw, 34px); line-height: 1.05; font-weight: 800; letter-spacing: -.035em; }
 .pmBrowse .pmWSort button { transition: background .25s ease, color .25s ease; }
@@ -345,7 +350,7 @@ html .torrentDesktopV3Rail.pmDiscoverRail {
 @keyframes pmBrowseUp { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes pmBrowseFade { to { opacity: 1; } }
 @media (max-width: 1050px) {
-  .pmBrowseBar { margin: 0 -22px; padding: 14px 22px 10px; }
+  .pmBrowseBar { padding: 12px 12px 12px 20px; }
   .pmBrowseGrid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 18px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
