@@ -156,15 +156,15 @@ async def ensure_cover(
 ) -> Path | None:
     key = cache_key(book_id)
     existing = covers.cached_cover(key)
-    if existing and not force:
+    if existing and not force and not covers.needs_upgrade(key, existing, cover_quality):
         return existing
-    if not force and covers._recent_miss(key):
+    if not existing and not force and covers._recent_miss(key):
         return None
     lock = covers._LOCKS.setdefault(covers.cover_key(key), asyncio.Lock())
     async with lock:
-        existing = covers.cached_cover(key)
-        if existing and not force:
-            return existing
+        current = covers.cached_cover(key)
+        if current and current != existing and not force:
+            return current
         fallback: tuple[bytes, str, str] | None = None
 
         def keep(image: tuple[bytes, str] | None, source: str) -> Path | None:
@@ -192,10 +192,12 @@ async def ensure_cover(
             title, guessed = guess_identity(name)
             author = author or guessed
         if title:
-            for url in await covers._lookup_urls(title, author):
+            for url in await covers._lookup_urls(title, author, "", kind="audiobook"):
                 stored = keep(await covers.fetch_image(url), "catalogue")
                 if stored:
                     return stored
+        if existing and (not fallback or covers._image_area(fallback[0]) <= covers._image_area(existing.read_bytes())):
+            return existing
         if fallback:
             stored = covers._store(key, fallback[0], fallback[1], fallback[2] + "-low")
             if stored:

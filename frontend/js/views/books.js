@@ -3079,8 +3079,12 @@ function booksView() {
       // book's own art, or a large catalogue image). Use it before any
       // thumbnail the browser found while browsing.
       const libraryCover = [item.cover_url, item.coverUrl].map(value => String(value || '')).find(value => value.startsWith('/api/v1/books/library-cover') || value.startsWith('/api/v1/books/audiobook-cover')) || '';
+      // Everything else (search results, recommendations, detail pages)
+      // gets a sharp server-cached catalogue cover, with the client's own
+      // thumbnail passed along as a hint and kept as a fallback.
       const candidates = [
 	        libraryCover,
+	        this.bookCatalogCoverUrl(item),
 	        key ? this.bookCoverCache[key] : '',
 	        item.coverUrl,
 	        item.cover_url,
@@ -3092,6 +3096,25 @@ function booksView() {
 	      const url = candidates.find(value => !this.bookCoverBrokenUrls[value]) || '';
 	      if (url.startsWith('/api/v1/books/')) API.primeBookCoverAuth?.();
 	      return url;
+    },
+
+    bookCatalogCoverUrl(item) {
+      if (!item) return '';
+      const isAudio = item?._kind === 'audiobook' || String(item?.category || '').toLowerCase().includes('audio');
+      const identity = isAudio ? this.audioCatalogIdentity(item) : { title: this.bookTitle(item), author: this.bookAuthor(item) };
+      const title = String(identity.title || '').replace(/\.(epub|pdf|mobi|azw3?|txt)$/i, '').trim();
+      const isbn = String(item.isbn || item.isbn13 || item.isbn_13 || '').replace(/[^0-9Xx]/g, '');
+      if ((!title || /^untitled/i.test(title)) && !isbn) return '';
+      const hint = [item.coverUrl, item.cover_url, item.posterUrl, item.poster_url, item.thumbnail, item.image]
+        .map(value => String(value || '').trim())
+        .find(value => /^https?:\/\//.test(value) && !this.bookCoverBrokenUrls[value]) || '';
+      const params = new URLSearchParams({ title: title.slice(0, 200) });
+      const author = String(identity.author || '').trim();
+      if (author && !/^unknown/i.test(author)) params.set('author', author.slice(0, 120));
+      if (isbn.length === 10 || isbn.length === 13) params.set('isbn', isbn);
+      if (isAudio) params.set('kind', 'audiobook');
+      if (hint) params.set('hint', hint.slice(0, 1500));
+      return `/api/v1/books/catalog-cover?${params.toString()}`;
     },
 
     bookCoverLargeUrl(url = '') {
