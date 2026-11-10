@@ -12,6 +12,7 @@ seeds' genres. Results are cached per library for a few hours.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -70,6 +71,20 @@ def _page(alias: str, args: str, size: int = _ROW_SIZE) -> str:
 
 
 async def _query(query: str) -> dict[str, Any]:
+    """One retry after a short pause: AniList sometimes drops or rate-limits a
+    request sent right after another one."""
+    try:
+        return await _query_once(query)
+    except Exception as exc:
+        log.info("AniList query failed (%s: %s), retrying once", type(exc).__name__, exc)
+        await asyncio.sleep(1.5)
+        try:
+            return await _query_once(query)
+        except Exception as retry_exc:
+            raise RuntimeError(f"{type(retry_exc).__name__}: {retry_exc}".rstrip(": ")) from retry_exc
+
+
+async def _query_once(query: str) -> dict[str, Any]:
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, trust_env=False) as client:
         resp = await client.post(
             ANILIST_URL,
@@ -303,6 +318,8 @@ async def discover(library_items: list[dict[str, Any]], refresh: bool = False) -
         "genres": picked,
         "generated_at": int(time.time()),
     }
-    if builder.sections:
+    # A partial result (genre rows missing) is served but not cached, so the
+    # next visit tries again instead of keeping it for hours.
+    if builder.sections and not errors:
         _cache_set(cache_key, payload)
     return payload
