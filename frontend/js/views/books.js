@@ -103,6 +103,8 @@ function booksView() {
     bookReaderTheme: (() => { const t = String(localStorage.getItem('hl_book_reader_theme') || ''); return t === 'paper' ? 'sepia' : (['white', 'sepia', 'gray', 'night'].includes(t) ? t : 'night'); })(),
     bookReaderFont: ['original', 'serif', 'sans'].includes(localStorage.getItem('hl_book_reader_font')) ? localStorage.getItem('hl_book_reader_font') : 'serif',
     bookReaderLayout: localStorage.getItem('hl_book_reader_layout') === 'scroll' ? 'scroll' : 'pages',
+    // How a page changes in "Turn pages" layout: curl (book page turn), slide, or none.
+    bookReaderTurnStyle: ['curl', 'slide', 'none'].includes(localStorage.getItem('hl_book_reader_turn')) ? localStorage.getItem('hl_book_reader_turn') : 'curl',
     bookReaderAaOpen: false,
     bookReaderPage: 0,
     bookReaderPages: 1,
@@ -1016,6 +1018,7 @@ function booksView() {
       const chapter = this.bookReaderSpine[index];
       const host = this.$refs?.bookReaderHost;
       if (!zip || !chapter || !host) return;
+      this.finishBookReaderPageTurn();
       this.bookReaderBusy = true;
       try {
         const file = this.epubZipFile(zip, chapter.path);
@@ -1100,6 +1103,10 @@ function booksView() {
           .pm-cover{height:${m.scroll ? `${imageMax}px` : '100%'};display:flex;align-items:center;justify-content:center;}
           .pm-cover img{max-height:100%!important;max-width:100%!important;width:auto!important;height:auto!important;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.35);}
           ::selection{background:${theme.selection};}
+          .pm-turn{position:fixed;top:0;bottom:0;left:0;width:100%;overflow:hidden;background:${theme.bg};transform-origin:0 50%;-webkit-backface-visibility:hidden;backface-visibility:hidden;pointer-events:none;z-index:3;will-change:transform;box-shadow:0 0 40px rgba(0,0,0,.28);}
+          .pm-turn #pm-flow{transition:none!important;}
+          .pm-turn-gloss{position:absolute;inset:0;opacity:0;pointer-events:none;}
+          .pm-turn-shade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:2;}
         </style></head><body><div id="pm-viewport"><div id="pm-flow">${body}</div></div></body></html>`;
         const target = opts.atEnd ? 1 : Math.max(0, Math.min(1, Number(opts.fraction ?? opts.scrollRatio ?? 0)));
         await new Promise(resolve => {
@@ -1158,14 +1165,184 @@ function booksView() {
     },
 
     zipReaderGoToPage(page) {
-      const { flow, viewport } = this.zipReaderSurface();
+      const { doc, flow, viewport } = this.zipReaderSurface();
       if (!flow || !viewport) return false;
       const next = Math.max(0, Math.min(this.bookReaderPages - 1, page));
       if (next === this.bookReaderPage) return false;
+      const from = this.bookReaderPage;
       this.bookReaderPage = next;
-      flow.style.transform = `translateX(${-next * viewport.clientWidth}px)`;
+      const effect = this.bookReaderTurnEffect();
+      if (effect === 'curl') {
+        this.playBookReaderPageTurn(doc, flow, viewport, from, next);
+      } else {
+        this.finishBookReaderPageTurn();
+        flow.style.transition = effect === 'slide' ? '' : 'none';
+        flow.style.transform = `translateX(${-next * viewport.clientWidth}px)`;
+      }
       this.updateZipBookReaderProgress();
       return true;
+    },
+
+    bookReaderTurnEffect() {
+      let reduce = false;
+      try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
+      if (reduce) return 'none';
+      return ['curl', 'slide', 'none'].includes(this.bookReaderTurnStyle) ? this.bookReaderTurnStyle : 'curl';
+    },
+
+    setBookReaderTurnStyle(style) {
+      this.bookReaderTurnStyle = ['curl', 'slide', 'none'].includes(style) ? style : 'curl';
+      try { localStorage.setItem('hl_book_reader_turn', this.bookReaderTurnStyle); } catch {}
+    },
+
+    finishBookReaderPageTurn() {
+      const turn = this._bookReaderTurn;
+      this._bookReaderTurn = null;
+      if (turn) turn.done();
+    },
+
+    // Page turn, drawn with copies of the page laid over the real one (which
+    // only ever jumps, so progress and taps stay exact). On a two-page spread
+    // the right page lifts at the spine and lands as the new left page, like
+    // a paper book; going back flips the other way. A single page swings away
+    // around its left edge (or swings back in when going back).
+    playBookReaderPageTurn(doc, flow, viewport, from, to) {
+      this.finishBookReaderPageTurn();
+      const W = viewport.clientWidth;
+      const forward = to > from;
+      const made = [];
+      const place = (el, index) => {
+        el.style.transition = 'none';
+        el.style.transform = `translateX(${-index * W}px)`;
+      };
+      try {
+        const spread = Number(doc.defaultView?.getComputedStyle?.(flow)?.columnCount) === 2 && W >= 700;
+        const piece = (index, left, width, origin, spineSide) => {
+          const el = doc.createElement('div');
+          el.className = 'pm-turn';
+          el.style.left = `${left}px`;
+          el.style.width = `${width}px`;
+          el.style.transformOrigin = origin;
+          const copy = flow.cloneNode(true);
+          copy.style.position = 'absolute';
+          copy.style.top = '0';
+          copy.style.left = `${-left}px`;
+          copy.style.width = `${W}px`;
+          place(copy, index);
+          el.appendChild(copy);
+          const gloss = doc.createElement('div');
+          gloss.className = 'pm-turn-gloss';
+          gloss.style.background = `linear-gradient(to ${spineSide}, rgba(0,0,0,.04), rgba(0,0,0,.34))`;
+          el.appendChild(gloss);
+          doc.body.appendChild(el);
+          made.push(el);
+          return { el, gloss };
+        };
+        const shade = doc.createElement('div');
+        shade.className = 'pm-turn-shade';
+        // Copies go after the viewport, so getElementById('pm-flow') still
+        // finds the real page.
+        doc.body.appendChild(shade);
+        made.unshift(shade);
+        const P = 'perspective(2400px) ';
+        const rot = deg => `${P}rotateY(${deg}deg)`;
+        const anims = [];
+        let afterward = null;
+        if (spread) {
+          const half = W / 2;
+          const T = 640;
+          const lift = { duration: T / 2, easing: 'cubic-bezier(.45,0,.85,.55)', fill: 'forwards' };
+          const land = { duration: T / 2, delay: T / 2, easing: 'cubic-bezier(.15,.45,.55,1)', fill: 'both' };
+          let front;
+          let back;
+          if (forward) {
+            piece(from, 0, half, '100% 50%', 'right').el.style.boxShadow = 'none';
+            front = piece(from, half, half, '0 50%', 'left');
+            back = piece(to, 0, half, '100% 50%', 'right');
+            anims.push(front.el.animate({ transform: [rot(0), rot(-90)] }, lift));
+            anims.push(back.el.animate({ transform: [rot(90), rot(0)] }, land));
+          } else {
+            piece(from, half, half, '0 50%', 'left').el.style.boxShadow = 'none';
+            front = piece(from, 0, half, '100% 50%', 'right');
+            back = piece(to, half, half, '0 50%', 'left');
+            anims.push(front.el.animate({ transform: [rot(0), rot(90)] }, lift));
+            anims.push(back.el.animate({ transform: [rot(-90), rot(0)] }, land));
+          }
+          anims.push(front.gloss.animate({ opacity: [0, 1] }, lift));
+          anims.push(back.gloss.animate({ opacity: [1, 0] }, land));
+          anims.push(shade.animate({ opacity: [.28, 0] }, { duration: T, easing: 'ease-out', fill: 'forwards' }));
+          place(flow, to);
+        } else {
+          const T = 560;
+          const timing = { duration: T, easing: forward ? 'cubic-bezier(.4,.05,.6,.95)' : 'cubic-bezier(.3,.6,.35,1)', fill: 'forwards' };
+          const sheet = piece(forward ? from : to, 0, W, '0 50%', 'left');
+          anims.push(sheet.el.animate({ transform: forward ? [rot(0), rot(-100)] : [rot(-100), rot(0)] }, timing));
+          anims.push(sheet.gloss.animate({ opacity: forward ? [0, 1] : [1, 0] }, timing));
+          anims.push(shade.animate({ opacity: forward ? [.32, 0] : [0, .32] }, timing));
+          if (forward) place(flow, to);
+          else afterward = () => place(flow, to);
+        }
+        let finished = false;
+        const turn = {
+          done: () => {
+            if (finished) return;
+            finished = true;
+            anims.forEach(a => { try { a.cancel(); } catch {} });
+            afterward?.();
+            made.forEach(el => el.remove());
+          },
+        };
+        this._bookReaderTurn = turn;
+        Promise.all(anims.map(a => a.finished)).then(() => {
+          if (this._bookReaderTurn === turn) this._bookReaderTurn = null;
+          turn.done();
+        }).catch(() => {});
+      } catch {
+        made.forEach(el => el.remove());
+        place(flow, to);
+      }
+    },
+
+    // Mouse wheel and trackpad: in "Turn pages" one scroll gesture turns one
+    // page (down = next, up = previous). In "Scroll" layout the page scrolls
+    // as normal, and scrolling on past the end of a chapter opens the next one.
+    handleBookReaderWheel(event) {
+      if (!this.bookReaderItem || this.bookReaderKind !== 'epub' || this.bookReaderRenderer !== 'zip') return;
+      if (this.bookReaderAaOpen || this.bookReaderChapterOpen || event.ctrlKey) return;
+      const unit = event.deltaMode === 1 ? 32 : (event.deltaMode === 2 ? 600 : 1);
+      const dy = Number(event.deltaY || 0) * unit;
+      const dx = Number(event.deltaX || 0) * unit;
+      const delta = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+      if (!delta) return;
+      const g = this._bookReaderWheel || (this._bookReaderWheel = { sum: 0, locked: false, timer: 0, at: 0, last: 0 });
+      const now = Date.now();
+      const scroll = this.bookReaderLayout === 'scroll';
+      if (scroll) {
+        const { viewport } = this.zipReaderSurface();
+        if (!viewport) return;
+        const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+        const atEdge = delta > 0 ? viewport.scrollTop >= max - 2 : viewport.scrollTop <= 2;
+        if (!atEdge) { g.sum = 0; return; }
+      } else {
+        event.preventDefault?.();
+      }
+      clearTimeout(g.timer);
+      g.timer = window.setTimeout(() => { g.sum = 0; g.locked = false; g.last = 0; }, 200);
+      const size = Math.abs(delta);
+      // Trackpad momentum keeps sending smaller and smaller deltas; a fresh,
+      // bigger push after a moment is a new gesture even without a pause.
+      if (g.locked && now - g.at > 320 && size > Math.max(24, g.last * 1.6)) g.locked = false;
+      g.last = size;
+      if (g.locked) return;
+      if (g.sum && Math.sign(g.sum) !== Math.sign(delta)) g.sum = 0;
+      g.sum += delta;
+      if (Math.abs(g.sum) < (scroll ? 260 : 36)) return;
+      const forward = g.sum > 0;
+      g.sum = 0;
+      g.locked = true;
+      g.at = now;
+      if (forward) this.bookReaderNext();
+      else this.bookReaderPrev();
     },
 
     async measureBookReaderChapters(zip, spine) {
@@ -1337,8 +1514,18 @@ function booksView() {
     },
 
     setBookReaderLayout(layout) {
-      this.bookReaderLayout = layout === 'scroll' ? 'scroll' : 'pages';
+      const next = layout === 'scroll' ? 'scroll' : 'pages';
+      if (next === this.bookReaderLayout) return;
+      // Read the place in the chapter before the layout changes, so switching
+      // between pages and vertical scroll keeps you where you were.
+      const fraction = this.bookReaderRenderer === 'zip' ? this.zipReaderChapterFraction() : 0;
+      this.finishBookReaderPageTurn();
+      this.bookReaderLayout = next;
       try { localStorage.setItem('hl_book_reader_layout', this.bookReaderLayout); } catch {}
+      if (this.bookReaderRenderer === 'zip' && this._bookReaderZip && !this.bookReaderBusy) {
+        this.displayZipEpubChapter(this.bookReaderSpineIndex, { fraction });
+        return;
+      }
       this.applyBookReaderTheme();
     },
 
@@ -1414,7 +1601,11 @@ function booksView() {
           event.preventDefault();
           this.bookReaderAaOpen = false;
           this.bookReaderChapterOpen = false;
+          return;
         }
+        if (document.fullscreenElement) return;
+        event.preventDefault();
+        this.closeBookReader();
         return;
       }
       if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); this.bookReaderPrev(); }
@@ -1427,6 +1618,7 @@ function booksView() {
       if (!doc || doc.__pimediaReaderControls) return;
       doc.__pimediaReaderControls = true;
       doc.addEventListener('keydown', event => this.handleBookReaderKeydown(event));
+      doc.addEventListener('wheel', event => this.handleBookReaderWheel(event), { passive: false });
       doc.addEventListener('click', event => {
         if (this.bookReaderBusy || this.bookReaderKind !== 'epub') return;
         if (event.defaultPrevented || event.button !== 0) return;
@@ -1453,9 +1645,14 @@ function booksView() {
         const dx = t.clientX - start.x;
         const dy = t.clientY - start.y;
         start = null;
-        if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-        if (dx < 0) this.bookReaderNext();
-        else this.bookReaderPrev();
+        // Left/right swipe, or up/down swipe: up (or left) is the next page.
+        if (Math.abs(dx) >= 45 && Math.abs(dx) >= Math.abs(dy) * 1.4) {
+          if (dx < 0) this.bookReaderNext();
+          else this.bookReaderPrev();
+        } else if (Math.abs(dy) >= 50 && Math.abs(dy) >= Math.abs(dx) * 1.4) {
+          if (dy < 0) this.bookReaderNext();
+          else this.bookReaderPrev();
+        }
       }, { passive: true });
     },
 
@@ -1551,6 +1748,7 @@ function booksView() {
     closeBookReader() {
       this.saveBookReaderProgress();
       if (document.fullscreenElement === this.$refs?.bookReaderShell) document.exitFullscreen?.().catch?.(() => {});
+      this.finishBookReaderPageTurn();
       this.destroyBookReader(true);
       this.bookReaderUrl = '';
       this.bookReaderBuffer = null;
