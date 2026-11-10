@@ -167,6 +167,6 @@ def test_low_resolution_cover_is_kept_when_nothing_better_exists(settings, monke
 
 def test_catalogue_thumbnails_are_upgraded_to_large_images():
     assert covers.upgrade_cover_url("https://covers.openlibrary.org/b/id/1-M.jpg?default=false") == "https://covers.openlibrary.org/b/id/1-L.jpg?default=false"
-    assert covers.upgrade_cover_url("https://is1-ssl.mzstatic.com/x/600x600bb.jpg") == "https://is1-ssl.mzstatic.com/x/1200x1200bb.jpg"
+    assert covers.upgrade_cover_url("https://is1-ssl.mzstatic.com/x/600x600bb.jpg") == "https://is1-ssl.mzstatic.com/x/800x800bb.jpg"
     google = covers.upgrade_cover_url("https://books.google.com/books/content?id=a&printsec=frontcover&img=1&zoom=1&edge=curl")
     assert "edge=curl" not in google and "fife=w800-h1200" in google

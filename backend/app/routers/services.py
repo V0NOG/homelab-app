@@ -833,7 +833,7 @@ async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", al
 
 # How long a list/grid cover waits for a first-time catalogue lookup before
 # showing Navidrome's embedded art (the lookup carries on and is cached).
-_COVER_LOOKUP_WAIT = 4.0
+_COVER_LOOKUP_WAIT = 1.0
 
 
 @router.get("/api/v1/navidrome/cover/{cover_id:path}")

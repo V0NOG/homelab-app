@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
@@ -464,6 +464,28 @@ def _audiobook_tracks_for(book_id: str) -> tuple[Path, list[Path]]:
     return root, tracks
 
 
+_CATALOG_COVER_WAIT = 2.5
+_COVER_CDN_HOSTS = re.compile(
+    r"(^|\.)(mzstatic\.com|openlibrary\.org|books\.google\.[a-z.]+|googleusercontent\.com|"
+    r"media-amazon\.com|ssl-images-amazon\.com|gr-assets\.com|gutenberg\.org)$"
+)
+
+
+def _cover_cdn_url(hint: str) -> str:
+    """The client's catalogue thumbnail as a large https URL, only for known
+    cover CDNs (so this endpoint is never an open redirect)."""
+    url = str(hint or "").strip()
+    if url.startswith("http://"):
+        url = "https://" + url[len("http://"):]
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return ""
+    if not url.startswith("https://") or not _COVER_CDN_HOSTS.search(host):
+        return ""
+    return book_covers.upgrade_cover_url(url)
+
+
 @router.get("/catalog-cover")
 async def books_catalog_cover(
     req: Request,
@@ -482,15 +504,23 @@ async def books_catalog_cover(
     kind = "audiobook" if kind == "audiobook" else "book"
     title = " ".join(title.split())
     author = " ".join(author.split())
+    hint = hint.strip()
     cover = None
     if title or isbn:
-        task = asyncio.ensure_future(catalog_covers.ensure_catalog_cover(
-            title, author, isbn, kind=kind, hint_url=hint.strip(), force=refresh,
-        ))
+        cached, soft = (None, False) if refresh else await asyncio.to_thread(catalog_covers.cached_catalog_state, title, author, isbn, kind)
+        if cached:
+            # Serve what we have straight away; soft art is looked for again
+            # in the background (at most once a day).
+            if soft:
+                catalog_covers.lookup_task(title, author, isbn, kind=kind, hint_url=hint)
+            return FileResponse(cached, headers={"Cache-Control": "private, max-age=604800"})
+        task = catalog_covers.lookup_task(title, author, isbn, kind=kind, hint_url=hint, force=refresh)
         try:
             # Shielded so a slow lookup still finishes and is cached for the
-            # next view even when this request gives up waiting.
-            cover = await asyncio.wait_for(asyncio.shield(task), timeout=10)
+            # next view even when this request stops waiting. Kept short:
+            # each waiting <img> holds one of the browser's ~6 connections to
+            # PiMedia, so long waits stalled every other request on the page.
+            cover = await asyncio.wait_for(asyncio.shield(task), timeout=_CATALOG_COVER_WAIT)
         except asyncio.TimeoutError:
             cover = None
         except Exception as e:
@@ -498,10 +528,16 @@ async def books_catalog_cover(
             cover = None
     if cover:
         return FileResponse(cover, headers={"Cache-Control": "private, max-age=604800"})
+    redirect = _cover_cdn_url(hint)
+    if redirect:
+        # Still looking: show the catalogue thumbnail the client already had
+        # (straight from its CDN) instead of a placeholder. Not cached, so
+        # the next view gets the sharp cached copy.
+        return RedirectResponse(redirect, status_code=307, headers={"Cache-Control": "no-store"})
     svg = catalog_covers.generated_cover_svg(title or "Untitled", author, kind)
     # Short cache: a cover may turn up later (catalogue added it, or the
     # lookup above was still running).
-    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=600", "X-Cover-Fallback": "1"})
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=120", "X-Cover-Fallback": "1"})
 
 
 @router.get("/audiobook-cover")

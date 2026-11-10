@@ -85,8 +85,14 @@ def _author_matches(want: str, got: str) -> bool:
     return want.split()[-1] in got.split()
 
 
+# 800px is sharp on a retina cover card and detail page; 1200px art was
+# 3-4x the bytes for no visible gain and made every page of covers slow to
+# arrive over the Mac's Wi-Fi.
+APPLE_SIZE = 800
+
+
 def apple_large(url: str) -> str:
-    return re.sub(r"/\d+x\d+(bb|cc|sr)?\.(jpg|png|webp)", r"/1200x1200bb.\2", str(url or ""))
+    return re.sub(r"/\d+x\d+(bb|cc|sr)?\.(jpg|png|webp)", rf"/{APPLE_SIZE}x{APPLE_SIZE}bb.\2", str(url or ""))
 
 
 async def _get_json(client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> Any:
@@ -222,6 +228,64 @@ def _area(data: bytes) -> int:
     return size[0] * size[1]
 
 
+def _head(path: Path, size: int = 65536) -> bytes:
+    """First bytes of a cached cover: enough for its pixel size, without
+    reading the whole image on every request."""
+    try:
+        with path.open("rb") as fh:
+            return fh.read(size)
+    except OSError:
+        return b""
+
+
+# At most a few catalogue lookups at once: a page of 40 uncached covers used
+# to start 40 x 4 catalogue searches plus image downloads together.
+_SLOTS: dict[int, asyncio.Semaphore] = {}
+_INFLIGHT: dict[str, asyncio.Task] = {}
+_MAX_LOOKUPS = 4
+
+
+def _slots() -> asyncio.Semaphore:
+    loop_id = id(asyncio.get_running_loop())
+    sem = _SLOTS.get(loop_id)
+    if sem is None:
+        _SLOTS.clear()
+        sem = _SLOTS[loop_id] = asyncio.Semaphore(_MAX_LOOKUPS)
+    return sem
+
+
+def cached_catalog_state(title: str, author: str = "", isbn: str = "", kind: str = "book") -> tuple[Path | None, bool]:
+    """``(cached cover, worth looking again)`` for a title, without any
+    network. Looking again means the art is soft and was last checked more
+    than a day ago."""
+    kind = "audiobook" if kind == "audiobook" else "book"
+    key = catalog_key(title, author, isbn, kind)
+    path = covers.cached_cover(key)
+    if not path:
+        return None, False
+    soft = _quality(_head(path), kind) == "low" and not _fresh(_marker(key, "low"), _LOW_RETRY_SECONDS)
+    return path, soft
+
+
+def lookup_task(title: str, author: str = "", isbn: str = "", *, kind: str = "book", hint_url: str = "", force: bool = False) -> asyncio.Task:
+    """One shared lookup per title: repeat requests for the same cover wait
+    on the same task instead of queueing another lookup."""
+    kind = "audiobook" if kind == "audiobook" else "book"
+    key = catalog_key(title, author, isbn, kind)
+    task = _INFLIGHT.get(key)
+    if task is not None and not task.done():
+        return task
+
+    async def run() -> Path | None:
+        async with _slots():
+            return await ensure_catalog_cover(title, author, isbn, kind=kind, hint_url=hint_url, force=force)
+
+    task = asyncio.ensure_future(run())
+    _INFLIGHT[key] = task
+    task.add_done_callback(lambda t, k=key: _INFLIGHT.pop(k, None) if _INFLIGHT.get(k) is t else None)
+    return task
+
+
 def catalog_key(title: str, author: str = "", isbn: str = "", kind: str = "book") -> str:
     kind = "audiobook" if kind == "audiobook" else "book"
     isbn = _clean_isbn(isbn)
@@ -255,7 +319,7 @@ async def ensure_catalog_cover(
     existing = covers.cached_cover(key)
     # A soft cover is kept, but looked for again once a day in case a
     # catalogue has added a better one.
-    if existing and (force or _quality(existing.read_bytes()[:65536], kind) != "low" or _fresh(_marker(key, "low"), _LOW_RETRY_SECONDS)):
+    if existing and (force or _quality(_head(existing), kind) != "low" or _fresh(_marker(key, "low"), _LOW_RETRY_SECONDS)):
         return existing
     if not existing and not force and _fresh(_marker(key, "miss"), _MISS_RETRY_SECONDS):
         return None
@@ -283,7 +347,7 @@ async def ensure_catalog_cover(
                 return covers._store(key, image[0], image[1], "catalog")
             if quality == "low" and (best is None or _area(image[0]) > _area(best[0])):
                 best = image
-        if existing and (best is None or _area(best[0]) <= _area(existing.read_bytes())):
+        if existing and (best is None or _area(best[0]) <= _area(_head(existing))):
             _marker(key, "low").touch()
             return existing
         if best:

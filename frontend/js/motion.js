@@ -388,9 +388,10 @@
       }
       if (!toShow.size) return;
       // Outermost only: a card inside an appearing backdrop moves with it.
-      const list = [...toShow];
-      list.forEach(el => {
-        for (const other of list) if (other !== el && other.contains(el)) return;
+      // Walk up the tree instead of comparing every pair: a big list render
+      // adds hundreds of nodes and the pairwise check froze the page.
+      toShow.forEach(el => {
+        for (let p = el.parentElement; p; p = p.parentElement) if (toShow.has(p)) return;
         shown(el);
       });
     });
