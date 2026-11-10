@@ -170,3 +170,23 @@ def test_frontend_accepts_gutenberg_as_a_direct_book_source():
     assert "['oceanofpdf', 'gutenberg'].includes" in js
     assert "_src: r.source || this.source" in js
     assert "gutenberg: 'Project Gutenberg'" in js
+
+
+def test_ocean_download_returns_actionable_cooldown(monkeypatch, tmp_path):
+    app = FastAPI()
+    app.include_router(books.router, prefix='/api/v1/books')
+    app.dependency_overrides[require_auth] = lambda: {'sub': 'reader', 'role': 'user'}
+    monkeypatch.setattr(books, 'get_settings', lambda: SimpleNamespace(final_books_dir=tmp_path))
+    async def blocked(*args):
+        raise oceanofpdf.DownloadError('OceanofPDF is cooling down. Try again in 60 seconds.',
+                                      code='provider_cooldown', retry_after=60, status_code=503)
+    monkeypatch.setattr(books.oceanofpdf, 'download_to', blocked)
+    result = TestClient(app).post('/api/v1/books/download', json={
+        'source': 'oceanofpdf', 'title': 'Book', 'extension': 'epub',
+        'download_url': 'https://oceanofpdf.com/authors/author/book/',
+    })
+    assert result.status_code == 503
+    assert result.headers['Retry-After'] == '60'
+    assert result.json()['code'] == 'provider_cooldown'
+    assert '60 seconds' in result.json()['detail']
+    assert not list(tmp_path.glob('*.part'))

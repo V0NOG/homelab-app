@@ -20,6 +20,7 @@ import os
 import re
 import threading
 import random
+import math
 from email.utils import parsedate_to_datetime
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
+import httpx
 from bs4 import BeautifulSoup
 from curl_cffi import requests as cffi_requests
 
@@ -42,7 +44,7 @@ _SEARCH_URL = f"{_BASE}/"
 _FETCH_RESOURCE = f"{_BASE}/Fetching_Resource.php"
 _IMPERSONATE = os.getenv("OCEANOFPDF_IMPERSONATE", "chrome").strip() or "chrome"
 _CDN_HOST_RE = re.compile(r"^fs\d+\.oceanofpdf\.com$")
-_CDN_URL_RE = re.compile(r'https?://fs\d+\.oceanofpdf\.com/[^"\'\s<>]+', re.IGNORECASE)
+_CDN_URL_RE = re.compile(r'(?:https?:)?//fs\d+\.oceanofpdf\.com/[^"\'\s<>]+', re.IGNORECASE)
 _AUTHOR_RE = re.compile(r"Author:\s*(.+?)(?=\s+(?:Language|Genre|\[|$))", re.IGNORECASE)
 _LANG_RE = re.compile(r"Language:\s*([A-Za-z]+)", re.IGNORECASE)
 _DATE_RE = re.compile(r"\b(20\d{2}|19\d{2})\b")
@@ -52,6 +54,18 @@ _SEARCH_TIMEOUT_SECONDS = 8
 _DETAIL_TIMEOUT_SECONDS = 10
 _SEARCH_CACHE_TTL_SECONDS = 15 * 60
 _SEARCH_STALE_SECONDS = 24 * 60 * 60
+
+
+class DownloadError(RuntimeError):
+    """Safe, actionable provider error; never include cookies or signed URLs."""
+
+    def __init__(self, message: str, *, code: str, retryable: bool = False,
+                 retry_after: int = 0, status_code: int = 502):
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+        self.retry_after = retry_after
+        self.status_code = status_code
 
 
 @dataclass
@@ -210,15 +224,18 @@ def _retry_delay(resp) -> float:
     return max(60, min(seconds, 3600))
 
 
-def _request_html(sess, method: str, url: str, *, timeout: float, **kwargs):
+def _request_html(sess, method: str, url: str, *, timeout: float, wait_for_slot: float = 2, **kwargs):
     """Bound provider traffic and try an optional local browser on challenges."""
     global _last_request_at
-    if not _request_lock.acquire(timeout=2):
-        raise RuntimeError("OceanofPDF is busy. Please try again shortly.")
+    if not _request_lock.acquire(timeout=wait_for_slot):
+        raise DownloadError("OceanofPDF is busy with another request. Please try again shortly.",
+                            code="provider_busy", retry_after=5, status_code=503)
     try:
         host = urlparse(url).hostname or ""
         if _cooldowns.get(host, 0) > monotonic():
-            raise RuntimeError("OceanofPDF is cooling down after a blocked request. Please try again shortly.")
+            remaining = max(1, math.ceil(_cooldowns[host] - monotonic()))
+            raise DownloadError(f"OceanofPDF is cooling down after a blocked request. Try again in {remaining} seconds.",
+                                code="provider_cooldown", retry_after=remaining, status_code=503)
         sleep(max(0, _last_request_at + random.uniform(0.5, 1.0) - monotonic()))
         headers = kwargs.pop("headers", None)
         for _ in range(6):
@@ -471,7 +488,8 @@ def _pick_download_form(detail_html: str, preferred_ext: str) -> tuple[str, str]
         if fallback is None:
             fallback = (filename, server_id)
     if fallback is None:
-        raise RuntimeError("No download form found on OceanofPDF page")
+        raise DownloadError("OceanofPDF did not supply a download form for this edition.",
+                            code="missing_download_form", retryable=True)
     return fallback
 
 
@@ -486,22 +504,34 @@ def _decode_cdn_url(value: str) -> str:
     return _html.unescape(value.replace(r"\/", "/"))
 
 
-def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max_hops: int = 4) -> str:
+def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max_hops: int = 6) -> str:
     """POST start_data through the chain of auto-submitting forms until we
     find a signed fs<N>.oceanofpdf.com URL in a response body. With a real
     browser TLS fingerprint, the chain often collapses to a single hop."""
     action = start_url
     data = dict(start_data)
-    seen_actions: set[str] = set()
+    seen_requests: set[tuple] = set()
     for _ in range(max_hops):
-        r = _request_html(sess, "POST", action, data=data, timeout=10, headers={"Referer": referer})
-        if _is_challenge_response(r):
-            raise RuntimeError("OceanofPDF Cloudflare challenge during download resolution. Update the OceanofPDF session cookie.")
-        r.raise_for_status()
-        text = r.text or ""
-        match = _CDN_URL_RE.search(text)
+        key = (action, tuple(sorted(data.items())))
+        if key in seen_requests:
+            break
+        seen_requests.add(key)
+        r = _request_html(sess, "POST", action, data=data, timeout=10, wait_for_slot=60,
+                          headers={"Referer": referer})
+        try:
+            if _is_challenge_response(r):
+                raise DownloadError("OceanofPDF requires browser verification. Please try again in a minute.",
+                                    code="verification_required", retry_after=60, status_code=503)
+            r.raise_for_status()
+            text = r.text or ""
+            response_url = str(r.url)
+        finally:
+            r.close()
+        # Decode before matching: some pages escape the slashes as well as &.
+        match = _CDN_URL_RE.search(_decode_cdn_url(text))
         if match:
-            return _decode_cdn_url(match.group(0))
+            signed = match.group(0)
+            return "https:" + signed if signed.startswith("//") else signed
         soup = BeautifulSoup(text, "html.parser")
         form = soup.find("form", id="my_form") or next(
             (f for f in soup.find_all("form") if "fetching_resource" not in (f.get("action") or "").lower()
@@ -510,30 +540,32 @@ def _follow_form_chain(sess, start_url: str, start_data: dict, referer: str, max
         )
         if not form or not form.get("action"):
             break
-        next_action = urljoin(str(r.url), form["action"])
-        if next_action in seen_actions:
-            break
-        seen_actions.add(next_action)
+        next_action = urljoin(response_url, form["action"])
         next_data: dict[str, str] = {}
         for inp in form.find_all("input"):
             name = inp.get("name")
             if name:
                 next_data[name] = inp.get("value") or ""
-        referer = action
+        referer = response_url
         action = next_action
         data = next_data or data
-    raise RuntimeError("Could not resolve OceanofPDF download URL")
+    raise DownloadError("OceanofPDF's intermediate pages did not provide a download link. Please try this edition again later.",
+                        code="link_resolution_failed", retryable=True)
 
 
 def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
     if not _is_book_link(detail_url):
         raise ValueError("Detail URL must be an oceanofpdf.com /authors/ page")
     sess = _session()
-    r = _request_html(sess, "GET", detail_url, timeout=_DETAIL_TIMEOUT_SECONDS)
-    if _is_challenge_response(r):
-        raise RuntimeError("OceanofPDF Cloudflare challenge. Update the OceanofPDF session cookie.")
-    r.raise_for_status()
-    filename, server_id = _pick_download_form(r.text, preferred_ext)
+    r = _request_html(sess, "GET", detail_url, timeout=_DETAIL_TIMEOUT_SECONDS, wait_for_slot=60)
+    try:
+        if _is_challenge_response(r):
+            raise DownloadError("OceanofPDF requires browser verification. Please try again in a minute.",
+                                code="verification_required", retry_after=60, status_code=503)
+        r.raise_for_status()
+        filename, server_id = _pick_download_form(r.text, preferred_ext)
+    finally:
+        r.close()
     signed = _follow_form_chain(
         sess,
         _FETCH_RESOURCE,
@@ -546,7 +578,7 @@ def _resolve_sync(detail_url: str, preferred_ext: str) -> tuple[str, str]:
     return signed, filename
 
 
-def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:
+def _download_once(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:
     signed, filename = _resolve_sync(detail_url, preferred_ext)
     sess = _session()
     # The fs<N>.oceanofpdf.com origin has hotlink protection that 403s when the
@@ -570,8 +602,12 @@ def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) ->
     tmp = dest.with_suffix(dest.suffix + ".part")
     try:
         if r.headers.get("cf-mitigated", "").lower() == "challenge":
-            raise RuntimeError("OceanofPDF download requires browser verification")
+            raise DownloadError("OceanofPDF's file server requires browser verification. Please try again later.",
+                                code="verification_required", retry_after=60, status_code=503)
         r.raise_for_status()
+        if "text/html" in r.headers.get("Content-Type", "").lower():
+            raise DownloadError("OceanofPDF returned a web page instead of the book. Please try again later.",
+                                code="invalid_file_response", retryable=True)
         total = 0
         with tmp.open("wb") as fh:
             for chunk in r.iter_content(chunk_size=1024 * 256):
@@ -581,11 +617,44 @@ def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) ->
                 if total > max_bytes:
                     raise RuntimeError(f"OceanofPDF download exceeds {max_bytes} byte limit")
                 fh.write(chunk)
+        expected = r.headers.get("Content-Length", "")
+        identity_encoding = r.headers.get("Content-Encoding", "identity").lower() == "identity"
+        if not total or (identity_encoding and expected.isdigit() and total != int(expected)):
+            raise DownloadError("The book download was interrupted before the complete file arrived. Please try again.",
+                                code="incomplete_download", retryable=True)
         tmp.replace(dest)
     finally:
         r.close()
         tmp.unlink(missing_ok=True)
     return total, filename
+
+
+def _download_sync(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:
+    # One fresh resolution retry recovers transient interstitials, expired CDN
+    # signatures and interrupted streams. Never retry local writes, unsafe
+    # destinations, size limits, or a provider's challenge/rate-limit cooldown.
+    for attempt in range(2):
+        try:
+            return _download_once(detail_url, preferred_ext, dest, max_bytes)
+        except DownloadError as exc:
+            failure = exc
+        except (cffi_requests.RequestsError, httpx.HTTPError) as exc:
+            response = getattr(exc, "response", None)
+            status = getattr(response, "status_code", None)
+            if status == 429 or (status == 503 and response.headers.get("Retry-After")):
+                failure = DownloadError("OceanofPDF is limiting requests. Please wait before trying again.",
+                                        code="provider_rate_limit", retry_after=math.ceil(_retry_delay(response)), status_code=503)
+            elif status in {404, 410}:
+                failure = DownloadError("This OceanofPDF edition is no longer available. Choose another edition.",
+                                        code="edition_unavailable")
+            else:
+                failure = DownloadError("OceanofPDF could not finish the download after recovery. Please try again later.",
+                                        code="provider_connection_failed",
+                                        retryable=status is None or status in {403, 408, 500, 502, 503, 504})
+        if not failure.retryable or attempt == 1:
+            raise failure from None
+        logger.info("Retrying OceanofPDF download with a fresh link reason=%s", failure.code)
+        sleep(random.uniform(1, 2))
 
 
 async def download_to(detail_url: str, preferred_ext: str, dest, max_bytes: int) -> tuple[int, str]:

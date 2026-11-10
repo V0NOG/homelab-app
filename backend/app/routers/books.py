@@ -637,7 +637,14 @@ async def books_download(req: Request, claims=Depends(require_auth)):
             dest.with_suffix(dest.suffix + ".part").unlink(missing_ok=True)
         except Exception:
             pass
-        logger.warning("Book download failed source=%s url=%s: %s", source, url_raw, e)
+        if isinstance(e, oceanofpdf.DownloadError):
+            logger.warning("Book download failed source=%s reason=%s", source, e.code)
+            return JSONResponse(
+                {"detail": str(e), "code": e.code, "retry_after": e.retry_after},
+                status_code=e.status_code,
+                headers={"Retry-After": str(e.retry_after)} if e.retry_after else {},
+            )
+        logger.warning("Book download failed source=%s error_type=%s", source, type(e).__name__)
         raise HTTPException(status_code=502, detail=f"{('OceanofPDF' if source == 'oceanofpdf' else 'Project Gutenberg')} download failed")
 
     try:
