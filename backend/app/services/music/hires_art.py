@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import json
 import logging
 import re
@@ -60,7 +61,7 @@ SIZES = ("large", "small")
 
 # Album names that are not the song's own album.
 _COMPILATION_RE = re.compile(
-    r"\b(hits?|hottest|greatest|best of|the best|collection|collected|anthology|essentials?|"
+    r"\b(hits?|hottest|greatest|best of|the best|very best|beginner'?s guide|introducing|collection|collected|anthology|essentials?|"
     r"singles|b-?sides|rarities|promos?|sampler|various|compilation|mixtape|playlist|"
     r"now that'?s what|now \d+|top \d+|chart|ministry of sound|soundtrack|ost|"
     r"live at|live in|unplugged|remix(es)?|karaoke|tribute|music from|youtube|"
@@ -70,12 +71,12 @@ _COMPILATION_RE = re.compile(
 # iTunes song rows: singles/EPs/live/remix/compilation collections.
 _NOT_ALBUM_RE = re.compile(r"\s-\s(single|ep)$|\(live\b|\blive\)|\blive (at|in|from)\b|\bremix(es)?\b|"
                            r"\bkaraoke\b|\btribute\b|\bgreatest hits\b|\bbest of\b|\bcollected\b|"
-                           r"\bhits\b|\banthology\b|\bessential\b|\bcollection\b|\bsingles\b", re.I)
+                           r"\bhits\b|\banthology\b|\bbeginner'?s guide\b|\bvery best\b|\bessential\b|\bcollection\b|\bsingles\b", re.I)
 _ARTIST_SPLIT_RE = re.compile(r"\s*(?:;|,|/|\s&\s|\s\+\s|\s(?:feat\.?|ft\.?|featuring|with|x|vs\.?)\s)\s*", re.I)
 
 
 def _norm(value: Any) -> str:
-    text = str(value or "").casefold().replace("&", "and").replace("’", "'")
+    text = html.unescape(str(value or "")).casefold().replace("&", "and").replace("’", "'")
     # Drop "(feat. X)", "[Official Video]", "- Remastered 2011" and the like,
     # which differ between catalogues and break matching.
     text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", text)
@@ -89,7 +90,7 @@ def search_text(value: Any) -> str:
     """Title for a catalogue search: drops "(feat. X)", "[Official Video]",
     "- Remastered" but keeps "&" and the original words. _norm turns "&"
     into "and", and searching for "Coffee and TV" finds nothing."""
-    text = str(value or "").replace("\u2019", "'")
+    text = html.unescape(str(value or "")).replace("\u2019", "'")
     text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", text)
     text = re.sub(r"\s-\s.*$", " ", text)
     text = re.sub(r"\b(feat|ft|featuring)\b\.?.*$", " ", text, flags=re.I)
@@ -309,7 +310,8 @@ def _q(value: str) -> str:
     return '"' + str(value).replace("\\", " ").replace('"', " ") + '"'
 
 
-async def _find_album(client: httpx.AsyncClient, artist: str, album: str) -> list[tuple[dict, str]]:
+async def _find_album(client: httpx.AsyncClient, artist: str, album: str,
+                      use_mb: bool = True) -> list[tuple[dict, str]]:
     out: list[tuple[dict, str]] = []
     data = await _json(client, _ITUNES, {"term": f"{artist} {album}", "media": "music", "entity": "album", "limit": 25})
     hit = pick_itunes_album((data or {}).get("results") or [], artist, album)
@@ -319,7 +321,7 @@ async def _find_album(client: httpx.AsyncClient, artist: str, album: str) -> lis
     hit = pick_deezer_album((data or {}).get("data") or [], artist, album)
     if hit:
         out.append((hit, "deezer"))
-    if not out:
+    if not out and use_mb:
         data = await _mb(client, "release-group", f"releasegroup:{_q(album)} AND artist:{_q(artist)}")
         hit = pick_mb_release_group((data or {}).get("release-groups") or [], artist, album)
         if hit:
@@ -328,17 +330,24 @@ async def _find_album(client: httpx.AsyncClient, artist: str, album: str) -> lis
 
 
 async def _find_song_album(client: httpx.AsyncClient, artist: str, title: str) -> list[tuple[dict, str]]:
+    """Covers for the song's original studio album.
+
+    MusicBrainz knows which album a song first came out on (iTunes dates
+    reissues and lists best-ofs like "Midlife: A Beginner's Guide to Blur"
+    as plain albums), so ask it for the album name first and then get that
+    album's sharp art by name. iTunes/Deezer song search are the fallback."""
     out: list[tuple[dict, str]] = []
+    data = await _mb(client, "recording",
+                     f"recording:{_q(search_text(title))} AND artist:{_q(artist)} AND primarytype:album AND status:official")
+    mb_hit = pick_mb_recording((data or {}).get("recordings") or [], artist, title)
+    if mb_hit and mb_hit.get("album"):
+        out += [(h, s) for h, s in await _find_album(client, artist, mb_hit["album"], use_mb=False)]
+        out.append((mb_hit, "caa"))
+        return out
     data = await _json(client, _ITUNES, {"term": f"{artist} {search_text(title)}", "media": "music", "entity": "song", "limit": 50})
     hit = pick_itunes_song((data or {}).get("results") or [], artist, title)
     if hit:
         out.append((hit, "itunes"))
-    if not out:
-        data = await _mb(client, "recording",
-                         f"recording:{_q(search_text(title))} AND artist:{_q(artist)} AND primarytype:album AND status:official")
-        hit = pick_mb_recording((data or {}).get("recordings") or [], artist, title)
-        if hit:
-            out.append((hit, "caa"))
     if not out:
         data = await _json(client, _DEEZER_TRACK, {"q": f"artist:{_q(artist)} track:{_q(search_text(title))}", "limit": 25})
         hit = pick_deezer_song((data or {}).get("data") or [], artist, title)
@@ -363,7 +372,7 @@ async def _lookup(client: httpx.AsyncClient, artist: str, title: str, album: str
 # ── cache ────────────────────────────────────────────────────────────────
 
 def _cache_root() -> Path:
-    return Path(get_settings().app_user_data_dir) / "cache" / "music-art-v3"
+    return Path(get_settings().app_user_data_dir) / "cache" / "music-art-v4"
 
 
 def cache_key(artist: str, title: str, album: str) -> str:

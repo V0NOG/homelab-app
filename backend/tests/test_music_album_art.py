@@ -126,3 +126,29 @@ def test_search_text_keeps_ampersand():
     assert art.search_text("Busy Child (Unofficial remaster)") == "Busy Child"
     assert art.search_text("Angel - 2019 Remaster") == "Angel"
     assert art.search_text("Paradise Circus feat. Hope Sandoval") == "Paradise Circus"
+
+
+def test_best_of_names_and_escaped_titles():
+    assert art.is_compilation("Midlife: A Beginner's Guide to Blur (Deluxe Version)")
+    assert art.search_text("Coffee &amp; TV") == "Coffee & TV"
+    assert art._same("Coffee &amp; TV", "Coffee & TV")
+
+
+def test_song_lookup_asks_musicbrainz_for_the_album_then_gets_sharp_art(monkeypatch):
+    seen = {}
+
+    async def fake_mb(client, path, query):
+        return {"recordings": [{"title": "Coffee & TV", "artist-credit": [{"name": "Blur"}], "releases": [
+            {"status": "Official", "date": "1999-03-15", "release-group": {"id": "rg13", "title": "13", "primary-type": "Album"}},
+            {"status": "Official", "date": "2009-06-15", "release-group": {"id": "mid", "title": "Midlife", "primary-type": "Album", "secondary-types": ["Compilation"]}},
+        ]}]}
+
+    async def fake_find_album(client, artist, album, use_mb=True):
+        seen["album"] = album
+        return [({"large": "L13", "small": "S13", "album": album}, "itunes")]
+
+    monkeypatch.setattr(art, "_mb", fake_mb)
+    monkeypatch.setattr(art, "_find_album", fake_find_album)
+    out = asyncio.run(art._find_song_album(None, "Blur", "Coffee & TV"))
+    assert seen["album"] == "13"
+    assert out[0][0]["large"] == "L13" and out[-1][1] == "caa"
