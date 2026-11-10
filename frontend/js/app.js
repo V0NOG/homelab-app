@@ -2635,50 +2635,81 @@ document.addEventListener('alpine:init', () => {
       const D = this.crossfadeSeconds;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       const remaining = dur - a.currentTime;
-      if (!dur || remaining > D + 6 || remaining < 1) return;
-      if (!this._xfCanRun(a)) return;
-      const tail = this._xfTail;
-      if (!tail) {
-        // A few seconds early, load the end of this song on a second element
-        // so it can take over without a gap.
+      if (this._xfSwitchedAt) return;
+      if (!dur || remaining > D + 12 || remaining < 1) {
+        // Seeked back out of the crossfade window: drop the silent tail.
+        if (this._xfTail && remaining > D + 12) this._xfStopTail();
+        return;
+      }
+      if (remaining > D + 10 && !this._xfTail) return;
+      if (!this._xfCanRun(a)) { if (this._xfTail && !this._xfSwitchedAt && a.paused) this._xfStopTail(); return; }
+      if (!this._xfTail) {
+        // About ten seconds early, start the end of this song on a second,
+        // silent element and line it up with the main one. Handing over is
+        // then just swapping the two volumes, so there is no gap or repeat
+        // (seeking at the last moment left a cut and replayed a moment).
         this._xfPrepKey = this.openKey;
         const el = new Audio();
         el.preload = 'auto';
         el.setAttribute('playsinline', '');
-        el.addEventListener('loadedmetadata', () => { try { el.currentTime = Math.max(0, dur - D - 1); } catch {} }, { once: true });
+        el.volume = 0;
+        el._xfGood = 0;
         el.addEventListener('timeupdate', () => this._xfApply());
         el.addEventListener('ended', () => this._xfStopTail());
         el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+        el.addEventListener('loadedmetadata', () => {
+          if (this._xfTail !== el) return;
+          try { el.currentTime = Math.min(dur - 0.5, a.currentTime + 0.4); } catch {}
+          el.play().catch(() => { if (this._xfTail === el) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+        }, { once: true });
         this._xfTail = el;
         this._xfSwitchedAt = 0;
         try { el.src = a.currentSrc || a.src; el.load(); } catch { this._xfStopTail(); }
+        this._xfTick();
         return;
       }
-      if (remaining > D || tail._xfStarting || this._xfSwitchedAt) return;
-      // Hand over only when the tail can really play from here. A stream that
-      // can't seek, or isn't buffered yet, ends the song normally instead.
-      const at = a.currentTime + 0.05;
-      let seekable = false;
-      try { for (let i = 0; i < tail.seekable.length; i++) if (tail.seekable.start(i) <= at && tail.seekable.end(i) >= at + 1) seekable = true; } catch {}
-      if (tail.readyState < 2 || !seekable) { if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); } return; }
-      tail._xfStarting = true;
+      this._xfSync();
+      const tail = this._xfTail;
+      if (!tail || remaining > D) return;
+      if (tail._xfGood < 2 || tail.paused) {
+        // Not lined up in time: let this song end normally.
+        if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); }
+        return;
+      }
       const fromKey = this.openKey;
-      try { tail.currentTime = at; tail.volume = Math.max(0, Math.min(1, a.volume)); } catch {}
-      tail.play().then(() => {
-        if (this._xfTail !== tail || this.openKey !== fromKey || a.paused || Math.abs(tail.currentTime - a.currentTime) > 1.5) {
-          if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
-          return;
+      try { tail.playbackRate = 1; tail.volume = Math.max(0, Math.min(1, a.volume)); a.volume = 0; } catch {}
+      tail._xfFrom = tail.currentTime;
+      tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
+      this._xfSwitchedAt = Date.now();
+      this._xfAdvancing = true;
+      try { this.next(); } finally { this._xfAdvancing = false; }
+      if (this.openKey === fromKey) {
+        try { a.volume = 1; } catch {}
+        this._xfSkipKey = fromKey; this._xfStopTail(); return;
+      }
+      this._xfTick();
+    },
+
+    // Keep the silent tail in step with the main element: a big gap is
+    // re-seeked, a small one is closed by playing the tail slightly faster or
+    // slower. Two readings within 15 ms in a row count as lined up.
+    _xfSync() {
+      const tail = this._xfTail, a = this._audioEl;
+      if (!tail || this._xfSwitchedAt || !a || tail.paused || tail.readyState < 3 || tail.seeking) return;
+      const drift = tail.currentTime - a.currentTime;
+      try {
+        if (Math.abs(drift) > 0.6) {
+          tail._xfGood = 0;
+          tail.playbackRate = 1;
+          tail.currentTime = a.currentTime + 0.35;
+        } else if (Math.abs(drift) > 0.015) {
+          tail._xfGood = 0;
+          tail.playbackRate = Math.max(0.85, Math.min(1.15, 1 - drift * 1.5));
+        } else {
+          tail.playbackRate = 1;
+          tail._xfGood = Math.min(10, (tail._xfGood || 0) + 1);
         }
-        tail._xfFrom = tail.currentTime;
-        tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
-        this._xfSwitchedAt = Date.now();
-        this._xfAdvancing = true;
-        try { this.next(); } finally { this._xfAdvancing = false; }
-        if (this.openKey === fromKey) { this._xfSkipKey = fromKey; this._xfStopTail(); return; }
-        this._xfTick();
-      }).catch(() => {
-        if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
-      });
+      } catch {}
     },
 
     // Equal-power curves keep the loudness even through the overlap. Both are
@@ -2699,7 +2730,8 @@ document.addEventListener('alpine:init', () => {
         if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
         if (p >= 1) this._xfFadeIn = false;
       }
-      if (!this._xfFadeIn && !(this._xfTail && this._xfSwitchedAt)) { clearInterval(this._xfTimer); this._xfTimer = null; }
+      if (this._xfTail && !this._xfSwitchedAt) this._xfSync();
+      if (!this._xfFadeIn && !this._xfTail) { clearInterval(this._xfTimer); this._xfTimer = null; }
     },
 
     _xfTick() {
