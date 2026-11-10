@@ -520,6 +520,28 @@ async def books_audiobook_cover(req: Request, id: str = Query("", max_length=120
     return FileResponse(cover, headers={"Cache-Control": "private, max-age=86400"})
 
 
+@router.get("/audiobook-chapters")
+async def books_audiobook_chapters(id: str = Query("", max_length=1200), _user=Depends(require_auth)):
+    """Chapters of one library audiobook in whole-book time: from
+    Audiobookshelf when it knows the book, else the chapters embedded in the
+    files, else one per file."""
+    from app.services.media import audiobook_chapters
+    from app.services.media.library_scan import _natural_key
+
+    root, paths = await asyncio.to_thread(_audiobook_tracks_for, id)
+    paths = sorted(paths, key=lambda p: _natural_key(p.name))
+    tracks = []
+    for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        tracks.append({"rel": str(path.relative_to(root)), "filename": path.name, "size": stat.st_size, "mtime": stat.st_mtime})
+    if not tracks:
+        raise HTTPException(status_code=404, detail="Audiobook has no audio files")
+    return await audiobook_chapters.chapters_for(id, tracks, root)
+
+
 @router.get("/library-match")
 async def books_library_match(
     title: str = Query("", max_length=240),

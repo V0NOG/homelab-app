@@ -1537,6 +1537,9 @@ document.addEventListener('alpine:init', () => {
 
   // Preview Player — one global audio surface so a preview keeps playing
   // when its recommendation row scrolls away or the user changes tabs.
+  // Crossfade state that holds Web Audio objects and buffers. Kept outside
+  // the store so Alpine doesn't wrap it in proxies (identity checks below).
+  const pmXf = { tail: null, buf: null, ctx: null };
   Alpine.store('previewPlayer', {
     openKey: '',
     audioUrl: '',
@@ -1564,8 +1567,6 @@ document.addEventListener('alpine:init', () => {
     crossfadeSupported: (() => {
       try { const t = document.createElement('audio'); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; }
     })(),
-    _xfTail: null,
-    _xfPrepKey: '',
     _xfSkipKey: '',
     _xfAdvancing: false,
     _xfFadeIn: false,
@@ -1594,6 +1595,14 @@ document.addEventListener('alpine:init', () => {
     panelTab: 'chapters',
     menu: '',
     progressTick: 0,
+    // Real chapters per book id (from /api/v1/books/audiobook-chapters):
+    // Audiobookshelf's list, the chapters inside an .m4b, or one per file.
+    bookChapters: {},
+    _chapterLoads: {},
+    _lastChapterIndex: -1,
+    _sleepChapterEnd: 0,
+    _scrubScope: '',
+    _scrubPending: null,
 
     get active() {
       return !!(this.openKey && this.item);
@@ -1613,6 +1622,11 @@ document.addEventListener('alpine:init', () => {
     },
 
     get hasNext() {
+      if (this.item?.mediaKind === 'audiobook') {
+        const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+        const idx = tracks.findIndex(x => x.key === this.openKey);
+        return idx >= 0 && idx < tracks.length - 1;
+      }
       return this.queue.length > 1 && this.queue.some(x => x && x.key !== this.openKey);
     },
 
@@ -1696,6 +1710,8 @@ document.addEventListener('alpine:init', () => {
       this.time = 0;
       this._resumeTime = normalised.mediaKind === 'audiobook' ? this._loadAudiobookResume(key) : 0;
       if (normalised.mediaKind === 'audiobook' && this.isAudiobookFinished(normalised.bookItem)) this.setAudiobookFinished(normalised.bookItem, false);
+      if (normalised.mediaKind === 'audiobook') this.loadChapters(normalised.bookItem);
+      this._lastChapterIndex = -1;
       this._lastResumeSavedAt = 0;
       this.loading = true;
       this.playing = false;
@@ -1942,6 +1958,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     next() {
+      if (this.item?.mediaKind === 'audiobook' && this.chapterInfo()) { this.nextChapter(); return; }
       // At the end of the queue, Next (also from the lock screen) moves on to
       // the radio picks, the same way the end of a song does.
       if (this._radioAtEnd()) { this._continueRadio(); return; }
@@ -1958,6 +1975,8 @@ document.addEventListener('alpine:init', () => {
     nextCandidate() {
       if (!this.hasNext) return null;
       const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
+      // An audiobook plays its files in order, never shuffled or wrapped.
+      if (this.item?.mediaKind === 'audiobook') return this.queue.slice(idx + 1).find(x => x?.mediaKind === 'audiobook') || null;
       const ordered = this.shuffle
         ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
         : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
@@ -1991,6 +2010,14 @@ document.addEventListener('alpine:init', () => {
     },
 
     previous() {
+      if (this.item?.mediaKind === 'audiobook') {
+        if (this.chapterInfo()) { this.previousChapter(); return; }
+        const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+        const idx = tracks.findIndex(x => x.key === this.openKey);
+        if (this.time > 4 || idx <= 0) this.seek(0);
+        else this.play(tracks[idx - 1], this.queue);
+        return;
+      }
       if (this.time > 4 || this.queue.length < 2) {
         this.seek(0);
         return;
@@ -2021,6 +2048,9 @@ document.addEventListener('alpine:init', () => {
           try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
           return;
         }
+        if (this.hasNext) this._nextFile();
+        else this.playing = false;
+        return;
       }
       if (this.repeat) {
         this.seek(0);
@@ -2116,14 +2146,27 @@ document.addEventListener('alpine:init', () => {
       this.seek((e.clientX - rect.left) / rect.width);
     },
 
-    _seekFromClientX(clientX, element = this._scrubElement) {
+    _seekFromClientX(clientX, element = this._scrubElement, final = false) {
       const rect = element?.getBoundingClientRect?.();
       if (!rect?.width || !Number.isFinite(clientX)) return;
-      this.seek((clientX - rect.left) / rect.width);
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const scope = this._scrubScope;
+      const data = scope ? this.chapterData() : null;
+      if (data && (scope === 'chapter' || scope === 'book')) {
+        const info = this.chapterInfo();
+        const target = scope === 'chapter' && info
+          ? info.start + frac * Math.max(0, info.length - 0.5)
+          : frac * Math.max(0, data.duration - 1);
+        this.seekBook(target, !final);
+        return;
+      }
+      this.seek(frac);
     },
 
-    beginScrub(e) {
+    beginScrub(e, scope = '') {
       if (!this.active || !this.duration || Alpine.store('nowPlaying')?.display?.kind !== 'preview') return;
+      this._scrubScope = this.item?.mediaKind === 'audiobook' ? String(scope || '') : '';
+      this._scrubPending = null;
       this._scrubbing = true;
       this._scrubPointerId = e.pointerId;
       this._scrubElement = e.currentTarget;
@@ -2138,9 +2181,11 @@ document.addEventListener('alpine:init', () => {
 
     endScrub(e) {
       if (!this._scrubbing || (this._scrubPointerId !== null && e.pointerId !== this._scrubPointerId)) return;
-      this._seekFromClientX(e.clientX);
+      this._seekFromClientX(e.clientX, this._scrubElement, true);
       try { this._scrubElement?.releasePointerCapture?.(e.pointerId); } catch {}
       this._scrubbing = false;
+      this._scrubScope = '';
+      this._scrubPending = null;
       this._scrubPointerId = null;
       this._scrubElement = null;
     },
@@ -2151,8 +2196,9 @@ document.addEventListener('alpine:init', () => {
       const it = this.item;
       const book = it.mediaKind === 'audiobook';
       const art = it.artworkUrl || it.coverUrl || it.artworkThumbUrl || it.imageUrl || it.thumbnail || it.selectedSnapshot?.artworkUrl || it.selectedSnapshot?.coverUrl || '';
+      const chapter = book ? this.chapterInfo() : null;
       const meta = {
-        title: it.title || 'Preview',
+        title: (chapter && chapter.count > 1 ? chapter.title : '') || it.title || 'Preview',
         artist: it.artist || it.sub || it.uploader || '',
         album: book ? (it.bookTitle || it.album || 'Audiobook') : (it.album || ''),
         artwork: window.pmMediaArtwork([art || '/icons/pwa-512.png']),
@@ -2194,7 +2240,7 @@ document.addEventListener('alpine:init', () => {
       // Songs always get Next: with one song queued it starts the radio.
       // A missing handler greys the button out on the iOS lock screen, and it
       // was only set when the song started, before the radio picks arrived.
-      const canNext = this.hasNext || (!book && this.autoplay && !!this._autoplaySeed());
+      const canNext = book ? this.canNextChapter() : (this.hasNext || (this.autoplay && !!this._autoplaySeed()));
       set('nexttrack', canNext ? () => this.next() : null);
     },
 
@@ -2311,7 +2357,7 @@ document.addEventListener('alpine:init', () => {
       // The pause that close() sends while switching songs does not count.
       // (By the time that event arrives the element is already playing the
       // next song, so paused is false.)
-      if (this._xfTail && this._audioEl?.paused) this._xfStopTail();
+      if (pmXf.tail && this._audioEl?.paused) this._xfStopTail();
       this.playing = false;
       try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
@@ -2322,6 +2368,19 @@ document.addEventListener('alpine:init', () => {
       this._syncMediaPosition();
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
         this._saveAudiobookResume();
+      }
+      if (this.item?.mediaKind === 'audiobook') {
+        const info = this.chapterInfo();
+        if (info && info.index !== this._lastChapterIndex) {
+          this._lastChapterIndex = info.index;
+          this._syncMediaSession();
+        }
+        if (info && this.sleepMode === 'chapter' && this._sleepChapterEnd && this.bookPosition() >= this._sleepChapterEnd - 0.3) {
+          this._sleepChapterEnd = 0;
+          this.sleepMode = '';
+          try { a?.pause(); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+        }
       }
       if (this.sleepAt && Date.now() >= this.sleepAt) {
         this.sleepAt = 0;
@@ -2412,6 +2471,7 @@ document.addEventListener('alpine:init', () => {
 
     setSleep(mode = '') {
       this.sleepMode = String(mode || '');
+      this._sleepChapterEnd = this.sleepMode === 'chapter' ? (this.chapterInfo()?.end || 0) : 0;
       this.sleepAt = /^\d+$/.test(this.sleepMode) ? Date.now() + Number(this.sleepMode) * 60000 : 0;
       this.menu = '';
       if (this.sleepMode) {
@@ -2473,7 +2533,7 @@ document.addEventListener('alpine:init', () => {
         ? book.tracks
         : ((book?.rel || book?.path) ? [{ rel: book.rel || book.path, size: book.size || 0 }] : []);
       const count = tracks.length;
-      const empty = { started: false, finished: this.isAudiobookFinished(book), trackIndex: 0, count, time: 0, duration: 0, percent: 0, leftSeconds: 0, totalSeconds: 0, chapterLeft: 0, secondsPerByte: 0 };
+      const empty = { started: false, finished: this.isAudiobookFinished(book), trackIndex: 0, count, time: 0, duration: 0, percent: 0, leftSeconds: 0, totalSeconds: this.chapterData(book)?.duration || 0, chapterLeft: 0, secondsPerByte: 0, chapter: null };
       if (!count || empty.finished) return empty;
       const rows = this._readJson('hl_audiobook_progress_v1', {}) || {};
       let best = null;
@@ -2493,7 +2553,18 @@ document.addEventListener('alpine:init', () => {
       let totalSeconds = 0;
       let leftSeconds = 0;
       let secondsPerByte = 0;
-      if (duration > 0 && currentSize > 0 && totalSize > 0) {
+      const data = this.chapterData(book);
+      let chapter = null;
+      if (data && data.tracks[best.index]) {
+        // Exact lengths from the server instead of the file-size estimate.
+        totalSeconds = data.duration;
+        const elapsed = Number(data.tracks[best.index].offset || 0) + time;
+        percent = Math.round(elapsed / totalSeconds * 100);
+        leftSeconds = Math.max(0, totalSeconds - elapsed);
+        const ci = this._chapterAt(data, elapsed);
+        const row = data.chapters[ci];
+        chapter = { index: ci, count: data.chapters.length, title: row.title || `Chapter ${ci + 1}`, left: Math.max(0, Number(row.end || 0) - elapsed) };
+      } else if (duration > 0 && currentSize > 0 && totalSize > 0) {
         secondsPerByte = duration / currentSize;
         totalSeconds = totalSize * secondsPerByte;
         const before = sizes.slice(0, best.index).reduce((a, b) => a + b, 0);
@@ -2506,7 +2577,7 @@ document.addEventListener('alpine:init', () => {
       return {
         started: true, finished: false, trackIndex: best.index, count, time, duration,
         percent: Math.max(0, Math.min(100, percent)), leftSeconds, totalSeconds,
-        chapterLeft: Math.max(0, duration - time), secondsPerByte,
+        chapterLeft: chapter ? chapter.left : Math.max(0, duration - time), secondsPerByte, chapter,
       };
     },
 
@@ -2523,9 +2594,185 @@ document.addEventListener('alpine:init', () => {
       return this.item?.mediaKind === 'audiobook' ? (this.item.bookItem || null) : null;
     },
 
+    _nextFile() {
+      const next = this.nextCandidate();
+      if (next) this.play(next, this.queue);
+      else this.playing = false;
+    },
+
+    // ── Chapters ────────────────────────────────────────────────────────────
+    // Book time = where a file starts in the book + the time in that file.
+    async loadChapters(book = this.currentBook()) {
+      const id = this.audiobookId(book);
+      if (!id || this.bookChapters[id] || this._chapterLoads[id]) return this.bookChapters[id] || null;
+      const stored = (this._readJson('hl_audiobook_chapters_v1', {}) || {})[id];
+      if (stored?.chapters?.length) this.bookChapters = { ...this.bookChapters, [id]: stored };
+      if (typeof API?.audiobookChapters !== 'function' || book?._offline && navigator.onLine === false) return stored || null;
+      this._chapterLoads[id] = API.audiobookChapters(id).then(data => {
+        if (!data?.chapters?.length) return null;
+        const row = { chapters: data.chapters, tracks: data.tracks || [], duration: Number(data.duration || 0), source: data.source || '', savedAt: Date.now() };
+        this.bookChapters = { ...this.bookChapters, [id]: row };
+        try {
+          const all = this._readJson('hl_audiobook_chapters_v1', {}) || {};
+          all[id] = row;
+          const trimmed = Object.fromEntries(Object.entries(all).sort((a, b) => Number(b[1]?.savedAt || 0) - Number(a[1]?.savedAt || 0)).slice(0, 40));
+          localStorage.setItem('hl_audiobook_chapters_v1', JSON.stringify(trimmed));
+        } catch {}
+        if (this.audiobookId(this.currentBook()) === id) { this._lastChapterIndex = -1; this._syncMediaSession(); }
+        return row;
+      }).catch(() => null).finally(() => { delete this._chapterLoads[id]; });
+      return this._chapterLoads[id];
+    },
+
+    // Chapter data for a book, only when it still matches the book's files.
+    chapterData(book = this.currentBook()) {
+      const id = this.audiobookId(book);
+      const data = id ? this.bookChapters[id] : null;
+      if (!data?.chapters?.length || !data.duration) return null;
+      const rels = (book?.tracks || []).map(track => track.rel || track.path);
+      if (rels.length && (rels.length !== data.tracks.length || rels.some((rel, i) => data.tracks[i]?.rel !== rel))) return null;
+      return data;
+    },
+
+    _trackIndexOf(key = this.openKey) {
+      const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+      const idx = tracks.findIndex(x => x.key === key);
+      return idx >= 0 ? idx : Number(this.item?.trackIndex || 0);
+    },
+
+    bookPosition() {
+      const data = this.chapterData();
+      if (!data) return Number(this.time || 0);
+      return Number(data.tracks[this._trackIndexOf()]?.offset || 0) + Number(this.time || 0);
+    },
+
+    _chapterAt(data, position) {
+      let index = 0;
+      data.chapters.forEach((row, i) => { if (position + 0.25 >= Number(row.start || 0)) index = i; });
+      return index;
+    },
+
+    // The chapter playing now: index, title, and where it sits in the book.
+    chapterInfo() {
+      if (this.item?.mediaKind !== 'audiobook') return null;
+      const data = this.chapterData();
+      if (!data) return null;
+      const position = this.bookPosition();
+      const index = this._chapterAt(data, position);
+      const row = data.chapters[index];
+      const start = Number(row.start || 0);
+      const end = Math.max(start, Number(row.end || 0) || (data.chapters[index + 1]?.start ?? data.duration));
+      const length = Math.max(0.1, end - start);
+      const elapsed = Math.max(0, Math.min(length, position - start));
+      return {
+        index, count: data.chapters.length, title: row.title || `Chapter ${index + 1}`,
+        start, end, length, elapsed, left: Math.max(0, length - elapsed),
+        percent: elapsed / length * 100, position, duration: data.duration,
+        bookPercent: data.duration ? Math.min(100, position / data.duration * 100) : 0,
+      };
+    },
+
+    // Chapter start points as a % of the book, for the markers on the book bar.
+    chapterMarks() {
+      const data = this.chapterData();
+      if (!data || data.chapters.length < 2) return [];
+      return data.chapters.slice(1).map(row => Math.max(0, Math.min(100, Number(row.start || 0) / data.duration * 100)));
+    },
+
+    // Go to a point in book time, switching file when it is in another one.
+    // While dragging, a point in another file waits until the finger lifts.
+    seekBook(position, dragging = false) {
+      const data = this.chapterData();
+      if (!data) return;
+      const target = Math.max(0, Math.min(Number(position) || 0, data.duration - 0.5));
+      let trackIndex = 0;
+      data.tracks.forEach((track, i) => { if (target >= Number(track.offset || 0)) trackIndex = i; });
+      const inFile = Math.max(0, target - Number(data.tracks[trackIndex]?.offset || 0));
+      if (trackIndex === this._trackIndexOf()) {
+        this.time = inFile;
+        if (this._audioEl) { try { this._audioEl.currentTime = inFile; } catch {} }
+        this._syncMediaPosition();
+        if (!dragging) this._saveAudiobookResume();
+        return;
+      }
+      if (dragging) { this._scrubPending = { trackIndex, inFile }; return; }
+      this.playTrackAt(trackIndex, inFile);
+    },
+
+    goToChapter(index) {
+      const data = this.chapterData();
+      const row = data?.chapters?.[index];
+      if (!row) return;
+      this.seekBook(Number(row.start || 0) + 0.01);
+      if (this._audioEl?.paused) this._audioEl.play().catch(() => {});
+    },
+
+    nextChapter() {
+      const info = this.chapterInfo();
+      if (!info) { if (this.hasNext) this._nextFile(); return; }
+      if (info.index < info.count - 1) this.goToChapter(info.index + 1);
+    },
+
+    // Like a music app: back to the start of this chapter, or to the one
+    // before when it has only just started.
+    previousChapter() {
+      const info = this.chapterInfo();
+      if (!info) return;
+      if (info.elapsed > 4 || info.index === 0) this.seekBook(info.start + 0.01);
+      else this.goToChapter(info.index - 1);
+    },
+
+    canNextChapter() {
+      const info = this.chapterInfo();
+      return info ? info.index < info.count - 1 : this.hasNext;
+    },
+
+    // What the big player's seek bar shows: the chapter playing now when the
+    // book has chapters, otherwise the file.
+    seekView() {
+      void this.time;
+      const info = this.chapterInfo();
+      if (info) {
+        const prog = this.audiobookProgress(this.currentBook());
+        return {
+          chapters: true,
+          title: info.count > 1 ? info.title : 'Whole book',
+          head: `${this.formatLong(info.left)} left in ${info.count > 1 ? 'chapter' : 'book'}`,
+          elapsed: info.elapsed, remaining: info.left, percent: info.percent,
+          middle: info.count > 1 ? `Chapter ${info.index + 1} of ${info.count} · ${Math.round(info.bookPercent)}% · ${this.formatLong(prog.leftSeconds)} left` : '',
+          bookPercent: info.bookPercent,
+        };
+      }
+      const prog = this.audiobookProgress(this.currentBook());
+      const many = prog.count > 1;
+      return {
+        chapters: false,
+        title: many ? (this.item?.title || ('Chapter ' + ((this.item?.trackIndex || 0) + 1))) : 'Whole book',
+        head: this.duration ? `${this.formatLong(Math.max(0, this.duration - this.time))} left in ${many ? 'chapter' : 'book'}` : '',
+        elapsed: this.time, remaining: Math.max(0, this.duration - this.time),
+        percent: this.duration ? this.time / this.duration * 100 : 0,
+        middle: many && prog.totalSeconds ? `Book ${prog.percent}% · ${this.formatLong(prog.leftSeconds)} left` : (many ? `Chapter ${(this.item?.trackIndex || 0) + 1} of ${prog.count}` : ''),
+        bookPercent: prog.percent,
+      };
+    },
+
     chapterRows() {
       void this.progressTick;
       const book = this.currentBook();
+      const data = this.chapterData(book);
+      if (data) {
+        const info = this.chapterInfo();
+        return data.chapters.map((row, index) => {
+          const current = info?.index === index;
+          const length = Math.max(0, Number(row.end || 0) - Number(row.start || 0));
+          return {
+            key: `ch:${index}:${row.start}`, index, current, played: !!info && index < info.index,
+            title: row.title || `Chapter ${index + 1}`,
+            meta: current ? `${this.formatLong(info.left)} left` : (length ? this.formatTime(length) : ''),
+            percent: current ? Math.round(info.percent) : 0,
+          };
+        });
+      }
       const progress = book ? this.audiobookProgress(book) : null;
       const sizes = (book?.tracks || []).map(track => Number(track.size || 0));
       return this.queue.filter(x => x?.mediaKind === 'audiobook').map((track, index) => {
@@ -2533,7 +2780,7 @@ document.addEventListener('alpine:init', () => {
         const played = progress && !current && index < progress.trackIndex;
         const estimate = progress?.secondsPerByte && sizes[index] ? sizes[index] * progress.secondsPerByte : 0;
         return {
-          track, index, current, played,
+          key: track.key, index, current, played,
           title: track.title || `Chapter ${index + 1}`,
           meta: current
             ? (this.duration ? `${this.formatLong(Math.max(0, this.duration - this.time))} left` : 'Now playing')
@@ -2543,7 +2790,15 @@ document.addEventListener('alpine:init', () => {
       });
     },
 
+    // A row of the chapter list: a real chapter when the book has them,
+    // otherwise a file.
     playChapter(index, startAt = 0) {
+      if (this.chapterData()) { this.goToChapter(index); return; }
+      this.playTrackAt(index, startAt);
+    },
+
+    // Play one file of the book from a point in it (bookmarks, resume).
+    playTrackAt(index, startAt = 0) {
       const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
       const track = tracks[index];
       if (!track) return;
@@ -2573,7 +2828,8 @@ document.addEventListener('alpine:init', () => {
       const trackIndex = Number(this.item?.trackIndex || 0);
       const time = Math.floor(Number(this.time || 0));
       if (list.some(row => row.trackIndex === trackIndex && Math.abs(row.time - time) < 3)) return;
-      list.push({ trackIndex, time, chapter: this.item?.title || `Chapter ${trackIndex + 1}`, createdAt: Date.now() });
+      const chapter = this.chapterInfo();
+      list.push({ trackIndex, time, chapter: (chapter && chapter.count > 1 ? chapter.title : '') || this.item?.title || `Chapter ${trackIndex + 1}`, createdAt: Date.now() });
       rows[id] = list.slice(-200);
       try { localStorage.setItem('hl_audiobook_bookmarks_v1', JSON.stringify(rows)); } catch {}
       this.progressTick += 1;
@@ -2651,10 +2907,10 @@ document.addEventListener('alpine:init', () => {
     // ── Crossfade ───────────────────────────────────────────────────────────
     // The page keeps ONE <audio> element for music (it holds the lock-screen
     // session, see play()). So at the crossfade point the end of the current
-    // song moves to a separate element (_xfTail) and fades out there, while
-    // the main element moves on to the next song and fades it in. iPhone and
-    // iPad Safari ignore audio.volume, so crossfade is off there
-    // (crossfadeSupported) and playback works exactly as before.
+    // song plays through Web Audio from a decoded copy (_xfTail) and fades out
+    // there, while the main element moves on to the next song and fades it
+    // in. iPhone and iPad Safari ignore audio.volume, so crossfade is off
+    // there (crossfadeSupported) and playback works exactly as before.
     setCrossfade(on) {
       this.crossfade = !!on;
       try { localStorage.setItem('hl_music_crossfade', this.crossfade ? 'on' : 'off'); } catch {}
@@ -2672,7 +2928,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.crossfade || !this.crossfadeSupported || !a || a.paused || !this.playing) return false;
       const kind = this.item?.mediaKind;
       if (kind === 'audiobook' || kind === 'video' || this.repeat || this._scrubbing) return false;
-      if (this._xfSkipKey === this.openKey || this._xfTail && this._xfPrepKey !== this.openKey) return false;
+      if (this._xfSkipKey === this.openKey || pmXf.tail) return false;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       // Short songs, and the end of the queue while radio picks are still
       // being fetched, end normally.
@@ -2682,170 +2938,137 @@ document.addEventListener('alpine:init', () => {
     },
 
     _maybeCrossfade(a) {
-      if (!this.crossfade || !a) return;
+      if (!this.crossfade || !a || pmXf.tail) return;
       const D = this.crossfadeSeconds;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       const remaining = dur - a.currentTime;
-      if (this._xfSwitchedAt) return;
-      if (!dur || remaining > D + 12 || remaining < 1) {
-        // Seeked back out of the crossfade window: drop the silent tail.
-        if (this._xfTail && remaining > D + 12) this._xfStopTail();
+      if (!dur || remaining < 1 || remaining > D + 30) return;
+      if (!this._xfCanRun(a)) return;
+      this._xfPrepare(a);
+      if (remaining > D) return;
+      const buf = pmXf.buf;
+      const ctx = pmXf.ctx;
+      const ready = buf && buf.key === this.openKey && buf.buffer && ctx && ctx.state === 'running';
+      if (!ready) {
+        if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch {} }
+        // Not ready in time: this song ends normally.
+        if (remaining < D - 1.5) this._xfSkipKey = this.openKey;
         return;
       }
-      if (remaining > D + 10 && !this._xfTail) return;
-      if (!this._xfCanRun(a)) { if (this._xfTail && !this._xfSwitchedAt && a.paused) this._xfStopTail(); return; }
-      if (!this._xfTail) {
-        // About ten seconds early, start the end of this song on a second,
-        // silent element and line it up with the main one. Handing over is
-        // then just swapping the two volumes, so there is no gap or repeat
-        // (seeking at the last moment left a cut and replayed a moment).
-        this._xfPrepKey = this.openKey;
-        const el = this._xfElement();
-        el.volume = 0;
-        el.playbackRate = 1;
-        el._xfGood = 0;
-        el._xfHand = null;
-        if (el._xfMeta) el.removeEventListener('loadedmetadata', el._xfMeta);
-        el._xfMeta = () => {
-          el._xfMeta = null;
-          if (this._xfTail !== el) return;
-          try { el.currentTime = Math.min(dur - 0.5, a.currentTime + 0.4); } catch {}
-          el.play().catch(() => { if (this._xfTail === el) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
-        };
-        el.addEventListener('loadedmetadata', el._xfMeta, { once: true });
-        this._xfTail = el;
-        this._xfSwitchedAt = 0;
-        try { el.src = a.currentSrc || a.src; el.load(); } catch { this._xfStopTail(); }
-        this._xfTick();
-        return;
-      }
-      this._xfSync();
-      const tail = this._xfTail;
-      if (!tail || remaining > D) return;
-      if (tail._xfGood < 2 || tail.paused) {
-        // Not lined up in time: let this song end normally.
-        if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); }
-        return;
-      }
-      if (!tail._xfHand) {
-        // Hand over in a quarter of a second while both play the same audio
-        // in step, and only move on once the tail is really playing out loud.
-        // Some browsers pause a second element when it becomes audible; then
-        // the main element simply keeps playing and the song ends normally.
-        try { tail.playbackRate = 1; } catch {}
-        tail._xfHand = { start: performance.now(), fromKey: this.openKey, vol: Math.max(0, Math.min(1, a.volume)), t0: tail.currentTime };
-      }
-      this._xfHandover();
+      this._xfStart(a, buf);
     },
 
-    _xfHandover() {
-      const tail = this._xfTail, a = this._audioEl, h = tail?._xfHand;
-      if (!h || this._xfSwitchedAt || !a) return;
-      const abort = () => {
-        try { a.volume = h.vol || 1; } catch {}
-        this._xfSkipKey = h.fromKey;
-        this._xfStopTail();
-      };
-      if (tail.paused || tail.ended || this.openKey !== h.fromKey || a.paused) { abort(); return; }
-      const k = Math.min(1, (performance.now() - h.start) / 250);
-      try { tail.volume = h.vol * k; a.volume = h.vol * (1 - k); } catch {}
-      if (k < 1) return;
-      if (tail.currentTime < h.t0 + 0.15 || Math.abs(tail.currentTime - a.currentTime) > 0.08) { abort(); return; }
-      const fromKey = h.fromKey;
-      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
-      try { tail.volume = h.vol; a.volume = 0; } catch {}
-      tail._xfHand = null;
-      tail._xfFrom = tail.currentTime;
-      tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
-      tail._xfVol = h.vol;
-      this._xfSwitchedAt = Date.now();
-      this._xfAdvancing = true;
-      try { this.next(); } finally { this._xfAdvancing = false; }
-      if (this.openKey === fromKey) {
-        try { a.volume = 1; } catch {}
-        this._xfSkipKey = fromKey; this._xfStopTail(); return;
-      }
-      this._xfTick();
+    _xfContext() {
+      if (pmXf.ctx) return pmXf.ctx;
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      try { pmXf.ctx = new C(); } catch { pmXf.ctx = null; }
+      return pmXf.ctx;
     },
 
-    // One second element, reused for every crossfade. It is started once
-    // during a tap (play, pause, the Settings switch) so browsers that only
-    // let media play after a user gesture also let it play later on its own.
-    _xfElement() {
-      let el = this._xfSpare;
-      if (el) return el;
-      el = new Audio();
-      el.preload = 'auto';
-      el.setAttribute('playsinline', '');
-      el.addEventListener('timeupdate', () => { if (this._xfTail === el) this._xfApply(); });
-      el.addEventListener('ended', () => { if (this._xfTail === el) this._xfStopTail(); });
-      el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt && el.getAttribute('src')) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
-      this._xfSpare = el;
-      return el;
-    },
-
+    // Browsers only let Web Audio make sound after a tap, so wake it up on
+    // play, pause and the Settings switch.
     _xfUnlock() {
-      if (!this.crossfade || !this.crossfadeSupported || this._xfUnlocked || this._xfTail) return;
+      if (!this.crossfade || !this.crossfadeSupported) return;
       try { if (navigator.userActivation && !navigator.userActivation.isActive) return; } catch {}
-      const el = this._xfElement();
-      try {
-        const n = 1600, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
-        const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
-        v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true);
-        v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
-        const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-        el.volume = 1;
-        el.src = url;
-        el.play().then(() => {
-          this._xfUnlocked = true;
-          if (this._xfTail !== el) { try { el.pause(); } catch {} }
-        }).catch(() => {}).finally(() => setTimeout(() => URL.revokeObjectURL(url), 2000));
-      } catch {}
+      const ctx = this._xfContext();
+      if (ctx && ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch {} }
     },
 
-    // Keep the silent tail in step with the main element: a big gap is
-    // re-seeked, a small one is closed by playing the tail slightly faster or
-    // slower. Two readings within 15 ms in a row count as lined up.
-    _xfSync() {
-      const tail = this._xfTail, a = this._audioEl;
-      if (!tail || tail._xfHand || this._xfSwitchedAt || !a || tail.paused || tail.readyState < 3 || tail.seeking) return;
-      const drift = tail.currentTime - a.currentTime;
+    // About half a minute before the end, fetch and decode this song once and
+    // keep its last part. Decoding plays the file from the start, so its
+    // timing matches the main element exactly. Seeking a second <audio> into
+    // a VBR MP3 landed up to a second off and caused a cut and a replay.
+    _xfPrepare(a) {
+      const key = this.openKey;
+      if (pmXf.buf?.key === key) return;
+      const ctx = this._xfContext();
+      const url = a.currentSrc || a.src;
+      if (!ctx || !/^(https?:|blob:)/.test(url || '')) { this._xfSkipKey = key; return; }
+      const token = { key, buffer: null, start: Math.max(0, a.currentTime - 2) };
+      pmXf.buf = token;
+      let auth = '';
+      try { auth = localStorage.getItem('hl_token') || ''; } catch {}
+      fetch(url, { credentials: 'include', headers: auth ? { Authorization: `Bearer ${auth}` } : {} })
+        .then(r => {
+          if (!r.ok) throw new Error('fetch');
+          const size = Number(r.headers.get('content-length') || 0);
+          if (size > 60 * 1024 * 1024) throw new Error('too big');
+          return r.arrayBuffer();
+        })
+        .then(data => (pmXf.buf === token ? ctx.decodeAudioData(data) : null))
+        .then(full => {
+          if (!full || pmXf.buf !== token) return;
+          const rate = full.sampleRate;
+          const from = Math.min(full.length - 1, Math.floor(token.start * rate));
+          const part = ctx.createBuffer(full.numberOfChannels, Math.max(1, full.length - from), rate);
+          for (let c = 0; c < full.numberOfChannels; c++) part.copyToChannel(full.getChannelData(c).subarray(from), c);
+          token.buffer = part;
+        })
+        .catch(() => { if (pmXf.buf === token) this._xfSkipKey = key; });
+    },
+
+    _xfStart(a, buf) {
+      const ctx = pmXf.ctx;
+      const key = this.openKey;
+      const vol = Math.max(0, Math.min(1, a.volume));
+      const lead = 0.05;
+      const offset = a.currentTime + lead - buf.start;
+      if (offset < 0 || offset > buf.buffer.duration - 1) { this._xfSkipKey = key; return; }
+      let src, gain;
       try {
-        if (Math.abs(drift) > 0.6) {
-          tail._xfGood = 0;
-          tail.playbackRate = 1;
-          tail.currentTime = a.currentTime + 0.35;
-        } else if (Math.abs(drift) > 0.015) {
-          tail._xfGood = 0;
-          tail.playbackRate = Math.max(0.85, Math.min(1.15, 1 - drift * 1.5));
-        } else {
-          tail.playbackRate = 1;
-          tail._xfGood = Math.min(10, (tail._xfGood || 0) + 1);
+        src = ctx.createBufferSource();
+        src.buffer = buf.buffer;
+        gain = ctx.createGain();
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        const t0 = ctx.currentTime + lead;
+        const ramp = 0.12;
+        const tailLen = Math.max(0.5, buf.buffer.duration - offset - ramp);
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + ramp);
+        // Equal-power fade-out on the audio clock, smooth even in background tabs.
+        const n = 64, curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) curve[i] = vol * Math.cos((i / (n - 1)) * Math.PI / 2);
+        gain.gain.setValueCurveAtTime(curve, t0 + ramp + 0.001, tailLen);
+        src.start(t0, offset);
+      } catch { this._xfSkipKey = key; try { src?.disconnect(); gain?.disconnect(); } catch {} return; }
+      const tail = { src, gain, key, ctxStart: ctx.currentTime };
+      pmXf.tail = tail;
+      src.onended = () => { if (pmXf.tail === tail) this._xfStopTail(); };
+      // Bring the main element down over the same 120 ms while both play the
+      // same audio in step, then move it to the next song.
+      const begin = performance.now() + lead * 1000;
+      const step = () => {
+        if (pmXf.tail !== tail) return;
+        if (a.paused || this.openKey !== key || ctx.state !== 'running') {
+          try { a.volume = vol; } catch {}
+          this._xfSkipKey = key; this._xfStopTail(); return;
         }
-      } catch {}
+        const k = Math.max(0, Math.min(1, (performance.now() - begin) / 120));
+        try { a.volume = vol * (1 - k); } catch {}
+        if (k < 1) { tail.timer = setTimeout(step, 15); return; }
+        if (ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfSkipKey = key; this._xfStopTail(); return; }
+        this._xfSwitchedAt = Date.now();
+        this._xfAdvancing = true;
+        try { this.next(); } finally { this._xfAdvancing = false; }
+        if (this.openKey === key) { try { a.volume = vol; } catch {} this._xfSkipKey = key; this._xfStopTail(); return; }
+        this._xfTick();
+      };
+      tail.timer = setTimeout(step, lead * 1000);
     },
 
-    // Equal-power curves keep the loudness even through the overlap. Both are
-    // driven by media time, so they stay right when timers are throttled in
-    // the background.
+    // The next song fades in on the main element by its own media time, so
+    // it stays right when timers are throttled in the background.
     _xfApply() {
       const D = Math.max(1, this.crossfadeSeconds);
-      const tail = this._xfTail;
-      if (tail && this._xfSwitchedAt && tail._xfEnd) {
-        const span = Math.max(0.5, tail._xfEnd - tail._xfFrom);
-        const p = Math.max(0, Math.min(1, (tail.currentTime - tail._xfFrom) / span));
-        try { tail.volume = (tail._xfVol || 1) * Math.cos(p * Math.PI / 2); } catch {}
-        if (p >= 1 || tail.ended) this._xfStopTail();
-      }
       if (this._xfFadeIn) {
         const a = this._audioEl;
         const p = Math.max(0, Math.min(1, (a?.currentTime || 0) / D));
         if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
         if (p >= 1) this._xfFadeIn = false;
       }
-      if (this._xfTail && !this._xfSwitchedAt) { if (this._xfTail._xfHand) this._xfHandover(); else this._xfSync(); }
-      if (!this._xfFadeIn && !this._xfTail) { clearInterval(this._xfTimer); this._xfTimer = null; }
+      if (!this._xfFadeIn) { clearInterval(this._xfTimer); this._xfTimer = null; }
     },
 
     _xfTick() {
@@ -2854,19 +3077,20 @@ document.addEventListener('alpine:init', () => {
     },
 
     _xfStopTail() {
-      const tail = this._xfTail;
-      this._xfTail = null;
-      this._xfPrepKey = '';
+      const tail = pmXf.tail;
+      pmXf.tail = null;
       this._xfSwitchedAt = 0;
+      if (pmXf.buf && pmXf.buf.key !== this.openKey) pmXf.buf = null;
       if (tail) {
-        tail._xfHand = null;
-        if (tail._xfMeta) { tail.removeEventListener('loadedmetadata', tail._xfMeta); tail._xfMeta = null; }
-        try { tail.pause(); tail.removeAttribute('src'); tail.load(); } catch {}
+        clearTimeout(tail.timer);
+        try { tail.src.onended = null; tail.src.stop(); } catch {}
+        try { tail.src.disconnect(); tail.gain.disconnect(); } catch {}
       }
     },
 
     _xfStop(restoreVolume = false) {
       this._xfStopTail();
+      pmXf.buf = null;
       this._xfFadeIn = false;
       clearInterval(this._xfTimer);
       this._xfTimer = null;
@@ -2885,7 +3109,7 @@ document.addEventListener('alpine:init', () => {
       // mid-play. Sign in again and pick up where it stopped once, before
       // giving up on it and skipping (which used to empty the queue).
       if (this._retryCurrent()) return;
-      if (this.hasNext) {
+      if (this.hasNext && this.item?.mediaKind !== 'audiobook') {
         const failedKey = this.openKey;
         this.queue = this.queue.filter(x => x && x.key !== failedKey);
         const next = this.queue.find(x => x && x.key !== failedKey && (x.url || x.webpage_url || x.streamUrl));

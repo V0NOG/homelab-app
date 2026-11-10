@@ -708,7 +708,9 @@ const API = (() => {
       if (t) {
         document.cookie = `hl_image_token=${encodeURIComponent(t)}; Max-Age=86400; SameSite=Lax; Path=/api/v1/navidrome/cover`;
       }
-      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}`;
+      // ?r= changes when the server starts returning different art for the
+      // same id (2 = catalogue album art), so week-old browser copies are dropped.
+      return `/api/v1/navidrome/cover/${encodeURIComponent(id || '')}?r=2`;
     },
     // Large (1000-1200px) album art for the expanded player, looked up on
     // iTunes/Deezer by the server and cached. 404 when nothing matches, so use
@@ -747,6 +749,7 @@ const API = (() => {
     booksRecentlyAdded:    () => cachedGet('/api/v1/books/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobooksRecentlyAdded: () => cachedGet('/api/v1/audiobooks/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobooksLibrary:     () => cachedGet('/api/v1/audiobooks/library', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
+    audiobookChapters:     (id) => get(`/api/v1/books/audiobook-chapters?${qs({ id })}`, { timeoutMs: 60000 }),
     audiobookStreamUrl:    (path) => {
       const t = token();
       if (t) {
