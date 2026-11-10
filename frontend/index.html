@@ -5553,9 +5553,14 @@
                 <button type="button" class="lkSw" role="switch" aria-label="Crossfade" :class="{on: p.crossfade && p.crossfadeSupported}" :aria-checked="(p.crossfade && p.crossfadeSupported) ? 'true' : 'false'" :disabled="!p.crossfadeSupported" @click="p.setCrossfade(!p.crossfade)"></button>
               </div>
               <label class="gsXfRow gsXfSlider" :class="{off: !p.crossfade || !p.crossfadeSupported}">
-                <span><b>Overlap</b><small x-text="p.crossfadeSeconds + (p.crossfadeSeconds === 1 ? ' second' : ' seconds')"></small></span>
-                <input type="range" min="1" max="12" step="1" :value="p.crossfadeSeconds" @input="p.setCrossfadeSeconds($event.target.value)" :disabled="!p.crossfade || !p.crossfadeSupported" aria-label="Crossfade length in seconds">
+                <span><b>Overlap</b><small x-text="'Both songs play together for ' + p.crossfadeSeconds + (p.crossfadeSeconds === 1 ? ' second' : ' seconds')"></small></span>
+                <input type="range" min="1" max="12" step="1" :value="p.crossfadeSeconds" @input="p.setCrossfadeSeconds($event.target.value)" :disabled="!p.crossfade || !p.crossfadeSupported" aria-label="Crossfade overlap in seconds">
               </label>
+              <label class="gsXfRow gsXfSlider" :class="{off: !p.crossfade || !p.crossfadeSupported}">
+                <span><b>Fade</b><small x-text="'Volume changes over ' + p.crossfadeFadeLength() + (p.crossfadeFadeLength() === 1 ? ' second' : ' seconds') + (p.crossfadeFadeLength() === p.crossfadeSeconds ? ' (the whole overlap)' : '')"></small></span>
+                <input type="range" min="1" :max="p.crossfadeSeconds" step="1" :value="p.crossfadeFadeLength()" @input="p.setCrossfadeFade($event.target.value)" :disabled="!p.crossfade || !p.crossfadeSupported" aria-label="Fade length in seconds">
+              </label>
+              <p class="gsXfNote" x-show="p.crossfade && p.crossfadeSupported && p.crossfadeStatus" x-text="p.crossfadeStatus"></p>
               <p class="gsXfNote" x-show="!p.crossfadeSupported">iPhone and iPad don't let web apps fade a song's volume, so crossfade can't run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.</p>
             </section>
           </div>
