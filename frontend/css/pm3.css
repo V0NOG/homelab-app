@@ -948,3 +948,5 @@ label.sfield { cursor: text; }
 .xfsw .sw.on { background: var(--tint); }
 .xfoff { opacity: .45; }
 .xfoff .xfr { pointer-events: none; }
+.row.offbusy { opacity: .72; }
+.row.offbusy .spin { flex: none; margin: 0 6px; }

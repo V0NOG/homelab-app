@@ -444,6 +444,90 @@ const PiMediaOffline = (() => {
     return item?.name || item?.title || item?.filename || 'Book';
   }
 
+  function bookCoverKey(pathOrId) {
+    return `/__offline_book_covers/${encodeURIComponent(String(pathOrId || '').startsWith('book:') ? pathOrId : bookKey(pathOrId))}`;
+  }
+
+  // Same-origin cover URLs only: the page's CSP blocks fetches to cover
+  // sites, and the server endpoints already pick sharp art for us.
+  function bookCoverCandidates(item = {}) {
+    const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const list = [];
+    for (const value of [item?.coverUrl, item?.cover_url, item?.original_cover_url]) {
+      const text = String(value || '').trim();
+      if (!text || text.startsWith('data:') || text.startsWith('blob:') || text.startsWith('/__offline')) continue;
+      try { if (new URL(text, location.origin).origin === location.origin) list.push(text); } catch { /* skip */ }
+    }
+    if (rel && item?.kind !== 'audiobook') list.push(`/api/v1/books/library-cover?rel=${encodeURIComponent(rel)}`);
+    const title = String(item?.title || item?.name || item?.filename || rel.split('/').pop() || '')
+      .replace(/\.(epub|pdf|mobi|azw3?|txt|html?)$/i, '').replace(/[_]+/g, ' ').trim();
+    if (title) {
+      const params = new URLSearchParams({ title: title.slice(0, 200) });
+      const author = String(item?.author || '').trim();
+      if (author && !/^unknown/i.test(author)) params.set('author', author.slice(0, 120));
+      if (item?.kind === 'audiobook') params.set('kind', 'audiobook');
+      list.push(`/api/v1/books/catalog-cover?${params.toString()}`);
+    }
+    return [...new Set(list)];
+  }
+
+  async function fetchCoverInto(key, candidates) {
+    const token = localStorage.getItem('hl_token') || '';
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    for (const url of candidates) {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+      try {
+        const res = await fetch(url, { credentials: 'same-origin', headers, signal: controller?.signal });
+        if (res.ok && String(res.headers.get('content-type') || '').toLowerCase().startsWith('image/')) {
+          await putMediaBlob(key, res);
+          return key;
+        }
+      } catch { /* try the next source */ } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    return '';
+  }
+
+  async function cacheBookCover(item = {}) {
+    const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    const key = item?.offline_cover_url || bookCoverKey(item?.id || rel);
+    if (await mediaResponse(key).catch(() => null)) return key;
+    if (navigator.onLine === false) return '';
+    return await fetchCoverInto(key, bookCoverCandidates(item));
+  }
+
+  // Covers live in IndexedDB so Offline shows them with no connection.
+  // Books saved before covers were stored get theirs the next time the
+  // page loads while PiMedia is reachable.
+  async function bookCoverObjectUrl(record = {}) {
+    if (!record?.id) return '';
+    let key = record.offline_cover_url || bookCoverKey(record.id);
+    let objectUrl = await mediaObjectUrl(key).catch(() => '');
+    if (!objectUrl && navigator.onLine !== false && !(Number(record.cover_missing_at || 0) > Date.now() / 1000 - 86400)) {
+      key = await cacheBookCover(record).catch(() => '');
+      objectUrl = key ? await mediaObjectUrl(key).catch(() => '') : '';
+      const updated = key
+        ? { ...record, offline_cover_url: key }
+        : { ...record, cover_missing_at: Math.floor(Date.now() / 1000) };
+      await storeOp(BOOK_STORE, 'readwrite', store => store.put(plainJson(updated, updated))).catch(() => {});
+    }
+    return objectUrl;
+  }
+
+  async function audiobookCoverObjectUrl(record = {}) {
+    if (!record?.id) return '';
+    let objectUrl = record.cover_url ? await mediaObjectUrl(record.cover_url).catch(() => '') : '';
+    if (!objectUrl && navigator.onLine !== false && !(Number(record.cover_missing_at || 0) > Date.now() / 1000 - 86400)) {
+      const key = await fetchCoverInto(audiobookCoverKey(record.id), bookCoverCandidates({ ...record, kind: 'audiobook' })).catch(() => '');
+      objectUrl = key ? await mediaObjectUrl(key).catch(() => '') : '';
+      const updated = key ? { ...record, cover_url: key } : { ...record, cover_missing_at: Math.floor(Date.now() / 1000) };
+      await storeOp(AUDIOBOOK_STORE, 'readwrite', store => store.put(plainJson(updated, updated))).catch(() => {});
+    }
+    return objectUrl;
+  }
+
   async function saveBook(item, onProgress) {
     const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (!rel) throw new Error('Book path is missing');
@@ -455,9 +539,13 @@ const PiMediaOffline = (() => {
     if (!res.ok) throw new Error('Could not save book offline');
     await cachePut(url, res).catch(() => false);
     const blobRecord = await putMediaBlob(url, res);
+    const offlineCoverUrl = await cacheBookCover({ ...item, rel, id: bookKey(rel) }).catch(() => '');
     const now = Math.floor(Date.now() / 1000);
     const record = {
       id: bookKey(rel),
+      author: item?.author || '',
+      original_cover_url: bookCoverCandidates(item)[0] || '',
+      offline_cover_url: offlineCoverUrl,
       kind: 'book',
       title: bookTitle(item),
       filename: item?.filename || rel.split('/').pop() || bookTitle(item),
@@ -492,6 +580,7 @@ const PiMediaOffline = (() => {
     const url = existing.url || bookUrl(existing.rel);
     await cacheDelete(url).catch(() => false);
     await deleteMediaBlob(url).catch(() => false);
+    await deleteMediaBlob(existing.offline_cover_url || bookCoverKey(existing.id)).catch(() => false);
     await storeOp(BOOK_STORE, 'readwrite', store => store.delete(existing.id));
     window.dispatchEvent(new CustomEvent('pimedia:offline-downloads-changed', { detail: { kind: 'book', id: existing.id, removed: true } }));
     return true;
@@ -1067,6 +1156,8 @@ const PiMediaOffline = (() => {
     saveBook,
     getBook,
     listBooks,
+    bookCoverObjectUrl,
+    audiobookCoverObjectUrl,
     removeBook,
     saveFile,
     getFile,

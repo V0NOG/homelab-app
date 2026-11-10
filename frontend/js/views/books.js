@@ -530,7 +530,9 @@ function booksView() {
       });
       this.offlineProgress = { ...this.offlineProgress, [item.rel]: 'Saving…' };
       try {
-        await window.PiMediaOffline.saveBook(item, (progress) => {
+        let coverUrl = '';
+        try { coverUrl = this.bookRealCoverUrl(item) || ''; } catch { /* the offline copy finds its own cover */ }
+        await window.PiMediaOffline.saveBook(coverUrl ? { ...item, coverUrl } : item, (progress) => {
           Alpine.store('offlineDownloads')?.upsert({
             id: jobId,
             kind: 'book',
