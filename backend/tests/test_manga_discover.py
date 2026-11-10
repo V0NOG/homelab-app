@@ -83,3 +83,47 @@ def test_discover_reports_errors_without_caching(monkeypatch, tmp_path):
 def test_anilist_covers_are_proxyable():
     from app.routers import manga
     assert manga._allowed_image_host("s4.anilist.co")
+
+
+def test_query_retries_once_and_names_the_error(monkeypatch):
+    calls = []
+
+    async def flaky(query):
+        calls.append(query)
+        if len(calls) == 1:
+            raise TimeoutError()
+        return {"ok": True}
+
+    async def no_sleep(_s):
+        return None
+
+    monkeypatch.setattr(discover, "_query_once", flaky)
+    monkeypatch.setattr(discover.asyncio, "sleep", no_sleep)
+    assert asyncio.run(discover._query("q")) == {"ok": True}
+
+    async def always(query):
+        raise TimeoutError()
+
+    monkeypatch.setattr(discover, "_query_once", always)
+    try:
+        asyncio.run(discover._query("q"))
+    except RuntimeError as exc:
+        assert "TimeoutError" in str(exc)
+    else:
+        raise AssertionError("expected failure")
+
+
+def test_partial_results_are_not_cached(monkeypatch, tmp_path):
+    monkeypatch.setattr(discover, "_cache_path", lambda key: tmp_path / "c.json")
+    discover._MEMORY_CACHE.clear()
+
+    async def fake_query(query):
+        if "genre:" in query:
+            raise RuntimeError("TimeoutError")
+        page = {"media": [_media(i, f"T {i}") for i in range(1, 30)]}
+        return {"trending": page, "popular": page, "top": page, "manhwa": page, "ongoing": page, "finished": page}
+
+    monkeypatch.setattr(discover, "_query", fake_query)
+    payload = asyncio.run(discover.discover([]))
+    assert payload["sections"] and payload["errors"]
+    assert not discover._MEMORY_CACHE
