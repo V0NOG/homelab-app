@@ -729,15 +729,7 @@ function queueView() {
       return s === 'FAILED' || s === 'RETRY_LATER';
     },
     torrentGroup(item) {
-      if (item?.archived) return 'archived';
-      const group = String(item.queue_group || '').toLowerCase();
-      if (['active', 'ready', 'moved', 'failed', 'archived'].includes(group)) return group;
-      const s = (item.status || '').toLowerCase();
-      const lifecycle = (item.lifecycle_status || '').toLowerCase();
-      if (s === 'failed' || lifecycle === 'failed') return 'failed';
-      if (['moved','completed','done'].includes(s) || lifecycle === 'moved') return 'moved';
-      if (['ready','ready_for_review','staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
-      return 'active';
+      return Alpine.store('queue').torrentGroup(item);
     },
     torrentSectionTitle(name) {
       return {
@@ -1269,12 +1261,7 @@ function queueView() {
       const status = String(item.status || '').toLowerCase();
       const state = String(item.ui_state || '').toLowerCase();
       const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
-      let phase = 'idle';
-      if (item.archived) phase = 'idle';
-      else if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') phase = 'attention';
-      else if (group === 'ready' || state === 'review' || action === 'review') phase = 'review';
-      else if (group === 'active') phase = status === 'queued' ? 'queued' : 'active';
-      else if (group === 'moved') phase = 'recent';
+      const phase = Alpine.store('queue').phaseOf(item, 'torrent');
       const primary = item.archived ? 'Restore'
         : phase === 'review' ? 'Review'
         : (['retry','recheck','resume'].includes(action) || group === 'failed') ? this.torrentRetryLabel(item)
@@ -1305,12 +1292,7 @@ function queueView() {
 
     _unifiedMusic(item) {
       const status = String(item.status || '').toUpperCase();
-      let phase = 'idle';
-      if (item.archived) phase = 'idle';
-      else if (status === 'FAILED' || status === 'RETRY_LATER') phase = 'attention';
-      else if (status === 'PROCESSING') phase = 'active';
-      else if (status === 'QUEUED') phase = 'queued';
-      else if (status === 'DONE' || status === 'IMPORTED') phase = 'recent';
+      const phase = Alpine.store('queue').phaseOf(item, 'music');
       const primary = item.archived ? 'Restore'
         : this.musicRetryable(status) ? 'Retry'
         : (phase === 'attention' ? 'Repair' : (item.previewAvailable ? 'Preview' : 'Open'));
@@ -1336,10 +1318,7 @@ function queueView() {
 
     _unifiedVideo(item) {
       const status = String(item.status || '').toLowerCase();
-      const phase = status === 'failed' ? 'attention'
-        : status === 'downloading' ? 'active'
-        : ['done','completed'].includes(status) ? 'recent'
-        : 'queued';
+      const phase = Alpine.store('queue').phaseOf(item, 'video');
       return {
         key: `video:${item.id || item.url || item.title}`,
         type: 'video',
@@ -1563,34 +1542,13 @@ function queueView() {
       if (this.filterType !== 'all' && this.filterType !== type) return [];
       let result = items;
       if (this.filterStatus !== 'all') {
-        if (this.filterStatus === 'active') {
-          result = result.filter(i => {
-            const state = String(i.ui_state || '').toLowerCase();
-            const s = (i.status || '').toLowerCase();
-            return state === 'active' || ['queued','downloading','processing','finalising','moving'].includes(s);
-          });
-        } else if (this.filterStatus === 'review') {
-          result = result.filter(i => {
-            const state = String(i.ui_state || '').toLowerCase();
-            const s = (i.status || '').toLowerCase();
-            const lifecycle = (i.lifecycle_status || '').toLowerCase();
-            const beets = (i.beetsStatus || '').toLowerCase();
-            return state === 'review' || ['ready','ready_for_review','staging_missing'].includes(s) ||
-              lifecycle === 'ready_for_review' || beets === 'repairing';
-          });
-        } else if (this.filterStatus === 'done') {
-          result = result.filter(i => {
-            const state = String(i.ui_state || '').toLowerCase();
-            const s = (i.status || '').toLowerCase();
-            const lifecycle = (i.lifecycle_status || '').toLowerCase();
-            return state === 'done' || ['done','completed','moved','seeding','imported'].includes(s) || lifecycle === 'moved';
-          });
-        } else if (this.filterStatus === 'failed') {
-          result = result.filter(i => {
-            const state = String(i.ui_state || '').toLowerCase();
-            const s = (i.status || '').toLowerCase();
-            return state === 'failed' || ['failed','retry_later','staging_missing'].includes(s) || i.health_level === 'bad';
-          });
+        // Active / Needs review / Done / Failed use the same phase the tab
+        // counts and the sidebar badge use, so counts always match the list.
+        const phaseTabs = { active: ['active', 'queued'], review: ['review'], done: ['recent'], failed: ['attention'] };
+        const queueStore = Alpine.store('queue');
+        if (phaseTabs[this.filterStatus]) {
+          const wanted = phaseTabs[this.filterStatus];
+          result = result.filter(i => wanted.includes(queueStore.phaseOf(i, type)));
         } else if (this.filterStatus === 'archived') {
           result = result.filter(i => i.archived);
         } else if (this.filterStatus === 'waiting-library') {
