@@ -4884,14 +4884,24 @@ function booksView() {
       return `${progress.percent}% listened`;
     },
 
+    audioChapterCount(item = {}) {
+      const data = this.audioPlayer()?.chapterData?.(item);
+      return data?.chapters?.length || this.audiobookTracks(item).length || Number(item.track_count || 1);
+    },
+
     audioLengthLabel(item = {}) {
-      const count = this.audiobookTracks(item).length || Number(item.track_count || 1);
+      const count = this.audioChapterCount(item);
       return count > 1 ? `${count} chapters` : 'Not started';
     },
 
     audioChapterLine(item = {}) {
       const progress = this.audioProgress(item);
       const tracks = this.audiobookTracks(item);
+      const data = this.audioPlayer()?.chapterData?.(item);
+      if (data && data.chapters.length > 1) {
+        if (!progress.started || !progress.chapter) return `${data.chapters.length} chapters`;
+        return `Chapter ${progress.chapter.index + 1} of ${progress.chapter.count} · ${progress.chapter.title}`;
+      }
       if (!progress.started) return tracks.length > 1 ? `${tracks.length} chapters` : '';
       const track = tracks[progress.trackIndex];
       const name = track ? String(track.title || track.filename || '').replace(/\.[^.]+$/, '') : '';
@@ -4903,6 +4913,7 @@ function booksView() {
       const progress = this.audioProgress(item);
       if (progress.finished) return 'Listen again';
       if (!progress.started) return 'Play';
+      if (progress.chapter && progress.chapter.count > 1) return `Resume chapter ${progress.chapter.index + 1}`;
       return progress.count > 1 ? `Resume chapter ${progress.trackIndex + 1}` : 'Resume';
     },
 
@@ -4925,6 +4936,7 @@ function booksView() {
       this.audioPageItem = { ...(fresh || item), _kind: 'audiobook' };
       this.audioPageTab = 'chapters';
       this.booksDesktopDetailOpen = false;
+      this.audioPlayer()?.loadChapters?.(this.audioPageItem);
       this.hydrateBookCovers([this.audioPageItem], 1);
       this.enrichAudiobookMetadata(this.audioPageItem).then(enriched => {
         if (enriched && this.audioPageItem && this.bookLibraryItemKey({ ...this.audioPageItem, _kind: 'audiobook' }) === key) this.audioPageItem = { ...enriched, _kind: 'audiobook' };
@@ -4939,6 +4951,20 @@ function booksView() {
     audioPageChapters(item = this.audioPageItem) {
       const player = this.audioPlayer();
       const progress = this.audioProgress(item);
+      const data = player?.chapterData?.(item);
+      if (data) {
+        const active = this.isAudiobookActive(item);
+        const info = active ? player.chapterInfo() : null;
+        const at = info ? info.index : (progress.started && progress.chapter ? progress.chapter.index : -1);
+        return data.chapters.map((row, index) => {
+          const current = index === at;
+          const played = progress.finished || (at >= 0 && index < at);
+          const length = Math.max(0, Number(row.end || 0) - Number(row.start || 0));
+          let meta = played ? 'Played' : (length ? player.formatTime(length) : '');
+          if (current) meta = info ? `${player.formatLong(info.left)} left` : (progress.chapterLeft ? `${player.formatLong(progress.chapterLeft)} left` : 'Up next');
+          return { index, key: `ch:${index}:${row.start}`, track: { rel: `ch:${index}` }, current, played, meta, title: row.title || `Chapter ${index + 1}`, chapter: row };
+        });
+      }
       const tracks = this.audiobookTracks(item);
       return tracks.map((track, index) => {
         const current = this.isAudiobookActive(item) ? player.openKey === `audiobook:${track.rel || track.path}` : (progress.started && index === progress.trackIndex);
@@ -4951,10 +4977,24 @@ function booksView() {
       });
     },
 
+    // A row of the chapter list. With real chapters it jumps to that chapter
+    // (its file, then the point in it); otherwise index is a file.
     audioPlayChapter(item, index, startAt = 0) {
       const player = this.audioPlayer();
+      const row = player?.chapterData?.(item)?.chapters?.[index];
+      if (row) {
+        if (this.isAudiobookActive(item)) { player.goToChapter(index); return; }
+        this.audioPlayTrackAt(item, Number(row.track_index || 0), Number(row.track_start || 0) + 0.01);
+        return;
+      }
+      this.audioPlayTrackAt(item, index, startAt);
+    },
+
+    // One file of the book from a point in it (bookmarks use this).
+    audioPlayTrackAt(item, index, startAt = 0) {
+      const player = this.audioPlayer();
       if (this.isAudiobookActive(item)) {
-        player.playChapter(index, startAt);
+        player.playTrackAt(index, startAt);
         return;
       }
       this.playAudiobook({ ...item, _kind: 'audiobook' }, index).then(ok => { if (ok && startAt) player._resumeTime = startAt; });

@@ -1594,6 +1594,14 @@ document.addEventListener('alpine:init', () => {
     panelTab: 'chapters',
     menu: '',
     progressTick: 0,
+    // Real chapters per book id (from /api/v1/books/audiobook-chapters):
+    // Audiobookshelf's list, the chapters inside an .m4b, or one per file.
+    bookChapters: {},
+    _chapterLoads: {},
+    _lastChapterIndex: -1,
+    _sleepChapterEnd: 0,
+    _scrubScope: '',
+    _scrubPending: null,
 
     get active() {
       return !!(this.openKey && this.item);
@@ -1613,6 +1621,11 @@ document.addEventListener('alpine:init', () => {
     },
 
     get hasNext() {
+      if (this.item?.mediaKind === 'audiobook') {
+        const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+        const idx = tracks.findIndex(x => x.key === this.openKey);
+        return idx >= 0 && idx < tracks.length - 1;
+      }
       return this.queue.length > 1 && this.queue.some(x => x && x.key !== this.openKey);
     },
 
@@ -1696,6 +1709,8 @@ document.addEventListener('alpine:init', () => {
       this.time = 0;
       this._resumeTime = normalised.mediaKind === 'audiobook' ? this._loadAudiobookResume(key) : 0;
       if (normalised.mediaKind === 'audiobook' && this.isAudiobookFinished(normalised.bookItem)) this.setAudiobookFinished(normalised.bookItem, false);
+      if (normalised.mediaKind === 'audiobook') this.loadChapters(normalised.bookItem);
+      this._lastChapterIndex = -1;
       this._lastResumeSavedAt = 0;
       this.loading = true;
       this.playing = false;
@@ -1942,6 +1957,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     next() {
+      if (this.item?.mediaKind === 'audiobook' && this.chapterInfo()) { this.nextChapter(); return; }
       // At the end of the queue, Next (also from the lock screen) moves on to
       // the radio picks, the same way the end of a song does.
       if (this._radioAtEnd()) { this._continueRadio(); return; }
@@ -1958,6 +1974,8 @@ document.addEventListener('alpine:init', () => {
     nextCandidate() {
       if (!this.hasNext) return null;
       const idx = Math.max(0, this.queue.findIndex(x => x.key === this.openKey));
+      // An audiobook plays its files in order, never shuffled or wrapped.
+      if (this.item?.mediaKind === 'audiobook') return this.queue.slice(idx + 1).find(x => x?.mediaKind === 'audiobook') || null;
       const ordered = this.shuffle
         ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
         : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
@@ -1991,6 +2009,14 @@ document.addEventListener('alpine:init', () => {
     },
 
     previous() {
+      if (this.item?.mediaKind === 'audiobook') {
+        if (this.chapterInfo()) { this.previousChapter(); return; }
+        const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+        const idx = tracks.findIndex(x => x.key === this.openKey);
+        if (this.time > 4 || idx <= 0) this.seek(0);
+        else this.play(tracks[idx - 1], this.queue);
+        return;
+      }
       if (this.time > 4 || this.queue.length < 2) {
         this.seek(0);
         return;
@@ -2021,6 +2047,9 @@ document.addEventListener('alpine:init', () => {
           try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
           return;
         }
+        if (this.hasNext) this._nextFile();
+        else this.playing = false;
+        return;
       }
       if (this.repeat) {
         this.seek(0);
@@ -2116,14 +2145,27 @@ document.addEventListener('alpine:init', () => {
       this.seek((e.clientX - rect.left) / rect.width);
     },
 
-    _seekFromClientX(clientX, element = this._scrubElement) {
+    _seekFromClientX(clientX, element = this._scrubElement, final = false) {
       const rect = element?.getBoundingClientRect?.();
       if (!rect?.width || !Number.isFinite(clientX)) return;
-      this.seek((clientX - rect.left) / rect.width);
+      const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const scope = this._scrubScope;
+      const data = scope ? this.chapterData() : null;
+      if (data && (scope === 'chapter' || scope === 'book')) {
+        const info = this.chapterInfo();
+        const target = scope === 'chapter' && info
+          ? info.start + frac * Math.max(0, info.length - 0.5)
+          : frac * Math.max(0, data.duration - 1);
+        this.seekBook(target, !final);
+        return;
+      }
+      this.seek(frac);
     },
 
-    beginScrub(e) {
+    beginScrub(e, scope = '') {
       if (!this.active || !this.duration || Alpine.store('nowPlaying')?.display?.kind !== 'preview') return;
+      this._scrubScope = this.item?.mediaKind === 'audiobook' ? String(scope || '') : '';
+      this._scrubPending = null;
       this._scrubbing = true;
       this._scrubPointerId = e.pointerId;
       this._scrubElement = e.currentTarget;
@@ -2138,9 +2180,11 @@ document.addEventListener('alpine:init', () => {
 
     endScrub(e) {
       if (!this._scrubbing || (this._scrubPointerId !== null && e.pointerId !== this._scrubPointerId)) return;
-      this._seekFromClientX(e.clientX);
+      this._seekFromClientX(e.clientX, this._scrubElement, true);
       try { this._scrubElement?.releasePointerCapture?.(e.pointerId); } catch {}
       this._scrubbing = false;
+      this._scrubScope = '';
+      this._scrubPending = null;
       this._scrubPointerId = null;
       this._scrubElement = null;
     },
@@ -2151,8 +2195,9 @@ document.addEventListener('alpine:init', () => {
       const it = this.item;
       const book = it.mediaKind === 'audiobook';
       const art = it.artworkUrl || it.coverUrl || it.artworkThumbUrl || it.imageUrl || it.thumbnail || it.selectedSnapshot?.artworkUrl || it.selectedSnapshot?.coverUrl || '';
+      const chapter = book ? this.chapterInfo() : null;
       const meta = {
-        title: it.title || 'Preview',
+        title: (chapter && chapter.count > 1 ? chapter.title : '') || it.title || 'Preview',
         artist: it.artist || it.sub || it.uploader || '',
         album: book ? (it.bookTitle || it.album || 'Audiobook') : (it.album || ''),
         artwork: window.pmMediaArtwork([art || '/icons/pwa-512.png']),
@@ -2194,7 +2239,7 @@ document.addEventListener('alpine:init', () => {
       // Songs always get Next: with one song queued it starts the radio.
       // A missing handler greys the button out on the iOS lock screen, and it
       // was only set when the song started, before the radio picks arrived.
-      const canNext = this.hasNext || (!book && this.autoplay && !!this._autoplaySeed());
+      const canNext = book ? this.canNextChapter() : (this.hasNext || (this.autoplay && !!this._autoplaySeed()));
       set('nexttrack', canNext ? () => this.next() : null);
     },
 
@@ -2323,6 +2368,19 @@ document.addEventListener('alpine:init', () => {
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
         this._saveAudiobookResume();
       }
+      if (this.item?.mediaKind === 'audiobook') {
+        const info = this.chapterInfo();
+        if (info && info.index !== this._lastChapterIndex) {
+          this._lastChapterIndex = info.index;
+          this._syncMediaSession();
+        }
+        if (info && this.sleepMode === 'chapter' && this._sleepChapterEnd && this.bookPosition() >= this._sleepChapterEnd - 0.3) {
+          this._sleepChapterEnd = 0;
+          this.sleepMode = '';
+          try { a?.pause(); } catch {}
+          try { Alpine.store('app').toast('Sleep timer ended at the end of the chapter', 'info', 5000); } catch {}
+        }
+      }
       if (this.sleepAt && Date.now() >= this.sleepAt) {
         this.sleepAt = 0;
         this.sleepMode = '';
@@ -2412,6 +2470,7 @@ document.addEventListener('alpine:init', () => {
 
     setSleep(mode = '') {
       this.sleepMode = String(mode || '');
+      this._sleepChapterEnd = this.sleepMode === 'chapter' ? (this.chapterInfo()?.end || 0) : 0;
       this.sleepAt = /^\d+$/.test(this.sleepMode) ? Date.now() + Number(this.sleepMode) * 60000 : 0;
       this.menu = '';
       if (this.sleepMode) {
@@ -2473,7 +2532,7 @@ document.addEventListener('alpine:init', () => {
         ? book.tracks
         : ((book?.rel || book?.path) ? [{ rel: book.rel || book.path, size: book.size || 0 }] : []);
       const count = tracks.length;
-      const empty = { started: false, finished: this.isAudiobookFinished(book), trackIndex: 0, count, time: 0, duration: 0, percent: 0, leftSeconds: 0, totalSeconds: 0, chapterLeft: 0, secondsPerByte: 0 };
+      const empty = { started: false, finished: this.isAudiobookFinished(book), trackIndex: 0, count, time: 0, duration: 0, percent: 0, leftSeconds: 0, totalSeconds: this.chapterData(book)?.duration || 0, chapterLeft: 0, secondsPerByte: 0, chapter: null };
       if (!count || empty.finished) return empty;
       const rows = this._readJson('hl_audiobook_progress_v1', {}) || {};
       let best = null;
@@ -2493,7 +2552,18 @@ document.addEventListener('alpine:init', () => {
       let totalSeconds = 0;
       let leftSeconds = 0;
       let secondsPerByte = 0;
-      if (duration > 0 && currentSize > 0 && totalSize > 0) {
+      const data = this.chapterData(book);
+      let chapter = null;
+      if (data && data.tracks[best.index]) {
+        // Exact lengths from the server instead of the file-size estimate.
+        totalSeconds = data.duration;
+        const elapsed = Number(data.tracks[best.index].offset || 0) + time;
+        percent = Math.round(elapsed / totalSeconds * 100);
+        leftSeconds = Math.max(0, totalSeconds - elapsed);
+        const ci = this._chapterAt(data, elapsed);
+        const row = data.chapters[ci];
+        chapter = { index: ci, count: data.chapters.length, title: row.title || `Chapter ${ci + 1}`, left: Math.max(0, Number(row.end || 0) - elapsed) };
+      } else if (duration > 0 && currentSize > 0 && totalSize > 0) {
         secondsPerByte = duration / currentSize;
         totalSeconds = totalSize * secondsPerByte;
         const before = sizes.slice(0, best.index).reduce((a, b) => a + b, 0);
@@ -2506,7 +2576,7 @@ document.addEventListener('alpine:init', () => {
       return {
         started: true, finished: false, trackIndex: best.index, count, time, duration,
         percent: Math.max(0, Math.min(100, percent)), leftSeconds, totalSeconds,
-        chapterLeft: Math.max(0, duration - time), secondsPerByte,
+        chapterLeft: chapter ? chapter.left : Math.max(0, duration - time), secondsPerByte, chapter,
       };
     },
 
@@ -2523,9 +2593,185 @@ document.addEventListener('alpine:init', () => {
       return this.item?.mediaKind === 'audiobook' ? (this.item.bookItem || null) : null;
     },
 
+    _nextFile() {
+      const next = this.nextCandidate();
+      if (next) this.play(next, this.queue);
+      else this.playing = false;
+    },
+
+    // ── Chapters ────────────────────────────────────────────────────────────
+    // Book time = where a file starts in the book + the time in that file.
+    async loadChapters(book = this.currentBook()) {
+      const id = this.audiobookId(book);
+      if (!id || this.bookChapters[id] || this._chapterLoads[id]) return this.bookChapters[id] || null;
+      const stored = (this._readJson('hl_audiobook_chapters_v1', {}) || {})[id];
+      if (stored?.chapters?.length) this.bookChapters = { ...this.bookChapters, [id]: stored };
+      if (typeof API?.audiobookChapters !== 'function' || book?._offline && navigator.onLine === false) return stored || null;
+      this._chapterLoads[id] = API.audiobookChapters(id).then(data => {
+        if (!data?.chapters?.length) return null;
+        const row = { chapters: data.chapters, tracks: data.tracks || [], duration: Number(data.duration || 0), source: data.source || '', savedAt: Date.now() };
+        this.bookChapters = { ...this.bookChapters, [id]: row };
+        try {
+          const all = this._readJson('hl_audiobook_chapters_v1', {}) || {};
+          all[id] = row;
+          const trimmed = Object.fromEntries(Object.entries(all).sort((a, b) => Number(b[1]?.savedAt || 0) - Number(a[1]?.savedAt || 0)).slice(0, 40));
+          localStorage.setItem('hl_audiobook_chapters_v1', JSON.stringify(trimmed));
+        } catch {}
+        if (this.audiobookId(this.currentBook()) === id) { this._lastChapterIndex = -1; this._syncMediaSession(); }
+        return row;
+      }).catch(() => null).finally(() => { delete this._chapterLoads[id]; });
+      return this._chapterLoads[id];
+    },
+
+    // Chapter data for a book, only when it still matches the book's files.
+    chapterData(book = this.currentBook()) {
+      const id = this.audiobookId(book);
+      const data = id ? this.bookChapters[id] : null;
+      if (!data?.chapters?.length || !data.duration) return null;
+      const rels = (book?.tracks || []).map(track => track.rel || track.path);
+      if (rels.length && (rels.length !== data.tracks.length || rels.some((rel, i) => data.tracks[i]?.rel !== rel))) return null;
+      return data;
+    },
+
+    _trackIndexOf(key = this.openKey) {
+      const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
+      const idx = tracks.findIndex(x => x.key === key);
+      return idx >= 0 ? idx : Number(this.item?.trackIndex || 0);
+    },
+
+    bookPosition() {
+      const data = this.chapterData();
+      if (!data) return Number(this.time || 0);
+      return Number(data.tracks[this._trackIndexOf()]?.offset || 0) + Number(this.time || 0);
+    },
+
+    _chapterAt(data, position) {
+      let index = 0;
+      data.chapters.forEach((row, i) => { if (position + 0.25 >= Number(row.start || 0)) index = i; });
+      return index;
+    },
+
+    // The chapter playing now: index, title, and where it sits in the book.
+    chapterInfo() {
+      if (this.item?.mediaKind !== 'audiobook') return null;
+      const data = this.chapterData();
+      if (!data) return null;
+      const position = this.bookPosition();
+      const index = this._chapterAt(data, position);
+      const row = data.chapters[index];
+      const start = Number(row.start || 0);
+      const end = Math.max(start, Number(row.end || 0) || (data.chapters[index + 1]?.start ?? data.duration));
+      const length = Math.max(0.1, end - start);
+      const elapsed = Math.max(0, Math.min(length, position - start));
+      return {
+        index, count: data.chapters.length, title: row.title || `Chapter ${index + 1}`,
+        start, end, length, elapsed, left: Math.max(0, length - elapsed),
+        percent: elapsed / length * 100, position, duration: data.duration,
+        bookPercent: data.duration ? Math.min(100, position / data.duration * 100) : 0,
+      };
+    },
+
+    // Chapter start points as a % of the book, for the markers on the book bar.
+    chapterMarks() {
+      const data = this.chapterData();
+      if (!data || data.chapters.length < 2) return [];
+      return data.chapters.slice(1).map(row => Math.max(0, Math.min(100, Number(row.start || 0) / data.duration * 100)));
+    },
+
+    // Go to a point in book time, switching file when it is in another one.
+    // While dragging, a point in another file waits until the finger lifts.
+    seekBook(position, dragging = false) {
+      const data = this.chapterData();
+      if (!data) return;
+      const target = Math.max(0, Math.min(Number(position) || 0, data.duration - 0.5));
+      let trackIndex = 0;
+      data.tracks.forEach((track, i) => { if (target >= Number(track.offset || 0)) trackIndex = i; });
+      const inFile = Math.max(0, target - Number(data.tracks[trackIndex]?.offset || 0));
+      if (trackIndex === this._trackIndexOf()) {
+        this.time = inFile;
+        if (this._audioEl) { try { this._audioEl.currentTime = inFile; } catch {} }
+        this._syncMediaPosition();
+        if (!dragging) this._saveAudiobookResume();
+        return;
+      }
+      if (dragging) { this._scrubPending = { trackIndex, inFile }; return; }
+      this.playTrackAt(trackIndex, inFile);
+    },
+
+    goToChapter(index) {
+      const data = this.chapterData();
+      const row = data?.chapters?.[index];
+      if (!row) return;
+      this.seekBook(Number(row.start || 0) + 0.01);
+      if (this._audioEl?.paused) this._audioEl.play().catch(() => {});
+    },
+
+    nextChapter() {
+      const info = this.chapterInfo();
+      if (!info) { if (this.hasNext) this._nextFile(); return; }
+      if (info.index < info.count - 1) this.goToChapter(info.index + 1);
+    },
+
+    // Like a music app: back to the start of this chapter, or to the one
+    // before when it has only just started.
+    previousChapter() {
+      const info = this.chapterInfo();
+      if (!info) return;
+      if (info.elapsed > 4 || info.index === 0) this.seekBook(info.start + 0.01);
+      else this.goToChapter(info.index - 1);
+    },
+
+    canNextChapter() {
+      const info = this.chapterInfo();
+      return info ? info.index < info.count - 1 : this.hasNext;
+    },
+
+    // What the big player's seek bar shows: the chapter playing now when the
+    // book has chapters, otherwise the file.
+    seekView() {
+      void this.time;
+      const info = this.chapterInfo();
+      if (info) {
+        const prog = this.audiobookProgress(this.currentBook());
+        return {
+          chapters: true,
+          title: info.count > 1 ? info.title : 'Whole book',
+          head: `${this.formatLong(info.left)} left in ${info.count > 1 ? 'chapter' : 'book'}`,
+          elapsed: info.elapsed, remaining: info.left, percent: info.percent,
+          middle: info.count > 1 ? `Chapter ${info.index + 1} of ${info.count} · ${Math.round(info.bookPercent)}% · ${this.formatLong(prog.leftSeconds)} left` : '',
+          bookPercent: info.bookPercent,
+        };
+      }
+      const prog = this.audiobookProgress(this.currentBook());
+      const many = prog.count > 1;
+      return {
+        chapters: false,
+        title: many ? (this.item?.title || ('Chapter ' + ((this.item?.trackIndex || 0) + 1))) : 'Whole book',
+        head: this.duration ? `${this.formatLong(Math.max(0, this.duration - this.time))} left in ${many ? 'chapter' : 'book'}` : '',
+        elapsed: this.time, remaining: Math.max(0, this.duration - this.time),
+        percent: this.duration ? this.time / this.duration * 100 : 0,
+        middle: many && prog.totalSeconds ? `Book ${prog.percent}% · ${this.formatLong(prog.leftSeconds)} left` : (many ? `Chapter ${(this.item?.trackIndex || 0) + 1} of ${prog.count}` : ''),
+        bookPercent: prog.percent,
+      };
+    },
+
     chapterRows() {
       void this.progressTick;
       const book = this.currentBook();
+      const data = this.chapterData(book);
+      if (data) {
+        const info = this.chapterInfo();
+        return data.chapters.map((row, index) => {
+          const current = info?.index === index;
+          const length = Math.max(0, Number(row.end || 0) - Number(row.start || 0));
+          return {
+            key: `ch:${index}:${row.start}`, index, current, played: !!info && index < info.index,
+            title: row.title || `Chapter ${index + 1}`,
+            meta: current ? `${this.formatLong(info.left)} left` : (length ? this.formatTime(length) : ''),
+            percent: current ? Math.round(info.percent) : 0,
+          };
+        });
+      }
       const progress = book ? this.audiobookProgress(book) : null;
       const sizes = (book?.tracks || []).map(track => Number(track.size || 0));
       return this.queue.filter(x => x?.mediaKind === 'audiobook').map((track, index) => {
@@ -2533,7 +2779,7 @@ document.addEventListener('alpine:init', () => {
         const played = progress && !current && index < progress.trackIndex;
         const estimate = progress?.secondsPerByte && sizes[index] ? sizes[index] * progress.secondsPerByte : 0;
         return {
-          track, index, current, played,
+          key: track.key, index, current, played,
           title: track.title || `Chapter ${index + 1}`,
           meta: current
             ? (this.duration ? `${this.formatLong(Math.max(0, this.duration - this.time))} left` : 'Now playing')
@@ -2543,7 +2789,15 @@ document.addEventListener('alpine:init', () => {
       });
     },
 
+    // A row of the chapter list: a real chapter when the book has them,
+    // otherwise a file.
     playChapter(index, startAt = 0) {
+      if (this.chapterData()) { this.goToChapter(index); return; }
+      this.playTrackAt(index, startAt);
+    },
+
+    // Play one file of the book from a point in it (bookmarks, resume).
+    playTrackAt(index, startAt = 0) {
       const tracks = this.queue.filter(x => x?.mediaKind === 'audiobook');
       const track = tracks[index];
       if (!track) return;
@@ -2573,7 +2827,8 @@ document.addEventListener('alpine:init', () => {
       const trackIndex = Number(this.item?.trackIndex || 0);
       const time = Math.floor(Number(this.time || 0));
       if (list.some(row => row.trackIndex === trackIndex && Math.abs(row.time - time) < 3)) return;
-      list.push({ trackIndex, time, chapter: this.item?.title || `Chapter ${trackIndex + 1}`, createdAt: Date.now() });
+      const chapter = this.chapterInfo();
+      list.push({ trackIndex, time, chapter: (chapter && chapter.count > 1 ? chapter.title : '') || this.item?.title || `Chapter ${trackIndex + 1}`, createdAt: Date.now() });
       rows[id] = list.slice(-200);
       try { localStorage.setItem('hl_audiobook_bookmarks_v1', JSON.stringify(rows)); } catch {}
       this.progressTick += 1;
@@ -2885,7 +3140,7 @@ document.addEventListener('alpine:init', () => {
       // mid-play. Sign in again and pick up where it stopped once, before
       // giving up on it and skipping (which used to empty the queue).
       if (this._retryCurrent()) return;
-      if (this.hasNext) {
+      if (this.hasNext && this.item?.mediaKind !== 'audiobook') {
         const failedKey = this.openKey;
         this.queue = this.queue.filter(x => x && x.key !== failedKey);
         const next = this.queue.find(x => x && x.key !== failedKey && (x.url || x.webpage_url || x.streamUrl));

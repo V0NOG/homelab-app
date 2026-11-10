@@ -33,12 +33,12 @@
   <link rel="stylesheet" href="/css/library.css?v=8" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=2" />
-  <link rel="stylesheet" href="/css/audiobooks.css?v=5" />
+  <link rel="stylesheet" href="/css/audiobooks.css?v=6" />
   <link rel="stylesheet" href="/css/polish.css?v=3" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '531';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '532';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7398,7 +7398,7 @@
                     <h1 x-text="audioDisplayTitle(it)"></h1>
                     <p class="pmAbBy" x-show="audioDisplayAuthor(it)">by <b x-text="audioDisplayAuthor(it)"></b></p>
                     <div class="pmAbMeta">
-                      <div><small>CHAPTERS</small><b x-text="audiobookTracks(it).length || 1"></b></div>
+                      <div><small>CHAPTERS</small><b x-text="audioChapterCount(it)"></b></div>
                       <div x-show="audioProgress(it).totalSeconds"><small>LENGTH</small><b x-text="'About ' + $store.previewPlayer.formatLong(audioProgress(it).totalSeconds)"></b></div>
                       <div><small>PROGRESS</small><b x-text="audioProgress(it).finished ? 'Finished' : (audioProgress(it).started ? audioProgress(it).percent + '%' + (audioProgress(it).leftSeconds ? ' · ' + $store.previewPlayer.formatLong(audioProgress(it).leftSeconds) + ' left' : '') : 'Not started')"></b></div>
                       <div x-show="audioFormatLabel(it)"><small>FILE</small><b x-text="audioFormatLabel(it)"></b></div>
@@ -7406,15 +7406,15 @@
                     <button type="button" class="pmAbCrossLink" x-show="audioMatchingEbook(it)" @click="booksDesktopOpenDetail(audioMatchingEbook(it),'book')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v16H6.5A2.5 2.5 0 0 0 4 21.5ZM20 5.5A2.5 2.5 0 0 0 17.5 3H13v16h4.5a2.5 2.5 0 0 1 2.5 2.5Z"/></svg></span><b>You also have the ebook</b><small>Read it in Books</small><i>›</i></button>
                     <p class="pmAbDescription" x-text="bookDescription(it) || 'Looking up a description from Google Books and Open Library…'"></p>
                     <section class="pmAbChapters">
-                      <header><nav class="pmLibFilter pmAbSeg" x-init="audioSegWatch($el)" x-effect="audioPageTab; $nextTick(() => audioSegSync($el))"><i class="pmAbSegThumb" aria-hidden="true"></i><button type="button" :class="{on: audioPageTab==='chapters'}" @click="audioPageTab='chapters'">Chapters</button><button type="button" :class="{on: audioPageTab==='bookmarks'}" @click="audioPageTab='bookmarks'" x-text="'Bookmarks' + ($store.previewPlayer.bookmarks(it).length ? ' · ' + $store.previewPlayer.bookmarks(it).length : '')"></button></nav><small x-show="audioProgress(it).started && audioPageTab==='chapters'" x-text="'Chapter ' + (audioProgress(it).trackIndex + 1) + ' of ' + (audiobookTracks(it).length || 1)"></small></header>
+                      <header><nav class="pmLibFilter pmAbSeg" x-init="audioSegWatch($el)" x-effect="audioPageTab; $nextTick(() => audioSegSync($el))"><i class="pmAbSegThumb" aria-hidden="true"></i><button type="button" :class="{on: audioPageTab==='chapters'}" @click="audioPageTab='chapters'">Chapters</button><button type="button" :class="{on: audioPageTab==='bookmarks'}" @click="audioPageTab='bookmarks'" x-text="'Bookmarks' + ($store.previewPlayer.bookmarks(it).length ? ' · ' + $store.previewPlayer.bookmarks(it).length : '')"></button></nav><small x-show="audioProgress(it).started && audioPageTab==='chapters'" x-text="audioProgress(it).chapter ? ('Chapter ' + (audioProgress(it).chapter.index + 1) + ' of ' + audioProgress(it).chapter.count) : ('Chapter ' + (audioProgress(it).trackIndex + 1) + ' of ' + (audiobookTracks(it).length || 1))"></small></header>
                       <div x-show="audioPageTab==='chapters'">
-                        <template x-for="row in audioPageChapters(it)" :key="'abch:' + (row.track.rel || row.index)">
+                        <template x-for="row in audioPageChapters(it)" :key="'abch:' + (row.key || row.track.rel || row.index)">
                           <button type="button" class="pmAbRow" :class="{current: row.current, played: row.played}" @click="audioPlayChapter(it, row.index)"><span class="n" x-text="row.index + 1"></span><span class="t"><b x-text="row.title + (row.current && isAudiobookActive(it) ? ' · Now playing' : '')"></b></span><small x-text="row.meta"></small></button>
                         </template>
                       </div>
                       <div x-show="audioPageTab==='bookmarks'" x-cloak>
                         <template x-for="mark in $store.previewPlayer.bookmarks(it)" :key="'abbm:' + mark.trackIndex + ':' + mark.time">
-                          <div class="pmAbRow pmAbBookmark"><button type="button" @click="audioPlayChapter(it, mark.trackIndex, mark.time)"><span class="n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="t"><b x-text="mark.chapter"></b></span><small x-text="$store.previewPlayer.formatTime(mark.time)"></small></button><button type="button" class="pmAbRemove" @click="$store.previewPlayer.removeBookmark(mark, it)" aria-label="Remove bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+                          <div class="pmAbRow pmAbBookmark"><button type="button" @click="audioPlayTrackAt(it, mark.trackIndex, mark.time)"><span class="n"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="t"><b x-text="mark.chapter"></b></span><small x-text="$store.previewPlayer.formatTime(mark.time)"></small></button><button type="button" class="pmAbRemove" @click="$store.previewPlayer.removeBookmark(mark, it)" aria-label="Remove bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
                         </template>
                         <p class="pmAbEmpty" x-show="!$store.previewPlayer.bookmarks(it).length">No bookmarks yet. While listening, tap Bookmark in the player to save a spot.</p>
                       </div>
@@ -9189,11 +9189,15 @@
         <p x-text="p.item?.artist || 'PiMedia Books'"></p>
       </div>
       <div class="pmAbPlayerSeek">
-        <div class="pmAbPlayerSeekHead"><b x-text="prog.count > 1 ? (p.item?.title || ('Chapter ' + ((p.item?.trackIndex || 0) + 1))) : 'Whole book'"></b><span x-text="p.duration ? (p.formatLong(Math.max(0, p.duration - p.time)) + ' left in ' + (prog.count > 1 ? 'chapter' : 'book')) : ''"></span></div>
-        <div class="pmAbScrub" @pointerdown.stop.prevent="p.beginScrub($event)" @pointermove.stop.prevent="p.moveScrub($event)" @pointerup.stop.prevent="p.endScrub($event)" @pointercancel.stop="p.endScrub($event)">
-          <i :style="'width:' + (p.duration ? (p.time / p.duration * 100) : 0) + '%'"></i><b :style="'left:' + (p.duration ? (p.time / p.duration * 100) : 0) + '%'"></b>
+        <div class="pmAbPlayerSeekHead"><b x-text="p.seekView().title"></b><span x-text="p.seekView().head"></span></div>
+        <div class="pmAbScrub" @pointerdown.stop.prevent="p.beginScrub($event, 'chapter')" @pointermove.stop.prevent="p.moveScrub($event)" @pointerup.stop.prevent="p.endScrub($event)" @pointercancel.stop="p.endScrub($event)">
+          <i :style="'width:' + p.seekView().percent + '%'"></i><b :style="'left:' + p.seekView().percent + '%'"></b>
         </div>
-        <div class="pmAbPlayerTimes"><span x-text="p.formatTime(p.time)"></span><span x-text="prog.count > 1 && prog.totalSeconds ? ('Book ' + prog.percent + '% · ' + p.formatLong(prog.leftSeconds) + ' left') : (prog.count > 1 ? ('Chapter ' + ((p.item?.trackIndex || 0) + 1) + ' of ' + prog.count) : '')"></span><span x-text="'−' + p.formatTime(Math.max(0, p.duration - p.time))"></span></div>
+        <div class="pmAbPlayerTimes"><span x-text="p.formatTime(p.seekView().elapsed)"></span><span x-text="p.seekView().middle"></span><span x-text="'−' + p.formatTime(p.seekView().remaining)"></span></div>
+        <div class="pmAbBookBar" x-show="p.chapterMarks().length" x-cloak aria-label="Whole book, with chapter markers" @pointerdown.stop.prevent="p.beginScrub($event, 'book')" @pointermove.stop.prevent="p.moveScrub($event)" @pointerup.stop.prevent="p.endScrub($event)" @pointercancel.stop="p.endScrub($event)">
+          <i :style="'width:' + p.seekView().bookPercent + '%'"></i>
+          <template x-for="(mark, mi) in p.chapterMarks()" :key="'mk' + mi"><s :style="'left:' + mark + '%'"></s></template>
+        </div>
       </div>
       <div class="pmAbControls">
         <button type="button" class="pmAbSkipChapter" @click="p.previous()" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="2.5" height="14" rx="1"/><path d="M19 5v14L9 12z"/></svg></button>
@@ -9203,7 +9207,7 @@
           <svg x-show="p.playing" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
         </button>
         <button type="button" class="pmAbJump" @click="p.seekBy(30)" aria-label="Forward 30 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"/></svg><b>30</b></button>
-        <button type="button" class="pmAbSkipChapter" @click="p.next()" :disabled="!p.hasNext" aria-label="Next chapter"><svg viewBox="0 0 24 24"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5 5v14l10-7z"/></svg></button>
+        <button type="button" class="pmAbSkipChapter" @click="p.next()" :disabled="!p.canNextChapter()" aria-label="Next chapter"><svg viewBox="0 0 24 24"><rect x="16.5" y="5" width="2.5" height="14" rx="1"/><path d="M5 5v14l10-7z"/></svg></button>
       </div>
       <div class="pmAbTools">
         <div class="pmAbMenuWrap">
@@ -9229,7 +9233,7 @@
         <button type="button" role="tab" :aria-selected="p.panelTab==='about'" :class="{on: p.panelTab==='about'}" @click="p.panelTab='about'">About</button>
       </nav>
       <div class="pmAbList" x-show="p.panelTab==='chapters'">
-        <template x-for="row in p.chapterRows()" :key="row.track.key">
+        <template x-for="row in p.chapterRows()" :key="row.key">
           <button type="button" class="pmAbRow" :class="{current: row.current, played: row.played}" @click="p.playChapter(row.index)">
             <span class="n" x-text="row.index + 1"></span>
             <span class="t"><b x-text="row.title"></b><i x-show="row.current"><s :style="'width:' + row.percent + '%'"></s></i></span>
@@ -9240,7 +9244,7 @@
       <div class="pmAbList" x-show="p.panelTab==='bookmarks'" x-cloak>
         <template x-for="mark in p.bookmarks()" :key="'bm' + mark.trackIndex + ':' + mark.time">
           <div class="pmAbRow pmAbBookmark">
-            <button type="button" @click="p.playChapter(mark.trackIndex, mark.time)"><span class="n"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="t"><b x-text="mark.chapter"></b></span><small x-text="p.formatTime(mark.time)"></small></button>
+            <button type="button" @click="p.playTrackAt(mark.trackIndex, mark.time)"><span class="n"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="t"><b x-text="mark.chapter"></b></span><small x-text="p.formatTime(mark.time)"></small></button>
             <button type="button" class="pmAbRemove" @click="p.removeBookmark(mark)" aria-label="Remove bookmark"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           </div>
         </template>
@@ -9251,7 +9255,7 @@
         <p class="by" x-text="p.item?.artist ? 'by ' + p.item.artist : ''"></p>
         <p x-text="p.currentBook()?.description || p.currentBook()?.overview || 'No description yet. PiMedia looks one up from Google Books and Open Library when you open the book page.'"></p>
         <dl>
-          <div><dt>Chapters</dt><dd x-text="prog.count || 1"></dd></div>
+          <div><dt>Chapters</dt><dd x-text="p.chapterData()?.chapters.length || prog.count || 1"></dd></div>
           <div x-show="prog.totalSeconds"><dt>Length</dt><dd x-text="'About ' + p.formatLong(prog.totalSeconds)"></dd></div>
           <div><dt>Progress</dt><dd x-text="prog.percent + '%'"></dd></div>
         </dl>
@@ -9504,9 +9508,9 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=525"></script>
+<script defer src="/js/api.js?v=526"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=475"></script>
+<script defer src="/js/app.js?v=476"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=454"></script>
@@ -9520,7 +9524,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=424"></script>
-<script defer src="/js/views/books.js?v=528"></script>
+<script defer src="/js/views/books.js?v=529"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
