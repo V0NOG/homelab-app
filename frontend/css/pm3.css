@@ -944,6 +944,7 @@ label.sfield { cursor: text; }
 
 /* Settings → Playback: crossfade length slider */
 .xfrow { gap: 14px; }
-.xfrow .xfr { flex: 0 1 46%; min-width: 120px; height: 28px; accent-color: var(--green); }
+.xfrow .xfr { flex: 0 1 46%; min-width: 120px; height: 28px; accent-color: var(--tint); }
+.xfsw .sw.on { background: var(--tint); }
 .xfoff { opacity: .45; }
 .xfoff .xfr { pointer-events: none; }
