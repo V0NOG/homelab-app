@@ -61,12 +61,27 @@
     t += 0.004;
   }
 
-  function loop(ts) {
-    if (ts - last > 40) { draw(); last = ts; }
-    requestAnimationFrame(loop);
+  /* Drawn once, then again only when the window size or the theme changes.
+   * It used to redraw the full-screen canvas 25 times a second for an orb
+   * drift too slow to see; every redraw also made the browser re-blur every
+   * glass panel on top of it, which kept Safari's page process near 100% CPU
+   * and made PiMedia feel slow. */
+  var pending = 0;
+  function redraw() {
+    if (pending) return;
+    pending = requestAnimationFrame(function () { pending = 0; draw(); });
+  }
+  var sizeTimer = 0;
+  function onResize() {
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(function () { resize(); redraw(); }, 120);
   }
 
+  t = 6;
   resize();
-  window.addEventListener('resize', resize, { passive: true });
-  requestAnimationFrame(loop);
+  draw();
+  window.addEventListener('resize', onResize, { passive: true });
+  try {
+    new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  } catch (e) {}
 })();
