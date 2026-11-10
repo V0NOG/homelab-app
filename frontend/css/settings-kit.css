@@ -168,3 +168,21 @@ html.gs-glass .settingsContent .emptyState :is(strong, b, h3) { color: var(--lk-
     html.gs-glass .settingsContent .helpRow > span:first-child { grid-column: 1 / -1; margin-bottom: -6px; }
   }
 }
+
+/* ── Playback (crossfade) ─────────────────────────────────────────────── */
+html.gs-glass .settingsContent .gsXfCard { margin-top: 14px; padding: 4px 18px; border-radius: var(--sk-r); background: var(--lk-fill); border: 1px solid var(--lk-edge); max-width: 640px; }
+html.gs-glass .settingsContent .gsXfRow { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 12px 0; }
+html.gs-glass .settingsContent .gsXfRow + .gsXfRow { border-top: 1px solid var(--lk-line); }
+html.gs-glass .settingsContent .gsXfRow > span { flex: 1; min-width: 0; display: grid; gap: 3px; }
+html.gs-glass .settingsContent .gsXfRow b { font-size: 14.5px; font-weight: 650; color: var(--lk-ink); }
+html.gs-glass .settingsContent .gsXfRow small { font-size: 12.5px; line-height: 1.45; color: var(--lk-mute); }
+html.gs-glass .settingsContent .gsXfRow .lkSw:disabled { opacity: .4; cursor: not-allowed; }
+html.gs-glass .settingsContent .gsXfSlider input[type=range] { flex: 0 1 260px; min-width: 120px; accent-color: #30d158; height: 28px; cursor: pointer; }
+html.gs-glass .settingsContent .gsXfSlider.off { opacity: .45; }
+html.gs-glass .settingsContent .gsXfSlider.off input { cursor: not-allowed; }
+html.gs-glass .settingsContent .gsXfNote { margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--lk-fill2); color: var(--lk-soft); font-size: 12.5px; line-height: 1.5; }
+@media (max-width: 520px) {
+  html.gs-glass .settingsContent .gsXfCard { padding: 2px 14px; }
+  html.gs-glass .settingsContent .gsXfSlider { flex-wrap: wrap; }
+  html.gs-glass .settingsContent .gsXfSlider input[type=range] { flex: 1 1 100%; }
+}
