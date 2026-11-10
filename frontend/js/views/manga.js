@@ -78,6 +78,11 @@ function mangaView() {
     _mangaSeedCache: {},
     _libraryLoaded: false,
     _recommendationsLoaded: false,
+    discoverRows: [],
+    discoverLoading: false,
+    discoverStatus: '',
+    discoverOpening: '',
+    _discoverLoaded: false,
 
     async lazyInit() {
       this.restoreSection();
@@ -89,6 +94,7 @@ function mangaView() {
       } else {
         await Promise.all([this.loadSources(), this.loadLibrary()]);
         this.loadRecommendations();
+        this.loadDiscover();
         this.ensureSectionData();
       }
       if (!this._smartSearchBound) {
@@ -194,6 +200,96 @@ function mangaView() {
       }
       if (this.section === 'dashboard' && !this.recommendationsLoading && !this._recommendationsLoaded) {
         this.loadRecommendations();
+      }
+      if (this.section === 'dashboard' && !this.discoverLoading && !this._discoverLoaded) {
+        this.loadDiscover();
+      }
+    },
+
+    // Discovery rows (Because you read, Trending, Popular, genres...) come from
+    // AniList via /api/v1/manga/discover. Their items are catalogue entries,
+    // not readable series: openMangaPick finds them on the manga sources.
+    async loadDiscover(refresh = false) {
+      if (this.discoverLoading) { this._discoverAgain = true; return; }
+      this.discoverLoading = true;
+      if (!this.discoverRows.length) this.discoverStatus = 'Finding manga for you...';
+      try {
+        const titles = (this.library || []).map(item => String(item.title || '').toLowerCase()).filter(Boolean);
+        let hash = 0;
+        for (const ch of titles.slice(0, 4).join('|') + '#' + titles.length) hash = ((hash << 5) - hash + ch.charCodeAt(0)) | 0;
+        const data = await API.mangaDiscover(refresh, Math.abs(hash).toString(36));
+        const rows = (data?.sections || []).filter(row => (row.items || []).length);
+        if (rows.length || !this.discoverRows.length) this.discoverRows = rows;
+        this.discoverStatus = rows.length ? '' : ((data?.errors || [])[0]?.message || 'No discovery rows right now');
+        this._discoverLoaded = true;
+      } catch (e) {
+        this.discoverStatus = e.message || 'Discovery rows unavailable';
+      } finally {
+        this.discoverLoading = false;
+        // The library may have arrived while this ran; rebuild with its seeds.
+        if (this._discoverAgain) { this._discoverAgain = false; this.loadDiscover(); }
+      }
+    },
+
+    discoverMeta(item) {
+      return [...new Set([
+        item?.kind || '',
+        ...(item?.genres || []).slice(0, 2),
+        item?.chapters ? `${item.chapters} ch.` : (item?.status || ''),
+      ].filter(Boolean))].join(' · ');
+    },
+
+    discoverChip(item) {
+      if (item?.source !== 'anilist') return this.sourceLabel(item?.source || '') || 'Manga';
+      return item?.score ? `★ ${(item.score / 10).toFixed(1)}` : (item?.kind || 'Manga');
+    },
+
+    discoverEyebrow(row) {
+      const key = String(row?.key || '');
+      if (key.startsWith('because:')) return 'FOR YOU';
+      if (key.startsWith('genre:')) return 'GENRE';
+      return 'DISCOVER';
+    },
+
+    discoverItemKey(item) {
+      return `${item?.source || ''}:${item?.source_id || item?.title || ''}`;
+    },
+
+    async openMangaPick(item) {
+      if (!item) return;
+      if (item.source !== 'anilist') return this.openCinemaRecommendation ? this.openCinemaRecommendation(item) : this.openSeries(item);
+      const key = this.discoverItemKey(item);
+      if (this.discoverOpening === key) return;
+      this.discoverOpening = key;
+      const names = [item.title, ...(item.aliases || [])].filter(Boolean);
+      const norm = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const wanted = new Set(names.map(norm));
+      try {
+        for (const name of names.slice(0, 3)) {
+          const data = await API.mangaSearch(name, this.enabledSearchSources ? this.enabledSearchSources() : '', 12).catch(() => null);
+          const rows = data?.results || data?.items || [];
+          const exact = rows.find(row => [row.title, ...(row.aliases || [])].some(t => wanted.has(norm(t))));
+          if (exact) {
+            const match = { ...exact, cover_url: this.cover(exact) || item.cover_url };
+            return this.openCinemaRecommendation ? this.openCinemaRecommendation(match) : this.openSeries(match);
+          }
+        }
+        // No source has it under that name: show the search results instead.
+        this.query = item.title;
+        Alpine.store('app')?.toast?.(`No exact match for ${item.title} on your sources. Pick it from the search results.`, 'warn');
+        if (this.searchHomeSuggestions) {
+          // Manga page: results show in the search dropdown (top bar on
+          // desktop/tablet, hero search on small screens).
+          this.setSection('dashboard');
+          this.mangaDesktopTopSearchOpen = true;
+          this.searchSuggestionOpen = true;
+          if (window.innerWidth <= 760) window.scrollTo({ top: 0, behavior: 'smooth' });
+          await this.searchSubmit();
+        } else {
+          await this.openSearchResultsPage();
+        }
+      } finally {
+        this.discoverOpening = '';
       }
     },
 
