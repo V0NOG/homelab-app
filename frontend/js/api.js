@@ -604,6 +604,12 @@ const API = (() => {
     mangaReaderReport: (body) => post('/api/v1/manga/reader-reports', body),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       cachedGet(`/api/v1/manga/recommendations?${qs({ limit, q, sources, cv: 3 })}`, { timeoutMs: 6000, cacheMs: 1200000, staleMs: 86400000, persistent: true }),
+    // lib only varies the browser cache key, so following a new series
+    // brings fresh "Because you read" rows instead of a cached copy.
+    mangaDiscover: (refresh = false, lib = '') =>
+      refresh
+        ? get(`/api/v1/manga/discover?${qs({ refresh: 1 })}`, { timeoutMs: 20000 })
+        : cachedGet(`/api/v1/manga/discover?${qs({ cv: 1, lib })}`, { timeoutMs: 20000, cacheMs: 1800000, staleMs: 86400000, persistent: true }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
       cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
     mangaFollow: (item) => invalidateAfter(post('/api/v1/manga/library', item), '/api/v1/manga/library'),

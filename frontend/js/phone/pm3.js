@@ -317,6 +317,36 @@
       return '/api/v1/manga/image?url=' + encodeURIComponent(u.href);
     } catch { return url; }
   }
+  // Manga discovery rows (Because you read, Trending, genres...) from
+  // /api/v1/manga/discover. Items are AniList catalogue entries; tapping one
+  // looks the title up on the manga sources (case 'mpick').
+  const mDiscSections = () => (((val('mdisc') || {}).sections) || []).filter(x => (x.items || []).length);
+  function mDiscCard(m, r, i) {
+    const sub = [m.kind, (m.genres || [])[0], m.score ? `★ ${(m.score / 10).toFixed(1)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="bc"${B + act('mpick', { r, i })}><div class="bw">${img(mangaCover(m), 'bci', m.title)}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
+  }
+  function mDiscRails(max = 10) {
+    need('mdisc', () => API.mangaDiscover(false, String(items(val('manga')).length)), 1800000);
+    return mDiscSections().slice(0, max).map((x, r) => H(x.title) + rail(x.items.map((m, i) => mDiscCard(m, r, i)).join(''), 'books')).join('');
+  }
+  let mPicking = '';
+  async function mangaPick(p) {
+    const m = ((mDiscSections()[+p.r] || {}).items || [])[+p.i];
+    if (!m || mPicking) return;
+    mPicking = m.title;
+    toast(`Finding ${m.title}…`);
+    const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const names = [m.title, ...(m.aliases || [])].filter(Boolean);
+    const wanted = new Set(names.map(norm));
+    try {
+      for (const name of names.slice(0, 3)) {
+        const data = await API.mangaSearch(name, '', 12).catch(() => null);
+        const hit = items(data).find(x => [x.title, ...(x.aliases || [])].some(t => wanted.has(norm(t))));
+        if (hit) { navTo('mseries', mParams({ ...hit, cover_url: hit.cover_url || m.cover_url })); return; }
+      }
+      S.ui.mgq = S.ui.mgqRun = m.title; navTo('mfind');
+    } finally { mPicking = ''; }
+  }
   function mangaCard(m, i) {
     const unread = Number(m.unread_count) || 0;
     const sub = m.current_chapter ? (unread ? `Ch ${m.current_chapter} · ${unread} new` : `Ch ${m.current_chapter}`) : (m.author || '');
@@ -1759,6 +1789,7 @@
           b += group([row({ icon: 'search', t: 'Find manga', chev: 1, go: 'mfind' }), row({ icon: 'get', t: 'Saved chapters', chev: 1, go: 'offline', p: { k: 'manga' } })]);
           return b;
         });
+        h += mDiscRails(10);
       }
       return h;
     },
@@ -2500,9 +2531,10 @@
         });
       }
       need('mrecs', () => API.mangaRecommendations(16), 600000);
-      return h + gate(['mrecs'], 'list', 'suggestions', () => {
+      const disc = mDiscRails(12);
+      return h + disc + gate(['mrecs'], 'list', 'suggestions', () => {
         const list = items(val('mrecs'));
-        return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: 'You might like' }) : '';
+        return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: 'Recently updated on your sources' }) : '';
       });
     },
   };
@@ -3653,6 +3685,7 @@
       case 'findaudio': S.ui.aq = S.ui.aqRun = String(p.q || '').trim(); navTo('audiofind'); break;
       case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { S.ui.rs = 'books'; switchTab('read'); } break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
+      case 'mpick': mangaPick(p); break;
       case 'openbook': navTo('book', { i: p.i }); break;
       case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
       case 'opencont': {

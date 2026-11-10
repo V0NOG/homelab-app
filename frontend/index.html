@@ -37,7 +37,8 @@
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '515';</script>
+  <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
+  <script>window.PIMEDIA_ASSET_VERSION = '516';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -6220,9 +6221,11 @@
           <section x-show="section==='dashboard' || section==='results'" x-cloak>
             <section class="mangaMobileV2Hero"><span>Discover</span><h2>Find the next series you cannot put down.</h2><p>One search across your existing PiMedia manga sources.</p><button class="mangaMobileV2SearchBackdrop" type="button" x-show="searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" @click.stop.prevent="searchSuggestionOpen=false" aria-label="Close manga search results" x-cloak></button><div class="mangaMobileV2SearchWrap"><form class="mangaMobileV2Search" @submit.prevent="searchSubmit()"><input x-model="query" data-manga-mobile-search type="search" placeholder="Title, creator, genre or format" autocomplete="off" @focus="openSearchSuggestions()" @input="scheduleSearchSuggestions()"/><button type="submit" :disabled="!query.trim()" aria-label="Search manga"><span class="spinner sm" x-show="searchSuggestionLoading"></span><svg x-show="!searchSuggestionLoading" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></button></form><div class="mangaMobileV2Suggestions" x-show="searchSuggestionOpen && (searchSuggestions.length || searchSuggestionLoading)" x-cloak><div class="mangaMobileV2SuggestionSkeletons" x-show="searchSuggestionLoading && !searchSuggestions.length" aria-live="polite" aria-label="Searching manga sources"><template x-for="slot in 3" :key="'manga-mobile-skeleton:' + slot"><span><i></i><b><i></i><i></i></b><i></i></span></template></div><template x-for="(item,index) in searchSuggestions" :key="'manga-mobile-suggestion:' + index + ':' + (item.source_id || item.id || item.title)"><button type="button" @click="selectCinemaSuggestion(item)"><span class="mangaMobileV2Cover small" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><span><strong x-text="item.title || item.label"></strong><small x-text="recommendationSeedMeta(item) || 'Manga result'"></small></span><span class="chip violet" x-text="sourceLabel(item.source) || 'Manga'"></span></button></template></div></div></section>
             <template x-if="mangaMobileContinueItem()"><button class="mangaMobileV2Continue" type="button" @click="mangaMobileOpenContinue()"><span class="mangaMobileV2Cover mini" :style="mangaCoverStyle(mangaMobileContinueItem())"><i x-show="!cover(mangaMobileContinueItem())" x-text="String(mangaMobileContinueItem()?.series_title || mangaMobileContinueItem()?.title || 'M').slice(0,1)"></i></span><span><strong>Continue reading</strong><small x-text="mangaMobileContinueMeta()"></small><i><i :style="'width:' + Math.max(8,Math.min(100,Number(mangaMobileContinueItem()?.progress_percent || 54))) + '%' "></i></i></span><span class="chip green">Read</span></button></template>
-            <div class="mangaMobileV2SectionTitle"><div><small>For you</small><h3>Trending now</h3></div><button type="button" @click="loadRecommendations(recommendationQuery,true)" :disabled="recommendationsLoading">Refresh</button></div>
+            <div class="mangaMobileV2SectionTitle"><div><small>On your sources</small><h3>Recently updated</h3></div><button type="button" @click="loadRecommendations(recommendationQuery,true)" :disabled="recommendationsLoading">Refresh</button></div>
             <div class="mangaMobileV2Rail" x-show="recommendations.length"><template x-for="(item,index) in recommendations.slice(0,6)" :key="'manga-mobile-rec:' + index + ':' + (item.source_id || item.title)"><button class="mangaMobileV2Card" type="button" @click="openCinemaRecommendation(item)"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><strong x-text="item.title || item.label"></strong><small x-text="recommendationSeedMeta(item)"></small></button></template></div>
             <div class="mangaMobileV2Empty" x-show="!recommendationsLoading && !recommendations.length">Search for a title to start manga recommendations.</div>
+            <template x-for="row in discoverRows" :key="'manga-mobile-discover-'+row.key"><div class="mangaDiscoverMobileRow"><div class="mangaMobileV2SectionTitle"><div><small x-text="discoverEyebrow(row)"></small><h3 x-text="row.title"></h3></div></div><div class="mangaMobileV2Rail"><template x-for="item in row.items" :key="'manga-mobile-discover-'+row.key+'-'+item.source_id"><button class="mangaMobileV2Card" type="button" :class="{'is-opening': discoverOpening===discoverItemKey(item)}" @click="openMangaPick(item)"><span class="mangaMobileV2Cover" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><strong x-text="item.title"></strong><small x-text="discoverMeta(item)"></small></button></template></div></div></template>
+            <div class="mangaMobileV2Empty" x-show="discoverLoading && !discoverRows.length">Finding manga for you…</div>
             <div class="mangaMobileV2SectionTitle"><div><small>Latest</small><h3>New chapters</h3></div><button type="button" @click="setMangaMobileSection('library')">See all</button></div>
             <div class="mangaMobileV2Rows"><template x-for="item in libraryPreviewRows()" :key="'manga-mobile-latest:' + (item.id || item.source_id)"><button class="mangaMobileV2Row" :class="{'has-update':hasUpdate(item)}" type="button" @click="openLibrarySeries(item)"><span class="mangaMobileV2Cover row" :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i></span><span><strong x-text="item.title"></strong><small x-text="libraryMeta(item) + ' · ' + libraryLatestLine(item)"></small></span><span class="chip" :class="hasUpdate(item) ? 'violet' : 'green'" x-text="hasUpdate(item) ? updateBadgeLabel(item) : 'Following'"></span></button></template><div class="mangaMobileV2Empty" x-show="!libraryLoading && !libraryPreviewRows().length">Follow a series to see new chapters here.</div></div>
           </section>
@@ -6304,7 +6307,7 @@
 
 	            <section class="carouselPanel">
 	              <div class="carouselHead">
-	                <div><small class="mangaDesktopEyebrow">FOR YOU</small><h3>Based on your Manga activity</h3><p>Recommendations exclude series already in your library.</p></div>
+	                <div><small class="mangaDesktopEyebrow">ON YOUR SOURCES</small><h3>Recently updated</h3><p>Series your manga sources just updated, minus the ones you already follow.</p></div>
 	                <div class="carouselActions">
 	                  <button class="btn icon carouselRefresh" type="button" @click="loadRecommendations(recommendationQuery, true)" :disabled="recommendationsLoading" aria-label="Refresh manga recommendations">
 	                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15A9 9 0 1 1 18 5.7"/></svg>
@@ -6341,6 +6344,39 @@
             <header class="mangaDesktopFreshHead"><div><small x-text="mangaFreshShelf().eyebrow.toUpperCase()">FRESH CHAPTERS</small><h2 x-text="mangaFreshShelf().title">Updated today</h2></div><button class="btn" type="button" x-show="mangaFreshShelf().mode!=='empty'" @click="mangaDesktopSelectionContext=(mangaFreshShelf().mode==='latest'?'library':'updates'); setSection(mangaFreshShelf().mode==='latest'?'library':'updates')" x-text="mangaFreshShelf().mode==='latest' ? 'Open library' : 'See all updates'">See all updates</button></header>
             <div class="mangaDesktopFreshShelf" x-show="mangaFreshShelf().items.length"><template x-for="(item,index) in mangaFreshShelf().items.slice(0,6)" :key="'manga-fresh-'+index+'-'+item.source_id"><button type="button" :class="{'is-caught-up': !hasUpdate(item)}" @click="const ctx=hasUpdate(item)?'updates':'library'; openMangaDesktopItem(item,ctx); mangaDesktopSelectionContext=ctx; setSection(ctx)"><span :style="mangaCoverStyle(item)"><i x-show="!cover(item)" x-text="String(item.title || 'M').slice(0,1)"></i><b x-text="mangaFreshBadge(item)"></b></span><strong x-text="item.title"></strong><small x-text="mangaFreshLine(item)"></small></button></template></div>
             <div class="mangaDesktopFreshEmpty" x-show="!mangaFreshShelf().items.length" x-cloak><span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="7" height="18" rx="2"/><rect x="13.5" y="3" width="7" height="18" rx="2"/></svg></span><div><strong>Follow a series to see new chapters here</strong><p>PiMedia checks your followed manga for new chapters and lists them here as soon as they land.</p></div><button class="btn primary" type="button" @click="$el.closest('.mangaCinemaPage')?.querySelector('[data-manga-cinema-search]')?.focus()">Find manga</button></div>
+            <section class="mangaDiscover" aria-label="Discover manga">
+              <header class="mangaDiscoverHead"><div><small class="mangaDesktopEyebrow">DISCOVER</small><h2>Find something new to read</h2><p>Picked from your library, your favourite genres and what readers love right now. Nothing you already follow.</p></div><button class="btn" type="button" @click="loadDiscover(true)" :disabled="discoverLoading"><span class="spinner sm" x-show="discoverLoading"></span><span x-text="discoverLoading ? 'Refreshing…' : 'Refresh picks'"></span></button></header>
+              <div class="mangaDiscoverSkeleton" x-show="discoverLoading && !discoverRows.length"><template x-for="n in 6" :key="'manga-discover-skel-'+n"><span></span></template></div>
+              <p class="mangaDiscoverEmpty" x-show="!discoverLoading && !discoverRows.length" x-text="discoverStatus || 'No picks right now. Try Refresh picks.'"></p>
+              <template x-for="(row,rowIndex) in discoverRows" :key="'manga-discover-'+row.key">
+                <section class="carouselPanel mangaDiscoverPanel">
+                  <div class="carouselHead">
+                    <div><small class="mangaDesktopEyebrow" x-text="discoverEyebrow(row)"></small><h3 x-text="row.title"></h3><p x-text="row.subtitle"></p></div>
+                    <div class="carouselActions">
+                      <button class="btn icon carouselPrev" type="button" :disabled="!mangaCinemaCanScroll('#mangaDiscover'+rowIndex, -1)" @click="mangaCinemaScroll('#mangaDiscover'+rowIndex, -1)" :aria-label="'Previous '+row.title">‹</button>
+                      <button class="btn icon carouselNext" type="button" :disabled="!mangaCinemaCanScroll('#mangaDiscover'+rowIndex, 1)" @click="mangaCinemaScroll('#mangaDiscover'+rowIndex, 1)" :aria-label="'More '+row.title">›</button>
+                    </div>
+                  </div>
+                  <div class="carousel mangaCinemaCarousel mangaDiscoverRail" :id="'mangaDiscover'+rowIndex" :data-discover-row="rowIndex"
+                       @scroll.debounce.80ms="mangaCinemaUpdateCarousel('#mangaDiscover'+rowIndex)"
+                       @pointerdown.capture="mangaCinemaPointerDown($event, '#mangaDiscover'+rowIndex)"
+                       @pointermove.capture="mangaCinemaPointerMove($event, '#mangaDiscover'+rowIndex)"
+                       @pointerup.capture="mangaCinemaPointerUp($event, '#mangaDiscover'+rowIndex)"
+                       @pointercancel.capture="mangaCinemaPointerUp($event, '#mangaDiscover'+rowIndex)">
+                    <template x-for="(item,index) in row.items" :key="'manga-discover-'+row.key+'-'+item.source_id">
+                      <button class="mediaCard mangaMediaCard" type="button" :data-manga-carousel-index="index" :class="{'is-opening': discoverOpening===discoverItemKey(item)}" @click="mangaCinemaCardClick($event, item)" :title="item.title">
+                        <span class="mediaCardArt mangaCoverArt" :style="mangaCoverStyle(item)"><i class="mangaDiscoverOpening" x-show="discoverOpening===discoverItemKey(item)"><span class="spinner sm"></span>Finding…</i></span>
+                        <span class="mediaCardBody">
+                          <span class="chip sm blue" x-text="discoverChip(item)"></span>
+                          <strong x-text="item.title"></strong>
+                          <small x-text="discoverMeta(item)"></small>
+                        </span>
+                      </button>
+                    </template>
+                  </div>
+                </section>
+              </template>
+            </section>
           </section>
 
           <section class="torrentCinemaDetailPage mangaDetailCinemaPage" x-show="section==='detail'" x-cloak>
@@ -9431,7 +9467,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=470"></script>
+<script defer src="/js/api.js?v=471"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=471"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9445,8 +9481,8 @@
 <script defer src="/js/views/files.js?v=452"></script>
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
-<script defer src="/js/views/manga.js?v=447"></script>
-<script defer src="/js/views/manga-cinema.js?v=422"></script>
+<script defer src="/js/views/manga.js?v=448"></script>
+<script defer src="/js/views/manga-cinema.js?v=423"></script>
 <script defer src="/js/views/books.js?v=446"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
@@ -9454,7 +9490,7 @@
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=29"></script>
+<script defer src="/js/phone/pm3.js?v=30"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>
