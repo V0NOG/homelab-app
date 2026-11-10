@@ -100,7 +100,7 @@ def test_title_matching_and_cleaning():
     assert not catalog_covers._title_matches("Circe", "Song of Achilles")
     assert catalog_covers._author_matches("Rebecca Yarros", "R. Yarros")
     assert not catalog_covers._author_matches("Andy Weir", "Madeline Miller")
-    assert catalog_covers.apple_large("https://is1-ssl.mzstatic.com/x/100x100bb.jpg") == "https://is1-ssl.mzstatic.com/x/1200x1200bb.jpg"
+    assert catalog_covers.apple_large("https://is1-ssl.mzstatic.com/x/100x100bb.jpg") == "https://is1-ssl.mzstatic.com/x/800x800bb.jpg"
 
 
 def test_apple_audiobook_lookup_parses_results(monkeypatch):
@@ -135,7 +135,7 @@ def test_apple_audiobook_lookup_parses_results(monkeypatch):
 
     monkeypatch.setattr(catalog_covers.httpx, "AsyncClient", FakeClient)
     urls = asyncio.run(catalog_covers.catalogue_urls("Project Hail Mary", "Andy Weir", kind="audiobook"))
-    assert urls[0] == "https://is1-ssl.mzstatic.com/phm/1200x1200bb.jpg"
+    assert urls[0] == "https://is1-ssl.mzstatic.com/phm/800x800bb.jpg"
     assert "https://covers.openlibrary.org/b/id/42-L.jpg?default=false" in urls
     assert not any("/no/" in u for u in urls)
 
@@ -179,3 +179,52 @@ def test_library_cover_upgrades_a_soft_cached_cover(settings, monkeypatch):
     monkeypatch.setattr(covers, "fetch_image", fetch)
     stored = asyncio.run(covers.ensure_cover(path, rel))
     assert stored and covers.image_size(stored.read_bytes()) == (1200, 1800)
+
+
+def test_catalog_cover_endpoint_never_holds_the_connection(settings, monkeypatch):
+    """A slow catalogue lookup must not keep the <img> request open: it
+    redirects to the client's CDN thumbnail (known hosts only) or returns the
+    title card, and the lookup carries on in the background."""
+    from app.main import create_app
+    from app.routers import books as books_router
+
+    monkeypatch.setattr(books_router, "_require_cover_auth", lambda req: {"sub": "u"})
+    monkeypatch.setattr(books_router, "_CATALOG_COVER_WAIT", 0.05)
+    calls = []
+
+    async def slow(title, author="", isbn="", **k):
+        calls.append(title)
+        await asyncio.sleep(0.5)
+        return None
+
+    monkeypatch.setattr(catalog_covers, "ensure_catalog_cover", slow)
+    client = TestClient(create_app())
+    cdn = client.get(
+        "/api/v1/books/catalog-cover",
+        params={"title": "Slow Book", "hint": "http://books.google.com/books/content?id=x&zoom=1&edge=curl"},
+        follow_redirects=False,
+    )
+    assert cdn.status_code == 307
+    assert cdn.headers["location"].startswith("https://books.google.com/") and "edge=curl" not in cdn.headers["location"]
+    other = client.get(
+        "/api/v1/books/catalog-cover",
+        params={"title": "Slow Book Two", "hint": "https://evil.example.com/x.jpg"},
+        follow_redirects=False,
+    )
+    assert other.status_code == 200 and other.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_cached_catalog_cover_is_served_without_a_lookup(settings, monkeypatch):
+    from app.main import create_app
+    from app.routers import books as books_router
+
+    monkeypatch.setattr(books_router, "_require_cover_auth", lambda req: {"sub": "u"})
+    covers._store(catalog_covers.catalog_key("Circe", "Madeline Miller"), SHARP, "image/jpeg", "catalog")
+
+    async def boom(*a, **k):
+        raise AssertionError("cached cover must not start a lookup")
+
+    monkeypatch.setattr(catalog_covers, "ensure_catalog_cover", boom)
+    client = TestClient(create_app())
+    res = client.get("/api/v1/books/catalog-cover", params={"title": "Circe", "author": "Madeline Miller"})
+    assert res.status_code == 200 and res.content == SHARP

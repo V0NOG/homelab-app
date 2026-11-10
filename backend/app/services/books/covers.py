@@ -129,7 +129,7 @@ def upgrade_cover_url(url: str) -> str:
             url += ("&" if "?" in url else "?") + "fife=w800-h1200"
         return url
     if "mzstatic.com" in url:
-        return re.sub(r"/\d+x\d+bb\.", "/1200x1200bb.", url)
+        return re.sub(r"/\d+x\d+bb\.", "/800x800bb.", url)
     return url
 
 

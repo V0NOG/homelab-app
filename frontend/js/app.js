@@ -3003,7 +3003,10 @@ document.addEventListener('alpine:init', () => {
         .then(r => {
           if (!r.ok) throw new Error('fetch');
           const size = Number(r.headers.get('content-length') || 0);
-          if (size > 60 * 1024 * 1024) throw new Error('too big');
+          // The whole song is decoded to raw samples (about 10 MB a minute),
+          // so long or lossless files are skipped: Safari reloads the page
+          // when it uses too much memory.
+          if (size > 20 * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error('too big');
           return r.arrayBuffer();
         })
         .then(data => (pmXf.buf === token ? ctx.decodeAudioData(data) : null))
