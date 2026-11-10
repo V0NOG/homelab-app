@@ -102,3 +102,12 @@ signed link from the saved book page; Cloudflare can still block that step.
 Session → Test deliberately bypasses the catalog to check current connectivity.
 Back up this SQLite file with the rest of PiMedia's user-data volume. Historical
 searches from before this feature were not stored durably and are not backfilled.
+
+OceanofPDF downloads make at most two full attempts. If an intermediate page
+omits its link, a signed CDN link expires, or a stream is interrupted/truncated,
+PiMedia resolves a fresh link once and discards the partial file. Downloads can
+wait up to 60 seconds for an active provider request; searches keep the shorter
+busy timeout. Repeated form URLs are allowed only while their payload advances,
+and escaped/protocol-relative CDN links are supported. Destination restrictions,
+size limits and provider cooldowns still apply. A challenge/rate limit returns
+an actionable message and Retry-After instead of another immediate attempt.
