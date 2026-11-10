@@ -206,3 +206,26 @@ html.gs-glass .is-redesigned .mangaReaderTopActions { display: flex; align-items
 .pmCastPill svg, .pmCastBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .pmCastPill.is-active, .pmCastBtn.is-active { color: #6cb8ff; border-color: rgba(10, 132, 255, .6); }
 .pmCastPill.is-mobile { justify-self: center; margin: 10px auto 0; height: 34px; font-size: 12.5px; }
+
+/* ── Reader chrome show/hide (2026-11-10) ─────────────────────────────── */
+/* The bars used x-show + x-transition: display:none toggling plus a
+   translateX(-50%) centre made Safari rebuild the blur layer and snap by
+   half a pixel at the start and end of every fade, so they jittered.
+   They now stay in the page and only fade, centred without a transform. */
+html.gs-glass .is-redesigned .mangaReaderTopChrome,
+.pmReaderDock,
+.is-redesigned .mangaReaderRevealControls {
+  left: 0 !important; right: 0 !important; margin-inline: auto; transform: none !important;
+  transition: opacity .18s ease, visibility 0s linear 0s;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+.is-redesigned .mangaReaderTopChrome.is-chrome-hidden,
+.pmReaderDock.is-chrome-hidden,
+.is-redesigned .mangaReaderRevealControls.is-chrome-hidden {
+  opacity: 0 !important; visibility: hidden; pointer-events: none !important;
+  transition: opacity .18s ease, visibility 0s linear .18s;
+}
+.is-chrome-hidden * { pointer-events: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html.gs-glass .is-redesigned .mangaReaderTopChrome, .pmReaderDock, .is-redesigned .mangaReaderRevealControls { transition: none; }
+}
