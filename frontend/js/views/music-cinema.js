@@ -1709,7 +1709,7 @@ function musicCinemaView() {
 
     musicArtworkFallbackCacheKey() {
       const username = String(Alpine.store('app')?.user?.username || API.cacheIdentity?.() || '').trim().toLowerCase();
-      return username ? `pimedia_music_artwork_fallback_v1:${username}` : '';
+      return username ? `pimedia_music_artwork_fallback_v2:${username}` : '';
     },
 
     loadArtworkFallbackCache() {

@@ -1,6 +1,6 @@
 const CACHE_NAME = 'pimedia-shell-v548';
 const OFFLINE_MEDIA_CACHE = 'pimedia-offline-media-v1';
-const ARTWORK_CACHE = 'pimedia-artwork-v5';
+const ARTWORK_CACHE = 'pimedia-artwork-v6';
 const ARTWORK_MAX_ENTRIES = 900;
 const ARTWORK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 let artworkStoresSinceTrim = 0;
@@ -107,6 +107,8 @@ async function trimCache(cache, maxEntries = ARTWORK_MAX_ENTRIES) {
 
 async function storeArtwork(cache, request, response) {
   if (!(response?.ok || response?.type === 'opaque')) return response;
+  // A stand-in cover while the server is still looking up the right one.
+  if (response.headers?.get?.('X-PiMedia-Art-Pending')) return response;
   if (response.type === 'opaque') {
     await cache.put(request, response.clone());
   } else {
