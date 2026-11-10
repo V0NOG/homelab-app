@@ -1208,19 +1208,65 @@ document.addEventListener('alpine:init', () => {
       return item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category);
     },
 
+    // One classifier for every download type. The Downloads tabs, their
+    // counts and the sidebar/dock badge all use it, so a badge can never
+    // count something the list hides (e.g. a paused torrent).
+    torrentGroup(item) {
+      if (item?.archived || item?.archived_at) return 'archived';
+      const group = String(item?.queue_group || '').toLowerCase();
+      if (['active', 'ready', 'moved', 'failed', 'archived'].includes(group)) return group;
+      const s = String(item?.status || '').toLowerCase();
+      const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
+      if (s === 'failed' || lifecycle === 'failed') return 'failed';
+      if (['moved', 'completed', 'done'].includes(s) || lifecycle === 'moved') return 'moved';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
+      return 'active';
+    },
+
+    // Returns attention | review | active | queued | recent | idle.
+    phaseOf(item, type) {
+      if (!item) return 'idle';
+      if (type === 'torrent') {
+        if (item.archived || item.archived_at) return 'idle';
+        const group = this.torrentGroup(item);
+        const status = String(item.status || '').toLowerCase();
+        const state = String(item.ui_state || '').toLowerCase();
+        const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') return 'attention';
+        if (group === 'ready' || state === 'review' || action === 'review') return 'review';
+        if (group === 'active') return status === 'queued' ? 'queued' : 'active';
+        if (group === 'moved') return 'recent';
+        return 'idle';
+      }
+      if (type === 'music') {
+        if (item.archived || item.archived_at) return 'idle';
+        const status = String(item.status || '').toUpperCase();
+        if (status === 'FAILED' || status === 'RETRY_LATER') return 'attention';
+        if (status === 'PROCESSING') return 'active';
+        if (status === 'QUEUED') return 'queued';
+        if (status === 'DONE' || status === 'IMPORTED') return 'recent';
+        return 'idle';
+      }
+      if (type === 'video') {
+        if (item.archived) return 'idle';
+        const status = String(item.status || '').toLowerCase();
+        if (status === 'failed') return 'attention';
+        if (status === 'downloading') return 'active';
+        if (['done', 'completed'].includes(status)) return 'recent';
+        return 'queued';
+      }
+      return 'idle';
+    },
+
+    isMovingPhase(phase) {
+      return phase === 'active' || phase === 'queued';
+    },
+
     get activeCount() {
-      const tActive = this.torrentItems.filter(i => {
-        if (this.isBooksTorrent(i) || i.archived_at) return false;
-        // The server's queue_group already sorts finished-but-stopped torrents
-        // into review, so they no longer count as downloads forever.
-        if (i.queue_group) return i.queue_group === 'active';
-        const status = String(i.status || '').toLowerCase();
-        return ['queued','downloading','processing','finalising','moving'].includes(status);
-      }).length;
-      // Music statuses are uppercase from backend
-      const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
-      const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
-      return tActive + mActive + yActive;
+      const moving = (items, type) => (items || []).filter(i => this.isMovingPhase(this.phaseOf(i, type))).length;
+      return moving(this.torrentItems.filter(i => !this.isBooksTorrent(i)), 'torrent')
+        + moving(this.musicItems, 'music')
+        + moving(this.ytItems, 'video');
     },
 
     get reviewCount() {
@@ -2635,50 +2681,81 @@ document.addEventListener('alpine:init', () => {
       const D = this.crossfadeSeconds;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       const remaining = dur - a.currentTime;
-      if (!dur || remaining > D + 6 || remaining < 1) return;
-      if (!this._xfCanRun(a)) return;
-      const tail = this._xfTail;
-      if (!tail) {
-        // A few seconds early, load the end of this song on a second element
-        // so it can take over without a gap.
+      if (this._xfSwitchedAt) return;
+      if (!dur || remaining > D + 12 || remaining < 1) {
+        // Seeked back out of the crossfade window: drop the silent tail.
+        if (this._xfTail && remaining > D + 12) this._xfStopTail();
+        return;
+      }
+      if (remaining > D + 10 && !this._xfTail) return;
+      if (!this._xfCanRun(a)) { if (this._xfTail && !this._xfSwitchedAt && a.paused) this._xfStopTail(); return; }
+      if (!this._xfTail) {
+        // About ten seconds early, start the end of this song on a second,
+        // silent element and line it up with the main one. Handing over is
+        // then just swapping the two volumes, so there is no gap or repeat
+        // (seeking at the last moment left a cut and replayed a moment).
         this._xfPrepKey = this.openKey;
         const el = new Audio();
         el.preload = 'auto';
         el.setAttribute('playsinline', '');
-        el.addEventListener('loadedmetadata', () => { try { el.currentTime = Math.max(0, dur - D - 1); } catch {} }, { once: true });
+        el.volume = 0;
+        el._xfGood = 0;
         el.addEventListener('timeupdate', () => this._xfApply());
         el.addEventListener('ended', () => this._xfStopTail());
         el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+        el.addEventListener('loadedmetadata', () => {
+          if (this._xfTail !== el) return;
+          try { el.currentTime = Math.min(dur - 0.5, a.currentTime + 0.4); } catch {}
+          el.play().catch(() => { if (this._xfTail === el) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+        }, { once: true });
         this._xfTail = el;
         this._xfSwitchedAt = 0;
         try { el.src = a.currentSrc || a.src; el.load(); } catch { this._xfStopTail(); }
+        this._xfTick();
         return;
       }
-      if (remaining > D || tail._xfStarting || this._xfSwitchedAt) return;
-      // Hand over only when the tail can really play from here. A stream that
-      // can't seek, or isn't buffered yet, ends the song normally instead.
-      const at = a.currentTime + 0.05;
-      let seekable = false;
-      try { for (let i = 0; i < tail.seekable.length; i++) if (tail.seekable.start(i) <= at && tail.seekable.end(i) >= at + 1) seekable = true; } catch {}
-      if (tail.readyState < 2 || !seekable) { if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); } return; }
-      tail._xfStarting = true;
+      this._xfSync();
+      const tail = this._xfTail;
+      if (!tail || remaining > D) return;
+      if (tail._xfGood < 2 || tail.paused) {
+        // Not lined up in time: let this song end normally.
+        if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); }
+        return;
+      }
       const fromKey = this.openKey;
-      try { tail.currentTime = at; tail.volume = Math.max(0, Math.min(1, a.volume)); } catch {}
-      tail.play().then(() => {
-        if (this._xfTail !== tail || this.openKey !== fromKey || a.paused || Math.abs(tail.currentTime - a.currentTime) > 1.5) {
-          if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
-          return;
+      try { tail.playbackRate = 1; tail.volume = Math.max(0, Math.min(1, a.volume)); a.volume = 0; } catch {}
+      tail._xfFrom = tail.currentTime;
+      tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
+      this._xfSwitchedAt = Date.now();
+      this._xfAdvancing = true;
+      try { this.next(); } finally { this._xfAdvancing = false; }
+      if (this.openKey === fromKey) {
+        try { a.volume = 1; } catch {}
+        this._xfSkipKey = fromKey; this._xfStopTail(); return;
+      }
+      this._xfTick();
+    },
+
+    // Keep the silent tail in step with the main element: a big gap is
+    // re-seeked, a small one is closed by playing the tail slightly faster or
+    // slower. Two readings within 15 ms in a row count as lined up.
+    _xfSync() {
+      const tail = this._xfTail, a = this._audioEl;
+      if (!tail || this._xfSwitchedAt || !a || tail.paused || tail.readyState < 3 || tail.seeking) return;
+      const drift = tail.currentTime - a.currentTime;
+      try {
+        if (Math.abs(drift) > 0.6) {
+          tail._xfGood = 0;
+          tail.playbackRate = 1;
+          tail.currentTime = a.currentTime + 0.35;
+        } else if (Math.abs(drift) > 0.015) {
+          tail._xfGood = 0;
+          tail.playbackRate = Math.max(0.85, Math.min(1.15, 1 - drift * 1.5));
+        } else {
+          tail.playbackRate = 1;
+          tail._xfGood = Math.min(10, (tail._xfGood || 0) + 1);
         }
-        tail._xfFrom = tail.currentTime;
-        tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
-        this._xfSwitchedAt = Date.now();
-        this._xfAdvancing = true;
-        try { this.next(); } finally { this._xfAdvancing = false; }
-        if (this.openKey === fromKey) { this._xfSkipKey = fromKey; this._xfStopTail(); return; }
-        this._xfTick();
-      }).catch(() => {
-        if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
-      });
+      } catch {}
     },
 
     // Equal-power curves keep the loudness even through the overlap. Both are
@@ -2699,7 +2776,8 @@ document.addEventListener('alpine:init', () => {
         if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
         if (p >= 1) this._xfFadeIn = false;
       }
-      if (!this._xfFadeIn && !(this._xfTail && this._xfSwitchedAt)) { clearInterval(this._xfTimer); this._xfTimer = null; }
+      if (this._xfTail && !this._xfSwitchedAt) this._xfSync();
+      if (!this._xfFadeIn && !this._xfTail) { clearInterval(this._xfTimer); this._xfTimer = null; }
     },
 
     _xfTick() {
