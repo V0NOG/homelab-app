@@ -76,7 +76,7 @@ def test_books_desktop_mock_and_audiobook_player_are_wired():
     api = (root / "frontend/js/api.js").read_text()
 
     assert 'class="booksDesktopV2"' in html
-    assert 'class="pmAbHero"' in html
+    assert 'class="pmAbHome"' in html
     assert 'class="pmAbPlayer"' in html
     app = (root / "frontend/js/app.js").read_text()
     for name in ("setRate(value)", "setSleep(mode", "addBookmark()", "audiobookProgress(book", "setAudiobookFinished(book"):
