@@ -398,58 +398,76 @@
 .booksReaderAaLinks button.is-confirming { text-decoration: underline; }
 .booksReaderAaLinks button:disabled { opacity: .4; }
 
-/* Contents */
+/* Chapters: a dropdown under the title, like the manga reader's chapter pill */
+.booksImmersiveReader.is-open .booksReaderIdentity small {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.booksImmersiveReader.is-open .booksReaderIdentity small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booksReaderChapterChevron { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.booksReaderChapterChevron.is-open { transform: rotate(180deg); }
 .booksImmersiveReader.is-open .booksReaderChapterScrim {
   position: absolute !important;
   inset: 0 !important;
   z-index: 7 !important;
-  background: rgba(0,0,0,.18) !important;
+  background: transparent !important;
+  animation: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 .booksImmersiveReader.is-open .booksReaderChapterDrawer {
   position: absolute !important;
-  top: 12px !important;
-  right: 12px !important;
-  bottom: 12px !important;
-  left: auto !important;
-  width: min(380px, calc(100% - 24px)) !important;
-  max-height: none !important;
+  top: calc(env(safe-area-inset-top, 0px) + 66px) !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translateX(-50%);
+  height: auto !important;
+  animation: booksChapterMenuIn .18s cubic-bezier(.2,.8,.2,1) both !important;
+  width: min(440px, calc(100% - 24px)) !important;
+  max-height: min(62vh, 560px) !important;
   display: flex !important;
   flex-direction: column;
-  padding: 16px !important;
+  padding: 10px !important;
   box-sizing: border-box;
   border: 1px solid var(--rline) !important;
-  border-radius: 22px !important;
+  border-radius: 18px !important;
   background: var(--rchrome) !important;
   color: var(--rfg) !important;
   -webkit-backdrop-filter: blur(30px) saturate(1.4) !important;
   backdrop-filter: blur(30px) saturate(1.4) !important;
-  box-shadow: 0 24px 60px rgba(0,0,0,.3) !important;
+  box-shadow: 0 24px 60px rgba(0,0,0,.32) !important;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Manrope, system-ui, sans-serif;
 }
-.booksImmersiveReader.is-open .booksReaderChapterDrawer > header span { color: var(--rmute) !important; letter-spacing: .06em; }
-.booksImmersiveReader.is-open .booksReaderChapterDrawer > header strong { color: var(--rfg) !important; font-size: 17px; }
-.booksImmersiveReader.is-open .booksReaderChapterDrawer > header button { background: var(--rhover) !important; color: var(--rfg) !important; border-radius: 999px !important; }
-.booksImmersiveReader.is-open .booksReaderChapterList { flex: 1; gap: 2px !important; }
+.booksImmersiveReader.is-open .booksReaderChapterDrawer > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 8px 8px; }
+.booksImmersiveReader.is-open .booksReaderChapterDrawer > header div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.booksImmersiveReader.is-open .booksReaderChapterDrawer > header span { color: var(--rfg) !important; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.booksImmersiveReader.is-open .booksReaderChapterDrawer > header strong { color: var(--rmute) !important; font-size: 12.5px; font-weight: 500; }
+.booksImmersiveReader.is-open .booksReaderChapterDrawer > header button { width: 30px; height: 30px; padding: 0; border: 0; background: var(--rhover) !important; color: var(--rfg) !important; border-radius: 999px !important; font-size: 18px; line-height: 1; cursor: pointer; }
+.booksImmersiveReader.is-open .booksReaderChapterList { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 1px !important; padding: 0 !important; scrollbar-width: thin; }
 .booksImmersiveReader.is-open .booksReaderChapterList > button {
   display: flex !important;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  min-height: 46px;
-  padding: 10px 12px !important;
+  min-height: 42px;
+  padding: 8px 10px !important;
   border: 0 !important;
-  border-radius: 12px !important;
+  border-radius: 10px !important;
   background: transparent !important;
   color: var(--rfg) !important;
   text-align: left;
+  cursor: pointer;
 }
 .booksImmersiveReader.is-open .booksReaderChapterList > button:hover { background: var(--rhover) !important; }
 .booksImmersiveReader.is-open .booksReaderChapterList > button.active { background: var(--rhover) !important; }
-.booksImmersiveReader.is-open .booksReaderChapterList > button span { font-size: 14.5px !important; font-weight: 500 !important; }
+.booksImmersiveReader.is-open .booksReaderChapterList > button i { flex: none; min-width: 24px; color: var(--rmute); font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.booksImmersiveReader.is-open .booksReaderChapterList > button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px !important; font-weight: 500 !important; }
 .booksImmersiveReader.is-open .booksReaderChapterList > button.active span { font-weight: 700 !important; }
+.booksImmersiveReader.is-open .booksReaderChapterList > button.active i { color: var(--raccent); font-weight: 700; }
 .booksImmersiveReader.is-open .booksReaderChapterList > button small { flex: none; color: var(--raccent) !important; font-size: 12px !important; font-weight: 600; }
+@keyframes booksChapterMenuIn { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 .booksImmersiveReader.is-open .booksReaderBusy {
   position: absolute !important;
@@ -477,7 +495,7 @@
     border-radius: 22px 22px 0 0;
   }
   .booksImmersiveReader.is-open .booksReaderFullscreenButton { display: none !important; }
-  .booksImmersiveReader.is-open .booksReaderChapterDrawer { top: auto !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; max-height: 78vh !important; border-radius: 22px 22px 0 0 !important; }
+  .booksImmersiveReader.is-open .booksReaderChapterDrawer { top: calc(env(safe-area-inset-top, 0px) + 60px) !important; width: calc(100% - 16px) !important; max-height: 70vh !important; border-radius: 18px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

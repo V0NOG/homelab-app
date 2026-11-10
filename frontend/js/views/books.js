@@ -1041,7 +1041,26 @@ function booksView() {
           style.textContent = await this.rewriteEpubCss(zip, this.epubDir(cssPath), await cssFile.async('text'));
           link.replaceWith(style);
         }
+        // Links inside the book (contents pages, footnotes, "next chapter")
+        // used to be turned into blob URLs of the raw chapter file, so a tap
+        // loaded that bare page into the reader frame: no book styling, and
+        // the page arrows and scrolling stopped working. They now carry the
+        // chapter path and are followed by the reader itself.
+        for (const link of Array.from(doc.querySelectorAll('a[href]'))) {
+          const value = String(link.getAttribute('href') || '').trim();
+          if (!value) continue;
+          if (/^(https?|mailto):/i.test(value)) {
+            link.setAttribute('data-pm-external', value);
+          } else if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+            const hash = value.indexOf('#');
+            const file = hash >= 0 ? value.slice(0, hash) : value;
+            const frag = hash >= 0 ? value.slice(hash + 1) : '';
+            link.setAttribute('data-pm-href', `${file ? this.epubJoin(basePath, file) : chapter.path}#${frag}`);
+          }
+          link.setAttribute('href', '#');
+        }
         for (const el of Array.from(doc.querySelectorAll('[src], [href], [xlink\\:href]'))) {
+          if (el.localName === 'a') continue;
           for (const attr of ['src', 'href', 'xlink:href']) {
             const value = el.getAttribute(attr);
             if (!value || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('data:') || value.startsWith('#')) continue;
@@ -1131,7 +1150,19 @@ function booksView() {
                 flow.style.transform = `translateX(${-this.bookReaderPage * pageWidth}px)`;
                 void flow.offsetWidth;
                 flow.style.transition = '';
+                // The page is moved with a transform. If the browser scrolls
+                // the hidden viewport itself (focus, text selection, find),
+                // the two add up and pages land in the wrong place.
+                viewport.addEventListener('scroll', () => {
+                  if (viewport.scrollLeft || viewport.scrollTop) { viewport.scrollLeft = 0; viewport.scrollTop = 0; }
+                }, { passive: true });
               }
+              // Pictures finish loading after the page is measured and can
+              // add pages; count again so Next reaches the real last page.
+              Array.from(iframe.contentDocument?.images || []).forEach(img => {
+                if (!img.complete) img.addEventListener('load', () => this.zipReaderMeasurePages(), { once: true });
+              });
+              if (opts.anchor) this.zipReaderGoToAnchor(opts.anchor, false);
             } catch {}
             resolve();
           }, { once: true });
@@ -1164,9 +1195,87 @@ function booksView() {
       return this.bookReaderPages > 1 ? this.bookReaderPage / (this.bookReaderPages - 1) : 0;
     },
 
+    zipReaderMeasurePages() {
+      if (this.bookReaderLayout === 'scroll') return this.bookReaderPages;
+      const { flow, viewport } = this.zipReaderSurface();
+      if (!flow || !viewport) return this.bookReaderPages;
+      const pageWidth = Math.max(1, viewport.clientWidth);
+      const pages = Math.max(1, Math.ceil((flow.scrollWidth - 2) / pageWidth));
+      if (pages !== this.bookReaderPages) {
+        this.bookReaderPages = pages;
+        if (this.bookReaderPage > pages - 1) this.bookReaderPage = pages - 1;
+        this.updateZipBookReaderProgress();
+      }
+      return pages;
+    },
+
+    // Show the page (or scroll position) holding an element of this chapter.
+    zipReaderGoToAnchor(id, animate = true) {
+      const { doc, flow, viewport } = this.zipReaderSurface();
+      if (!doc || !flow || !viewport || !id) return false;
+      let target = null;
+      try { target = doc.getElementById(decodeURIComponent(id)) || doc.getElementById(id); } catch { target = doc.getElementById(id); }
+      if (!target) target = doc.querySelector(`[name="${String(id).replace(/["\\]/g, '')}"]`);
+      if (!target || !flow.contains(target)) return false;
+      if (this.bookReaderLayout === 'scroll') {
+        const top = target.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop - 24;
+        viewport.scrollTo({ top: Math.max(0, top), behavior: animate ? 'smooth' : 'auto' });
+        window.setTimeout(() => this.updateZipBookReaderProgress(), animate ? 320 : 0);
+        return true;
+      }
+      this.finishBookReaderPageTurn();
+      this.zipReaderMeasurePages();
+      const pageWidth = Math.max(1, viewport.clientWidth);
+      const x = target.getBoundingClientRect().left - flow.getBoundingClientRect().left;
+      const page = Math.max(0, Math.min(this.bookReaderPages - 1, Math.floor((x + 2) / pageWidth)));
+      if (page === this.bookReaderPage) return true;
+      if (animate) return this.zipReaderGoToPage(page);
+      this.bookReaderPage = page;
+      flow.style.transition = 'none';
+      flow.style.transform = `translateX(${-page * pageWidth}px)`;
+      void flow.offsetWidth;
+      flow.style.transition = '';
+      this.updateZipBookReaderProgress();
+      return true;
+    },
+
+    // A tapped link inside the book: another chapter, a footnote, or a web page.
+    async followBookReaderLink(link) {
+      const external = link?.getAttribute?.('data-pm-external');
+      if (external) {
+        window.open(external, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const ref = String(link?.getAttribute?.('data-pm-href') || '');
+      if (!ref || this.bookReaderRenderer !== 'zip') return;
+      const hash = ref.indexOf('#');
+      const path = hash >= 0 ? ref.slice(0, hash) : ref;
+      const anchor = hash >= 0 ? ref.slice(hash + 1) : '';
+      const same = value => {
+        const a = String(value || '');
+        let b = a;
+        try { b = decodeURIComponent(a); } catch {}
+        return [a, b];
+      };
+      const [want, wantDecoded] = same(path);
+      const index = this.bookReaderSpine.findIndex(chapter => {
+        const [have, haveDecoded] = same(chapter.path);
+        return have === want || haveDecoded === wantDecoded;
+      });
+      if (index < 0) return;
+      if (index === this.bookReaderSpineIndex) {
+        if (anchor) this.zipReaderGoToAnchor(anchor, true);
+        return;
+      }
+      if (this.bookReaderBusy) return;
+      await this.displayZipEpubChapter(index, anchor ? { anchor } : {});
+      this.saveBookReaderProgress();
+    },
+
     zipReaderGoToPage(page) {
       const { doc, flow, viewport } = this.zipReaderSurface();
       if (!flow || !viewport) return false;
+      this.zipReaderMeasurePages();
       const next = Math.max(0, Math.min(this.bookReaderPages - 1, page));
       if (next === this.bookReaderPage) return false;
       const from = this.bookReaderPage;
@@ -1332,11 +1441,16 @@ function booksView() {
       // Trackpad momentum keeps sending smaller and smaller deltas; a fresh,
       // bigger push after a moment is a new gesture even without a pause.
       if (g.locked && now - g.at > 320 && size > Math.max(24, g.last * 1.6)) g.locked = false;
+      // A mouse wheel sends whole "notches" (line mode, or round steps of
+      // about 100px) with no momentum: each notch is its own page turn once
+      // the last turn has started, so turning several pages quickly works.
+      const notch = event.deltaMode === 1 || (Number.isInteger(dy) && !dx && Math.abs(dy) >= 50 && Math.abs(dy) % 50 === 0);
+      if (g.locked && notch && now - g.at > 180) { g.locked = false; g.sum = 0; }
       g.last = size;
       if (g.locked) return;
       if (g.sum && Math.sign(g.sum) !== Math.sign(delta)) g.sum = 0;
       g.sum += delta;
-      if (Math.abs(g.sum) < (scroll ? 260 : 36)) return;
+      if (Math.abs(g.sum) < (scroll ? 260 : (notch ? 1 : 36))) return;
       const forward = g.sum > 0;
       g.sum = 0;
       g.locked = true;
@@ -1468,6 +1582,23 @@ function booksView() {
 
     toggleBookReaderChapters(force) {
       this.bookReaderChapterOpen = typeof force === 'boolean' ? force : !this.bookReaderChapterOpen;
+      if (this.bookReaderChapterOpen) {
+        this.bookReaderAaOpen = false;
+        this.bookReaderChromeVisible = true;
+        // Open the list at the chapter being read, like the manga reader.
+        this.$nextTick(() => {
+          const list = this.$refs?.bookReaderChapterList;
+          const active = list?.querySelector('button.active');
+          if (list && active) list.scrollTop = Math.max(0, active.offsetTop - list.clientHeight / 2 + active.offsetHeight / 2);
+        });
+      }
+    },
+
+    bookReaderChapterPillLabel() {
+      const count = this.bookReaderSpine?.length || 0;
+      if (!count) return '';
+      const label = this.bookReaderChapterLabel();
+      return count > 1 ? `${this.bookReaderSpineIndex + 1} of ${count} · ${label}` : label;
     },
 
     async selectBookReaderChapter(index) {
@@ -1620,6 +1751,13 @@ function booksView() {
       doc.addEventListener('keydown', event => this.handleBookReaderKeydown(event));
       doc.addEventListener('wheel', event => this.handleBookReaderWheel(event), { passive: false });
       doc.addEventListener('click', event => {
+        const link = event.target?.closest?.('a[data-pm-href], a[data-pm-external]');
+        if (link) {
+          event.preventDefault();
+          this.followBookReaderLink(link);
+          return;
+        }
+        if (event.target?.closest?.('a[href="#"]')) event.preventDefault();
         if (this.bookReaderBusy || this.bookReaderKind !== 'epub') return;
         if (event.defaultPrevented || event.button !== 0) return;
         if (event.target?.closest?.('a,button,input,select,textarea,label,[role="button"],[contenteditable="true"]')) return;
