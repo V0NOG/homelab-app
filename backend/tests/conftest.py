@@ -28,3 +28,9 @@ def offline_dns(monkeypatch):
         return [(family, socket.SOCK_STREAM, 6, "", (ip, port))]
 
     monkeypatch.setattr(net_safety, "_resolve", fake_resolve)
+
+
+@pytest.fixture(autouse=True)
+def isolated_book_source_index(monkeypatch, tmp_path):
+    from app.services.books import source_index
+    monkeypatch.setattr(source_index, "_path", lambda: tmp_path / "book-source-index.sqlite3")

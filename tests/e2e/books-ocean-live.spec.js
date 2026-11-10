@@ -26,7 +26,7 @@ test.describe('live OceanofPDF book discovery', () => {
     await search.fill('Kafka on the Shore by Murakami');
     await search.press('Enter');
     const source = await (await sourceResponse).json();
-    expect(source.provider.state, source.provider.message).toBe('ok');
+    expect(['ok', 'cached'], source.provider.message).toContain(source.provider.state);
     const first = page.locator('.booksDesktopV2GlobalSearch section button').first();
     await expect(first.locator('small')).toHaveText('Haruki Murakami · OceanofPDF', { timeout: 240000 });
     await expect(first.locator('strong')).toHaveText('Kafka on the Shore');
@@ -49,7 +49,7 @@ test.describe('live OceanofPDF book discovery', () => {
     await search.fill('Kafka on the Shore by Murakami');
     await search.press('Enter');
     const source = await (await sourceResponse).json();
-    expect(source.provider.state, source.provider.message).toBe('ok');
+    expect(['ok', 'cached'], source.provider.message).toContain(source.provider.state);
     const first = page.locator('#pm3 .row').filter({ has: page.getByRole('button', { name: 'Get', exact: true }) }).first();
     await expect(first.locator('.r1')).toHaveText('Kafka on the Shore', { timeout: 240000 });
     await expect(first.locator('.r2')).toHaveText('Haruki Murakami · EPUB · OceanofPDF');

@@ -87,3 +87,18 @@ It skips unless the file is explicitly supplied. Traces and video are disabled t
 avoid recording authenticated requests. Revoke the test session and remove its
 file after testing. The isolated ranking/request tests run with
 `node --test tests/books-search.test.cjs`.
+
+### Shared book source catalog
+
+Successful OceanofPDF searches now populate
+`APP_USER_DATA_DIR/_system/book-source-index.sqlite3` on the persistent data
+volume. All users of this PiMedia server share this catalog. Search checks it
+first using title/author words (including reordered queries and “by author”),
+returns matching saved editions as provider state `cached`, and contacts the
+source only on a miss. New successful source searches add/update public editions.
+The database stores metadata and stable book-page URLs, without user identities,
+search histories, cookies, or expiring CDN links. Downloads still resolve a fresh
+signed link from the saved book page; Cloudflare can still block that step.
+Session → Test deliberately bypasses the catalog to check current connectivity.
+Back up this SQLite file with the rest of PiMedia's user-data volume. Historical
+searches from before this feature were not stored durably and are not backfilled.

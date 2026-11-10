@@ -21,7 +21,7 @@ import re
 import threading
 import random
 from email.utils import parsedate_to_datetime
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import monotonic, sleep, time
 from typing import Any
@@ -33,6 +33,7 @@ from curl_cffi import requests as cffi_requests
 from app.config import get_settings
 from app.services.net_safety import url_is_public
 from app.services.books.ocean_browser import browser_request
+from app.services.books import source_index
 
 logger = logging.getLogger("services.books.oceanofpdf")
 
@@ -357,6 +358,10 @@ def _parse_search(html: str, limit: int) -> list[BookResult]:
 
 
 def _search_sync_outcome(q: str, limit: int, *, use_cache: bool = True) -> SearchOutcome:
+    if use_cache:
+        saved = source_index.lookup(q, limit)
+        if saved:
+            return SearchOutcome([BookResult(**row) for row in saved], "cached", query=q)
     cache_key = " ".join((q or "").casefold().split())
     now = time()
     with _search_cache_lock:
@@ -381,6 +386,7 @@ def _search_sync_outcome(q: str, limit: int, *, use_cache: bool = True) -> Searc
         return SearchOutcome([], "unavailable", "OceanofPDF search is temporarily unavailable.", q, getattr(locals().get("r"), "status_code", None))
     rows = _parse_search(r.text, max(limit, 50))
     if rows:
+        source_index.remember([asdict(row) for row in rows])
         with _search_cache_lock:
             _search_cache[cache_key] = (now, rows)
         return SearchOutcome(rows[:limit], "ok", query=q, status_code=r.status_code)
