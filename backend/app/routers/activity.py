@@ -114,7 +114,8 @@ def _needs_review_items(owner: str | None = None) -> list[dict[str, Any]]:
             "id": f"torrent:{item.get('id')}",
             "source": "torrent",
             "title": item.get("title") or item.get("name") or "Torrent",
-            "message": item.get("status_message") or "Ready to review and move",
+            "message": torrents_router.auto_move_review_reason(str(item.get("id") or ""))
+            or item.get("status_message") or "Ready to review and move",
             "action": "review_torrent",
             "confidence": "needs_review",
             "item": item,

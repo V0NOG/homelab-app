@@ -170,3 +170,49 @@ def test_badges_skip_downloads_the_auto_mover_still_owns(monkeypatch):
     assert torrents.awaiting_auto_move("q2") is False
     entry.update(category="tv", completed_at=int(time.time()) - 3600)
     assert torrents.awaiting_auto_move("q2") is False
+
+
+def test_auto_move_multi_season_pack_with_extras_folder():
+    root = "Phineas and Ferb (2007) Season 1-4 (1080p WEB-DL x265 HEVC 10bit AAC 2.0 RCVR) [UTR]"
+    files = [
+        (f"{root}/Season 1/Phineas and Ferb - S01E01 - Rollercoaster (1080p WEB-DL) [UTR].mkv", GB // 4),
+        (f"{root}/Season 2/Phineas and Ferb - S02E13-E14 - I Was a Middle Aged Robot (1080p WEB-DL) [UTR].mkv", GB // 4),
+        (f"{root}/Season 4/Phineas and Ferb - S04E37 - The Klimpaloon Ultimatum (1080p WEB-DL) [UTR].mkv", GB // 4),
+        (f"{root}/Extras/Phineas and Ferb - Across the 2nd Dimension (1080p WEB-DL) [UTR].mkv", GB),
+        (f"{root}/Extras/Phineas and Ferb - The O.W.C.A Files - S04 Special (1080p WEB-DL) [UTR].mkv", GB // 2),
+    ]
+    prep = _prep("tv", "Phineas and Ferb Seasons 1-2-3-4", files, candidates=[{"title": "Phineas and Ferb"}], suggested={"season": 1})
+    entry = {"id": "q", "media_title": "Phineas and Ferb", "requested_season": 1, "requested_episode": 0}
+    body, reason = torrents._auto_move_plan(entry, prep)
+    assert body is not None, reason
+    assert body["title"] == "Phineas and Ferb" and body["tv_auto_split"] is True
+    assert len(body["keep_files"]) == 3
+    assert not any("/Extras/" in rel for rel in body["keep_files"])
+
+
+def test_release_titles_with_plural_seasons_parse():
+    assert torrents._guess_tv_show_season("Phineas and Ferb Seasons 1-2-3-4") == ("Phineas and Ferb", 1)
+    assert torrents._guess_tv_show_season("The Office Complete Season 1-9") == ("The Office", 1)
+    assert torrents._clean_title("Avatar The Last Airbender Complete Seasons 1-3 1080p") == "Avatar The Last Airbender"
+
+
+def test_auto_move_records_why_it_left_an_item_for_review(monkeypatch):
+    import asyncio
+
+    entry = {"id": "q3", "title": "Mystery.Release.2024", "status": "ready", "category": "tv", "staging_dir": "/nope"}
+    monkeypatch.setattr(torrents.dl_queue, "all_items", lambda state="all": [entry])
+    monkeypatch.setattr(torrents.dl_queue, "get_item", lambda qid: entry if qid == "q3" else None)
+    noted = []
+
+    async def fake_prepare(qid, mark_reviewed=False):
+        return _prep("tv", entry["title"], [("Mystery.Release.mkv", GB)])
+
+    async def fake_note(qid, reason):
+        noted.append((qid, reason))
+
+    monkeypatch.setattr(torrents, "_prepare_payload", fake_prepare)
+    monkeypatch.setattr(torrents.dl_queue, "note_needs_review", fake_note)
+    torrents._AUTO_MOVE_SKIPPED.clear()
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert noted and noted[0][0] == "q3"
+    assert torrents.auto_move_review_reason("q3") == noted[0][1]

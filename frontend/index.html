@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '533';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '534';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -8841,8 +8841,8 @@
     <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
       <path d="M3 3v18h18"/><path d="M7 14l3-3 3 2 5-7"/>
     </svg>
-    <span class="dockBadge" x-show="$store.app.attentionCount > 0"
-          x-text="$store.app.attentionCount"></span>
+    <span class="dockBadge" x-show="$store.app.alertCount > 0"
+          x-text="$store.app.alertCount"></span>
   </button>
   <button class="dockItem" @click="$store.palette.show()" title="Search">
     <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
@@ -8856,8 +8856,8 @@
       <line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1" fill="currentColor"/>
       <circle cx="3" cy="12" r="1" fill="currentColor"/><circle cx="3" cy="18" r="1" fill="currentColor"/>
     </svg>
-    <span class="dockBadge" x-show="$store.queue.activeCount > 0"
-          x-text="$store.queue.activeCount"></span>
+    <span class="dockBadge" x-show="$store.queue.badgeCount > 0"
+          x-text="$store.queue.badgeCount"></span>
   </button>
   <button class="dockItem" :class="{active: $store.app.activeTab==='offline'}"
           @click="$store.app.showTab('offline')" title="Offline">
@@ -9510,7 +9510,7 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=526"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=476"></script>
+<script defer src="/js/app.js?v=477"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=454"></script>
@@ -9529,7 +9529,7 @@
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-select.js?v=1"></script>
-<script defer src="/js/glass-shell.js?v=10"></script>
+<script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
 <script defer src="/js/phone/pm3.js?v=527"></script>
