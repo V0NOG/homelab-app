@@ -449,14 +449,19 @@ function queueView() {
         this._busy = b;
       }
     },
-    // Failed or cancelled rows can be cleared from the list (the cross icon,
-    // the row's x button and the inspector's Remove all land here).
+    // Failed or cancelled rows can be cleared from the list, and paused or
+    // still-downloading torrents can be deleted (the cross icon, the row's x
+    // button and the inspector's Remove/Delete all land here).
+    lkIsUnfinished(row) {
+      return row?.type === 'torrent' && (row.phase === 'active' || row.phase === 'queued');
+    },
     lkCanRemove(row) {
       const item = row?.item || {};
       if (!row || item.archived) return false;
       if (row.type === 'torrent') {
         const status = String(item.status || item.lifecycle_status || '').toLowerCase();
-        return !!item.id && (this.torrentGroup(item) === 'failed' || ['failed', 'cancelled', 'canceled', 'removed'].includes(status));
+        if (!item.id) return false;
+        return this.lkIsUnfinished(row) || this.torrentGroup(item) === 'failed' || ['failed', 'cancelled', 'canceled', 'removed'].includes(status);
       }
       if (row.type === 'music') return !!(item.request_id || item.id) && ['FAILED', 'RETRY_LATER'].includes(String(item.status || '').toUpperCase());
       return false;
@@ -464,9 +469,15 @@ function queueView() {
     async lkRemove(row) {
       if (!this.lkCanRemove(row)) return;
       const item = row.item || {};
+      const unfinished = this.lkIsUnfinished(row);
       const cancelled = String(item.status || '').toLowerCase() === 'cancelled' || /cancel/i.test(String(item.message || ''));
       const what = cancelled ? 'cancelled download' : 'failed download';
-      const ok = await Alpine.store('app').confirm({
+      const ok = await Alpine.store('app').confirm(unfinished ? {
+        title: `Delete ${row.title || 'this download'}?`,
+        message: `This stops the download and deletes what has downloaded so far. Anything already in your library stays there.`,
+        confirmLabel: 'Delete',
+        tone: 'danger',
+      } : {
         title: `Remove ${row.title || 'this download'}?`,
         message: `This ${what} leaves Downloads. Anything already in your library stays there.`,
         confirmLabel: 'Remove',
@@ -480,7 +491,7 @@ function queueView() {
         if (row.type === 'torrent') await API.torrentDelete(item.id);
         else await API.musicCancel(item.request_id || item.id);
         if (this.lkSelKey === row.key) this.lkSelKey = '';
-        Alpine.store('app').toast('Removed from Downloads', 'ok');
+        Alpine.store('app').toast(unfinished ? 'Download deleted' : 'Removed from Downloads', 'ok');
         await this.refreshQueueAndActivity();
         Alpine.store('app')._loadActivityAlerts?.(true);
       } catch (e) {

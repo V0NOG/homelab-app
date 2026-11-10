@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '542';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '543';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2682,14 +2682,14 @@
               <div class="lkRows">
                 <template x-for="row in groupedUnified[sec[0]]" :key="row.key">
                   <div class="lkRow" role="button" tabindex="0" :class="{on: lkSelKey===row.key}" style="grid-template-columns:40px minmax(0,1fr) auto" @click="lkSelKey = (lkSelKey===row.key ? '' : row.key)" @keydown.enter="lkSelKey = row.key">
-                    <span class="lkTi" :class="[lkTone(row), {lkTiX: lkCanRemove(row)}]" x-html="lkIcon(row)" :role="lkCanRemove(row) ? 'button' : null" :tabindex="lkCanRemove(row) ? 0 : null" :aria-label="lkCanRemove(row) ? 'Remove ' + row.title + ' from Downloads' : null" :title="lkCanRemove(row) ? 'Remove from Downloads' : null" @click="if (lkCanRemove(row)) { $event.stopPropagation(); lkRemove(row); }" @keydown.enter="if (lkCanRemove(row)) { $event.stopPropagation(); lkRemove(row); }"></span>
+                    <span class="lkTi" :class="[lkTone(row), {lkTiX: (lkCanRemove(row) && !lkIsUnfinished(row))}]" x-html="lkIcon(row)" :role="(lkCanRemove(row) && !lkIsUnfinished(row)) ? 'button' : null" :tabindex="(lkCanRemove(row) && !lkIsUnfinished(row)) ? 0 : null" :aria-label="(lkCanRemove(row) && !lkIsUnfinished(row)) ? 'Remove ' + row.title + ' from Downloads' : null" :title="(lkCanRemove(row) && !lkIsUnfinished(row)) ? 'Remove from Downloads' : null" @click="if ((lkCanRemove(row) && !lkIsUnfinished(row))) { $event.stopPropagation(); lkRemove(row); }" @keydown.enter="if ((lkCanRemove(row) && !lkIsUnfinished(row))) { $event.stopPropagation(); lkRemove(row); }"></span>
                     <div class="lkTt"><b x-text="row.title"></b><small x-text="lkSub(row)"></small>
                       <div class="lkBar" x-show="row.progress !== null && row.progress !== undefined && (row.phase==='active' || row.phase==='queued')"><b :style="'width:' + Math.max(0, Math.min(100, row.progress || 0)) + '%'"></b></div></div>
                     <div class="lkEnd" @click.stop>
                       <span class="lkChip" :class="{orange: row.phase==='review', red: row.phase==='attention' || row.tone==='bad', green: row.tone==='ok' && row.phase!=='review'}" x-text="lkStatus(row)"></span>
                       <button type="button" class="lkBtn sm main" x-show="row.primary && (row.phase==='review' || row.phase==='attention')" @click="runUnifiedPrimary(row)" x-text="row.primary"></button>
                       <button type="button" class="lkX lkPz" x-show="lkCanPause(row) || lkIsPaused(row)" :class="{on: lkIsPaused(row)}" :disabled="isBusy('torrent-pause:' + row.item.id)" @click="lkTogglePause(row)" :aria-label="(lkIsPaused(row) ? 'Resume ' : 'Pause ') + row.title" :title="lkIsPaused(row) ? 'Resume download' : 'Pause download'" x-html="lkPauseIcon(row)"></button>
-                      <button type="button" class="lkX" x-show="lkCanRemove(row)" :disabled="isBusy('lk-remove:' + row.key)" @click="lkRemove(row)" :aria-label="'Remove ' + row.title + ' from Downloads'" title="Remove from Downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                      <button type="button" class="lkX" x-show="lkCanRemove(row)" :disabled="isBusy('lk-remove:' + row.key)" @click="lkRemove(row)" :aria-label="(lkIsUnfinished(row) ? 'Delete ' : 'Remove ') + row.title + ' from Downloads'" :title="lkIsUnfinished(row) ? 'Delete download' : 'Remove from Downloads'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
                     </div>
                   </div>
                 </template>
@@ -2708,8 +2708,8 @@
             <div class="lkInspActs">
               <button type="button" class="lkBtn main" x-show="lkSelected.primary" @click="runUnifiedPrimary(lkSelected)" x-text="lkSelected.primary"></button>
               <button type="button" class="lkBtn" x-show="lkSelected.secondary && lkSelected.secondary !== 'Details'" :class="{gsAdv: lkSelected.secondary==='Doctor'}" @click="runUnifiedSecondary(lkSelected)" x-text="lkSelected.secondary"></button>
-              <button type="button" class="lkBtn" x-show="lkCanPause(lkSelected)" :disabled="isBusy('torrent-pause:' + lkSelected.item.id)" @click="lkTogglePause(lkSelected)" x-text="isBusy('torrent-pause:' + lkSelected.item.id) ? 'Pausing…' : 'Pause'"></button>
-              <button type="button" class="lkBtn danger" x-show="lkCanRemove(lkSelected)" :disabled="isBusy('lk-remove:' + lkSelected.key)" @click="lkRemove(lkSelected)" x-text="isBusy('lk-remove:' + lkSelected.key) ? 'Removing…' : 'Remove'"></button>
+              <button type="button" class="lkBtn" x-show="lkCanPause(lkSelected) || lkIsPaused(lkSelected)" :disabled="isBusy('torrent-pause:' + lkSelected.item.id)" @click="lkTogglePause(lkSelected)" x-text="isBusy('torrent-pause:' + lkSelected.item.id) ? 'Working…' : (lkIsPaused(lkSelected) ? 'Resume' : 'Pause')"></button>
+              <button type="button" class="lkBtn danger" x-show="lkCanRemove(lkSelected)" :disabled="isBusy('lk-remove:' + lkSelected.key)" @click="lkRemove(lkSelected)" x-text="isBusy('lk-remove:' + lkSelected.key) ? 'Removing…' : (lkIsUnfinished(lkSelected) ? 'Delete' : 'Remove')"></button>
             </div>
             <div class="lkKv"><template x-for="d in unifiedDetailRows(lkSelected)" :key="d.label"><div><span x-text="d.label"></span><b x-text="d.value"></b></div></template></div>
           </div>
@@ -9558,7 +9558,7 @@
 <script defer src="/js/views/torrents.js?v=454"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=431"></script>
+<script defer src="/js/views/queue.js?v=432"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
