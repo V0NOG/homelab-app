@@ -37,7 +37,7 @@
   <link rel="stylesheet" href="/css/polish.css?v=2" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '514';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '515';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7125,7 +7125,7 @@
               <svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg><input class="pmAbTopInput" x-show="section==='audio'" x-model="audioQuery" type="search" placeholder="Search your audiobooks or find new ones" aria-label="Search audiobooks" @input="audioTopTyped()" @keydown.enter.prevent="audioRunTopSearch()" @keydown.escape="audioClearSearch(); $el.blur()" /><input x-show="section!=='audio'" x-model="query" type="search" placeholder="Search books, audiobooks, authors or ISBN" @focus="openBookSuggestions('desktop-top')" @input.debounce.120ms="scheduleBookSuggestions('desktop-top')" @keydown.enter.prevent="searchDropdownOnly('desktop-top')" @keydown.escape="closeBookSuggestions('desktop-top')" />
               <button type="button" @click="section==='audio' ? audioRunTopSearch() : searchDropdownOnly('desktop-top')" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 4 4"/></svg></button>
               <section x-show="section!=='audio' && bookSuggestionsOpen && bookSuggestionsOwner==='desktop-top' && (bookSuggestionItems().length || bookSuggestionLoading)" x-cloak>
-                <p x-show="bookSuggestionLoading">Searching your library and catalog…</p>
+                <p x-show="bookSuggestionLoading" x-text="source==='oceanofpdf' ? 'Checking OceanofPDF for downloadable editions…' : 'Checking book sources…'"></p>
                 <template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-search:' + bookSuggestionKey(item,index)">
                   <button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button>
                 </template>
@@ -7137,7 +7137,7 @@
           <main class="booksDesktopV2Main">
             <section x-show="['search','recommendations'].includes(section)" x-cloak>
               <section class="booksDesktopV2Hero">
-                <div><span>Discover</span><h1>What do you want to read next?</h1><p>Search books and audiobooks together. PiMedia shows the best edition first, then makes library, offline, and e-reader destinations clear.</p><div class="booksDesktopV2HeroSearch" @click.outside="closeBookSuggestions('desktop-hero')"><form @submit.prevent="searchDropdownOnly('desktop-hero')"><input x-model="query" type="search" placeholder="Title, author, series or ISBN" @focus="openBookSuggestions('desktop-hero')" @input.debounce.120ms="scheduleBookSuggestions('desktop-hero')" @keydown.escape="closeBookSuggestions('desktop-hero')" /><button type="submit" :disabled="loading || !query.trim()" x-text="loading ? 'Searching…' : 'Search Books'"></button></form><section class="booksDesktopV2HeroSuggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-hero' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak><p x-show="bookSuggestionLoading || loading">Searching your library and catalog…</p><template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-hero-search:' + bookSuggestionKey(item,index)"><button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button></template></section></div></div>
+                <div><span>Discover</span><h1>What do you want to read next?</h1><p>Search books and audiobooks together. PiMedia shows the best edition first, then makes library, offline, and e-reader destinations clear.</p><div class="booksDesktopV2HeroSearch" @click.outside="closeBookSuggestions('desktop-hero')"><form @submit.prevent="searchDropdownOnly('desktop-hero')"><input x-model="query" type="search" placeholder="Title, author, series or ISBN" @focus="openBookSuggestions('desktop-hero')" @input.debounce.120ms="scheduleBookSuggestions('desktop-hero')" @keydown.escape="closeBookSuggestions('desktop-hero')" /><button type="submit" :disabled="loading || !query.trim()" x-text="loading ? 'Searching…' : 'Search Books'"></button></form><section class="booksDesktopV2HeroSuggestions" x-show="bookSuggestionsOpen && bookSuggestionsOwner==='desktop-hero' && (bookSuggestionItems().length || bookSuggestionLoading || loading)" x-cloak><p x-show="bookSuggestionLoading || loading" x-text="source==='oceanofpdf' ? 'Checking OceanofPDF for downloadable editions…' : 'Checking book sources…'"></p><template x-for="(item,index) in bookSuggestionItems().slice(0,7)" :key="'desktop-hero-search:' + bookSuggestionKey(item,index)"><button type="button" @mousedown.prevent @click="openBookSuggestion(item)"><span class="booksDesktopV2TinyCover" :style="'background-image:url(&quot;'+bookCoverUrl(item)+'&quot;)'" x-text="bookRealCoverUrl(item) ? '' : bookInitial(item)"></span><span><strong x-text="bookTitle(item)"></strong><small x-text="[bookAuthor(item),bookSuggestionSourceLabel(item)].filter(Boolean).join(' · ')"></small></span><i>↗</i></button></template></section></div></div>
                 <div class="booksDesktopV2HeroVisual" aria-hidden="true"><span class="three" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780316556347-L.jpg')"></span><span class="one" style="background-image:url('https://covers.openlibrary.org/b/isbn/9781649374042-L.jpg')"></span><span class="two" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780593135204-L.jpg')"></span></div>
               </section>
 
@@ -9442,7 +9442,7 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=514"></script>
+<script defer src="/js/api.js?v=515"></script>
 <script defer src="/js/offline.js?v=417"></script>
 <script defer src="/js/app.js?v=471"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
@@ -9458,7 +9458,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=447"></script>
 <script defer src="/js/views/manga-cinema.js?v=422"></script>
-<script defer src="/js/views/books.js?v=445"></script>
+<script defer src="/js/views/books.js?v=515"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

@@ -2153,10 +2153,13 @@
     body(p) {
       if (p.q && S.ui.bq === undefined) { S.ui.bq = p.q; S.ui.bqRun = p.q; }
       const q = (S.ui.bqRun || '').trim();
-      let h = field('bq', 'Title or author', 'bookq', null, 450);
+      let h = field('bq', 'Title or author', 'bookq', null, 650);
       if (!q) return h + group([row({ icon: 'info', t: 'Find an ebook', s: 'Search by title or author. Get saves it to your library on the server; then read it here or send it to your Kindle or Kobo.' })]);
       const k = 'bsearch:' + q;
-      const e = need(k, () => API.booksSearch(q, 'oceanofpdf', 20), 300000);
+      const e = need(k, () => {
+        const books = view('.booksCinemaPage');
+        return books?.searchOceanEditions ? books.searchOceanEditions(q, 20) : API.booksSearch(q, 'oceanofpdf', 20);
+      }, 300000);
       const last = S.ui.bqLast && D[S.ui.bqLast] && D[S.ui.bqLast].status === 'ok' ? S.ui.bqLast : '';
       const lk = e.status === 'loading' && last ? last : k;
       if (lk === k && e.status === 'ok') S.ui.bqLast = k;
