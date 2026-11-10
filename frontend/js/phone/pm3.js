@@ -3007,7 +3007,7 @@
       const on = ok && !!pp.crossfade;
       const secs = Number(pp.crossfadeSeconds) || 6;
       return group([
-        row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '' , cls: ok ? '' : 'xfoff' }),
+        row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
         `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">Overlap</div><div class="r2" data-xflabel>${esc(xfSecs(secs))}</div></div>` +
           `<input class="xfr" type="range" min="1" max="12" step="1" value="${secs}" data-xf${on ? '' : ' disabled'} aria-label="Crossfade length in seconds"></label>`,
       ], { h: 'Music', f: ok ? 'Saved on this device.' : 'iPhone and iPad don’t let web apps fade a song’s volume, so crossfade can’t run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.' });
