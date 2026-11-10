@@ -148,6 +148,15 @@ async def recently_added(limit: int = 20,
     return albums
 
 
+# Bumped when the cover endpoint starts returning different images for the
+# same Navidrome cover id, so browsers drop their week-long cached copies.
+COVER_REV = "2"
+
+
+def cover_url(cover_id: str) -> str:
+    return f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}?r={COVER_REV}"
+
+
 def _cache_key(user: Optional[str]) -> str:
     # PiMedia exposes one central Navidrome music library to its linked users.
     # Credentials differ, but the song catalog does not; sharing this cache
@@ -169,7 +178,7 @@ def _song_public(song: dict[str, Any]) -> dict[str, Any]:
         "artistId": str(song.get("artistId") or ""),
         "albumId": str(song.get("albumId") or ""),
         "coverArt": cover_id,
-        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "coverUrl": cover_url(cover_id) if cover_id else "",
         "duration": song.get("duration") or 0,
         "track": song.get("track") or 0,
         "disc": song.get("discNumber") or song.get("disc") or 0,
@@ -217,9 +226,9 @@ def _playlist_public(playlist: dict[str, Any], include_tracks: bool = False) -> 
         "created": playlist.get("created") or "",
         "changed": playlist.get("changed") or "",
         "coverArt": cover_id,
-        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "coverUrl": cover_url(cover_id) if cover_id else "",
         "coverArts": cover_ids,
-        "coverUrls": [f"/api/v1/navidrome/cover/{urllib.parse.quote(value)}" for value in cover_ids],
+        "coverUrls": [cover_url(value) for value in cover_ids],
         "tracks": entries if include_tracks else [],
         "tracksLoaded": include_tracks,
     }
@@ -439,6 +448,69 @@ async def cover_art(cover_id: str, *, user: Optional[str] = None, password: Opti
             _COVER_INFLIGHT.pop(cover_id, None)
 
 
+_COVER_META: OrderedDict[str, tuple[float, Optional[dict[str, str]]]] = OrderedDict()
+_COVER_META_TTL = 60 * 60 * 6
+
+
+def _cover_kind_and_id(cover_id: str) -> tuple[str, str]:
+    """Navidrome cover ids look like "al-<albumId>_<hex>" / "mf-<songId>_<hex>".
+    Older code also passes a bare album id."""
+    cover_id = str(cover_id or "").strip()
+    kind, _, rest = cover_id.partition("-")
+    if kind in ("al", "mf", "ar", "pl") and rest:
+        return kind, rest.split("_", 1)[0]
+    return "", cover_id.split("_", 1)[0]
+
+
+async def cover_metadata(cover_id: str, *, user: Optional[str] = None,
+                         password: Optional[str] = None) -> Optional[dict[str, str]]:
+    """{artist, title, album} for a song or album cover id, used to look up
+    the correct album art. None for artist/playlist covers or unknown ids."""
+    now = time.time()
+    hit = _COVER_META.get(cover_id)
+    if hit and now - hit[0] < _COVER_META_TTL:
+        return hit[1]
+    kind, item_id = _cover_kind_and_id(cover_id)
+    meta: Optional[dict[str, str]] = None
+    if item_id and kind in ("mf", ""):
+        resp = await _get("/rest/getSong.view", {"id": item_id}, user=user, password=password, timeout=5.0)
+        song = resp.get("song") if resp.get("status") == "ok" else None
+        if isinstance(song, dict):
+            meta = {
+                "artist": str(song.get("artist") or song.get("displayArtist") or ""),
+                "title": str(song.get("title") or ""),
+                "album": str(song.get("album") or ""),
+            }
+    if meta is None and item_id and kind in ("al", ""):
+        resp = await _get("/rest/getAlbum.view", {"id": item_id}, user=user, password=password, timeout=5.0)
+        album = resp.get("album") if resp.get("status") == "ok" else None
+        if isinstance(album, dict):
+            tracks = [t for t in _as_list(album.get("song")) if isinstance(t, dict)]
+            meta = {
+                "artist": str(album.get("artist") or album.get("displayArtist") or ""),
+                "title": "",
+                "album": str(album.get("name") or album.get("title") or ""),
+            }
+            # A one-song "album" is usually a loose download tagged with a
+            # playlist or compilation name; use the song to find its album.
+            if len(tracks) == 1:
+                meta["title"] = str(tracks[0].get("title") or "")
+                meta["artist"] = str(tracks[0].get("artist") or meta["artist"])
+    if not _should_cache_meta(meta, kind):
+        return meta
+    _COVER_META[cover_id] = (now, meta)
+    _COVER_META.move_to_end(cover_id)
+    while len(_COVER_META) > 2000:
+        _COVER_META.popitem(last=False)
+    return meta
+
+
+def _should_cache_meta(meta: Optional[dict[str, str]], kind: str) -> bool:
+    # Remember artist/playlist ids (never looked up) and found items; don't
+    # remember a failed lookup, which may just be Navidrome restarting.
+    return meta is not None or kind in ("ar", "pl")
+
+
 async def random_songs(size: int = 40,
                        user: Optional[str] = None, password: Optional[str] = None) -> list:
     resp = await _get("/rest/getRandomSongs.view", {"size": str(max(1, min(size, 240)))},
@@ -577,7 +649,7 @@ async def album_detail(album_id: str, user: Optional[str] = None, password: Opti
         "playCount": album.get("playCount") or 0,
         "comment": str(album.get("comment") or ""),
         "coverArt": cover_id,
-        "coverUrl": f"/api/v1/navidrome/cover/{urllib.parse.quote(cover_id)}" if cover_id else "",
+        "coverUrl": cover_url(cover_id) if cover_id else "",
         "tracks": tracks,
     }
 

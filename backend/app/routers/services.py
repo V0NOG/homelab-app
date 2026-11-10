@@ -811,13 +811,14 @@ async def navidrome_album_detail(req: Request, album_id: str):
 
 @router.get("/api/v1/navidrome/cover/_hd")
 async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", album: str = "", id: str = ""):
-    """Large cover art for the expanded player (iTunes/Deezer, then Navidrome full size).
+    """Large cover art for the expanded player (correct album from iTunes /
+    MusicBrainz / Deezer, then Navidrome full size).
 
     Lives under /cover/ so the path-scoped hl_image_token cookie reaches it.
     """
     claims = _require_image_auth(req)
     from app.services.music import hires_art
-    result = await hires_art.hires_cover(artist, title, album)
+    result = await hires_art.album_art(artist, title, album, "large")
     if not result and id:
         user, password = _navidrome_user_password(claims)
         resp = await nav._get_raw("/rest/getCoverArt.view", {"id": id}, user=user, password=password, timeout=8.0)
@@ -830,20 +831,38 @@ async def navidrome_cover_hd(req: Request, artist: str = "", title: str = "", al
                     headers={"Cache-Control": "private, max-age=2592000"})
 
 
+# How long a list/grid cover waits for a first-time catalogue lookup before
+# showing Navidrome's embedded art (the lookup carries on and is cached).
+_COVER_LOOKUP_WAIT = 4.0
+
+
 @router.get("/api/v1/navidrome/cover/{cover_id:path}")
 async def navidrome_cover(req: Request, cover_id: str):
     claims = _require_image_auth(req)
     user, password = _navidrome_user_password(claims)
-    result = await nav.cover_art(cover_id, user=user, password=password)
+    from app.services.music import hires_art
+    result = None
+    pending = False
+    try:
+        meta = await nav.cover_metadata(cover_id, user=user, password=password)
+    except Exception:
+        meta = None
+    if meta:
+        result = await hires_art.album_art(meta.get("artist", ""), meta.get("title", ""), meta.get("album", ""),
+                                           "small", wait=_COVER_LOOKUP_WAIT)
+        pending = not result and hires_art.is_pending(meta.get("artist", ""), meta.get("title", ""), meta.get("album", ""))
+    if not result:
+        result = await nav.cover_art(cover_id, user=user, password=password)
     if not result:
         raise HTTPException(status_code=404, detail="Cover art not found")
     data, content_type = result
     etag = '"' + hashlib.sha256(data).hexdigest()[:24] + '"'
-    headers = {
-        "Cache-Control": "private, max-age=604800, immutable",
-        "ETag": etag,
-    }
-    if req.headers.get("if-none-match") == etag:
+    if pending:
+        # The right cover is still being looked up: let the next view get it.
+        headers = {"Cache-Control": "private, max-age=60", "X-PiMedia-Art-Pending": "1"}
+    else:
+        headers = {"Cache-Control": "private, max-age=604800, immutable", "ETag": etag}
+    if not pending and req.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return Response(content=data, media_type=content_type, headers=headers)
 
