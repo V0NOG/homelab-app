@@ -109,7 +109,7 @@ def _clean_title(title: str) -> str:
     t = ' '.join(t.split())  # collapse whitespace
     # Cut everything from season/episode marker onwards: S01, S01E01, Season 1
     t = re.sub(r'\s+[Ss]\d{1,2}([Ee]\d{1,2})?\b.*', '', t)
-    t = re.sub(r'\s+Season\s*\d+.*', '', t, flags=re.I)
+    t = re.sub(r'\s+(?:Complete\s+)?Seasons?\s*\d+.*', '', t, flags=re.I)
     # Cut from quality/codec markers onwards
     t = re.sub(
         r'\s+(1080p|720p|480p|2160p|4k|hdr|dv|dolby|bluray|blu-ray|bdrip|web[-\s]?dl|webrip|'
@@ -839,7 +839,7 @@ def _guess_tv_show_season(title: str):
     # Try SxxExx, Season x, then bare Sxx (season pack)
     for pat in [
         r"(.*?)[\s.\-_\[]+S(\d{1,2})E\d{1,2}\b",
-        r"(.*?)[\s.\-_\[]+Season[\s.\-_]*(\d{1,2})\b",
+        r"(.*?)[\s.\-_\[]+(?:Complete[\s.\-_]+)?Seasons?[\s.\-_]*(\d{1,2})\b",
         r"(.*?)[\s.\-_\[]+S(\d{1,2})\b",
     ]:
         m = re.search(pat, t, re.I)
@@ -2108,6 +2108,7 @@ async def get_queue(
     for row in [*items, *ready]:
         if row.get("queue_group") == "ready":
             row["auto_move_pending"] = awaiting_auto_move(str(row.get("id") or ""))
+            row["review_reason"] = auto_move_review_reason(str(row.get("id") or ""))
     return JSONResponse({
         "queue": items,
         "total": len(items),
@@ -2802,6 +2803,10 @@ _AUTO_MOVE_MIN_MOVIE_BYTES = 300 * 1024 * 1024
 _AUTO_MOVE_SKIPPED: dict[str, tuple[str, str]] = {}
 _READY_STATUSES_FOR_AUTO = {"ready", "ready_for_review"}
 _TITLE_STOPWORDS = {"the", "a", "an", "and", "of"}
+_AUTO_MOVE_EXTRAS_DIR_RE = re.compile(
+    r"(^|/)(extras?|featurettes?|bonus(es)?|behind[ ._-]the[ ._-]scenes|deleted[ ._-]scenes|interviews|trailers|shorts|other)(/|$)",
+    re.I,
+)
 
 
 def _title_key(value: str) -> str:
@@ -2873,9 +2878,24 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
         return body, f"{title} ({source})"
 
     fallback_season = int(suggested.get("season") or 1)
-    episodes = [_media_episode_from_rel(f["rel"], fallback_season) for f in videos]
-    if any(ep is None for _, ep in episodes):
-        return None, "Not every TV file has an episode number."
+    # Unnumbered videos inside an Extras/Featurettes folder are bonus
+    # material (like a film's featurettes) and are left out; any other
+    # unnumbered video still needs a person.
+    numbered = []
+    for f in videos:
+        ep = _media_episode_from_rel(f["rel"], fallback_season)
+        if ep[1] is not None:
+            numbered.append((f, ep))
+        elif not _AUTO_MOVE_EXTRAS_DIR_RE.search(str(Path(f["rel"]).parent).replace("\\", "/")):
+            return None, "Not every TV file has an episode number."
+    if not numbered:
+        return None, "No numbered episodes found."
+    videos = [f for f, _ in numbered]
+    episodes = [ep for _, ep in numbered]
+    for f, (season, _) in numbered:
+        folder_season = _season_from_rel(f["rel"])
+        if folder_season is not None and folder_season != season:
+            return None, "Season folder and episode number disagree."
     if len(set(episodes)) != len(episodes):
         return None, "Two files claim the same episode."
     req_season = int(entry.get("requested_season") or 0)
@@ -2923,8 +2943,18 @@ def awaiting_auto_move(qid: str) -> bool:
     return bool(completed) and time.time() - completed < _AUTO_MOVE_VERDICT_GRACE
 
 
-def _auto_move_left_for_review(qid: str, signature: str, reason: str) -> None:
+def auto_move_review_reason(qid: str) -> str:
+    """Why the auto-mover left this finished download for a person, if it did."""
+    entry = dl_queue.get_item(str(qid or ""))
+    saved = _AUTO_MOVE_SKIPPED.get(str(qid or ""))
+    if not entry or not saved or saved[0] != _auto_move_signature(entry):
+        return ""
+    return saved[1]
+
+
+async def _auto_move_left_for_review(qid: str, signature: str, reason: str) -> None:
     _AUTO_MOVE_SKIPPED[qid] = (signature, reason)
+    await dl_queue.note_needs_review(qid, reason)
     # The item now really needs a person; refresh everyone's badges.
     activity_router.invalidate_alerts_cache()
     events.publish("queue.changed", {"source": "torrent", "id": qid, "status": "ready", "reason": "needs_review"})
@@ -2947,7 +2977,7 @@ async def auto_move_once() -> int:
             prep = await _prepare_payload(qid, mark_reviewed=False)
             body, reason = _auto_move_plan(entry, prep)
             if not body:
-                _auto_move_left_for_review(qid, signature, reason)
+                await _auto_move_left_for_review(qid, signature, reason)
                 logger.info("Auto-move left %s for review: %s", qid, reason)
                 continue
             claims = {"sub": entry.get("requested_by") or "pimedia", "display_name": "Auto-move"}
@@ -2958,7 +2988,7 @@ async def auto_move_once() -> int:
             activity_router.invalidate_alerts_cache()
         except Exception as exc:
             # Never retry-delete here: a failed auto-move just waits for a person.
-            _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
+            await _auto_move_left_for_review(qid, signature, f"Auto-move failed: {exc}")
             logger.warning("Auto-move failed for %s: %s", qid, exc)
     return moved
 

@@ -2304,6 +2304,19 @@ async def mark_reviewed(qid: str) -> None:
             _save_sync()
 
 
+async def note_needs_review(qid: str, reason: str) -> None:
+    """Record why the auto-mover could not import a finished download by itself."""
+    async with _lock:
+        entry = _queue.get(qid)
+        if not entry or entry.get("status") not in {"ready", "ready_for_review"}:
+            return
+        detail = str(reason or "").strip() or "PiMedia could not match it confidently."
+        entry["status_message"] = f"Needs review: {detail}"
+        entry["updated_at"] = _now()
+        _append_timeline_event(entry, "needs_review", "Needs review", detail, "warn")
+        _save_sync()
+
+
 async def mark_moving(qid: str) -> None:
     async with _lock:
         entry = _queue.get(qid)

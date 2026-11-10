@@ -178,6 +178,11 @@ document.addEventListener('alpine:init', () => {
     get attentionCount() {
       return Math.min(99, Number(this.activitySummary.alerts || 0) + Number(this.activitySummary.needs_review || 0));
     },
+    // Home's badge: system alerts only. Downloads that need review are
+    // counted on the Downloads badge (queue.reviewCount) instead.
+    get alertCount() {
+      return Math.min(99, Number(this.activitySummary.alerts || 0));
+    },
     get canGoBack() {
       return this.settingsOverlayOpen || this.activeTab !== 'activity' || this._navStack.length > 0 || !!window.PiMediaNav?.canGoBack?.();
     },
@@ -1277,6 +1282,11 @@ document.addEventListener('alpine:init', () => {
         if (i.auto_move_pending || i.archived_at) return false;
         return group === 'ready' || ['ready', 'ready_for_review', 'staging_missing'].includes(status);
       }).length;
+    },
+
+    // Downloads sidebar/dock badge: things moving plus things waiting on you.
+    get badgeCount() {
+      return this.activeCount + this.reviewCount;
     },
 
     get offlineCount() {

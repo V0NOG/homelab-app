@@ -47,7 +47,7 @@
     { tab: 'books', label: 'Books', icon: 'books', subs: '.booksDesktopV2Side nav' },
     { tab: 'manga_cinema', label: 'Manga', icon: 'manga', subs: '.mangaDesktopV2Side nav' },
     { group: 'Library' },
-    { tab: 'queue', label: 'Downloads', icon: 'queue', badge: () => store('queue')?.activeCount },
+    { tab: 'queue', label: 'Downloads', icon: 'queue', badge: () => store('queue')?.badgeCount },
     { tab: 'files', label: 'Files', icon: 'files', subs: '.filesPage .utilityDesktopV2Side nav' },
     { tab: 'offline', label: 'Offline', icon: 'offline', subs: '.offlinePage .utilityDesktopV2Side nav' },
     { tab: 'settings', label: 'Settings', icon: 'settings', subs: '.settingsPageOverlay .settingsSidebar' },
@@ -271,7 +271,7 @@
       const def = APPS.find(x => x.tab === b.dataset.tab);
       const badgeEl = b.querySelector('.gsBadge');
       let count = def?.badge ? def.badge() : 0;
-      if (b.dataset.tab === 'activity') count = a?.attentionCount || 0;
+      if (b.dataset.tab === 'activity') count = a?.alertCount || 0;
       badgeEl.hidden = !count;
       badgeEl.textContent = count > 99 ? '99+' : String(count || '');
     });
@@ -370,14 +370,14 @@
    * button like the settings popover. Phone: a bottom sheet. */
   const SWITCH = [
     { group: 'Media' },
-    { tab: 'activity', label: 'Home', icon: 'home', tint: '#0a84ff', note: () => { const n = app()?.attentionCount || 0; return n ? `${n} need${n === 1 ? 's' : ''} you` : 'Overview and activity'; } },
+    { tab: 'activity', label: 'Home', icon: 'home', tint: '#0a84ff', note: () => { const n = app()?.alertCount || 0; return n ? `${n} alert${n === 1 ? '' : 's'}` : 'Overview and activity'; } },
     { tab: 'torrent_cinema', label: 'Watch', icon: 'watch', tint: '#ff453a', note: () => 'Movies and TV' },
     { tab: 'music_cinema', label: 'Music', icon: 'music', tint: '#ff375f', note: () => 'Songs and requests' },
     { tab: 'books', label: 'Books', icon: 'books', tint: '#ff9f0a', note: () => 'Ebooks and reading' },
     { tab: 'audiobooks', label: 'Audiobooks', icon: 'audiobooks', tint: '#ff7a1a', note: () => 'Audiobookshelf' },
     { tab: 'manga_cinema', label: 'Manga', icon: 'manga', tint: '#bf5af2', note: () => 'Your series' },
     { group: 'Library' },
-    { tab: 'queue', label: 'Downloads', icon: 'queue', tint: '#30d158', note: () => { const n = Number(store('queue')?.activeCount || 0); return n ? `${n} in progress` : 'Nothing moving'; } },
+    { tab: 'queue', label: 'Downloads', icon: 'queue', tint: '#30d158', note: () => { const q = store('queue'); const r = Number(q?.reviewCount || 0); const n = Number(q?.activeCount || 0); return r ? `${r} need${r === 1 ? 's' : ''} review` : (n ? `${n} in progress` : 'Nothing moving'); } },
     { tab: 'files', label: 'Files', icon: 'files', tint: '#64d2ff', note: () => 'Server folders' },
     { tab: 'offline', label: 'Offline', icon: 'offline', tint: '#5e5ce6', note: () => 'On this device' },
     { tab: 'workout', label: 'Workout', icon: 'workout', tint: '#ff6482', note: () => 'Opens OctaRep' },
@@ -536,8 +536,8 @@
       Alpine.effect(() => {
         // Touch the reactive values the sidebar shows so it repaints on change.
         const a = store('app');
-        void a.activeTab; void a.authed; void a.attentionCount; void a.user;
-        void store('queue')?.activeCount;
+        void a.activeTab; void a.authed; void a.alertCount; void a.user;
+        void store('queue')?.badgeCount;
         (store('queue')?.torrentItems || []).forEach(i => { void i.progress; void i.status; });
         schedule();
       });
