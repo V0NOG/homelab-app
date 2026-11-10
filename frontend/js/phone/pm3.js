@@ -3025,11 +3025,16 @@
       const ok = !!pp.crossfadeSupported;
       const on = ok && !!pp.crossfade;
       const secs = Number(pp.crossfadeSeconds) || 6;
+      const fade = typeof pp.crossfadeFadeLength === 'function' ? pp.crossfadeFadeLength() : secs;
+      const slider = (k, label, sub, v, max) => `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">${esc(label)}</div><div class="r2" data-xflabel="${k}">${esc(sub)}</div></div>` +
+        `<input class="xfr" type="range" min="1" max="${max}" step="1" value="${v}" data-xf="${k}"${on ? '' : ' disabled'} aria-label="${esc(label)} in seconds"></label>`;
+      const foot = !ok ? 'iPhone and iPad don’t let web apps fade a song’s volume, so crossfade can’t run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.'
+        : (on && pp.crossfadeStatus ? pp.crossfadeStatus : 'Saved on this device.');
       return group([
         row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
-        `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">Overlap</div><div class="r2" data-xflabel>${esc(xfSecs(secs))}</div></div>` +
-          `<input class="xfr" type="range" min="1" max="12" step="1" value="${secs}" data-xf${on ? '' : ' disabled'} aria-label="Crossfade length in seconds"></label>`,
-      ], { h: 'Music', f: ok ? 'Saved on this device.' : 'iPhone and iPad don’t let web apps fade a song’s volume, so crossfade can’t run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.' });
+        slider('overlap', 'Overlap', `Both songs play together for ${xfSecs(secs)}`, secs, 12),
+        slider('fade', 'Fade', `Volume changes over ${xfSecs(fade)}`, fade, secs),
+      ], { h: 'Music', f: foot });
     },
   };
   R.setupdates = {
@@ -3934,9 +3939,16 @@
   function onInput(e) {
     if (e.target.dataset && e.target.dataset.xf !== undefined) {
       const pp = store('previewPlayer');
-      pp?.setCrossfadeSeconds?.(e.target.value);
-      const label = e.target.closest('.row')?.querySelector('[data-xflabel]');
-      if (label) label.textContent = xfSecs(Number(pp?.crossfadeSeconds) || 6);
+      if (e.target.dataset.xf === 'fade') pp?.setCrossfadeFade?.(e.target.value);
+      else pp?.setCrossfadeSeconds?.(e.target.value);
+      const secs = Number(pp?.crossfadeSeconds) || 6;
+      const fade = pp?.crossfadeFadeLength?.() || secs;
+      const root = e.target.getRootNode();
+      const ol = root.querySelector?.('[data-xflabel="overlap"]'), fl = root.querySelector?.('[data-xflabel="fade"]');
+      if (ol) ol.textContent = `Both songs play together for ${xfSecs(secs)}`;
+      if (fl) fl.textContent = `Volume changes over ${xfSecs(fade)}`;
+      const fr = root.querySelector?.('input[data-xf="fade"]');
+      if (fr) { fr.max = String(secs); fr.value = String(fade); }
       return;
     }
     if (e.target.dataset && e.target.dataset.k) {

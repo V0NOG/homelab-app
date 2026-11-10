@@ -1549,7 +1549,7 @@ document.addEventListener('alpine:init', () => {
   // when its recommendation row scrolls away or the user changes tabs.
   // Crossfade state that holds Web Audio objects and buffers. Kept outside
   // the store so Alpine doesn't wrap it in proxies (identity checks below).
-  const pmXf = { tail: null, buf: null, ctx: null };
+  const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null };
   Alpine.store('previewPlayer', {
     openKey: '',
     audioUrl: '',
@@ -1574,6 +1574,10 @@ document.addEventListener('alpine:init', () => {
     // the current one fades out. Per device, set in Settings → Playback.
     crossfade: (() => { try { return localStorage.getItem('hl_music_crossfade') === 'on'; } catch { return false; } })(),
     crossfadeSeconds: (() => { try { const v = Number(localStorage.getItem('hl_music_crossfade_secs') || 6); return v >= 1 && v <= 12 ? Math.round(v) : 6; } catch { return 6; } })(),
+    // How long the volume change takes inside the overlap (Settings → Fade).
+    crossfadeFade: (() => { try { const v = Number(localStorage.getItem('hl_music_crossfade_fade') || 0); return v >= 1 && v <= 12 ? Math.round(v) : 0; } catch { return 0; } })(),
+    // What happened at the last song change, shown under the settings.
+    crossfadeStatus: '',
     crossfadeSupported: (() => {
       try { const t = document.createElement('audio'); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; }
     })(),
@@ -2368,6 +2372,7 @@ document.addEventListener('alpine:init', () => {
       // (By the time that event arrives the element is already playing the
       // next song, so paused is false.)
       if (pmXf.tail && this._audioEl?.paused) this._xfStopTail();
+      else if (pmXf.buf?.el && this._audioEl?.paused) { pmXf.buf = null; this._xfStopElement(); }
       this.playing = false;
       try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
@@ -2932,6 +2937,20 @@ document.addEventListener('alpine:init', () => {
       const v = Math.max(1, Math.min(12, Math.round(Number(value) || 6)));
       this.crossfadeSeconds = v;
       try { localStorage.setItem('hl_music_crossfade_secs', String(v)); } catch {}
+      this._xfUnlock();
+    },
+
+    setCrossfadeFade(value) {
+      const v = Math.max(1, Math.min(12, Math.round(Number(value) || 0)));
+      this.crossfadeFade = v;
+      try { localStorage.setItem('hl_music_crossfade_fade', String(v)); } catch {}
+      this._xfUnlock();
+    },
+
+    // The fade can't be longer than the overlap. Unset means the whole overlap.
+    crossfadeFadeLength() {
+      const D = this.crossfadeSeconds;
+      return Math.max(1, Math.min(D, this.crossfadeFade || D));
     },
 
     _xfCanRun(a) {
@@ -2958,11 +2977,13 @@ document.addEventListener('alpine:init', () => {
       if (remaining > D) return;
       const buf = pmXf.buf;
       const ctx = pmXf.ctx;
-      const ready = buf && buf.key === this.openKey && buf.buffer && ctx && ctx.state === 'running';
+      if (buf?.el) this._xfSyncElement();
+      const loaded = buf && buf.key === this.openKey && (buf.el ? buf.good >= 2 && !pmXf.el.paused : !!buf.buffer);
+      const ready = loaded && ctx && ctx.state === 'running';
       if (!ready) {
         if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch {} }
         // Not ready in time: this song ends normally.
-        if (remaining < D - 1.5) this._xfSkipKey = this.openKey;
+        if (remaining < D - 1.5) this._xfFail(this.openKey, ctx?.state !== 'running' ? 'Audio was locked: tap play or pause once.' : 'The end of the song wasn\'t ready in time.');
         return;
       }
       this._xfStart(a, buf);
@@ -2994,22 +3015,30 @@ document.addEventListener('alpine:init', () => {
       if (pmXf.buf?.key === key) return;
       const ctx = this._xfContext();
       const url = a.currentSrc || a.src;
-      if (!ctx || !/^(https?:|blob:)/.test(url || '')) { this._xfSkipKey = key; return; }
-      const token = { key, buffer: null, start: Math.max(0, a.currentTime - 2) };
+      if (!ctx || !/^(https?:|blob:)/.test(url || '')) { this._xfFail(key, 'This browser has no Web Audio.'); return; }
+      const token = { key, buffer: null, el: false, start: Math.max(0, a.currentTime - 2) };
       pmXf.buf = token;
       let auth = '';
       try { auth = localStorage.getItem('hl_token') || ''; } catch {}
-      fetch(url, { credentials: 'include', headers: auth ? { Authorization: `Bearer ${auth}` } : {} })
+      const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      fetch(url, { credentials: 'include', headers: auth ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
         .then(r => {
-          if (!r.ok) throw new Error('fetch');
+          if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
+          const type = String(r.headers.get('content-type') || '').toLowerCase();
+          if (!/mpeg|mp3/.test(type)) {
+            // FLAC, M4A, Opus and other formats seek accurately, so the end
+            // plays on a second element routed through Web Audio instead of
+            // decoding the whole (often large, lossless) file.
+            try { ctl?.abort(); } catch {}
+            if (pmXf.buf === token) this._xfPrepareElement(a, token, url);
+            return null;
+          }
           const size = Number(r.headers.get('content-length') || 0);
-          // The whole song is decoded to raw samples (about 10 MB a minute),
-          // so long or lossless files are skipped: Safari reloads the page
-          // when it uses too much memory.
-          if (size > 20 * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error('too big');
+          // The whole MP3 is decoded to raw samples (about 20 MB a minute).
+          if (size > 30 * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error('Songs over 9 minutes end normally.');
           return r.arrayBuffer();
         })
-        .then(data => (pmXf.buf === token ? ctx.decodeAudioData(data) : null))
+        .then(data => (data && pmXf.buf === token ? ctx.decodeAudioData(data) : null))
         .then(full => {
           if (!full || pmXf.buf !== token) return;
           const rate = full.sampleRate;
@@ -3018,7 +3047,56 @@ document.addEventListener('alpine:init', () => {
           for (let c = 0; c < full.numberOfChannels; c++) part.copyToChannel(full.getChannelData(c).subarray(from), c);
           token.buffer = part;
         })
-        .catch(() => { if (pmXf.buf === token) this._xfSkipKey = key; });
+        .catch(err => { if (pmXf.buf === token && !token.el) this._xfFail(key, err?.name === 'AbortError' ? '' : (err?.message || 'The song couldn\'t be decoded.')); });
+    },
+
+    _xfFail(key, why) {
+      this._xfSkipKey = key;
+      if (why) this.crossfadeStatus = `Last song change: no crossfade. ${why}`;
+    },
+
+    // One reusable element, routed through Web Audio so its volume is a gain
+    // node on the audio clock. It starts silent about 10 s before the
+    // overlap and is kept in step with the main element.
+    _xfPrepareElement(a, token, url) {
+      const ctx = pmXf.ctx;
+      if (!pmXf.el) {
+        try {
+          const el = new Audio();
+          el.preload = 'auto';
+          el.setAttribute('playsinline', '');
+          const node = ctx.createMediaElementSource(el);
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          node.connect(gain);
+          gain.connect(ctx.destination);
+          el.addEventListener('ended', () => { if (pmXf.tail?.el) this._xfStopTail(); });
+          pmXf.el = el; pmXf.elGain = gain;
+        } catch { this._xfFail(token.key, 'This browser can\'t route a second player.'); return; }
+      }
+      const el = pmXf.el;
+      token.el = true;
+      token.good = 0;
+      try { pmXf.elGain.gain.cancelScheduledValues(0); pmXf.elGain.gain.value = 0; } catch {}
+      const onMeta = () => {
+        if (pmXf.buf !== token) return;
+        try { el.currentTime = a.currentTime + 0.4; } catch {}
+        el.play().catch(() => { if (pmXf.buf === token) this._xfFail(token.key, 'The browser blocked the second player. Tap play once.'); });
+      };
+      el.addEventListener('loadedmetadata', onMeta, { once: true });
+      try { el.playbackRate = 1; el.src = url; el.load(); } catch { this._xfFail(token.key, ''); }
+      this._xfTick();
+    },
+
+    _xfSyncElement() {
+      const token = pmXf.buf, el = pmXf.el, a = this._audioEl;
+      if (!token?.el || pmXf.tail || !el || !a || el.paused || el.readyState < 3 || el.seeking) return;
+      const drift = el.currentTime - a.currentTime;
+      try {
+        if (Math.abs(drift) > 0.6) { token.good = 0; el.playbackRate = 1; el.currentTime = a.currentTime + 0.35; }
+        else if (Math.abs(drift) > 0.015) { token.good = 0; el.playbackRate = Math.max(0.85, Math.min(1.15, 1 - drift * 1.5)); }
+        else { el.playbackRate = 1; token.good = Math.min(10, token.good + 1); }
+      } catch {}
     },
 
     _xfStart(a, buf) {
@@ -3026,46 +3104,61 @@ document.addEventListener('alpine:init', () => {
       const key = this.openKey;
       const vol = Math.max(0, Math.min(1, a.volume));
       const lead = 0.05;
-      const offset = a.currentTime + lead - buf.start;
-      if (offset < 0 || offset > buf.buffer.duration - 1) { this._xfSkipKey = key; return; }
-      let src, gain;
+      const ramp = 0.12;
+      const F = this.crossfadeFadeLength();
+      let src = null, gain, tailLen;
       try {
-        src = ctx.createBufferSource();
-        src.buffer = buf.buffer;
-        gain = ctx.createGain();
-        src.connect(gain);
-        gain.connect(ctx.destination);
         const t0 = ctx.currentTime + lead;
-        const ramp = 0.12;
-        const tailLen = Math.max(0.5, buf.buffer.duration - offset - ramp);
+        if (buf.el) {
+          const el = pmXf.el;
+          try { el.playbackRate = 1; } catch {}
+          gain = pmXf.elGain;
+          const end = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : (this.duration || 0);
+          tailLen = Math.max(0.5, end - el.currentTime - lead - ramp);
+          gain.gain.cancelScheduledValues(0);
+        } else {
+          const offset = a.currentTime + lead - buf.start;
+          if (offset < 0 || offset > buf.buffer.duration - 1) { this._xfFail(key, 'The end of the song wasn\'t ready in time.'); return; }
+          src = ctx.createBufferSource();
+          src.buffer = buf.buffer;
+          gain = ctx.createGain();
+          src.connect(gain);
+          gain.connect(ctx.destination);
+          tailLen = Math.max(0.5, buf.buffer.duration - offset - ramp);
+          src.start(t0, offset);
+        }
         gain.gain.setValueAtTime(0, t0);
         gain.gain.linearRampToValueAtTime(vol, t0 + ramp);
-        // Equal-power fade-out on the audio clock, smooth even in background tabs.
+        // Hold full volume, then an equal-power fade over the last F seconds,
+        // on the audio clock so it stays smooth in background tabs.
+        const fadeLen = Math.min(F, tailLen);
+        const fadeAt = t0 + ramp + Math.max(0.001, tailLen - fadeLen);
         const n = 64, curve = new Float32Array(n);
         for (let i = 0; i < n; i++) curve[i] = vol * Math.cos((i / (n - 1)) * Math.PI / 2);
-        gain.gain.setValueCurveAtTime(curve, t0 + ramp + 0.001, tailLen);
-        src.start(t0, offset);
-      } catch { this._xfSkipKey = key; try { src?.disconnect(); gain?.disconnect(); } catch {} return; }
-      const tail = { src, gain, key, ctxStart: ctx.currentTime };
+        gain.gain.setValueAtTime(vol, fadeAt);
+        gain.gain.setValueCurveAtTime(curve, fadeAt + 0.001, fadeLen);
+      } catch { this._xfFail(key, 'The browser couldn\'t start the fade.'); try { src?.disconnect(); if (src) gain?.disconnect(); } catch {} return; }
+      const tail = { src, gain, el: !!buf.el, key, ctxStart: ctx.currentTime };
       pmXf.tail = tail;
-      src.onended = () => { if (pmXf.tail === tail) this._xfStopTail(); };
+      if (src) src.onended = () => { if (pmXf.tail === tail) this._xfStopTail(); };
       // Bring the main element down over the same 120 ms while both play the
       // same audio in step, then move it to the next song.
       const begin = performance.now() + lead * 1000;
       const step = () => {
         if (pmXf.tail !== tail) return;
-        if (a.paused || this.openKey !== key || ctx.state !== 'running') {
+        if (a.paused || this.openKey !== key || ctx.state !== 'running' || (tail.el && pmXf.el.paused)) {
           try { a.volume = vol; } catch {}
-          this._xfSkipKey = key; this._xfStopTail(); return;
+          this._xfFail(key, 'The second player stopped.'); this._xfStopTail(); return;
         }
         const k = Math.max(0, Math.min(1, (performance.now() - begin) / 120));
         try { a.volume = vol * (1 - k); } catch {}
         if (k < 1) { tail.timer = setTimeout(step, 15); return; }
-        if (ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfSkipKey = key; this._xfStopTail(); return; }
+        if (ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfFail(key, 'Audio was locked: tap play or pause once.'); this._xfStopTail(); return; }
         this._xfSwitchedAt = Date.now();
         this._xfAdvancing = true;
         try { this.next(); } finally { this._xfAdvancing = false; }
         if (this.openKey === key) { try { a.volume = vol; } catch {} this._xfSkipKey = key; this._xfStopTail(); return; }
+        this.crossfadeStatus = 'Last song change: crossfaded.';
         this._xfTick();
       };
       tail.timer = setTimeout(step, lead * 1000);
@@ -3074,14 +3167,15 @@ document.addEventListener('alpine:init', () => {
     // The next song fades in on the main element by its own media time, so
     // it stays right when timers are throttled in the background.
     _xfApply() {
-      const D = Math.max(1, this.crossfadeSeconds);
+      const D = this.crossfadeFadeLength();
+      if (pmXf.buf?.el && !pmXf.tail) this._xfSyncElement();
       if (this._xfFadeIn) {
         const a = this._audioEl;
         const p = Math.max(0, Math.min(1, (a?.currentTime || 0) / D));
         if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
         if (p >= 1) this._xfFadeIn = false;
       }
-      if (!this._xfFadeIn) { clearInterval(this._xfTimer); this._xfTimer = null; }
+      if (!this._xfFadeIn && !(pmXf.buf?.el && !pmXf.tail)) { clearInterval(this._xfTimer); this._xfTimer = null; }
     },
 
     _xfTick() {
@@ -3096,14 +3190,25 @@ document.addEventListener('alpine:init', () => {
       if (pmXf.buf && pmXf.buf.key !== this.openKey) pmXf.buf = null;
       if (tail) {
         clearTimeout(tail.timer);
-        try { tail.src.onended = null; tail.src.stop(); } catch {}
-        try { tail.src.disconnect(); tail.gain.disconnect(); } catch {}
+        if (tail.src) {
+          try { tail.src.onended = null; tail.src.stop(); } catch {}
+          try { tail.src.disconnect(); tail.gain.disconnect(); } catch {}
+        }
       }
+      // The reusable element stops whenever it isn't needed for this song.
+      if (pmXf.el && !(pmXf.buf?.el && pmXf.buf.key === this.openKey && !tail)) this._xfStopElement();
+    },
+
+    _xfStopElement() {
+      const el = pmXf.el;
+      if (!el) return;
+      try { pmXf.elGain.gain.cancelScheduledValues(0); pmXf.elGain.gain.value = 0; } catch {}
+      try { el.pause(); el.playbackRate = 1; if (el.getAttribute('src')) { el.removeAttribute('src'); el.load(); } } catch {}
     },
 
     _xfStop(restoreVolume = false) {
-      this._xfStopTail();
       pmXf.buf = null;
+      this._xfStopTail();
       this._xfFadeIn = false;
       clearInterval(this._xfTimer);
       this._xfTimer = null;
@@ -3137,6 +3242,12 @@ document.addEventListener('alpine:init', () => {
   });
 
   // Now Playing — polled every 30s via _startQueuePoll, and once on auth
+  // Any tap or key press can wake Web Audio for the crossfade, not only the
+  // play button (browsers keep it locked until the person interacts).
+  ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, () => {
+    try { Alpine.store('previewPlayer')?._xfUnlock?.(); } catch {}
+  }, { capture: true, passive: true }));
+
   Alpine.store('nowPlaying', {
     jfItem: null,   // first active Jellyfin session
     navItem: null,  // first active Navidrome entry
