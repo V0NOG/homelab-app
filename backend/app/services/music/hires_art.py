@@ -27,6 +27,7 @@ when nothing matches.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import html
 import json
@@ -56,6 +57,15 @@ _MIN_BYTES = 12_000  # anything smaller is a placeholder, not real artwork
 _INFLIGHT: dict[str, asyncio.Task] = {}
 _MB_LOCK: asyncio.Lock | None = None
 _MB_LAST = 0.0
+# iTunes Search allows roughly 20 calls a minute per IP; going faster gets
+# 403/429s, which used to be saved as "no cover" for days.
+_ITUNES_LOCK: asyncio.Lock | None = None
+_ITUNES_LAST = 0.0
+_ITUNES_GAP = 3.0
+# Set when a catalogue call fails (error, 403/429/5xx) during one lookup, so a
+# miss caused by an outage or rate limit is retried soon instead of in 3 days.
+_LOOKUP_FAILED: contextvars.ContextVar[list | None] = contextvars.ContextVar("art_lookup_failed", default=None)
+_SOFT_MISS_TTL = 60 * 15
 
 SIZES = ("large", "small")
 
@@ -282,12 +292,37 @@ def pick_mb_release_group(groups: list[dict[str, Any]], artist: str, album: str)
 
 # ── catalogue calls ──────────────────────────────────────────────────────
 
+def _note_failure() -> None:
+    flag = _LOOKUP_FAILED.get()
+    if flag is not None:
+        flag.append(True)
+
+
 async def _json(client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> Any:
+    global _ITUNES_LOCK, _ITUNES_LAST
+    if url == _ITUNES:
+        if _ITUNES_LOCK is None:
+            _ITUNES_LOCK = asyncio.Lock()
+        async with _ITUNES_LOCK:
+            wait = _ITUNES_GAP - (time.monotonic() - _ITUNES_LAST)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                return await _get_json(client, url, params)
+            finally:
+                _ITUNES_LAST = time.monotonic()
+    return await _get_json(client, url, params)
+
+
+async def _get_json(client: httpx.AsyncClient, url: str, params: dict[str, Any]) -> Any:
     try:
         r = await client.get(url, params=params)
         if r.status_code == 200:
             return r.json()
+        if r.status_code != 404:
+            _note_failure()
     except Exception as exc:
+        _note_failure()
         logger.debug("art lookup %s failed: %s", url, exc)
     return None
 
@@ -391,7 +426,7 @@ def _read_cache(key: str, size: str) -> tuple[bytes, str] | None | bool:
         info = json.loads(meta.read_text(encoding="utf-8"))
         age = time.time() - meta.stat().st_mtime
         if info.get("miss"):
-            return False if age < _MISS_TTL else None
+            return False if age < float(info.get("ttl") or _MISS_TTL) else None
         if age > _HIT_TTL or not img.is_file():
             return None
         return img.read_bytes(), str(info.get(f"mime_{size}") or "image/jpeg")
@@ -399,7 +434,8 @@ def _read_cache(key: str, size: str) -> tuple[bytes, str] | None | bool:
         return None
 
 
-def _write_cache(key: str, images: dict[str, tuple[bytes, str]] | None, info: dict[str, Any] | None = None) -> None:
+def _write_cache(key: str, images: dict[str, tuple[bytes, str]] | None, info: dict[str, Any] | None = None,
+                 miss_ttl: float = _MISS_TTL) -> None:
     root = _cache_root()
     try:
         root.mkdir(parents=True, exist_ok=True)
@@ -412,7 +448,7 @@ def _write_cache(key: str, images: dict[str, tuple[bytes, str]] | None, info: di
                 meta[f"mime_{size}"] = mime
             (root / f"{key}.json").write_text(json.dumps(meta), encoding="utf-8")
         else:
-            (root / f"{key}.json").write_text(json.dumps({"miss": True}), encoding="utf-8")
+            (root / f"{key}.json").write_text(json.dumps({"miss": True, "ttl": miss_ttl}), encoding="utf-8")
     except Exception as exc:  # pragma: no cover - disk full / read-only
         logger.debug("album art cache write failed: %s", exc)
 
@@ -429,16 +465,21 @@ async def _download(client: httpx.AsyncClient, url: str, min_bytes: int) -> tupl
 
 
 async def _load(key: str, artist: str, title: str, album: str) -> dict[str, tuple[bytes, str]] | None:
+    failed: list = []
+    _LOOKUP_FAILED.set(failed)  # runs in its own task, so this stays local
     async with httpx.AsyncClient(timeout=_TIMEOUT, headers=_HEADERS, follow_redirects=True) as client:
         for hit, source in await _lookup(client, artist, title, album):
             large = await _download(client, hit["large"], _MIN_BYTES)
             if not large:
+                failed.append(True)
                 continue
             small = await _download(client, hit["small"], 4_000) if hit.get("small") != hit["large"] else None
             images = {"large": large, "small": small or large}
             await asyncio.to_thread(_write_cache, key, images, {"source": source, "album": hit.get("album", "")})
             return images
-    await asyncio.to_thread(_write_cache, key, None)
+    # A real "nothing matched" is remembered for days; a miss caused by a
+    # timeout, rate limit or outage is retried after a few minutes.
+    await asyncio.to_thread(_write_cache, key, None, None, _SOFT_MISS_TTL if failed else _MISS_TTL)
     return None
 
 
