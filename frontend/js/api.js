@@ -247,6 +247,9 @@ const API = (() => {
         // Only rails worth keeping are persisted: an empty/"TMDB unavailable" payload must not
         // be served for a day after TMDB starts working.
         : cachedGet('/api/v1/torrents/recommendations', { timeoutMs: 15000, cacheMs: 300000, staleMs: 86400000, persistent: true, persistIf: value => (value?.sections || []).length > 0 }),
+    // Paged catalogue behind the "See all" buttons on Watch -> Find new.
+    torrentBrowse: (kind = 'movie', sort = 'popular', genre = 0, page = 1) =>
+      cachedGet(`/api/v1/torrents/browse?${qs({ kind, sort, genre, page })}`, { timeoutMs: 12000, cacheMs: 600000 }),
     torrentRecommendationSeeds: (q, limit = 8)   =>
       cachedGet(`/api/v1/torrents/recommendations/seeds?${qs({ q, limit })}`, { timeoutMs: 8000, cacheMs: 120000 }),
     torrentRecommendationsFromSeed: (seed)       =>
@@ -601,6 +604,12 @@ const API = (() => {
     mangaReaderReport: (body) => post('/api/v1/manga/reader-reports', body),
     mangaRecommendations: (limit = 16, q = '', sources = '') =>
       cachedGet(`/api/v1/manga/recommendations?${qs({ limit, q, sources, cv: 3 })}`, { timeoutMs: 6000, cacheMs: 1200000, staleMs: 86400000, persistent: true }),
+    // lib only varies the browser cache key, so following a new series
+    // brings fresh "Because you read" rows instead of a cached copy.
+    mangaDiscover: (refresh = false, lib = '') =>
+      refresh
+        ? get(`/api/v1/manga/discover?${qs({ refresh: 1 })}`, { timeoutMs: 20000 })
+        : cachedGet(`/api/v1/manga/discover?${qs({ cv: 1, lib })}`, { timeoutMs: 20000, cacheMs: 1800000, staleMs: 86400000, persistent: true }),
     mangaRecommendationSeeds: (q, limit = 8, sources = '') =>
       cachedGet(`/api/v1/manga/recommendations/seeds?${qs({ q, limit, sources })}`, { timeoutMs: 9000, cacheMs: 120000 }),
     mangaFollow: (item) => invalidateAfter(post('/api/v1/manga/library', item), '/api/v1/manga/library'),

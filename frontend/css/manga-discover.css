@@ -1,0 +1,58 @@
+/* Manga → Home discovery rows (Because you read, Trending, genres...).
+   Desktop/tablet rails scroll sideways; the older "Recently updated" grid
+   above them keeps its fixed 6/4 column layout. */
+.mangaDiscover { margin-top: 30px; }
+.mangaDiscoverHead { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin: 0 2px 4px; }
+.mangaDiscoverHead h2 { margin: 3px 0 0; font-size: 22px; letter-spacing: -.03em; }
+.mangaDiscoverHead p { margin: 4px 0 0; color: var(--muted, #8e99a8); font-size: 12px; }
+.mangaDiscoverHead .btn { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.mangaDiscoverEmpty { margin: 16px 2px; color: var(--muted, #8e99a8); font-size: 13px; }
+.mangaDiscoverSkeleton { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.mangaDiscoverSkeleton span { aspect-ratio: 2 / 3; border-radius: 17px; background: linear-gradient(100deg, rgba(255,255,255,.04) 30%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.04) 70%) 0 0 / 300% 100%; animation: mangaDiscoverShimmer 1.4s ease-in-out infinite; }
+@keyframes mangaDiscoverShimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+.mangaCinemaPage .mangaDiscoverPanel { margin-top: 18px; }
+.mangaCinemaPage .mangaDiscoverPanel .carouselHead p { margin-top: 3px; }
+.mangaCinemaPage .mangaDiscoverPanel .carouselHead { align-items: flex-end; }
+/* Arrows sit in the row header (not floating over the covers) so they are
+   always visible and easy to hit on a tablet. */
+.mangaCinemaPage .mangaDiscoverPanel .carouselActions .btn.icon,
+.mangaCinemaPage .mangaDiscoverPanel:hover .carouselActions .btn.icon,
+.mangaCinemaPage .mangaDiscoverPanel:focus-within .carouselActions .btn.icon {
+  position: static;
+  width: 34px;
+  height: 34px;
+  opacity: 1;
+  transform: none;
+  box-shadow: none;
+  background: rgba(255,255,255,.07);
+  border-color: rgba(255,255,255,.14);
+}
+.mangaCinemaPage .mangaDiscoverPanel .carouselActions .btn.icon:hover:not([disabled]) { background: rgba(255,255,255,.16); }
+.mangaCinemaPage .mangaDiscoverPanel .carouselActions .btn.icon[disabled] { opacity: .3; cursor: default; }
+.mangaCinemaPage .mangaDesktopV2 .mangaCinemaCarousel.mangaDiscoverRail {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 5 * 12px) / 6);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0 8px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.mangaCinemaPage .mangaDesktopV2 .mangaCinemaCarousel.mangaDiscoverRail::-webkit-scrollbar { display: none; }
+.mangaCinemaPage .mangaDiscoverRail > .mediaCard { scroll-snap-align: start; }
+.mangaCinemaPage .mangaDiscoverRail.is-dragging { scroll-snap-type: none; }
+.mangaCinemaPage .mangaDiscoverRail .mediaCardArt { position: relative; }
+.mangaDiscoverOpening { position: absolute; inset: auto 8px 8px 8px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border-radius: 99px; color: #fff; background: rgba(8,12,18,.82); font-size: 11px; font-style: normal; font-weight: 700; }
+.mangaCinemaPage .is-opening { opacity: .85; }
+
+@media (min-width: 761px) and (max-width: 1180px) {
+  .mangaCinemaPage .mangaDesktopV2 .mangaCinemaCarousel.mangaDiscoverRail { grid-auto-columns: calc((100% - 3 * 12px) / 4); }
+  .mangaDiscoverSkeleton { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mangaDiscoverSkeleton span:nth-child(n+5) { display: none; }
+}
+
+@media (max-width: 760px) {
+  .mangaDiscoverMobileRow { margin-top: 6px; }
+}

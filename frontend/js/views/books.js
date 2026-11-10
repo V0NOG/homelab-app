@@ -191,6 +191,7 @@ function booksView() {
     audioShelfSort: 'recent',
     audioSearchActive: false,
     audioResultsFor: '',
+    audioSelectedKey: '',
     audioFindOpen: false,
     bookSeedQuery: '',
     bookSeedResults: [],
@@ -4515,6 +4516,43 @@ function booksView() {
       const ro = new ResizeObserver(() => this.audioSegSync(el));
       ro.observe(el);
       el.addEventListener('click', () => requestAnimationFrame(() => this.audioSegSync(el)));
+    },
+
+    audioKey(item = {}) {
+      return this.bookLibraryItemKey({ ...item, _kind: 'audiobook' });
+    },
+
+    // Library-style selection: the grid picks a book, the panel on the right acts on it.
+    audioSelectedItem() {
+      const rows = this.audioShelfSorted();
+      return rows.find(item => this.audioKey(item) === this.audioSelectedKey)
+        || (this.audioSelectedKey ? this.audioLibraryItems.find(item => this.audioKey(item) === this.audioSelectedKey) : null)
+        || rows.find(item => this.audioInProgressItems().includes(item))
+        || rows[0] || null;
+    },
+
+    // Desktop shows the side panel; tablets open the audiobook page on tap.
+    audioWideLayout() {
+      return window.innerWidth >= 1024;
+    },
+
+    audioIsSelected(item) {
+      const sel = this.audioSelectedItem();
+      return Boolean(sel) && this.audioKey(sel) === this.audioKey(item);
+    },
+
+    audioSelect(item) {
+      if (!item) return;
+      this.audioSelectedKey = this.audioKey(item);
+      this.audioPageItem = null;
+      this.hydrateBookCovers?.([item], 1);
+    },
+
+    audioEnsureSelection() {
+      this.$nextTick?.(() => {
+        const rows = this.audioShelfSorted();
+        if (this.audioSelectedKey && !rows.some(item => this.audioKey(item) === this.audioSelectedKey)) this.audioSelectedKey = '';
+      });
     },
 
     audioShelfFilterIndex() {

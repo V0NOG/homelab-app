@@ -18,7 +18,7 @@
 .pmAb .pmAbCover {
   position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; overflow: hidden;
   background: linear-gradient(140deg,#2a3c52,#16222f) center/cover no-repeat; box-shadow: 0 12px 28px rgba(0,0,0,.35);
-  border: 0; padding: 0; color: var(--ab-soft); font: 800 28px/1 inherit;
+  border: 0; padding: 0; color: var(--ab-soft); font-family: inherit; font-weight: 800; font-size: 28px; line-height: 1;
 }
 .pmAb .pmAbCover > i { font-style: normal; opacity: .7; }
 /* Book covers are often portrait. Show the whole cover on a blurred fill of
@@ -36,7 +36,7 @@
 .pmAb .pmAbBar i { display: block; height: 100%; border-radius: inherit; background: var(--ab-text); transition: width .4s ease; }
 .pmAb .pmAbPrimary {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 22px 0 18px; border: 0; border-radius: 999px;
-  background: var(--ab-text); color: var(--ab-ink); font: 700 15px/1 inherit; cursor: pointer; white-space: nowrap;
+  background: var(--ab-text); color: var(--ab-ink); font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; cursor: pointer; white-space: nowrap;
   transition: transform .15s ease, box-shadow .2s ease;
 }
 .pmAb .pmAbPrimary:hover { box-shadow: 0 0 22px rgba(214,238,255,.35); }
@@ -44,17 +44,17 @@
 .pmAb .pmAbPrimary svg { width: 18px; height: 18px; fill: currentColor !important; stroke: none !important; }
 .pmAb .pmAbGhost {
   display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--ab-line); background: var(--ab-fill); color: var(--ab-soft); font: 600 14px/1 inherit; white-space: nowrap;
+  border: 1px solid var(--ab-line); background: var(--ab-fill); color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1; white-space: nowrap;
 }
 .pmAb .pmAbGhost:hover { background: var(--ab-fill-2); color: var(--ab-text); }
 .pmAb .pmAbChips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pmAb .pmAbChips button {
   height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ab-line); background: rgba(255,255,255,.06);
-  color: var(--ab-soft); font: 600 13px/1 inherit; cursor: pointer;
+  color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1; cursor: pointer;
 }
 .pmAb .pmAbChips button.on { background: rgba(248,252,255,.94); color: var(--ab-ink); border-color: transparent; }
 .pmAb .pmAbEmpty, .pmAbPlayer .pmAbEmpty { margin: 18px 12px; color: var(--ab-mute); font-size: 14px; }
-.pmAb .pmAbLink, .pmAbPlayer .pmAbLink { border: 0; background: none; padding: 0; color: var(--ab-mute); font: 600 13px/1.4 inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pmAb .pmAbLink, .pmAbPlayer .pmAbLink { border: 0; background: none; padding: 0; color: var(--ab-mute); font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1.4; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .pmAb .pmAbLink:hover, .pmAbPlayer .pmAbLink:hover { color: var(--ab-text); }
 
 /* ── home ────────────────────────────────────────────────────── */
@@ -132,7 +132,7 @@
 .pmAbFindForm { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 999px; background: rgba(8,14,22,.5); border: 1px solid rgba(232,244,255,.2); }
 .pmAbFindForm svg { width: 18px; height: 18px; fill: none; stroke: var(--ab-mute); stroke-width: 2; flex: none; }
 .pmAbFindForm input { all: unset; flex: 1; min-width: 0; color: var(--ab-text); font-size: 15px; }
-.pmAbFindForm button { height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ab-text); color: var(--ab-ink); font: 700 14px/1 inherit; cursor: pointer; }
+.pmAbFindForm button { height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ab-text); color: var(--ab-ink); font-family: inherit; font-weight: 700; font-size: 14px; line-height: 1; cursor: pointer; }
 .pmAbFindForm button:disabled { opacity: .55; cursor: default; }
 .pmAb .pmAbFind .booksDesktopV2AudioResults { margin: 0; }
 .pmAbRecs > small { display: block; margin: 6px 0 8px; font-size: 11px; letter-spacing: .12em; font-weight: 800; color: var(--ab-mute); }
@@ -150,7 +150,7 @@
   -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
 .pmAb .pmAbBack {
   display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 8px; border-radius: 999px; cursor: pointer;
-  background: var(--ab-fill); border: 1px solid var(--ab-line); color: var(--ab-soft); font: 600 14px/1 inherit;
+  background: var(--ab-fill); border: 1px solid var(--ab-line); color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1;
 }
 .pmAb .pmAbBack svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .pmAbDetailGrid { display: flex; gap: 40px; margin-top: 22px; }
@@ -160,7 +160,7 @@
 .pmAbTiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .pmAbTiles button {
   height: 60px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; cursor: pointer;
-  border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font: 600 12px/1.2 inherit; padding: 0 4px; text-align: center;
+  border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1.2; padding: 0 4px; text-align: center;
 }
 .pmAbTiles button:hover { background: var(--ab-fill-2); }
 .pmAbTiles button.on { color: var(--ab-accent); border-color: rgba(159,224,184,.35); }
@@ -252,7 +252,7 @@ button.pmAbRow:hover, .pmAbBookmark > button:first-child:hover { background: rgb
 .pmAbPlay svg { width: 32px; height: 32px; fill: currentColor; }
 .pmAbTools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .pmAbMenuWrap { position: relative; }
-.pmAbTool { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 88px; padding: 0; border: 0; background: none; color: var(--ab-soft); font: 600 12px/1.2 inherit; cursor: pointer; text-align: center; }
+.pmAbTool { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 88px; padding: 0; border: 0; background: none; color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1.2; cursor: pointer; text-align: center; }
 .pmAbTool > span { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,255,255,.08); border: 1px solid var(--ab-line); font-size: 14px; font-weight: 800; color: var(--ab-text); transition: background .2s; }
 .pmAbTool:hover > span { background: rgba(255,255,255,.14); }
 .pmAbTool.on > span { background: rgba(159,224,184,.2); border-color: rgba(159,224,184,.45); color: var(--ab-accent); }
@@ -264,7 +264,7 @@ button.pmAbRow:hover, .pmAbBookmark > button:first-child:hover { background: rgb
   display: flex; flex-direction: column; border-radius: 16px; background: rgba(18,28,38,.96); border: 1px solid rgba(232,244,255,.16);
   box-shadow: 0 24px 60px rgba(0,0,0,.5); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
 }
-.pmAbMenu button { height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ab-soft); font: 600 14px/1 inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.pmAbMenu button { height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1; text-align: left; cursor: pointer; white-space: nowrap; }
 .pmAbMenu button:hover { background: rgba(255,255,255,.08); color: var(--ab-text); }
 .pmAbMenu button.on { color: var(--ab-ink); background: rgba(248,252,255,.94); }
 
@@ -274,7 +274,7 @@ button.pmAbRow:hover, .pmAbBookmark > button:first-child:hover { background: rgb
   backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px); position: sticky; top: 86px;
 }
 .pmAbTabs { display: flex; gap: 6px; padding: 14px 14px 10px; }
-.pmAbTabs button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font: 600 13px/1 inherit; cursor: pointer; }
+.pmAbTabs button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ab-line); background: rgba(255,255,255,.07); color: var(--ab-soft); font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1; cursor: pointer; }
 .pmAbTabs button.on { background: rgba(248,252,255,.94); color: var(--ab-ink); border-color: transparent; }
 .pmAbList { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .pmAbAbout { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 22px 22px; }
@@ -408,7 +408,7 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
 .pmAbSearchPrompt > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .pmAbSearchPrompt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pmAbSearchPrompt small { color: var(--ab-mute); font-size: 12.5px; }
-.pmAbSearchPrompt kbd { font: 600 11px/1 inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ab-line); color: var(--ab-mute); }
+.pmAbSearchPrompt kbd { font-family: inherit; font-weight: 600; font-size: 11px; line-height: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--ab-line); color: var(--ab-mute); }
 
 .pmAbResults { display: flex; flex-direction: column; gap: 8px; }
 .pmAbResult { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 10px; border-radius: 18px; background: var(--ab-card); border: 1px solid var(--ab-line); animation: pmAbRise .5s var(--ab-ease) both; animation-delay: calc(var(--i, 0) * 40ms); transition: background .2s; }
@@ -431,7 +431,6 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
 .pmAbCrossLink b { font-size: 14px; }
 .pmAbCrossLink small { flex: 1; color: var(--ab-mute); font-size: 12.5px; }
 .pmAbCrossLink i { font-style: normal; font-size: 20px; color: var(--ab-mute); }
-.booksDesktopV2Inspector .pmAbListenLink { background: linear-gradient(140deg, rgba(255,159,69,.28), rgba(255,106,42,.22)) !important; border-color: rgba(255,159,69,.4) !important; }
 
 .pmAb .pmAbFootnote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding-top: 18px; border-top: 1px solid var(--ab-line); color: var(--ab-faint); font-size: 12.5px; }
 .pmAb .pmAbFootnote > span { margin-right: auto; }
@@ -457,3 +456,79 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
   .pmAbSegThumb { transition: none; }
 }
 .pmAb .pmAbToolbar .booksDesktopV2Select > svg { display: none !important; }
+
+/* ── 2026-11 v3: Audiobooks uses the Library page parts as-is ───────── */
+.pmAbLib .booksDesktopV2Cover.pmAbSq, .pmAbShelfRow .booksDesktopV2Cover.pmAbSq, .pmAbSearch .booksDesktopV2Cover.pmAbSq { aspect-ratio: 1 !important; height: auto !important; background-size: cover; background-position: center; position: relative; }
+.pmAbInspector .booksDesktopV2InspectorCover.pmAbSq { aspect-ratio: 1 !important; width: 150px !important; border-radius: 12px !important; background-size: cover; }
+.pmAbLib .booksDesktopV2Cover .pmAbPlayingBadge { top: 7px; right: 7px; left: auto; }
+.pmAbCoverBar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; text-decoration: none; }
+.pmAbCoverBar s { display: block; height: 100%; border-radius: inherit; background: #fff; text-decoration: none; }
+.pmAbLib .booksDesktopV2LibraryGrid > button { animation: pmAbRise .5s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+.pmAbLib .booksDesktopV2LibraryGrid > button .booksDesktopV2Cover { transition: transform .4s cubic-bezier(.22,1,.36,1); }
+.pmAbLib .booksDesktopV2LibraryGrid > button:hover .booksDesktopV2Cover { transform: translateY(-3px); }
+.pmAbLib .pmLibFilter button { display: inline-flex; align-items: center; gap: 6px; }
+.pmAbInspector > div strong { white-space: normal !important; }
+
+.pmAbSearch .booksDesktopV2PageHead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0; }
+.pmAbSearch .booksDesktopV2PageHead small { display: none; }
+.pmAbSearch .booksDesktopV2PageHead h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.025em; }
+.pmAbSearch .booksDesktopV2PageHead p { margin: 4px 0 0; font-size: 12.5px; color: var(--ab-mute); }
+.pmAbSearch .booksAddHeadActions button { height: 34px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--ab-line); background: var(--ab-fill-2); color: var(--ab-text); font-family: inherit; font-weight: 600; font-size: 13px; line-height: 1; cursor: pointer; }
+.pmAbMatchGrid { display: grid; gap: 20px 18px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.pmAbMatchGrid > button { display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: var(--ab-text); text-align: left; cursor: pointer; }
+.pmAbMatchGrid strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pmAbMatchGrid small { font-size: 12px; color: var(--ab-mute); }
+.pmAbMatchGrid .booksDesktopV2Cover { border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.35); display: grid; place-items: center; }
+.pmAb .pmAbResultCover { width: 56px !important; flex: none; border-radius: 9px; display: grid; place-items: center; }
+.pmAb .pmAbResultGet { height: 34px; padding: 0 16px; border-radius: 999px; border: 0; background: #fff; color: #0f1e2d; font-family: inherit; font-weight: 700; font-size: 13px; line-height: 1; cursor: pointer; flex: none; transition: transform .25s cubic-bezier(.34,1.4,.5,1); }
+.pmAb .pmAbResultGet:active { transform: scale(.95); }
+.pmAb .pmAbResultGet:disabled { opacity: .5; cursor: default; }
+.pmAbShelfRow .booksDesktopV2Cover b { position: absolute; left: 8px; bottom: 8px; }
+/* detail page tabs: same white pill as the Library tabs */
+.pmAbSegThumb { background: #fff !important; }
+.pmAb .pmAbSeg.ready > button.on { color: #0f1e2d !important; }
+.pmAb .pmAbSeg { border-radius: 999px !important; }
+.pmAb .pmAbSeg > button, .pmAbSegThumb { border-radius: 999px !important; }
+
+/* ── Tablet (701–1023px): the same Library look as desktop, one column ──
+   The side panel needs desktop width, so tablets open the audiobook page
+   on tap instead (audioWideLayout). */
+@media (min-width: 701px) and (max-width: 1023.98px) {
+  .pmAbLib { display: grid !important; grid-template-columns: minmax(0, 1fr); gap: 0; font-family: inherit; color: var(--ab-text); }
+  .pmAbLib > .booksDesktopV2PageHead { display: flex !important; align-items: flex-end !important; justify-content: space-between; gap: 14px; margin: 4px 0 16px !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .pmAbLib > .booksDesktopV2PageHead small { display: none !important; }
+  .pmAbLib > .booksDesktopV2PageHead h1 { margin: 0 !important; font-family: inherit !important; font-weight: 800 !important; font-size: 30px !important; line-height: 1.1 !important; letter-spacing: -.025em !important; color: var(--ab-text) !important; }
+  .pmAbLib > .booksDesktopV2PageHead p { margin: 4px 0 0 !important; font-size: 13px !important; color: var(--ab-mute) !important; }
+  .pmAbLib > .booksDesktopV2PageHead .booksAddHeadActions { display: flex; gap: 8px; flex-wrap: nowrap; }
+  .pmAb .pmAbLib > header.booksDesktopV2PageHead .booksAddHeadActions button { display: inline-flex !important; align-items: center; gap: 6px; height: 36px !important; min-height: 0 !important; padding: 0 16px !important; border-radius: 999px !important; border: 1px solid var(--ab-line) !important; background: var(--ab-fill-2) !important; color: var(--ab-text) !important; font-family: inherit !important; font-weight: 600 !important; font-size: 13.5px !important; line-height: 1 !important; box-shadow: none !important; white-space: nowrap; }
+  .pmAb .pmAbLib > header.booksDesktopV2PageHead .booksAddHeadActions button.booksAddButton { background: #fff !important; color: #0b1219 !important; border-color: transparent !important; }
+  .pmAbLib > .booksDesktopV2PageHead button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+
+  .pmAbLib > nav.pmLibFilter { display: flex !important; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px !important; padding: 3px !important; margin: 0 0 12px !important; border-radius: 999px !important; background: rgba(0,0,0,.2) !important; border: 1px solid var(--ab-line) !important; }
+  .pmAbLib > nav.pmLibFilter::-webkit-scrollbar { display: none; }
+  .pmAbLib > nav.pmLibFilter button { flex: none; height: 32px !important; padding: 0 14px !important; border: 0 !important; border-radius: 999px !important; background: none !important; color: var(--ab-mute) !important; font-family: inherit !important; font-weight: 600 !important; font-size: 13.5px !important; line-height: 1 !important; box-shadow: none !important; }
+  .pmAbLib > nav.pmLibFilter button.on { background: #fff !important; color: #0b1219 !important; }
+
+  .pmAbLib > .booksDesktopV2Toolbar { display: flex !important; align-items: center; gap: 8px !important; margin: 0 0 16px !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2FilterSearch { flex: 1; display: flex !important; align-items: center; gap: 8px; height: 38px !important; min-height: 0 !important; padding: 0 14px !important; border-radius: 999px !important; background: rgba(0,0,0,.2) !important; border: 1px solid var(--ab-line) !important; box-shadow: none !important; color: var(--ab-mute); }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2FilterSearch svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2FilterSearch input { all: unset; flex: 1; min-width: 0; font-size: 14px; color: var(--ab-text); }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select { display: flex !important; align-items: center; gap: 6px; height: 38px !important; min-height: 0 !important; padding: 0 12px 0 14px !important; border-radius: 999px !important; background: var(--ab-fill) !important; border: 1px solid var(--ab-line) !important; box-shadow: none !important; width: auto !important; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select > span { font-size: 13px !important; font-weight: 500 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--ab-faint) !important; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select select { height: 36px !important; min-height: 0 !important; padding: 0 4px 0 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--ab-text) !important; font-family: inherit !important; font-weight: 600 !important; font-size: 13.5px !important; line-height: 1 !important; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select > svg { display: none !important; }
+
+  .pmAbLib > .booksDesktopV2Library { display: block !important; margin: 0 !important; padding: 16px 0 0 !important; border: 0 !important; border-top: 1px solid var(--ab-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  .pmAbLib .pmAbInspector { display: none !important; }
+  .pmAbLib .booksDesktopV2LibraryGrid { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; gap: 24px 18px !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button { display: flex !important; flex-direction: column; gap: 6px; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; outline: none !important; text-align: left; color: var(--ab-text); }
+  .pmAbLib .booksDesktopV2LibraryGrid > button .booksDesktopV2Cover { width: 100% !important; margin: 0 !important; border: 0 !important; border-radius: 12px !important; box-shadow: 0 12px 26px rgba(0,0,0,.35) !important; display: grid; place-items: center; overflow: hidden; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button .booksDesktopV2Cover > b { position: absolute; top: 8px; left: 8px; padding: 3px 7px; border-radius: 6px; background: rgba(8,14,22,.7); font-family: inherit; font-weight: 800; font-size: 9.5px; line-height: 1.2; letter-spacing: .08em; color: #fff; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button strong { padding: 0 !important; font-family: inherit !important; font-weight: 600 !important; font-size: 14px !important; line-height: 1.25 !important; color: var(--ab-text) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button small { padding: 0 !important; font-size: 12.5px !important; color: var(--ab-mute) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button:active .booksDesktopV2Cover { transform: scale(.97); }
+  .pmAbLib .booksDesktopV2LibraryGrid, .pmAbLib .booksDesktopV2LibraryGrid > button, .pmAbLib > .booksDesktopV2Library { overflow: visible !important; }
+  .pmAbLib .booksDesktopV2LibraryGrid > button::before, .pmAbLib .booksDesktopV2LibraryGrid > button::after { display: none !important; }
+  .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select { background: rgba(255,255,255,.1) !important; }
+  .pmAbLib .booksDesktopV2Empty { grid-column: 1 / -1; padding: 28px 0; text-align: center; color: var(--ab-mute); font-size: 14px; border: 0 !important; background: none !important; }
+}

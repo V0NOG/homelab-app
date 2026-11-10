@@ -15,7 +15,7 @@ from fastapi.responses import Response
 from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
 from app.services import net_safety, user_lists
-from app.services.manga import store, updater
+from app.services.manga import discover, store, updater
 from app.services.manga.image_hosts import is_mgeko_image_cdn
 from app.services.manga.sources import registry
 
@@ -95,6 +95,7 @@ def _allowed_image_host(hostname: str) -> bool:
         "asurascans.com",
         "mangakatana.com",
         "comick.pictures",
+        "anilist.co",
     )
     return any(host == suffix or host.endswith(f".{suffix}") for suffix in suffixes)
 
@@ -347,6 +348,15 @@ async def manga_recommendations(
         query=q,
         source_keys=source_keys,
     ))
+
+
+@router.get("/discover")
+async def manga_discover(
+    refresh: bool = Query(False),
+    claims=Depends(require_auth),
+):
+    """Discovery rows (because you read, trending, popular, genres...) from AniList."""
+    return await discover.discover(store.list_library(_owner(claims)), refresh=refresh)
 
 
 @router.get("/recommendations/seeds")

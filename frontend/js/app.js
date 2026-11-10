@@ -1637,14 +1637,20 @@ document.addEventListener('alpine:init', () => {
       this._ignoreErrorsUntil = Date.now() + 900;
       this._retriedKey = '';
       try { API.refreshStreamCookies?.(); } catch {}
-      this.audioUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
+      // Keep audioUrl absolute. The <audio :src> binding compares it with the
+      // element's src attribute, and the direct src set below writes the
+      // absolute URL. A relative audioUrl made Alpine set src a second time,
+      // which reloaded the song, cancelled the play() below and left the next
+      // song paused at 0:00 (phones, lock screen, background tabs).
+      const rawUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
+      try { this.audioUrl = new URL(rawUrl, location.href).href; } catch { this.audioUrl = rawUrl; }
       this._armLoadTimeout();
       // Keep one media element alive across tracks. On iOS this preserves the
       // lock-screen playback session and lets an ended track advance without a
       // fresh user gesture.
       if (reusableAudio) {
         try {
-          const resolved = new URL(this.audioUrl, location.href).href;
+          const resolved = this.audioUrl;
           if (reusableAudio.src !== resolved) {
             reusableAudio.src = resolved;
             reusableAudio.load();
@@ -1718,6 +1724,7 @@ document.addEventListener('alpine:init', () => {
         this._prebufferedNext = null;
         this._nextPreloadKey = '';
         this.prebufferNext();
+        this._syncMediaSession();
         return true;
       }).catch(() => {
         // A slow server or an empty answer must not switch the radio off for
@@ -1731,6 +1738,28 @@ document.addEventListener('alpine:init', () => {
       });
       this._autoplayPromise = request;
       return request;
+    },
+
+    _radioAtEnd() {
+      return !!(this.autoplay && !this.shuffle && this._atQueueEnd() && this._autoplaySeed());
+    },
+
+    // Play the first radio pick after the current song, fetching picks first
+    // when none are queued yet. Falls back to wrapping round the queue.
+    _continueRadio() {
+      const endedKey = this.openKey;
+      const before = this.queue.length;
+      (this._autoplayPromise || this._maybeAutoplay(true)).then(added => {
+        if (this.openKey !== endedKey) return;
+        if (added && this.queue.length > before) this.play(this.queue[before], this.queue);
+        else if (this.hasNext) this._playNextInQueue();
+        else this.playing = false;
+      });
+    },
+
+    _playNextInQueue() {
+      const next = this.nextCandidate();
+      if (next) this.play(next, this.queue);
     },
 
     // True when the next song would only come back by wrapping round to the
@@ -1845,6 +1874,9 @@ document.addEventListener('alpine:init', () => {
     },
 
     next() {
+      // At the end of the queue, Next (also from the lock screen) moves on to
+      // the radio picks, the same way the end of a song does.
+      if (this._radioAtEnd()) { this._continueRadio(); return; }
       if (!this.hasNext) return;
       const prebuffered = this._prebufferedNext;
       if (prebuffered && prebuffered.key !== this.openKey) {
@@ -1929,17 +1961,7 @@ document.addEventListener('alpine:init', () => {
       }
       // Autoplay: at the end of the queue keep the music going with similar
       // songs instead of stopping (or looping back to the first song).
-      if (this.autoplay && !this.shuffle && this._atQueueEnd() && this._autoplaySeed()) {
-        const endedKey = this.openKey;
-        const before = this.queue.length;
-        (this._autoplayPromise || this._maybeAutoplay(true)).then(added => {
-          if (this.openKey !== endedKey) return;
-          if (added && this.queue.length > before) this.play(this.queue[before], this.queue);
-          else if (this.hasNext) this.next();
-          else this.playing = false;
-        });
-        return;
-      }
+      if (this._radioAtEnd()) { this._continueRadio(); return; }
       if (this.hasNext) this.next();
       else this.playing = false;
     },
@@ -2095,7 +2117,11 @@ document.addEventListener('alpine:init', () => {
       set('seekbackward', book ? (d => skip(-(d?.seekOffset || 15))) : null);
       set('seekforward', book ? (d => skip(d?.seekOffset || 30)) : null);
       set('previoustrack', () => this.previous());
-      set('nexttrack', this.queue.length > 1 ? () => this.next() : null);
+      // Songs always get Next: with one song queued it starts the radio.
+      // A missing handler greys the button out on the iOS lock screen, and it
+      // was only set when the song started, before the radio picks arrived.
+      const canNext = this.hasNext || (!book && this.autoplay && !!this._autoplaySeed());
+      set('nexttrack', canNext ? () => this.next() : null);
     },
 
     _syncMediaPosition() {

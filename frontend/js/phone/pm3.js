@@ -317,6 +317,36 @@
       return '/api/v1/manga/image?url=' + encodeURIComponent(u.href);
     } catch { return url; }
   }
+  // Manga discovery rows (Because you read, Trending, genres...) from
+  // /api/v1/manga/discover. Items are AniList catalogue entries; tapping one
+  // looks the title up on the manga sources (case 'mpick').
+  const mDiscSections = () => (((val('mdisc') || {}).sections) || []).filter(x => (x.items || []).length);
+  function mDiscCard(m, r, i) {
+    const sub = [m.kind, (m.genres || [])[0], m.score ? `★ ${(m.score / 10).toFixed(1)}` : ''].filter(Boolean).join(' · ');
+    return `<div class="bc"${B + act('mpick', { r, i })}><div class="bw">${img(mangaCover(m), 'bci', m.title)}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
+  }
+  function mDiscRails(max = 10) {
+    need('mdisc', () => API.mangaDiscover(false, String(items(val('manga')).length)), 1800000);
+    return mDiscSections().slice(0, max).map((x, r) => H(x.title) + rail(x.items.map((m, i) => mDiscCard(m, r, i)).join(''), 'books')).join('');
+  }
+  let mPicking = '';
+  async function mangaPick(p) {
+    const m = ((mDiscSections()[+p.r] || {}).items || [])[+p.i];
+    if (!m || mPicking) return;
+    mPicking = m.title;
+    toast(`Finding ${m.title}…`);
+    const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const names = [m.title, ...(m.aliases || [])].filter(Boolean);
+    const wanted = new Set(names.map(norm));
+    try {
+      for (const name of names.slice(0, 3)) {
+        const data = await API.mangaSearch(name, '', 12).catch(() => null);
+        const hit = items(data).find(x => [x.title, ...(x.aliases || [])].some(t => wanted.has(norm(t))));
+        if (hit) { navTo('mseries', mParams({ ...hit, cover_url: hit.cover_url || m.cover_url })); return; }
+      }
+      S.ui.mgq = S.ui.mgqRun = m.title; navTo('mfind');
+    } finally { mPicking = ''; }
+  }
   function mangaCard(m, i) {
     const unread = Number(m.unread_count) || 0;
     const sub = m.current_chapter ? (unread ? `Ch ${m.current_chapter} · ${unread} new` : `Ch ${m.current_chapter}`) : (m.author || '');
@@ -748,6 +778,36 @@
   const CHROME = '.tabbar, .anav, .mini, .amini, .fab, .shw, .toast, .txdim';
   let nextMotion = null, motionAt = 0, quiet = false, running = null, drag = null;
   let shownSheet = null, shownToast = null;
+  // Pages you just left, kept off-screen with their artwork already decoded.
+  // Going back (a swipe or the Back/close button) brings the same nodes back
+  // and patches them, instead of building the page again from HTML: fresh
+  // <img> and glass elements drew blank for a frame on iPhone, so closing
+  // the player or the queue flickered.
+  const parked = new Map();
+  let adopt = null;
+  const pageKey = e => (e ? e.r + '|' + JSON.stringify(e.p || {}) : '');
+  function park(node) {
+    if (!node || !node._pk) return;
+    parked.delete(node._pk);
+    parked.set(node._pk, node);
+    while (parked.size > 4) parked.delete(parked.keys().next().value);
+  }
+  function unpark(e) {
+    const k = pageKey(e), n = parked.get(k);
+    if (!n) return null;
+    parked.delete(k);
+    try { n.getAnimations({ subtree: true }).forEach(a => a.cancel()); } catch { /* old engine */ }
+    n.querySelectorAll(':scope > .txdim').forEach(d => d.remove());
+    return n;
+  }
+  // Put `node` (a parked or dragged page) on screen as the live page and
+  // bring it up to date with `html`.
+  function adoptPage(ph, node, html) {
+    ph.replaceChildren(node);
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    morph(ph, tpl.content);
+  }
   const canAnimate = () => !RMQ.matches && typeof Element.prototype.animate === 'function';
   function motion(k) { if (!quiet) { nextMotion = k; motionAt = Date.now(); } }
   function takeMotion() {
@@ -851,6 +911,11 @@
       done() {
         old.remove();
         dims.forEach(d => d.remove());
+        if (kind === 'push' || kind === 'up') {
+          anims.forEach(x => { const t = x.effect && x.effect.target; if (t && old.contains(t)) { try { x.cancel(); } catch { /* gone */ } } });
+          old.style.overflow = '';
+          park(old);
+        }
         neu.classList.remove('txn');
         neu.style.overflow = '';
         if (running === r) running = null;
@@ -892,8 +957,18 @@
     if (!top) return false;
     const tpl = document.createElement('template');
     try { tpl.innerHTML = appHTML(prev.r, prev.p); } catch { return false; }
-    const under = tpl.content.firstElementChild;
+    let under = tpl.content.firstElementChild;
     if (!under) return false;
+    // The page you left is usually still parked, art and all: bring it back
+    // up to date instead of drawing a fresh copy whose covers start blank.
+    const kept = unpark(prev);
+    if (kept) {
+      const box = document.createElement('div');
+      box.appendChild(kept);
+      morph(box, tpl.content);
+      under = box.firstElementChild;
+    }
+    under._pk = pageKey(prev);
     retire(under);
     shareChrome(under, top);
     ph.insertBefore(under, top);
@@ -965,13 +1040,23 @@
       if (drag !== g) return;
       drag = null;
       if (commit) {
+        // The page underneath is already in place at full size: it becomes
+        // the live page as it is, so nothing is redrawn when the card goes.
+        list.forEach(x => { const t = x.effect && x.effect.target; if (t && (t === g.under || g.under.contains(t))) { try { x.cancel(); } catch { /* gone */ } } });
+        g.under.style.transform = '';
+        g.under.style.borderRadius = '';
+        g.under.style.overflow = '';
+        adopt = g.under;
         quiet = true;
         try { back(); } finally { quiet = false; }
-        if (S.on && shadow && shadow.getElementById('phone') === g.ph && g.under.isConnected) { g.under.remove(); render(true); }
+        const used = adopt !== g.under;
+        adopt = null;
+        if (!used && S.on && shadow && shadow.getElementById('phone') === g.ph && g.under.isConnected) { g.under.remove(); render(true); }
         return;
       }
       g.under.remove();
       list.forEach(x => { try { x.cancel(); } catch { /* gone */ } });
+      park(g.under);
       g.parts.forEach(n => { n.style.transform = ''; n.style.transformOrigin = ''; n.style.borderRadius = ''; n.style.overflow = ''; });
       if (g.sc) g.sc.style.overflowY = '';
       if (g.qs) g.qs.style.overflowY = '';
@@ -1131,7 +1216,17 @@
       morph(ph, tpl.content);
       kept = true;
     }
+    // Coming back to a page: reuse its nodes (the one the finger dragged into
+    // view, or the one parked when we left it) rather than rebuilding it.
+    const back$ = !kept && (adopt || kind === 'pop' || kind === 'down');
+    const reuse = !back$ ? null
+      : adopt && adopt.isConnected && adopt._pk === pageKey(c) ? adopt
+        : kind === 'pop' || kind === 'down' ? unpark(c) : null;
+    adopt = null;
+    if (reuse) { adoptPage(ph, reuse, html); kept = true; }
     if (!kept) ph.innerHTML = html;
+    const live = ph.querySelector('.app:not(.txo)');
+    if (live) live._pk = pageKey(c);
     shownSheet = S.sheet;
     shownToast = S.toast;
     if (kind && oldApp) playMotion(kind, ph, oldApp, oldTop);
@@ -1759,6 +1854,7 @@
           b += group([row({ icon: 'search', t: 'Find manga', chev: 1, go: 'mfind' }), row({ icon: 'get', t: 'Saved chapters', chev: 1, go: 'offline', p: { k: 'manga' } })]);
           return b;
         });
+        h += mDiscRails(10);
       }
       return h;
     },
@@ -1939,7 +2035,7 @@
         return h + gate(['recs'], 'feed', 'suggestions', () => {
           const secs = (val('recs') || {}).sections || [];
           if (!secs.length) return empty({ ic: 'film', t: 'Search for anything', s: 'Type a movie or show above. Suggestions show here once TMDB is set up.' });
-          return secs.map(sec => H(sec.title) + rail((sec.items || []).map(it => tmdbPoster(it)).join(''), 'posters')).join('');
+          return secs.map(sec => H(sec.title, { go: 'browse', p: browseTarget(sec) }) + rail((sec.items || []).map(it => tmdbPoster(it)).join(''), 'posters')).join('');
         });
       }
       const tk = 'tmdbq:' + q, rk = 'relq:' + q;
@@ -1959,11 +2055,74 @@
       return h;
     },
   };
+  // "See all" on a Find new rail opens the matching browse catalogue.
+  function browseTarget(sec) {
+    const id = String(sec.id || '').toLowerCase().replace(/^personal-/, 'for-');
+    const map = { 'for-movie': ['movie', 'popular'], 'for-tv': ['tv', 'popular'], 'for-anime': ['anime', 'popular'], trending: ['all', 'trending'], movies: ['movie', 'popular'], tv: ['tv', 'popular'], anime: ['anime', 'popular'], 'top-movies': ['movie', 'top'], 'top-tv': ['tv', 'top'] };
+    let t = map[id];
+    if (!t) {
+      const kinds = new Set((sec.items || []).map(it => it.type));
+      const k = kinds.size === 1 ? [...kinds][0] : 'all';
+      t = [['movie', 'tv', 'anime'].includes(k) ? k : 'all', k === 'movie' || k === 'tv' || k === 'anime' ? 'popular' : 'trending'];
+    }
+    return { k: t[0], s: t[1] };
+  }
+  const BROWSE_NAME = { movie: 'Movies', tv: 'TV shows', anime: 'Anime', all: 'Everything' };
+  R.browse = {
+    tab: 'watch', large: p => BROWSE_NAME[p.k] || 'Browse', title: p => BROWSE_NAME[p.k] || 'Browse',
+    body(p) {
+      const k = BROWSE_NAME[p.k] ? p.k : 'movie';
+      const sorts = k === 'all' ? [['trending', 'Trending']]
+        : [['popular', 'Popular'], ['trending', 'Trending'], ['top', 'Top rated'], ['new', 'Newest']].filter(o => k !== 'anime' || o[0] !== 'trending');
+      // Opening from a rail picks its sort; after that the person's choice sticks.
+      if (S.ui.bkey !== k + ':' + (p.s || '')) { S.ui.bkey = k + ':' + (p.s || ''); S.ui.bs = sorts.some(o => o[0] === p.s) ? p.s : sorts[0][0]; S.ui.bg = '0'; S.ui.bn = '1'; }
+      const sort = ui('bs', sorts[0][0]), genre = +ui('bg', '0') || 0;
+      if (S.ui.bq !== sort + ':' + genre) { S.ui.bq = sort + ':' + genre; S.ui.bn = '1'; }
+      const pages = Math.max(1, +ui('bn', '1') || 1);
+      const key = n => `browse:${k}:${sort}:${genre}:${n}`;
+      const first = need(key(1), () => API.torrentBrowse(k, sort, genre, 1), 600000);
+      let h = '';
+      if (sorts.length > 1) h += `<div class="pad">${seg('bs', sorts, sort)}</div>`;
+      const gl = (val(key(1)) || {}).genres || S.ui['bgl_' + k] || [];
+      if (gl.length) {
+        S.ui['bgl_' + k] = gl;
+        h += chips([{ l: 'All', on: !genre, act: 'ui:bg:0' }, ...gl.map(g => ({ l: g.name, on: genre === g.id, act: 'ui:bg:' + g.id }))], { cls: 'pad scrollx' });
+      }
+      if (!first || first.status === 'loading') return h + skel('grid');
+      if (first.status === 'error') return h + errState('this page');
+      const v1 = first.v || {};
+      if (!(v1.items || []).length) {
+        return h + (v1.status && v1.status !== 'ok'
+          ? empty({ ic: 'film', t: 'Browse needs TMDB', s: 'Ask an admin to add a TMDB API key in Settings.' })
+          : empty({ ic: 'search', t: 'Nothing here', s: 'Try another genre or sort.' }));
+      }
+      const seen = new Set(), all = [];
+      let last = v1, loading = false;
+      for (let n = 1; n <= pages; n++) {
+        const e = n === 1 ? first : need(key(n), () => API.torrentBrowse(k, sort, genre, n), 600000);
+        if (!e || e.status !== 'ok') { loading = true; break; }
+        last = e.v || {};
+        (last.items || []).forEach(it => { if (!seen.has(it.id)) { seen.add(it.id); all.push(it); } });
+      }
+      const hero = all.slice(0, 6).find(it => it.backdropUrl && it.libraryStatus !== 'owned') || all.find(it => it.backdropUrl);
+      if (hero && !genre) {
+        h += `<div class="bhero"${B + go('get', { tmdb: hero.tmdbId || '', kind: hero.type, t: hero.title, y: hero.year || '', img: hero.posterUrl || '', ov: (hero.overview || '').slice(0, 240) })}>${img(hero.backdropUrl, 'bhi', hero.title)}<div class="bhg"></div><div class="bhc"><small>${esc((sorts.find(o => o[0] === sort) || [])[1] || '')} · TMDB</small><b>${esc(hero.title)}</b><span>${esc([hero.year, hero.rating ? '★ ' + Number(hero.rating).toFixed(1) : ''].filter(Boolean).join(' · '))}</span></div></div>`;
+      }
+      const gname = (gl.find(g => g.id === genre) || {}).name;
+      h += H(gname ? `All ${gname.toLowerCase()}` : 'All ' + BROWSE_NAME[k].toLowerCase());
+      h += `<div class="grid3 bgrid">${all.map((it, i) => tmdbPoster(it, i)).join('')}</div>`;
+      const more = (last.page || pages) < Math.min(last.totalPages || 0, 25);
+      if (loading) h += skel('grid');
+      else if (more) h += `<div class="pad">${btn('Show more', { full: 1, k: softK(), act: 'ui:bn:' + (pages + 1) })}</div>`;
+      return h;
+    },
+  };
   // TMDB image URLs carry their size in the path; ask for a larger one.
   const tmdbBig = (u, size) => String(u || '').replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, `$1${size}/`);
-  function tmdbPoster(it) {
+  function tmdbPoster(it, i) {
     const kind = it.type || (it.category === 'movies' ? 'movie' : 'tv');
-    return `<div class="pc"${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
+    const own = it.libraryStatus === 'owned';
+    return `<div class="pc"${i != null ? ` style="--d:${Math.min(i % 20, 14) * 24}ms"` : ''}${B + go('get', { tmdb: it.tmdbId || it.tmdb_id || '', kind, t: it.title || '', y: it.year || '', img: it.posterUrl || '', ov: (it.overview || '').slice(0, 240), ...(own ? { lib: 1 } : {}) })}><div class="pw">${img(it.posterUrl, 'po', it.title)}${own ? `<span class="badge own">${ic('check')}</span>` : ''}</div><div class="pt">${esc(it.title)}</div><div class="ps">${esc([kind === 'movie' ? 'Movie' : kind === 'anime' ? 'Anime' : 'TV show', it.year].filter(Boolean).join(' · '))}</div></div>`;
   }
   R.get = {
     tab: 'watch', hero: true, kind: 'detail', title: p => p.t || 'Get',
@@ -2440,9 +2599,10 @@
         });
       }
       need('mrecs', () => API.mangaRecommendations(16), 600000);
-      return h + gate(['mrecs'], 'list', 'suggestions', () => {
+      const disc = mDiscRails(12);
+      return h + disc + gate(['mrecs'], 'list', 'suggestions', () => {
         const list = items(val('mrecs'));
-        return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: 'You might like' }) : '';
+        return list.length ? group(list.map(m => mangaRow(m)), { cls: 'flushl', h: 'Recently updated on your sources' }) : '';
       });
     },
   };
@@ -3593,6 +3753,7 @@
       case 'findaudio': S.ui.aq = S.ui.aqRun = String(p.q || '').trim(); navTo('audiofind'); break;
       case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { S.ui.rs = 'books'; switchTab('read'); } break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
+      case 'mpick': mangaPick(p); break;
       case 'openbook': navTo('book', { i: p.i }); break;
       case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
       case 'opencont': {

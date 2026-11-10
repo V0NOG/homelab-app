@@ -109,7 +109,7 @@ function mangaCinemaView() {
         // Recommendations have their own provider/cache path and should never
         // wait for a full library/source refresh before Discover can paint.
         this.loadRecommendations();
-        Promise.allSettled([this.loadSources(), this.loadLibrary()]);
+        Promise.allSettled([this.loadSources(), this.loadLibrary()]).then(() => this.loadDiscover());
         this.resumeReaderAfterReload();
         window.setTimeout(() => this.initOffline(), 0);
       }
@@ -877,8 +877,10 @@ function mangaCinemaView() {
 	      this.mangaCinemaUpdateCarousel(selector);
 	      if (clickCard && drag.el.contains(clickCard)) {
 	        const index = Number(clickCard.dataset.mangaCarouselIndex || 0);
-	        const item = this.recommendations[index];
-	        if (item) this.openCinemaRecommendation(item);
+	        const row = drag.el.dataset.discoverRow;
+	        const list = row != null ? (this.discoverRows[Number(row)]?.items || []) : this.recommendations;
+	        const item = list[index];
+	        if (item) this.openMangaPick(item);
 	      }
 	    },
 
@@ -887,7 +889,7 @@ function mangaCinemaView() {
 	        event.preventDefault?.();
 	        return;
 	      }
-	      this.openCinemaRecommendation(item);
+	      this.openMangaPick(item);
 	    },
 
 	    mangaCurrentChip(item) {
