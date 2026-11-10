@@ -14,6 +14,8 @@ function offlineView() {
     bookReaderFullscreen: false,
     mangaView: localStorage.getItem('hl_offline_manga_view') || 'library',
     loading: false,
+    openingCount: 0,
+    openingTitle: '',
     status: '',
     videoItems: [],
     musicItems: [],
@@ -236,7 +238,7 @@ function offlineView() {
       const source = item?.series || item || {};
       const palettes = { video: ['#2777d8', '#101b2c'], book: ['#4db67c', '#0d2418'], manga: ['#f29a45', '#2a1609'], music: ['#e2557a', '#2a0d18'], audiobook: ['#9a6cf0', '#1d1236'] };
       const colors = palettes[kind] || ['#72b8ff', '#24203d'];
-      const image = source.coverUrl || source.cover_url || source.cover_object_url || source.posterUrl || source.poster_url || source.thumbnail || source.image || item.coverUrl || item.cover_url || item.cover_object_url || item.posterUrl || item.poster_url || '';
+      const image = source.cover_object_url || item.cover_object_url || source.coverUrl || source.cover_url || source.posterUrl || source.poster_url || source.thumbnail || source.image || item.coverUrl || item.cover_url || item.cover_object_url || item.posterUrl || item.poster_url || '';
       if (image) return `--utility-cover:url("${String(image).replace(/"/g, '%22')}");--utility-cover-a:${colors[0]};--utility-cover-b:${colors[1]}`;
       const title = String(source.title || item.title || item.filename || item.name || (kind === 'manga' ? 'Manga' : kind === 'book' ? 'Book' : 'Offline media')).trim();
       const initials = title.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'P';
@@ -245,8 +247,26 @@ function offlineView() {
       return `--utility-cover:url("data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}");--utility-cover-a:${colors[0]};--utility-cover-b:${colors[1]}`;
     },
 
+    // Saved items are read out of device storage before the player or
+    // reader appears, which can take a few seconds. Show a spinner overlay
+    // straight away so the tap is acknowledged.
+    async _withOpening(title, fn) {
+      this.openingCount += 1;
+      if (title) this.openingTitle = String(title);
+      try { return await fn(); }
+      finally {
+        this.openingCount = Math.max(0, this.openingCount - 1);
+        if (!this.openingCount) this.openingTitle = '';
+      }
+    },
+
     async openManagerRow(row) {
       if (!row?.item) return;
+      if (row.kind === 'manga' && row.group) return this.openMobileMangaGroup(row.group);
+      return this._withOpening(row.title, () => this._openManagerRow(row));
+    },
+
+    async _openManagerRow(row) {
       if (row.kind === 'book') {
         this.setTab('books');
         await this.openBook(row.item);
@@ -307,7 +327,14 @@ function offlineView() {
         const rows = await window.PiMediaOffline?.listFiles?.().catch(() => []) || [];
         this.videoItems = rows.filter(item => this.isVideo(item));
         this.musicItems = await window.PiMediaOffline?.listMusic?.().catch(() => []) || [];
-        this.audiobookItems = await window.PiMediaOffline?.listAudiobooks?.().catch(() => []) || [];
+        const audiobooks = await window.PiMediaOffline?.listAudiobooks?.().catch(() => []) || [];
+        const musicCovers = await Promise.all(this.musicItems.map(item => (item.cover_url ? window.PiMediaOffline.mediaObjectUrl(item.cover_url).catch(() => '') : '')));
+        this.musicItems = this.musicItems.map((item, index) => (musicCovers[index] ? { ...item, cover_object_url: musicCovers[index] } : item));
+        const audioCovers = await Promise.all(audiobooks.map(item => window.PiMediaOffline.audiobookCoverObjectUrl?.(item).catch(() => '') || ''));
+        this.audiobookItems = audiobooks.map((item, index) => (audioCovers[index] ? { ...item, cover_object_url: audioCovers[index] } : item));
+        const previous = this._savedCoverObjectUrls || [];
+        this._savedCoverObjectUrls = [...musicCovers, ...audioCovers].filter(Boolean);
+        previous.forEach(url => { try { URL.revokeObjectURL(url); } catch {} });
         Alpine.store('app')?._refreshOfflineCounts?.();
       } catch {
         this.videoItems = [];
@@ -322,6 +349,10 @@ function offlineView() {
     },
 
     async playOfflineMusic(item) {
+      return this._withOpening(item?.title, () => this._playOfflineMusicNow(item));
+    },
+
+    async _playOfflineMusicNow(item) {
       try {
         const result = await window.PiMediaOffline.musicObjectUrl(item);
         this._swapPlayerObjectUrls([result.url, result.coverObjectUrl]);
@@ -336,6 +367,10 @@ function offlineView() {
     },
 
     async playOfflineAudiobook(item) {
+      return this._withOpening(item?.title, () => this._playOfflineAudiobookNow(item));
+    },
+
+    async _playOfflineAudiobookNow(item) {
       try {
         const result = await window.PiMediaOffline.audiobookTrackUrls(item);
         this._swapPlayerObjectUrls([...result.urls, result.coverObjectUrl]);
@@ -375,7 +410,17 @@ function offlineView() {
     async loadBooks() {
       try {
         await window.PiMediaOffline?.init?.();
-        this.bookItems = await window.PiMediaOffline.listBooks();
+        const rows = await window.PiMediaOffline.listBooks();
+        this.bookItems = rows;
+        const previous = this._bookCoverObjectUrls || [];
+        const fresh = [];
+        this.bookItems = await Promise.all(rows.map(async record => {
+          const objectUrl = await window.PiMediaOffline.bookCoverObjectUrl?.(record).catch(() => '');
+          if (objectUrl) fresh.push(objectUrl);
+          return objectUrl ? { ...record, cover_object_url: objectUrl } : record;
+        }));
+        this._bookCoverObjectUrls = fresh;
+        previous.forEach(url => { try { URL.revokeObjectURL(url); } catch {} });
       } catch {
         this.bookItems = [];
       }
@@ -906,6 +951,10 @@ function offlineView() {
     },
 
     async openVideo(item) {
+      return this._withOpening(item?.title || item?.filename, () => this._openVideoNow(item));
+    },
+
+    async _openVideoNow(item) {
       if (!item) return;
       const video = this.normaliseVideo(item);
       if (await this.playVideoInPlayer(video)) return;
@@ -1116,6 +1165,10 @@ function offlineView() {
     },
 
     async openBook(item) {
+      return this._withOpening(item?.title || item?.filename, () => this._openBookNow(item));
+    },
+
+    async _openBookNow(item) {
       if (!this.bookReader) this.bookReader = booksView();
       this.setBookView('reader');
       this.bookReader.$refs = this.$refs;
@@ -1439,16 +1492,21 @@ function offlineView() {
     },
 
     async openManga(record) {
+      return this._withOpening(record?.series?.title, () => this._openMangaNow(record));
+    },
+
+    async _openMangaNow(record) {
       if (!record) return;
       this.setMangaView('reader');
-      const pages = [];
-      for (const page of record.pages || []) {
+      // Read every page out of storage at once; one by one made long
+      // chapters take seconds to open.
+      const pages = await Promise.all((record.pages || []).map(async page => {
         const savedUrl = page.offline_url || page.url || '';
         const objectUrl = savedUrl && window.PiMediaOffline?.mediaObjectUrl
           ? await window.PiMediaOffline.mediaObjectUrl(savedUrl).catch(() => '')
           : '';
-        pages.push({ ...page, offline_url: objectUrl || savedUrl });
-      }
+        return { ...page, offline_url: objectUrl || savedUrl };
+      }));
       const savedProgress = this.mangaProgress[record.id] || {};
       const pageIndex = Math.max(0, Math.min(Math.max(0, pages.length - 1), Number(savedProgress.pageIndex || 0)));
       this.mangaReader = {

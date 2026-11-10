@@ -2731,7 +2731,29 @@
     });
     groups.forEach(g => { g.recs.sort((a, b) => (chNum(a.chapter) ?? 0) - (chNum(b.chapter) ?? 0)); g.s = `${g.recs.length} chapter${g.recs.length === 1 ? '' : 's'}`; rows.push(g); });
     rows.sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    // Covers come out of this device's storage, so they show with no
+    // connection. Each load makes fresh blob: URLs and frees the last set.
+    const arts = await Promise.all(rows.map(r => {
+      const it = r.item || {};
+      if (r.k === 'book') return O.bookCoverObjectUrl?.(it).catch(() => '') || '';
+      if (r.k === 'manga') return O.mangaCoverObjectUrl?.(it).catch(() => '') || '';
+      if (r.k === 'audio') return O.audiobookCoverObjectUrl?.(it).catch(() => '') || '';
+      if (r.k === 'music' && it.cover_url) return O.mediaObjectUrl?.(it.cover_url).catch(() => '') || '';
+      return '';
+    }));
+    rows.forEach((r, i) => { if (arts[i]) r.art = arts[i]; });
+    const old = offArtUrls;
+    offArtUrls = arts.filter(Boolean);
+    setTimeout(() => old.forEach(u => { try { URL.revokeObjectURL(u); } catch { /* already gone */ } }), 4000);
     return { rows, est };
+  }
+  let offArtUrls = [];
+  // Opening a saved item reads it out of device storage first, which can
+  // take a few seconds. The tapped row shows a spinner until it is open.
+  const SPIN = '<span class="spin sm">' + '<i></i>'.repeat(8) + '</span>';
+  function offBusy(i) {
+    S.ui.offbusy = i == null ? '' : String(i);
+    render(true);
   }
   const OFF_K = { video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
   R.offline = {
@@ -2747,8 +2769,11 @@
         if (est && est.usage) h += `<div class="stc"><div class="stt"><b>Space used</b><span>${esc(fmtBytes(est.usage))}${est.quota ? ` of ${esc(fmtBytes(est.quota))}` : ''}</span></div>${est.quota ? `<div class="stbar"><i class="s1" style="width:${pct((est.usage / est.quota) * 100)}%"></i></div>` : ''}</div>`;
         if (!rows.length) return h + empty({ ic: 'phone', t: 'Nothing saved yet', s: 'Use Save offline on a song, audiobook, book or manga chapter and it plays here with no connection.' });
         if (kinds.length > 1) h += chips([{ l: 'All', on: f === 'all', act: 'ui:offk:all' }, ...kinds.map(k => ({ l: OFF_K[k][2], on: f === k, act: 'ui:offk:' + k }))], { cls: 'pad' });
-        h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({ tile: [OFF_K[r.k][0], OFF_K[r.k][1]], t: r.t, s: r.s, act: 'offopen', p: { i },
-          right: `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>` })), { cls: 'flushl' });
+        const busy = ui('offbusy', '');
+        h += group(rows.map((r, i) => [r, i]).filter(([r]) => f === 'all' || r.k === f).map(([r, i]) => row({
+          ...(r.art ? { img: r.art, imgc: (r.k === 'music' || r.k === 'audio') ? 'sq' : 'po', alt: r.t } : { tile: [OFF_K[r.k][0], OFF_K[r.k][1]] }),
+          t: r.t, s: busy === String(i) ? 'Opening…' : r.s, act: 'offopen', p: { i }, cls: busy === String(i) ? 'offbusy' : '',
+          right: busy === String(i) ? SPIN : `<button class="ib sm"${sh('offdel', { i })} aria-label="Remove">${ic('trash')}</button>` })), { cls: 'flushl' });
         return h;
       });
     },
@@ -2767,13 +2792,26 @@
     const vw = view('.offlinePage');
     if (r.k === 'manga') { openSheet('offmanga', p); return; }
     if (!vw) { toast("Couldn't open it here"); return; }
+    if (ui('offbusy', '') === String(p.i)) return;
+    offBusy(p.i);
     try {
       if (r.k === 'music') await vw.playOfflineMusic(r.item);
       else if (r.k === 'audio') await vw.playOfflineAudiobook(r.item);
       else if (r.k === 'video') { if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser"); }
-      else if (r.k === 'book') readerMode('offline', v => { v.setTab('books'); return v.openBook(r.item); }, v => !!(v.bookReader && v.bookReader.bookReaderItem), v => { v.closeBook(); v.setBookView('library'); });
-      render(true);
+      else if (r.k === 'book') {
+        readerMode('offline', v => { v.setTab('books'); return v.openBook(r.item); }, v => !!(v.bookReader && v.bookReader.bookReaderItem), v => { v.closeBook(); v.setBookView('library'); });
+        await offReaderSettled();
+      }
     } catch (e) { toast(e.message || "Couldn't open it"); }
+    offBusy(null);
+  }
+  // readerMode keeps the phone UI up (S.hold) until the reader has painted.
+  function offReaderSettled() {
+    return new Promise(resolve => {
+      const t0 = Date.now();
+      const tick = () => (!S.hold || Date.now() - t0 > 30000 ? resolve() : setTimeout(tick, 150));
+      setTimeout(tick, 150);
+    });
   }
 
   /* ---------- Files ---------- */
@@ -3629,7 +3667,11 @@
         const g = (LISTS.off || [])[+p.i];
         const rec = g && g.recs[+p.n];
         closeSheet();
-        if (rec) readerMode('offline', v => { v.setTab('manga'); return v.openManga(rec); }, v => !!(v.mangaReader && v.mangaReader.open), v => v.closeMangaReader());
+        if (rec) {
+          offBusy(p.i);
+          readerMode('offline', v => { v.setTab('manga'); return v.openManga(rec); }, v => !!(v.mangaReader && v.mangaReader.open), v => v.closeMangaReader());
+          offReaderSettled().then(() => offBusy(null));
+        }
         break;
       }
       case 'offdel': {
