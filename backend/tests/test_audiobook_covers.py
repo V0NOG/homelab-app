@@ -72,7 +72,7 @@ def test_catalogue_lookup_uses_folder_name(settings, monkeypatch):
     tracks = _book(settings.final_audiobooks_dir)
     seen = {}
 
-    async def lookup(title, author, isbn=""):
+    async def lookup(title, author, isbn="", **k):
         seen["q"] = (title, author)
         return ["https://example.test/cover.jpg"]
 

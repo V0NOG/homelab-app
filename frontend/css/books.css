@@ -235,6 +235,39 @@
 }
 .booksImmersiveReader.is-open .booksReaderPageHint.is-shown { opacity: .9; }
 
+/* Close button that stays on screen while the controls are hidden, so the
+   reader can always be left without knowing to tap the middle first. */
+.booksReaderExit { display: none; }
+.booksImmersiveReader.is-open .booksReaderExit {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 14px;
+  z-index: 5;
+  width: 38px;
+  height: 38px;
+  display: grid !important;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rfg) 10%, transparent);
+  color: var(--rfg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity .28s ease, visibility 0s linear .28s, background-color .18s ease;
+}
+.booksImmersiveReader.is-open .booksReaderExit.is-shown {
+  opacity: .55;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity .28s ease, visibility 0s linear 0s, background-color .18s ease;
+}
+.booksImmersiveReader.is-open .booksReaderExit.is-shown:hover,
+.booksImmersiveReader.is-open .booksReaderExit.is-shown:focus-visible { opacity: 1; background: var(--rhover); }
+.booksImmersiveReader.is-open .booksReaderExit svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
 /* Edge arrows on devices with a mouse */
 .booksImmersiveReader.is-open .booksReaderTap {
   position: absolute !important;

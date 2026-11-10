@@ -32,13 +32,13 @@
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=8" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
-  <link rel="stylesheet" href="/css/books.css?v=1" />
+  <link rel="stylesheet" href="/css/books.css?v=2" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=5" />
   <link rel="stylesheet" href="/css/polish.css?v=3" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '527';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '530';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7808,9 +7808,8 @@
                      @dragstart.prevent>
                   <template x-for="(item, index) in bookRecommendationItems().slice(0, 16)" :key="'book-rec:' + bookRecommendationKey(item, index)">
                     <button class="mediaCard" type="button" draggable="false" @click="bookCarouselRecommendationClick($event, item)">
-                      <span class="mediaCardArt booksCoverThumb" :class="{'is-empty': !item.coverUrl}">
-                        <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
-                        <span x-show="!item.coverUrl" x-text="bookInitial(item)"></span>
+                      <span class="mediaCardArt booksCoverThumb">
+                        <img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" loading="lazy" />
                       </span>
                       <span class="mediaCardBody">
                         <strong x-text="item.title"></strong>
@@ -8307,6 +8306,10 @@
                     <button class="booksReaderIconButton" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Contents" title="Contents">
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
                     </button>
+                    <button class="booksReaderIconButton booksReaderLayoutButton" type="button" @click.stop="setBookReaderLayout(bookReaderLayout === 'scroll' ? 'pages' : 'scroll')" x-show="bookReaderKind === 'epub'" :aria-label="bookReaderLayout === 'scroll' ? 'Switch to pages' : 'Switch to vertical scroll'" :title="bookReaderLayout === 'scroll' ? 'Switch to pages' : 'Switch to vertical scroll'">
+                      <svg x-show="bookReaderLayout !== 'scroll'" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 8v8M9 13l3 3 3-3"/></svg>
+                      <svg x-show="bookReaderLayout === 'scroll'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.4-5-2-8-1.6v14c3-.4 6 .2 8 1.6 2-1.4 5-2 8-1.6v-14c-3-.4-6 .2-8 1.6zM12 6v14"/></svg>
+                    </button>
                     <button class="booksReaderIconButton booksReaderAaButton" type="button" @click.stop="toggleBookReaderAa()" :class="{'is-active': bookReaderAaOpen}" aria-label="Text and theme" title="Text and theme" :aria-expanded="bookReaderAaOpen">
                       <span aria-hidden="true">A<small>A</small></span>
                     </button>
@@ -8334,10 +8337,17 @@
                       <button type="button" role="radio" :aria-checked="bookReaderFont === 'original'" :class="{on: bookReaderFont === 'original'}" @click="setBookReaderFont('original')">Book's own</button>
                     </div>
                   </div>
-                  <div class="booksReaderAaRow"><span>Layout</span>
-                    <div class="booksReaderSeg" role="radiogroup" aria-label="Layout">
-                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'pages'" :class="{on: bookReaderLayout === 'pages'}" @click="setBookReaderLayout('pages')">Turn pages</button>
-                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'scroll'" :class="{on: bookReaderLayout === 'scroll'}" @click="setBookReaderLayout('scroll')">Scroll</button>
+                  <div class="booksReaderAaRow"><span>Reading</span>
+                    <div class="booksReaderSeg" role="radiogroup" aria-label="Reading mode">
+                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'pages'" :class="{on: bookReaderLayout === 'pages'}" @click="setBookReaderLayout('pages')">Pages</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderLayout === 'scroll'" :class="{on: bookReaderLayout === 'scroll'}" @click="setBookReaderLayout('scroll')">Vertical scroll</button>
+                    </div>
+                  </div>
+                  <div class="booksReaderAaRow" x-show="bookReaderLayout !== 'scroll'"><span>Page turn</span>
+                    <div class="booksReaderSeg" role="radiogroup" aria-label="Page turn animation">
+                      <button type="button" role="radio" :aria-checked="bookReaderTurnStyle === 'curl'" :class="{on: bookReaderTurnStyle === 'curl'}" @click="setBookReaderTurnStyle('curl')">Turn</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderTurnStyle === 'slide'" :class="{on: bookReaderTurnStyle === 'slide'}" @click="setBookReaderTurnStyle('slide')">Slide</button>
+                      <button type="button" role="radio" :aria-checked="bookReaderTurnStyle === 'none'" :class="{on: bookReaderTurnStyle === 'none'}" @click="setBookReaderTurnStyle('none')">Off</button>
                     </div>
                   </div>
                   <div class="booksReaderAaLinks">
@@ -8359,7 +8369,10 @@
                   </aside>
                 </div>
 
-                <div class="booksReaderCanvas" x-show="bookReaderItem" @click="handleBookReaderCanvasTap($event)">
+                <button class="booksReaderExit" type="button" x-show="bookReaderItem" :class="{'is-shown': !bookReaderChromeVisible}" :tabindex="bookReaderChromeVisible ? -1 : 0" @click.stop="closeBookReader()" aria-label="Close book" title="Close book (Esc)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+                </button>
+                <div class="booksReaderCanvas" x-show="bookReaderItem" @click="handleBookReaderCanvasTap($event)" @wheel="handleBookReaderWheel($event)">
                   <button class="booksReaderTap booksReaderTapPrev" type="button" x-show="bookReaderKind === 'epub'" @click.stop="bookReaderPrev()" :disabled="bookReaderBusy || !canBookReaderPrev()" aria-label="Previous page"></button>
                   <div class="offlineBookFrameWrap" x-show="bookReaderUrl && bookReaderKind === 'frame'" @click.stop>
                     <iframe class="offlineBookFrame" :src="bookReaderUrl" title="Offline book reader"></iframe>
@@ -9497,13 +9510,13 @@
 <script defer src="/js/shader.js?v=326"></script>
 <script defer src="/js/api.js?v=524"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=474"></script>
+<script defer src="/js/app.js?v=475"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=454"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=430"></script>
+<script defer src="/js/views/queue.js?v=431"></script>
 <script defer src="/js/views/music-cinema.js?v=462"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
@@ -9511,14 +9524,14 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=424"></script>
-<script defer src="/js/views/books.js?v=524"></script>
+<script defer src="/js/views/books.js?v=528"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=525"></script>
+<script defer src="/js/phone/pm3.js?v=527"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

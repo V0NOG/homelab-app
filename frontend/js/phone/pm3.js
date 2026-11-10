@@ -2335,7 +2335,7 @@
         return note + group(list.map((b, i) => {
           const st = ui('bgot_' + i);
           const label = st === 'busy' ? 'Getting…' : st ? 'Saved' : (bookDirect(b) ? 'Get' : 'Find');
-          return row({ img: b.coverUrl || b.cover_url || b.cover || '', imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
+          return row({ img: bookCover(b), imgc: 'po', t: b.title || 'Book', s: [b.author, b.year, (b.extension || b.format || '').toUpperCase(), bookSourceName(b)].filter(Boolean).join(' · '),
             right: btn(label, { sm: 1, k: softK(), act: 'bookget', p: { i }, dis: !!st }) });
         }));
       });
@@ -2682,7 +2682,7 @@
         });
         LISTS.abb = list;
         if (!list.length) return empty({ ic: 'lyrics', t: 'Nothing found', s: 'Try just the title, or the author’s last name.' });
-        return group(list.map((it, i) => row({ lead: `<span class="ntile">${ic('lyrics')}</span>`, t: it.title, s: [it.author, fmtBytes(it.size) || it.size_text || it.size_str, it.seeders != null ? `${it.seeders} sharing` : ''].filter(Boolean).join(' · '),
+        return group(list.map((it, i) => row({ img: bookCover({ ...it, _kind: 'audiobook' }), imgc: 'sq', t: it.title, s: [it.author, fmtBytes(it.size) || it.size_text || it.size_str, it.seeders != null ? `${it.seeders} sharing` : ''].filter(Boolean).join(' · '),
           right: ui('ag_' + i, '') === 'done' ? pill('Queued', 'ok') : btn('Get', { sm: 1, k: softK(), act: 'aget', p: { i }, dis: !it.magnet }) })), { cls: 'flushl', h: `Results for “${q}”` });
       });
     },

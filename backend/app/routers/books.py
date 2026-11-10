@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.auth.deps import require_admin, require_auth
 from app.config import get_settings
@@ -30,6 +30,7 @@ from app.services.books import recommendations as book_recommendations
 from app.services.books import activity as book_activity
 from app.services.books import covers as book_covers
 from app.services.books import audiobook_covers
+from app.services.books import catalog_covers
 from app.services.files import manager as fm
 from app.auth.jwt import verify_token
 
@@ -461,6 +462,46 @@ def _audiobook_tracks_for(book_id: str) -> tuple[Path, list[Path]]:
         key=lambda p: p.name.lower(),
     )
     return root, tracks
+
+
+@router.get("/catalog-cover")
+async def books_catalog_cover(
+    req: Request,
+    title: str = Query("", max_length=300),
+    author: str = Query("", max_length=200),
+    isbn: str = Query("", max_length=20),
+    kind: str = Query("book", max_length=12),
+    hint: str = Query("", max_length=2000),
+    refresh: bool = False,
+):
+    """Sharp cover for a book or audiobook that is not in the library yet
+    (search results, recommendations, detail pages). Never 404s: a title no
+    catalogue has art for gets a generated title card, so <img> tags always
+    show a cover."""
+    _require_cover_auth(req)
+    kind = "audiobook" if kind == "audiobook" else "book"
+    title = " ".join(title.split())
+    author = " ".join(author.split())
+    cover = None
+    if title or isbn:
+        task = asyncio.ensure_future(catalog_covers.ensure_catalog_cover(
+            title, author, isbn, kind=kind, hint_url=hint.strip(), force=refresh,
+        ))
+        try:
+            # Shielded so a slow lookup still finishes and is cached for the
+            # next view even when this request gives up waiting.
+            cover = await asyncio.wait_for(asyncio.shield(task), timeout=10)
+        except asyncio.TimeoutError:
+            cover = None
+        except Exception as e:
+            logger.debug("Catalog cover failed title=%r: %s", title, e)
+            cover = None
+    if cover:
+        return FileResponse(cover, headers={"Cache-Control": "private, max-age=604800"})
+    svg = catalog_covers.generated_cover_svg(title or "Untitled", author, kind)
+    # Short cache: a cover may turn up later (catalogue added it, or the
+    # lookup above was still running).
+    return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=600", "X-Cover-Fallback": "1"})
 
 
 @router.get("/audiobook-cover")

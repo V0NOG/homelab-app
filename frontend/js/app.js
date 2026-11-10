@@ -1208,19 +1208,65 @@ document.addEventListener('alpine:init', () => {
       return item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category);
     },
 
+    // One classifier for every download type. The Downloads tabs, their
+    // counts and the sidebar/dock badge all use it, so a badge can never
+    // count something the list hides (e.g. a paused torrent).
+    torrentGroup(item) {
+      if (item?.archived || item?.archived_at) return 'archived';
+      const group = String(item?.queue_group || '').toLowerCase();
+      if (['active', 'ready', 'moved', 'failed', 'archived'].includes(group)) return group;
+      const s = String(item?.status || '').toLowerCase();
+      const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
+      if (s === 'failed' || lifecycle === 'failed') return 'failed';
+      if (['moved', 'completed', 'done'].includes(s) || lifecycle === 'moved') return 'moved';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
+      return 'active';
+    },
+
+    // Returns attention | review | active | queued | recent | idle.
+    phaseOf(item, type) {
+      if (!item) return 'idle';
+      if (type === 'torrent') {
+        if (item.archived || item.archived_at) return 'idle';
+        const group = this.torrentGroup(item);
+        const status = String(item.status || '').toLowerCase();
+        const state = String(item.ui_state || '').toLowerCase();
+        const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') return 'attention';
+        if (group === 'ready' || state === 'review' || action === 'review') return 'review';
+        if (group === 'active') return status === 'queued' ? 'queued' : 'active';
+        if (group === 'moved') return 'recent';
+        return 'idle';
+      }
+      if (type === 'music') {
+        if (item.archived || item.archived_at) return 'idle';
+        const status = String(item.status || '').toUpperCase();
+        if (status === 'FAILED' || status === 'RETRY_LATER') return 'attention';
+        if (status === 'PROCESSING') return 'active';
+        if (status === 'QUEUED') return 'queued';
+        if (status === 'DONE' || status === 'IMPORTED') return 'recent';
+        return 'idle';
+      }
+      if (type === 'video') {
+        if (item.archived) return 'idle';
+        const status = String(item.status || '').toLowerCase();
+        if (status === 'failed') return 'attention';
+        if (status === 'downloading') return 'active';
+        if (['done', 'completed'].includes(status)) return 'recent';
+        return 'queued';
+      }
+      return 'idle';
+    },
+
+    isMovingPhase(phase) {
+      return phase === 'active' || phase === 'queued';
+    },
+
     get activeCount() {
-      const tActive = this.torrentItems.filter(i => {
-        if (this.isBooksTorrent(i) || i.archived_at) return false;
-        // The server's queue_group already sorts finished-but-stopped torrents
-        // into review, so they no longer count as downloads forever.
-        if (i.queue_group) return i.queue_group === 'active';
-        const status = String(i.status || '').toLowerCase();
-        return ['queued','downloading','processing','finalising','moving'].includes(status);
-      }).length;
-      // Music statuses are uppercase from backend
-      const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
-      const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
-      return tActive + mActive + yActive;
+      const moving = (items, type) => (items || []).filter(i => this.isMovingPhase(this.phaseOf(i, type))).length;
+      return moving(this.torrentItems.filter(i => !this.isBooksTorrent(i)), 'torrent')
+        + moving(this.musicItems, 'music')
+        + moving(this.ytItems, 'video');
     },
 
     get reviewCount() {
@@ -1619,6 +1665,7 @@ document.addEventListener('alpine:init', () => {
       const url = item?.url || item?.webpage_url || item?.streamUrl || '';
       if (!key || !url) return;
       const crossfadeIn = !!this._xfAdvancing;
+      if (!crossfadeIn) this._xfUnlock();
       if (this.openKey === key && this.active) {
         this.toggle();
         return;
@@ -2053,6 +2100,7 @@ document.addEventListener('alpine:init', () => {
     toggle() {
       const a = this._audioEl;
       if (!a) return;
+      this._xfUnlock();
       if (a.paused) a.play().catch(() => {});
       else a.pause();
     },
@@ -2306,7 +2354,9 @@ document.addEventListener('alpine:init', () => {
     onPause() {
       // Pausing during a crossfade also stops the song that was fading out.
       // The pause that close() sends while switching songs does not count.
-      if (this._xfTail && this._audioEl?.paused && Date.now() - this._xfSwitchedAt > 1500) this._xfStopTail();
+      // (By the time that event arrives the element is already playing the
+      // next song, so paused is false.)
+      if (this._xfTail && this._audioEl?.paused) this._xfStopTail();
       this.playing = false;
       try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
@@ -2864,6 +2914,7 @@ document.addEventListener('alpine:init', () => {
       this.crossfade = !!on;
       try { localStorage.setItem('hl_music_crossfade', this.crossfade ? 'on' : 'off'); } catch {}
       if (!this.crossfade) this._xfStop(true);
+      else this._xfUnlock();
     },
 
     setCrossfadeSeconds(value) {
@@ -2904,19 +2955,19 @@ document.addEventListener('alpine:init', () => {
         // then just swapping the two volumes, so there is no gap or repeat
         // (seeking at the last moment left a cut and replayed a moment).
         this._xfPrepKey = this.openKey;
-        const el = new Audio();
-        el.preload = 'auto';
-        el.setAttribute('playsinline', '');
+        const el = this._xfElement();
         el.volume = 0;
+        el.playbackRate = 1;
         el._xfGood = 0;
-        el.addEventListener('timeupdate', () => this._xfApply());
-        el.addEventListener('ended', () => this._xfStopTail());
-        el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
-        el.addEventListener('loadedmetadata', () => {
+        el._xfHand = null;
+        if (el._xfMeta) el.removeEventListener('loadedmetadata', el._xfMeta);
+        el._xfMeta = () => {
+          el._xfMeta = null;
           if (this._xfTail !== el) return;
           try { el.currentTime = Math.min(dur - 0.5, a.currentTime + 0.4); } catch {}
           el.play().catch(() => { if (this._xfTail === el) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
-        }, { once: true });
+        };
+        el.addEventListener('loadedmetadata', el._xfMeta, { once: true });
         this._xfTail = el;
         this._xfSwitchedAt = 0;
         try { el.src = a.currentSrc || a.src; el.load(); } catch { this._xfStopTail(); }
@@ -2931,10 +2982,37 @@ document.addEventListener('alpine:init', () => {
         if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); }
         return;
       }
-      const fromKey = this.openKey;
-      try { tail.playbackRate = 1; tail.volume = Math.max(0, Math.min(1, a.volume)); a.volume = 0; } catch {}
+      if (!tail._xfHand) {
+        // Hand over in a quarter of a second while both play the same audio
+        // in step, and only move on once the tail is really playing out loud.
+        // Some browsers pause a second element when it becomes audible; then
+        // the main element simply keeps playing and the song ends normally.
+        try { tail.playbackRate = 1; } catch {}
+        tail._xfHand = { start: performance.now(), fromKey: this.openKey, vol: Math.max(0, Math.min(1, a.volume)), t0: tail.currentTime };
+      }
+      this._xfHandover();
+    },
+
+    _xfHandover() {
+      const tail = this._xfTail, a = this._audioEl, h = tail?._xfHand;
+      if (!h || this._xfSwitchedAt || !a) return;
+      const abort = () => {
+        try { a.volume = h.vol || 1; } catch {}
+        this._xfSkipKey = h.fromKey;
+        this._xfStopTail();
+      };
+      if (tail.paused || tail.ended || this.openKey !== h.fromKey || a.paused) { abort(); return; }
+      const k = Math.min(1, (performance.now() - h.start) / 250);
+      try { tail.volume = h.vol * k; a.volume = h.vol * (1 - k); } catch {}
+      if (k < 1) return;
+      if (tail.currentTime < h.t0 + 0.15 || Math.abs(tail.currentTime - a.currentTime) > 0.08) { abort(); return; }
+      const fromKey = h.fromKey;
+      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
+      try { tail.volume = h.vol; a.volume = 0; } catch {}
+      tail._xfHand = null;
       tail._xfFrom = tail.currentTime;
       tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
+      tail._xfVol = h.vol;
       this._xfSwitchedAt = Date.now();
       this._xfAdvancing = true;
       try { this.next(); } finally { this._xfAdvancing = false; }
@@ -2945,12 +3023,48 @@ document.addEventListener('alpine:init', () => {
       this._xfTick();
     },
 
+    // One second element, reused for every crossfade. It is started once
+    // during a tap (play, pause, the Settings switch) so browsers that only
+    // let media play after a user gesture also let it play later on its own.
+    _xfElement() {
+      let el = this._xfSpare;
+      if (el) return el;
+      el = new Audio();
+      el.preload = 'auto';
+      el.setAttribute('playsinline', '');
+      el.addEventListener('timeupdate', () => { if (this._xfTail === el) this._xfApply(); });
+      el.addEventListener('ended', () => { if (this._xfTail === el) this._xfStopTail(); });
+      el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt && el.getAttribute('src')) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+      this._xfSpare = el;
+      return el;
+    },
+
+    _xfUnlock() {
+      if (!this.crossfade || !this.crossfadeSupported || this._xfUnlocked || this._xfTail) return;
+      try { if (navigator.userActivation && !navigator.userActivation.isActive) return; } catch {}
+      const el = this._xfElement();
+      try {
+        const n = 1600, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+        const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+        v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true);
+        v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
+        const url = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+        el.volume = 1;
+        el.src = url;
+        el.play().then(() => {
+          this._xfUnlocked = true;
+          if (this._xfTail !== el) { try { el.pause(); } catch {} }
+        }).catch(() => {}).finally(() => setTimeout(() => URL.revokeObjectURL(url), 2000));
+      } catch {}
+    },
+
     // Keep the silent tail in step with the main element: a big gap is
     // re-seeked, a small one is closed by playing the tail slightly faster or
     // slower. Two readings within 15 ms in a row count as lined up.
     _xfSync() {
       const tail = this._xfTail, a = this._audioEl;
-      if (!tail || this._xfSwitchedAt || !a || tail.paused || tail.readyState < 3 || tail.seeking) return;
+      if (!tail || tail._xfHand || this._xfSwitchedAt || !a || tail.paused || tail.readyState < 3 || tail.seeking) return;
       const drift = tail.currentTime - a.currentTime;
       try {
         if (Math.abs(drift) > 0.6) {
@@ -2976,7 +3090,7 @@ document.addEventListener('alpine:init', () => {
       if (tail && this._xfSwitchedAt && tail._xfEnd) {
         const span = Math.max(0.5, tail._xfEnd - tail._xfFrom);
         const p = Math.max(0, Math.min(1, (tail.currentTime - tail._xfFrom) / span));
-        try { tail.volume = Math.cos(p * Math.PI / 2); } catch {}
+        try { tail.volume = (tail._xfVol || 1) * Math.cos(p * Math.PI / 2); } catch {}
         if (p >= 1 || tail.ended) this._xfStopTail();
       }
       if (this._xfFadeIn) {
@@ -2985,7 +3099,7 @@ document.addEventListener('alpine:init', () => {
         if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
         if (p >= 1) this._xfFadeIn = false;
       }
-      if (this._xfTail && !this._xfSwitchedAt) this._xfSync();
+      if (this._xfTail && !this._xfSwitchedAt) { if (this._xfTail._xfHand) this._xfHandover(); else this._xfSync(); }
       if (!this._xfFadeIn && !this._xfTail) { clearInterval(this._xfTimer); this._xfTimer = null; }
     },
 
@@ -2999,7 +3113,11 @@ document.addEventListener('alpine:init', () => {
       this._xfTail = null;
       this._xfPrepKey = '';
       this._xfSwitchedAt = 0;
-      if (tail) { try { tail.pause(); tail.removeAttribute('src'); tail.load(); } catch {} }
+      if (tail) {
+        tail._xfHand = null;
+        if (tail._xfMeta) { tail.removeEventListener('loadedmetadata', tail._xfMeta); tail._xfMeta = null; }
+        try { tail.pause(); tail.removeAttribute('src'); tail.load(); } catch {}
+      }
     },
 
     _xfStop(restoreVolume = false) {
