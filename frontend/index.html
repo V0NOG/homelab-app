@@ -25,20 +25,20 @@
   <link rel="stylesheet" href="/css/search-clear.css?v=1" />
   <link rel="stylesheet" href="/css/glass-sweep.css?v=5" />
   <link rel="stylesheet" href="/css/glass.css?v=14" />
-  <link rel="stylesheet" href="/css/glass-pages.css?v=18" />
+  <link rel="stylesheet" href="/css/glass-pages.css?v=19" />
   <link rel="stylesheet" href="/css/glass-feedback.css?v=2" />
-  <link rel="stylesheet" href="/css/glass-layout.css?v=20" />
+  <link rel="stylesheet" href="/css/glass-layout.css?v=21" />
   <link rel="stylesheet" href="/css/watch.css?v=10" />
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=8" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
   <link rel="stylesheet" href="/css/books.css?v=1" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=5" />
-  <link rel="stylesheet" href="/css/polish.css?v=2" />
+  <link rel="stylesheet" href="/css/polish.css?v=3" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '525';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '526';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -6397,7 +6397,8 @@
           </section>
 
           <section class="torrentCinemaDetailPage mangaDetailCinemaPage" x-show="section==='detail'" x-cloak>
-            <section class="panel">
+            <section class="panel mangaDetailHeroPanel">
+              <div class="mangaDetailBackdrop" :style="mangaCoverStyle(selected || {})" aria-hidden="true"></div>
               <div class="torrentDetailHero mangaDetailHero">
                 <div class="detailPoster mangaDetailCover" :style="mangaCoverStyle(selected || {})"></div>
                 <div class="detailMeta">
@@ -6407,11 +6408,16 @@
                     <span class="chip orange" x-show="chapterStatus?.max_chapter" x-text="chapterStatus?.max_chapter ? ('Latest ' + chapterStatus.max_chapter) : ''"></span>
                   </div>
                   <h2 x-text="selected?.title || 'Series detail'"></h2>
-                  <p class="detailPlot" x-text="selected?.description || detailStatus || 'Choose a chapter to read or save offline.'"></p>
+                  <div class="mangaDetailPlotWrap" x-data="{ more: false }">
+                    <p class="detailPlot" :class="{'is-expanded': more}" x-text="selected?.description || detailStatus || 'Choose a chapter to read or save offline.'"></p>
+                    <button class="mangaDetailMore" type="button" x-show="String(selected?.description || '').length > 260" @click="more = !more" x-text="more ? 'Show less' : 'Read more'"></button>
+                  </div>
                   <div class="torrentDetailActions">
-                    <button class="btn" type="button" @click="goBackSection() || setSection('dashboard')">Back</button>
-                    <button class="btn primary" type="button" @click="follow()" :disabled="!selected" x-text="followLabel()"></button>
-                    <button class="btn" type="button" @click="openSelectedContinue()" :disabled="!chapters.length">Continue reading</button>
+                    <button class="btn mangaDetailBack" type="button" @click="goBackSection() || setSection('dashboard')" aria-label="Back"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg><span>Back</span></button>
+                    <button class="btn primary" type="button" @click="openSelectedContinue()" :disabled="!chapters.length">
+                      <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg><span>Continue reading</span>
+                    </button>
+                    <button class="btn" type="button" @click="follow()" :disabled="!selected" x-text="followLabel()"></button>
                     <button class="btn mangaOfflineHeroAction" type="button"
                             @click="offlineDownloadScope='latest'; saveOfflineSelection()"
                             :disabled="!latestOfflineChapter() || isChapterOffline(latestOfflineChapter()) || isChapterSaving(latestOfflineChapter())">
@@ -6713,7 +6719,7 @@
                 </template>
               </nav>
 
-              <header class="mangaReaderTopChrome" x-show="readerControlsVisible && readerHeaderVisible" x-transition.opacity>
+              <header class="mangaReaderTopChrome" :class="{'is-chrome-hidden': !(readerControlsVisible && readerHeaderVisible)}" :inert="!(readerControlsVisible && readerHeaderVisible)">
                 <button class="mangaReaderChromeButton is-back" type="button" @click="backToChapterList()" aria-label="Leave reader">
                   <svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path><path d="M9 12h10"></path></svg><span x-text="readerBackLabel()"></span>
                 </button>
@@ -6731,7 +6737,7 @@
               <!-- Reader dock (2026-11-04 rework): one glass bar in the site's style.
                    Chapter steps and a page scrubber up front, with the rarer tools
                    moved into a labelled More menu instead of twelve bare icons. -->
-              <nav class="pmReaderDock" x-show="readerControlsVisible && readerMenuVisible" x-transition.opacity aria-label="Reader tools" @click.stop>
+              <nav class="pmReaderDock" :class="{'is-chrome-hidden': !(readerControlsVisible && readerMenuVisible)}" :inert="!(readerControlsVisible && readerMenuVisible)" aria-label="Reader tools" @click.stop>
                 <button class="pmReaderDockStep" type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)" aria-label="Previous chapter" title="Previous chapter"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Previous</span></button>
                 <button class="pmReaderDockIcon" type="button" @click="openReaderOverlay('chapters')" aria-label="Chapter list" title="Chapters"><svg class="mangaReaderIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></button>
                 <label class="pmReaderScrub" x-show="readerPages.length">
@@ -6780,8 +6786,9 @@
                     <strong x-text="selected?.title || 'Manga'"></strong>
                     <small x-text="'Chapter ' + (readerChapter?.chapter || '?') + ' · ' + readerPages.length + ' pages'"></small>
                     <div>
-                      <button type="button" @click="prevMangaChapter()" :disabled="!adjacentChapter(-1)">← Previous chapter</button>
-                      <button class="is-primary" type="button" @click="nextMangaChapter()" :disabled="!adjacentChapter(1)">Next chapter →</button>
+                      <button type="button" @click.stop="prevMangaChapter()" x-show="adjacentChapter(-1)">← Previous chapter</button>
+                      <button class="is-primary" type="button" @click.stop="nextMangaChapter()" x-show="adjacentChapter(1)">Next chapter →</button>
+                      <button type="button" @click.stop="backToChapterList()" x-show="!adjacentChapter(1)">You're caught up · Back to chapters</button>
                     </div>
                   </section>
                 </div>
@@ -6816,7 +6823,7 @@
                 <button type="button" @click="openReaderOverlay('chapters')">Choose a chapter</button>
               </div>
 
-              <button class="mangaReaderRevealControls" type="button" x-show="!readerControlsVisible || (!readerHeaderVisible && !readerMenuVisible)" @click.stop="showReaderChrome()" aria-label="Show reader controls">•••</button>
+              <button class="mangaReaderRevealControls" type="button" :class="{'is-chrome-hidden': readerControlsVisible && (readerHeaderVisible || readerMenuVisible)}" :inert="readerControlsVisible && (readerHeaderVisible || readerMenuVisible)" @click.stop="showReaderChrome()" aria-label="Show reader controls">•••</button>
 
               <div class="mangaReaderOverlay" x-show="readerOverlay" x-transition.opacity @click.self="closeReaderOverlay()" x-cloak>
                 <section class="mangaReaderSettingsPanel" x-show="readerOverlay === 'settings'" role="dialog" aria-modal="true" aria-label="Reader settings">
@@ -9499,7 +9506,7 @@
 <script defer src="/js/views/env-settings.js?v=2"></script>
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
-<script defer src="/js/views/manga-cinema.js?v=423"></script>
+<script defer src="/js/views/manga-cinema.js?v=424"></script>
 <script defer src="/js/views/books.js?v=524"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>

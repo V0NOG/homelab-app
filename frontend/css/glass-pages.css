@@ -695,3 +695,93 @@ html.gs-glass .mangaOfflineStoragePanel { position: static; }
   html.gs-glass .mangaCinemaPage .mangaDesktopV2 :is(.mangaLibraryCinemaGrid, .mangaDesktopContextGrid) > .panel:first-child { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.105); }
   html.gs-glass .mangaDetailCinemaPage .mangaDetailHero { grid-template-columns: 120px minmax(0, 1fr); gap: 18px; }
 }
+
+/* ── Manga series detail rework (2026-11-10) ─────────────────────────── */
+/* The page sat straight on the wallpaper, so the description, chapter list
+   and offline card blended into bright photos. It is now one glass panel
+   like Manga Home, with a dark cover-tinted hero and solid inner cards. */
+html.gs-glass .mangaDetailCinemaPage {
+  border: 1px solid var(--gs-edge-soft); border-radius: 26px; padding: 20px;
+  background: var(--gs-sheen), var(--gs-tint-panel);
+  box-shadow: var(--gs-depth);
+  -webkit-backdrop-filter: blur(26px) saturate(150%); backdrop-filter: blur(26px) saturate(150%);
+}
+html.gs-glass .mangaDetailCinemaPage > .panel.mangaDetailHeroPanel {
+  position: relative; overflow: hidden; isolation: isolate;
+  padding: 26px !important; border-radius: 20px !important;
+  border: 1px solid rgba(255, 255, 255, .12) !important;
+  background: rgba(7, 12, 19, .62) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08) !important;
+}
+html.gs-glass .mangaDetailBackdrop {
+  position: absolute; inset: -60px; z-index: -2; pointer-events: none;
+  background-size: cover !important; background-position: center 28% !important;
+  filter: blur(46px) saturate(140%) brightness(.62); opacity: .85; transform: translateZ(0);
+}
+html.gs-glass .mangaDetailHeroPanel::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(5, 9, 15, .82) 0%, rgba(5, 9, 15, .62) 48%, rgba(5, 9, 15, .4) 100%);
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero { align-items: center !important; }
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero .detailPoster {
+  border-radius: 16px; border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, .5); background-size: cover; background-position: center;
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero h2 {
+  margin: 12px 0 10px !important; color: #fff !important;
+  font-size: clamp(28px, 2.9vw, 44px) !important; line-height: 1.06 !important; letter-spacing: -.02em !important;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, .45);
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero .detailPlot {
+  max-width: 82ch; margin: 0 !important; color: rgba(236, 242, 248, .88) !important;
+  font-size: 14.5px !important; line-height: 1.6 !important;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
+html.gs-glass .mangaDetailCinemaPage .mangaDetailHero .detailPlot.is-expanded { -webkit-line-clamp: unset; display: block; }
+html.gs-glass .mangaDetailMore {
+  margin-top: 6px; padding: 2px 0; border: 0; background: none; color: #8cc8ff;
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+html.gs-glass .mangaDetailMore:hover { text-decoration: underline; }
+html.gs-glass .mangaDetailCinemaPage .detailFacts .chip {
+  background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .16) !important; color: #f2f6fa !important;
+}
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions .btn {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 18px; border-radius: 999px;
+  font-weight: 700; color: #f4f8fc !important;
+  background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .18) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions .btn:not(:disabled):hover { background: rgba(255, 255, 255, .2) !important; }
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions .btn.primary {
+  background: #f5f7fa !important; color: #0b1118 !important; border-color: transparent !important;
+}
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions .btn.primary:not(:disabled):hover { background: #fff !important; }
+html.gs-glass .mangaDetailCinemaPage .torrentDetailActions .mangaDetailBack { padding: 0 16px 0 12px; }
+
+/* Chapters + offline cards: solid enough to read on any wallpaper. */
+html.gs-glass .mangaDetailCinemaPage .mangaDetailGrid > .panel {
+  border-radius: 20px !important; border: 1px solid rgba(255, 255, 255, .1) !important;
+  background: rgba(6, 11, 18, .42) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html.gs-glass .mangaDetailCinemaPage .panelHeader h3 { color: #fff !important; }
+html.gs-glass .mangaDetailCinemaPage .panelHeader p,
+html.gs-glass .mangaDetailCinemaPage .mangaCinemaChapterRow small,
+html.gs-glass .mangaDetailCinemaPage .mangaOfflinePlanner small,
+html.gs-glass .mangaDetailCinemaPage .mangaOfflinePlanner p { color: rgba(226, 234, 242, .74) !important; }
+html.gs-glass .mangaDetailCinemaPage .mangaCinemaChapterRow {
+  background: rgba(255, 255, 255, .045) !important; border: 1px solid rgba(255, 255, 255, .08) !important;
+}
+html.gs-glass .mangaDetailCinemaPage .mangaCinemaChapterRow:hover { background: rgba(255, 255, 255, .09) !important; }
+html.gs-glass .mangaDetailCinemaPage .mangaCinemaChapterRow strong { color: #fff !important; }
+html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input,
+html.gs-glass .mangaDetailCinemaPage .mangaOfflinePlanner select {
+  background-color: rgba(0, 0, 0, .28) !important; border: 1px solid rgba(255, 255, 255, .12) !important; color: #f4f8fc !important;
+}
+html.gs-glass .mangaDetailCinemaPage .torrentManualSearch input::placeholder { color: rgba(226, 234, 242, .55); }
+@media (max-width: 760px) {
+  html.gs-glass .mangaDetailCinemaPage { padding: 12px; border-radius: 22px; }
+  html.gs-glass .mangaDetailCinemaPage > .panel.mangaDetailHeroPanel { padding: 18px !important; }
+}

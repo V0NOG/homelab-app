@@ -1442,8 +1442,47 @@ function mangaCinemaView() {
         ? String(this.readerLanguage || this.readerChapterLanguage(this.readerChapter) || '').toLowerCase()
         : '';
       const ordered = this.navigationChapters().filter(chapter => !language || this.readerChapterLanguage(chapter).toLowerCase() === language);
-      const index = ordered.findIndex(chapter => chapter.source === this.readerChapter.source && chapter.source_id === this.readerChapter.source_id);
-      return index < 0 ? null : (ordered[index + direction] || null);
+      const current = this.readerChapter;
+      let index = ordered.findIndex(chapter => chapter.source === current.source && chapter.source_id === current.source_id);
+      const currentNumber = this.chapterNumber(current.chapter);
+      if (index < 0 && currentNumber !== null) {
+        // The open chapter can come from a list that has since been refreshed
+        // (or from another source); fall back to its chapter number.
+        index = ordered.findIndex(chapter => this.chapterNumber(chapter.chapter) === currentNumber);
+      }
+      if (index < 0) return null;
+      // Two sources can list the same chapter number. Skip copies of the open
+      // chapter so Next really moves on, and prefer the source being read.
+      let step = index + direction;
+      while (ordered[step] && currentNumber !== null && this.chapterNumber(ordered[step].chapter) === currentNumber) step += direction;
+      const target = ordered[step];
+      if (!target) return null;
+      const targetNumber = this.chapterNumber(target.chapter);
+      if (targetNumber === null) return target;
+      return ordered.find(chapter => chapter.source === current.source && this.chapterNumber(chapter.chapter) === targetNumber) || target;
+    },
+
+    async readAdjacent(direction) {
+      // A chapter load that never settled (dropped connection, sleeping tab)
+      // used to leave this flag set forever, so Next stopped doing anything.
+      const stale = this._readerNavigationPending && Date.now() - (this._readerNavigationAt || 0) > 12000;
+      if (this._readerNavigationPending && !stale) return;
+      const chapter = this.adjacentChapter(direction);
+      if (!chapter) {
+        Alpine.store('app')?.toast?.(direction > 0 ? "You're on the newest chapter" : 'This is the first chapter', 'ok');
+        return;
+      }
+      this._readerNavigationPending = true;
+      this._readerNavigationAt = Date.now();
+      try {
+        await this.openChapter(chapter, {
+          returnSection: this._readerReturnSection,
+          origin: this.readerOrigin,
+          pageIndex: 0,
+        });
+      } finally {
+        this._readerNavigationPending = false;
+      }
     },
 
     async shareCinemaReader() {
@@ -1502,7 +1541,10 @@ function mangaCinemaView() {
 
     handleCinemaReaderBackgroundClick(event) {
       if (!this.readerOpen || this.readerLoading || this.readerOverlay) return;
-      if (event.target?.closest?.('button, input, select, textarea, a, label, header, aside, nav, [role="dialog"], .mangaReaderPagedFooter')) return;
+      // The chapter-end card and page-error cards hold buttons; a click anywhere
+      // on them (including a just-disabled button or the gap between two) must
+      // never toggle the reader chrome.
+      if (event.target?.closest?.('button, input, select, textarea, a, label, header, aside, nav, [role="dialog"], .mangaReaderPagedFooter, .mangaReaderChapterEnd, .mangaReaderImageError')) return;
       this.handleCinemaReaderImageClick(event);
     },
 
@@ -1517,7 +1559,7 @@ function mangaCinemaView() {
       const touch = event.changedTouches?.[0];
       this._readerTouchStart = null;
       if (!start || !touch) return;
-      if (start.target?.closest?.('button, input, select, textarea, a, [role="dialog"]')) return;
+      if (start.target?.closest?.('button, input, select, textarea, a, [role="dialog"], .mangaReaderChapterEnd, .mangaReaderImageError')) return;
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
       if (this.readerSwipeEnabled && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {

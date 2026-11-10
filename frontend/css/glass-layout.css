@@ -284,7 +284,8 @@
   html.gs-glass .torrentDesktopV3Body,
   html.gs-glass .musicDesktopV2Page,
   html.gs-glass .booksDesktopV2Main,
-  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active {
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .mangaDetailCinemaPage {
     margin: 12px 0 16px !important;
     padding: 22px 24px 28px !important;
     border: 1px solid var(--gs-edge-soft) !important;
@@ -484,7 +485,8 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   html.gs-glass .mangaDesktopV2 .torrentCinemaMain > header.gsTopBar { margin-bottom: 0 !important; }
 
   /* Manga (its parent has 22px side padding the header cancels out) */
-  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active { margin: var(--gs-gap) -6px 12px -18px !important; width: auto !important; max-width: none !important; min-height: calc(100vh - 104px) !important; }
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .mangaDetailCinemaPage { margin: var(--gs-gap) -6px 12px -18px !important; width: auto !important; max-width: none !important; min-height: calc(100vh - 104px) !important; }
 
   /* Downloads, Files, Offline: fixed pages */
   html.gs-glass .wrap.queueV2 { padding: 92px 16px 16px 280px !important; gap: var(--gs-gap) !important; }
@@ -495,6 +497,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   /* one radius + inner padding for every content panel */
   html.gs-glass .torrentDesktopV3Body, html.gs-glass .musicDesktopV2Page, html.gs-glass .booksDesktopV2Main,
   html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .mangaDetailCinemaPage,
   html.gs-glass .gsHome > .gsPanel, html.gs-glass .gsHomeSide > .gsPanel, html.gs-glass .gsHomeFeature,
   html.gs-glass .queueV2 .unifiedQueuePanel, html.gs-glass .queueV2 .queueOpsGrid > article,
   html.gs-glass .filesBrowser, html.gs-glass .offlineDesktopV3Content > .utilityV3Panel, html.gs-glass .offlineDesktopV3Content > .utilityV3Hero {
@@ -502,6 +505,7 @@ html.gs-glass .fmSelectionToolbarInner .btn { border-radius: 999px !important; h
   }
   html.gs-glass .torrentDesktopV3Body, html.gs-glass .musicDesktopV2Page, html.gs-glass .booksDesktopV2Main,
   html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .torrentCinemaView.active,
+  html.gs-glass .mangaDesktopV2 .torrentCinemaMain > .mangaDetailCinemaPage,
   html.gs-glass .queueV2 .unifiedQueuePanel, html.gs-glass .filesBrowser, html.gs-glass .offlineDesktopV3Content > .utilityV3Panel { padding: 22px 24px !important; }
   html.gs-glass .queueV2 .unifiedQueuePanel { margin: 0 !important; }
   html.gs-glass .queueV2 .queueOpsGrid { gap: var(--gs-gap) !important; }
