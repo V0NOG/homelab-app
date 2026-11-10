@@ -248,7 +248,7 @@ def test_books_mobile_search_audio_and_offline_actions_are_explicit():
     assert "bookSuggestionSourceLabel(item)" in html
     assert "bookCoverBrokenUrls" in books
     assert "handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" in html
-    assert "API.booksSearch(q, 'oceanofpdf')" in books
+    assert "API.booksSearch(q, 'oceanofpdf', limit)" in books
     assert "bookEditionIdentity(seed, result)" in books
     assert "match.identity.titleCoverage" in books
     assert "_loadAudiobookshelfDestination" in books

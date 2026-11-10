@@ -124,8 +124,8 @@ homelab/
 
 ## Books / OceanofPDF integration (caveats for future AIs)
 Located in `backend/app/services/books/oceanofpdf.py`. PirateBay is the other
-ebook source — search lives in the existing torrent flow. There is no longer
-an Open Library or Project Gutenberg integration.
+ebook source — search lives in the existing torrent flow. The Books router
+also falls back to matching public-domain editions from Project Gutenberg.
 
 - **Cloudflare bypass via `curl_cffi`, NOT `cloudscraper`** — oceanofpdf.com
   serves Cloudflare Turnstile (interactive captcha). `cloudscraper` spoofs
@@ -134,9 +134,10 @@ an Open Library or Project Gutenberg integration.
   was current. `curl_cffi` impersonates a real Chrome TLS+HTTP/2
   fingerprint, which usually causes Cloudflare to skip Turnstile entirely.
   Do not switch back to cloudscraper or plain `requests`/`httpx` here.
-- **Impersonation profile**: `chrome124`. If curl_cffi gets blocked in the
-  future, try a newer chrome profile (e.g. `chrome131`) before assuming
-  curl_cffi itself is broken.
+- **Impersonation profile**: `chrome`, using the current profile bundled with
+  the pinned curl_cffi release. `OCEANOFPDF_IMPERSONATE` overrides it. Let
+  curl_cffi supply its matching User-Agent and client hints. A correct profile
+  can still receive a Cloudflare challenge.
 - **`curl_cffi` is sync** — wrapped via `asyncio.to_thread`. Per-thread
   Sessions are cached in `threading.local()`. Note: `curl_cffi.Response`
   does NOT support the `with` context manager — always use try/finally +
@@ -158,17 +159,21 @@ an Open Library or Project Gutenberg integration.
   and `_is_book_link()` in the service.
 - **Signed URLs expire** (~5 months out, but treat as short-lived). Always
   resolve at download time, never store/cache the signed URL.
+  The countdown page may encode query separators as JavaScript Unicode/hex
+  escapes. `_decode_cdn_url` must decode these before parsing or downloading;
+  otherwise the expiry gets appended to `md5` and the CDN returns 403.
 - **Page selectors WILL drift** — current logic: `<article>` for search
   results; `<form action=".../Fetching_Resource.php">` with hidden `id` and
   `filename` inputs (one per format) on the detail page. The original
   `opdf-scraper` GitHub repo (Krishna-Sivakumar/opdf-scraper) used
   `forms[1]` + `please-wait-for-few-moments-3` — that's stale, do not copy
   it back in.
-- **Two deps for this feature**: `curl_cffi`, `beautifulsoup4`. Both are
-  required on the Pi venv; they are in `requirements.txt`. If 403s start
-  appearing, first try bumping the `_IMPERSONATE` constant to a newer
-  Chrome profile (e.g. `chrome131`); if that fails, last resort is a
-  self-hosted FlareSolverr instance.
+- **Browser fallback**: `ocean_browser.py` uses the existing `httpx` dependency
+  to call a private FlareSolverr service configured by `OCEANOFPDF_BROWSER_URL`.
+  `ops/mac/docker-compose.ocean-browser.yml` enables it locally. Browser
+  cookies stay with the browser transport; manually saved cookies only go to
+  oceanofpdf.com. Browser attempts time out after 60 seconds and failed
+  challenges trigger a cooldown. See `ops/mac/README.md` for start/stop commands.
 - **Size unknown until download** — `BookResult.size_bytes` is always 0
   for OceanofPDF. The result template hides the size pill when 0.
 

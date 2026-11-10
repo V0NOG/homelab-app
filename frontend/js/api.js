@@ -543,10 +543,10 @@ const API = (() => {
 
     // Books
     booksSearch: (q, source, limit) =>
-      cachedGet(`/api/v1/books/search?${qs({ q, source, limit })}`, { timeoutMs: 12000, cacheMs: 45000 }),
+      cachedGet(`/api/v1/books/search?${qs({ q, source, limit })}`, { timeoutMs: 240000 }),
     oceanofpdfSession: () => get('/api/v1/books/oceanofpdf/session'),
-    oceanofpdfSessionSet: (body) => post('/api/v1/books/oceanofpdf/session', body),
-    oceanofpdfSessionClear: () => del('/api/v1/books/oceanofpdf/session'),
+    oceanofpdfSessionSet: (body) => invalidateAfter(post('/api/v1/books/oceanofpdf/session', body), '/api/v1/books/search'),
+    oceanofpdfSessionClear: () => invalidateAfter(del('/api/v1/books/oceanofpdf/session'), '/api/v1/books/search'),
     oceanofpdfSessionTest: (q = 'dune') => post('/api/v1/books/oceanofpdf/session/test', { q }),
     bookRecommendations: (kind = 'books', refresh = false) =>
       refresh

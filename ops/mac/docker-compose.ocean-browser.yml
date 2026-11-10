@@ -1,0 +1,19 @@
+# Optional local browser fallback. Start only these two services:
+# docker compose --env-file ops/mac/.env -f ops/mac/docker-compose.yml \
+#   -f ops/mac/docker-compose.ocean-browser.yml up -d --no-deps pimedia ocean-browser
+services:
+  pimedia:
+    environment:
+      OCEANOFPDF_BROWSER_URL: http://ocean-browser:8191
+
+  ocean-browser:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
+    restart: unless-stopped
+    shm_size: 256m
+    environment:
+      LOG_LEVEL: warn
+      LOG_HTML: "false"
+      TZ: Europe/Athens
+    # The API has no authentication. Keep it on the Docker network only.
+    tmpfs:
+      - /tmp:size=256M,mode=1777

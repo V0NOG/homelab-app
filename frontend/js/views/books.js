@@ -72,6 +72,7 @@ function booksView() {
     bookSuggestionResults: [],
     bookSuggestionLoading: false,
     _bookSuggestionTimer: null,
+    _bookOceanSearchRequest: null,
 	    _bookSuggestionRequestSeq: 0,
 	    bookCoverCache: {},
 	    bookCoverMisses: {},
@@ -652,7 +653,7 @@ function booksView() {
       const q = this.bookSearchQuery(item);
       if (!q) return null;
       try {
-        const data = await API.booksSearch(q, 'oceanofpdf', 20);
+        const data = await this.searchOceanEditions(q, 20);
         const rows = (data.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' }));
         const readable = this.matchingBookEditions(item, rows).find(row => this.bookReaderCanOpen(row));
         if (!readable) return null;
@@ -3252,18 +3253,47 @@ function booksView() {
       return this.sourceLabel(item);
     },
 
+    async searchOceanEditions(q, limit, isCurrent = () => true) {
+      // A browser challenge can outlast several keystrokes. Queue the newest
+      // search behind the active one, and discard superseded suggestions.
+      const previous = this._bookOceanSearchRequest;
+      const request = (async () => {
+        if (previous) await previous.catch(() => {});
+        if (!isCurrent()) return { results: [] };
+        return API.booksSearch(q, 'oceanofpdf', limit);
+      })();
+      this._bookOceanSearchRequest = request;
+      try {
+        return await request;
+      } finally {
+        if (this._bookOceanSearchRequest === request) this._bookOceanSearchRequest = null;
+      }
+    },
+
+    bookSuggestionWords(value) {
+      return (String(value || '').toLowerCase().normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) || [])
+        .filter(word => word !== 'by');
+    },
+
     bookSuggestionRank(query, item = {}) {
       const normalize = value => String(value || '').toLowerCase().normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
       const q = normalize(query);
       const title = normalize(this.bookTitle(item));
-      const author = normalize(this.bookAuthor(item));
-      const words = q.split(/\s+/).filter(Boolean);
-      const titleCoverage = words.length ? words.filter(word => title.split(/\s+/).includes(word)).length / words.length : 0;
+      const words = this.bookSuggestionWords(query);
+      const titleWords = this.bookSuggestionWords(this.bookTitle(item));
+      const authorWords = this.bookSuggestionWords(this.bookAuthor(item));
+      const exactTitleAndAuthor = titleWords.length > 0
+        && titleWords.every(word => words.includes(word))
+        && words.every(word => titleWords.includes(word) || authorWords.includes(word));
+      const titleMatches = words.filter(word => titleWords.includes(word)).length;
+      const titleCoverage = words.length ? titleMatches / words.length : 0;
+      const titlePrecision = titleWords.length ? titleMatches / titleWords.length : 0;
       const source = String(item._src || item.source || '').toLowerCase();
-      return (title === q ? 120 : (title.startsWith(q) ? 70 : 0))
-        + titleCoverage * 45
-        + (author && q.includes(author) ? 18 : 0)
+      return (title === q || exactTitleAndAuthor ? 120 : (title.startsWith(q) ? 70 : 0))
+        + titleCoverage * 45 + titlePrecision * 45
+        + (authorWords.length ? authorWords.filter(word => words.includes(word)).length / authorWords.length * 18 : 0)
         + (source === 'oceanofpdf' ? 30 : (source === 'gutenberg' ? 12 : 0))
         + (item.direct_download ? 12 : 0)
         + (item._suggestionKind === 'catalog' ? 8 : 0);
@@ -3272,6 +3302,7 @@ function booksView() {
     bookSuggestionItems() {
       if (this.source === 'audiobook') return this.audioSuggestionItems();
       const q = this.query.trim().toLowerCase();
+      const queryWords = this.bookSuggestionWords(q);
       const rows = [
         ...(this.bookSuggestionResults || []).map(item => ({ ...item, _suggestionKind: item._suggestionKind || 'catalog' })),
         ...(this.results || []).map(item => ({ ...item, _suggestionKind: 'result' })),
@@ -3282,8 +3313,8 @@ function booksView() {
       return rows.filter(item => {
         const key = this.bookCoverKey(item) || this.bookTitle(item);
         if (!key || seen.has(key)) return false;
-        const hay = [this.bookTitle(item), this.bookAuthor(item), item.year, item.parent, item.filename].filter(Boolean).join(' ').toLowerCase();
-        if (q && !hay.includes(q)) return false;
+        const hay = this.bookSuggestionWords([this.bookTitle(item), this.bookAuthor(item), item.year, item.parent, item.filename].filter(Boolean).join(' ')).join(' ');
+        if (!queryWords.every(word => hay.includes(word))) return false;
         seen.add(key);
         return true;
       }).slice(0, 8);
@@ -3343,7 +3374,7 @@ function booksView() {
         return;
       }
 	      const requestOwner = this.bookSuggestionsOwner;
-	      this._bookSuggestionTimer = setTimeout(() => this.searchBookSuggestions(q, requestOwner), 120);
+	      this._bookSuggestionTimer = setTimeout(() => this.searchBookSuggestions(q, requestOwner), 650);
     },
 
 	    async searchBookSuggestions(q = this.query.trim(), requestOwner = this.bookSuggestionsOwner) {
@@ -3361,7 +3392,7 @@ function booksView() {
         const catalogRequest = API.bookRecommendationSeeds('books', q, 8).catch(() => ({ items: [] }));
         const sourceRequest = selectedSource === 'piratebay'
           ? API.torrentSearch(q, 'piratebay', 'ebooks', 1).catch(() => ({ results: [] }))
-          : API.booksSearch(q, 'oceanofpdf').catch(() => ({ results: [] }));
+          : this.searchOceanEditions(q, undefined, isCurrent).catch(error => ({ results: [], message: error.message }));
         const catalog = await catalogRequest;
 	        if (!isCurrent()) return false;
         const catalogRows = (catalog.items || catalog.seeds || []).map(item => ({ ...item, _suggestionKind: 'catalog' }));
@@ -3375,7 +3406,9 @@ function booksView() {
         }));
         this.bookSuggestionResults = [...sourceRows, ...catalogRows]
           .sort((a, b) => this.bookSuggestionRank(q, b) - this.bookSuggestionRank(q, a));
-        if (this.bookSuggestionResults.length) this.status = `${this.bookSuggestionResults.length} match${this.bookSuggestionResults.length === 1 ? '' : 'es'} across book sources`;
+        this.status = sourceRows.length
+          ? `${sourceRows.length} downloadable ${this.bookSuggestionSourceLabel(sourceRows[0])} result${sourceRows.length === 1 ? '' : 's'}`
+          : (sourceData.message || 'No downloadable edition found in this source. Catalog suggestions are shown.');
 	        return true;
       } catch {
 	        if (isCurrent()) this.bookSuggestionResults = [];
@@ -3825,7 +3858,7 @@ function booksView() {
       this.bookDetailResolving = true;
       this.bookDetailStatus = 'Finding a downloadable edition...';
       try {
-        const direct = await API.booksSearch(q, 'oceanofpdf').catch(() => ({ results: [] }));
+        const direct = await this.searchOceanEditions(q).catch(() => ({ results: [] }));
         const directRows = this.matchingBookEditions(seed, (direct.results || []).map(row => ({ ...row, _src: row.source || 'oceanofpdf' })))
           .filter(row => this.bookEditionIsEnglish(row));
         if (directRows.length) {
@@ -5741,7 +5774,7 @@ function booksView() {
           const data = await API.torrentSearch(q, 'piratebay', 'ebooks', 1);
           this.results = (data.results || []).map(r => ({ ...r, _src: 'piratebay' }));
         } else {
-          const data = await API.booksSearch(q, this.source);
+          const data = await (this.source === 'oceanofpdf' ? this.searchOceanEditions(q) : API.booksSearch(q, this.source));
           this.results = (data.results || []).map(r => ({ ...r, _src: r.source || this.source }));
           if (this.results.length && data.message) resultMessage = data.message;
           if (!this.results.length && this.source === 'oceanofpdf') {
