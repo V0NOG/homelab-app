@@ -237,6 +237,10 @@ button.pmAbRow:hover, .pmAbBookmark > button:first-child:hover { background: rgb
 .pmAbScrub i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--ab-text); }
 .pmAbScrub b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 99px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: transform .15s ease; }
 .pmAbScrub:hover b, .pmAbScrub:active b { transform: scale(1.25); }
+.pmAbBookBar { position: relative; height: 3px; margin-top: 12px; border-radius: 3px; background: rgba(255,255,255,.14); cursor: pointer; touch-action: none; }
+.pmAbBookBar::before { content: ""; position: absolute; inset: -9px 0; }
+.pmAbBookBar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(255,255,255,.55); }
+.pmAbBookBar s { position: absolute; top: -2px; width: 2px; height: 7px; margin-left: -1px; border-radius: 1px; background: rgba(255,255,255,.5); pointer-events: none; }
 .pmAbPlayerTimes { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--ab-mute); font-variant-numeric: tabular-nums; }
 .pmAbPlayerTimes span:nth-child(2) { text-align: center; }
 .pmAbControls { display: flex; align-items: center; gap: 34px; }

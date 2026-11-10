@@ -747,6 +747,7 @@ const API = (() => {
     booksRecentlyAdded:    () => cachedGet('/api/v1/books/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobooksRecentlyAdded: () => cachedGet('/api/v1/audiobooks/recently-added', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
     audiobooksLibrary:     () => cachedGet('/api/v1/audiobooks/library', { cacheMs: 60000, staleMs: 3600000, persistent: true }),
+    audiobookChapters:     (id) => get(`/api/v1/books/audiobook-chapters?${qs({ id })}`, { timeoutMs: 60000 }),
     audiobookStreamUrl:    (path) => {
       const t = token();
       if (t) {
