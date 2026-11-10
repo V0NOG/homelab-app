@@ -74,3 +74,16 @@ The download resolver decodes JavaScript-escaped query separators in the
 countdown page's signed CDN URL before streaming the file. An undecoded
 separator merges `expires` into `md5`, causing a separate CDN 403 even when
 search and browser verification succeed.
+
+The opt-in live Playwright check searches for Kafka on the Shore, verifies the
+exact OceanofPDF title/author on desktop and phone, and opens the desktop edition
+without starting a download. Supply a short-lived test session in a private file:
+
+```sh
+PIMEDIA_TEST_TOKEN_FILE=/path/to/private-test-session npx playwright test tests/e2e/books-ocean-live.spec.js --workers=1
+```
+
+It skips unless the file is explicitly supplied. Traces and video are disabled to
+avoid recording authenticated requests. Revoke the test session and remove its
+file after testing. The isolated ranking/request tests run with
+`node --test tests/books-search.test.cjs`.

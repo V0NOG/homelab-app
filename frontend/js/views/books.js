@@ -3281,13 +3281,19 @@ function booksView() {
         .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
       const q = normalize(query);
       const title = normalize(this.bookTitle(item));
-      const author = normalize(this.bookAuthor(item));
-      const words = q.split(/\s+/).filter(Boolean);
-      const titleCoverage = words.length ? words.filter(word => title.split(/\s+/).includes(word)).length / words.length : 0;
+      const words = this.bookSuggestionWords(query);
+      const titleWords = this.bookSuggestionWords(this.bookTitle(item));
+      const authorWords = this.bookSuggestionWords(this.bookAuthor(item));
+      const exactTitleAndAuthor = titleWords.length > 0
+        && titleWords.every(word => words.includes(word))
+        && words.every(word => titleWords.includes(word) || authorWords.includes(word));
+      const titleMatches = words.filter(word => titleWords.includes(word)).length;
+      const titleCoverage = words.length ? titleMatches / words.length : 0;
+      const titlePrecision = titleWords.length ? titleMatches / titleWords.length : 0;
       const source = String(item._src || item.source || '').toLowerCase();
-      return (title === q ? 120 : (title.startsWith(q) ? 70 : 0))
-        + titleCoverage * 45
-        + (author && q.includes(author) ? 18 : 0)
+      return (title === q || exactTitleAndAuthor ? 120 : (title.startsWith(q) ? 70 : 0))
+        + titleCoverage * 45 + titlePrecision * 45
+        + (authorWords.length ? authorWords.filter(word => words.includes(word)).length / authorWords.length * 18 : 0)
         + (source === 'oceanofpdf' ? 30 : (source === 'gutenberg' ? 12 : 0))
         + (item.direct_download ? 12 : 0)
         + (item._suggestionKind === 'catalog' ? 8 : 0);

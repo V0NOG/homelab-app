@@ -34,10 +34,12 @@ function deferred() {
 
 test('the exact OceanofPDF edition leads title, author and by-author searches', () => {
   const books = view();
-  books.bookSuggestionResults = [catalogEdition, oceanEdition];
+  const anthology = { ...oceanEdition, title: 'Novels by Haruki Murakami: Norwegian Wood, Kafka on the Shore, the Wind-Up Bird Chronicle', author: 'Books LLC' };
+  books.bookSuggestionResults = [anthology, catalogEdition, oceanEdition];
   for (const query of ['Kafka on the Shore', 'Kafka on the Shore by Murakami', 'Murakami Kafka Shore']) {
     books.query = query;
     assert.equal(books.bookSuggestionItems()[0].source, 'oceanofpdf', query);
+    assert.equal(books.bookSuggestionItems()[0].title, 'Kafka on the Shore', query);
   }
   books.query = 'Kafka on the Shore by another author';
   assert.equal(books.bookSuggestionItems().length, 0);
