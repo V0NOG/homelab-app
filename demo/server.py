@@ -128,6 +128,30 @@ def manga_item(index: int, row: tuple[str, str, str, str]) -> dict:
 MANGA = [manga_item(i, row) for i, row in enumerate(MANGA_ROWS, 1)]
 
 
+def manga_discover() -> dict:
+    rows = [
+        ("because:chainsaw man", "Because you read Chainsaw Man", "Readers of this series also loved these.", "Action"),
+        ("trending", "Trending now", "What manga readers are picking up this week.", "Fantasy"),
+        ("popular", "Most popular", "The series everyone has read.", "Drama"),
+        ("genre:action", "Action picks", "A genre you read a lot.", "Action"),
+        ("manhwa", "Popular manhwa", "Korean webtoons people are reading now.", "Romance"),
+        ("top", "Top rated", "The highest scored series of all time.", "Mystery"),
+    ]
+    sections = []
+    for r, (key, title, subtitle, genre) in enumerate(rows):
+        items = []
+        for n in range(12):
+            name = f"Demo {genre} Series {r * 12 + n + 1}"
+            items.append({
+                "source": "anilist", "source_id": str(9000 + r * 12 + n), "title": name, "aliases": [],
+                "cover_url": art(name), "genres": [genre, "Drama"], "score": 70 + (n * 3) % 25,
+                "chapters": 40 + n * 9, "status": "Ongoing" if n % 2 else "Completed",
+                "kind": "Manhwa" if key == "manhwa" else "Manga", "reason": title,
+            })
+        sections.append({"key": key, "title": title, "subtitle": subtitle, "items": items})
+    return {"sections": sections, "errors": [], "provider": "anilist", "genres": ["Action", "Fantasy", "Drama"]}
+
+
 def watch_card(index: int, row: tuple[str, int, str, str], progress: float = 0) -> dict:
     """The card shape /api/v1/watch/* returns for one Jellyfin item."""
     title, year, kind, overview = row
@@ -350,6 +374,7 @@ class DemoData:
         if path == "/api/v1/manga/sources": return 200, {"sources": [{"id": "mangakatana", "name": "MangaKatana", "enabled": True, "healthy": True}, {"id": "mgeko", "name": "MangaGeko", "enabled": True, "healthy": True}, {"id": "asurascans", "name": "Asura Scans", "enabled": True, "healthy": True}]}
         if path == "/api/v1/manga/library": return 200, {"items": MANGA[:4]}
         if path == "/api/v1/manga/recommendations": return 200, {"items": MANGA, "errors": []}
+        if path == "/api/v1/manga/discover": return 200, manga_discover()
         if path == "/api/v1/manga/recommendations/seeds" or path == "/api/v1/manga/search": return 200, {"items": MANGA, "results": MANGA}
         if "/api/v1/manga/series/" in path:
             # Every chapter from 1, merged from two sources, like the real reader.
