@@ -1726,6 +1726,7 @@ function servicesView() {
       return {
         account: 'Account',
         apps: 'Apps',
+        playback: 'Playback',
         ereaders: 'Kindle & Kobo',
         health: 'Server',
         storage: 'Storage',

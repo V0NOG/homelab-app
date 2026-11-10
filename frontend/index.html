@@ -35,10 +35,10 @@
   <link rel="stylesheet" href="/css/books.css?v=1" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=5" />
   <link rel="stylesheet" href="/css/polish.css?v=2" />
-  <link rel="stylesheet" href="/css/settings-kit.css?v=1" />
+  <link rel="stylesheet" href="/css/settings-kit.css?v=2" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '523';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '524';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -4597,7 +4597,7 @@
   ════════════════════════════════════════════════════════ -->
   <div x-show="$store.app.activeTab==='settings'" x-data="servicesView()" x-init="PiMediaLazyInit($data, 'settings')" class="wrap settingsPageOverlay" :class="{'pmSettingsDetail':mobileSettingsDetail}" @click.self="$store.app.closeSettingsPage()" @keydown.escape.window="$store.app.activeTab==='settings' && !settingsActionDialog.open && $store.app.closeSettingsPage()" x-cloak>
     <section class="pmMobileUtility pmSettingsMobile" x-show="!mobileSettingsDetail" x-cloak>
-      <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your PiMedia</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery'],['apps','Phone & tablet apps','Android app and iPhone home screen']]},{label:'PiMedia',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-html="pmSettingIcon(row[0])"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 8v8"/></svg></span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
+      <header class="pmMobileTop"><button class="pmMobileBrand" type="button" @click="PiMediaGlass.openSwitcher($el)"><small x-text="username + ' · ' + (role||'user')"></small><strong>Settings</strong></button><span><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></span></header><main class="pmMobileBody"><section class="pmMobileHero violet"><span>Your PiMedia</span><h2>One place for your account and devices.</h2><p>Personal delivery devices stay private to your signed-in account.</p></section><template x-for="group in [{label:'Account',rows:[['account','Profile & session','Username, role and sign out'],['ereaders','Linked e-readers','Kindle and Kobo delivery'],['apps','Phone & tablet apps','Android app and iPhone home screen'],['playback','Playback','Crossfade between songs']]},{label:'PiMedia',rows:[['health','Service health','Status and uptime'],['storage','Storage','NAS capacity and cleanup'],['library','Library','Scans and duplicate cleanup']]},{label:'Preferences',rows:[['manga','Manga sources','Search source settings'],['navidrome','Music services','Navidrome library repairs'],['help','Help & addresses','LAN and Tailscale links']]}]" :key="group.label"><section class="pmMobileSettingsGroup"><header><small x-text="group.label"></small></header><template x-for="row in group.rows" :key="row[0]"><button type="button" @click="openMobileSettingsSection(row[0])"><span class="pmMobileRowIcon setting" x-html="pmSettingIcon(row[0])"></span><span><strong x-text="row[1]"></strong><small x-text="row[2]"></small></span><i>›</i></button></template></section></template><section class="pmMobileSettingsGroup" x-show="isAdmin"><header><small>Administration</small></header><button @click="openMobileSettingsSection('users')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg></span><span><strong>Users</strong><small>Accounts and access</small></span><i>›</i></button><button @click="openMobileSettingsSection('updates')"><span class="pmMobileRowIcon setting"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 4-4 4 4M12 8v8"/></svg></span><span><strong>Updates</strong><small>Version and deployment status</small></span><i>›</i></button></section></main>
       <div class="pmMobileAppSheet" :class="{show:mobileAppSwitcherOpen}" @click.self="mobileAppSwitcherOpen=false"><div><header><span><small>PiMedia</small><strong>Go somewhere else</strong><p>Open another workspace on your server.</p></span><button @click="mobileAppSwitcherOpen=false">×</button></header><div class="pimediaMobileAppGrid"><template x-for="app in [{id:'activity',n:'Home'},{id:'torrent_cinema',n:'Watch'},{id:'music_cinema',n:'Music'},{id:'books',n:'Books'},{id:'manga_cinema',n:'Manga'},{id:'offline',n:'Offline'},{id:'files',n:'Files'},{id:'workout',n:'Workout'},{id:'settings',n:'Settings'}]" :key="app.id"><button type="button" :class="{active:app.id==='settings'}" @click="mobileVisitApp(app.id)"><span class="pimediaMobileAppIcon"><svg viewBox="0 0 24 24" x-html="$store.app.mobileAppIcon(app.id)"></svg></span><span x-text="app.n"></span><small x-text="app.id==='settings'?'You are here':'Open workspace'"></small></button></template></div></div></div>
     </section>
     <header class="pmMobileSettingsDetailTop" x-show="mobileSettingsDetail" x-cloak><button type="button" @click="mobileSettingsDetail=false" aria-label="Back to all settings">‹</button><span><small>Settings</small><strong x-text="mobileSettingsTitle()"></strong></span><button type="button" @click="$store.app.closeSettingsPage()" aria-label="Close settings">×</button></header>
@@ -4616,6 +4616,7 @@
           <button class="settingsNavBtn" :class="{active:section==='account'}" @click="switchSection('account')"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 2.7-7 8-7s8 2 8 7"/></svg><span>Account</span></button>
           <button class="settingsNavBtn" :class="{active:section==='ereaders'}" @click="switchSection('ereaders')"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 6h6M9 10h6M9 14h4"/></svg><span>Kindle &amp; Kobo</span></button>
           <button class="settingsNavBtn" :class="{active:section==='apps'}" @click="switchSection('apps')"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span>Apps</span></button>
+          <button class="settingsNavBtn" :class="{active:section==='playback'}" @click="switchSection('playback')"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Playback</span></button>
           <button class="settingsNavBtn" :class="{active:section==='help'}" @click="switchSection('help')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.2.9-1.2 1.8M12 17h.01"/></svg><span>Help</span></button>
           <small class="settingsNavLabel">Server</small>
           <button class="settingsNavBtn" :class="{active:section==='health' || section==='storage'}"  @click="switchSection('health')"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/><ellipse cx="18" cy="5" rx="3" ry="1.5"/></svg><span>Server</span></button>
@@ -5543,6 +5544,22 @@
           </template>
 
           <!-- E-Readers (Kindle + Kobo) -->
+          <div x-show="section==='playback'" x-cloak class="gsPlaybackPane" x-data="{ get p() { return Alpine.store('previewPlayer') } }">
+            <h2 class="title" style="margin:0 0 6px;">Playback</h2>
+            <p class="gsAppsLead">Music settings for this device.</p>
+            <section class="gsXfCard">
+              <div class="gsXfRow">
+                <span><b>Crossfade</b><small>Start the next song early and blend it into the one that's ending, so there's no hard cut between songs.</small></span>
+                <button type="button" class="lkSw" role="switch" aria-label="Crossfade" :class="{on: p.crossfade && p.crossfadeSupported}" :aria-checked="(p.crossfade && p.crossfadeSupported) ? 'true' : 'false'" :disabled="!p.crossfadeSupported" @click="p.setCrossfade(!p.crossfade)"></button>
+              </div>
+              <label class="gsXfRow gsXfSlider" :class="{off: !p.crossfade || !p.crossfadeSupported}">
+                <span><b>Overlap</b><small x-text="p.crossfadeSeconds + (p.crossfadeSeconds === 1 ? ' second' : ' seconds')"></small></span>
+                <input type="range" min="1" max="12" step="1" :value="p.crossfadeSeconds" @input="p.setCrossfadeSeconds($event.target.value)" :disabled="!p.crossfade || !p.crossfadeSupported" aria-label="Crossfade length in seconds">
+              </label>
+              <p class="gsXfNote" x-show="!p.crossfadeSupported">iPhone and iPad don't let web apps fade a song's volume, so crossfade can't run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.</p>
+            </section>
+          </div>
+
           <div x-show="section==='apps'" x-cloak class="gsAppsPane">
             <h2 class="title" style="margin:0 0 6px;">Phone &amp; tablet apps</h2>
             <p class="gsAppsLead">Use PiMedia on your phone or tablet. Scan this code with the Homeport app, or with your phone's camera to open PiMedia in the browser.</p>
@@ -9467,9 +9484,9 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=326"></script>
-<script defer src="/js/api.js?v=523"></script>
+<script defer src="/js/api.js?v=524"></script>
 <script defer src="/js/offline.js?v=417"></script>
-<script defer src="/js/app.js?v=472"></script>
+<script defer src="/js/app.js?v=473"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=454"></script>
@@ -9483,14 +9500,14 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=423"></script>
-<script defer src="/js/views/books.js?v=523"></script>
+<script defer src="/js/views/books.js?v=524"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=523"></script>
+<script defer src="/js/phone/pm3.js?v=524"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

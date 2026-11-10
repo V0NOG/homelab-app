@@ -941,3 +941,9 @@ label.sfield { cursor: text; }
 @keyframes bIn { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes bKen { from { transform: scale(1.08); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bhero, .bhero .bhi, .bgrid .pc { animation: none; } }
+
+/* Settings → Playback: crossfade length slider */
+.xfrow { gap: 14px; }
+.xfrow .xfr { flex: 0 1 46%; min-width: 120px; height: 28px; accent-color: var(--green); }
+.xfoff { opacity: .45; }
+.xfoff .xfr { pointer-events: none; }
