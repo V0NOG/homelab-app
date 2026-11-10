@@ -616,6 +616,46 @@ async def equivalent_series_candidates(
     return await _mapped_series_candidates(primary, refresh=refresh)
 
 
+async def series_sources(source: str, source_id: str, title: str = "", refresh: bool = False) -> list[dict[str, Any]]:
+    """Every source that carries this series, with its chapter count, for the source picker."""
+    candidates = await equivalent_series_candidates(source, source_id, title=title, refresh=refresh)
+
+    async def describe(candidate: dict[str, Any]) -> dict[str, Any] | None:
+        key = str(candidate.get("source") or "")
+        sid = str(candidate.get("source_id") or "")
+        if key not in SOURCES or not sid:
+            return None
+        try:
+            data = await asyncio.wait_for(get_chapters(key, sid, limit=2000), timeout=15.0)
+            chapters = data.get("chapters") or []
+        except Exception as exc:
+            logger.info("manga source picker skipped source=%s source_id=%s: %s", key, sid, exc)
+            chapters = []
+        # Entries with no chapters are dead duplicates, except the one being read.
+        if not chapters and (key, sid) != (source, source_id):
+            return None
+        return {
+            "source": key,
+            "source_id": sid,
+            "label": SOURCES[key].label,
+            "title": candidate.get("title") or title,
+            "chapter_count": len(chapters),
+            "latest_chapter": chapters[0].get("chapter") if chapters else "",
+            "current": (key, sid) == (source, source_id),
+        }
+
+    rows = [row for row in await asyncio.gather(*(describe(c) for c in candidates)) if row]
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        k = (row["source"], row["source_id"])
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(row)
+    return out
+
+
 async def get_series_with_chapters(source: str, source_id: str, refresh: bool = False, limit: int = 2000) -> dict[str, Any]:
     primary = await get_series(source, source_id, refresh=refresh)
     candidates = await _mapped_series_candidates(primary, refresh=refresh)

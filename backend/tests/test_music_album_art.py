@@ -152,3 +152,25 @@ def test_song_lookup_asks_musicbrainz_for_the_album_then_gets_sharp_art(monkeypa
     out = asyncio.run(art._find_song_album(None, "Blur", "Coffee & TV"))
     assert seen["album"] == "13"
     assert out[0][0]["large"] == "L13" and out[-1][1] == "caa"
+
+
+def test_failed_lookup_is_only_a_short_miss(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(art, "_cache_root", lambda: tmp_path)
+
+    async def rate_limited(client, artist, title, album):
+        art._note_failure()  # e.g. iTunes 429
+        return []
+
+    async def no_match(client, artist, title, album):
+        return []
+
+    monkeypatch.setattr(art, "_lookup", rate_limited)
+    assert asyncio.run(art.album_art("Massive Attack", "Angel", "Mezzanine")) is None
+    info = json.loads((tmp_path / (art.cache_key("Massive Attack", "Angel", "Mezzanine") + ".json")).read_text())
+    assert info["miss"] and info["ttl"] == art._SOFT_MISS_TTL
+
+    monkeypatch.setattr(art, "_lookup", no_match)
+    assert asyncio.run(art.album_art("Nobody", "Nothing", "")) is None
+    info = json.loads((tmp_path / (art.cache_key("Nobody", "Nothing", "") + ".json")).read_text())
+    assert info["ttl"] == art._MISS_TTL

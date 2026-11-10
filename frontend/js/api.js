@@ -594,6 +594,8 @@ const API = (() => {
       get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}?${qs({ refresh })}`, { timeoutMs: 45000 }),
     mangaChapters: (source, sourceId, refresh = false, limit = 200) =>
       get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}/chapters?${qs({ refresh, limit })}`, { timeoutMs: 45000 }),
+    mangaSeriesSources: (source, sourceId, title = '', refresh = false) =>
+      get(`/api/v1/manga/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceId)}/sources?${qs({ title, refresh })}`, { timeoutMs: 30000 }),
     mangaChapterPages: (source, chapterId, data_saver = true) =>
       get(`/api/v1/manga/chapters/${encodeURIComponent(source)}/${encodeURIComponent(chapterId)}/pages?${qs({ data_saver })}`, { timeoutMs: 45000 }),
     mangaLibrary: () => cachedGet('/api/v1/manga/library', { cacheMs: 30000, staleMs: 3600000, persistent: true }),
