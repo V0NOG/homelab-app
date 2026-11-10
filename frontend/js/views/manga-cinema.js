@@ -38,6 +38,14 @@ function mangaCinemaView() {
 	    readerDim: Math.max(0, Math.min(80, Number.parseInt(localStorage.getItem('hl_manga_reader_dim') || '0', 10) || 0)),
 	    readerZoom: Math.max(0.5, Math.min(3, Number.parseFloat(localStorage.getItem('hl_manga_reader_zoom') || '1') || 1)),
 	    readerControlsVisible: true,
+	    readerLoadedPages: {},
+	    readerSlow: false,
+	    mangaSourceRows: [],
+	    mangaSourcesLoading: false,
+	    mangaSourceMenuOpen: false,
+	    mangaSourcePrefTick: 0,
+	    _mangaSourcesFor: '',
+	    _sourceChapterLists: {},
 	    readerOverlay: '',
 	    readerSettingsTab: 'layout',
 	    readerChapterSearch: '',
@@ -433,9 +441,153 @@ function mangaCinemaView() {
 	    },
 
 	    async mangaMobileChooseSource(row) {
-	      if (!row?.source || !row?.source_id) return;
-	      try { localStorage.setItem(`hl_manga_mobile_source:${String(this.selected?.title || '').toLowerCase()}`, JSON.stringify({ source: row.source, source_id: row.source_id })); } catch {}
-	      await this.openSeries({ ...this.selected, source: row.source, source_id: row.source_id, title: row.title || this.selected?.title });
+	      await this.chooseMangaSource(row);
+	    },
+
+	    // ---- Source picker ------------------------------------------------
+	    // A series can be on several sites. The person picks which one to read
+	    // from; the choice is remembered per title (shared with the phone UI)
+	    // and every chapter they open is taken from that source when it has it.
+	    mangaSourcePrefKey(series = this.selected) {
+	      const title = String(series?.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+	      return title ? `hl_manga_source_pref:${title}` : '';
+	    },
+
+	    mangaSourcePref(series = this.selected) {
+	      const key = this.mangaSourcePrefKey(series);
+	      if (!key) return null;
+	      try {
+	        const row = JSON.parse(localStorage.getItem(key) || 'null');
+	        return row?.source && row?.source_id ? row : null;
+	      } catch { return null; }
+	    },
+
+	    setMangaSourcePref(row, series = this.selected) {
+	      const key = this.mangaSourcePrefKey(series);
+	      if (!key) return;
+	      try {
+	        if (row?.source && row?.source_id) localStorage.setItem(key, JSON.stringify({ source: row.source, source_id: row.source_id, label: row.label || '' }));
+	        else localStorage.removeItem(key);
+	      } catch { /* private mode */ }
+	      this.mangaSourcePrefTick += 1;
+	    },
+
+	    mangaSourceActive(row) {
+	      void this.mangaSourcePrefTick;
+	      const pref = this.mangaSourcePref();
+	      if (!row) return !pref;
+	      return !!pref && pref.source === row.source && pref.source_id === row.source_id;
+	    },
+
+	    mangaSourceSummary() {
+	      void this.mangaSourcePrefTick;
+	      const pref = this.mangaSourcePref();
+	      return pref ? (pref.label || this.sourceLabel(pref.source)) : 'Best available';
+	    },
+
+	    mangaSourceList() {
+	      const rows = this.mangaSourceRows?.length ? this.mangaSourceRows : this.mangaMobileSourceRows();
+	      return rows.map(row => ({ ...row, label: row.label || this.sourceLabel(row.source) }));
+	    },
+
+	    async loadMangaSources(force = false) {
+	      const series = this.selected;
+	      if (!series?.source || !series?.source_id) return [];
+	      const key = `${series.source}:${series.source_id}`;
+	      if (!force && this._mangaSourcesFor === key && this.mangaSourceRows.length) return this.mangaSourceRows;
+	      this._mangaSourcesFor = key;
+	      this.mangaSourcesLoading = true;
+	      try {
+	        const data = await API.mangaSeriesSources(series.source, series.source_id, series.title || '', force);
+	        if (this._mangaSourcesFor !== key) return this.mangaSourceRows;
+	        this.mangaSourceRows = (data?.sources || []).filter(row => row?.source && row?.source_id);
+	      } catch (e) {
+	        if (this._mangaSourcesFor === key && !this.mangaSourceRows.length) this.mangaSourceRows = [];
+	      } finally {
+	        if (this._mangaSourcesFor === key) this.mangaSourcesLoading = false;
+	      }
+	      return this.mangaSourceRows;
+	    },
+
+	    async sourceChapterList(row) {
+	      const key = `${row.source}:${row.source_id}`;
+	      if (this._sourceChapterLists[key]) return this._sourceChapterLists[key];
+	      const data = await API.mangaChapters(row.source, row.source_id, false, 2000);
+	      const rows = this.normalizeChapters(data?.chapters || []);
+	      this._sourceChapterLists = { ...this._sourceChapterLists, [key]: rows };
+	      return rows;
+	    },
+
+	    async chapterFromSource(row, chapter) {
+	      if (!row?.source || !chapter) return null;
+	      if (chapter.source === row.source && chapter.source_id) return chapter;
+	      const wanted = this.chapterNumber(chapter.chapter ?? chapter.chapter_number);
+	      if (wanted === null) return null;
+	      const rows = await this.sourceChapterList(row);
+	      return rows.find(item => this.chapterNumber(item.chapter ?? item.chapter_number) === wanted) || null;
+	    },
+
+	    // Swap each chapter in the list for the preferred source's copy, so the
+	    // list, Continue, Next and Previous all read from the chosen site.
+	    async applyMangaSourcePref() {
+	      const pref = this.mangaSourcePref();
+	      if (!pref || !this.chapters.length) return;
+	      const forKey = this.selected ? `${this.selected.source}:${this.selected.source_id}` : '';
+	      let rows;
+	      try { rows = await this.sourceChapterList(pref); } catch { return; }
+	      if (!this.selected || `${this.selected.source}:${this.selected.source_id}` !== forKey) return;
+	      const byNumber = new Map();
+	      rows.forEach(item => {
+	        const n = this.chapterNumber(item.chapter ?? item.chapter_number);
+	        if (n !== null && !byNumber.has(n)) byNumber.set(n, item);
+	      });
+	      let changed = false;
+	      const next = this.chapters.map(chapter => {
+	        const n = this.chapterNumber(chapter.chapter ?? chapter.chapter_number);
+	        const match = n === null ? null : byNumber.get(n);
+	        if (!match || (match.source === chapter.source && match.source_id === chapter.source_id)) return chapter;
+	        changed = true;
+	        return match;
+	      });
+	      if (changed) this.chapters = next;
+	    },
+
+	    async chooseMangaSource(row) {
+	      this.setMangaSourcePref(row && row.source ? row : null);
+	      this.mangaSourceMenuOpen = false;
+	      if (row?.source) {
+	        await this.applyMangaSourcePref();
+	        Alpine.store('app')?.toast?.(`Reading ${this.selected?.title || 'this series'} from ${row.label || this.sourceLabel(row.source)}`, 'ok');
+	      } else if (this.selected) {
+	        // Back to the merged list the server picked.
+	        await this.openSeries(this.selected, false, { keepSection: this.section !== 'detail' });
+	      }
+	    },
+
+	    async switchReaderSource(row) {
+	      const current = this.readerChapter;
+	      this.mangaSourceMenuOpen = false;
+	      if (!row?.source || !current) return;
+	      if (row.source === current.source && row.source_id && current.series_source_id === row.source_id) return;
+	      this.readerStatus = `Looking for chapter ${current.chapter || ''} on ${row.label || this.sourceLabel(row.source)}…`;
+	      let match = null;
+	      try { match = await this.chapterFromSource(row, current); } catch (e) { match = null; }
+	      if (!match) {
+	        Alpine.store('app')?.toast?.(`${row.label || this.sourceLabel(row.source)} doesn't have chapter ${current.chapter || ''}`, 'warn');
+	        return;
+	      }
+	      this.setMangaSourcePref(row);
+	      this.applyMangaSourcePref();
+	      await this.openChapter(match, { returnSection: this._readerReturnSection, keepSource: true, pageIndex: 0 });
+	    },
+
+	    async openMangaSourceMenu() {
+	      this.mangaSourceMenuOpen = !this.mangaSourceMenuOpen;
+	      if (this.mangaSourceMenuOpen) await this.loadMangaSources();
+	    },
+
+	    readerFailedPageCount() {
+	      return Object.keys(this.readerImageErrors || {}).length;
 	    },
 
 	    mangaMobileLatestChapter() {
@@ -647,6 +799,7 @@ function mangaCinemaView() {
       }
 	      if (stored && !refresh) {
 	        this.detailLoading = false;
+	        this.applyMangaSourcePref();
 	        this.refreshSeriesDetail(optimistic, key, source, sourceId, false, loadSeq);
 	        return;
 	      }
@@ -694,6 +847,7 @@ function mangaCinemaView() {
 	      this.selected = normalized;
 	      this.chapters = this.normalizeChapters(normalized.chapters || []);
 	      this.chapterStatus = normalized.chapter_status || normalized.chapterStatus || null;
+	      this.applyMangaSourcePref();
 	    },
 
 	    chapterDetailStatus(source, qualifier = '') {
@@ -1005,6 +1159,16 @@ function mangaCinemaView() {
 	    async openChapter(chapter, opts = {}) {
       if (!chapter) return;
       const loadSeq = ++this._readerLoadSeq;
+      const pref = opts.keepSource ? null : this.mangaSourcePref();
+      if (pref && pref.source !== chapter.source && !this.isChapterOffline?.(chapter)) {
+        // Read from the source the person picked for this series when it has the chapter.
+        const match = await Promise.race([
+          this.chapterFromSource(pref, chapter).catch(() => null),
+          new Promise(resolve => setTimeout(() => resolve(null), 8000)),
+        ]);
+        if (loadSeq !== this._readerLoadSeq) return;
+        if (match) chapter = match;
+      }
       const key = this.chapterCacheKey(chapter);
       const resumePageIndex = opts.pageIndex === undefined
         ? this.savedReaderPage(chapter)
@@ -1024,6 +1188,9 @@ function mangaCinemaView() {
       if (this.section !== 'reader') this.readerControlsVisible = true;
       this.readerOverlay = '';
       this.readerImageErrors = {};
+      this.readerLoadedPages = {};
+      this.readerSlow = false;
+      clearTimeout(this._readerSlowTimer);
       this.readerStatus = `Loading chapter ${chapter.chapter || ''} from ${this.sourceLabel(chapter.source)}...`;
       this.setSection('reader');
       this.resetReaderScroll('auto', resumePageIndex);
@@ -1034,6 +1201,7 @@ function mangaCinemaView() {
         this.readerPages = cachedPages;
         this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, cachedPages.length - 1));
         this.warmReaderPages(cachedPages);
+        this.startReaderSlowWatch();
         this.readerStatus = `${cachedPages.length} cached pages loaded`;
         this.readerLoading = false;
         this.recordRead(chapter, this.readerPageIndex).catch(() => {});
@@ -1057,6 +1225,7 @@ function mangaCinemaView() {
         this.readerPages = pages;
         this.readerPageIndex = Math.min(resumePageIndex, Math.max(0, pages.length - 1));
         this.warmReaderPages(pages);
+        this.startReaderSlowWatch();
         this._chapterPageCache = { ...this._chapterPageCache, [key]: pages };
         this.readerStatus = pages.length
           ? `${pages.length} page${pages.length === 1 ? '' : 's'} loaded`
@@ -1281,7 +1450,8 @@ function mangaCinemaView() {
     },
 
     openReaderOverlay(name) {
-      this.readerOverlay = ['settings', 'chapters', 'pages', 'shortcuts', 'report'].includes(name) ? name : '';
+      this.readerOverlay = ['settings', 'chapters', 'pages', 'shortcuts', 'report', 'sources'].includes(name) ? name : '';
+      if (name === 'sources') this.loadMangaSources();
       this.readerControlsVisible = true;
     },
 
@@ -1707,7 +1877,25 @@ function mangaCinemaView() {
       this.readerImageErrors = { ...this.readerImageErrors, [index]: true };
     },
 
+    readerPageLoaded(index) {
+      return !!this.readerLoadedPages[index];
+    },
+
+    // The first pages of a slow source can take a long time through the
+    // image proxy. Say so instead of leaving empty frames on screen.
+    startReaderSlowWatch() {
+      clearTimeout(this._readerSlowTimer);
+      this.readerSlow = false;
+      const seq = this._readerLoadSeq;
+      this._readerSlowTimer = window.setTimeout(() => {
+        if (seq !== this._readerLoadSeq || !this.readerPages.length) return;
+        if (!Object.keys(this.readerLoadedPages).length) this.readerSlow = true;
+      }, 12000);
+    },
+
     onCinemaReaderImageLoad(index) {
+      if (!this.readerLoadedPages[index]) this.readerLoadedPages = { ...this.readerLoadedPages, [index]: true };
+      if (this.readerSlow) this.readerSlow = false;
       if (!this.readerImageErrors[index]) return;
       const errors = { ...this.readerImageErrors };
       delete errors[index];
