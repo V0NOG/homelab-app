@@ -1511,6 +1511,20 @@ document.addEventListener('alpine:init', () => {
     _autoplayFor: '',
     _autoplayPromise: null,
     _audioEl: null,
+    // Crossfade: the next song starts a few seconds early and fades in while
+    // the current one fades out. Per device, set in Settings → Playback.
+    crossfade: (() => { try { return localStorage.getItem('hl_music_crossfade') === 'on'; } catch { return false; } })(),
+    crossfadeSeconds: (() => { try { const v = Number(localStorage.getItem('hl_music_crossfade_secs') || 6); return v >= 1 && v <= 12 ? Math.round(v) : 6; } catch { return 6; } })(),
+    crossfadeSupported: (() => {
+      try { const t = document.createElement('audio'); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; }
+    })(),
+    _xfTail: null,
+    _xfPrepKey: '',
+    _xfSkipKey: '',
+    _xfAdvancing: false,
+    _xfFadeIn: false,
+    _xfSwitchedAt: 0,
+    _xfTimer: null,
     _shouldAutoplay: false,
     _ignoreErrorsUntil: 0,
     _warmPromises: {},
@@ -1591,6 +1605,7 @@ document.addEventListener('alpine:init', () => {
       const key = item?.key || item?.id || item?.url || '';
       const url = item?.url || item?.webpage_url || item?.streamUrl || '';
       if (!key || !url) return;
+      const crossfadeIn = !!this._xfAdvancing;
       if (this.openKey === key && this.active) {
         this.toggle();
         return;
@@ -1613,6 +1628,12 @@ document.addEventListener('alpine:init', () => {
       const reusableAudio = this._audioEl;
       this.close(false);
       this._audioEl = reusableAudio;
+      this._xfAdvancing = false;
+      // A crossfade starts the new song silent and fades it in (onTimeUpdate).
+      // Any other change of song plays at full volume straight away.
+      this._xfFadeIn = crossfadeIn && normalised.mediaKind !== 'audiobook' && normalised.mediaKind !== 'video';
+      if (reusableAudio) { try { reusableAudio.volume = this._xfFadeIn ? 0 : 1; } catch {} }
+      if (this._xfFadeIn) this._xfTick();
       this.openKey = key;
       this.item = normalised;
       this.queue = (Array.isArray(queue) ? queue : [])
@@ -1970,6 +1991,11 @@ document.addEventListener('alpine:init', () => {
       if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
+      // During a crossfade the old song keeps fading out on its own element.
+      if (!this._xfAdvancing) {
+        this._xfStop();
+        if (a) { try { a.volume = 1; } catch {} }
+      }
       this._audioEl = null;
       this._nextPreloadKey = '';
       this._prebufferedNext = null;
@@ -2233,6 +2259,9 @@ document.addEventListener('alpine:init', () => {
     },
 
     onPause() {
+      // Pausing during a crossfade also stops the song that was fading out.
+      // The pause that close() sends while switching songs does not count.
+      if (this._xfTail && this._audioEl?.paused && Date.now() - this._xfSwitchedAt > 1500) this._xfStopTail();
       this.playing = false;
       try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
@@ -2254,6 +2283,8 @@ document.addEventListener('alpine:init', () => {
       if (this.duration && (remaining <= 30 || this.time / this.duration >= 0.78)) {
         this.prebufferNext();
       }
+      if (this._xfFadeIn) this._xfApply();
+      else this._maybeCrossfade(a);
       if (this.duration && this.time >= this.duration - 0.2) {
         this.playing = false;
       }
@@ -2565,6 +2596,131 @@ document.addEventListener('alpine:init', () => {
       this.audioUrl = fallback;
       this._armLoadTimeout();
       return true;
+    },
+
+    // ── Crossfade ───────────────────────────────────────────────────────────
+    // The page keeps ONE <audio> element for music (it holds the lock-screen
+    // session, see play()). So at the crossfade point the end of the current
+    // song moves to a separate element (_xfTail) and fades out there, while
+    // the main element moves on to the next song and fades it in. iPhone and
+    // iPad Safari ignore audio.volume, so crossfade is off there
+    // (crossfadeSupported) and playback works exactly as before.
+    setCrossfade(on) {
+      this.crossfade = !!on;
+      try { localStorage.setItem('hl_music_crossfade', this.crossfade ? 'on' : 'off'); } catch {}
+      if (!this.crossfade) this._xfStop(true);
+    },
+
+    setCrossfadeSeconds(value) {
+      const v = Math.max(1, Math.min(12, Math.round(Number(value) || 6)));
+      this.crossfadeSeconds = v;
+      try { localStorage.setItem('hl_music_crossfade_secs', String(v)); } catch {}
+    },
+
+    _xfCanRun(a) {
+      if (!this.crossfade || !this.crossfadeSupported || !a || a.paused || !this.playing) return false;
+      const kind = this.item?.mediaKind;
+      if (kind === 'audiobook' || kind === 'video' || this.repeat || this._scrubbing) return false;
+      if (this._xfSkipKey === this.openKey || this._xfTail && this._xfPrepKey !== this.openKey) return false;
+      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
+      // Short songs, and the end of the queue while radio picks are still
+      // being fetched, end normally.
+      if (!dur || dur < this.crossfadeSeconds * 3 + 5) return false;
+      if (this._radioAtEnd() || !this.hasNext || !this.nextCandidate()) return false;
+      return true;
+    },
+
+    _maybeCrossfade(a) {
+      if (!this.crossfade || !a) return;
+      const D = this.crossfadeSeconds;
+      const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
+      const remaining = dur - a.currentTime;
+      if (!dur || remaining > D + 6 || remaining < 1) return;
+      if (!this._xfCanRun(a)) return;
+      const tail = this._xfTail;
+      if (!tail) {
+        // A few seconds early, load the end of this song on a second element
+        // so it can take over without a gap.
+        this._xfPrepKey = this.openKey;
+        const el = new Audio();
+        el.preload = 'auto';
+        el.setAttribute('playsinline', '');
+        el.addEventListener('loadedmetadata', () => { try { el.currentTime = Math.max(0, dur - D - 1); } catch {} }, { once: true });
+        el.addEventListener('timeupdate', () => this._xfApply());
+        el.addEventListener('ended', () => this._xfStopTail());
+        el.addEventListener('error', () => { if (this._xfTail === el && !this._xfSwitchedAt) { this._xfSkipKey = this.openKey; this._xfStopTail(); } });
+        this._xfTail = el;
+        this._xfSwitchedAt = 0;
+        try { el.src = a.currentSrc || a.src; el.load(); } catch { this._xfStopTail(); }
+        return;
+      }
+      if (remaining > D || tail._xfStarting || this._xfSwitchedAt) return;
+      // Hand over only when the tail can really play from here. A stream that
+      // can't seek, or isn't buffered yet, ends the song normally instead.
+      const at = a.currentTime + 0.05;
+      let seekable = false;
+      try { for (let i = 0; i < tail.seekable.length; i++) if (tail.seekable.start(i) <= at && tail.seekable.end(i) >= at + 1) seekable = true; } catch {}
+      if (tail.readyState < 2 || !seekable) { if (remaining < D - 2) { this._xfSkipKey = this.openKey; this._xfStopTail(); } return; }
+      tail._xfStarting = true;
+      const fromKey = this.openKey;
+      try { tail.currentTime = at; tail.volume = Math.max(0, Math.min(1, a.volume)); } catch {}
+      tail.play().then(() => {
+        if (this._xfTail !== tail || this.openKey !== fromKey || a.paused || Math.abs(tail.currentTime - a.currentTime) > 1.5) {
+          if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
+          return;
+        }
+        tail._xfFrom = tail.currentTime;
+        tail._xfEnd = Number.isFinite(tail.duration) && tail.duration > 0 ? tail.duration : dur;
+        this._xfSwitchedAt = Date.now();
+        this._xfAdvancing = true;
+        try { this.next(); } finally { this._xfAdvancing = false; }
+        if (this.openKey === fromKey) { this._xfSkipKey = fromKey; this._xfStopTail(); return; }
+        this._xfTick();
+      }).catch(() => {
+        if (this._xfTail === tail) { this._xfSkipKey = fromKey; this._xfStopTail(); }
+      });
+    },
+
+    // Equal-power curves keep the loudness even through the overlap. Both are
+    // driven by media time, so they stay right when timers are throttled in
+    // the background.
+    _xfApply() {
+      const D = Math.max(1, this.crossfadeSeconds);
+      const tail = this._xfTail;
+      if (tail && this._xfSwitchedAt && tail._xfEnd) {
+        const span = Math.max(0.5, tail._xfEnd - tail._xfFrom);
+        const p = Math.max(0, Math.min(1, (tail.currentTime - tail._xfFrom) / span));
+        try { tail.volume = Math.cos(p * Math.PI / 2); } catch {}
+        if (p >= 1 || tail.ended) this._xfStopTail();
+      }
+      if (this._xfFadeIn) {
+        const a = this._audioEl;
+        const p = Math.max(0, Math.min(1, (a?.currentTime || 0) / D));
+        if (a) { try { a.volume = p >= 1 ? 1 : Math.sin(p * Math.PI / 2); } catch {} }
+        if (p >= 1) this._xfFadeIn = false;
+      }
+      if (!this._xfFadeIn && !(this._xfTail && this._xfSwitchedAt)) { clearInterval(this._xfTimer); this._xfTimer = null; }
+    },
+
+    _xfTick() {
+      if (this._xfTimer) return;
+      this._xfTimer = setInterval(() => this._xfApply(), 60);
+    },
+
+    _xfStopTail() {
+      const tail = this._xfTail;
+      this._xfTail = null;
+      this._xfPrepKey = '';
+      this._xfSwitchedAt = 0;
+      if (tail) { try { tail.pause(); tail.removeAttribute('src'); tail.load(); } catch {} }
+    },
+
+    _xfStop(restoreVolume = false) {
+      this._xfStopTail();
+      this._xfFadeIn = false;
+      clearInterval(this._xfTimer);
+      this._xfTimer = null;
+      if (restoreVolume && this._audioEl) { try { this._audioEl.volume = 1; } catch {} }
     },
 
     onError(e) {

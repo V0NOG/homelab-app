@@ -2864,7 +2864,7 @@
   // Text inputs bind to S.ui by data-k; "draft" objects below hold edits until Save.
   const inRow = (k, ph, o = {}) => `<div class="row">${o.label ? `<div class="rt rlab"><div class="r1">${esc(o.label)}</div></div>` : ''}<input class="sinput rowin${o.label ? ' rinr' : ''}" data-k="${k}"${o.enter ? ` data-enter="${o.enter}"` : ''} type="${o.type || 'text'}"${o.mode ? ` inputmode="${o.mode}"` : ''} autocomplete="off" autocapitalize="none" placeholder="${esc(ph)}" value="${esc(ui(k, o.d == null ? '' : o.d))}"></div>`;
   const draft = (k, src) => (S.ui['dr_' + k] || (S.ui['dr_' + k] = JSON.parse(JSON.stringify(src || {}))));
-  const SET_MAP = { '': 'settings', account: 'account', ereaders: 'ereaders', apps: 'apps', help: 'help', health: 'health', storage: 'setclean', users: 'users', library: 'setclean', navidrome: 'navlink', manga: 'setmanga', admin: 'setadmin', env: 'setenv', updates: 'setupdates', appearance: 'appearance' };
+  const SET_MAP = { '': 'settings', account: 'account', ereaders: 'ereaders', apps: 'apps', help: 'help', health: 'health', storage: 'setclean', users: 'users', library: 'setclean', navidrome: 'navlink', manga: 'setmanga', admin: 'setadmin', env: 'setenv', updates: 'setupdates', appearance: 'appearance', playback: 'setplay' };
   R.settings = {
     tab: 'any', large: 'Settings', title: 'Settings',
     body() {
@@ -2874,6 +2874,7 @@
         row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }),
         row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, go: 'navlink' }),
         row({ tile: ['phone', '#34c759'], t: 'Phone apps', chev: 1, go: 'apps' }),
+        row({ tile: ['note', '#af52de'], t: 'Playback', s: 'Crossfade between songs', chev: 1, go: 'setplay' }),
         row({ tile: ['help', '#8e8e93'], t: 'Setup help', chev: 1, go: 'help' }),
       ], { h: 'You' });
       if (admin()) {
@@ -2893,6 +2894,23 @@
       }
       h += group([row({ tile: ['sparkle', '#ff2d55'], t: 'What’s new', v: 'v' + (window.PIMEDIA_ASSET_VERSION || ''), chev: 1, go: 'setupdates' })]);
       return h;
+    },
+  };
+  // Crossfade lives on the shared music player store, so the setting is the
+  // same one the desktop and tablet Settings → Playback pane changes.
+  const xfSecs = n => `${n} ${n === 1 ? 'second' : 'seconds'}`;
+  R.setplay = {
+    tab: 'any', large: 'Playback', title: 'Playback',
+    body() {
+      const pp = store('previewPlayer') || {};
+      const ok = !!pp.crossfadeSupported;
+      const on = ok && !!pp.crossfade;
+      const secs = Number(pp.crossfadeSeconds) || 6;
+      return group([
+        row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '' , cls: ok ? '' : 'xfoff' }),
+        `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">Overlap</div><div class="r2" data-xflabel>${esc(xfSecs(secs))}</div></div>` +
+          `<input class="xfr" type="range" min="1" max="12" step="1" value="${secs}" data-xf${on ? '' : ' disabled'} aria-label="Crossfade length in seconds"></label>`,
+      ], { h: 'Music', f: ok ? 'Saved on this device.' : 'iPhone and iPad don’t let web apps fade a song’s volume, so crossfade can’t run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.' });
     },
   };
   R.setupdates = {
@@ -3612,6 +3630,7 @@
       case 'theme': a$?.setTheme?.(v); render(true); break;
       case 'plat': S.plat = v; LS.set('plat', v); render(true); break;
       case 'glass': S.glass = v; LS.set('glass', v); render(true); break;
+      case 'xftog': { const pp = store('previewPlayer'); pp?.setCrossfade?.(!pp.crossfade); render(true); break; }
       case 'homev': S.homeV = S.homeV === 'billboard' ? 'rows' : 'billboard'; LS.set('homeV', S.homeV); render(true); break;
       case 'optout': LS.set('off', true); S.classic = null; sync(); a$?.toast?.('Classic phone layout on. Add ?pm3=1 to the address to switch back.', 'info', 6000); break;
       case 'dismisshint': a$?.dismissInstallHint?.(); render(true); break;
@@ -3785,6 +3804,13 @@
     if (now) go(); else liveTimer = setTimeout(go, +t.dataset.live || 500);
   }
   function onInput(e) {
+    if (e.target.dataset && e.target.dataset.xf !== undefined) {
+      const pp = store('previewPlayer');
+      pp?.setCrossfadeSeconds?.(e.target.value);
+      const label = e.target.closest('.row')?.querySelector('[data-xflabel]');
+      if (label) label.textContent = xfSecs(Number(pp?.crossfadeSeconds) || 6);
+      return;
+    }
     if (e.target.dataset && e.target.dataset.k) {
       S.ui[e.target.dataset.k] = e.target.value;
       if (e.target.dataset.live) runLive(e.target, false);
