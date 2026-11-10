@@ -1208,19 +1208,65 @@ document.addEventListener('alpine:init', () => {
       return item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category);
     },
 
+    // One classifier for every download type. The Downloads tabs, their
+    // counts and the sidebar/dock badge all use it, so a badge can never
+    // count something the list hides (e.g. a paused torrent).
+    torrentGroup(item) {
+      if (item?.archived || item?.archived_at) return 'archived';
+      const group = String(item?.queue_group || '').toLowerCase();
+      if (['active', 'ready', 'moved', 'failed', 'archived'].includes(group)) return group;
+      const s = String(item?.status || '').toLowerCase();
+      const lifecycle = String(item?.lifecycle_status || '').toLowerCase();
+      if (s === 'failed' || lifecycle === 'failed') return 'failed';
+      if (['moved', 'completed', 'done'].includes(s) || lifecycle === 'moved') return 'moved';
+      if (['ready', 'ready_for_review', 'staging_missing'].includes(s) || lifecycle === 'ready_for_review') return 'ready';
+      return 'active';
+    },
+
+    // Returns attention | review | active | queued | recent | idle.
+    phaseOf(item, type) {
+      if (!item) return 'idle';
+      if (type === 'torrent') {
+        if (item.archived || item.archived_at) return 'idle';
+        const group = this.torrentGroup(item);
+        const status = String(item.status || '').toLowerCase();
+        const state = String(item.ui_state || '').toLowerCase();
+        const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
+        if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') return 'attention';
+        if (group === 'ready' || state === 'review' || action === 'review') return 'review';
+        if (group === 'active') return status === 'queued' ? 'queued' : 'active';
+        if (group === 'moved') return 'recent';
+        return 'idle';
+      }
+      if (type === 'music') {
+        if (item.archived || item.archived_at) return 'idle';
+        const status = String(item.status || '').toUpperCase();
+        if (status === 'FAILED' || status === 'RETRY_LATER') return 'attention';
+        if (status === 'PROCESSING') return 'active';
+        if (status === 'QUEUED') return 'queued';
+        if (status === 'DONE' || status === 'IMPORTED') return 'recent';
+        return 'idle';
+      }
+      if (type === 'video') {
+        if (item.archived) return 'idle';
+        const status = String(item.status || '').toLowerCase();
+        if (status === 'failed') return 'attention';
+        if (status === 'downloading') return 'active';
+        if (['done', 'completed'].includes(status)) return 'recent';
+        return 'queued';
+      }
+      return 'idle';
+    },
+
+    isMovingPhase(phase) {
+      return phase === 'active' || phase === 'queued';
+    },
+
     get activeCount() {
-      const tActive = this.torrentItems.filter(i => {
-        if (this.isBooksTorrent(i) || i.archived_at) return false;
-        // The server's queue_group already sorts finished-but-stopped torrents
-        // into review, so they no longer count as downloads forever.
-        if (i.queue_group) return i.queue_group === 'active';
-        const status = String(i.status || '').toLowerCase();
-        return ['queued','downloading','processing','finalising','moving'].includes(status);
-      }).length;
-      // Music statuses are uppercase from backend
-      const mActive = this.musicItems.filter(i => ['QUEUED','PROCESSING','queued','processing'].includes(i.status)).length;
-      const yActive = this.ytItems.filter(i => i.status === 'downloading').length;
-      return tActive + mActive + yActive;
+      const moving = (items, type) => (items || []).filter(i => this.isMovingPhase(this.phaseOf(i, type))).length;
+      return moving(this.torrentItems.filter(i => !this.isBooksTorrent(i)), 'torrent')
+        + moving(this.musicItems, 'music')
+        + moving(this.ytItems, 'video');
     },
 
     get reviewCount() {

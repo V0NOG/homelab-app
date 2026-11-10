@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '528';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '530';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -7808,9 +7808,8 @@
                      @dragstart.prevent>
                   <template x-for="(item, index) in bookRecommendationItems().slice(0, 16)" :key="'book-rec:' + bookRecommendationKey(item, index)">
                     <button class="mediaCard" type="button" draggable="false" @click="bookCarouselRecommendationClick($event, item)">
-                      <span class="mediaCardArt booksCoverThumb" :class="{'is-empty': !item.coverUrl}">
-                        <img x-show="item.coverUrl" :src="item.coverUrl" @error="item.coverUrl=''" alt="" loading="lazy" />
-                        <span x-show="!item.coverUrl" x-text="bookInitial(item)"></span>
+                      <span class="mediaCardArt booksCoverThumb">
+                        <img :src="bookCoverUrl(item)" @error="handleBookCoverError(item, $event.currentTarget.currentSrc || $event.currentTarget.src)" alt="" loading="lazy" />
                       </span>
                       <span class="mediaCardBody">
                         <strong x-text="item.title"></strong>
@@ -9499,7 +9498,7 @@
 <script defer src="/js/views/torrents.js?v=454"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=430"></script>
+<script defer src="/js/views/queue.js?v=431"></script>
 <script defer src="/js/views/music-cinema.js?v=462"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
@@ -9507,14 +9506,14 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=424"></script>
-<script defer src="/js/views/books.js?v=524"></script>
+<script defer src="/js/views/books.js?v=527"></script>
 <script defer src="/js/views/offline-page.js?v=429"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
 <script defer src="/js/glass-shell.js?v=10"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/phone/pm3.js?v=525"></script>
+<script defer src="/js/phone/pm3.js?v=527"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=1"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

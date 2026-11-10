@@ -151,6 +151,30 @@ def _recent_miss(rel: str) -> bool:
         return False
 
 
+def needs_upgrade(rel: str, path: Path | None, quality=None) -> bool:
+    """True (at most once a day) when a cached cover is too small to look
+    sharp, so callers look for a larger one again. Covers cached before the
+    quality check existed are upgraded this way too."""
+    if path is None:
+        return False
+    quality = quality or cover_quality
+    try:
+        if quality(path.read_bytes()[:262144]) != "low":
+            return False
+        marker = _cache_dir() / f"{cover_key(rel)}.low"
+        if marker.is_file() and time.time() - marker.stat().st_mtime < 24 * 3600:
+            return False
+        marker.touch()
+        return True
+    except OSError:
+        return False
+
+
+def _image_area(data: bytes) -> int:
+    size = image_size(data) or (0, 0)
+    return size[0] * size[1]
+
+
 def _store(rel: str, data: bytes, mime: str, source: str) -> Path | None:
     ext = _IMAGE_EXTS.get(mime)
     if not ext or len(data) < _MIN_IMAGE_BYTES:
@@ -158,6 +182,9 @@ def _store(rel: str, data: bytes, mime: str, source: str) -> Path | None:
     root = _cache_dir()
     key = cover_key(rel)
     dest = root / f"{key}{ext}"
+    for other in _IMAGE_EXTS.values():
+        if other != ext:
+            (root / f"{key}{other}").unlink(missing_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".tmp")
     tmp.write_bytes(data)
     tmp.replace(dest)
@@ -308,27 +335,44 @@ async def _lookup_url(title: str, author: str, isbn: str = "") -> str:
         return ""
 
 
-async def _lookup_urls(title: str, author: str, isbn: str = "") -> list[str]:
-    """Large catalogue covers, best source first. Apple Books has sharp art
-    for most commercial ebooks; the general lookup covers the rest."""
-    from app.services.books import recommendations as book_recommendations
+async def _lookup_urls(title: str, author: str, isbn: str = "", kind: str = "book") -> list[str]:
+    """Large catalogue covers, best source first (Apple Books 1200px, Open
+    Library large, Google Books large; audiobooks try Apple's audiobook art
+    first). See :mod:`catalog_covers`."""
+    from app.services.books import catalog_covers
 
     urls: list[str] = []
     try:
-        apple = await book_recommendations._find_apple_books_cover(title, author)
-        if apple:
-            urls.append(upgrade_cover_url(apple))
+        urls = await catalog_covers.catalogue_urls(title, author, isbn, kind)
     except Exception as e:
-        logger.debug("Apple Books cover lookup failed for %s: %s", title, e)
-    general = await _lookup_url(title, author, isbn)
-    if not general and author:
-        general = await _lookup_url(title, "", isbn)
-    if general:
-        urls.append(upgrade_cover_url(general))
-        if general not in urls:
-            urls.append(general)
+        logger.debug("Catalogue cover lookup failed for %s: %s", title, e)
+    if not urls:
+        general = await _lookup_url(title, author, isbn)
+        if general:
+            urls = [upgrade_cover_url(general), general]
     seen: set[str] = set()
     return [u for u in urls if u and not (u in seen or seen.add(u))]
+
+
+async def _catalog_hint(url: str) -> tuple[bytes, str] | None:
+    from urllib.parse import parse_qs, urlparse
+
+    from app.services.books import catalog_covers
+
+    try:
+        q = {k: v[0] for k, v in parse_qs(urlparse(url).query).items() if v}
+        path = await catalog_covers.ensure_catalog_cover(
+            q.get("title", ""), q.get("author", ""), q.get("isbn", ""),
+            kind=q.get("kind", "book"), hint_url=q.get("hint", ""),
+        )
+        if not path:
+            return None
+        data = path.read_bytes()
+        mime = _sniff_mime(data)
+        return (data, mime) if mime else None
+    except Exception as e:
+        logger.debug("Catalog hint failed %s: %s", url, e)
+        return None
 
 
 async def ensure_cover(
@@ -343,15 +387,15 @@ async def ensure_cover(
 ) -> Path | None:
     """Return a cached cover for ``rel``, resolving and storing one if needed."""
     existing = cached_cover(rel)
-    if existing:
+    if existing and not needs_upgrade(rel, existing):
         return existing
-    if not force and _recent_miss(rel):
+    if not existing and not force and _recent_miss(rel):
         return None
     lock = _LOCKS.setdefault(cover_key(rel), asyncio.Lock())
     async with lock:
-        existing = cached_cover(rel)
-        if existing:
-            return existing
+        current = cached_cover(rel)
+        if current and current != existing:
+            return current
         fallback: tuple[bytes, str, str] | None = None
 
         def keep(image: tuple[bytes, str] | None, source: str) -> Path | None:
@@ -369,7 +413,13 @@ async def ensure_cover(
             stored = keep(await asyncio.to_thread(extract_epub_cover, path), "epub")
             if stored:
                 return stored
-        if hint_url and not hint_url.startswith("data:"):
+        if hint_url.startswith("/api/v1/books/catalog-cover"):
+            # The client showed a server-cached catalogue cover: keep the
+            # same art for the library copy.
+            stored = keep(await _catalog_hint(hint_url), "catalog")
+            if stored:
+                return stored
+        elif hint_url and not hint_url.startswith("data:"):
             for url in dict.fromkeys([upgrade_cover_url(hint_url), hint_url]):
                 stored = keep(await fetch_image(url), "hint")
                 if stored:
@@ -381,10 +431,14 @@ async def ensure_cover(
             stored = keep(await fetch_image(url), "catalogue")
             if stored:
                 return stored
+        if existing and (not fallback or _image_area(fallback[0]) <= _image_area(existing.read_bytes())):
+            return existing
         if fallback:
             stored = _store(rel, fallback[0], fallback[1], fallback[2] + "-low")
             if stored:
                 return stored
+        if existing:
+            return existing
         try:
             (_cache_dir() / f"{cover_key(rel)}.miss").touch()
         except OSError:

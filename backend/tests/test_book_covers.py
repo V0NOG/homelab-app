@@ -54,7 +54,7 @@ def test_ensure_cover_falls_back_to_catalogue_and_remembers_misses(settings, mon
     path = _epub(settings.final_books_dir / "Fourth Wing - Rebecca Yarros.epub", with_cover=False)
     seen = []
 
-    async def lookup(title, author, isbn=""):
+    async def lookup(title, author, isbn="", **k):
         seen.append((title, author))
         return ["https://covers.example/fw.jpg"]
 
@@ -141,7 +141,7 @@ def test_low_resolution_embedded_cover_is_replaced_by_sharp_catalogue_art(settin
     path = _epub_with_images(settings.final_books_dir / "Circe - Madeline Miller.epub", {"cover.jpg": _jpeg(200, 300)}, cover="cover.jpg")
     big = _jpeg(1200, 1800)
 
-    async def lookup(title, author, isbn=""):
+    async def lookup(title, author, isbn="", **k):
         return ["https://is1-ssl.mzstatic.com/a/1200x1200bb.jpg"]
 
     async def fetch(url):
