@@ -119,3 +119,10 @@ def test_cover_kind_and_id():
     assert nav._cover_kind_and_id("al-xyz_1") == ("al", "xyz")
     assert nav._cover_kind_and_id("xyz") == ("", "xyz")
     assert nav.cover_url("al-1_2").endswith("?r=" + nav.COVER_REV)
+
+
+def test_search_text_keeps_ampersand():
+    assert art.search_text("Coffee & TV") == "Coffee & TV"
+    assert art.search_text("Busy Child (Unofficial remaster)") == "Busy Child"
+    assert art.search_text("Angel - 2019 Remaster") == "Angel"
+    assert art.search_text("Paradise Circus feat. Hope Sandoval") == "Paradise Circus"

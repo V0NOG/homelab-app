@@ -85,6 +85,17 @@ def _norm(value: Any) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", text).split())
 
 
+def search_text(value: Any) -> str:
+    """Title for a catalogue search: drops "(feat. X)", "[Official Video]",
+    "- Remastered" but keeps "&" and the original words. _norm turns "&"
+    into "and", and searching for "Coffee and TV" finds nothing."""
+    text = str(value or "").replace("\u2019", "'")
+    text = re.sub(r"[\(\[][^\)\]]*[\)\]]", " ", text)
+    text = re.sub(r"\s-\s.*$", " ", text)
+    text = re.sub(r"\b(feat|ft|featuring)\b\.?.*$", " ", text, flags=re.I)
+    return " ".join(text.split())
+
+
 def _close(a: Any, b: Any) -> bool:
     a, b = _norm(a), _norm(b)
     if not a or not b:
@@ -318,18 +329,18 @@ async def _find_album(client: httpx.AsyncClient, artist: str, album: str) -> lis
 
 async def _find_song_album(client: httpx.AsyncClient, artist: str, title: str) -> list[tuple[dict, str]]:
     out: list[tuple[dict, str]] = []
-    data = await _json(client, _ITUNES, {"term": f"{artist} {_norm(title)}", "media": "music", "entity": "song", "limit": 50})
+    data = await _json(client, _ITUNES, {"term": f"{artist} {search_text(title)}", "media": "music", "entity": "song", "limit": 50})
     hit = pick_itunes_song((data or {}).get("results") or [], artist, title)
     if hit:
         out.append((hit, "itunes"))
     if not out:
         data = await _mb(client, "recording",
-                         f"recording:{_q(_norm(title))} AND artist:{_q(artist)} AND primarytype:album AND status:official")
+                         f"recording:{_q(search_text(title))} AND artist:{_q(artist)} AND primarytype:album AND status:official")
         hit = pick_mb_recording((data or {}).get("recordings") or [], artist, title)
         if hit:
             out.append((hit, "caa"))
     if not out:
-        data = await _json(client, _DEEZER_TRACK, {"q": f"artist:{_q(artist)} track:{_q(_norm(title))}", "limit": 25})
+        data = await _json(client, _DEEZER_TRACK, {"q": f"artist:{_q(artist)} track:{_q(search_text(title))}", "limit": 25})
         hit = pick_deezer_song((data or {}).get("data") or [], artist, title)
         if hit:
             out.append((hit, "deezer"))
@@ -352,7 +363,7 @@ async def _lookup(client: httpx.AsyncClient, artist: str, title: str, album: str
 # ── cache ────────────────────────────────────────────────────────────────
 
 def _cache_root() -> Path:
-    return Path(get_settings().app_user_data_dir) / "cache" / "music-art-v2"
+    return Path(get_settings().app_user_data_dir) / "cache" / "music-art-v3"
 
 
 def cache_key(artist: str, title: str, album: str) -> str:
