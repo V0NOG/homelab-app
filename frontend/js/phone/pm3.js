@@ -1399,22 +1399,28 @@
   };
 
   /* ---------- Watch ---------- */
+  R.youtube = {
+    tab: 'watch', title: 'YouTube',
+    body: () => '<div class="cpad"><pm-youtube></pm-youtube></div>',
+  };
   R.watch = {
     tab: 'watch', root: true, title: 'Watch',
     large: () => (S.homeV === 'billboard' && ios() && (val('watchHome') || {}).billboard ? '' : 'Watch'),
     hero: () => S.homeV === 'billboard' && ios() && !!(val('watchHome') || {}).billboard,
     body() {
+      const youtube = { l: 'YouTube', go: 'youtube' };
+      if (!val('watchHome')) return chips([youtube], { cls: 'pad' }) + gate(['watchHome'], 'feed', 'Watch', () => '');
       return gate(['watchHome'], 'feed', 'Watch', () => {
         const w = val('watchHome') || {};
-        if (w.configured === false) return empty({ ic: 'tv', t: 'Jellyfin is not set up', s: 'Ask the admin to connect Jellyfin in Settings.' });
+        if (w.configured === false) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'Jellyfin is not set up', s: 'Ask the admin to connect Jellyfin in Settings.' });
         const rows = w.rows || [];
-        if (!rows.length) return empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and PiMedia will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
+        if (!rows.length) return chips([youtube], { cls: 'pad' }) + empty({ ic: 'tv', t: 'No movies or shows yet', s: 'Find something and PiMedia will download it to your server and add it here.', b: btn('Find new', { go: 'find' }) });
         let h = '';
         if (S.homeV === 'billboard' && w.billboard) {
           const top = ((rows.find(x => x.key === 'top') || {}).items || []).filter(x => x.backdrop && x.id !== w.billboard.id);
           h += ios() ? billboard(w.billboard) : `<div class="cpad">${carousel([w.billboard, ...top])}</div>`;
         }
-        h += chips([{ l: 'Movies', go: 'watchlib', p: { kind: 'movie' } }, { l: 'TV shows', go: 'watchlib', p: { kind: 'series' } }, { l: 'Find new', go: 'find' }], { cls: 'pad' });
+        h += chips([{ l: 'Movies', go: 'watchlib', p: { kind: 'movie' } }, { l: 'TV shows', go: 'watchlib', p: { kind: 'series' } }, { l: 'Find new', go: 'find' }, youtube], { cls: 'pad' });
         rows.forEach(r => {
           const list = r.items || [];
           if (!list.length) return;
