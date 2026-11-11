@@ -259,3 +259,19 @@ def test_subtitle_download_timeout_without_a_track_stops_after_one(monkeypatch):
     res, sent = _subtitle_fetch_setup(monkeypatch, send_status=599, appears_after_polls=None)
     assert res.json()["subtitles"] == []
     assert len(sent) == 1
+
+
+def test_next_episode_uses_episode_order_and_skips_duplicate_versions(monkeypatch):
+    import asyncio
+
+    current = {"Id": "episode-two", "SeriesId": "show", "Type": "Episode", "ParentIndexNumber": 1, "IndexNumber": 2}
+
+    async def fake_get(*args, **kwargs):
+        return {"Items": [
+            {**current, "Id": "episode-four", "IndexNumber": 4},
+            {**current, "Id": "episode-two-other-version"},
+            {**current, "Id": "episode-three", "IndexNumber": 3},
+        ]}
+
+    monkeypatch.setattr(watch.jf, "_get", fake_get)
+    assert asyncio.run(watch._next_episode("viewer", current))["id"] == "episode-three"

@@ -487,15 +487,15 @@ html.gs-glass {
   html.gs-glass .mangaDesktopUpdateRows > .queueRow.mangaLibraryRow > :first-child { width: 44px !important; height: 62px !important; }
 
   /* Manga › Following / New chapters inspector: chapter list as kit rows (not pill buttons) */
-  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters { gap: 2px !important; margin-top: 18px !important; padding-top: 4px; border-top: 1px solid var(--lk-line) !important; text-align: left; max-height: 360px; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters { gap: 6px !important; grid-auto-rows: max-content; align-content: start; margin-top: 18px !important; padding-top: 4px; border-top: 1px solid var(--lk-line) !important; text-align: left; max-height: 360px; }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header { padding: 12px 2px 8px !important; }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header strong { font-size: 13px !important; font-weight: 800 !important; color: var(--lk-ink) !important; }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > header small { font-size: 11.5px !important; color: var(--lk-faint) !important; }
-  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article { grid-template-columns: minmax(0, 1fr) 34px !important; align-items: center !important; gap: 6px; min-height: 0 !important; padding: 0 4px 0 0; border: 0 !important; border-radius: 12px; }
+  html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article { grid-template-columns: minmax(0, 1fr) 34px !important; align-items: center !important; gap: 6px; min-height: 48px !important; padding: 0 4px 0 0; border: 0 !important; border-radius: 12px; }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article:hover { background: var(--lk-fill) !important; }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:first-child {
     display: grid !important; grid-template-columns: minmax(0, 1fr) auto !important; align-items: center !important; gap: 10px !important;
-    height: auto !important; min-height: 0 !important; padding: 9px 4px 9px 10px !important; border: 0 !important; border-radius: 12px !important;
+    height: auto !important; min-height: 48px !important; padding: 9px 4px 9px 10px !important; border: 0 !important; border-radius: 12px !important;
     background: none !important; color: var(--lk-ink) !important; text-align: left !important; justify-content: stretch !important;
   }
   html.gs-glass .mangaLibraryDetailPanel .mangaDesktopInspectorChapters > article > button:first-child span { display: block; min-width: 0; text-align: left; }

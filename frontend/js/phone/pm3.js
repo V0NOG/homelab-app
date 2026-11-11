@@ -16,7 +16,7 @@
  */
 (() => {
   const { ic } = window.PM3Icons || { ic: () => '' };
-  const MQ = window.matchMedia ? window.matchMedia('(max-width: 700px)') : { matches: false, addEventListener() {} };
+  const MQ = window.matchMedia ? window.matchMedia('(max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px)') : { matches: false, addEventListener() {} };
   const LS = {
     get(k, d) { try { const v = localStorage.getItem('pm3.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('pm3.' + k, JSON.stringify(v)); } catch { /* storage blocked */ } },
@@ -2064,13 +2064,21 @@
     return list.filter(r => r && r.magnet).map(r => ({ ...r, _q: q4(r.title || '') }))
       .sort((a, b) => (pref[b._q] * Math.log2(2 + (b.seeders || 0))) - (pref[a._q] * Math.log2(2 + (a.seeders || 0))));
   }
+  function releaseCoverage(title, request) {
+    if (!['tv', 'anime'].includes(request.cat)) return '';
+    const episode = String(title || '').match(/\bS(\d{1,2})E(\d{1,3})(?:[-–]E?(\d{1,3}))?/i);
+    if (episode) return `Season ${Number(episode[1])}, episode${episode[3] ? 's' : ''} ${Number(episode[2])}${episode[3] ? '–' + Number(episode[3]) : ''}`;
+    const season = String(title || '').match(/\b(?:season[ ._-]*|s)(\d{1,2})\b/i);
+    if (season) return `Season ${Number(season[1])} · check the release for episode coverage`;
+    return 'Episode coverage is unclear from the release name';
+  }
   function releaseRows(list, meta, limit) {
     LISTS.rel = list;
     return list.slice(0, limit || 30).map((r, i) => row({
       lead: qBadge(r._q), raw: true,
-      t: `${esc(r._q || 'Unknown quality')}${i === 0 ? ' ' + pill('Best match', 'ok') : ''}`,
+      t: `<span class="releaseName">${esc(r.title || 'Unnamed release')}</span>`,
       s: [fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '),
-      x: `<div class="r3 mono">${esc(r.title)}</div>`,
+      x: `<div class="r3">${esc(releaseCoverage(r.title, meta))}</div>`,
       right: btn('Get', { sm: 1, k: softK(), sheet: 'getrel', p: Object.assign({ i }, meta) }),
     }));
   }
@@ -2241,7 +2249,7 @@
     const what = p.se ? `${p.mt} · Season ${p.se}${p.ep ? ' · Episode ' + p.ep : ''}` : p.mt;
     return {
       title: 'Get this release?', size: 'alert',
-      body: `<p class="altx"><b>${esc(what)}</b><br>${esc([r._q, fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '))}</p>` +
+      body: `<p class="altx"><b>${esc(what)}</b><br>${esc(r.title || '')}<br>${esc(releaseCoverage(r.title, p))}<br>${esc([r._q, fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '))}</p>` +
         `<div class="pad stack">${btn('Get', { full: 1, ic: 'get', act: 'getrel', p })}${btn('Cancel', { full: 1, k: softK(), act: 'close' })}</div>`,
     };
   };
@@ -3028,10 +3036,11 @@
     tab: 'music', large: 'Discover', title: 'Discover',
     acts: () => [{ ic: 'retry', act: 'disrefresh', l: 'New picks' }],
     body() {
-      need('disc', () => API.musicRecommendations(), 600000);
+      need('disc', () => API.musicRecommendations({ timeoutMs: 45000 }), 600000);
       return gate(['disc'], 'list', 'recommendations', () => {
         const v = val('disc') || {};
         const secs = (v.sections || []).filter(x => (x.items || []).length);
+        if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
         if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and PiMedia learns what you like.' });
         return secs.map(sec => group(sec.items.slice(0, 12).map(it => row({ img: it.artworkUrl || it.coverUrl || it.imageUrl || '', imgc: 'sq', t: it.title || it.name, s: [it.artist || it.artistName, it.album].filter(Boolean).join(' · '),
           right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: [it.title || it.name, it.artist || it.artistName].filter(Boolean).join(' ') } }) })), { h: sec.title, cls: 'flushl' })).join('');
@@ -3897,7 +3906,7 @@
       case 'disrefresh':
         D.disc = { status: 'loading', t: Date.now() };
         render(true);
-        API.musicRecommendationsRefresh().then(v2 => { D.disc = { status: 'ok', v: v2, t: Date.now() }; render(true); }).catch(e => { D.disc = { status: 'error', err: e, t: Date.now() }; render(true); });
+        API.musicRecommendationsRefresh({ timeoutMs: 45000 }).then(v2 => { D.disc = { status: 'ok', v: v2, t: Date.now() }; render(true); }).catch(e => { D.disc = { status: 'error', err: e, t: Date.now() }; render(true); });
         break;
       case 'plcreate': {
         const name = String(S.ui.plname || '').trim();
@@ -4421,7 +4430,7 @@ html.pm3-classic #pm3back { display: inline-flex; }
 html.pm3-hold #pm3back { display: none !important; }
 html.pm3-classic body.has-mini-player #pm3back { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.72); border-color: rgba(0,0,0,.08); box-shadow: 0 8px 26px rgba(0,0,0,.16); }
-@media (min-width: 701px) { #pm3back { display: none !important; } }`;
+`;
   function ensureHost() {
     if (host) return;
     const st = document.createElement('style');

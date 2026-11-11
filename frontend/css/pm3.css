@@ -954,3 +954,12 @@ label.sfield { cursor: text; }
 .ep .epsave { align-self: center; color: var(--label2); }
 .ep .epsave.on { color: var(--green, #34c759); }
 .ep .epsave .spin { margin: 0; }
+
+/* Long presses open PiMedia actions without invoking iOS text selection. */
+[data-hold], [data-hold] * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.releaseName { display: block; white-space: normal; overflow-wrap: anywhere; }

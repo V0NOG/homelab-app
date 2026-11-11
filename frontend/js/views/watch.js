@@ -124,6 +124,8 @@
       _hideTimer: null,
       _progressTimer: null,
       _upNextTimer: null,
+      closing: false,
+      advancing: false,
       _skipPreviewTimer: null,
       _lastReport: 0,
       _keyHandler: null,
@@ -174,8 +176,11 @@
       },
 
       async play(itemId, opts = {}) {
-        if (!itemId) return;
-        if (this.open && (this.token || this.local)) await this._stop('stop');
+        if (!itemId || this.closing) return;
+        if (this.open && (this.token || this.local)) {
+          await this._stop('stop');
+          if (!this.open || this.closing) return;
+        }
         this._clearLocal();
         Object.assign(this, {
           open: true, loading: true, error: '', item: opts.item || null, ended: false, upNext: 0, upNextDismissed: false,
@@ -191,7 +196,7 @@
           if (opts.start != null) body.start_seconds = opts.start;
           if (opts.replace_token) body.replace_token = opts.replace_token;
           const data = await API.watchPlay(itemId, body);
-          if (!this.open) return;
+          if (!this.open || this.closing) return;
           this.item = data.item;
           this.token = data.token;
           this.kind = data.kind;
@@ -520,10 +525,16 @@
       },
       canPip() { return !!document.pictureInPictureEnabled; },
 
-      playNext() {
-        if (!this.next) return;
-        const n = this.next;
-        this.play(n.id, { item: n, start: 0, keepSub: this.subIndex });
+      async playNext() {
+        if (!this.next || this.advancing || this.closing) return;
+        const next = this.next;
+        this.advancing = true;
+        this.cancelUpNext();
+        try {
+          await this.play(next.id, { item: next, start: 0, keepSub: this.subIndex });
+        } finally {
+          this.advancing = false;
+        }
       },
       cancelUpNext() { this.upNextDismissed = true; this.upNext = 0; clearInterval(this._upNextTimer); this._upNextTimer = null; },
 
@@ -622,6 +633,7 @@
       onWaiting() { this.waiting = true; },
       onPlaying() { this.waiting = false; this.loading = false; },
       onEnded() {
+        if (this.ended || this.closing || this.advancing) return;
         this.ended = true; this.paused = true; this.controls = true;
         this._report('ended');
         if (this.next && !this.upNextDismissed && !this._upNextTimer) this._startUpNext();
@@ -679,7 +691,16 @@
       },
 
       async close() {
-        await this._stop('stop');
+        if (this.closing || !this.open) return;
+        this.closing = true;
+        this.controls = true;
+        this.cancelUpNext();
+        try {
+          await this._stop('stop');
+        } finally {
+          this.open = false;
+          this.closing = false;
+        }
         if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
         this.open = false;
         this.menu = '';

@@ -606,10 +606,23 @@ def _trickplay(row: dict, media_source_id: str) -> Optional[dict]:
 async def _next_episode(uid: str, row: dict) -> Optional[dict]:
     if str(row.get("Type")) != "Episode" or not row.get("SeriesId"):
         return None
-    eps = _items(await jf._get(f"/Shows/{row['SeriesId']}/Episodes", UserId=uid, Fields=ITEM_FIELDS,
-                                StartItemId=row.get("Id"), Limit=2, EnableUserData="true"))
-    following = [e for e in eps if str(e.get("Id")) != str(row.get("Id"))]
-    return _card(following[0]) if following else None
+    def episode_number(item: dict) -> tuple[int, int]:
+        return int(item.get("ParentIndexNumber") or 0), int(item.get("IndexNumber") or 0)
+
+    season, number = episode_number(row)
+    if not number:
+        return None
+    end = int(row.get("IndexNumberEnd") or number)
+    episodes = _items(await jf._get(
+        f"/Shows/{row['SeriesId']}/Episodes", UserId=uid, Fields=ITEM_FIELDS, EnableUserData="true",
+    ))
+    following = [
+        item for item in episodes
+        if item.get("Id") != row.get("Id")
+        and episode_number(item) > (season, end)
+        and episode_number(item)[1] > 0
+    ]
+    return _card(min(following, key=episode_number)) if following else None
 
 
 @router.post("/items/{item_id}/play")
