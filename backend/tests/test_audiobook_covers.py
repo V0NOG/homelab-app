@@ -28,6 +28,7 @@ def settings(tmp_path, monkeypatch):
         return []
 
     monkeypatch.setattr(covers, "_lookup_urls", no_lookup)
+    monkeypatch.setattr(audiobook_covers, "_apple_audiobook_urls", no_lookup)
     return s
 
 
@@ -111,3 +112,21 @@ def test_cover_endpoint_and_library_url(settings, monkeypatch):
     assert ok.status_code == 200 and ok.content.startswith(b"\x89PNG")
     assert client.get("/api/v1/books/audiobook-cover", params={"id": "../outside"}).status_code == 404
     assert client.get("/api/v1/books/audiobook-cover", params={"id": "__file__:../x.mp3"}).status_code == 400
+
+
+def test_apple_audiobook_art_beats_embedded_and_folder(settings, monkeypatch):
+    tracks = _book(settings.final_audiobooks_dir)
+    (tracks[0].parent / "cover.jpg").write_bytes(_jpeg(600, 600))
+    apple = _jpeg(800, 800)
+
+    async def apple_urls(title, author):
+        assert title == "Project Hail Mary" and author == "Andy Weir"
+        return ["https://is1-ssl.mzstatic.com/x/800x800bb.jpg"]
+
+    async def fetch(url):
+        return (apple, "image/jpeg")
+
+    monkeypatch.setattr(audiobook_covers, "_apple_audiobook_urls", apple_urls)
+    monkeypatch.setattr(covers, "fetch_image", fetch)
+    stored = asyncio.run(audiobook_covers.ensure_cover(settings.final_audiobooks_dir, "Andy Weir - Project Hail Mary", tracks))
+    assert stored and stored.read_bytes() == apple

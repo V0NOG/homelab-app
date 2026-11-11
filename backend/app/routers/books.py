@@ -553,6 +553,9 @@ async def books_audiobook_cover(req: Request, id: str = Query("", max_length=120
         cover = None
     if not cover:
         raise HTTPException(status_code=404, detail="No cover found for this audiobook yet")
+    if audiobook_covers.upgrade_pending(id):
+        # Better art is being looked up: show this one without caching it.
+        return FileResponse(cover, headers={"Cache-Control": "no-store", "X-PiMedia-Art-Pending": "1"})
     return FileResponse(cover, headers={"Cache-Control": "private, max-age=86400"})
 
 

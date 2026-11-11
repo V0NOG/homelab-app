@@ -1,6 +1,7 @@
 """Cover art for audiobooks in the library.
 
-Order: an image file in the book's folder (cover.jpg, folder.jpg, ...), then
+Order: the publisher's audiobook art from Apple Books (title and author must
+match), then an image file in the book's folder (cover.jpg, folder.jpg, ...), then
 art embedded in the audio files (M4B/M4A ``covr``, MP3 ``APIC``, FLAC and
 Ogg pictures), then a catalogue lookup by title and author. The result is
 cached next to the ebook covers under its own ``audiobook:`` key.
@@ -145,6 +146,49 @@ def guess_identity(name: str) -> tuple[str, str]:
     return stem, ""
 
 
+def _identity(root: Path, book_id: str, tracks: list[Path], title: str, author: str) -> tuple[str, str]:
+    if title:
+        return title, author
+    folder = tracks[0].parent if tracks else None
+    name = folder.name if folder is not None and folder.resolve() != root.resolve() else (tracks[0].stem if tracks else book_id)
+    guessed_title, guessed_author = guess_identity(name)
+    return guessed_title, author or guessed_author
+
+
+async def _apple_audiobook_urls(title: str, author: str) -> list[str]:
+    """The publisher's own audiobook art from Apple Books (1200px), only when
+    title and author match. Tried before art inside the files, which is often
+    small, cropped or a random rip's artwork."""
+    import httpx
+
+    from app.services.books import catalog_covers
+
+    if not title:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True, trust_env=False) as client:
+            return await catalog_covers._apple(client, catalog_covers.clean_title(title)[:200], author[:120], "audiobook")
+    except Exception as exc:
+        logger.debug("Apple audiobook cover lookup failed for %s: %s", title, exc)
+        return []
+
+
+# Marks a cached cover that already had the Apple Books check, so covers
+# saved before that check existed get it once (in the background).
+def _apple_marker(key: str) -> Path:
+    return covers._cache_dir() / f"{covers.cover_key(key)}.apple"
+
+
+_UPGRADES: dict[str, asyncio.Task] = {}
+
+
+def upgrade_pending(book_id: str) -> bool:
+    """True while a background look for better art runs for this book, so
+    the answer is not cached by the browser or the service worker."""
+    task = _UPGRADES.get(cache_key(book_id))
+    return bool(task and not task.done())
+
+
 async def ensure_cover(
     root: Path,
     book_id: str,
@@ -157,6 +201,11 @@ async def ensure_cover(
     key = cache_key(book_id)
     existing = covers.cached_cover(key)
     if existing and not force and not covers.needs_upgrade(key, existing, cover_quality):
+        if not _apple_marker(key).exists() and key not in _UPGRADES:
+            # Serve today's cover now; look for the publisher's art behind it.
+            task = asyncio.create_task(ensure_cover(root, book_id, tracks, title=title, author=author, force=True))
+            _UPGRADES[key] = task
+            task.add_done_callback(lambda t, k=key: _UPGRADES.pop(k, None))
         return existing
     if not existing and not force and covers._recent_miss(key):
         return None
@@ -178,6 +227,16 @@ async def ensure_cover(
                 fallback = (image[0], image[1], source)
             return None
 
+        title, author = _identity(root, book_id, tracks, title, author)
+        apple = await _apple_audiobook_urls(title, author)
+        try:
+            _apple_marker(key).touch()
+        except OSError:
+            pass
+        for url in apple:
+            stored = keep(await covers.fetch_image(url), "apple-audiobook")
+            if stored:
+                return stored
         folder = tracks[0].parent if tracks else None
         if folder is not None and folder.resolve() != root.resolve():
             stored = keep(await asyncio.to_thread(folder_cover, folder), "folder")
@@ -187,12 +246,10 @@ async def ensure_cover(
             stored = keep(await asyncio.to_thread(embedded_cover, track), "embedded")
             if stored:
                 return stored
-        if not title:
-            name = folder.name if folder is not None and folder.resolve() != root.resolve() else (tracks[0].stem if tracks else book_id)
-            title, guessed = guess_identity(name)
-            author = author or guessed
         if title:
             for url in await covers._lookup_urls(title, author, "", kind="audiobook"):
+                if url in apple:
+                    continue
                 stored = keep(await covers.fetch_image(url), "catalogue")
                 if stored:
                     return stored
@@ -213,4 +270,5 @@ def cover_url(book_id: str, mtime: float | int | None = None) -> str:
     from urllib.parse import quote
 
     version = f"&v={int(float(mtime))}" if mtime else ""
-    return f"/api/v1/books/audiobook-cover?id={quote(str(book_id or ''), safe='')}{version}"
+    # r=2: Apple Books audiobook art first (browsers drop older copies).
+    return f"/api/v1/books/audiobook-cover?id={quote(str(book_id or ''), safe='')}{version}&r=2"

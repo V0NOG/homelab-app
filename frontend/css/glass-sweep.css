@@ -263,16 +263,17 @@
 :where(html.gs-glass) .booksDesktopV2Continue i{font-size:11.5px}
 :where(html.gs-glass) .booksDesktopV2Continue b{font-size:12px}
 :where(html.gs-glass) .booksDesktopV2SectionHead button{font-size:11.5px}
-:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Cover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill))}
+/* background-image only: the "background" shorthand reset background-size to auto, so Library covers showed zoomed-in corners. */
+:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2Cover{background-image:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill))}
 :where(html.gs-glass) .booksDesktopV2Cover > b{font-size:9.5px}
 :where(html.gs-glass) .booksDesktopV2BookGrid > button > strong, :where(html.gs-glass) .booksDesktopV2AudioGrid > button > strong, :where(html.gs-glass) .booksDesktopV2LibraryGrid > button > strong{font-size:12px}
 :where(html.gs-glass) .booksDesktopV2BookGrid > button > small, :where(html.gs-glass) .booksDesktopV2AudioGrid > button > small, :where(html.gs-glass) .booksDesktopV2LibraryGrid > button > small{font-size:11px}
-:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2TinyCover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2TinyCover{background-image:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
 :where(html.gs-glass) .booksDesktopV2Empty{font-size:12px}
 :where(html.gs-glass) .booksDesktopV2PageHead p{font-size:12px}
 :where(html.gs-glass) .booksDesktopV2Stats small{font-size:11px}
 :where(html.gs-glass) .booksDesktopV2Toolbar label, :where(html.gs-glass) .booksDesktopV2Toolbar select{font-size:11.5px}
-:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2InspectorCover{background:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
+:where(html.gs-glass:not([data-theme="light"])) .booksDesktopV2InspectorCover{background-image:linear-gradient(145deg,var(--gs-fill-3),var(--gs-fill-2))}
 :where(html.gs-glass) .booksDesktopV2Inspector > small{font-size:10.5px}
 :where(html.gs-glass) .booksDesktopV2Inspector > p, :where(html.gs-glass) .booksDesktopV2ListInspector p, :where(html.gs-glass) .booksDesktopV2Transfers aside p{font-size:11.5px}
 :where(html.gs-glass) .booksDesktopV2Inspector > div{font-size:11px}

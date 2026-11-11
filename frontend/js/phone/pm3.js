@@ -1919,7 +1919,9 @@
     const eta = t.eta > 0 ? `about ${fmtDur(t.eta)} left` : '';
     const s = st === 'active' ? [`${p}%`, speed, eta].filter(Boolean).join(' · ') : st === 'paused' ? `Paused · ${p}%` : st === 'review' ? 'Finished. Confirm where it goes' : st === 'failed' ? (t.error || 'Failed') : ago(t.updated_at);
     const tile = st === 'review' ? ['link', '#6155f5'] : st === 'failed' ? ['warn', '#ff383c'] : st === 'active' ? ['dl', '#0088ff'] : st === 'paused' ? ['pause', '#8e8e93'] : ['ccheck', '#34c759'];
-    return row({ tile, t: t.title || 'Download', s, x: (st === 'active' || st === 'paused') ? bar(p, { wavy: st === 'active' ? 1 : 0 }) : '', right: pauseBtn(t), chev: 1, go: 'dlx', p: { id: t.id } });
+    const cat = String(t.category || '').toLowerCase();
+    const art = t.id ? { img: API.downloadCoverUrl({ kind: 'torrent', id: t.id }), imgc: /audio/.test(cat) ? 'sq' : 'po', alt: t.title || 'Download' } : { tile };
+    return row({ ...art, t: t.title || 'Download', s, x: (st === 'active' || st === 'paused') ? bar(p, { wavy: st === 'active' ? 1 : 0 }) : '', right: pauseBtn(t), chev: 1, go: 'dlx', p: { id: t.id } });
   }
   R.dl = {
     tab: 'any', large: 'Downloads', title: 'Downloads',

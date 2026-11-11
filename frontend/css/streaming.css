@@ -76,6 +76,8 @@
   .pmBookHero .pmWBtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   html.gs-glass .booksDesktopV2Main .pmBookShelf { display: flex !important; grid-template-columns: none !important; gap: 16px !important; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 12px; margin-bottom: 18px; scrollbar-width: thin; }
   html.gs-glass .booksDesktopV2Main .pmBookShelf > button { width: 124px !important; flex: none; }
+  /* Library grid covers: whole cover, same spine look as the Home shelves. */
+  html.gs-glass .booksDesktopV2LibraryGrid .booksDesktopV2Cover { background-size: cover !important; background-position: center !important; background-repeat: no-repeat; box-shadow: inset 3px 0 5px rgba(0,0,0,.25) !important; }
   html.gs-glass .booksDesktopV2Main .pmBookShelf .booksDesktopV2Cover { width: 124px !important; height: 186px !important; aspect-ratio: auto !important; border-radius: 3px 8px 8px 3px !important; background-size: cover; background-position: center; box-shadow: inset 3px 0 5px rgba(0,0,0,.25), 0 12px 26px rgba(0,0,0,.42) !important; }
 }
 /* ── Manga: continue strip like a reader app ── */

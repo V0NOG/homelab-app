@@ -14,7 +14,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request as StarletteRequest
 
 from app.config import get_settings
-from app.routers import activity, admin, auth, books, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, watch, youtube
+from app.routers import activity, admin, auth, books, download_covers, env_settings, events, files, kobo, lists, manga, music, services, setup, torrents, watch, youtube
 
 logging.basicConfig(
     level=logging.INFO,
@@ -187,6 +187,7 @@ def create_app() -> FastAPI:
     app.include_router(kobo.receiver_router, tags=["kobo"])
     app.include_router(manga.router, prefix="/api/v1/manga", tags=["manga"])
     app.include_router(torrents.router, prefix="/api/v1/torrents", tags=["torrents"])
+    app.include_router(download_covers.router, prefix="/api/v1/downloads", tags=["torrents"])
     app.include_router(lists.router, prefix="/api/v1/lists", tags=["lists"])
     app.include_router(files.router, prefix="/api/v1/files", tags=["files"])
     app.include_router(music.router, prefix="/api/v1/music", tags=["music"])
