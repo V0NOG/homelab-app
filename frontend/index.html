@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '581';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '582';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -9201,6 +9201,8 @@
   <audio class="musicPreviewAudioHidden" data-pm-global-audio x-webkit-airplay="allow"
          :src="$store.previewPlayer.audioUrl"
          @loadedmetadata="$store.previewPlayer.onMetadata($event)"
+         @durationchange="$store.previewPlayer.onDurationChange($event)"
+         @seeked="$store.previewPlayer.onSeeked($event)"
          @canplay="$store.previewPlayer.onReady($event)"
          @playing="$store.previewPlayer.onPlaying($event)"
          @pause="$store.previewPlayer.onPause()"
@@ -9560,7 +9562,7 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=531"></script>
 <script defer src="/js/offline.js?v=418"></script>
-<script defer src="/js/app.js?v=490"></script>
+<script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
 <script defer src="/js/views/torrents.js?v=455"></script>
@@ -9586,7 +9588,7 @@
   <pm-youtube workspace></pm-youtube>
 </dialog>
 <script defer src="/js/watch-youtube.js?v=1"></script>
-<script defer src="/js/phone/pm3.js?v=551"></script>
+<script defer src="/js/phone/pm3.js?v=552"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

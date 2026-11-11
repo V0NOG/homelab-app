@@ -1590,6 +1590,7 @@ document.addEventListener('alpine:init', () => {
       } catch { return false; }
     })(),
     _xfSkipKey: '',
+    _xfSeekEndKey: '',
     _xfAdvancing: false,
     _xfFadeIn: false,
     _xfSwitchedAt: 0,
@@ -2120,7 +2121,7 @@ document.addEventListener('alpine:init', () => {
 
     onEnded(event) {
       const audio = event?.target;
-      if (audio && (audio !== this._audioEl || !audio.ended)) return;
+      if (audio && (!this._isCurrentAudio(audio) || !audio.ended)) return;
       if (this.item?.mediaKind === 'audiobook') {
         this._saveAudiobookResume(true);
         const index = Number(this.item.trackIndex || 0);
@@ -2162,6 +2163,8 @@ document.addEventListener('alpine:init', () => {
         if (a) { try { a.volume = 1; } catch {} }
       }
       this._audioEl = null;
+      this._phoneScrubKey = '';
+      this._xfSeekEndKey = '';
       this._nextPreloadKey = '';
       this._prebufferedNext = null;
       clearTimeout(this._loadTimer);
@@ -2244,26 +2247,75 @@ document.addEventListener('alpine:init', () => {
       return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${tail}` : `${minutes}:${tail}`;
     },
 
+    _isMusic() {
+      return this.item && !['audiobook', 'video'].includes(this.item.mediaKind);
+    },
+
+    _isCurrentAudio(audio) {
+      return !!audio && audio === this._audioEl
+        && (!audio.currentSrc || !this.audioUrl || audio.currentSrc === this.audioUrl);
+    },
+
+    seekDuration() {
+      if (!this._isMusic()) return this.duration || 0;
+      const audio = this._audioEl;
+      return this._isCurrentAudio(audio) && Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration : 0;
+    },
+
+    _stopSeekOverlap() {
+      if (this._isMusic() && (pmXf.tail || this._xfFadeIn)) this._xfStop(true);
+    },
+
     seek(frac) {
       const audio = this._audioEl;
-      if (!audio) return;
-      const duration = this.item?.mediaKind === 'audiobook' ? this.duration
-        : Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.duration;
-      if (!duration) return;
+      const duration = this.seekDuration();
+      if (!audio || !duration) return;
+      const target = Math.max(0, Math.min(1, Number(frac) || 0)) * duration;
+      if (this._isMusic()) {
+        this._stopSeekOverlap();
+        // A deliberate jump into the final seconds should reach the media's
+        // end before advancing, rather than starting another overlap.
+        this._xfSeekEndKey = duration - target <= this.crossfadeSeconds ? this.openKey : '';
+      }
       try {
-        audio.currentTime = Math.max(0, Math.min(1, Number(frac) || 0)) * duration;
-        this.time = audio.currentTime;
-        this._syncMediaPosition();
+        // Leave a final frame for playing media. Some players don't dispatch
+        // ended when a seek lands directly on EOF.
+        audio.currentTime = this._isMusic() && target === duration && !audio.paused
+          ? Math.max(0, duration - 0.05) : target;
+        if (!this._isMusic() || !audio.seeking) this._syncAudioTime(audio);
       } catch {}
     },
 
     seekBy(seconds) {
+      if (this._isMusic()) {
+        const duration = this.seekDuration();
+        if (duration) this.seek((this.time + Number(seconds || 0)) / duration);
+        return;
+      }
       const next = Math.max(0, Math.min(Number(this.duration || 0), Number(this.time || 0) + Number(seconds || 0)));
       this.time = next;
       if (this._audioEl) {
         try { this._audioEl.currentTime = next; } catch {}
       }
       if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
+    },
+
+    _syncAudioTime(audio) {
+      this.time = audio.currentTime || 0;
+      this._syncMediaPosition();
+    },
+
+    onSeeked(event) {
+      if (this._isCurrentAudio(event.target)) this._syncAudioTime(event.target);
+    },
+
+    onDurationChange(event) {
+      const audio = event?.target;
+      if (!this._isCurrentAudio(audio) || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      if (this.item?.mediaKind === 'audiobook' && (this.duration || audio.duration <= 8)) return;
+      this.duration = audio.duration;
+      this._syncMediaPosition();
     },
 
     seekFromPointer(e) {
@@ -2346,6 +2398,11 @@ document.addEventListener('alpine:init', () => {
       set('seekto', detail => {
         const a = audio();
         if (!a || !Number.isFinite(detail?.seekTime)) return;
+        if (!book && this._isMusic()) {
+          const duration = this.seekDuration();
+          if (duration) this.seek(detail.seekTime / duration);
+          return;
+        }
         if (detail.fastSeek && typeof a.fastSeek === 'function') a.fastSeek(detail.seekTime);
         else a.currentTime = detail.seekTime;
         this.time = detail.seekTime;
@@ -2455,10 +2512,7 @@ document.addEventListener('alpine:init', () => {
     onMetadata(e) {
       this._audioEl = e?.target || this._audioEl;
       this._applyRate();
-      if (Number.isFinite(e?.target?.duration) && e.target.duration > 0
-          && (this.item?.mediaKind !== 'audiobook' || (!this.duration && e.target.duration > 8))) {
-        this.duration = e.target.duration;
-      }
+      this.onDurationChange(e);
       if (this._resumeTime > 0 && e?.target) {
         const safeTime = Math.min(this._resumeTime, Math.max(0, (this.duration || 0) - 10));
         if (safeTime > 0) {
@@ -2532,9 +2586,8 @@ document.addEventListener('alpine:init', () => {
 
     onTimeUpdate(e) {
       const a = e?.target;
-      if (a !== this._audioEl) return;
-      this.time = a?.currentTime || 0;
-      this._syncMediaPosition();
+      if (!this._isCurrentAudio(a) || (this._isMusic() && a.seeking)) return;
+      this._syncAudioTime(a);
       if (this.item?.mediaKind === 'audiobook' && Date.now() - this._lastResumeSavedAt > 5000) {
         this._saveAudiobookResume();
       }
@@ -3148,7 +3201,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.crossfade || !this.crossfadeSupported || !a || a.paused || !this.playing) return false;
       const kind = this.item?.mediaKind;
       if (kind === 'audiobook' || kind === 'video' || this.repeat || this._scrubbing) return false;
-      if (this._xfSkipKey === this.openKey || pmXf.tail) return false;
+      if (this._xfSkipKey === this.openKey || this._xfSeekEndKey === this.openKey || pmXf.tail) return false;
       // iOS suspends Web Audio in the background, so there the fade only runs
       // while PiMedia is on screen; locked, songs play straight on.
       if (!this.crossfadeVolume && document.visibilityState !== 'visible') return false;
