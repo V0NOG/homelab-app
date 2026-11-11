@@ -2039,9 +2039,11 @@ function booksView() {
     },
 
     setSection(name) {
-      // Delivery and Queue were merged into the single Transfers surface.
-      // Keep old deep links working by resolving the retired delivery key.
-      if (name === 'delivery' || name === 'transfers') name = 'queue';
+      // Retired Books transfer routes all resolve to the shared Download Center.
+      if (['queue', 'delivery', 'transfers'].includes(name)) {
+        Alpine.store('app').showTab('queue');
+        return;
+      }
       const next = ['search', 'detail', 'library', 'audio', 'recommendations', 'lists', 'reader', 'queue'].includes(name) ? name : 'search';
       if (next !== this.section && !this._suppressSectionHistory) {
         this._sectionHistory.push(this.section);
@@ -3351,7 +3353,10 @@ function booksView() {
       const rows = this.bookDownloadItems();
       const signature = rows.map(item => `${item.id}:${item.status}:${Math.round(Number(item.progress || 0))}`).join('|');
       const completed = rows.some(item => ['moved', 'completed', 'done'].includes(String(item?.status || '').toLowerCase()));
-      if (this._bookDownloadSignature && signature !== this._bookDownloadSignature && completed) this._loadRecentlyAdded();
+      if (this._bookDownloadSignature && signature !== this._bookDownloadSignature && completed) {
+        this._loadRecentlyAdded();
+        this._loadAudioRecentlyAdded();
+      }
       this._bookDownloadSignature = signature;
     },
 

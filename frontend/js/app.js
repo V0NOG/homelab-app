@@ -1114,7 +1114,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     _queueNotificationState(item, kind) {
-      if (kind === 'torrent') return String(item.ui_state || item.status || '').toLowerCase();
+      if (kind === 'torrent') return item.auto_move_pending ? 'importing' : String(item.ui_state || item.status || '').toLowerCase();
       if (kind === 'music') return String(item.status || '').toUpperCase();
       return String(item.status || '').toLowerCase();
     },
@@ -1122,8 +1122,6 @@ document.addEventListener('alpine:init', () => {
     _snapshotQueueNotifications(torrents = [], music = [], yt = []) {
       const seen = {};
       for (const item of torrents || []) {
-        const category = String(item?.category || '').toLowerCase();
-        if (item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category)) continue;
         seen[this._queueNotificationKey(item, 'torrent')] = this._queueNotificationState(item, 'torrent');
       }
       for (const item of music || []) seen[this._queueNotificationKey(item, 'music')] = this._queueNotificationState(item, 'music');
@@ -1156,8 +1154,6 @@ document.addEventListener('alpine:init', () => {
       };
 
       for (const item of torrents || []) {
-        const category = String(item?.category || '').toLowerCase();
-        if (item?.workflow_owner === 'books' || ['book', 'books', 'ebook', 'ebooks'].includes(category)) continue;
         const state = this._queueNotificationState(item, 'torrent');
         const name = item.display_title || item.title || 'Torrent';
         if (state === 'review') notify(item, 'torrent', 'Ready for review', name);
@@ -1238,6 +1234,7 @@ document.addEventListener('alpine:init', () => {
         const state = String(item.ui_state || '').toLowerCase();
         const action = String(item.suggested_action || item.primary_action || '').toLowerCase();
         if (group === 'failed' || item.health_level === 'bad' || status === 'staging_missing') return 'attention';
+        if (item.auto_move_pending) return 'active';
         if (group === 'ready' || state === 'review' || action === 'review') return 'review';
         if (group === 'active') return status === 'queued' ? 'queued' : 'active';
         if (group === 'moved') return 'recent';
@@ -1269,14 +1266,13 @@ document.addEventListener('alpine:init', () => {
 
     get activeCount() {
       const moving = (items, type) => (items || []).filter(i => this.isMovingPhase(this.phaseOf(i, type))).length;
-      return moving(this.torrentItems.filter(i => !this.isBooksTorrent(i)), 'torrent')
+      return moving(this.torrentItems, 'torrent')
         + moving(this.musicItems, 'music')
         + moving(this.ytItems, 'video');
     },
 
     get reviewCount() {
       return this.torrentItems.filter(i => {
-        if (this.isBooksTorrent(i)) return false;
         const status = String(i.status || '').toLowerCase();
         const group = String(i.queue_group || '').toLowerCase();
         if (i.auto_move_pending || i.archived_at) return false;

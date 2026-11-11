@@ -258,7 +258,7 @@ function queueView() {
     focusQueue(detail = {}) {
       const type = String(detail.type || 'all').toLowerCase();
       const status = String(detail.status || 'all').toLowerCase();
-      if (['all', 'torrent', 'music', 'video'].includes(type)) this.filterType = type;
+      if (['all', 'torrent', 'books', 'audiobooks', 'music', 'video'].includes(type)) this.filterType = type;
       if (['all', 'active', 'review', 'done', 'failed', 'archived', 'waiting-library', 'mine', 'shared'].includes(status)) this.filterStatus = status;
       if (detail.text) this.filterText = String(detail.text || '').slice(0, 80);
       Alpine.store('app').guide('Queue filtered', 'Only the relevant queue items are shown. Review or repair the highlighted section.');
@@ -296,10 +296,7 @@ function queueView() {
     },
 
     get torrentItems() {
-      return (Alpine.store('queue').torrentItems || []).filter(item => {
-        const category = String(item?.category || '').toLowerCase();
-        return item?.workflow_owner !== 'books' && !['book', 'books', 'ebook', 'ebooks'].includes(category);
-      });
+      return Alpine.store('queue').torrentItems || [];
     },
     get archivedTorrentItems() {
       return Alpine.store('queue').archivedTorrentItems || [];
@@ -1342,9 +1339,9 @@ function queueView() {
         item,
         title: item.title || item.display_title || item.name || 'Torrent',
         sub: this.torrentSubLine(item) || item.visibility_label || 'Torrent',
-        message: item.health_detail || this.torrentStatusLine(item) || item.status_message || '',
+        message: item.auto_move_pending ? 'Checking files and importing into your library' : (item.review_reason || item.health_detail || this.torrentStatusLine(item) || item.status_message || ''),
         status: item.status || item.ui_state || '',
-        statusLabel: this.torrentStatusLabel(item),
+        statusLabel: item.auto_move_pending ? 'Importing' : this.torrentStatusLabel(item),
         tone: item.health_level || (phase === 'attention' ? 'bad' : ''),
         progress: this.torrentShowProgress(item) ? Number(item.progress || 0) : null,
         truth: this.torrentTruthChips(item),
@@ -1421,7 +1418,18 @@ function queueView() {
       return `unifiedQueueItem--${row?.phase || 'idle'}`;
     },
 
+    downloadBookKind(item) {
+      const category = String(item?.category || '').toLowerCase();
+      if (['audiobook', 'audiobooks'].includes(category)) return 'audiobooks';
+      if (['book', 'books', 'ebook', 'ebooks'].includes(category)) return 'books';
+      return item?.workflow_owner === 'books' ? 'books' : '';
+    },
+
     unifiedMediaLabel(row) {
+      if (row?.type === 'torrent') {
+        const kind = this.downloadBookKind(row.item);
+        if (kind) return kind === 'audiobooks' ? 'Audiobook' : 'Ebook';
+      }
       return {
         torrent: 'Watch',
         music: 'Music',
@@ -1603,8 +1611,12 @@ function queueView() {
     },
 
     _filter(items, type) {
-      if (this.filterType !== 'all' && this.filterType !== type) return [];
+      const bookFilter = ['books', 'audiobooks'].includes(this.filterType);
+      if (this.filterType !== 'all' && this.filterType !== type && !(type === 'torrent' && bookFilter)) return [];
       let result = items;
+      if (type === 'torrent' && this.filterType !== 'all') {
+        result = result.filter(item => bookFilter ? this.downloadBookKind(item) === this.filterType : !this.downloadBookKind(item));
+      }
       if (this.filterStatus !== 'all') {
         // Active / Needs review / Done / Failed use the same phase the tab
         // counts and the sidebar badge use, so counts always match the list.

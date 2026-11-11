@@ -11,6 +11,7 @@ function reviewModal() {
     yearInput: '',
     seasonInput: '1',
     audiobookAuthorInput: '',
+    reviewCoverUrl: '',
     tvAutoSplit: true,
     detectedSeasons: [],
     customSubfolder: '',
@@ -29,6 +30,7 @@ function reviewModal() {
         music: 'music',
         audiobook: 'audiobooks',
         audiobooks: 'audiobooks',
+        book: 'books', books: 'books', ebook: 'books', ebooks: 'books',
         other: 'other',
       }[key] || 'movies';
     },
@@ -47,6 +49,7 @@ function reviewModal() {
       this.yearInput = '';
       this.seasonInput = '1';
       this.audiobookAuthorInput = '';
+      this.reviewCoverUrl = '';
       this.detectedSeasons = [];
       this.tvAutoSplit = true;
       this.customSubfolder = '';
@@ -60,10 +63,11 @@ function reviewModal() {
         this.titleInput = data.suggested_title || sug.title || sug.show || queueItem.title || queueItem.name || '';
         this.yearInput = data.suggested_year || sug.year ? String(data.suggested_year || sug.year) : '';
         this.audiobookAuthorInput = data.suggested_author || sug.author || '';
+        this.reviewCoverUrl = data.suggested_cover_url || sug.coverUrl || '';
         if (this.destType === 'tv') this.seasonInput = String(sug.season || (this.detectedSeasons[0] ?? 1));
         // Auto-split only makes sense when more than one season is present.
         this.tvAutoSplit = this.detectedSeasons.length > 1;
-        if (this.tmdbMatches.length) this.selectTmdb(this.tmdbMatches[0]);
+        if (this.tmdbMatches.length && ['movies', 'tv'].includes(this.destType)) this.selectTmdb(this.tmdbMatches[0]);
       } catch (e) {
         Alpine.store('app').toast('Could not load review: ' + e.message, 'bad');
         this.reviewOpen = false;
@@ -79,6 +83,7 @@ function reviewModal() {
         tv: '/mnt/media/TV',
         music: '/mnt/media/Music',
         audiobooks: '/mnt/media/Audiobooks',
+        books: '/mnt/media/Books',
       }[this.destType] || '/mnt/media/Other';
       const title = this.titleInput || '…';
       const year = this.yearInput ? ` (${this.yearInput})` : '';
@@ -86,6 +91,7 @@ function reviewModal() {
         const s = String(this.seasonInput || 1).padStart(2, '0');
         return `${base}/${title}${year}/Season ${s}/`;
       }
+      if (this.destType === 'books') return `${base}/${this.audiobookAuthorInput.trim() ? this.audiobookAuthorInput.trim() + '/' : ''}`;
       if (this.destType === 'audiobooks') {
         const author = this.audiobookAuthorInput.trim();
         return author ? `${base}/${author}/${title}${year}/` : `${base}/${title}${year}/`;
@@ -170,6 +176,7 @@ function reviewModal() {
     previewFileName(file) {
       const ext = String(file?.ext || (file?.name || file?.rel || '').match(/\.[^.]+$/)?.[0] || '').toLowerCase();
       if (!file?.keep) return 'Will be removed';
+      if (this.destType === 'books' && !['.jpg', '.jpeg', '.png', '.webp', '.opf', '.xml', '.nfo'].includes(ext)) return `${this.safeFileTitle(this.titleInput + (this.yearInput ? ` (${this.yearInput})` : ''))}${ext}`;
       if (this.destType === 'tv' && (this.videoExts().has(ext) || this.subExts().has(ext))) {
         const episode = this.previewEpisodeForFile(file);
         if (episode?.episode) {
@@ -220,7 +227,7 @@ function reviewModal() {
       if (year) this.yearInput = year;
       if (m.author) this.audiobookAuthorInput = String(m.author).trim();
       const kind = this.normalizeDestType(m.kind || m.type || this.destType);
-      if (['movies', 'tv', 'audiobooks'].includes(kind)) this.destType = kind;
+      if (['movies', 'tv', 'audiobooks', 'books'].includes(kind)) this.destType = kind;
     },
 
     async approveMove() {
@@ -234,6 +241,8 @@ function reviewModal() {
         season: this.destType === 'tv' ? parseInt(this.seasonInput) : null,
         tv_auto_split: this.tvAutoSplit,
         audiobook_author: this.destType === 'audiobooks' ? this.audiobookAuthorInput.trim() : null,
+        book_author: this.destType === 'books' ? this.audiobookAuthorInput.trim() : null,
+        cover_url: this.reviewCoverUrl,
         custom_subfolder: this.destType === 'other' ? this.customSubfolder : null,
         keep_files: keepFiles,
         tmdb_id: this.selectedTmdb?.tmdb_id || this.selectedTmdb?.id || null,

@@ -1,0 +1,63 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+function views(api = {}) {
+  const stores = { app: { toast() {}, showTab(tab) { this.activeTab = tab; } } };
+  const ctx = vm.createContext({ API: api, fmtBytes: String, fmtDate: String, statusPillClass: String,
+    localStorage: { getItem: () => null }, window: { dispatchEvent() {}, matchMedia: () => ({ matches: false }) },
+    CustomEvent: class {}, setTimeout, clearTimeout,
+    Alpine: { store(name, value) { if (value) stores[name] = value; return stores[name]; } },
+  });
+  const app = fs.readFileSync('frontend/js/app.js', 'utf8');
+  vm.runInContext(app.slice(app.indexOf("  Alpine.store('queue', {"), app.indexOf("  Alpine.store('offlineDownloads', {")), ctx);
+  for (const name of ['books', 'queue', 'torrents']) vm.runInContext(fs.readFileSync(`frontend/js/views/${name}.js`, 'utf8'), ctx);
+  stores.queue.poll = async () => {};
+  return { books: ctx.booksView(), downloads: ctx.queueView(), review: ctx.reviewModal(), stores };
+}
+test('Downloads and its badge include books and audiobooks, with consistent type/status filters', () => {
+  const { downloads, stores } = views();
+  const rows = [
+    { id: 'movie', category: 'movies', status: 'downloading' },
+    { id: 'ebook', category: 'books', workflow_owner: 'books', status: 'ready' },
+    { id: 'audio', category: 'audiobooks', workflow_owner: 'books', status: 'ready', auto_move_pending: true },
+  ];
+  stores.queue.torrentItems = rows;
+  assert.equal(downloads.torrentItems.length, 3);
+  assert.equal(stores.queue.activeCount, 2);
+  assert.equal(stores.queue.reviewCount, 1);
+  assert.equal(stores.queue.badgeCount, 3);
+  for (const [type, id] of [['torrent', 'movie'], ['books', 'ebook'], ['audiobooks', 'audio']]) {
+    downloads.filterType = type;
+    assert.equal(downloads._filter(rows, 'torrent')[0].id, id);
+    assert.equal(downloads._filter(rows, 'torrent').length, 1);
+  }
+  downloads.filterType = 'all'; downloads.filterStatus = 'review';
+  assert.equal(downloads._filter(rows, 'torrent')[0].id, 'ebook');
+  assert.equal(downloads._filter(rows, 'torrent').length, 1);
+});
+test('retired Books transfer links open Downloads and retain the current Books page', () => {
+  const { books, stores } = views();
+  books.section = 'library';
+  for (const route of ['queue', 'transfers', 'delivery']) {
+    books.setSection(route);
+    assert.equal(stores.app.activeTab, 'queue');
+    assert.equal(books.section, 'library');
+  }
+});
+test('shared review handles an ebook without routing it to Movies or discarding delivery choices', async () => {
+  let request;
+  const { review } = views({
+    torrentPrepare: async () => ({ suggested_dest: 'books', suggested_title: 'The Book', suggested_author: 'Author',
+      files: [{ rel: 'The Book.epub', ext: '.epub', default_action: 'keep' }] }),
+    torrentProcess: async body => { request = body; return {}; },
+  });
+  await review.openReview({ id: 'ebook', category: 'books' });
+  assert.equal(review.destType, 'books');
+  assert.equal(review.reviewDest, '/mnt/media/Books/Author/');
+  await review.approveMove();
+  assert.equal(request.dest_type, 'books');
+  assert.equal(request.book_author, 'Author');
+  assert.equal(request.keep_files[0], 'The Book.epub');
+  assert.equal('delivery_target' in request, false);
+});

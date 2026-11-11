@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '554';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '555';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -2674,7 +2674,7 @@
             <button type="button" :class="{on: filterStatus==='archived'}" @click="filterStatus='archived'">Archived</button>
           </div>
           <span class="lkGrow"></span>
-          <label class="lkDd"><small>Type</small><select x-model="filterType" aria-label="Download type"><option value="all">Everything</option><option value="torrent">Movies &amp; TV</option><option value="music">Music</option><option value="video">Video</option></select></label>
+          <label class="lkDd"><small>Type</small><select x-model="filterType" aria-label="Download type"><option value="all">Everything</option><option value="torrent">Movies &amp; TV</option><option value="books">Ebooks</option><option value="audiobooks">Audiobooks</option><option value="music">Music</option><option value="video">Video</option></select></label>
         </div>
         <div class="lkBody">
           <template x-for="sec in lkSections" :key="'lk-' + sec[0]">
@@ -7022,7 +7022,7 @@
             <ol>
               <li><b>1</b><span>Type a title, author<span x-show="bookAddKind === 'book'"> or ISBN</span> in the search box.</span></li>
               <li><b>2</b><span x-text="bookAddKind === 'audiobook' ? 'Choose the audiobook, then Download. PiMedia skips ebooks and picks the copy with the most sources.' : 'Choose the book, then Get. PiMedia picks the best English EPUB it can find.'"></span></li>
-              <li><b>3</b><span x-text="bookAddKind === 'audiobook' ? 'It shows under Transfers while it downloads, then moves onto your Audiobooks shelf by itself.' : 'It lands in your Library, ready to read here or send to your Kindle or Kobo.'"></span></li>
+              <li><b>3</b><span x-text="bookAddKind === 'audiobook' ? 'It shows under Downloads while it downloads, then moves onto your Audiobooks shelf by itself.' : 'It lands in your Library, ready to read here or send to your Kindle or Kobo.'"></span></li>
             </ol>
             <button type="button" class="booksAddPrimary" @click="bookAddFind()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span x-text="bookAddKind === 'audiobook' ? 'Search audiobooks' : 'Search books'"></span></button>
           </div>
@@ -7055,7 +7055,7 @@
         <header class="booksMobileV2Top">
           <button class="booksMobileV2Brand" type="button" @click="bookMobileOpenAppSwitcher($el)" aria-label="Open PiMedia apps">
             <small x-text="'PiMedia · ' + (section === 'library' ? (combinedLibraryItems().length + ' titles · ' + offlineBooks.length + ' offline') : (section === 'audio' ? 'Catalog + your library' : (section === 'queue' ? 'Automatic transfers' : 'Your private reading space')))"></small>
-            <strong x-text="section === 'library' ? 'Library' : (section === 'lists' ? 'Reading lists' : (section === 'audio' ? 'Audiobooks' : (section === 'queue' ? 'Transfers' : 'Books')))"></strong>
+            <strong x-text="section === 'library' ? 'Library' : (section === 'lists' ? 'Reading lists' : (section === 'audio' ? 'Audiobooks' : (section === 'queue' ? 'Downloads' : 'Books')))"></strong>
           </button>
           <div class="booksMobileV2TopActions">
             <button type="button" @click="bookMobileOpenAppSwitcher($el)" aria-label="Open PiMedia apps"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></svg></button>
@@ -7214,7 +7214,7 @@
           <button type="button" :class="{active:bookMobileSectionActive('search')}" @click="setBookMobileSection('search')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg></span>Discover</button>
           <button type="button" :class="{active:bookMobileSectionActive('library')}" @click="setBookMobileSection('library')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h9a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3Z"/><path d="M8 16.5h9M17 7.5h2a2 2 0 0 1 2 2v10h-4"/></svg></span>Library</button>
           <button type="button" :class="{active:bookMobileSectionActive('audio')}" @click="setBookMobileSection('audio')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v7H6a2 2 0 0 1-2-2Zm16 0h-3v7h1a2 2 0 0 0 2-2Z"/></svg></span>Audiobooks</button>
-          <button type="button" :class="{active:bookMobileSectionActive('queue')}" @click="setBookMobileSection('queue')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v12m0 0-3-3m3 3 3-3M17 20V8m0 0-3 3m3-3 3 3"/></svg></span>Transfers<i x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></i></button>
+          <button type="button" :class="{active:bookMobileSectionActive('queue')}" @click="setBookMobileSection('queue')"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v12m0 0-3-3m3 3 3-3M17 20V8m0 0-3 3m3-3 3 3"/></svg></span>Downloads<i x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></i></button>
         </nav>
 
         <section class="booksMobileV2Detail" x-show="bookMobileDetailOpen" x-cloak>
@@ -7281,7 +7281,7 @@
                 </template>
               </section>
             </div>
-            <div class="booksDesktopV2TopActions"><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="setSection('queue')" title="Transfers"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0-4-4m4 4 4-4M17 20V7m0 0-4 4m4-4 4 4"/></svg><i x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('health')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <div class="booksDesktopV2TopActions"><button type="button" @click="PiMediaGlass.openSwitcher($el)" title="Go somewhere else"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="setSection('queue')" title="Downloads"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0-4-4m4 4 4-4M17 20V7m0 0-4 4m4-4 4 4"/></svg><i x-show="bookQueueAttentionCount()" x-text="bookQueueAttentionCount()"></i></button><button type="button" @click="$store.app.openSettingsSection('health')" title="Settings"><svg viewBox="0 0 24 24"><path d="M9.5 3.8 10 2h4l.5 1.8 1.7.7 1.8-.9 2.8 2.8-.9 1.8.7 1.7 1.9.6v4l-1.9.5-.7 1.7.9 1.8-2.8 2.8-1.8-.9-1.7.7L14 22h-4l-.5-1.9-1.7-.7-1.8.9-2.8-2.8.9-1.8-.7-1.7-1.9-.5v-4l1.9-.6.7-1.7-.9-1.8L6 3.6l1.8.9Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
           </header>
 
           <main class="booksDesktopV2Main">
@@ -7291,7 +7291,7 @@
                 <div class="booksDesktopV2HeroVisual" aria-hidden="true"><span class="three" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780316556347-L.jpg')"></span><span class="one" style="background-image:url('https://covers.openlibrary.org/b/isbn/9781649374042-L.jpg')"></span><span class="two" style="background-image:url('https://covers.openlibrary.org/b/isbn/9780593135204-L.jpg')"></span></div>
               </section>
 
-              <button type="button" class="pmInProgress" x-show="bookMobileTransferItems('active').length || bookQueueAttentionCount()" x-cloak @click="setSection('queue')"><i></i><span x-text="[bookMobileTransferItems('active').length ? bookMobileTransferItems('active').length + ' on the way' : '', bookQueueAttentionCount() ? bookQueueAttentionCount() + ' need you' : ''].filter(Boolean).join(' · ')"></span><b>Transfers ›</b></button>
+              <button type="button" class="pmInProgress" x-show="bookMobileTransferItems('active').length || bookQueueAttentionCount()" x-cloak @click="setSection('queue')"><i></i><span x-text="[bookMobileTransferItems('active').length ? bookMobileTransferItems('active').length + ' on the way' : '', bookQueueAttentionCount() ? bookQueueAttentionCount() + ' need you' : ''].filter(Boolean).join(' · ')"></span><b>Downloads ›</b></button>
               <template x-if="booksHeroItem()"><section class="pmBookHero">
                 <button type="button" class="cv" @click="booksDesktopOpenDetail(booksHeroItem().item, booksHeroItem().item?._kind)" :style="'background-image:url(&quot;'+bookCoverUrl(booksHeroItem().item)+'&quot;)'" :aria-label="bookTitle(booksHeroItem().item)"></button>
                 <div><small x-text="booksHeroItem().label"></small><h2 x-text="bookTitle(booksHeroItem().item)"></h2><p x-text="[bookAuthor(booksHeroItem().item), booksHeroItem().item?._kind === 'audiobook' ? 'Audiobook' : bookFormat(booksHeroItem().item)].filter(Boolean).join(' · ')"></p>
@@ -7469,11 +7469,7 @@
               </template>
             </section>
 
-            <section x-show="section==='queue'" x-cloak>
-              <header class="booksDesktopV2PageHead"><div><small>AUTOMATIC DELIVERY</small><h1>Transfers</h1><p>Completed transfers move automatically. This page only asks you to act when PiMedia is uncertain.</p></div><button type="button" @click="refreshBookQueue()" x-text="bookQueueRefreshBusy ? 'Refreshing…' : 'Refresh transfers'"></button></header>
-              <div class="booksDesktopV2Stats"><article><strong x-text="bookMobileTransferItems('active').length"></strong><small>Active</small></article><article class="warn"><strong x-text="bookQueueAttentionCount()"></strong><small>Need attention</small></article><article><strong x-text="bookMobileTransferItems('moved').length"></strong><small>Completed</small></article><article><strong x-text="bookMobileTransferItems('cancelled').length"></strong><small>Cancelled</small></article></div>
-              <div class="booksDesktopV2Transfers"><section><header><strong>Exception inbox</strong><small x-text="bookQueueAttentionCount() ? bookQueueAttentionCount() + ' requests need a decision' : 'Everything is moving automatically'"></small></header><template x-for="item in bookMobileTransferItems('attention')" :key="'desktop-attention:' + item.id"><button type="button" @click="bookQueueSelect(item)"><span x-text="bookQueueKind(item)==='audiobooks' ? 'A' : 'E'"></span><span><strong x-text="item.display_title || item.title"></strong><small x-text="bookDownloadDetail(item)"></small></span><i class="chip" :class="bookQueueStatus(item).tone" x-text="bookQueueStatus(item).label"></i></button></template><div class="booksDesktopV2Empty" x-show="!bookQueueAttentionCount()">No failed matches, uncertain files, or delivery problems.</div></section><aside x-show="bookQueueSelected()"><small>TRANSFER DETAIL</small><h2 x-text="bookQueueSelected()?.display_title || bookQueueSelected()?.title"></h2><span class="chip" :class="bookQueueStatus(bookQueueSelected()).tone" x-text="bookQueueStatus(bookQueueSelected()).label"></span><p x-text="bookQueueNotice(bookQueueSelected())"></p><button class="primary" type="button" x-show="bookQueueGroup(bookQueueSelected())==='review'" @click="approveBookQueueItem()" :disabled="bookQueueActionBusy() || !bookQueuePrepFor(bookQueueSelected())">Import selected book</button><button class="primary" type="button" x-show="['failed','cancelled'].includes(bookQueueGroup(bookQueueSelected()))" @click="findAnotherBookRelease()" :disabled="bookQueueActionBusy()" x-text="bookQueueRecoveryLabel()"></button><button type="button" x-show="bookQueueGroup(bookQueueSelected())==='active'" @click="cancelBookQueueItem()" :disabled="bookQueueActionBusy()">Cancel download</button><button type="button" x-show="['failed','cancelled'].includes(bookQueueGroup(bookQueueSelected()))" @click="deleteBookQueueItem()" :disabled="bookQueueActionBusy()">Remove request</button></aside></div>
-            </section>
+
           </main>
         </div>
 
@@ -7506,7 +7502,7 @@
             <button data-book-section="reader" :class="{active:section==='reader'}" @click="setSection('reader')">Reader</button>
             <button data-book-section="lists" :class="{active:section==='lists'}" @click="setSection('lists')">Lists</button>
             <button data-book-section="queue" :class="{active:section==='queue'}" @click="setSection('queue')">
-              Transfers
+              Downloads
               <span class="pill sm warn" x-show="bookQueueAttentionCount() > 0" x-text="bookQueueAttentionCount()"></span>
             </button>
           </div>
@@ -7635,7 +7631,7 @@
             <div class="booksQueueWorkspace">
               <aside class="booksQueueRail">
                 <div class="booksQueueHeader">
-                  <div><h3>Transfers</h3><p x-text="bookDownloadItems().length + ' requests · ' + bookQueueAttentionCount() + ' need attention'"></p></div>
+                  <div><h3>Downloads</h3><p x-text="bookDownloadItems().length + ' requests · ' + bookQueueAttentionCount() + ' need attention'"></p></div>
                   <button class="bookDownloadToolBtn" type="button" @click="refreshBookQueue()" :disabled="bookQueueRefreshBusy" aria-label="Refresh book transfers" title="Refresh book transfers">
                     <span class="spinner sm" x-show="bookQueueRefreshBusy" aria-hidden="true"></span>
                     <svg x-show="!bookQueueRefreshBusy" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2.6L20 9M4 15l2.2 2.6A7 7 0 0 0 17.9 15"/></svg>
@@ -7773,7 +7769,7 @@
               <button type="button" :class="{active:bookMobileDiscoverPane==='explore'}" :aria-pressed="bookMobileDiscoverPane==='explore'" @click="setBookMobilePane('discover','explore')">Explore</button>
               <button type="button" :class="{active:bookMobileDiscoverPane==='selected'}" :aria-pressed="bookMobileDiscoverPane==='selected'" :disabled="!selectedBookOrFallback()" @click="setBookMobilePane('discover','selected')">Selected</button>
               <button type="button" @click="setSection('library')">Library</button>
-              <button type="button" @click="setSection('queue')">Transfers</button>
+              <button type="button" @click="setSection('queue')">Downloads</button>
             </nav>
             <div class="torrentSearchWrap" id="bookSearchCard" @click.outside="closeBookSuggestions('legacy-discover')">
               <form class="torrentSearch" @submit.prevent="searchDropdownOnly('legacy-discover')">
@@ -8019,7 +8015,7 @@
                 <div class="previewBox" x-show="hasEReader()">
                   <span class="chip blue">Delivery</span>
                   <strong x-text="selectedBookOrFallback() ? bookTitle(selectedBookOrFallback()) : 'Select a book first'"></strong>
-                  <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will appear in Transfers. Approve its files before import and delivery.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
+                  <small x-text="hasEReader() ? (bookIsTorrentFallback(selectedBookOrFallback()) ? 'This ebook will appear in Downloads. Approve its files before import and delivery.' : 'Send now. You do not need to download this edition to the library first.') : 'Set up Kindle or Kobo in Settings to send books.'"></small>
                   <div class="bookCinemaActions">
                     <button class="btn primary" type="button" x-show="hasKindle()" @click="sendSelectedBookToKindle(selectedBookOrFallback())" :disabled="bookDetailResolving || !!bookDeliveryBusy">
                       <span class="spinner sm" x-show="bookDeliveryBusy === 'kindle'" aria-hidden="true"></span>
@@ -8601,8 +8597,8 @@
                   <small>Create a temporary link for the selected book when public Kobo delivery is configured.</small>
                   <button class="btn primary" type="button" @click="selectedBookOrFallback() && createKoboFriendLink(selectedBookOrFallback())">Create friend link</button>
                 </div>
-                <div class="queueList booksCompactList" x-show="friendTransfers.length">
-                  <template x-for="friend in friendTransfers" :key="'friend:' + friend.id">
+                <div class="queueList booksCompactList" x-show="friendDownloads.length">
+                  <template x-for="friend in friendDownloads" :key="'friend:' + friend.id">
                     <button class="queueRow" type="button" @click="copyFriendLink(friend)">
                       <span><strong x-text="friend.book_title || friend.title || 'Kobo delivery'"></strong><small x-text="friend.url"></small></span>
                       <span class="chip blue" x-text="friend.state || 'waiting'"></span>
@@ -8624,7 +8620,7 @@
           </div>
           <button class="iconBtn" type="button" @click="closeBookCancelConfirm()" aria-label="Close"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
-        <p class="hint" x-text="'“' + (bookCancelConfirmItem?.display_title || bookCancelConfirmItem?.title || 'This book request') + '” ' + (bookCancelConfirmAction === 'remove' ? 'will be removed from Transfers. Imported library files are left untouched.' : 'will stop downloading and any incomplete staged data will be removed. Your library stays untouched.')"></p>
+        <p class="hint" x-text="'“' + (bookCancelConfirmItem?.display_title || bookCancelConfirmItem?.title || 'This book request') + '” ' + (bookCancelConfirmAction === 'remove' ? 'will be removed from Downloads. Imported library files are left untouched.' : 'will stop downloading and any incomplete staged data will be removed. Your library stays untouched.')"></p>
         <div class="musicCancelConfirmActions">
           <button class="btn" type="button" @click="closeBookCancelConfirm()" :disabled="!!bookQueueBusyId">Keep request</button>
           <button class="btn musicCancelBtn" type="button" @click="confirmBookCancel()" :disabled="!!bookQueueBusyId">
@@ -8659,17 +8655,19 @@
           <div class="spinner"></div>
         </div>
 
+        <p class="hint" x-show="reviewItem?.review_reason" x-text="reviewItem?.review_reason"></p>
         <div x-show="!reviewLoading" class="reviewGrid" style="margin-top:12px;">
           <!-- Left column: destination options -->
           <div>
             <div class="mini" style="color:var(--muted);margin-bottom:6px;">Destination type</div>
             <div class="segControl reviewDestTypeControl" style="width:100%;"
-                 :style="'--seg-n:5;--seg-idx:' + Math.max(0, ['movies','tv','music','audiobooks','other'].indexOf(destType))">
+                 :style="'--seg-n:6;--seg-idx:' + Math.max(0, ['movies','tv','music','audiobooks','books','other'].indexOf(destType))">
               <div class="segPill"></div>
               <button class="segBtn" :class="{active:destType==='movies'}" @click="setDestType('movies')">Movies</button>
               <button class="segBtn" :class="{active:destType==='tv'}"     @click="setDestType('tv')">TV</button>
               <button class="segBtn" :class="{active:destType==='music'}"  @click="setDestType('music')">Music</button>
               <button class="segBtn" :class="{active:destType==='audiobooks'}" @click="setDestType('audiobooks')">Audiobooks</button>
+              <button class="segBtn" :class="{active:destType==='books'}" @click="setDestType('books')">Ebooks</button>
               <button class="segBtn" :class="{active:destType==='other'}"  @click="setDestType('other')">Other</button>
             </div>
 
@@ -8706,7 +8704,7 @@
             <div style="margin-top:12px;">
               <div class="mini" style="color:var(--muted);margin-bottom:6px;">Title / folder name</div>
               <div class="grid3">
-                <div x-show="destType==='audiobooks'" style="grid-column:1/4;">
+                <div x-show="['books','audiobooks'].includes(destType)" style="grid-column:1/4;">
                   <div class="mini" style="color:var(--muted);margin-bottom:4px;">Author</div>
                   <input x-model="audiobookAuthorInput" placeholder="Author" />
                 </div>
@@ -8732,7 +8730,7 @@
             </div>
 
             <div x-show="tmdbMatches.length > 0" style="margin-top:12px;">
-              <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="destType === 'audiobooks' ? 'OpenLibrary match' : 'TMDb match'"></div>
+              <div class="mini" style="color:var(--muted);margin-bottom:6px;" x-text="['books','audiobooks'].includes(destType) ? 'Book catalog match' : 'TMDb match'"></div>
               <div class="tmdbMatchList">
                 <template x-for="m in tmdbMatches" :key="tmdbKey(m)">
                   <div class="tmdbMatchCard" :class="{active: tmdbKey(selectedTmdb) === tmdbKey(m)}"
@@ -9558,13 +9556,13 @@
 <script defer src="/js/shader.js?v=327"></script>
 <script defer src="/js/api.js?v=529"></script>
 <script defer src="/js/offline.js?v=418"></script>
-<script defer src="/js/app.js?v=483"></script>
+<script defer src="/js/app.js?v=484"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=454"></script>
+<script defer src="/js/views/torrents.js?v=455"></script>
 <script defer src="/js/views/watch.js?v=9"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
-<script defer src="/js/views/queue.js?v=434"></script>
+<script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
 <script defer src="/js/views/setup.js?v=2"></script>
 <script defer src="/js/views/files.js?v=452"></script>
@@ -9572,7 +9570,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=425"></script>
-<script defer src="/js/views/books.js?v=534"></script>
+<script defer src="/js/views/books.js?v=535"></script>
 <script defer src="/js/views/offline-page.js?v=430"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>
