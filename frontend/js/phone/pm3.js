@@ -1718,6 +1718,7 @@
     tab: 'music', root: true, large: 'Music', title: 'Music',
     body() {
       need('musicQueue', null, 15000);
+      const actions = group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
       return gate(['naviAlbums'], 'feed', 'Music', () => {
         const lib = [['queue', 'Playlists', 'playlists'], ['grid', 'Albums', 'albums'], ['note', 'Songs', 'songs'], ['get', 'Downloaded', 'downloaded']];
         let h = ios()
@@ -1728,9 +1729,8 @@
         else h += empty({ ic: 'note', t: 'No music yet', s: 'Ask for a song and PiMedia finds it, downloads it and adds it here.', b: btn('Request music', { act: 'musicreq' }) });
         const req = musicRequests();
         h += req.length ? H('Your requests', { go: 'musicreqs' }) + group(req) : '';
-        h += group([row({ tile: ['plus', '#ff2d55'], t: 'Request music', s: 'Find a song or album and add it to your library', chev: 1, act: 'musicreq' }), row({ tile: ['sparkle', '#6155f5'], t: 'Discover', s: 'Recommendations made from what you play', chev: 1, go: 'discover' })]);
         return h;
-      });
+      }) + actions;
     },
   };
   R.musiclib = {
