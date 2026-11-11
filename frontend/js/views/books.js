@@ -1218,6 +1218,13 @@ function booksView() {
         Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
       } finally {
         this.bookReaderBusy = false;
+        const layout = this._bookReaderPendingLayout;
+        this._bookReaderPendingLayout = null;
+        if (layout && this.bookReaderItem) {
+          this._bookReaderQueuedTurn = 0;
+          this.setBookReaderLayout(layout);
+          return;
+        }
         const queued = this._bookReaderQueuedTurn;
         this._bookReaderQueuedTurn = 0;
         if (queued > 0) window.setTimeout(() => this.bookReaderNext(), 0);
@@ -1530,6 +1537,48 @@ function booksView() {
       return Math.min(1, (index + part) / Math.max(1, this.bookReaderSpine.length));
     },
 
+    bookReaderScrubPreview: null,
+    _bookReaderScrubPointer: null,
+
+    previewBookReaderScrub(value) {
+      const percent = Math.round(Math.max(0, Math.min(100, Number(value) || 0)));
+      this.bookReaderScrubPreview = percent;
+      return percent;
+    },
+
+    startBookReaderScrub(event) {
+      if (event.button !== 0 || this.bookReaderBusy || this._bookReaderScrubPointer !== null) return;
+      this._bookReaderScrubPointer = event.pointerId;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      this.moveBookReaderScrub(event);
+    },
+
+    moveBookReaderScrub(event) {
+      if (event.pointerId !== this._bookReaderScrubPointer) return;
+      const input = event.currentTarget;
+      const rect = input.getBoundingClientRect();
+      const value = this.previewBookReaderScrub(100 * (event.clientX - rect.left) / Math.max(1, rect.width));
+      input.value = value;
+      input.style.setProperty('--p', `${value}%`);
+    },
+
+    endBookReaderScrub(event, cancelled = false) {
+      if (event.pointerId !== this._bookReaderScrubPointer) return;
+      if (!cancelled) this.moveBookReaderScrub(event);
+      const value = this.bookReaderScrubPreview;
+      this._bookReaderScrubPointer = null;
+      if (cancelled) {
+        event.currentTarget.value = this.bookReaderProgress;
+        event.currentTarget.style.setProperty('--p', `${this.bookReaderProgress}%`);
+        this.bookReaderScrubPreview = null;
+      } else this.commitBookReaderScrub(value);
+    },
+
+    async commitBookReaderScrub(value) {
+      try { await this.seekBookReaderPercent(value); }
+      finally { this.bookReaderScrubPreview = null; }
+    },
+
     async seekBookReaderPercent(value) {
       const target = Math.max(0, Math.min(1, Number(value) / 100));
       if (this.bookReaderRenderer !== 'zip' || !this.bookReaderSpine.length) return;
@@ -1693,6 +1742,10 @@ function booksView() {
 
     setBookReaderLayout(layout) {
       const next = layout === 'scroll' ? 'scroll' : 'pages';
+      if (this.bookReaderBusy && this.bookReaderRenderer === 'zip') {
+        this._bookReaderPendingLayout = next;
+        return;
+      }
       if (next === this.bookReaderLayout) return;
       // Read the place in the chapter before the layout changes, so switching
       // between pages and vertical scroll keeps you where you were.
@@ -1944,6 +1997,9 @@ function booksView() {
       this.bookReaderUrl = '';
       this.bookReaderBuffer = null;
       this.bookReaderItem = null;
+      this._bookReaderPendingLayout = null;
+      this._bookReaderScrubPointer = null;
+      this.bookReaderScrubPreview = null;
       this.bookReaderKind = '';
       this.bookReaderRenderer = '';
       this.bookReaderSpine = [];
