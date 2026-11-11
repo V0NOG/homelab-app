@@ -1545,6 +1545,8 @@ document.addEventListener('alpine:init', () => {
   // when its recommendation row scrolls away or the user changes tabs.
   // Crossfade state that holds Web Audio objects and buffers. Kept outside
   // the store so Alpine doesn't wrap it in proxies (identity checks below).
+  const isApplePhoneMedia = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null, next: null, playbackBlob: null };
   Alpine.store('previewPlayer', {
     openKey: '',
@@ -1577,6 +1579,7 @@ document.addEventListener('alpine:init', () => {
     // Whether this browser lets the page change audio.volume. iPhone and iPad
     // don't, so there only the old song can fade out (through Web Audio).
     crossfadeVolume: (() => {
+      if (isApplePhoneMedia) return false;
       try { const t = document.createElement('audio'); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; }
     })(),
     crossfadeSupported: (() => {
@@ -1829,8 +1832,6 @@ document.addEventListener('alpine:init', () => {
         // of the array (earlier songs only come back by wrapping), so the
         // picks go at the end, after anything the user queued.
         this.queue = this.queue.concat(picks);
-        this._prebufferedNext = null;
-        this._nextPreloadKey = '';
         this.prebufferNext();
         this._syncMediaSession();
         return true;
@@ -2021,13 +2022,13 @@ document.addEventListener('alpine:init', () => {
       this._prebufferedNext = next;
       this._dropNextMedia();
 
-      const onPhone = !this.crossfadeVolume;
+      const onPhone = isApplePhoneMedia || !this.crossfadeVolume;
       const prepare = onPhone && next.provider === 'navidrome' && next.streamUrl && this.item?.mediaKind !== 'audiobook';
-      const limit = prepare ? 8 * 1024 * 1024 : onPhone ? 65536 : 1048576;
+      const limit = prepare ? 24 * 1024 * 1024 : onPhone ? 65536 : 1048576;
       const controller = new AbortController();
       const request = { trackKey: next.key, url: streamUrl, controller, blob: null };
       pmXf.next = request;
-      const timeout = setTimeout(() => controller.abort(), 20000);
+      const timeout = setTimeout(() => controller.abort(), prepare ? 60000 : 20000);
       // Safari's media loader does not reuse fetch's range cache. Retain a
       // complete, bounded response as a playable Blob for the same element.
       fetch(streamUrl, {
@@ -2480,7 +2481,9 @@ document.addEventListener('alpine:init', () => {
         try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', 5000); } catch {}
       }
       const remaining = Math.max(0, this.duration - this.time);
-      if (this.duration && (remaining <= 45 || this.time / this.duration >= 0.75)) {
+      const music = this.item?.mediaKind !== 'audiobook' && this.item?.mediaKind !== 'video';
+      const earlyPhonePreload = isApplePhoneMedia && music && this.playing && this.time >= 12;
+      if (earlyPhonePreload || (this.duration && (remaining <= 45 || this.time / this.duration >= 0.75))) {
         this.prebufferNext();
       }
       if (this._xfFadeIn) this._xfApply();
@@ -3083,6 +3086,16 @@ document.addEventListener('alpine:init', () => {
       if (!this._xfCanRun(a)) return;
       this._xfPrepare(a);
       if (remaining > D) return;
+      // Do not cut to an unprepared library stream on iPhone while the
+      // outgoing tail is already fading. The normal end can still stream it.
+      if (isApplePhoneMedia) {
+        const next = this.shuffle ? this._prebufferedNext : this.nextCandidate();
+        if (next?.provider === 'navidrome' && pmXf.next?.trackKey !== next.key) this.prebufferNext();
+        if (next?.provider === 'navidrome' && (!pmXf.next?.blob || pmXf.next.trackKey !== next.key)) {
+          if (remaining < 1.5) this._xfFail(this.openKey, 'The next song was still preparing.');
+          return;
+        }
+      }
       const buf = pmXf.buf;
       const ctx = pmXf.ctx;
       if (buf?.el) this._xfSyncElement();
@@ -3161,7 +3174,7 @@ document.addEventListener('alpine:init', () => {
           }
           const size = Number(r.headers.get('content-length') || 0);
           // The whole MP3 is decoded to raw samples (about 20 MB a minute).
-          if (size > (this.crossfadeVolume ? 30 : 16) * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error(this.crossfadeVolume ? 'Songs over 9 minutes end normally.' : 'This song is too large to fade on iPhone.');
+          if (size > (this.crossfadeVolume ? 30 : 32) * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error(this.crossfadeVolume ? 'Songs over 9 minutes end normally.' : 'This song is too large to fade on iPhone.');
           return r.arrayBuffer();
         })
         .then(data => {
