@@ -190,7 +190,7 @@
   }
   function btn(label, o = {}) {
     const k = o.k || 'fill';
-    return `<button class="btn b-${k}${o.full ? ' full' : ''}${o.sm ? ' sm' : ''}${o.cls ? ' ' + o.cls : ''}"${tap(o)}${o.dis ? ' disabled' : ''}${o.aria ? ` aria-label="${esc(o.aria)}"` : ''}>${o.ic ? ic(o.ic) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+    return `<button class="btn b-${k}${o.full ? ' full' : ''}${o.sm ? ' sm' : ''}${o.cls ? ' ' + o.cls : ''}"${tap(o)}${o.dis ? ' disabled' : ''}${o.busy ? ' aria-busy="true"' : ''}${o.aria ? ` aria-label="${esc(o.aria)}"` : ''}>${o.ic ? ic(o.ic) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
   }
   const softK = () => (ios() ? 'gray' : 'tonal');
   function seg(key, opts, cur) {
@@ -2720,6 +2720,31 @@
   });
 
   /* ---------- Audiobook search ---------- */
+  function audioRequestKey(item) {
+    const hash = String(item?.info_hash || item?.infoHash || new URLSearchParams(String(item?.magnet || '').split('?')[1] || '').get('xt') || '').toLowerCase().replace(/^urn:btih:/, '');
+    return 'audio-get:' + (hash || item?.magnet || '');
+  }
+  async function getAudiobook(item) {
+    if (!item?.magnet) return;
+    const key = audioRequestKey(item);
+    if (['busy', 'done'].includes(S.ui[key])) return;
+    S.ui[key] = 'busy';
+    render(true);
+    try {
+      await API.torrentDownload(item.magnet, item.title, 'audiobooks', {
+        workflow_owner: 'books', media_title: item.title, media_author: item.author || '',
+        media_cover_url: item.cover_url || item.coverUrl || '',
+      });
+      S.ui[key] = 'done';
+      refresh('torrents');
+      toast('Queued. Follow progress in Downloads.');
+    } catch (error) {
+      S.ui[key] = 'error';
+      toast(error.message || "Couldn't start the download. Try again.");
+    } finally {
+      render(true);
+    }
+  }
   R.audiofind = {
     tab: 'read', large: 'Find audiobooks', title: 'Find audiobooks',
     body() {
@@ -2746,7 +2771,7 @@
         LISTS.abb = list;
         if (!list.length) return empty({ ic: 'lyrics', t: 'Nothing found', s: 'Try just the title, or the author’s last name.' });
         return group(list.map((it, i) => row({ img: bookCover({ ...it, _kind: 'audiobook' }), imgc: 'sq', t: it.title, s: [it.author, fmtBytes(it.size) || it.size_text || it.size_str, it.seeders != null ? `${it.seeders} sharing` : ''].filter(Boolean).join(' · '),
-          right: ui('ag_' + i, '') === 'done' ? pill('Queued', 'ok') : btn('Get', { sm: 1, k: softK(), act: 'aget', p: { i }, dis: !it.magnet }) })), { cls: 'flushl', h: `Results for “${q}”` });
+          right: ui(audioRequestKey(it), '') === 'done' ? pill('Queued', 'ok') : btn(ui(audioRequestKey(it), '') === 'busy' ? 'Queueing…' : ui(audioRequestKey(it), '') === 'error' ? 'Retry' : 'Get', { sm: 1, k: softK(), act: 'aget', p: { i }, dis: !it.magnet || ui(audioRequestKey(it), '') === 'busy', busy: ui(audioRequestKey(it), '') === 'busy' }) })), { cls: 'flushl', h: `Results for “${q}”` });
       });
     },
   };
@@ -3785,12 +3810,7 @@
       case 'asearch': S.ui.aqRun = String(S.ui.aq || '').trim(); render(true); break;
       case 'abfilter': S.ui.abqRun = String(S.ui.abq || '').trim(); render(true); break;
       case 'aget': {
-        const it = (LISTS.abb || [])[+p.i];
-        if (!it || !it.magnet) break;
-        S.ui['ag_' + p.i] = 'busy';
-        API.torrentDownload(it.magnet, it.title, 'audiobooks', { workflow_owner: 'books', media_title: it.title, media_author: it.author || '' })
-          .then(() => { S.ui['ag_' + p.i] = 'done'; refresh('torrents'); render(true); toast('Downloading. It shows up in Audiobooks when it’s done'); })
-          .catch(e => { S.ui['ag_' + p.i] = ''; render(true); toast(e.message || "Couldn't start the download"); });
+        getAudiobook((LISTS.abb || [])[+p.i]);
         break;
       }
       case 'abookoffline': {
