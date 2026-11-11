@@ -108,3 +108,35 @@ def test_callback_only_links_the_browser_that_started_google_sign_in(oauth, monk
         assert "YouTube connected" in browser.get(callback, params=params).text
         assert "not completed" in browser.get(callback, params=params).text
     assert connections == [("jellyfin:initiator", "fixture-code")]
+
+
+def test_public_discovery_and_uploads_need_only_a_pimedia_session(monkeypatch):
+    from collections import OrderedDict
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.routers import youtube
+
+    app = FastAPI()
+    app.include_router(youtube.router, prefix="/api/v1/youtube")
+    monkeypatch.setattr(youtube, "require_auth", lambda request: {"sub": "fixture"})
+    monkeypatch.setattr(youtube, "_YT_PUBLIC_CACHE", OrderedDict())
+    monkeypatch.setattr(account, "settings", lambda: None)
+    channel_id = "UCabcdefghijklmnopqrstuv"
+    item = {"id": "dQw4w9WgXcQ", "channel_id": channel_id}
+    targets = []
+
+    async def public_videos(target, limit):
+        assert limit == 12
+        targets.append(target)
+        return [item]
+
+    monkeypatch.setattr(youtube, "_public_videos", public_videos)
+    with TestClient(app) as client:
+        discover = "/api/v1/youtube/discover?topic=featured"
+        assert client.get(discover).json() == {"items": [item]}
+        assert client.get(discover).json() == {"items": [item]}
+        assert client.get("/api/v1/youtube/discover?topic=unknown").status_code == 400
+        assert client.get(f"/api/v1/youtube/channels/{channel_id}/uploads").json() == {"items": [item]}
+        assert client.get("/api/v1/youtube/channels/invalid/uploads").status_code == 400
+    assert targets == ["ytsearch12:short documentary films", f"https://www.youtube.com/channel/{channel_id}/videos"]

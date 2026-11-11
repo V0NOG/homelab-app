@@ -190,6 +190,7 @@ async def feed(user: str, config) -> dict:
                     return [
                         {"id": video_id, "title": info.get("title") or "YouTube video",
                          "channel": info.get("videoOwnerChannelTitle") or info.get("channelTitle", ""),
+                         "channel_id": info.get("videoOwnerChannelId") or info.get("channelId", ""),
                          "published_at": info.get("publishedAt", "")}
                         for item in page.get("items", []) if (info := item.get("snippet", {}))
                         and (video_id := info.get("resourceId", {}).get("videoId", ""))

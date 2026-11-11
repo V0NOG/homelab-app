@@ -13,6 +13,8 @@ import logging
 import os
 import re
 import secrets
+import time
+from collections import OrderedDict
 import urllib.parse
 from html import escape
 
@@ -32,6 +34,15 @@ router = APIRouter()
 _YT_QUEUE: list[dict] = []
 _YT_QUEUE_LOCK = asyncio.Lock()
 _YT_SEARCH_SLOTS = asyncio.Semaphore(2)
+_YT_PUBLIC_CACHE = OrderedDict()
+_YT_PUBLIC_LOCKS = [asyncio.Lock() for _ in range(16)]
+_CHANNEL_ID = re.compile(r"UC[A-Za-z0-9_-]{22}")
+_DISCOVERY = {
+    "featured": "short documentary films",
+    "film": "filmmaking short films behind the scenes",
+    "music": "live music sessions studio performance",
+    "tech": "technology science video explainers",
+}
 
 
 def _ytdlp() -> str:
@@ -144,19 +155,12 @@ async def youtube_account_feed(req: Request):
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/search")
-async def youtube_search(req: Request, q: str):
-    require_auth(req)
-    query = q.strip()
-    if not query or len(query) > 200 or "\x00" in query:
-        raise HTTPException(400, "Enter a search of 1 to 200 characters")
-    if _YT_SEARCH_SLOTS.locked():
-        raise HTTPException(503, "YouTube search is busy. Try again shortly.")
+async def _public_videos(target: str, limit: int) -> list[dict]:
     async with _YT_SEARCH_SLOTS:
         try:
             proc = await asyncio.create_subprocess_exec(
                 _ytdlp(), "--ignore-config", "--dump-single-json", "--flat-playlist",
-                "--socket-timeout", "8", "--retries", "0", "--", f"ytsearch18:{query}",
+                "--socket-timeout", "8", "--retries", "0", "--playlist-end", str(limit), "--", target,
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )
         except OSError as exc:
@@ -176,13 +180,64 @@ async def youtube_search(req: Request, q: str):
         data = json.loads(output)
     except ValueError as exc:
         raise HTTPException(502, "YouTube returned invalid results") from exc
-    return {"items": [
+    if not isinstance(data, dict):
+        raise HTTPException(502, "YouTube returned invalid results")
+    return [
         {"id": item["id"], "title": item.get("title") or "Untitled video",
          "channel": item.get("channel") or item.get("uploader") or "",
+         "channel_id": item.get("channel_id") or item.get("uploader_id") or data.get("channel_id", ""),
          "duration": item.get("duration")}
         for item in (data.get("entries") or [])
         if isinstance(item, dict) and re.fullmatch(r"[A-Za-z0-9_-]{11}", str(item.get("id", "")))
-    ]}
+    ]
+
+
+async def _cached_public_videos(target: str, limit: int) -> list[dict]:
+    async with _YT_PUBLIC_LOCKS[hash(target) % len(_YT_PUBLIC_LOCKS)]:
+        cached = _YT_PUBLIC_CACHE.get(target)
+        if cached and time.monotonic() < cached[0]:
+            _YT_PUBLIC_CACHE.move_to_end(target)
+            return cached[1]
+        try:
+            items = await _public_videos(target, limit)
+        except HTTPException:
+            if cached:
+                return cached[1]
+            raise
+        _YT_PUBLIC_CACHE[target] = (time.monotonic() + 600, items)
+        _YT_PUBLIC_CACHE.move_to_end(target)
+        if len(_YT_PUBLIC_CACHE) > 80:
+            _YT_PUBLIC_CACHE.popitem(last=False)
+        return items
+
+
+@router.get("/search")
+async def youtube_search(req: Request, q: str):
+    require_auth(req)
+    query = q.strip()
+    if not query or len(query) > 200 or "\x00" in query:
+        raise HTTPException(400, "Enter a search of 1 to 200 characters")
+    if _YT_SEARCH_SLOTS.locked():
+        raise HTTPException(503, "YouTube search is busy. Try again shortly.")
+    return {"items": await _public_videos(f"ytsearch18:{query}", 18)}
+
+
+@router.get("/discover")
+async def youtube_discover(req: Request, topic: str = "featured"):
+    require_auth(req)
+    query = _DISCOVERY.get(topic)
+    if not query:
+        raise HTTPException(400, "Unknown YouTube topic")
+    return {"items": await _cached_public_videos(f"ytsearch12:{query}", 12)}
+
+
+@router.get("/channels/{channel_id}/uploads")
+async def youtube_channel_uploads(req: Request, channel_id: str):
+    require_auth(req)
+    if not _CHANNEL_ID.fullmatch(channel_id):
+        raise HTTPException(400, "Invalid YouTube channel")
+    url = f"https://www.youtube.com/channel/{channel_id}/videos"
+    return {"items": await _cached_public_videos(url, 12)}
 
 
 @router.post("/download")
