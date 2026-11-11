@@ -72,8 +72,8 @@ def test_navidrome_stream_and_player_prebuffer_avoid_transcode_and_duplicate_aud
 
     assert '"format": "raw"' in nav
     assert '"estimateContentLength": "true"' in nav
-    # The first megabyte warms the next song (gapless start), still no second Audio element.
-    assert "small ? 'bytes=0-65535' : 'bytes=0-1048575'" in player
+    # The prepared audio plays on the original element.
+    assert "URL.createObjectURL(prepared)" in player
     assert "this._nextPreload = new Audio" not in player
 
 
@@ -143,7 +143,7 @@ def test_mobile_media_startup_and_manga_mock_regressions():
     assert "this.libraryLoading = false;" in music
     assert "maxActive = window.matchMedia?.('(max-width: 760px)')?.matches ? 2 : 3" in music
     assert "trustedArtwork" in music
-    assert "musicRecommendations: ()        => get('/api/v1/music/recommendations', { timeoutMs: 10000 })" in api
+    assert "musicRecommendations: (options = {}) => get('/api/v1/music/recommendations', { timeoutMs: 10000, ...options })" in api
     assert "mobile ? 12 : 24" in manga
     assert "fastPriority = ['asurascans', 'mgeko', 'mangakatana']" in manga
     assert "recommendations.slice(0,6)" in html
