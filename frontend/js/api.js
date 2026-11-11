@@ -88,7 +88,11 @@ const API = (() => {
   }
 
   function normalizeError(status, statusText, data) {
-    const detail = (typeof data?.detail === 'string' ? data.detail : null) || statusText || 'Request failed';
+    // Some routes send detail as an object ({message, ...}), e.g. a music
+    // request for a song you already have.
+    const detail = (typeof data?.detail === 'string' ? data.detail : null)
+      || (typeof data?.detail?.message === 'string' ? data.detail.message : null)
+      || statusText || 'Request failed';
     if (status === 401) return authError();
     if (status === 502 || status === 503 || status === 504) {
       return Object.assign(new Error(detail || 'Provider unavailable'), { status, data, code: 'PROVIDER_UNAVAILABLE' });
@@ -456,6 +460,8 @@ const API = (() => {
     musicCancel:  (id)              => post('/api/v1/music/queue/cancel', { request_id: id }),
     musicRestore: (id)              => post('/api/v1/music/queue/restore', { request_id: id }),
     musicRetry:   (id)              => post('/api/v1/music/retry', { request_id: id }),
+    musicPause:   (id)              => post('/api/v1/music/queue/pause', { request_id: id }),
+    musicResume:  (id)              => post('/api/v1/music/queue/resume', { request_id: id }),
     musicReorder: (ids)             => post('/api/v1/music/queue/reorder', { ids }),
     musicRepairInfo: (id)           => get(`/api/v1/music/repair/${encodeURIComponent(id)}`),
     musicRepair: (id, body)         => post(`/api/v1/music/repair/${encodeURIComponent(id)}`, body),

@@ -32,6 +32,9 @@ def _dirs() -> dict[str, Path]:
         "failed":  b / "failed",
         "retry":   b / "retry",
         "archive": b / "archive",
+        # Requests the user paused from Downloads. The worker only reads
+        # inbox/, so anything here waits until it is resumed.
+        "paused":  b / "paused",
         "status":  b / "status",
         "staging": b / "staging",
         "uploads": b / "uploads",
@@ -185,7 +188,7 @@ def read_current_processing() -> dict:
 
 def read_request_url(request_id: str) -> str:
     d = _dirs()
-    for folder in [d["inbox"], d["done"], d["failed"], d["retry"], d["archive"]]:
+    for folder in [d["inbox"], d["paused"], d["done"], d["failed"], d["retry"], d["archive"]]:
         fp = folder / f"{request_id}.txt"
         if fp.exists():
             try:
@@ -275,8 +278,32 @@ def to_item(request_id: str, status: str, mtime: Optional[float], st_json: dict)
         "downloadSize": st_json.get("downloadSize") if st_json else None,
         "sourceFilename": (st_json.get("sourceFilename") or "") if st_json else "",
         "sourceUsername": (st_json.get("sourceUsername") or "") if st_json else "",
+        "artist": display_artist(st_json or {}),
+        "track": display_track(st_json or {}, title),
+        "youtube_id": (st_json.get("youtube_id") or youtube_id_from_url(url)) if st_json else youtube_id_from_url(url),
         "type": "MUSIC",
     }
+
+
+_YT_ID_RE = re.compile(r"(?:v=|youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})")
+
+
+def youtube_id_from_url(url: str) -> str:
+    m = _YT_ID_RE.search(url or "")
+    return m.group(1) if m else ""
+
+
+def display_artist(st_json: dict) -> str:
+    """Best artist name we know for a request (for Downloads rows and art)."""
+    rec = st_json.get("recommendation") if isinstance(st_json.get("recommendation"), dict) else {}
+    ident = st_json.get("requestIdentity") if isinstance(st_json.get("requestIdentity"), dict) else {}
+    return str(rec.get("artist") or ident.get("clean_artist") or st_json.get("artist") or "").strip()
+
+
+def display_track(st_json: dict, title: str = "") -> str:
+    rec = st_json.get("recommendation") if isinstance(st_json.get("recommendation"), dict) else {}
+    ident = st_json.get("requestIdentity") if isinstance(st_json.get("requestIdentity"), dict) else {}
+    return str(rec.get("track") or ident.get("clean_title") or title or "").strip()
 
 
 def is_worker_running() -> bool:

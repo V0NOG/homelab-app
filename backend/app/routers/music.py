@@ -803,6 +803,9 @@ def music_queue(req: Request):
             continue
         queued.append(mq.to_item(rid, "QUEUED", fp.stat().st_mtime, mq.read_status(rid)))
 
+    for fp in sorted(dirs["paused"].glob("*.txt"), key=lambda p: p.stat().st_mtime):
+        queued.append(mq.to_item(fp.stem, "PAUSED", fp.stat().st_mtime, mq.read_status(fp.stem)))
+
     processing = None
     if cur_rid:
         inbox_fp = dirs["inbox"] / f"{cur_rid}.txt"
@@ -1358,11 +1361,15 @@ async def cancel_request(req: Request):
     dirs = mq._dirs()
     cur = mq.read_current_processing()
     if (cur.get("request_id") or "").strip() == rid:
-        raise HTTPException(status_code=409, detail="Cannot cancel: currently processing")
+        # Stop the running download; the worker moves it to failed/.
+        if not music_worker.stop_current(rid, "cancel"):
+            raise HTTPException(status_code=409, detail="It is finishing up. Try again in a few seconds.")
+        events.publish("queue.changed", {"source": "music", "id": rid, "status": "FAILED", "reason": "cancelled"})
+        return JSONResponse({"ok": True, "request_id": rid, "action": "cancelled"})
 
     # Find which lifecycle folder owns this request.
     location = None
-    for folder in ("inbox", "failed", "retry", "done", "archive"):
+    for folder in ("inbox", "paused", "failed", "retry", "done", "archive"):
         candidate = dirs[folder] / f"{rid}.txt"
         if candidate.exists():
             location = (folder, candidate)
@@ -1371,7 +1378,7 @@ async def cancel_request(req: Request):
         raise HTTPException(status_code=404, detail="Request not found")
 
     folder, src = location
-    if folder == "inbox":
+    if folder in ("inbox", "paused"):
         # Active cancel — move to failed and mark status.
         dirs["failed"].mkdir(parents=True, exist_ok=True)
         src.replace(dirs["failed"] / f"{rid}.txt")
@@ -1396,6 +1403,61 @@ async def cancel_request(req: Request):
     mq.write_status(rid, st)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": st.get("status") or "archived", "reason": "archived"})
     return JSONResponse({"ok": True, "request_id": rid, "action": "archived"})
+
+
+async def _request_id_from_body(req: Request) -> str:
+    try:
+        body = await req.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+    return _validate_rid((body or {}).get("request_id") or (body or {}).get("id") or "")
+
+
+@router.post("/queue/pause")
+async def pause_request(req: Request):
+    """Hold a waiting (or the running) music request until it is resumed."""
+    require_auth(req)
+    rid = await _request_id_from_body(req)
+    dirs = mq._dirs()
+    cur = mq.read_current_processing()
+    if (cur.get("request_id") or "").strip() == rid:
+        if not music_worker.stop_current(rid, "pause"):
+            raise HTTPException(status_code=409, detail="It is finishing up. Try again in a few seconds.")
+        events.publish("queue.changed", {"source": "music", "id": rid, "status": "PAUSED", "reason": "paused"})
+        return JSONResponse({"ok": True, "request_id": rid, "action": "paused"})
+    src = dirs["inbox"] / f"{rid}.txt"
+    if not src.exists():
+        if (dirs["paused"] / f"{rid}.txt").exists():
+            return JSONResponse({"ok": True, "request_id": rid, "action": "paused"})
+        raise HTTPException(status_code=404, detail="Only waiting or downloading music can be paused")
+    dirs["paused"].mkdir(parents=True, exist_ok=True)
+    src.replace(dirs["paused"] / f"{rid}.txt")
+    st = mq.read_status(rid) or {}
+    st.update({"request_id": rid, "status": "PAUSED", "message": "Paused", "updated_at": time.time(),
+               "downloadStatus": "paused"})
+    mq.write_status(rid, st)
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": "PAUSED", "reason": "paused"})
+    return JSONResponse({"ok": True, "request_id": rid, "action": "paused"})
+
+
+@router.post("/queue/resume")
+async def resume_request(req: Request):
+    require_auth(req)
+    rid = await _request_id_from_body(req)
+    dirs = mq._dirs()
+    src = dirs["paused"] / f"{rid}.txt"
+    if not src.exists():
+        if (dirs["inbox"] / f"{rid}.txt").exists():
+            return JSONResponse({"ok": True, "request_id": rid, "action": "resumed"})
+        raise HTTPException(status_code=404, detail="Paused request not found")
+    dirs["inbox"].mkdir(parents=True, exist_ok=True)
+    src.replace(dirs["inbox"] / f"{rid}.txt")
+    st = mq.read_status(rid) or {}
+    st.update({"request_id": rid, "status": "QUEUED", "message": "Waiting", "updated_at": time.time(),
+               "downloadStatus": "queued", "downloadPercent": None})
+    mq.write_status(rid, st)
+    events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "resumed"})
+    return JSONResponse({"ok": True, "request_id": rid, "action": "resumed"})
 
 
 @router.post("/queue/restore")
@@ -1474,11 +1536,22 @@ async def retry_request(req: Request):
     rid = _validate_rid((body or {}).get("request_id") or (body or {}).get("id") or "")
 
     dirs = mq._dirs()
-    src = dirs["retry"] / f"{rid}.txt"
-    if not src.exists():
-        raise HTTPException(status_code=404, detail="Request not in retry queue")
+    src = None
+    # Failed, cancelled and "retry later" requests can all be tried again.
+    for folder in ("retry", "failed", "archive"):
+        candidate = dirs[folder] / f"{rid}.txt"
+        if candidate.exists():
+            src = candidate
+            break
+    if src is None:
+        raise HTTPException(status_code=404, detail="Request not found")
 
     dirs["inbox"].mkdir(parents=True, exist_ok=True)
     src.replace(dirs["inbox"] / f"{rid}.txt")
+    st = mq.read_status(rid) or {}
+    st.pop("archived_at", None)
+    st.update({"request_id": rid, "status": "QUEUED", "message": "Waiting", "updated_at": time.time(),
+               "downloadStatus": "queued", "downloadPercent": None})
+    mq.write_status(rid, st)
     events.publish("queue.changed", {"source": "music", "id": rid, "status": "QUEUED", "reason": "retry"})
     return JSONResponse({"ok": True, "request_id": rid})
