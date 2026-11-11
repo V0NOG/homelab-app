@@ -111,7 +111,7 @@ def test_auto_move_tv_requested_episode_must_match():
     assert torrents._auto_move_plan(entry, prep)[0] is None
 
 
-def test_auto_move_never_touches_books_or_music():
+def test_auto_move_never_touches_music():
     prep = _prep("music", "Artist - Album", [("01.flac", 30_000_000)], candidates=[{"title": "Album"}])
     assert torrents._auto_move_plan({"id": "q"}, prep)[0] is None
 
@@ -164,11 +164,11 @@ def test_badges_skip_downloads_the_auto_mover_still_owns(monkeypatch):
     torrents._AUTO_MOVE_SKIPPED["q2"] = (torrents._auto_move_signature(entry), "Title is not a confident match.")
     assert torrents.awaiting_auto_move("q2") is False
 
-    # Books and stale items never wait on the auto-mover.
+    # Legacy ebook auto-import jobs and stale items do not wait on this mover.
     torrents._AUTO_MOVE_SKIPPED.clear()
-    entry["category"] = "books"
+    entry.update(category="books", book_auto_import=True)
     assert torrents.awaiting_auto_move("q2") is False
-    entry.update(category="tv", completed_at=int(time.time()) - 3600)
+    entry.update(category="tv", book_auto_import=False, completed_at=int(time.time()) - 3600)
     assert torrents.awaiting_auto_move("q2") is False
 
 

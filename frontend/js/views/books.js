@@ -44,9 +44,6 @@ function booksView() {
     libraryRemoveConfirm: false,
     _bookDownloadSignature: '',
     _bookQueueBound: false,
-    _bookAutoImportTimer: null,
-    _bookAutoImportRunning: false,
-    _bookAutoImportAttempts: {},
     bookQueueFilter: 'all',
     bookQueueSelectedId: '',
     bookQueuePrep: {},
@@ -232,14 +229,12 @@ function booksView() {
       this._bookQueueBound = true;
       const sync = () => {
         this.syncBookDownloadState();
-        this.scheduleBookAutoImport();
         this.resumePendingBookReader();
       };
       const start = () => {
         if (!Alpine.store('app')?.token || Alpine.store('app')?.offlineMode) return;
         Promise.resolve(Alpine.store('queue')?.poll?.()).then(() => {
           this.syncBookDownloadState();
-          this.scheduleBookAutoImport(600);
         }).catch(() => {});
       };
       window.addEventListener('pimedia:queue-updated', sync);
@@ -2835,7 +2830,7 @@ function booksView() {
 
     bookQueueGroup(item) {
       const status = String(item?.status || '').toLowerCase();
-      if (['ready', 'ready_for_review'].includes(status)) return 'review';
+      if (['ready', 'ready_for_review'].includes(status)) return item?.auto_move_pending ? 'active' : 'review';
       if (['cancelled', 'canceled', 'removed'].includes(status)) return 'cancelled';
       if (['failed', 'error', 'staging_missing'].includes(status)) return 'failed';
       if (['moved', 'completed', 'done'].includes(status)) {
@@ -2894,6 +2889,7 @@ function booksView() {
 
     bookQueueStatus(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
+      if (item?.auto_move_pending) return { label: 'Importing', tone: 'blue' };
       if (group === 'review') return { label: 'Review', tone: 'blue' };
       if (group === 'cancelled') return { label: 'Cancelled', tone: 'orange' };
       if (group === 'failed') return this.bookQueueEngineUnavailable(item)
@@ -2987,81 +2983,6 @@ function booksView() {
         this.bookQueueBusyStartedAt = 0;
       }
       return Boolean(item?.id && this.bookQueueBusyId && String(item.id) === String(this.bookQueueBusyId));
-    },
-
-    bookAutoImportConfidence(item, prep) {
-      const kept = (prep?.files || []).filter(file => file.keep);
-      const ext = file => String(file?.ext || file?.rel || file?.name || '').toLowerCase().replace(/^.*\./, '');
-      const ebook = new Set(['epub', 'pdf', 'mobi', 'azw', 'azw3', 'djvu', 'fb2', 'cbz', 'cbr']);
-      const audio = new Set(['mp3', 'flac', 'ogg', 'aac', 'm4a', 'm4b', 'aax', 'opus', 'wma', 'wav']);
-      const supporting = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'nfo', 'cue', 'm3u', 'm3u8', 'txt']);
-      const title = String(prep?.title || '').trim();
-      const author = String(prep?.author || '').trim();
-      const metadataVerified = Boolean(author || prep?.isbn || prep?.matches?.length);
-      if (!title || !kept.length) return { ok: false, reason: 'Title or files need review' };
-      if (prep.destType === 'audiobooks') {
-        const media = kept.filter(file => audio.has(ext(file)));
-        const safe = kept.every(file => audio.has(ext(file)) || supporting.has(ext(file)));
-        return { ok: safe && media.length > 0 && metadataVerified, reason: 'Audiobook metadata or file types need review' };
-      }
-      const media = kept.filter(file => ebook.has(ext(file)));
-      const safe = kept.every(file => ebook.has(ext(file)) || supporting.has(ext(file)));
-      return { ok: safe && media.length === 1 && metadataVerified, reason: 'Ebook metadata or file selection needs review' };
-    },
-
-    scheduleBookAutoImport(delay = 1200) {
-      if (Alpine.store('app')?.offlineMode) return;
-      clearTimeout(this._bookAutoImportTimer);
-      this._bookAutoImportTimer = setTimeout(() => this.runBookAutoImport(), Math.max(200, Number(delay) || 1200));
-    },
-
-    async runBookAutoImport() {
-      if (this._bookAutoImportRunning || Alpine.store('app')?.offlineMode) return;
-      const item = this.bookDownloadItems().find(row => {
-        if (this.bookQueueGroup(row) !== 'review') return false;
-        const rowSignature = [row.status, row.updated_at, row.progress, row.staging_dir].join('|');
-        const rowAttempt = this._bookAutoImportAttempts[row.id];
-        return !(rowAttempt?.signature === rowSignature && Date.now() - rowAttempt.at < 10 * 60 * 1000);
-      });
-      if (!item?.id) return;
-      const signature = [item.status, item.updated_at, item.progress, item.staging_dir].join('|');
-      const attempted = this._bookAutoImportAttempts[item.id];
-      if (attempted?.signature === signature && Date.now() - attempted.at < 10 * 60 * 1000) return;
-      this._bookAutoImportAttempts = { ...this._bookAutoImportAttempts, [item.id]: { signature, at: Date.now() } };
-      this._bookAutoImportRunning = true;
-      try {
-        const data = await API.torrentPrepare(item.id);
-        const prep = this.normalizeBookQueuePrep(item, data || {});
-        this.bookQueuePrep = { ...this.bookQueuePrep, [item.id]: prep };
-        const confidence = this.bookAutoImportConfidence(item, prep);
-        if (!confidence.ok) {
-          this.scheduleBookAutoImport(300);
-          return;
-        }
-        await API.torrentProcess({
-          id: item.id,
-          dest_type: prep.destType,
-          title: String(prep.title || '').trim(),
-          year: prep.year || null,
-          audiobook_author: prep.destType === 'audiobooks' ? String(prep.author || '').trim() : '',
-          book_author: prep.destType === 'books' ? String(prep.author || '').trim() : '',
-          cover_url: prep.coverUrl || prep.posterUrl || '',
-          keep_files: prep.files.filter(file => file.keep).map(file => file.rel).filter(Boolean),
-          delete_files: prep.files.filter(file => !file.keep).map(file => file.rel).filter(Boolean),
-          delivery_target: 'library',
-        });
-        Alpine.store('app').toast(`${prep.title || item.title} verified and imported automatically`, 'ok', 6000);
-        await Alpine.store('queue')?.poll?.();
-        this.syncBookDownloadState();
-        this._loadRecentlyAdded();
-        this._loadAudioRecentlyAdded();
-        this.scheduleBookAutoImport(900);
-      } catch (error) {
-        this.bookQueueError = error?.message || 'Automatic import could not finish. The transfer is ready for manual review.';
-        this.scheduleBookAutoImport(120000);
-      } finally {
-        this._bookAutoImportRunning = false;
-      }
     },
 
     bookQueueSelectedFileSize() {
@@ -3235,7 +3156,7 @@ function booksView() {
 
     bookQueueNotice(item = this.bookQueueSelected()) {
       const group = this.bookQueueGroup(item);
-      if (group === 'review') return 'PiMedia could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
+      if (group === 'review') return item?.review_reason || item?.status_message || 'PiMedia could not verify this release with high confidence, so it paused before moving anything. Check the title and selected files once.';
       if (group === 'cancelled') return 'This request was cancelled. Remove it from the transfer history, or ask PiMedia to look for another release.';
       if (group === 'failed' && this.bookQueueEngineUnavailable(item)) return 'The selected source is still valid. The download engine was unavailable, so PiMedia will retry it automatically when the service is ready.';
       if (group === 'failed') return item?.diagnostic || item?.error || item?.status_message || 'This release could not start or no peers supplied its metadata.';

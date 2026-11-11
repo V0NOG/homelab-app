@@ -2816,11 +2816,63 @@ def _title_key(value: str) -> str:
     return " ".join(w for w in words if w not in _TITLE_STOPWORDS)
 
 
+def _auto_book_move_plan(entry: dict, prep: dict, dest: str) -> tuple[Optional[dict], str]:
+    """Use the same guarded mover for books, even when no browser is open."""
+    files = prep.get("files") or []
+    media_ext = _ALLOWED_AUDIO_EXT if dest == "audiobooks" else _PRIMARY_BOOK_EXT
+    sidecars = _ALLOWED_BOOK_SIDECAR_EXT | {".gif", ".cue", ".m3u", ".m3u8", ".txt", ".sfv", ".md5", ".url", ".torrent"}
+    # Check the entire payload: default-unchecked unknown files must not be
+    # silently deleted by a confident import of the remaining files.
+    unknown = [f for f in files if f.get("ext") not in media_ext | sidecars]
+    if unknown:
+        return None, f"Unsupported file needs review: {unknown[0]['rel']}"
+    media = [f for f in files if f.get("ext") in media_ext and not f.get("is_sample")]
+    if not media or (dest == "books" and len(media) != 1):
+        return None, "Select one ebook edition." if dest == "books" else "No audiobook audio files found."
+    title = str(prep.get("suggested_title") or "").strip()
+    author = str(prep.get("suggested_author") or "").strip()
+    verified = bool(author or prep.get("suggested_isbn") or prep.get("candidates"))
+    if dest == "audiobooks":
+        release = _clean_audiobook_query(str(entry.get("title") or ""))
+        if re.search(r"\b(collection|omnibus|anthology|complete works)\b|\bbooks?\s+\d+\s*[-–]\s*\d+", release, re.I):
+            return None, "This may contain several books; choose the files and title."
+        if len([f for f in media if f.get("ext") in {".m4b", ".aax"}]) > 1:
+            return None, "Several complete audiobook files need a title/file check."
+        parents = {str(Path(f["rel"]).parent) for f in media}
+        if len(parents) > 1 and (len({str(Path(parent).parent) for parent in parents}) > 1 or any(
+            not re.fullmatch(r"(?:cd|disc|disk|part)\s*\d+", Path(parent).name, re.I) for parent in parents
+        )):
+            return None, "Audio files span several folders; check that they are one book."
+        # A single explicitly requested, titled M4B can be delivered without a
+        # catalogue author. Exact title agreement avoids guessing from generic
+        # track names, while tolerating translator credits in the release name.
+        release_title = re.split(r"\s+[-–—]\s+", release, maxsplit=1)[0].strip()
+        file_title = re.split(r"\s+[-–—]\s+", _clean_audiobook_query(Path(media[0]["rel"]).stem), maxsplit=1)[0].strip()
+        if (not verified and len(media) == 1 and media[0].get("ext") == ".m4b"
+                and _normalise_dest_type(str(entry.get("category") or "")) == "audiobooks"
+                and len(_title_key(release_title).split()) >= 2
+                and _title_key(release_title) == _title_key(file_title)):
+            title, verified = release_title, True
+    if not title or not verified:
+        return None, "Title/author metadata could not be verified; check the title and files."
+    kept = [f["rel"] for f in media]
+    kept.extend(f["rel"] for f in files if f.get("ext") in {".jpg", ".jpeg", ".png", ".webp"})
+    return {
+        "id": entry.get("id"), "dest_type": dest, "title": _safe_title(title),
+        "year": prep.get("suggested_year") or None,
+        "audiobook_author" if dest == "audiobooks" else "book_author": author,
+        "cover_url": prep.get("suggested_cover_url") or "", "keep_files": kept,
+        # Omit delivery_target to preserve any Kindle/Kobo choice on the job.
+    }, f"{title} (verified {dest} payload)"
+
+
 def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     """Return (process body, reason) when the move is high-confidence, else (None, why not)."""
     dest = _normalise_dest_type(str(prep.get("suggested_dest") or ""))
+    if dest in {"books", "audiobooks"}:
+        return _auto_book_move_plan(entry, prep, dest)
     if dest not in {"movies", "tv"}:
-        return None, "Only movies and TV auto-move."
+        return None, "This media type needs manual import."
     files = prep.get("files") or []
     videos = [
         f for f in files
@@ -2911,13 +2963,13 @@ def _auto_move_plan(entry: dict, prep: dict) -> tuple[Optional[dict], str]:
     return body, f"{title}, {count} episode{'s' if count != 1 else ''} ({source})"
 
 
-# How long a finished movie/TV download may wait for the auto-mover's verdict
+# How long a finished media download may wait for the auto-mover's verdict
 # before badges count it as needing review anyway (the loop runs every minute).
 _AUTO_MOVE_VERDICT_GRACE = 10 * 60
 
 
 def _auto_move_signature(entry: dict) -> str:
-    return f"{entry.get('status')}:{entry.get('completed_at')}:{entry.get('staging_dir')}"
+    return ":".join(str(entry.get(key) or "") for key in ("status", "completed_at", "staging_dir", "media_title", "media_author"))
 
 
 def awaiting_auto_move(qid: str) -> bool:
@@ -2932,7 +2984,7 @@ def awaiting_auto_move(qid: str) -> bool:
     if str(qid) in _PROCESSING:
         return True
     category = _normalise_dest_type(str(entry.get("category") or ""))
-    if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
+    if category == "music" or entry.get("book_auto_import"):
         return False
     if _AUTO_MOVE_SKIPPED.get(str(qid), ("", ""))[0] == _auto_move_signature(entry):
         return False
@@ -2968,7 +3020,7 @@ async def auto_move_once() -> int:
         if not entry or entry.get("status") not in _READY_STATUSES_FOR_AUTO or qid in _PROCESSING:
             continue
         category = _normalise_dest_type(str(entry.get("category") or ""))
-        if category in {"books", "audiobooks", "music"} or entry.get("book_auto_import"):
+        if category == "music" or entry.get("book_auto_import"):
             continue
         signature = _auto_move_signature(entry)
         if _AUTO_MOVE_SKIPPED.get(qid, ("", ""))[0] == signature:
@@ -2979,6 +3031,10 @@ async def auto_move_once() -> int:
             if not body:
                 await _auto_move_left_for_review(qid, signature, reason)
                 logger.info("Auto-move left %s for review: %s", qid, reason)
+                continue
+            # A manual import may have finished while metadata was loading.
+            current = dl_queue.get_item(qid)
+            if not current or current.get("status") not in _READY_STATUSES_FOR_AUTO or qid in _PROCESSING:
                 continue
             claims = {"sub": entry.get("requested_by") or "pimedia", "display_name": "Auto-move"}
             await dl_queue.mark_reviewed(qid)

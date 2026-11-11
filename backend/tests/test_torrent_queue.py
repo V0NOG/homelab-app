@@ -2480,3 +2480,76 @@ def test_process_keeps_staging_when_nothing_could_be_moved(isolated_queue, monke
     assert response.status_code == 500
     assert (root / "publisher.release.epub").exists()
     assert tq.get_item("stuck_ebook")["status"] == "ready"
+
+
+def test_server_imports_titled_m4b_without_catalog_or_open_browser(isolated_queue, monkeypatch):
+    scans = []
+    _torrent_app(monkeypatch, isolated_queue, scans)
+    root = isolated_queue.staging_base_dir / 'white-nights'
+    _payload(root, 'White Nights - Fyodor Dostoyevsky.m4b')
+    _payload(root, 'White Nights.jpg')
+    title = 'White Nights - Fyodor Dostoevsky, Ronald Meyer (Translator)'
+    _entry('white-nights', root, status='ready', category='audiobooks',
+           title=title, media_title=title, workflow_owner='books', completed_at=time.time())
+    async def no_metadata(*args, **kwargs):
+        return [], 0.0
+    monkeypatch.setattr(torrents, '_audiobook_metadata', no_metadata)
+    monkeypatch.setattr(torrents, '_AUTO_MOVE_SKIPPED', {})
+    assert torrents.awaiting_auto_move('white-nights') is True
+    assert asyncio.run(torrents.auto_move_once()) == 1
+    dest = isolated_queue.final_audiobooks_dir / 'White Nights'
+    assert (dest / 'White Nights - Fyodor Dostoyevsky.m4b').read_bytes() == b'media'
+    assert (dest / 'White Nights.jpg').exists()
+    assert tq.get_item('white-nights')['status'] == 'moved'
+    assert scans == ['scan']
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert scans == ['scan']
+
+
+def test_server_book_plan_keeps_ambiguous_payloads_for_review():
+    entry = {'id': 'book', 'category': 'audiobooks', 'title': 'White Nights - Fyodor Dostoevsky'}
+    audio = {'rel': 'White Nights.m4b', 'ext': '.m4b', 'default_action': 'keep'}
+    prep = {'suggested_dest': 'audiobooks', 'suggested_title': 'White Nights', 'files': [audio]}
+    assert torrents._auto_move_plan(entry, prep)[0]
+    for files in [
+        [audio, {'rel': 'installer.exe', 'ext': '.exe', 'default_action': 'delete'}],
+        [audio, {'rel': 'Other Book.m4b', 'ext': '.m4b'}],
+        [{'rel': 'Different Title.m4b', 'ext': '.m4b'}],
+        [{'rel': '01.mp3', 'ext': '.mp3'}],
+    ]:
+        body, reason = torrents._auto_move_plan(entry, {**prep, 'files': files})
+        assert body is None and reason
+    assert torrents._auto_move_plan({**entry, 'title': 'Complete works collection'}, prep)[0] is None
+    # A known book can consist of numbered MP3 chapters; metadata still matters.
+    chapters = [{'rel': f'{n:02}.mp3', 'ext': '.mp3'} for n in range(1, 4)]
+    body, _ = torrents._auto_move_plan(entry, {**prep, 'files': chapters, 'suggested_author': 'Fyodor Dostoevsky'})
+    assert body['keep_files'] == ['01.mp3', '02.mp3', '03.mp3']
+    assert 'delivery_target' not in body
+
+
+def test_server_book_import_records_specific_review_reason(isolated_queue, monkeypatch):
+    _torrent_app(monkeypatch, isolated_queue, [])
+    root = isolated_queue.staging_base_dir / 'uncertain'
+    _payload(root, '01.mp3')
+    _entry('uncertain', root, status='ready', category='audiobooks', title='Unknown book', completed_at=time.time())
+    async def no_metadata(*args, **kwargs):
+        return [], 0.0
+    monkeypatch.setattr(torrents, '_audiobook_metadata', no_metadata)
+    monkeypatch.setattr(torrents, '_AUTO_MOVE_SKIPPED', {})
+    assert asyncio.run(torrents.auto_move_once()) == 0
+    assert 'metadata' in torrents.auto_move_review_reason('uncertain')
+    assert torrents.awaiting_auto_move('uncertain') is False
+    assert 'metadata' in tq.get_item('uncertain')['status_message']
+    assert (root / '01.mp3').exists()
+
+
+def test_server_ebook_plan_preserves_deferred_delivery_and_rejects_multiple_editions():
+    entry = {'id': 'ebook', 'category': 'books', 'kindle_requested': True}
+    prep = {'suggested_dest': 'books', 'suggested_title': 'A Book', 'suggested_author': 'An Author',
+            'files': [{'rel': 'Book.epub', 'ext': '.epub'}]}
+    body, _ = torrents._auto_move_plan(entry, prep)
+    assert body['book_author'] == 'An Author'
+    assert body['keep_files'] == ['Book.epub']
+    assert 'delivery_target' not in body
+    prep['files'].append({'rel': 'Book.pdf', 'ext': '.pdf'})
+    assert torrents._auto_move_plan(entry, prep)[0] is None

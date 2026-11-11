@@ -56,13 +56,12 @@ def test_book_and_audiobook_transfers_auto_import_only_when_confident():
     html = (ROOT / "frontend/index.html").read_text()
     js = (ROOT / "frontend/js/views/books.js").read_text()
 
-    assert "bookAutoImportConfidence" in js
-    assert "scheduleBookAutoImport" in js
+    server = (ROOT / "backend/app/routers/torrents.py").read_text()
+    assert "_auto_book_move_plan" in server
+    assert "runBookAutoImport" not in js
+    assert "scheduleBookAutoImport" not in js
     assert "bindBookQueueAutomation" in js
     assert "pimedia:auth-ready" in js
-    assert "delivery_target: 'library'" in js
-    assert "media.length === 1" in js
-    assert "metadataVerified" in js
     assert "Manual check required" in js
     assert "Cancel request" in html
 
