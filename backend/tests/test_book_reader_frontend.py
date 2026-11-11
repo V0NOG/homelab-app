@@ -365,7 +365,7 @@ def test_reader_rework_paginates_cleans_promos_and_shows_covers():
         assert f".booksImmersiveReader.rt-{theme}" in css
     assert "toggleBookReaderAa()" in html
     assert "setBookReaderFont('serif')" in html and "setBookReaderLayout('scroll')" in html
-    assert "seekBookReaderPercent($event.target.value)" in html
+    assert "commitBookReaderScrub($event.target.value)" in html
     assert "min left in chapter" in books
     assert "/css/books.css?v=" in html
 
