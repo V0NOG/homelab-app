@@ -259,10 +259,16 @@ async def youtube_playback_manifest(token: str):
                     headers={"Cache-Control": "private, no-store"})
 
 
-@router.get("/playback/{token}/segments/{index}.ts")
-async def youtube_playback_segment(req: Request, token: str, index: int):
+@router.get("/playback/{token}/{track}.m3u8")
+async def youtube_playback_track(token: str, track: str):
+    playlist, _ = playback.track_data(playback.session(token), track)
+    return Response(playlist, media_type=playback.M3U, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/playback/{token}/{track}/segments/{index}.ts")
+async def youtube_playback_segment(req: Request, token: str, track: str, index: int):
     try:
-        return await playback.segment(token, index, req.headers.get("range", ""))
+        return await playback.segment(token, track, index, req.headers.get("range", ""))
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Could not reach the YouTube video source.") from exc
 

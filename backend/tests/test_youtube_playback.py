@@ -33,7 +33,7 @@ def test_encrypted_or_live_playlists_are_not_opened():
 
 def test_only_session_owner_can_stop_it(monkeypatch):
     token = "A" * 32
-    active = playback.Session("owner", time.monotonic() + 100, "playlist", (), {})
+    active = playback.Session("owner", time.monotonic() + 100, "playlist", {}, {})
     monkeypatch.setattr(playback, "_sessions", {token: active})
     playback.close(token, "other")
     assert playback.session(token) is active
@@ -41,3 +41,29 @@ def test_only_session_owner_can_stop_it(monkeypatch):
     with pytest.raises(HTTPException) as error:
         playback.session(token)
     assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_split_hls_builds_one_master_with_local_audio_and_video(monkeypatch):
+    import httpx
+
+    async def resolve(binary, video_id):
+        return {"requested_formats": [
+            {"protocol": "m3u8_native", "vcodec": "avc1.640028", "url": "https://manifest.googlevideo.com/v"},
+            {"protocol": "m3u8_native", "url": "https://manifest.googlevideo.com/a"},
+        ]}
+
+    async def get(client, url, headers):
+        return httpx.Response(200, text="#EXTM3U\n#EXTINF:5,\n/segment\n#EXT-X-ENDLIST\n",
+                              request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(playback, "_resolve", resolve)
+    monkeypatch.setattr(playback, "_get", get)
+    monkeypatch.setattr(playback, "_sessions", {})
+    data = await playback.open_session("yt-dlp", "dQw4w9WgXcQ", "owner")
+    active = playback.session(data["token"])
+    assert 'URI="audio.m3u8"' in active.playlist
+    assert 'AUDIO="audio"' in active.playlist
+    assert "video.m3u8" in active.playlist
+    assert "audio/segments/0.ts" in playback.track_data(active, "audio")[0]
+    assert "video/segments/0.ts" in playback.track_data(active, "video")[0]
