@@ -72,7 +72,8 @@ def test_navidrome_stream_and_player_prebuffer_avoid_transcode_and_duplicate_aud
 
     assert '"format": "raw"' in nav
     assert '"estimateContentLength": "true"' in nav
-    assert "Range: 'bytes=0-131071'" in player
+    # The first megabyte warms the next song (gapless start), still no second Audio element.
+    assert "Range: 'bytes=0-1048575'" in player
     assert "this._nextPreload = new Audio" not in player
 
 

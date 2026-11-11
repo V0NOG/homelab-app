@@ -1788,7 +1788,7 @@
       const qrow = q => `<div class="qr"${B + act('npplay', { k: q.key })}>${img(npArt(q), '', q.title)}<div><b>${esc(q.title || 'Song')}</b><span>${esc(q.artist || q.sub || '')}</span></div></div>`;
       return `<div class="np">${npBg(art)}<div class="npc q">${npHead('Up next', it.album || it.title || '')}` +
         `<div class="npmini">${img(art, '', it.title)}<div><b>${esc(it.title || 'Playing')}</b><span>${esc(it.artist || it.sub || '')}</span></div></div>` +
-        `<div class="qtg">${[['npshuffle', 'shuffle', 'Shuffle', pp.shuffle], ['nprepeat', 'repeat', 'Repeat', pp.repeat], ['npautoplay', 'sparkle', 'Autoplay', pp.autoplay]].map(([a, i, l, on]) => `<button class="${on ? 'on' : ''}"${act(a)} aria-pressed="${on ? 'true' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('')}</div>` +
+        `<div class="qtg four">${[['npshuffle', 'shuffle', 'Shuffle', pp.shuffle], ['nprepeat', 'repeat', 'Repeat', pp.repeat], ['npautoplay', 'sparkle', 'Autoplay', pp.autoplay], ['npxfade', 'swap', 'Crossfade', !!(pp.crossfade && pp.crossfadeSupported)]].map(([a, i, l, on]) => `<button class="${on ? 'on' : ''}"${act(a)} aria-pressed="${on ? 'true' : 'false'}">${ic(i)}<span>${l}</span></button>`).join('')}</div>` +
         (rest.length
           ? `<div class="qh">${pp.shuffle ? 'Shuffling the rest of the queue' : 'Continue playing'}</div><div class="ql">${rest.map(qrow).join('')}</div>`
           : recs.length ? '' : `<div class="qh">${pp.autoplayLoading ? 'Finding songs like this one…' : 'Nothing else is queued'}</div>`) +
@@ -1956,6 +1956,7 @@
         row({ tile: ['half', '#0088ff'], t: 'Appearance', chev: 1, go: 'appearance' }),
         row({ tile: ['tablet', '#ff8d28'], t: 'Kindle & Kobo', chev: 1, go: 'ereaders' }),
         row({ tile: ['phone', '#34c759'], t: `Saved on this ${phoneName()}`, chev: 1, go: 'offline' }),
+        row({ tile: ['note', '#af52de'], t: 'Playback', s: store('previewPlayer')?.crossfade ? `Crossfade on · ${store('previewPlayer')?.crossfadeSeconds || 6} s` : 'Crossfade between songs', chev: 1, go: 'setplay' }),
         row({ tile: ['note', '#ff2d55'], t: 'Navidrome account', chev: 1, go: 'navlink' }),
         row({ tile: ['apps', '#6155f5'], t: 'Phone apps', chev: 1, go: 'apps' }),
         row({ tile: ['help', '#8e8e93'], t: 'Help', chev: 1, go: 'help' }),
@@ -3068,8 +3069,10 @@
       const fade = typeof pp.crossfadeFadeLength === 'function' ? pp.crossfadeFadeLength() : secs;
       const slider = (k, label, sub, v, max) => `<label class="row xfrow${on ? '' : ' xfoff'}"><div class="rt"><div class="r1">${esc(label)}</div><div class="r2" data-xflabel="${k}">${esc(sub)}</div></div>` +
         `<input class="xfr" type="range" min="1" max="${max}" step="1" value="${v}" data-xf="${k}"${on ? '' : ' disabled'} aria-label="${esc(label)} in seconds"></label>`;
-      const foot = !ok ? 'iPhone and iPad don’t let web apps fade a song’s volume, so crossfade can’t run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.'
-        : (on && pp.crossfadeStatus ? pp.crossfadeStatus : 'Saved on this device.');
+      const ios = ok && !pp.crossfadeVolume;
+      const foot = [!ok ? 'This browser can’t fade songs, so they play straight after each other.'
+        : ios ? 'On iPhone and iPad the old song fades out under the new one while PiMedia is on screen. iOS doesn’t let web apps fade the new song in, so it starts at full volume. With the screen locked, songs play straight after each other.' : 'Saved on this device.',
+        on && pp.crossfadeStatus ? pp.crossfadeStatus : ''].filter(Boolean).join(' ');
       return group([
         row({ t: 'Crossfade', s: 'Start the next song early and blend it into the one that’s ending', toggle: on, act: ok ? 'xftog' : '', cls: ok ? 'xfsw' : 'xfsw xfoff' }),
         slider('overlap', 'Overlap', `Both songs play together for ${xfSecs(secs)}`, secs, 12),
@@ -3900,6 +3903,14 @@
       case 'prevtrack': store('previewPlayer')?.previous?.(); setTimeout(() => render(true), 200); break;
       case 'npshuffle': store('previewPlayer')?.toggleShuffle?.(); render(true); break;
       case 'nprepeat': store('previewPlayer')?.toggleRepeat?.(); render(true); break;
+      case 'npxfade': {
+        const pp = store('previewPlayer');
+        if (!pp?.crossfadeSupported) { toast('This browser can’t fade songs'); break; }
+        pp.setCrossfade(!pp.crossfade);
+        toast(pp.crossfade ? `Crossfade on: songs blend for ${pp.crossfadeSeconds} s. Change it in Settings → Playback` : 'Crossfade off');
+        render(true);
+        break;
+      }
       case 'npautoplay': {
         const pp = store('previewPlayer');
         pp?.toggleAutoplay?.();

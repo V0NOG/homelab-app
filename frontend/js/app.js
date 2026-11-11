@@ -1578,8 +1578,16 @@ document.addEventListener('alpine:init', () => {
     crossfadeFade: (() => { try { const v = Number(localStorage.getItem('hl_music_crossfade_fade') || 0); return v >= 1 && v <= 12 ? Math.round(v) : 0; } catch { return 0; } })(),
     // What happened at the last song change, shown under the settings.
     crossfadeStatus: '',
-    crossfadeSupported: (() => {
+    // Whether this browser lets the page change audio.volume. iPhone and iPad
+    // don't, so there only the old song can fade out (through Web Audio).
+    crossfadeVolume: (() => {
       try { const t = document.createElement('audio'); t.volume = 0.5; return Math.abs(t.volume - 0.5) < 0.01; } catch { return false; }
+    })(),
+    crossfadeSupported: (() => {
+      try {
+        const t = document.createElement('audio'); t.volume = 0.5;
+        return Math.abs(t.volume - 0.5) < 0.01 || !!(window.AudioContext || window.webkitAudioContext);
+      } catch { return false; }
     })(),
     _xfSkipKey: '',
     _xfAdvancing: false,
@@ -2009,13 +2017,14 @@ document.addEventListener('alpine:init', () => {
       this._nextPreloadKey = key;
       this._prebufferedNext = next;
 
-      // A small range primes authentication and Navidrome before the current
-      // track ends. Do not create a second hidden Audio element: it downloaded
+      // The first megabyte primes authentication, Navidrome and the HTTP
+      // cache before the current track ends, so the next song starts without
+      // a pause. Do not create a second hidden Audio element: it downloaded
       // the next song in parallel and overloaded smaller Pi servers.
       fetch(streamUrl, {
         method: 'GET',
         headers: {
-          Range: 'bytes=0-131071',
+          Range: 'bytes=0-1048575',
           Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
         },
         cache: next.streamUrl ? 'force-cache' : 'no-store',
@@ -2404,7 +2413,7 @@ document.addEventListener('alpine:init', () => {
         try { Alpine.store('app').toast('Sleep timer ended, playback paused', 'info', 5000); } catch {}
       }
       const remaining = Math.max(0, this.duration - this.time);
-      if (this.duration && (remaining <= 30 || this.time / this.duration >= 0.78)) {
+      if (this.duration && (remaining <= 45 || this.time / this.duration >= 0.75)) {
         this.prebufferNext();
       }
       if (this._xfFadeIn) this._xfApply();
@@ -2958,6 +2967,9 @@ document.addEventListener('alpine:init', () => {
       const kind = this.item?.mediaKind;
       if (kind === 'audiobook' || kind === 'video' || this.repeat || this._scrubbing) return false;
       if (this._xfSkipKey === this.openKey || pmXf.tail) return false;
+      // iOS suspends Web Audio in the background, so there the fade only runs
+      // while PiMedia is on screen; locked, songs play straight on.
+      if (!this.crossfadeVolume && document.visibilityState !== 'visible') return false;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       // Short songs, and the end of the queue while radio picks are still
       // being fetched, end normally.
@@ -3025,7 +3037,7 @@ document.addEventListener('alpine:init', () => {
         .then(r => {
           if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
           const type = String(r.headers.get('content-type') || '').toLowerCase();
-          if (!/mpeg|mp3/.test(type)) {
+          if (!/mpeg|mp3/.test(type) && this.crossfadeVolume) {
             // FLAC, M4A, Opus and other formats seek accurately, so the end
             // plays on a second element routed through Web Audio instead of
             // decoding the whole (often large, lossless) file.
@@ -3038,7 +3050,16 @@ document.addEventListener('alpine:init', () => {
           if (size > 30 * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error('Songs over 9 minutes end normally.');
           return r.arrayBuffer();
         })
-        .then(data => (data && pmXf.buf === token ? ctx.decodeAudioData(data) : null))
+        .then(data => {
+          if (!data || pmXf.buf !== token) return null;
+          // On iPhone/iPad decode at 24 kHz: a quarter of the memory, so
+          // Safari doesn't reload the page. The ending only plays while fading.
+          const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          if (!this.crossfadeVolume && Off) {
+            try { return new Off(2, 24000, 24000).decodeAudioData(data); } catch {}
+          }
+          return ctx.decodeAudioData(data);
+        })
         .then(full => {
           if (!full || pmXf.buf !== token) return;
           const rate = full.sampleRate;
@@ -3104,7 +3125,10 @@ document.addEventListener('alpine:init', () => {
       const key = this.openKey;
       const vol = Math.max(0, Math.min(1, a.volume));
       const lead = 0.05;
-      const ramp = 0.12;
+      const canDip = this.crossfadeVolume;
+      // Without volume control the main element can't dip, so the ending
+      // comes in almost at once and the main element switches right away.
+      const ramp = canDip ? 0.12 : 0.02;
       const F = this.crossfadeFadeLength();
       let src = null, gain, tailLen;
       try {
@@ -3150,10 +3174,10 @@ document.addEventListener('alpine:init', () => {
           try { a.volume = vol; } catch {}
           this._xfFail(key, 'The second player stopped.'); this._xfStopTail(); return;
         }
-        const k = Math.max(0, Math.min(1, (performance.now() - begin) / 120));
-        try { a.volume = vol * (1 - k); } catch {}
+        const k = canDip ? Math.max(0, Math.min(1, (performance.now() - begin) / 120)) : 1;
+        if (canDip) { try { a.volume = vol * (1 - k); } catch {} }
         if (k < 1) { tail.timer = setTimeout(step, 15); return; }
-        if (ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfFail(key, 'Audio was locked: tap play or pause once.'); this._xfStopTail(); return; }
+        if (canDip && ctx.currentTime <= tail.ctxStart + 0.1) { try { a.volume = vol; } catch {} this._xfFail(key, 'Audio was locked: tap play or pause once.'); this._xfStopTail(); return; }
         this._xfSwitchedAt = Date.now();
         this._xfAdvancing = true;
         try { this.next(); } finally { this._xfAdvancing = false; }
