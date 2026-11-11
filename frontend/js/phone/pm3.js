@@ -2076,9 +2076,16 @@
   }
   function releaseCoverage(title, request) {
     if (!['tv', 'anime'].includes(request.cat)) return '';
-    const episode = String(title || '').match(/\bS(\d{1,2})E(\d{1,3})(?:[-–]E?(\d{1,3}))?/i);
-    if (episode) return `Season ${Number(episode[1])}, episode${episode[3] ? 's' : ''} ${Number(episode[2])}${episode[3] ? '–' + Number(episode[3]) : ''}`;
-    const season = String(title || '').match(/\b(?:season[ ._-]*|s)(\d{1,2})\b/i);
+    const name = String(title || '');
+    const seasonRange = name.match(/(?:^|[^a-z0-9])S(\d{1,2})\s*[-–]\s*S(\d{1,2})(?!\d|E\d)/i);
+    if (seasonRange) return `Seasons ${Number(seasonRange[1])}–${Number(seasonRange[2])} · check episode coverage`;
+    const episode = name.match(/(?:^|[^a-z0-9])S(\d{1,2})E(\d{1,3})(?:E(\d{1,3})|\s*[-–]\s*E?(\d{1,3}))?(?!\d)/i)
+      || name.match(/(?:^|[^a-z0-9])(\d{1,2})x(\d{1,3})(?!\d)/i);
+    if (episode) {
+      const last = episode[3] || episode[4];
+      return `Season ${Number(episode[1])}, episode${last ? 's' : ''} ${Number(episode[2])}${last ? '–' + Number(last) : ''}`;
+    }
+    const season = name.match(/(?:^|[^a-z0-9])(?:season[ ._-]*|s)(\d{1,2})(?![a-z0-9])/i);
     if (season) return `Season ${Number(season[1])} · check the release for episode coverage`;
     return 'Episode coverage is unclear from the release name';
   }
@@ -2087,7 +2094,7 @@
     return list.slice(0, limit || 30).map((r, i) => row({
       lead: qBadge(r._q), raw: true,
       t: `<span class="releaseName">${esc(r.title || 'Unnamed release')}</span>`,
-      s: [fmtBytes(r.size_bytes), `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '),
+      s: [r._q || 'Quality unknown', fmtBytes(r.size_bytes) || 'Size unknown', `${r.seeders || 0} sharing`, srcName(r.source)].filter(Boolean).join(' · '),
       x: `<div class="r3">${esc(releaseCoverage(r.title, meta))}</div>`,
       right: btn('Get', { sm: 1, k: softK(), sheet: 'getrel', p: Object.assign({ i }, meta) }),
     }));
