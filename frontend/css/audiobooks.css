@@ -536,3 +536,13 @@ html[data-theme="light"] .pmAbSegThumb { background: #fff; }
   .pmAbLib > .booksDesktopV2Toolbar .booksDesktopV2Select { background: rgba(255,255,255,.1) !important; }
   .pmAbLib .booksDesktopV2Empty { grid-column: 1 / -1; padding: 28px 0; text-align: center; color: var(--ab-mute); font-size: 14px; border: 0 !important; background: none !important; }
 }
+
+.pmAbGrabber { display: none; }
+@media (max-width: 700px), (orientation: landscape) and (pointer: coarse) and (max-height: 500px) and (max-width: 1000px) {
+  .pmAbPlayerTop { justify-content: center; padding-top: env(safe-area-inset-top, 0px); }
+  .pmAbPlayerTop > span,
+  .pmAbPlayerTop > .pmAbIconBtn[aria-label="Minimise player"] { display: none; }
+  .pmAbGrabber { display: grid; place-items: center; width: 64px; height: 44px; border: 0; background: none; cursor: pointer; }
+  .pmAbGrabber > span { width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .42); }
+  .pmAbPlayerTop > .pmAbIconBtn[aria-label="Open book page"] { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: 6px; border: 0; background: none; }
+}
