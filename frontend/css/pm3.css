@@ -909,7 +909,7 @@ label.sfield { cursor: text; }
 .banner.ok { --bc: var(--green); }
 .banner.ok > .ic { color: var(--green); }
 /* Movies / TV shows pager (pm3.js pageStart): only the lists slide, side by side */
-.app.txpg > .scroll { box-shadow: none !important; will-change: transform; }
+
 
 /* Swipe-to-close player: no text selection, image drag or long-press menu
    getting in the way of the pull, and no native pan on the player card. */
@@ -978,3 +978,12 @@ label.sfield { cursor: text; }
 
 /* The blue avatar itself is the button face. */
 .ios .nav .avb .avt { width: 44px; height: 44px; }
+
+/* The library tabs are outside the scroll and animation surfaces. */
+.app[data-r="watchlib"] { --lib-tabs-top: calc(var(--sat) + 52px); }
+.app.android[data-r="watchlib"] { --lib-tabs-top: calc(var(--sat) + 64px); }
+.app[data-r="watchlib"] > .scroll { top: calc(var(--lib-tabs-top) + 52px); clip-path: none; touch-action: pan-y; }
+.app[data-r="watchlib"] > .scroll > .content { padding-top: 0; }
+.watchLibTabs { position: absolute; z-index: 18; top: var(--lib-tabs-top); inset-inline: 16px; }
+.watchLibStage { position: relative; overflow: clip; }
+.watchLibPane.incoming { position: absolute; inset-inline: 0; pointer-events: none; }
