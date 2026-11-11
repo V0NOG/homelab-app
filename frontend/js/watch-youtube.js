@@ -366,13 +366,13 @@
       try { this.player?.destroy(); } catch {}
       this.player = null;
       this.ui.frame.replaceChildren();
+      this.ui.player.hidden = true;
+      this.ui.browse.hidden = false;
     }
 
     backToBrowse() {
       if (!this.current) return false;
       this.stop();
-      this.ui.player.hidden = true;
-      this.ui.browse.hidden = false;
       this.renderBrowse();
       if (!this.query && this.view === 'home') this.loadSuggestions();
       return true;
