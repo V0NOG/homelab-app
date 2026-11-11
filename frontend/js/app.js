@@ -1545,7 +1545,7 @@ document.addEventListener('alpine:init', () => {
   // when its recommendation row scrolls away or the user changes tabs.
   // Crossfade state that holds Web Audio objects and buffers. Kept outside
   // the store so Alpine doesn't wrap it in proxies (identity checks below).
-  const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null };
+  const pmXf = { tail: null, buf: null, ctx: null, el: null, elGain: null, next: null, playbackBlob: null };
   Alpine.store('previewPlayer', {
     openKey: '',
     audioUrl: '',
@@ -1705,12 +1705,13 @@ document.addEventListener('alpine:init', () => {
         duration: Number(item.duration || item.durationSeconds || item.previewDuration || 0) || 0,
       };
       const reusableAudio = this._audioEl;
+      const prepared = pmXf.next?.trackKey === key && pmXf.next?.url === item.streamUrl ? pmXf.next.blob : null;
       this.close(false);
       this._audioEl = reusableAudio;
       this._xfAdvancing = false;
       // A crossfade starts the new song silent and fades it in (onTimeUpdate).
       // Any other change of song plays at full volume straight away.
-      this._xfFadeIn = crossfadeIn && normalised.mediaKind !== 'audiobook' && normalised.mediaKind !== 'video';
+      this._xfFadeIn = crossfadeIn && this.crossfadeVolume && normalised.mediaKind !== 'audiobook' && normalised.mediaKind !== 'video';
       if (reusableAudio) { try { reusableAudio.volume = this._xfFadeIn ? 0 : 1; } catch {} }
       if (this._xfFadeIn) this._xfTick();
       this.openKey = key;
@@ -1746,6 +1747,11 @@ document.addEventListener('alpine:init', () => {
       // song paused at 0:00 (phones, lock screen, background tabs).
       const rawUrl = normalised.streamUrl || API.musicPreviewStreamUrl(url);
       try { this.audioUrl = new URL(rawUrl, location.href).href; } catch { this.audioUrl = rawUrl; }
+      if (prepared) {
+        const objectUrl = URL.createObjectURL(prepared);
+        pmXf.playbackBlob = { url: objectUrl, stream: this.audioUrl };
+        this.audioUrl = objectUrl;
+      }
       this._armLoadTimeout();
       // Keep one media element alive across tracks. On iOS this preserves the
       // lock-screen playback session and lets an ended track advance without a
@@ -1982,7 +1988,7 @@ document.addEventListener('alpine:init', () => {
       if (this._radioAtEnd()) { this._continueRadio(); return; }
       if (!this.hasNext) return;
       const prebuffered = this._prebufferedNext;
-      if (prebuffered && prebuffered.key !== this.openKey) {
+      if (prebuffered && prebuffered.key !== this.openKey && this.queue.some(row => row.key === prebuffered.key)) {
         this.play(prebuffered, this.queue);
         return;
       }
@@ -2005,31 +2011,57 @@ document.addEventListener('alpine:init', () => {
       if (!this.hasNext || localStorage.getItem('hl_preview_prefetch') === 'off') return;
       const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       if (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || ''))) return;
-      const next = this._prebufferedNext || this.nextCandidate();
+      const next = this.shuffle && this._prebufferedNext && this.queue.some(row => row.key === this._prebufferedNext.key)
+        ? this._prebufferedNext : this.nextCandidate();
       if (!next) return;
       const streamUrl = next.streamUrl || API.musicPreviewStreamUrl(next.url || next.webpage_url || '');
       const key = `${next.key || next.id}:${streamUrl}`;
       if (!streamUrl || this._nextPreloadKey === key) return;
       this._nextPreloadKey = key;
       this._prebufferedNext = next;
+      this._dropNextMedia();
 
-      // The first megabyte primes authentication, Navidrome and the HTTP
-      // cache before the current track ends, so the next song starts without
-      // a pause. Do not create a second hidden Audio element: it downloaded
-      // the next song in parallel and overloaded smaller Pi servers.
-      // iPhone/iPad Safari plays media through its own loader, which doesn't
-      // reuse this download, so there a small request only wakes the server
-      // and leaves the slow Wi-Fi free for the real load.
-      const small = !this.crossfadeVolume;
+      const onPhone = !this.crossfadeVolume;
+      const prepare = onPhone && next.provider === 'navidrome' && next.streamUrl && this.item?.mediaKind !== 'audiobook';
+      const limit = prepare ? 8 * 1024 * 1024 : onPhone ? 65536 : 1048576;
+      const controller = new AbortController();
+      const request = { trackKey: next.key, url: streamUrl, controller, blob: null };
+      pmXf.next = request;
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      // Safari's media loader does not reuse fetch's range cache. Retain a
+      // complete, bounded response as a playable Blob for the same element.
       fetch(streamUrl, {
-        method: 'GET',
         headers: {
-          Range: small ? 'bytes=0-65535' : 'bytes=0-1048575',
+          Range: `bytes=0-${limit - 1}`,
           Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
         },
+        signal: controller.signal,
         cache: next.streamUrl ? 'force-cache' : 'no-store',
-        priority: 'high',
-      }).then(response => response.ok ? response.arrayBuffer() : null).catch(() => {});
+        priority: 'low',
+      }).then(async response => {
+        if (!response.ok || pmXf.next !== request) { controller.abort(); return; }
+        const length = Number(response.headers.get('content-length'));
+        const range = response.headers.get('content-range')?.match(/^bytes 0-(\d+)\/(\d+)$/);
+        const complete = response.status === 200 || (range && Number(range[1]) + 1 === Number(range[2]));
+        if (!length || length > limit || (prepare && (!complete || (range && Number(range[2]) !== length)))) {
+          controller.abort();
+          return;
+        }
+        const blob = await response.blob();
+        if (prepare && pmXf.next === request && blob.size === length && blob.type.startsWith('audio/')) request.blob = blob;
+      }).catch(() => {}).finally(() => clearTimeout(timeout));
+    },
+
+    _dropNextMedia() {
+      const request = pmXf.next;
+      pmXf.next = null;
+      request?.controller.abort();
+    },
+
+    _releasePlaybackBlob() {
+      const blob = pmXf.playbackBlob;
+      pmXf.playbackBlob = null;
+      if (blob) URL.revokeObjectURL(blob.url);
     },
 
     previous() {
@@ -2091,6 +2123,8 @@ document.addEventListener('alpine:init', () => {
       if (this.item?.mediaKind === 'audiobook') this._saveAudiobookResume();
       const a = this._audioEl;
       if (a) { try { a.pause(); } catch {} }
+      this._dropNextMedia();
+      this._releasePlaybackBlob();
       // During a crossfade the old song keeps fading out on its own element.
       if (!this._xfAdvancing) {
         this._xfStop();
@@ -2412,6 +2446,7 @@ document.addEventListener('alpine:init', () => {
       // The pause that close() sends while switching songs does not count.
       // (By the time that event arrives the element is already playing the
       // next song, so paused is false.)
+      if (this._shouldAutoplay && pmXf.tail) return;
       if (pmXf.tail && this._audioEl?.paused) this._xfStopTail();
       else if (pmXf.buf?.el && this._audioEl?.paused) { this._xfDropBuf(); this._xfStopElement(); }
       this.playing = false;
@@ -2971,6 +3006,14 @@ document.addEventListener('alpine:init', () => {
     },
 
     _tryFallback() {
+      if (pmXf.playbackBlob && this.audioUrl === pmXf.playbackBlob.url) {
+        const stream = pmXf.playbackBlob.stream;
+        this._releasePlaybackBlob();
+        this.audioUrl = stream;
+        this._shouldAutoplay = true;
+        this._armLoadTimeout();
+        return true;
+      }
       const fallback = String(this.item?.fallbackStreamUrl || '').trim();
       if (!fallback || this._fallbackTried || fallback === this.audioUrl) return false;
       this._fallbackTried = true;
@@ -3036,7 +3079,7 @@ document.addEventListener('alpine:init', () => {
       const D = this.crossfadeSeconds;
       const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : this.duration;
       const remaining = dur - a.currentTime;
-      if (!dur || remaining < 1 || remaining > D + 30) return;
+      if (!dur || remaining < 1 || remaining > D + (this.crossfadeVolume ? 30 : 60)) return;
       if (!this._xfCanRun(a)) return;
       this._xfPrepare(a);
       if (remaining > D) return;

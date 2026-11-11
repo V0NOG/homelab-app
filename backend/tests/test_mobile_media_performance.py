@@ -72,8 +72,8 @@ def test_navidrome_stream_and_player_prebuffer_avoid_transcode_and_duplicate_aud
 
     assert '"format": "raw"' in nav
     assert '"estimateContentLength": "true"' in nav
-    # The first megabyte warms the next song (gapless start), still no second Audio element.
-    assert "small ? 'bytes=0-65535' : 'bytes=0-1048575'" in player
+    # The prepared audio plays on the original element.
+    assert "URL.createObjectURL(prepared)" in player
     assert "this._nextPreload = new Audio" not in player
 
 
