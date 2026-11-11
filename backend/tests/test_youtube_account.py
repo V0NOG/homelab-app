@@ -154,3 +154,21 @@ def test_channel_search_matches_a_misspelled_name_and_keeps_unrelated_channels_o
         {"id": owner, "title": "Johnny Harris", "handle": "@johnnyharris"},
     ]
     assert _channel_matches("a documentary about railways", rows) == []
+
+
+@pytest.mark.asyncio
+async def test_public_comments_are_bounded_and_keep_only_display_fields(monkeypatch):
+    from app.routers import youtube
+
+    async def catalog(target, limit, *, comments=False):
+        assert target.endswith("watch?v=dQw4w9WgXcQ")
+        assert limit == 12 and comments
+        return {"comments": [
+            {"author": "Viewer", "text": "Example", "author_thumbnail": "https://other.example/avatar",
+             "author_id": "not-returned", "like_count": 3}
+        ] * 20}
+
+    monkeypatch.setattr(youtube, "_public_catalog", catalog)
+    result = await youtube._video_comments("dQw4w9WgXcQ")
+    assert len(result["items"]) == 12
+    assert result["items"][0] == {"author": "Viewer", "text": "Example", "avatar": "", "likes": 3, "date": ""}

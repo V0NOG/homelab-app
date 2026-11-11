@@ -115,6 +115,8 @@
       // A copy saved on this device is playing (or waiting to play).
       local: false,
       external: null,
+      inline: false,
+      _videoElement: null,
       _externalRelease: null,
       _loadSerial: 0,
       _attachSerial: 0,
@@ -134,7 +136,25 @@
       _lastReport: 0,
       _keyHandler: null,
 
-      video() { return document.getElementById('pmPlayerVideo'); },
+      video() { return this._videoElement ||= document.getElementById('pmPlayerVideo'); },
+      presentExternal(slot) {
+        const video = this.video();
+        const parent = slot || this.root();
+        if (!video || !parent) return;
+        const resume = !video.paused && !video.ended;
+        if (video.parentElement !== parent) Alpine.mutateDom(() => parent.prepend(video));
+        this.inline = !!slot;
+        document.documentElement.classList.toggle('pm-player-open', this.open && !this.inline);
+        if (resume && video.paused) video.play().catch(() => {});
+        this.poke();
+      },
+      expandExternal() { if (this.external?.inlineSlot && this.inline) this.presentExternal(null); },
+      async collapseExternal() {
+        const slot = this.external?.inlineSlot;
+        if (!slot?.isConnected) return;
+        if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
+        if (this.open && this.external?.inlineSlot === slot) this.presentExternal(slot);
+      },
       root() { return document.getElementById('pmPlayer'); },
       fmt, runtimeLabel,
 
@@ -171,6 +191,7 @@
       upNextVisible() {
         if (!this.next || this.upNextDismissed || !this.duration) return false;
         if (this.ended) return true;
+        if (this.external) return false;
         const outro = this.segments.find(s => s.type === 'outro');
         const at = outro ? outro.start : this.duration - 25;
         return this.current >= at && this.current < this.duration;
@@ -195,7 +216,8 @@
           menu: '', current: Number(opts.start || 0), duration: 0, buffered: 0, cues: [], caption: '', segments: [], next: null,
           subDelay: 0, speed: 1, episodes: [], episodesSeason: '', trickplay: null, hover: null, scrubbing: false, subsFetching: false,
         });
-        document.documentElement.classList.add('pm-player-open');
+        if (opts.external?.inlineSlot && !opts.external.startExpanded) this.presentExternal(opts.external.inlineSlot);
+        else this.presentExternal(null);
         this._bindKeys();
         this.poke();
         try {
@@ -726,12 +748,14 @@
         this.external = null;
         this._externalRelease = null;
         this._detach();
+        if (this.inline) this.presentExternal(null);
         release?.();
       },
 
       async close() {
         if (this.closing || !this.open) return;
         this.closing = true;
+        const onClose = this.external?.onClose;
         this.controls = true;
         this.cancelUpNext();
         try {
@@ -749,18 +773,21 @@
         this._unbindKeys();
         API.invalidateCache?.('/api/v1/watch/home');
         window.dispatchEvent(new CustomEvent('pimedia:watch-changed'));
+        onClose?.();
       },
 
       _bindKeys() {
         if (this._keyHandler) return;
         this._keyHandler = (e) => {
-          if (!this.open || e.target?.closest?.('input,textarea,select')) return;
+          const path = e.composedPath();
+          if (!this.open || path[0]?.closest?.('input,textarea,select')) return;
+          if (this.inline && (!path.includes(this.external?.inlineSlot?.parentElement) || path[0]?.closest?.('button'))) return;
           const k = e.key;
           const handled = {
             ' ': () => this.toggle(), k: () => this.toggle(),
             ArrowLeft: () => this.seekBy(-10), ArrowRight: () => this.seekBy(10), j: () => this.seekBy(-10), l: () => this.seekBy(10),
             ArrowUp: () => this.setVolume(this.volume + 0.1), ArrowDown: () => this.setVolume(this.volume - 0.1),
-            m: () => this.toggleMute(), f: () => this.toggleFullscreen(), c: () => this.toggleSubs(),
+            m: () => this.toggleMute(), f: () => this.inline ? this.expandExternal() : this.toggleFullscreen(), c: () => this.toggleSubs(),
             n: () => this.playNext(), s: () => this.skipSegment(), p: () => this.pip(),
             '>': () => this.setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(this.speed) + 1)]),
             '<': () => this.setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(this.speed) - 1)]),

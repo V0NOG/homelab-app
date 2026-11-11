@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '589';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '590';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1973,9 +1973,9 @@
               </section>
             </div>
             <div class="torrentDesktopV3TopSearchWrap" x-show="desktopTorrentSection==='youtube'" x-cloak>
-              <form class="torrentDesktopV3TopSearch" @submit.prevent="document.querySelector('.torrentDesktopV3Body pm-youtube')?.search(youtubeQuery.trim())">
+              <form class="torrentDesktopV3TopSearch" @submit.prevent.stop="document.querySelector('.torrentDesktopV3Body pm-youtube')?.search($event.currentTarget.querySelector('input').value.trim())">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-                <input x-model="youtubeQuery" type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" maxlength="500" required>
+                <input type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" maxlength="500" required>
                 <button type="submit">Search</button>
               </form>
             </div>
@@ -9434,10 +9434,10 @@
 </div>
 
 <!-- In-app player (Watch). Opened from anywhere with $store.player.play(id). -->
-<div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open" x-cloak
+<div id="pmPlayer" class="pmPlayer" x-data="{ get p() { return $store.player } }" x-show="p.open && !p.inline" x-cloak
      :class="{ idle: !p.controls && !p.notice && !p.closing, paused: p.paused, local: p.local, noticing: !!p.notice, ['sub-'+p.subSize]: true }"
      @mousemove="p.poke()" @touchstart.passive="p.poke()" role="dialog" aria-modal="true" :aria-label="'Playing ' + p.title()">
-  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.toggleFullscreen()"
+  <video id="pmPlayerVideo" playsinline preload="auto" x-webkit-airplay="allow" @click="p.menu ? (p.menu='') : p.toggle()" @dblclick="p.inline ? p.expandExternal() : p.toggleFullscreen()"
          @timeupdate="p.onTime()" @progress="p.onTime()" @play="p.onPlay()" @pause="p.onPause()" @waiting="p.onWaiting()"
          @playing="p.onPlaying()" @ended="p.onEnded()" @error="p.onError()" @loadedmetadata="p.onTime()"></video>
   <div class="pmPShade"></div>
@@ -9471,6 +9471,8 @@
     </button>
     <div class="pmPTitle"><b x-text="p.title()"></b><small x-text="p.subtitle()"></small></div>
     <span class="pmPChip" :class="{ local: p.local }" x-show="p.kind && !p.notice" x-text="p.chipLabel()"></span>
+    <button type="button" class="pmPIcon glass" x-show="p.external && p.external.inlineSlot" x-cloak
+      @click.stop="p.collapseExternal()" aria-label="Return to inline player"><svg viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 8h5v5h-5z"/></svg></button>
     <button type="button" class="pmPPill pmPSubscribe" x-show="p.external && p.item?.channel_id" x-cloak
       :class="{ primary: !p.external?.subscribed }" :aria-pressed="!!p.external?.subscribed"
       @click.stop="if (p.external?.subscribe) p.external.subscribed = p.external.subscribe()"
@@ -9574,13 +9576,13 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=535"></script>
+<script defer src="/js/api.js?v=536"></script>
 <script defer src="/js/offline.js?v=418"></script>
 <script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=456"></script>
-<script defer src="/js/views/watch.js?v=11"></script>
+<script defer src="/js/views/torrents.js?v=457"></script>
+<script defer src="/js/views/watch.js?v=12"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
 <script defer src="/js/views/music-cinema.js?v=463"></script>
@@ -9598,8 +9600,8 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<script defer src="/js/watch-youtube.js?v=6"></script>
-<script defer src="/js/phone/pm3.js?v=557"></script>
+<script defer src="/js/watch-youtube.js?v=7"></script>
+<script defer src="/js/phone/pm3.js?v=558"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

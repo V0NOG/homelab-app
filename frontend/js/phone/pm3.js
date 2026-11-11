@@ -3845,7 +3845,7 @@
     switch (k) {
       case 'noop': break;
       case 'toastgo': { const t = S.toast; S.toast = null; clearTimeout(toastTimer); render(true); if (t && t.run) t.run(); break; }
-      case 'back': if (!back()) switchTab('home'); break;
+      case 'back': if (cur().r === 'youtube' && scroller()?.querySelector('pm-youtube')?.backWithinYouTube()) break; if (!back()) switchTab('home'); break;
       case 'close': back(); break;
       case 'retry': retryAll(); break;
       case 'clr': S.ui[v] = ''; S.ui[v + 'Run'] = ''; render(true); break;
