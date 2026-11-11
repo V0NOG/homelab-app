@@ -1806,10 +1806,30 @@ document.addEventListener('alpine:init', () => {
       this._autoplayFor = forKey;
       const exclude = this.queue.filter(row => row?.provider === 'navidrome').map(row => String(row.id || '')).filter(Boolean);
       this.autoplayLoading = true;
-      const request = Promise.resolve(API.naviSimilar?.(seed.id, 20, exclude, seed)).then(res => {
+      const distinct = rows => {
+        const identities = new Set(this.queue.map(row => this._musicIdentity(row)).filter(Boolean));
+        const ids = new Set(this.queue.map(row => String(row?.id || '')).filter(Boolean));
+        return (rows || []).filter(row => {
+          const identity = this._musicIdentity(row);
+          const id = String(row?.id || '');
+          if (!id || ids.has(id) || (identity && identities.has(identity))) return false;
+          ids.add(id);
+          if (identity) identities.add(identity);
+          return true;
+        });
+      };
+      const request = Promise.resolve().then(() => API.naviSimilar?.(seed.id, 20, exclude, seed))
+        .catch(() => null).then(async res => {
+          if (this.openKey !== forKey || !this.autoplay) return [];
+          const related = distinct(res?.items);
+          if (related.length) return related;
+          // The recommendation service may have no new picks, especially
+          // with a small library. Continue with another local song.
+          const library = await API.naviSongs?.(160);
+          return distinct(library?.items).slice(0, 8);
+        }).then(rows => {
         if (this.openKey !== forKey || !this.autoplay) return false;
-        const have = new Set(this.queue.map(row => String(row?.id || '')));
-        const picks = (res?.items || []).filter(s => s?.id && !have.has(String(s.id))).map(s => {
+        const picks = distinct(rows).map(s => {
           const cover = s.coverArt ? API.naviCoverUrl(s.coverArt) : (s.coverUrl || '');
           const streamUrl = API.naviTrackStreamUrl(s.id);
           return {
@@ -1841,33 +1861,47 @@ document.addEventListener('alpine:init', () => {
       return request;
     },
 
+    _musicIdentity(item) {
+      const clean = value => String(value || '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      const title = clean(item?.title);
+      const artist = clean(item?.artist || item?.sourceResult?.artist);
+      return title && artist ? `${artist}:${title}` : '';
+    },
+
+    _isDifferentSong(item) {
+      if (!item || item.key === this.openKey) return false;
+      if (item.provider === 'navidrome' && this.item?.provider === 'navidrome' &&
+          item.id && item.id === this.item.id) return false;
+      const identity = this._musicIdentity(item);
+      return !identity || identity !== this._musicIdentity(this.item);
+    },
+
     _radioAtEnd() {
       return !!(this.autoplay && !this.shuffle && this._atQueueEnd() && this._autoplaySeed());
     },
 
-    // Play the first radio pick after the current song, fetching picks first
-    // when none are queued yet. Falls back to wrapping round the queue.
+    // Wait for recommendations at the queue boundary. A failed lookup
+    // should not send the listener back to the start of the same queue.
     _continueRadio() {
       const endedKey = this.openKey;
+      if (this._radioContinueKey === endedKey) return;
+      this._radioContinueKey = endedKey;
       const before = this.queue.length;
       (this._autoplayPromise || this._maybeAutoplay(true)).then(added => {
         if (this.openKey !== endedKey) return;
-        if (added && this.queue.length > before) this.play(this.queue[before], this.queue);
-        else if (this.hasNext) this._playNextInQueue();
+        const next = added && this.queue.slice(before).find(row => this._isDifferentSong(row));
+        if (next) this.play(next, this.queue);
         else this.playing = false;
+      }).finally(() => {
+        if (this._radioContinueKey === endedKey) this._radioContinueKey = '';
       });
-    },
-
-    _playNextInQueue() {
-      const next = this.nextCandidate();
-      if (next) this.play(next, this.queue);
     },
 
     // True when the next song would only come back by wrapping round to the
     // start of the queue: that is the end of what the user asked to hear.
     _atQueueEnd() {
       const index = this.queue.findIndex(row => row?.key === this.openKey);
-      return index < 0 || index >= this.queue.length - 1;
+      return index < 0 || !this.queue.slice(index + 1).some(row => this._isDifferentSong(row) && (row.url || row.streamUrl));
     },
 
     warm(item) {
@@ -1981,7 +2015,7 @@ document.addEventListener('alpine:init', () => {
       if (this._radioAtEnd()) { this._continueRadio(); return; }
       if (!this.hasNext) return;
       const prebuffered = this._prebufferedNext;
-      if (prebuffered && prebuffered.key !== this.openKey && this.queue.some(row => row.key === prebuffered.key)) {
+      if (this._isDifferentSong(prebuffered) && this.queue.some(row => row.key === prebuffered.key)) {
         this.play(prebuffered, this.queue);
         return;
       }
@@ -1997,11 +2031,11 @@ document.addEventListener('alpine:init', () => {
       const ordered = this.shuffle
         ? this.queue.filter(x => x?.key !== this.openKey).sort(() => Math.random() - 0.5)
         : this.queue.slice(idx + 1).concat(this.queue.slice(0, idx));
-      return ordered.find(x => x && x.key !== this.openKey && (x.url || x.streamUrl)) || null;
+      return ordered.find(x => this._isDifferentSong(x) && (x.url || x.streamUrl)) || null;
     },
 
     prebufferNext() {
-      if (!this.hasNext || localStorage.getItem('hl_preview_prefetch') === 'off') return;
+      if (!this.hasNext || this._radioAtEnd() || localStorage.getItem('hl_preview_prefetch') === 'off') return;
       const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       if (connection?.saveData || /(^|-)2g$/.test(String(connection?.effectiveType || ''))) return;
       const next = this.shuffle && this._prebufferedNext && this.queue.some(row => row.key === this._prebufferedNext.key)
@@ -2083,7 +2117,9 @@ document.addEventListener('alpine:init', () => {
       this.repeat = !this.repeat;
     },
 
-    onEnded() {
+    onEnded(event) {
+      const audio = event?.target;
+      if (audio && (audio !== this._audioEl || !audio.ended)) return;
       if (this.item?.mediaKind === 'audiobook') {
         this._saveAudiobookResume(true);
         const index = Number(this.item.trackIndex || 0);
@@ -2517,6 +2553,11 @@ document.addEventListener('alpine:init', () => {
       const earlyPhonePreload = isApplePhoneMedia && music && this.playing && this.time >= 12;
       if (earlyPhonePreload || (this.duration && (remaining <= 45 || this.time / this.duration >= 0.75))) {
         this.prebufferNext();
+        if (this._radioAtEnd() && !this.autoplayLoading && this._autoplayFor !== this.openKey &&
+            Date.now() - (this._lastRadioRetry || 0) > 15000) {
+          this._lastRadioRetry = Date.now();
+          this._maybeAutoplay();
+        }
       }
       if (this._xfFadeIn) this._xfApply();
       else this._maybeCrossfade(a);

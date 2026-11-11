@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function player(fetch) {
+function player(fetch, api = {}) {
   const source = fs.readFileSync('frontend/js/app.js', 'utf8');
   let state;
   const ctx = vm.createContext({
     Alpine: { store: (_, value) => { if (value) state = value; return state; } },
     localStorage: { getItem: () => null }, navigator: { userAgent: 'iPhone' }, window: {},
-    location: { href: 'http://pimedia.test/' }, API: {},
+    location: { href: 'http://pimedia.test/' }, API: api,
     document: { createElement: () => ({ get volume() { return 1; }, set volume(_) {} }) },
     fetch, AbortController, URL, setTimeout, clearTimeout, setInterval, clearInterval,
   });
@@ -110,4 +110,40 @@ test('canplay keeps the startup deadline and a rejected prepared track immediate
   assert.deepEqual(starts, [blob, stream]);
   assert.equal(state.playing, true);
   assert.equal(state.loading, false);
+});
+
+test('autoplay skips the same song under another queue key and falls back to a different library song', async () => {
+  const original = { key: 'current', id: '1', title: 'Song', artist: 'Artist', provider: 'navidrome', url: '/one' };
+  const duplicate = { ...original, key: 'another-key', id: '2' };
+  const next = { id: '3', title: 'Next song', artist: 'Artist' };
+  const played = [];
+  const { state } = player(async () => {}, {
+    naviSimilar: async () => ({ items: [duplicate] }),
+    naviSongs: async () => ({ items: [original, duplicate, next] }),
+    naviTrackStreamUrl: id => '/tracks/' + id,
+  });
+  state.item = original;
+  state.queue = [original, duplicate];
+  state.prebufferNext = () => {};
+  state._syncMediaSession = () => {};
+  state.play = item => played.push(item.id);
+  assert.equal(state._radioAtEnd(), true);
+  state.onEnded();
+  state.onEnded();
+  await new Promise(setImmediate);
+  assert.deepEqual(played, ['3']);
+});
+
+test('empty radio fallback does not wrap and replay the previous queue', async () => {
+  const { state } = player(async () => {}, {
+    naviSimilar: async () => ({ items: [] }), naviSongs: async () => ({ items: [] }),
+  });
+  const original = { key: 'current', id: '1', title: 'Song', artist: 'Artist', provider: 'navidrome', url: '/one' };
+  state.item = original;
+  state.queue = [{ key: 'previous', id: '2', url: '/two' }, original];
+  state.playing = true;
+  state.play = () => assert.fail('autoplay must not wrap the queue');
+  state.onEnded();
+  await new Promise(setImmediate);
+  assert.equal(state.playing, false);
 });
