@@ -1,0 +1,110 @@
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from app.services import youtube_account as account
+
+
+@pytest.fixture
+def oauth(tmp_path, monkeypatch):
+    config = SimpleNamespace(
+        app_user_data_dir=tmp_path,
+        youtube_oauth_client_id="test-client",
+        youtube_oauth_client_secret="test-secret",
+        youtube_oauth_redirect_uri="https://pimedia.example/api/v1/youtube/account/callback",
+    )
+    monkeypatch.setattr(account, "get_settings", lambda: config)
+    return config
+
+
+def test_oauth_state_requires_the_initiating_browser_and_can_only_be_used_once(oauth):
+    url, browser = account.start("jellyfin:one", oauth)
+    query = parse_qs(urlsplit(url).query)
+    assert query["scope"] == [account.SCOPE]
+    assert query["code_challenge_method"] == ["S256"]
+    state = query["state"][0]
+    assert account.consume(state, "another browser") is None
+    user, verifier = account.consume(state, browser)
+    assert user == "jellyfin:one"
+    assert verifier and verifier != query["code_challenge"][0]
+    assert account.consume(state, browser) is None
+
+
+def test_account_storage_is_per_pimedia_user(oauth):
+    one = account.user_key({"jellyfin_id": "one", "sub": "Demo"})
+    two = account.user_key({"jellyfin_id": "two", "sub": "Demo"})
+    with account.database() as db:
+        db.execute("INSERT INTO connections VALUES (?,?)", (one, "example-one"))
+        db.execute("INSERT INTO connections VALUES (?,?)", (two, "example-two"))
+    assert account.refresh_token(one) == "example-one"
+    assert account.refresh_token(two) == "example-two"
+    assert account.refresh_token("unknown") == ""
+
+
+@pytest.mark.asyncio
+async def test_feed_reads_linked_subscriptions_and_sorts_public_uploads(oauth, monkeypatch):
+    user = "jellyfin:fixture"
+    with account.database() as db:
+        db.execute("INSERT INTO connections VALUES (?,?)", (user, "example-refresh"))
+    calls = []
+
+    async def exchange(client, config, fields):
+        assert fields["refresh_token"] == "example-refresh"
+        return {"access_token": "example-access"}
+
+    async def get(client, resource, access, **params):
+        assert access == "example-access"
+        calls.append(resource)
+        if resource == "subscriptions":
+            assert params["mine"] == "true"
+            page = params.get("pageToken")
+            return {"items": [{"snippet": {"title": "Fixture", "resourceId": {"channelId": "two" if page else "one"}}}],
+                    **({} if page else {"nextPageToken": "next"})}
+        if resource == "channels":
+            assert params["id"] == "one,two"
+            return {"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "fixture-uploads"}}}]}
+        assert params["playlistId"] == "fixture-uploads"
+        return {"items": [
+            {"snippet": {"resourceId": {"videoId": "dQw4w9WgXcQ"}, "title": "Older", "publishedAt": "2026-11-10"}},
+            {"snippet": {"resourceId": {"videoId": "M7lc1UVf-VE"}, "title": "Newer", "publishedAt": "2026-11-11"}},
+            {"snippet": {"resourceId": {"videoId": "bad"}, "title": "Invalid"}},
+        ]}
+
+    monkeypatch.setattr(account, "exchange", exchange)
+    monkeypatch.setattr(account, "youtube_get", get)
+    monkeypatch.setattr(account, "_feed_cache", {})
+    result = await account.feed(user, oauth)
+    assert [row["id"] for row in result["channels"]] == ["one", "two"]
+    assert [row["title"] for row in result["items"]] == ["Newer", "Older"]
+    assert await account.feed(user, oauth) == result
+    assert calls == ["subscriptions", "subscriptions", "channels", "playlistItems"]
+
+
+def test_callback_only_links_the_browser_that_started_google_sign_in(oauth, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.routers import youtube
+
+    app = FastAPI()
+    app.include_router(youtube.router, prefix="/api/v1/youtube")
+    origin = "https://pimedia.example"
+    monkeypatch.setattr(youtube, "require_auth", lambda request: {"jellyfin_id": "initiator"})
+    connections = []
+
+    async def connect(user, verifier, code, config):
+        connections.append((user, code))
+
+    monkeypatch.setattr(account, "connect", connect)
+    with TestClient(app, base_url=origin) as browser, TestClient(app, base_url=origin) as other:
+        assert browser.post("/api/v1/youtube/account/connect", headers={"Origin": "https://other.example"}).status_code == 400
+        started = browser.post("/api/v1/youtube/account/connect", headers={"Origin": origin})
+        assert started.status_code == 200
+        state = parse_qs(urlsplit(started.json()["url"]).query)["state"][0]
+        callback = "/api/v1/youtube/account/callback"
+        params = {"state": state, "code": "fixture-code"}
+        assert "not completed" in other.get(callback, params=params).text
+        assert "YouTube connected" in browser.get(callback, params=params).text
+        assert "not completed" in browser.get(callback, params=params).text
+    assert connections == [("jellyfin:initiator", "fixture-code")]

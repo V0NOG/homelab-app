@@ -14,14 +14,17 @@ import os
 import re
 import secrets
 import urllib.parse
+from html import escape
+
+import httpx
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services import net_safety
+from app.services import net_safety, youtube_account as account
 
 logger = logging.getLogger("routers.youtube")
 router = APIRouter()
@@ -72,6 +75,73 @@ def _resolve_youtube_dest(base: Path, subfolder: str) -> Path:
 def _safe_output_title(title: str) -> str:
     """Strip path separators and other dangerous chars from a yt-dlp output title."""
     return re.sub(r'[/\\]', '_', title).strip(" .")[:200]
+
+
+@router.get("/account")
+def youtube_account_status(req: Request):
+    user = account.user_key(require_auth(req))
+    configured = account.settings() is not None
+    return {"configured": configured, "connected": bool(configured and account.refresh_token(user))}
+
+
+@router.post("/account/connect")
+def youtube_account_connect(req: Request):
+    user = account.user_key(require_auth(req))
+    config = account.settings()
+    if not config:
+        raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
+    callback = urllib.parse.urlsplit(config.youtube_oauth_redirect_uri)
+    origin = f"{callback.scheme}://{callback.netloc}"
+    if req.headers.get("origin") != origin:
+        raise HTTPException(400, f"Open PiMedia at {origin} to connect your account.")
+    url, browser = account.start(user, config)
+    result = JSONResponse({"url": url}, headers={"Cache-Control": "no-store"})
+    result.set_cookie(account.COOKIE, browser, path=account.CALLBACK, max_age=600,
+                      secure=True, httponly=True, samesite="lax")
+    return result
+
+
+@router.get("/account/callback", response_class=HTMLResponse)
+async def youtube_account_callback(req: Request, state: str = "", code: str = "", error: str = ""):
+    config = account.settings()
+    pending = account.consume(state, req.cookies.get(account.COOKIE, "")) if config else None
+    success = False
+    if pending and code and not error:
+        try:
+            await account.connect(*pending, code, config)
+            success = True
+        except (HTTPException, httpx.HTTPError, ValueError):
+            pass
+    message = "YouTube connected" if success else "YouTube connection was not completed"
+    destination = escape(config.youtube_oauth_redirect_uri.removesuffix(account.CALLBACK), quote=True) if config else ""
+    response = HTMLResponse(
+        f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        f'<title>{message}</title><body style="font:18px system-ui;padding:2rem"><h1>{message}</h1>'
+        f'<p>Return to the PiMedia tab, or <a href="{destination}/?tab=torrent_cinema&amp;watch=youtube">open PiMedia</a>.</p></body></html>',
+        headers={"Cache-Control": "no-store"},
+    )
+    if pending:
+        response.delete_cookie(account.COOKIE, path=account.CALLBACK, secure=True, httponly=True, samesite="lax")
+    return response
+
+
+@router.delete("/account")
+async def youtube_account_disconnect(req: Request):
+    await account.disconnect(account.user_key(require_auth(req)))
+    return {"connected": False}
+
+
+@router.get("/account/feed")
+async def youtube_account_feed(req: Request):
+    user = account.user_key(require_auth(req))
+    config = account.settings()
+    if not config:
+        raise HTTPException(503, "Ask your PiMedia admin to configure Google OAuth.")
+    try:
+        data = await account.feed(user, config)
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise HTTPException(502, "YouTube could not load your subscriptions.") from exc
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/search")

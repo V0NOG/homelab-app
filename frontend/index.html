@@ -38,7 +38,7 @@
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '584';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '585';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -1798,7 +1798,7 @@
     </div>
   </div>
 
-  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrent_cinema')"
+  <div x-show="$store.app.activeTab==='torrent_cinema'" x-data="torrentsView()" x-init="PiMediaLazyInit($data, 'torrent_cinema'); if (new URLSearchParams(location.search).get('watch') === 'youtube') setTorrentDesktopSection('youtube')"
        class="wrap torrentCinemaPage torrentCinemaMobilePage" x-cloak>
     <section class="torrentCinemaFrame torrent">
       <div class="torrentMobileV2" :data-section="mobileTorrentSection">
@@ -1948,7 +1948,7 @@
             <button type="button" :class="{active:desktopTorrentSection==='movies'}" @click="setTorrentDesktopSection('movies')"><span><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><b><strong>Movies</strong><small>In your library</small></b></button>
             <button type="button" :class="{active:desktopTorrentSection==='shows'}" @click="setTorrentDesktopSection('shows')"><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2l4 4 4-4"/></svg></span><b><strong>TV shows</strong><small>In your library</small></b></button>
             <button type="button" :class="{active:['discover','search'].includes(desktopTorrentSection) || (desktopTorrentSection==='detail' && ['discover','search'].includes(desktopTorrentDetailReturn))}" @click="setTorrentDesktopSection('discover')"><span><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><b><strong>Find new</strong><small>Picks &amp; search</small></b></button>
-            <button type="button" @click="document.getElementById('watchYoutubeDialog').showModal()"><span><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg></span><b><strong>YouTube</strong></b></button>
+            <button type="button" :class="{active:desktopTorrentSection==='youtube'}" @click="setTorrentDesktopSection('youtube')"><span><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg></span><b><strong>YouTube</strong></b></button>
           </nav>
           <div class="torrentDesktopV3SideBottom">
             <button type="button" @click="$store.app.showTab('offline')"><span><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14"/></svg></span><b><strong>Offline media</strong><small>Ready on this device</small></b></button>
@@ -1959,7 +1959,7 @@
         <div class="torrentDesktopV3Workspace">
           <header class="torrentDesktopV3Top">
             <div><small x-text="'WATCH / ' + torrentDesktopSectionLabel().toUpperCase()"></small><strong x-text="torrentDesktopSectionLabel()"></strong></div>
-            <div class="torrentDesktopV3TopSearchWrap" @click.outside="closeTorrentSeedSearch('desktop-top')">
+            <div class="torrentDesktopV3TopSearchWrap" x-show="desktopTorrentSection!=='youtube'" @click.outside="closeTorrentSeedSearch('desktop-top')">
               <form class="torrentDesktopV3TopSearch" @submit.prevent="torrentDesktopSubmitSearch('desktop-top')">
                 <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
                 <input x-model="torrentSeedQuery" type="search" placeholder="Search title, year, actor or genre" autocomplete="off" @focus="focusTorrentSeedSearch('desktop-top')" @input="scheduleTorrentSeedSearch('desktop-top')" @keydown.enter.prevent.stop="torrentDesktopSubmitSearch('desktop-top')" @keydown.escape.prevent.stop="closeTorrentSeedSearch('desktop-top'); $event.target.blur()"/>
@@ -1972,10 +1972,20 @@
                 <p x-show="!torrentSeedLoading && !torrentSeedResults.length && torrentSeedQuery.trim()">No title match. Use Manual to search torrents directly.</p>
               </section>
             </div>
+            <div class="torrentDesktopV3TopSearchWrap" x-show="desktopTorrentSection==='youtube'" x-cloak>
+              <form class="torrentDesktopV3TopSearch" @submit.prevent="document.querySelector('.torrentDesktopV3Body pm-youtube')?.search(youtubeQuery.trim())">
+                <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+                <input x-model="youtubeQuery" type="search" aria-label="Search YouTube" placeholder="Search YouTube or paste a link" maxlength="500" required>
+                <button type="submit">Search</button>
+              </form>
+            </div>
             <div class="torrentDesktopV3TopActions"><button type="button" @click="PiMediaGlass.openSwitcher($el)" aria-label="Open apps"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></button><button type="button" @click="$store.app.openSettingsSection('health')" aria-label="Open full settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A8 8 0 0 0 15 6l-.3-2.6h-4L10.5 6A8 8 0 0 0 9 7.1l-2.4-1-2 3.4L6.7 11a7 7 0 0 0 0 2l-2.1 1.5 2 3.4 2.4-1A8 8 0 0 0 10.5 18l.2 2.6h4L15 18a8 8 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"/></svg></button></div>
           </header>
 
           <main class="torrentDesktopV3Body">
+            <template x-if="desktopTorrentSection==='youtube' && $store.app.activeTab==='torrent_cinema'">
+              <pm-youtube workspace></pm-youtube>
+            </template>
             <section class="pmWatch" x-data="pmWatch()" x-init="wInit(); $watch('desktopTorrentSection', v => wSync(v)); wSync(desktopTorrentSection)" x-show="['home','movies','shows'].includes(desktopTorrentSection) && section!=='detail'" x-cloak>
 
               <!-- Title page -->
@@ -9560,12 +9570,12 @@
 <!-- App scripts. The ?v= query string is bumped on each release so the
      service worker (and browser cache) always fetch fresh code. -->
 <script defer src="/js/shader.js?v=327"></script>
-<script defer src="/js/api.js?v=531"></script>
+<script defer src="/js/api.js?v=532"></script>
 <script defer src="/js/offline.js?v=418"></script>
 <script defer src="/js/app.js?v=491"></script>
 <script defer src="/js/nav-history.js?v=2"></script>
 <script defer src="/js/views/activity.js?v=454"></script>
-<script defer src="/js/views/torrents.js?v=455"></script>
+<script defer src="/js/views/torrents.js?v=456"></script>
 <script defer src="/js/views/watch.js?v=10"></script>
 <script defer src="/js/carousel-arrows.js?v=1"></script>
 <script defer src="/js/views/queue.js?v=435"></script>
@@ -9584,11 +9594,8 @@
 <script defer src="/js/glass-shell.js?v=11"></script>
 <script defer src="/js/feedback.js?v=1"></script>
 <script defer src="/js/phone/pm3-icons.js?v=3"></script>
-<dialog id="watchYoutubeDialog" aria-label="YouTube" style="width:min(1200px,calc(100% - 32px));max-width:none;max-height:calc(100% - 32px);padding:0;border:0;border-radius:20px;color:var(--text,#eee);background:var(--panel,#18191d)">
-  <pm-youtube workspace></pm-youtube>
-</dialog>
-<script defer src="/js/watch-youtube.js?v=1"></script>
-<script defer src="/js/phone/pm3.js?v=554"></script>
+<script defer src="/js/watch-youtube.js?v=2"></script>
+<script defer src="/js/phone/pm3.js?v=555"></script>
 <script defer src="/js/page-motion.js?v=2"></script>
 <script defer src="/js/motion.js?v=2"></script>
 <script defer src="/js/remote-playback.js?v=1"></script>

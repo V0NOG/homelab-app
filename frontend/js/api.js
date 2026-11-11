@@ -542,6 +542,10 @@ const API = (() => {
     // YouTube
     ytDownload:    (url, title, subfolder, jellyfin_rescan) =>
       post('/api/v1/youtube/download', { url, title, subfolder, jellyfin_rescan }),
+    ytAccount: () => get('/api/v1/youtube/account', { cache: 'no-store' }),
+    ytConnect: () => post('/api/v1/youtube/account/connect', {}),
+    ytDisconnect: () => del('/api/v1/youtube/account'),
+    ytFeed: () => get('/api/v1/youtube/account/feed', { cache: 'no-store', timeoutMs: 45000 }),
     ytSearch: (q) => get(`/api/v1/youtube/search?${qs({ q })}`, { timeoutMs: 22000 }),
     ytQueue:       () => get('/api/v1/youtube/queue', { cache: 'no-store', timeoutMs: 10000 }),
     ytCheck:       (url) => get(`/api/v1/youtube/check?${qs({ url })}`),
