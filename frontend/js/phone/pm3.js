@@ -721,7 +721,7 @@
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
-    return `<div class="edge"></div><header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
+    return `<header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
   }
   function andHeader(r, p, d, root) {
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');

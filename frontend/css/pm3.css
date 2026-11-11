@@ -94,16 +94,8 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Keep the system status bar solid. The navigation edge below it becomes
-   translucent as content scrolls behind the controls. */
+/* Keep glass on the controls so scrolling has no full-width nav strip. */
 .ios::after { content: ""; position: absolute; z-index: 100; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--page); pointer-events: none; }
-.ios .edge { position: absolute; z-index: 19; top: var(--sat); left: 0; right: 0; height: 52px; pointer-events: none; opacity: 0; transition: opacity .15s; }
-.ios.scrolled .edge {
-  opacity: 1;
-  background: color-mix(in srgb, var(--page) 68%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-}
 .ios.hero:not(.scrolled) .nav .glass { color: #fff; }
 
 
@@ -969,5 +961,5 @@ label.sfield { cursor: text; }
 
 .releaseName { display: block; white-space: normal; overflow-wrap: anywhere; }
 
-/* The initial-sized avatar is the button face, as in the iPhone mock. */
-.ios .nav .avb .avt { width: 44px; height: 44px; background: linear-gradient(145deg, #a8a8ae, #77777e); }
+/* The blue avatar itself is the button face. */
+.ios .nav .avb .avt { width: 44px; height: 44px; }
