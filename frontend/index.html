@@ -5562,7 +5562,8 @@
                 <input type="range" min="1" :max="p.crossfadeSeconds" step="1" :value="p.crossfadeFadeLength()" @input="p.setCrossfadeFade($event.target.value)" :disabled="!p.crossfade || !p.crossfadeSupported" aria-label="Fade length in seconds">
               </label>
               <p class="gsXfNote" x-show="p.crossfade && p.crossfadeSupported && p.crossfadeStatus" x-text="p.crossfadeStatus"></p>
-              <p class="gsXfNote" x-show="!p.crossfadeSupported">iPhone and iPad don't let web apps fade a song's volume, so crossfade can't run here. Songs still play straight after each other. It works in the Homeport app on Android and in browsers on computers.</p>
+              <p class="gsXfNote" x-show="!p.crossfadeSupported">This browser can't fade songs, so they play straight after each other.</p>
+              <p class="gsXfNote" x-show="p.crossfadeSupported && !p.crossfadeVolume">On iPhone and iPad the old song fades out under the new one while PiMedia is on screen. iOS doesn't let web apps fade the new song in, so it starts at full volume. With the screen locked, songs play straight after each other.</p>
             </section>
           </div>
 
