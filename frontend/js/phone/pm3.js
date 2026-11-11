@@ -712,15 +712,24 @@
     const n = d && d.summary ? (Number(d.summary.needs_review) || 0) + (Number(d.summary.alerts) || 0) : 0;
     return n ? String(n) : '';
   }
+  function readAddAction(p) {
+    const shelf = selectedPageTab('read', p);
+    if (shelf === 'manga') return { ic: 'plus', go: 'mfind', l: 'Find manga' };
+    if (shelf === 'audio') return { ic: 'plus', act: 'findaudio', l: 'Find audiobooks' };
+    return { ic: 'plus', act: 'findbooks', l: 'Find books' };
+  }
+  function updateReadAdd(sc, p) {
+    const button = sc.parentElement.querySelector('[data-read-add]');
+    if (!button) return;
+    const action = readAddAction(p);
+    button.removeAttribute(action.act ? 'data-go' : 'data-act');
+    button.setAttribute(action.act ? 'data-act' : 'data-go', action.act || action.go);
+    button.setAttribute('aria-label', action.l);
+  }
   function rootActs(r, p = {}) {
     const a = [];
     if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications' });
-    if (r === 'read') {
-      const shelf = selectedPageTab('read', p);
-      if (shelf === 'manga') a.push({ ic: 'plus', go: 'mfind', l: 'Find manga' });
-      else if (shelf === 'audio') a.push({ ic: 'plus', act: 'findaudio', l: 'Find audiobooks' });
-      else a.push({ ic: 'plus', act: 'findbooks', l: 'Find books' });
-    }
+    if (r === 'read') a.push(readAddAction(p));
     if (r === 'watch') a.push({ ic: 'plus', go: 'find', l: 'Find movies and TV shows' });
     if (r === 'music') a.push({ ic: 'plus', act: 'musicreq', l: 'Request music' });
     a.push({ ic: 'dl', go: 'dl', l: 'Downloads', badge: downloadsBadge() });
@@ -729,7 +738,7 @@
   function iosNav(r, p, d, root) {
     const left = root ? '' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
     const acts = d.acts ? d.acts(p) : root ? rootActs(r, p) : [];
-    const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
+    const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
     const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
     return `<div class="pwaStatus" aria-hidden="true"></div><header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
@@ -740,7 +749,7 @@
       return `<header class="asb"><div class="sbar">${ic('search', 'sbi0')}<input class="sinput" data-search type="search" enterkeyhint="search" autocomplete="off" placeholder="Search PiMedia" value="${esc(S.q)}">${S.q ? `<button class="ib"${act('q:')} aria-label="Clear">${ic('x')}</button>` : ''}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     if (root) {
-      const extra = rootActs(r, p).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
+      const extra = rootActs(r, p).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)}${r === 'read' && a.ic === 'plus' ? ' data-read-add' : ''} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
       return `<header class="asb"><div class="sbar"${B + act('tab:search')}>${ic('search', 'sbi0')}<span class="sbp">Search PiMedia</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     const acts = (d.acts ? d.acts(p) : []).map(a => (a.txt && !a.ic
@@ -1116,26 +1125,34 @@
     const sc = ph.querySelector('.app:not(.txo) > .scroll');
     const stage = sc?.querySelector('.pageStage');
     const track = stage?.querySelector('.pageTrack');
-    const pane = track?.firstElementChild;
+    const pane = track?.querySelector('.pagePane:not([inert])');
     if (!pane) return false;
     const np = { ...c.p, [config.param]: k };
     const tabs = sc.querySelector('.pageTabs');
     const header = sc.parentElement.querySelector('.nav, .atb, .asb');
     const tabScroll = tabs.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - (header?.offsetHeight || 0);
-    const nextScroll = Math.min(sc.scrollTop, Math.max(0, Math.round(tabScroll)));
+    let nextScroll = Math.min(sc.scrollTop, Math.max(0, Math.round(tabScroll)));
     const size = stage.clientWidth || window.innerWidth;
     const minHeight = Math.max(160, sc.scrollTop + sc.clientHeight - stage.offsetTop);
-    const incoming = document.createElement('div');
-    incoming.className = 'pagePane incoming';
-    try { incoming.innerHTML = R[c.r].body(np); } catch { return false; }
+    const keepPanes = c.r === 'read';
+    const incoming = keepPanes ? track.querySelector(`[data-shelf="${k}"]`) : document.createElement('div');
+    if (!incoming) return false;
+    if (keepPanes) {
+      const nextHeight = sc.scrollHeight - stage.offsetHeight + Math.max(160, incoming.offsetHeight);
+      nextScroll = Math.min(nextScroll, Math.max(0, nextHeight - sc.clientHeight));
+    } else {
+      incoming.className = 'pagePane';
+      try { incoming.innerHTML = R[c.r].body(np); } catch { return false; }
+      track.appendChild(incoming);
+    }
+    incoming.classList.add('incoming');
     incoming.style.top = `${sc.scrollTop - nextScroll}px`;
     incoming.style.left = `${s * 100}%`;
     incoming.inert = true;
     stage.style.minHeight = `${minHeight}px`;
     track.classList.add('moving');
-    track.appendChild(incoming);
     drag = {
-      axis: 'page', entry: c, s, np, sc, tabs, stage, track, pane, incoming, size, nextScroll,
+      axis: 'page', entry: c, keepPanes, s, np, sc, tabs, stage, track, pane, incoming, size, nextScroll,
       marker: tabs.querySelector('.pageTabMarker'), index, nextIndex,
       distance: 0, sampledAt: 0, speed: 0, frame: 0, animate: canAnimate(),
     };
@@ -1185,22 +1202,25 @@
       const accepted = commit && current;
       if (accepted) {
         cur().p = g.np;
-        cur().y = g.nextScroll;
         g.tabs.firstElementChild.style.setProperty('--tab-index', g.nextIndex);
-        g.incoming.classList.remove('incoming');
-        g.incoming.removeAttribute('style');
         g.incoming.inert = false;
-        g.pane.remove();
-        g.sc.scrollTop = g.nextScroll;
-      } else {
-        g.incoming.remove();
-      }
+        if (g.keepPanes) {
+          g.pane.inert = true;
+          updateReadAdd(g.sc, g.np);
+        } else g.pane.remove();
+      } else if (!g.keepPanes) g.incoming.remove();
+      g.incoming.classList.remove('incoming');
+      g.incoming.removeAttribute('style');
       g.stage.style.minHeight = '';
       g.track.classList.remove('moving');
       g.track.style.removeProperty('transform');
       g.marker?.style.removeProperty('transform');
       animations.forEach(animation => animation.cancel());
-      if (accepted || g.dirty || !current) render(current);
+      if (accepted) {
+        g.sc.scrollTop = g.nextScroll;
+        cur().y = g.sc.scrollTop;
+      }
+      if (g.dirty || !current || (accepted && !g.keepPanes)) render(current);
     };
     if (!g.animate || remaining < 1) { finish(); return; }
     const options = { duration, easing: 'cubic-bezier(.22,.78,.24,1)', fill: 'both' };
@@ -1222,7 +1242,7 @@
     const next = config.options.findIndex(([key]) => key === k);
     const current = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
     if (next < 0 || next === current) return;
-    if (canAnimate() && pageStart(Math.sign(next - current), k)) { pageEnd(false, true); return; }
+    if ((c.r === 'read' || canAnimate()) && pageStart(Math.sign(next - current), k)) { pageEnd(false, true); return; }
     c.p = { ...c.p, [config.param]: k };
     c.y = 0;
     const sc = scroller();
@@ -1236,8 +1256,26 @@
     const hero = typeof d.hero === 'function' ? d.hero(p) : d.hero;
     const root = !!d.root;
     let main;
-    try { main = d.body(p); } catch (e) { console.error('[pm3]', r, e); main = errState(); }
-    if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pageTrack"><div class="pagePane">${main}</div></div></div>`;
+    try {
+      if (r === 'read') {
+        const active = selectedPageTab(r, p);
+        // Keep the shelves mounted so the first move doesn't build and lay
+        // out another library, and settling doesn't replace the artwork.
+        main = PAGE_TABS.read.options.map(([key]) => {
+          let content;
+          try { content = d.body({ ...p, seg: key }); }
+          catch (e) { console.error('[pm3]', r, key, e); content = errState(); }
+          return `<div class="pagePane" data-shelf="${key}"${key === active ? '' : ' inert'}>${content}</div>`;
+        }).join('');
+      } else {
+        main = d.body(p);
+        if (PAGE_TABS[r]) main = `<div class="pagePane">${main}</div>`;
+      }
+    } catch (e) {
+      console.error('[pm3]', r, e);
+      main = errState();
+    }
+    if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pageTrack">${main}</div></div>`;
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
     const off = app()?.browserOnline === false ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: `Saved items still work. Open Saved on this ${phoneName()} from Account.` }) : '';
@@ -1927,7 +1965,6 @@
     tab: 'read', root: true, large: 'Read', title: 'Read',
     body(p) {
       const s = selectedPageTab('read', p);
-      PAGE_TABS.read.options.forEach(([key]) => need(key));
       let h = '';
       if (s === 'books') {
         h += gate(['books'], 'grid', 'your books', () => {

@@ -989,7 +989,10 @@ label.sfield { cursor: text; }
 .pageStage { position: relative; overflow: clip; min-height: 160px; touch-action: pan-y pinch-zoom; }
 .pageTrack { position: relative; }
 .pageTrack.moving { will-change: transform; }
-.pagePane.incoming { position: absolute; width: 100%; pointer-events: none; }
+.pagePane.incoming, .pagePane[data-shelf][inert] { position: absolute; width: 100%; pointer-events: none; }
+.pagePane[data-shelf] { display: flow-root; }
+.pagePane[data-shelf][inert]:not(.incoming) { inset: 0 auto auto 0; visibility: hidden; }
+.app[data-r="read"] > .scroll { overflow-anchor: none; }
 
 .ios .pageTabs .seg { position: relative; isolation: isolate; }
 .ios .pageTabMarker {
