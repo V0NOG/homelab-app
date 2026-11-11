@@ -32,13 +32,13 @@
   <link rel="stylesheet" href="/css/streaming.css?v=6" />
   <link rel="stylesheet" href="/css/library.css?v=8" />
   <link rel="stylesheet" href="/css/scrollbars.css?v=2" />
-  <link rel="stylesheet" href="/css/books.css?v=3" />
+  <link rel="stylesheet" href="/css/books.css?v=4" />
   <link rel="stylesheet" href="/css/audiobooks.css?v=6" />
   <link rel="stylesheet" href="/css/polish.css?v=7" />
   <link rel="stylesheet" href="/css/settings-kit.css?v=3" />
   <link rel="stylesheet" href="/css/music-motion.css?v=1" />
   <link rel="stylesheet" href="/css/manga-discover.css?v=1" />
-  <script>window.PIMEDIA_ASSET_VERSION = '545';</script>
+  <script>window.PIMEDIA_ASSET_VERSION = '546';</script>
   <script>document.documentElement.classList.add('gs-glass');try{if((localStorage.getItem('hl_glass')||'soft')!=='vivid')document.documentElement.classList.add('gs-soft');if(localStorage.getItem('hl_advanced')==='1')document.documentElement.classList.add('gs-advanced');}catch(e){document.documentElement.classList.add('gs-soft');}</script>
   <style>[x-cloak]{display:none!important}</style>
 </head>
@@ -8341,9 +8341,9 @@
                   <button class="booksReaderIconButton" type="button" @click="closeBookReader()" aria-label="Close book" title="Close book">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
                   </button>
-                  <button class="booksReaderIdentity booksReaderChapterTrigger" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Contents">
-                    <strong x-text="bookReaderTitle()"></strong>
-                    <small><span x-text="bookReaderChapterPillLabel() || bookReaderProgressLabel()"></span><svg x-show="bookReaderKind === 'epub' &amp;&amp; bookReaderSpine.length" class="booksReaderChapterChevron" :class="{'is-open': bookReaderChapterOpen}" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></small>
+                  <button class="booksReaderIdentity booksReaderChapterTrigger" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" :aria-expanded="bookReaderChapterOpen" aria-label="Choose chapter" title="Choose chapter">
+                    <span class="booksReaderPillText"><strong x-text="bookReaderTitle()"></strong><small x-text="bookReaderChapterPillLabel() || bookReaderProgressLabel()"></small></span>
+                    <svg x-show="bookReaderKind === 'epub' &amp;&amp; bookReaderSpine.length" class="booksReaderChapterChevron" :class="{'is-open': bookReaderChapterOpen}" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
                   </button>
                   <div class="booksReaderTopActions">
                     <button class="booksReaderIconButton" type="button" @click.stop="toggleBookReaderChapters()" :disabled="bookReaderKind !== 'epub' || !bookReaderSpine.length" aria-label="Contents" title="Contents">
@@ -8395,7 +8395,7 @@
                   </div>
                   <div class="booksReaderAaLinks">
                     <button type="button" @click="openBookFallback()" :disabled="bookReaderBusy">Open in another app</button>
-                    <button type="button" class="is-danger" :class="{'is-confirming':bookReaderRemoveConfirm}" @click="removeCurrentReaderBook()" :disabled="bookReaderBusy" x-text="bookReaderRemoveConfirm ? 'Tap again to remove' : 'Remove from this device'"></button>
+                    <button type="button" class="is-danger" x-show="!bookReaderItem?.streamed" :class="{'is-confirming':bookReaderRemoveConfirm}" @click="removeCurrentReaderBook()" :disabled="bookReaderBusy" x-text="bookReaderRemoveConfirm ? 'Tap again to remove' : 'Remove from this device'"></button>
                   </div>
                 </div>
 
@@ -8412,7 +8412,7 @@
                   </aside>
                 </div>
 
-                <button class="booksReaderExit" type="button" x-show="bookReaderItem" :class="{'is-shown': !bookReaderChromeVisible}" :tabindex="bookReaderChromeVisible ? -1 : 0" @click.stop="closeBookReader()" aria-label="Close book" title="Close book (Esc)">
+                <button class="booksReaderExit" type="button" x-show="false" :class="{'is-shown': false}" :tabindex="bookReaderChromeVisible ? -1 : 0" @click.stop="closeBookReader()" aria-label="Close book" title="Close book (Esc)">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
                 </button>
                 <div class="booksReaderCanvas" x-show="bookReaderItem" @click="handleBookReaderCanvasTap($event)" @wheel="handleBookReaderWheel($event)">
@@ -9567,7 +9567,7 @@
 <script defer src="/js/views/services.js?v=463"></script>
 <script defer src="/js/views/manga.js?v=448"></script>
 <script defer src="/js/views/manga-cinema.js?v=425"></script>
-<script defer src="/js/views/books.js?v=532"></script>
+<script defer src="/js/views/books.js?v=533"></script>
 <script defer src="/js/views/offline-page.js?v=430"></script>
 <script defer src="/js/palette.js?v=439"></script>
 <script defer src="/js/search-clear.js?v=1"></script>

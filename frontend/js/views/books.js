@@ -614,6 +614,38 @@ function booksView() {
       }
     },
 
+    async openStreamedBook(item) {
+      const rel = String(item?.rel || item?.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!rel) throw new Error('Book path is missing');
+      const ext = String(item?.ext || rel.split('.').pop() || '').replace(/^\./, '').toLowerCase();
+      const url = `/api/v1/books/file?path=${encodeURIComponent(rel)}&disposition=inline`;
+      const token = localStorage.getItem('hl_token') || '';
+      this.bookReaderBusy = true;
+      this.bookReaderStatus = 'Opening book…';
+      let res;
+      try {
+        res = await fetch(url, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      } finally {
+        this.bookReaderBusy = false;
+      }
+      if (!res.ok) throw new Error(res.status === 404 ? 'This book file is missing from the library.' : 'Could not load this book from the server.');
+      const blob = await res.blob();
+      this.destroyBookReader(false);
+      if (String(this.bookReaderUrl || '').startsWith('blob:')) URL.revokeObjectURL(this.bookReaderUrl);
+      this.bookReaderItem = { ...item, rel, ext, title: this.bookTitle(item), streamed: true };
+      this.bookReaderBuffer = ext === 'epub' ? await blob.arrayBuffer() : null;
+      this.bookReaderUrl = ext === 'epub' ? '' : URL.createObjectURL(blob);
+      this.bookReaderKind = ext === 'epub' ? 'epub' : 'frame';
+      this.bookReaderInvalid = false;
+      this.bookReaderRemoveConfirm = false;
+      this.bookReaderProgress = 0;
+      this.bookReaderLocation = ext === 'epub' ? 'Opening book' : (ext === 'pdf' ? 'PDF document' : 'Document');
+      this.bookReaderChromeVisible = true;
+      this.bookReaderStatus = ext === 'epub' ? 'Opening EPUB…' : 'Book loaded';
+      this.setSection('reader');
+      if (ext === 'epub') await this.renderEpubReader();
+    },
+
     bookReaderProgressKey(item = this.bookReaderItem) {
       const user = String(Alpine.store('app')?.user?.username || Alpine.store('app')?.user?.id || 'local');
       const identity = String(item?.rel || item?.path || item?.id || item?.filename || item?.name || 'book');
@@ -799,7 +831,7 @@ function booksView() {
         if (lastError) throw lastError;
         if (!this.bookReaderSpine.length) throw new Error('This downloaded EPUB has no readable pages. Remove it and download another source.');
         this.bookReaderInvalid = false;
-        this.bookReaderStatus = 'EPUB loaded from offline storage';
+        this.bookReaderStatus = 'EPUB loaded';
       } catch (e) {
         this.bookReaderInvalid = true;
         this.bookReaderStatus = e.message || 'This downloaded EPUB has no readable pages. Remove it and download another source.';
@@ -914,7 +946,7 @@ function booksView() {
     async renderZipEpubReader(host) {
       if (!this.bookReaderBuffer || !window.JSZip) throw new Error('EPUB contents are not available offline.');
       this.bookReaderBusy = true;
-      this.bookReaderStatus = 'Preparing EPUB chapters from offline storage...';
+      this.bookReaderStatus = 'Preparing chapters…';
       try {
         const zip = await window.JSZip.loadAsync(this.bookReaderBuffer.slice(0));
         const containerFile = this.epubZipFile(zip, 'META-INF/container.xml');
@@ -1027,7 +1059,17 @@ function booksView() {
         if (!file) throw new Error('EPUB chapter file is missing.');
         const text = await file.async('text');
         const doc = new DOMParser().parseFromString(text, 'text/html');
-        doc.querySelectorAll('script').forEach(node => node.remove());
+        doc.querySelectorAll('script, iframe, frame, object, embed, base, form, meta[http-equiv]').forEach(node => node.remove());
+        // The frame allows scripts so Safari runs PiMedia's own page-turn
+        // listeners inside it (WebKit drops them in a script-less sandbox,
+        // which is why clicking the text used to stop arrows and scrolling).
+        // Book code still never runs: inline handlers are stripped here and
+        // the frame's CSP blocks every script.
+        doc.querySelectorAll('*').forEach(el => {
+          for (const attr of Array.from(el.attributes)) {
+            if (/^on/i.test(attr.name) || /^\s*javascript:/i.test(attr.value)) el.removeAttribute(attr.name);
+          }
+        });
         this.readerCleanEpubDocument(doc);
         const previousUrls = this._bookReaderObjectUrls || [];
         this._bookReaderObjectUrls = [];
@@ -1106,10 +1148,10 @@ function booksView() {
              #pm-flow{box-sizing:border-box;height:100%;padding:${m.top}px ${m.side}px ${m.bottom}px;column-count:${coverSrc ? 1 : m.columns};column-gap:${m.side * 2}px;column-fill:auto;transition:transform .42s cubic-bezier(.22,.8,.25,1);will-change:transform;}`;
         const iframe = document.createElement('iframe');
         iframe.className = 'offlineBookZipFrame';
-        iframe.setAttribute('sandbox', 'allow-same-origin');
+        iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts');
         iframe.title = title;
         iframe.style.width = `${m.frameWidth}px`;
-        iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><style id="pimedia-reader-overrides">
+        iframe.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; img-src blob: data:; media-src blob: data:; font-src blob: data:; style-src 'unsafe-inline' blob: data:"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><style id="pimedia-reader-overrides">
           :root{color-scheme:${theme.scheme};}
           html,body{margin:0!important;padding:0!important;height:100%!important;overflow:hidden!important;background:${theme.bg}!important;max-width:none!important;}
           ${layout}
@@ -1180,6 +1222,10 @@ function booksView() {
         Alpine.store('app').toast(this.bookReaderStatus, 'bad', 7000);
       } finally {
         this.bookReaderBusy = false;
+        const queued = this._bookReaderQueuedTurn;
+        this._bookReaderQueuedTurn = 0;
+        if (queued > 0) window.setTimeout(() => this.bookReaderNext(), 0);
+        else if (queued < 0) window.setTimeout(() => this.bookReaderPrev(), 0);
       }
     },
 
@@ -1600,7 +1646,10 @@ function booksView() {
       const count = this.bookReaderSpine?.length || 0;
       if (!count) return '';
       const label = this.bookReaderChapterLabel();
-      return count > 1 ? `${this.bookReaderSpineIndex + 1} of ${count} · ${label}` : label;
+      const narrow = (window.innerWidth || 1024) < 560;
+      const prefix = count > 1 ? `${narrow ? 'Ch.' : 'Chapter'} ${this.bookReaderSpineIndex + 1} of ${count}` : '';
+      if (narrow) return prefix || label;
+      return [prefix, label && label !== `Chapter ${this.bookReaderSpineIndex + 1}` ? label : ''].filter(Boolean).join(' · ') || label;
     },
 
     async selectBookReaderChapter(index) {
@@ -1772,6 +1821,9 @@ function booksView() {
         const left = frame?.getBoundingClientRect?.().left || 0;
         const area = frame?.closest?.('.booksReaderCanvas, .offlineBookFrameWrap') || frame;
         if (this.handleBookReaderSideTap(left + Number(event.clientX || 0), area)) event.preventDefault();
+        // Hand keyboard focus back to the page so the arrow keys keep working
+        // in every browser after tapping the text.
+        try { window.focus(); frame?.blur?.(); } catch {}
       });
       // Swipe between pages on touch screens.
       let start = null;
@@ -1829,6 +1881,7 @@ function booksView() {
     },
 
     async openBookFallback() {
+      if (this.bookReaderItem?.streamed) return this.openBookOnline(this.bookReaderItem);
       if (!this.bookReaderItem || !window.PiMediaOffline) return;
       try {
         await window.PiMediaOffline.openBook(this.bookReaderItem);
@@ -1839,7 +1892,9 @@ function booksView() {
 
     async bookReaderPrev() {
       if (this.bookReaderRenderer === 'zip') {
-        if (this.bookReaderBusy) return;
+        // A turn asked for while a chapter is still loading runs once it has
+        // loaded, instead of being dropped.
+        if (this.bookReaderBusy) { this._bookReaderQueuedTurn = -1; return; }
         if (this.bookReaderLayout === 'scroll') {
           const { viewport } = this.zipReaderSurface();
           if (viewport && viewport.scrollTop > 4) {
@@ -1862,7 +1917,7 @@ function booksView() {
 
     async bookReaderNext() {
       if (this.bookReaderRenderer === 'zip') {
-        if (this.bookReaderBusy) return;
+        if (this.bookReaderBusy) { this._bookReaderQueuedTurn = 1; return; }
         if (this.bookReaderChromeVisible && !this.bookReaderAaOpen && !this.bookReaderChapterOpen) this.bookReaderChromeVisible = false;
         if (this.bookReaderLayout === 'scroll') {
           const { viewport } = this.zipReaderSurface();
@@ -2160,7 +2215,8 @@ function booksView() {
       if (this.booksDesktopDetailKind === 'audiobook' || item?._kind === 'audiobook') {
         return (item?.rel || item?.path) ? (this.isAudiobookActive(item) ? 'Pause / resume' : 'Listen now') : 'Find audiobook';
       }
-      return this.isBookOffline(item) ? 'Open reader' : 'Download & read';
+      if (this.isBookOffline(item)) return 'Open reader';
+      return this.bookDetailLocalItem(item)?.rel ? 'Read' : 'Download';
     },
 
     booksHeroItem() {
@@ -2266,7 +2322,8 @@ function booksView() {
 
     bookMobilePrimaryLabel(item = this.bookMobileDetailSelected()) {
       if (this.bookMobileDetailKind !== 'audiobook' && item?._kind !== 'audiobook') {
-        return this.isBookOffline(item) ? 'Read offline' : 'Download & read';
+        if (this.isBookOffline(item)) return 'Read offline';
+        return this.bookDetailLocalItem(item)?.rel ? 'Read' : 'Download';
       }
       if (item?.rel || item?.path) return 'Listen now';
       return this.normalizeAudioSource(item)?.magnet ? 'Download audiobook' : 'Find a source';
@@ -4325,9 +4382,18 @@ function booksView() {
           try { localStorage.setItem('hl_pending_book_reader', JSON.stringify(this.pendingBookReader)); } catch {}
           const acquisition = await this.downloadSelectedBook(item);
           local = this.bookLibraryItem?.rel ? this.bookLibraryItem : await this.findLibraryBook(item);
+          if (local?.rel) {
+            // Downloading a book no longer opens the reader by itself; the
+            // person opens it when they want to read.
+            this.pendingBookReader = null;
+            try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
+            this.bookLibraryStatus = `${this.bookTitle(local)} is in your library. Choose Open reader when you want to read it.`;
+            Alpine.store('app').toast(`Downloaded: ${this.bookTitle(local)}. Open it from your library when you're ready.`, 'ok', 6000);
+            return;
+          }
           if (!local?.rel) {
             if (acquisition?.status === 'queued') {
-              Alpine.store('app').toast('Download queued. Progress stays visible in this panel and the reader will open when it is ready.', 'info', 7000);
+              Alpine.store('app').toast('Download queued. It will appear in your library when it is ready.', 'info', 7000);
             } else {
               this.pendingBookReader = null;
               try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
@@ -4347,13 +4413,23 @@ function booksView() {
           }
           local = readable;
         }
-        let offline = this.offlineBooks.find(book => book.id === local.id || book.rel === local.rel || book.path === local.rel || this.bookTitle(book) === this.bookTitle(local));
-        if (!offline) offline = await this.saveBookOffline(local);
-        if (!offline) return;
+        const offline = this.offlineBooks.find(book => book.id === local.id || book.rel === local.rel || book.path === local.rel || this.bookTitle(book) === this.bookTitle(local));
         this.pendingBookReader = null;
         try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
         API.bookRecommendationSignal({ action: 'read', title: this.bookTitle(local), author: this.bookAuthor(local) }).catch(() => {});
-        await this.openOfflineBook(offline);
+        // A copy saved on this device opens from there. Otherwise the book is
+        // streamed from the server into memory: reading no longer forces a
+        // "save offline" first (that stays a separate, optional action).
+        if (offline) {
+          await this.openOfflineBook(offline);
+          return;
+        }
+        try {
+          await this.openStreamedBook(local);
+        } catch (e) {
+          if (Alpine.store('app')?.offlineMode) throw e;
+          Alpine.store('app').toast(e.message || 'Could not open this book', 'bad', 7000);
+        }
       } finally {
         this.bookReaderLaunchBusy = false;
       }
@@ -4383,7 +4459,13 @@ function booksView() {
         return;
       }
       const local = await this.findLibraryBook(pending);
-      if (local?.rel) await this.openSelectedReader(local);
+      if (local?.rel) {
+        // Say it is ready instead of opening the reader unasked.
+        this.pendingBookReader = null;
+        try { localStorage.removeItem('hl_pending_book_reader'); } catch {}
+        this.bookLibraryItem = local;
+        Alpine.store('app').toast(`${this.bookTitle(local)} finished downloading and is in your library.`, 'ok', 7000);
+      }
     },
 
     async saveSelectedOffline(item = this.selectedBookOrFallback()) {
