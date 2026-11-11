@@ -824,7 +824,7 @@
     nextMotion = null;
     // Tabs switch instantly, like UIKit's tab bar: fading one page out and the
     // next in dimmed the whole screen for a moment and read as a flicker.
-    if (k === 'tab') return null;
+    if (k === 'tab' || cur().r === 'watchlib' || shadow?.querySelector('.app[data-r=watchlib]:not(.txo)')) return null;
     return k && Date.now() - motionAt < 300 && canAnimate() ? k : null;
   }
   // The parts of a page that move: everything but the tab bar, mini player
@@ -1127,7 +1127,9 @@
     const commit = force || (!cancelled && (g.d > g.size * 0.3 || (g.v > 0.35 && g.d > 24)));
     const to = commit ? -g.s * g.size : 0;
     const left = Math.abs(Math.abs(to) - g.d) / g.size;
-    const o = { duration: Math.max(160, Math.round((ios() ? 420 : 320) * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    const o = { duration: Math.max(100, Math.round(250 * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
+    const tabs = g.sc.closest('.app')?.querySelector('.watchLibTabs');
+    if (commit) tabs?.setAttribute('data-kind', libKind(g.np));
     const list = [];
     try {
       list.push(g.pane.animate([{ transform: g.pane.style.transform || 'none' }, { transform: `translate3d(${to}px,0,0)` }], o));
@@ -1158,7 +1160,7 @@
   }
   function libGo(k) {
     const c = cur();
-    if (c.r !== 'watchlib' || !LIB_KINDS.includes(k) || libKind(c.p) === k) return;
+    if (drag || c.r !== 'watchlib' || !LIB_KINDS.includes(k) || libKind(c.p) === k) return;
     const s = LIB_KINDS.indexOf(k) > LIB_KINDS.indexOf(libKind(c.p)) ? 1 : -1;
     if (canAnimate() && pageStart(s)) { pageEnd(false, true); return; }
     c.p = Object.assign({}, c.p, { kind: k });
@@ -1422,7 +1424,7 @@
   const LIB_SORTS = [['added', 'Recently added'], ['name', 'Name'], ['year', 'Year'], ['rating', 'Rating']];
   function watchLibTabs(p) {
     const tabs = seg('lib', [['movie', 'Movies'], ['series', 'TV shows']], libKind(p)).replace(/data-act="ui:lib:/g, 'data-act="lib:');
-    return `<div class="watchLibTabs">${tabs}</div>`;
+    return `<div class="watchLibTabs" data-kind="${libKind(p)}">${tabs}</div>`;
   }
   R.watchlib = {
     tab: 'watch', title: 'Library',

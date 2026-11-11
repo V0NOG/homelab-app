@@ -987,3 +987,15 @@ label.sfield { cursor: text; }
 .watchLibTabs { position: absolute; z-index: 18; top: var(--lib-tabs-top); inset-inline: 16px; }
 .watchLibStage { position: relative; overflow: clip; }
 .watchLibPane.incoming { position: absolute; inset-inline: 0; pointer-events: none; }
+
+/* Move the selected tab marker at the same time as the library pane. */
+.ios .watchLibTabs .seg { position: relative; isolation: isolate; }
+.ios .watchLibTabs .seg::before {
+  content: ""; position: absolute; inset: 3px auto 3px 3px;
+  width: calc(50% - 3px); z-index: -1; border-radius: 16px;
+  background: var(--segon); box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  transition: transform .25s cubic-bezier(.25,.8,.3,1);
+}
+.ios .watchLibTabs[data-kind="series"] .seg::before { transform: translateX(100%); }
+.ios .watchLibTabs .seg button.on { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .ios .watchLibTabs .seg::before { transition: none; } }
