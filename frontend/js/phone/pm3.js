@@ -417,8 +417,7 @@
       const m = OLD_TO_NEW[t];
       if (m) {
         exitClassic();
-        if (m[1]) S.ui.rs = m[1];
-        switchTab(m[0]);
+        switchTab(m[0], m[1] ? { seg: m[1] } : undefined);
         return undefined;
       }
       S.classic.tab = t;
@@ -715,7 +714,7 @@
     const a = [];
     if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications' });
     if (r === 'read') {
-      const shelf = ui('rs', p.seg || 'books');
+      const shelf = selectedPageTab('read', p);
       if (shelf === 'manga') a.push({ ic: 'plus', go: 'mfind', l: 'Find manga' });
       else if (shelf === 'audio') a.push({ ic: 'plus', act: 'findaudio', l: 'Find audiobooks' });
       else a.push({ ic: 'plus', act: 'findbooks', l: 'Find books' });
@@ -1084,34 +1083,54 @@
     if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
   }
 
-  /* Movies <-> TV shows: the list slides sideways under the finger, and a
-     tap on the segmented control plays the same slide. s = 1 brings in the
-     page on the right (finger moving left), s = -1 the one on the left. */
-  function pageStart(s) {
+  const PAGE_TABS = {
+    watchlib: { param: 'kind', options: [['movie', 'Movies'], ['series', 'TV shows']] },
+    read: { param: 'seg', options: [['books', 'Books'], ['manga', 'Manga'], ['audio', 'Audiobooks']] },
+  };
+  function selectedPageTab(r, p) {
+    const { param, options } = PAGE_TABS[r];
+    return options.some(([key]) => key === p?.[param]) ? p[param] : options[0][0];
+  }
+  function pageTabs(r, p) {
+    const { options } = PAGE_TABS[r];
+    const active = selectedPageTab(r, p);
+    const index = options.findIndex(([key]) => key === active);
+    return `<div class="pageTabs" role="group" aria-label="${r === 'read' ? 'Read collections' : 'Watch library'}"><div class="${ios() ? 'seg' : 'cbg'}" style="--tab-count:${options.length};--tab-index:${index}">${options.map(([key, label]) =>
+      `<button type="button" class="${key === active ? 'on' : ''}" aria-pressed="${key === active}"${act('pagetab:' + key)}>${label}</button>`).join('')}</div></div>`;
+  }
+
+  // Move only the collection content. The tabs and navigation stay in place
+  // during a horizontal gesture, and the tabs travel with vertical scrolling.
+  function pageStart(s, target) {
     const ph = shadow && shadow.getElementById('phone');
     const c = cur();
-    if (!ph || c.r !== 'watchlib' || S.sheet) return false;
-    const k = LIB_KINDS[LIB_KINDS.indexOf(libKind(c.p)) + s];
+    const config = PAGE_TABS[c.r];
+    if (!ph || !config || S.sheet) return false;
+    const index = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    const k = target || config.options[index + s]?.[0];
     if (!k) return false;
     settleMotion();
-    const top = ph.querySelector('.app:not(.txo)');
-    const sc = top && top.querySelector(':scope > .scroll');
-    if (!sc) return false;
-    const np = Object.assign({}, c.p, { kind: k });
+    const sc = ph.querySelector('.app:not(.txo) > .scroll');
+    const stage = sc?.querySelector('.pageStage');
+    const pane = stage?.querySelector('.pagePane');
+    if (!pane) return false;
+    const np = { ...c.p, [config.param]: k };
     const tpl = document.createElement('template');
-    try { tpl.innerHTML = appHTML('watchlib', np); } catch { return false; }
-    const stage = sc.querySelector('.watchLibStage');
-    const pane = stage?.querySelector('.watchLibPane');
-    const incoming = tpl.content.querySelector('.watchLibPane');
-    if (!pane || !incoming) return false;
-    incoming.classList.add('incoming');
-    incoming.style.top = `${sc.scrollTop}px`;
+    try { tpl.innerHTML = R[c.r].body(np); } catch { return false; }
+    const incoming = document.createElement('div');
+    incoming.className = 'pagePane incoming';
+    incoming.appendChild(tpl.content);
+    const tabs = sc.querySelector('.pageTabs');
+    const header = sc.parentElement.querySelector('.nav, .atb, .asb');
+    const tabScroll = tabs.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - (header?.offsetHeight || 0);
+    const nextScroll = Math.min(sc.scrollTop, Math.max(0, Math.round(tabScroll)));
+    incoming.style.top = `${sc.scrollTop - nextScroll}px`;
     incoming.inert = true;
-    stage.style.minHeight = `${sc.scrollTop + sc.clientHeight}px`;
+    stage.style.minHeight = `${Math.max(160, sc.scrollTop + sc.clientHeight - stage.offsetTop)}px`;
     stage.appendChild(incoming);
     sc.style.overflowY = 'hidden';
     const size = sc.clientWidth || window.innerWidth;
-    drag = { axis: 'page', s, np, sc, stage, pane, incoming, size, d: 0, t: Date.now(), v: 0, dirty: false };
+    drag = { axis: 'page', entry: c, s, np, sc, tabs, stage, pane, incoming, size, nextScroll, d: 0, t: Date.now(), v: 0, dirty: false };
     pagePaint(0);
     return true;
   }
@@ -1132,13 +1151,20 @@
   }
   function pageEnd(cancelled, force) {
     const g = drag;
-    if (!g) return;
+    if (!g || g.ending) return;
+    g.ending = true;
     const commit = force || (!cancelled && (g.d > g.size * 0.3 || (g.v > 0.35 && g.d > 24)));
     const to = commit ? -g.s * g.size : 0;
     const left = Math.abs(Math.abs(to) - g.d) / g.size;
     const o = { duration: Math.max(100, Math.round(250 * left)), easing: 'cubic-bezier(.25, .8, .3, 1)', fill: 'forwards' };
-    const tabs = g.sc.closest('.app')?.querySelector('.watchLibTabs');
-    if (commit) tabs?.setAttribute('data-kind', libKind(g.np));
+    if (commit) {
+      const index = PAGE_TABS[g.entry.r].options.findIndex(([key]) => key === selectedPageTab(g.entry.r, g.np));
+      g.tabs.firstElementChild.style.setProperty('--tab-index', index);
+      Array.from(g.tabs.querySelectorAll('button')).forEach((button, i) => {
+        button.classList.toggle('on', i === index);
+        button.setAttribute('aria-pressed', String(i === index));
+      });
+    }
     const list = [];
     try {
       list.push(g.pane.animate([{ transform: g.pane.style.transform || 'none' }, { transform: `translate3d(${to}px,0,0)` }], o));
@@ -1150,29 +1176,32 @@
       list.forEach(animation => animation.cancel());
       g.sc.style.overflowY = '';
       g.stage.style.minHeight = '';
-      if (commit && cur().r === 'watchlib') {
+      if (commit && cur() === g.entry) {
         cur().p = g.np;
-        cur().y = 0;
+        cur().y = g.nextScroll;
         g.incoming.classList.remove('incoming');
         g.incoming.removeAttribute('style');
         g.incoming.inert = false;
         g.pane.remove();
-        g.sc.scrollTop = 0;
+        g.sc.scrollTop = g.nextScroll;
         render(true);
         return;
       }
       g.incoming.remove();
       g.pane.style.transform = '';
-      if (g.dirty) render(true);
+      if (commit || g.dirty) render(cur() === g.entry);
     };
     if (list.length) Promise.all(list.map(x => x.finished)).then(finish, finish); else finish();
   }
-  function libGo(k) {
+  function pageTabGo(k) {
     const c = cur();
-    if (drag || c.r !== 'watchlib' || !LIB_KINDS.includes(k) || libKind(c.p) === k) return;
-    const s = LIB_KINDS.indexOf(k) > LIB_KINDS.indexOf(libKind(c.p)) ? 1 : -1;
-    if (canAnimate() && pageStart(s)) { pageEnd(false, true); return; }
-    c.p = Object.assign({}, c.p, { kind: k });
+    const config = PAGE_TABS[c.r];
+    if (drag || !config) return;
+    const next = config.options.findIndex(([key]) => key === k);
+    const current = config.options.findIndex(([key]) => key === selectedPageTab(c.r, c.p));
+    if (next < 0 || next === current) return;
+    if (canAnimate() && pageStart(Math.sign(next - current), k)) { pageEnd(false, true); return; }
+    c.p = { ...c.p, [config.param]: k };
     c.y = 0;
     const sc = scroller();
     if (sc) sc.scrollTop = 0;
@@ -1186,6 +1215,7 @@
     const root = !!d.root;
     let main;
     try { main = d.body(p); } catch (e) { console.error('[pm3]', r, e); main = errState(); }
+    if (PAGE_TABS[r]) main = pageTabs(r, p) + `<div class="pageStage"><div class="pagePane">${main}</div></div>`;
     const large = typeof d.large === 'function' ? d.large(p) : d.large;
     const lt = ios() && large ? LT(large) : '';
     const off = app()?.browserOnline === false ? banner({ k: 'warn', ic: 'wifix', t: "You're offline", s: `Saved items still work. Open Saved on this ${phoneName()} from Account.` }) : '';
@@ -1198,7 +1228,6 @@
     return `<div class="${cls}" data-r="${r}">` +
       `<div class="scroll"><div class="content">${lt}${off}${main}</div></div>` +
       (imm ? '' : ios() ? iosNav(r, p, d, root) : andHeader(r, p, d, root)) +
-      (r === 'watchlib' ? watchLibTabs(p) : '') +
       m + fab + (hideTabs ? '' : tabbar()) +
       (S.sheet ? sheetHTML(S.sheet.n, S.sheet.p) : '') +
       (S.toast ? toastHTML(S.toast) : '') + '</div>';
@@ -1432,34 +1461,25 @@
       });
     },
   };
-  // Movies and TV shows are one pager: the kind lives on the page itself, so
-  // the title, the segmented control and a sideways swipe always agree.
-  const LIB_KINDS = ['movie', 'series'];
-  const libKind = p => (p && p.kind === 'series' ? 'series' : 'movie');
   const LIB_SORTS = [['added', 'Recently added'], ['name', 'Name'], ['year', 'Year'], ['rating', 'Rating']];
-  function watchLibTabs(p) {
-    const tabs = seg('lib', [['movie', 'Movies'], ['series', 'TV shows']], libKind(p)).replace(/data-act="ui:lib:/g, 'data-act="lib:');
-    return `<div class="watchLibTabs" data-kind="${libKind(p)}">${tabs}</div>`;
-  }
   R.watchlib = {
     tab: 'watch', title: 'Library',
     acts: () => [{ ic: 'plus', go: 'find', l: 'Find movies and TV shows' }, { ic: 'sort', sheet: 'sort', l: 'Sort' }],
     body(p) {
-      const kind = libKind(p);
+      const kind = selectedPageTab('watchlib', p);
       const sort = ui('libsort', 'added');
       const key = `wlib:${kind}:${sort}`;
       need(key, () => API.watchLibrary({ type: kind, sort, limit: 120 }));
       // Load the other kind too, so a swipe slides in a ready list.
       const other = kind === 'series' ? 'movie' : 'series';
       need(`wlib:${other}:${sort}`, () => API.watchLibrary({ type: other, sort, limit: 120 }));
-      const pane = gate([key], 'grid', 'your library', () => {
+      return gate([key], 'grid', 'your library', () => {
         const v = val(key) || {};
         const list = v.items || [];
         if (!list.length) return empty({ ic: 'film', t: kind === 'series' ? 'No TV shows yet' : 'No movies yet', s: 'Things you add show up here.', b: btn('Find new', { k: softK(), go: 'find' }) });
         const label = (LIB_SORTS.find(s => s[0] === sort) || LIB_SORTS[0])[1];
         return `<div class="count">${esc(v.total || list.length)} ${kind === 'series' ? 'shows' : 'movies'} · ${esc(label)}</div><div class="grid3">${list.map(x => poster(x)).join('')}</div>`;
       });
-      return `<div class="watchLibStage"><div class="watchLibPane">${pane}</div></div>`;
     },
   };
   function titleHero(t) {
@@ -1876,8 +1896,9 @@
   R.read = {
     tab: 'read', root: true, large: 'Read', title: 'Read',
     body(p) {
-      const s = ui('rs', p.seg || 'books');
-      let h = `<div class="pad">${seg('rs', [['books', 'Books'], ['manga', 'Manga'], ['audio', 'Audiobooks']], s)}</div>`;
+      const s = selectedPageTab('read', p);
+      PAGE_TABS.read.options.forEach(([key]) => need(key));
+      let h = '';
       if (s === 'books') {
         h += gate(['books'], 'grid', 'your books', () => {
           const list = items(val('books'));
@@ -4067,7 +4088,7 @@
       case 'kobodel': API.koboDeviceRemove(p.id).then(() => { refresh('kobo'); render(true); toast('Unpaired'); }).catch(er => toast(er.message || "Couldn't unpair")); break;
       case 'copy': try { navigator.clipboard.writeText(p.v); toast('Copied'); } catch { toast(p.v); } break;
 
-      case 'lib': libGo(v); break;
+      case 'pagetab': pageTabGo(v); break;
       case 'ui': { const [key, ...val2] = v.split(':'); S.ui[key] = val2.join(':'); closeSheet(); render(true); break; }
       case 'tab': switchTab(v); break;
       case 'q': S.q = v; if (v) { runSearch(v); } render(true); focusSearch(); break;
@@ -4114,7 +4135,7 @@
       case 'musicreq': navTo('musicfind'); break;
       case 'findbooks': S.ui.bq = S.ui.bqRun = p.q || ''; navTo('bookfind'); break;
       case 'findaudio': S.ui.aq = S.ui.aqRun = String(p.q || '').trim(); navTo('audiofind'); break;
-      case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { S.ui.rs = 'books'; switchTab('read'); } break;
+      case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { pageTabGo('books'); } break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
       case 'mpick': mangaPick(p); break;
       case 'openbook': closeSheet(); navTo('book', { i: p.i }); break;
@@ -4430,8 +4451,8 @@
     const qs = np ? tgt?.closest?.('.npc.q') : null;
     swipe = t && e.touches.length === 1 && (np || (t.clientX < 24 && !!backTarget() && !S.sheet))
       ? { x: t.clientX, y: t.clientY, at: Date.now(), down: !!np && t.clientX >= 24, qs } : null;
-    // Movies / TV shows: a sideways swipe anywhere but a sideways scroller.
-    if (!swipe && t && e.touches.length === 1 && cur().r === 'watchlib' && !S.sheet && tgt?.closest?.('.watchLibStage, .watchLibTabs') && !tgt?.closest?.('.rail, .car, .chips, input')) {
+    // A sideways swipe on a collection, outside of horizontal shelves.
+    if (!swipe && t && e.touches.length === 1 && PAGE_TABS[cur().r] && !S.sheet && tgt?.closest?.('.pageStage, .pageTabs') && !tgt?.closest?.('.rail, .car, .chips, input')) {
       swipe = { x: t.clientX, y: t.clientY, at: Date.now(), page: true };
     }
   }
