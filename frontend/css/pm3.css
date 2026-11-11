@@ -94,9 +94,16 @@
 .ios .nt { position: absolute; left: 90px; right: 90px; bottom: 14px; text-align: center; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .2s; pointer-events: none; }
 .ios .nav.haslt .nt, .ios.hero .nt { opacity: 0; }
 .ios.scrolled .nav .nt { opacity: 1; }
-/* Keep glass on the controls so scrolling has no full-width nav strip. */
+/* Keep the floating iOS controls crisp against scrolling artwork. */
+.ios .nav .glass {
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 0 0 .5px var(--sep);
+}
+.ios .nav .glass::before { display: none; }
 .ios::after { content: ""; position: absolute; z-index: 100; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--page); pointer-events: none; }
-.ios.hero:not(.scrolled) .nav .glass { color: #fff; }
+.ios.hero:not(.scrolled) .nav .glass { background: rgba(16, 18, 22, .88); color: #fff; }
 
 
 /* iOS tab bar */
