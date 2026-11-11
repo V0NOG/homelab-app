@@ -8597,8 +8597,8 @@
                   <small>Create a temporary link for the selected book when public Kobo delivery is configured.</small>
                   <button class="btn primary" type="button" @click="selectedBookOrFallback() && createKoboFriendLink(selectedBookOrFallback())">Create friend link</button>
                 </div>
-                <div class="queueList booksCompactList" x-show="friendDownloads.length">
-                  <template x-for="friend in friendDownloads" :key="'friend:' + friend.id">
+                <div class="queueList booksCompactList" x-show="friendTransfers.length">
+                  <template x-for="friend in friendTransfers" :key="'friend:' + friend.id">
                     <button class="queueRow" type="button" @click="copyFriendLink(friend)">
                       <span><strong x-text="friend.book_title || friend.title || 'Kobo delivery'"></strong><small x-text="friend.url"></small></span>
                       <span class="chip blue" x-text="friend.state || 'waiting'"></span>
