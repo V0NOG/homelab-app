@@ -22,11 +22,11 @@ import httpx
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.auth.deps import require_auth
 from app.config import get_settings
-from app.services import net_safety, youtube_account as account
+from app.services import net_safety, youtube_account as account, youtube_playback as playback
 
 logger = logging.getLogger("routers.youtube")
 router = APIRouter()
@@ -238,6 +238,41 @@ async def youtube_channel_uploads(req: Request, channel_id: str):
         raise HTTPException(400, "Invalid YouTube channel")
     url = f"https://www.youtube.com/channel/{channel_id}/videos"
     return {"items": await _cached_public_videos(url, 12)}
+
+
+@router.post("/playback/{video_id}")
+async def youtube_play(req: Request, video_id: str):
+    owner = account.user_key(require_auth(req))
+    data = await playback.open_session(_ytdlp(), video_id, owner)
+    return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+
+@router.delete("/playback/{token}")
+async def youtube_playback_stop(req: Request, token: str):
+    playback.close(token, account.user_key(require_auth(req)))
+    return {"stopped": True}
+
+
+@router.get("/playback/{token}/index.m3u8")
+async def youtube_playback_manifest(token: str):
+    return Response(playback.session(token).playlist, media_type=playback.M3U,
+                    headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/playback/{token}/{track}.m3u8")
+async def youtube_playback_track(token: str, track: str):
+    playlist, _ = playback.track_data(playback.session(token), track)
+    return Response(playlist, media_type=playback.M3U, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/playback/{token}/{track}/segments/{index}.{suffix}")
+async def youtube_playback_segment(req: Request, token: str, track: str, index: int, suffix: str):
+    if (track, suffix) not in {("video", "ts"), ("audio", "aac")}:
+        raise HTTPException(404, "Unknown YouTube media track.")
+    try:
+        return await playback.segment(token, track, index, req.headers.get("range", ""))
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not reach the YouTube video source.") from exc
 
 
 @router.post("/download")

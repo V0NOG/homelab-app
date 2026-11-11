@@ -7,7 +7,6 @@
     account: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
     clear: '<path d="m8 8 8 8m0-8-8 8"/>',
-    back: '<path d="m14 5-7 7 7 7"/>',
   };
   const icon = name => `<svg viewBox="0 0 24 24" class="${name}" aria-hidden="true">${icons[name]}</svg>`;
   const node = (tag, className, label) => {
@@ -29,31 +28,12 @@
     return id && videoId.test(id) ? id : '';
   }
 
-  let playerApi;
-  function youtubePlayerApi() {
-    if (window.YT?.Player) return Promise.resolve(window.YT);
-    if (!playerApi) {
-      playerApi = new Promise(resolve => {
-        const previous = window.onYouTubeIframeAPIReady;
-        window.onYouTubeIframeAPIReady = () => {
-          try { previous?.(); } finally { resolve(window.YT); }
-        };
-        const script = node('script');
-        script.src = 'https://www.youtube.com/iframe_api';
-        script.addEventListener('error', () => resolve(null), { once: true });
-        document.head.append(script);
-        setTimeout(() => resolve(window.YT?.Player ? window.YT : null), 8000);
-      });
-    }
-    return playerApi;
-  }
-
   class PiMediaYouTube extends HTMLElement {
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
-        <link rel="stylesheet" href="/css/watch-youtube.css?v=2">
+        <link rel="stylesheet" href="/css/watch-youtube.css?v=3">
         <section class="surface">
           <div class="browse">
             <div class="heading"><div>${icon('brand')}<h1>YouTube</h1></div><button class="account quiet" type="button" hidden>${icon('account')}<span></span></button></div>
@@ -66,17 +46,8 @@
             <p class="status" role="status" hidden></p>
             <div class="content"></div>
           </div>
-          <section class="player" aria-label="YouTube player" hidden>
-            <button class="player-back" type="button">${icon('back')} YouTube</button>
-            <div class="player-layout">
-              <article><div class="frame"></div><h1 class="video-title"></h1>
-                <div class="video-details"><p></p><div class="video-actions"><button class="quiet follow" type="button" hidden></button><a class="quiet" target="_blank" rel="noopener noreferrer">Open in YouTube ↗</a></div></div>
-              </article>
-              <aside class="next"><h2 class="list-title">Up next</h2><div class="results"></div></aside>
-            </div>
-          </section>
         </section>`;
-      this.ui = Object.fromEntries(['.browse','.account','.search-field','input','.clear-search','.follow','.segments','.status','.content','.player','.frame','.video-title','.video-details','.next','.player-back']
+      this.ui = Object.fromEntries(['.account','.search-field','input','.clear-search','.segments','.status','.content']
         .map(selector => [selector.replace('.', ''), this.shadowRoot.querySelector(selector)]));
       this.view = 'home';
       this.query = '';
@@ -95,7 +66,6 @@
         this.switchView(this.view);
         this.ui.input.focus({ preventScroll: true });
       });
-      this.ui.follow.addEventListener('click', () => this.toggleFollow());
       this.ui['search-field'].addEventListener('submit', event => {
         event.preventDefault();
         this.ui.input.blur();
@@ -106,7 +76,6 @@
         if (target) this.switchView(target.dataset.view);
       });
       this.ui.account.addEventListener('click', () => this.account?.connected ? this.switchView('subscriptions') : this.connect());
-      this.ui['player-back'].addEventListener('click', () => this.backToBrowse());
       this.onFocus = () => { if (!this.account?.connected && !this.connecting) this.refreshAccount(); };
     }
 
@@ -121,7 +90,6 @@
     }
 
     disconnectedCallback() {
-      this.stop();
       this.request++;
       clearTimeout(this.accountPoll);
       window.removeEventListener('focus', this.onFocus);
@@ -153,24 +121,25 @@
       } catch { return []; }
     }
 
-    toggleFollow() {
-      const current = this.current;
-      if (!this.followsKey || !channelId.test(current?.channel_id)) return;
-      const follows = this.follows();
-      const exists = follows.some(row => row.id === current.channel_id);
-      const next = exists ? follows.filter(row => row.id !== current.channel_id)
-        : [{ id: current.channel_id, title: current.channel || 'YouTube channel' }, ...follows].slice(0, 100);
-      try { localStorage.setItem(this.followsKey, JSON.stringify(next)); }
-      catch { return; }
-      this.updateFollowButton();
+    isSubscribed(id) {
+      return this.follows().some(row => row.id === id);
     }
 
-    updateFollowButton() {
-      const id = this.current?.channel_id;
-      this.ui.follow.hidden = !this.followsKey || !channelId.test(id);
-      const follows = this.follows().some(row => row.id === id);
-      this.ui.follow.textContent = follows ? 'Following' : 'Follow channel';
-      this.ui.follow.setAttribute('aria-pressed', String(follows));
+    toggleFollow(item) {
+      const id = item.channel_id;
+      if (!this.followsKey || !channelId.test(id)) return false;
+      const follows = this.follows();
+      const exists = follows.some(row => row.id === id);
+      const next = exists ? follows.filter(row => row.id !== id)
+        : [{ id, title: item.channel || 'YouTube channel' }, ...follows].slice(0, 100);
+      try { localStorage.setItem(this.followsKey, JSON.stringify(next)); }
+      catch { return exists; }
+      if (this.isConnected) {
+        const selected = next.find(row => row.id === this.localChannel) || next[0];
+        if (this.view === 'subscriptions' && selected) this.loadChannel(selected.id);
+        else this.renderBrowse();
+      }
+      return !exists;
     }
 
     async loadDiscovery() {
@@ -354,7 +323,7 @@
     renderLocalSubscriptions(content) {
       const follows = this.follows();
       if (!follows.length) {
-        if (!this.account?.connected) this.empty(content, 'Follow your favourite channels', 'Open a video and tap Follow channel to find its uploads here.');
+        if (!this.account?.connected) this.empty(content, 'Follow your favourite channels', 'Open a video and tap Subscribe to find its uploads here.');
         return;
       }
       content.append(node('h2', 'list-title', 'Channels you follow'));
@@ -468,83 +437,52 @@
         .append(this.makeButton('Try again', () => { this.discovery.delete(this.topic); this.loadDiscovery(); }));
     }
 
-    stop() {
-      clearInterval(this.progressTimer);
-      if (this.current) {
-        try {
-          const position = this.player?.getCurrentTime?.();
-          if (Number.isFinite(position)) this.saveHistory(this.current, position);
-        } catch { /* A blocked embed may not expose its position. */ }
-      }
-      this.current = null;
-      try { this.player?.destroy(); } catch {}
-      this.player = null;
-      this.ui.frame.replaceChildren();
-      this.ui.player.hidden = true;
-      this.ui.browse.hidden = false;
-    }
-
-    backToBrowse() {
-      if (!this.current) return false;
-      this.stop();
-      this.renderBrowse();
-      if (!this.query && this.view === 'home') this.loadSuggestions();
-      const scroller = this.closest('.scroll, .torrentDesktopV3Body');
-      if (scroller) scroller.scrollTop = this.browseScroll || 0;
-      return true;
-    }
-
     play(item, queue = this.feed?.items || this.searchResults) {
       if (!videoId.test(item.id)) return;
-      const scroller = this.closest('.scroll, .torrentDesktopV3Body');
-      if (!this.current) this.browseScroll = scroller?.scrollTop || 0;
-      this.stop();
+      const player = window.Alpine?.store('player');
+      if (!player) { this.status('PiMedia player is unavailable.'); return; }
       const previous = this.history().find(row => row.id === item.id);
       const start = Math.floor(item.position ?? previous?.position ?? 0);
-      this.current = { ...item, position: start };
-      this.updateFollowButton();
-      this.saveHistory(this.current);
-      const frame = node('iframe');
-      frame.title = item.title;
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-      frame.allowFullscreen = true;
-      const params = new URLSearchParams({ autoplay: '1', playsinline: '1', enablejsapi: '1', origin: location.origin });
-      if (start > 0) params.set('start', String(start));
-      frame.src = `https://www.youtube-nocookie.com/embed/${item.id}?${params}`;
-      this.ui['video-title'].textContent = item.title;
-      this.ui['video-details'].querySelector('p').textContent = item.channel || 'YouTube';
-      this.ui['video-details'].querySelector('a').href = `https://www.youtube.com/watch?v=${item.id}`;
-      const next = this.ui.next.querySelector('.results');
-      const others = queue.filter(row => row.id !== item.id && videoId.test(row.id)).slice(0, 8);
-      next.replaceChildren(...others.map(row => this.card(row, queue)));
-      this.ui.next.hidden = !others.length;
-      this.ui.frame.append(frame);
-      this.ui.browse.hidden = true;
-      this.ui.player.hidden = false;
-      if (scroller) scroller.scrollTop = 0;
-      youtubePlayerApi().then(YT => {
-        if (!YT?.Player || !frame.isConnected || this.ui.frame.firstChild !== frame) return;
-        try {
-          this.player = new YT.Player(frame, {
-            events: { onReady: event => {
-              if (this.ui.frame.firstChild !== frame || !this.current) return;
-              this.progressTimer = setInterval(() => {
-                if (!this.current || event.target.getPlayerState?.() !== 1) return;
-                const duration = event.target.getDuration?.();
-                const position = event.target.getCurrentTime?.();
-                if (duration > 0) this.current.duration = duration;
-                if (Number.isFinite(position)) this.saveHistory(this.current, position);
-              }, 5000);
-            } },
-          });
-        } catch { /* The embedded player still works without history tracking. */ }
+      let current = { ...item };
+      const nextIndex = queue.findIndex(row => row.id === item.id) + 1;
+      const next = nextIndex ? queue.slice(nextIndex).find(row => videoId.test(row.id)) : null;
+      const thumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+      const label = row => ({
+        id: row.id, title: row.title, type: 'youtube', channel_id: row.channel_id, channel: row.channel,
+        runtime_seconds: row.duration, thumb: thumb(row.id),
+      });
+      return player.play(item.id, {
+        item: label(item), start,
+        external: {
+          subscribed: this.isSubscribed(item.channel_id),
+          open: () => window.open(`https://www.youtube.com/watch?v=${item.id}`, '_blank', 'noopener,noreferrer'),
+          subscribe: () => this.toggleFollow(current),
+          playNext: next ? () => this.play({ ...next, position: 0 }, queue) : null,
+          onProgress: (event, position, duration) => {
+            if (!duration && !position) return;
+            if (duration > 0) current.duration = duration;
+            this.saveHistory(current, event === 'ended' ? 0 : position);
+            if (this.isConnected && !this.query && ['ended', 'stop'].includes(event)) this.renderBrowse();
+          },
+          resolve: async position => {
+            const data = await API.ytPlay(item.id);
+            current = {
+              ...current, title: data.title || current.title, channel: data.channel || current.channel,
+              channel_id: data.channel_id || current.channel_id, duration: data.duration || current.duration,
+            };
+            const resume = current.duration && position >= current.duration - 3 ? 0 : position;
+            return {
+              ...data, item: label(current), next: next ? label(next) : null,
+              start_seconds: resume, subscribed: this.isSubscribed(current.channel_id),
+              release: () => API.ytStop(data.token).catch(() => {}),
+            };
+          },
+        },
       });
     }
 
     async search(query) {
       if (!query) return;
-      this.backToBrowse();
       const request = ++this.request;
       const id = idFromLink(query);
       if (id) {

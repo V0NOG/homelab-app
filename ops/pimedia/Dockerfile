@@ -1,3 +1,4 @@
+FROM node:22-trixie-slim AS youtube-runtime
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -21,10 +22,12 @@ RUN apt-get update \
         transmission-cli \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=youtube-runtime /usr/local/bin/node /usr/local/bin/node
+
 COPY backend/requirements.txt backend/constraints.txt /app/backend/
 # yt-dlp stays unpinned on purpose: YouTube breaks old releases within weeks.
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt -c /app/backend/constraints.txt \
-    && pip install --no-cache-dir -U yt-dlp
+    && pip install --no-cache-dir -U 'yt-dlp[default]'
 
 # Run as an unprivileged user by default; compose files pick the UID that owns
 # the media (user: PUID:PGID). /home/von stays writable for any UID so yt-dlp
