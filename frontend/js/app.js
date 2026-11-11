@@ -2021,10 +2021,14 @@ document.addEventListener('alpine:init', () => {
       // cache before the current track ends, so the next song starts without
       // a pause. Do not create a second hidden Audio element: it downloaded
       // the next song in parallel and overloaded smaller Pi servers.
+      // iPhone/iPad Safari plays media through its own loader, which doesn't
+      // reuse this download, so there a small request only wakes the server
+      // and leaves the slow Wi-Fi free for the real load.
+      const small = !this.crossfadeVolume;
       fetch(streamUrl, {
         method: 'GET',
         headers: {
-          Range: 'bytes=0-1048575',
+          Range: small ? 'bytes=0-65535' : 'bytes=0-1048575',
           Authorization: `Bearer ${localStorage.getItem('hl_token') || ''}`,
         },
         cache: next.streamUrl ? 'force-cache' : 'no-store',
@@ -2381,7 +2385,7 @@ document.addEventListener('alpine:init', () => {
       // (By the time that event arrives the element is already playing the
       // next song, so paused is false.)
       if (pmXf.tail && this._audioEl?.paused) this._xfStopTail();
-      else if (pmXf.buf?.el && this._audioEl?.paused) { pmXf.buf = null; this._xfStopElement(); }
+      else if (pmXf.buf?.el && this._audioEl?.paused) { this._xfDropBuf(); this._xfStopElement(); }
       this.playing = false;
       try { navigator.mediaSession.playbackState = 'paused'; } catch {}
     },
@@ -2868,11 +2872,24 @@ document.addEventListener('alpine:init', () => {
       this.progressTick += 1;
     },
 
-    _armLoadTimeout() {
+    _armLoadTimeout(waited = 0) {
       clearTimeout(this._loadTimer);
       const expectedUrl = this.audioUrl;
+      const a0 = this._audioEl;
+      // Measured just after the new src has reset the element.
+      let seen0 = Infinity;
+      window.setTimeout(() => { seen0 = this._loadProgress(a0); }, 60);
       this._loadTimer = window.setTimeout(() => {
         if (!this.loading || !expectedUrl || this.audioUrl !== expectedUrl) return;
+        // A slow connection (iPhone on weak Wi-Fi) is still a working one:
+        // while data keeps arriving, wait longer instead of restarting the
+        // download, which threw away what had loaded and made it slower.
+        const a = this._audioEl;
+        const total = waited + 8000;
+        if (a && a === a0 && total < 40000 && (this._loadProgress(a) > seen0 || (document.visibilityState !== 'visible' && a.networkState === 2))) {
+          this._armLoadTimeout(total);
+          return;
+        }
         if (this._tryFallback()) return;
         if (this._retryCurrent()) return;
         const message = this.item?.mediaKind === 'audiobook'
@@ -2883,6 +2900,14 @@ document.addEventListener('alpine:init', () => {
         this.playing = false;
         try { Alpine.store('app').toast(`${message}. Try again.`, 'bad'); } catch {}
       }, 8000);
+    },
+
+    // How much of the current song has arrived (changes while it loads).
+    _loadProgress(a) {
+      if (!a) return 0;
+      let n = Number(a.readyState || 0) * 1e6;
+      try { for (let i = 0; i < a.buffered.length; i++) n += a.buffered.end(i) - a.buffered.start(i); } catch {}
+      return n;
     },
 
     _retryCurrent() {
@@ -2993,7 +3018,7 @@ document.addEventListener('alpine:init', () => {
       const loaded = buf && buf.key === this.openKey && (buf.el ? buf.good >= 2 && !pmXf.el.paused : !!buf.buffer);
       const ready = loaded && ctx && ctx.state === 'running';
       if (!ready) {
-        if (ctx && ctx.state === 'suspended') { try { ctx.resume(); } catch {} }
+        if (ctx && ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch {} }
         // Not ready in time: this song ends normally.
         if (remaining < D - 1.5) this._xfFail(this.openKey, ctx?.state !== 'running' ? 'Audio was locked: tap play or pause once.' : 'The end of the song wasn\'t ready in time.');
         return;
@@ -3005,6 +3030,9 @@ document.addEventListener('alpine:init', () => {
       if (pmXf.ctx) return pmXf.ctx;
       const C = window.AudioContext || window.webkitAudioContext;
       if (!C) return null;
+      // iOS 17+: without this, Web Audio follows the ring/silent switch, so
+      // the fading-out ending was silent on a phone set to silent.
+      try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch {}
       try { pmXf.ctx = new C(); } catch { pmXf.ctx = null; }
       return pmXf.ctx;
     },
@@ -3013,9 +3041,23 @@ document.addEventListener('alpine:init', () => {
     // play, pause and the Settings switch.
     _xfUnlock() {
       if (!this.crossfade || !this.crossfadeSupported) return;
-      try { if (navigator.userActivation && !navigator.userActivation.isActive) return; } catch {}
+      // Only create the context inside a tap. Waking an existing one is
+      // always tried: iOS leaves it 'suspended' or 'interrupted' after the
+      // phone was locked, and a touch's pointerdown isn't a tap yet (only
+      // pointerup/touchend/click are), so the old check never let it wake.
+      let tapped = true;
+      try { if (navigator.userActivation) tapped = navigator.userActivation.isActive; } catch {}
+      if (!pmXf.ctx && !tapped) return;
       const ctx = this._xfContext();
       if (ctx && ctx.state !== 'running') { try { ctx.resume().catch(() => {}); } catch {} }
+    },
+
+    // Stop fetching this song's ending (it competed with the next song's
+    // download on slow Wi-Fi and made autoplay time out).
+    _xfDropBuf() {
+      const token = pmXf.buf;
+      pmXf.buf = null;
+      try { token?.ctl?.abort(); } catch {}
     },
 
     // About half a minute before the end, fetch and decode this song once and
@@ -3033,6 +3075,7 @@ document.addEventListener('alpine:init', () => {
       let auth = '';
       try { auth = localStorage.getItem('hl_token') || ''; } catch {}
       const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      token.ctl = ctl;
       fetch(url, { credentials: 'include', headers: auth ? { Authorization: `Bearer ${auth}` } : {}, signal: ctl?.signal })
         .then(r => {
           if (!r.ok) throw new Error(`The song couldn't be loaded again (${r.status}).`);
@@ -3047,7 +3090,7 @@ document.addEventListener('alpine:init', () => {
           }
           const size = Number(r.headers.get('content-length') || 0);
           // The whole MP3 is decoded to raw samples (about 20 MB a minute).
-          if (size > 30 * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error('Songs over 9 minutes end normally.');
+          if (size > (this.crossfadeVolume ? 30 : 16) * 1024 * 1024 || (a.duration || 0) > 9 * 60) throw new Error(this.crossfadeVolume ? 'Songs over 9 minutes end normally.' : 'This song is too large to fade on iPhone.');
           return r.arrayBuffer();
         })
         .then(data => {
@@ -3073,6 +3116,7 @@ document.addEventListener('alpine:init', () => {
 
     _xfFail(key, why) {
       this._xfSkipKey = key;
+      if (pmXf.buf?.key === key && !pmXf.buf.buffer && !pmXf.buf.el) this._xfDropBuf();
       if (why) this.crossfadeStatus = `Last song change: no crossfade. ${why}`;
     },
 
@@ -3211,7 +3255,7 @@ document.addEventListener('alpine:init', () => {
       const tail = pmXf.tail;
       pmXf.tail = null;
       this._xfSwitchedAt = 0;
-      if (pmXf.buf && pmXf.buf.key !== this.openKey) pmXf.buf = null;
+      if (pmXf.buf && pmXf.buf.key !== this.openKey) this._xfDropBuf();
       if (tail) {
         clearTimeout(tail.timer);
         if (tail.src) {
@@ -3231,7 +3275,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     _xfStop(restoreVolume = false) {
-      pmXf.buf = null;
+      this._xfDropBuf();
       this._xfStopTail();
       this._xfFadeIn = false;
       clearInterval(this._xfTimer);
@@ -3268,9 +3312,13 @@ document.addEventListener('alpine:init', () => {
   // Now Playing — polled every 30s via _startQueuePoll, and once on auth
   // Any tap or key press can wake Web Audio for the crossfade, not only the
   // play button (browsers keep it locked until the person interacts).
-  ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, () => {
+  ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(type => document.addEventListener(type, () => {
     try { Alpine.store('previewPlayer')?._xfUnlock?.(); } catch {}
   }, { capture: true, passive: true }));
+  // Coming back to PiMedia after the iPhone was locked: wake Web Audio again.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { try { Alpine.store('previewPlayer')?._xfUnlock?.(); } catch {} }
+  });
 
   Alpine.store('nowPlaying', {
     jfItem: null,   // first active Jellyfin session
