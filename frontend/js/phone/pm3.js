@@ -66,6 +66,8 @@
   const go = (r, p) => ` data-go="${r}"${p ? ` data-p="${esc(enc(p))}"` : ''}`;
   const sh = (n, p) => ` data-sheet="${n}"${p ? ` data-p="${esc(enc(p))}"` : ''}`;
   const act = (a, p) => ` data-act="${esc(a)}"${p ? ` data-p="${esc(enc(p))}"` : ''}`;
+  // Press and hold opens a sheet (the item's menu) instead of the tap action.
+  const hold = (n, p) => ` data-hold="${n}"${p ? ` data-hp="${esc(enc(p))}"` : ''}`;
   function tap(o) {
     if (!o) return '';
     if (o.go) return go(o.go, o.p);
@@ -208,7 +210,7 @@
   }
   function row(o) {
     const t = o.go || o.sheet || o.act;
-    return `<div class="row${o.danger ? ' danger' : ''}${o.cls ? ' ' + o.cls : ''}${t ? ' tap' : ''}"${t ? B + tap(o) : ''}>` +
+    return `<div class="row${o.danger ? ' danger' : ''}${o.cls ? ' ' + o.cls : ''}${t ? ' tap' : ''}"${t ? B + tap(o) : ''}${o.hold ? hold(o.hold, o.hp || o.p) : ''}>` +
       (o.tile ? `<span class="tile" style="--c:${o.tile[1]}">${ic(o.tile[0])}</span>` : '') +
       (o.icon ? `<span class="ricon">${ic(o.icon)}</span>` : '') +
       (o.img !== undefined ? img(o.img, 'rimg ' + (o.imgc || ''), o.alt || o.t) : '') +
@@ -289,7 +291,7 @@
     return it.coverUrl || it.cover_url || it.cover || '';
   };
   function bookCard(it, o = {}) {
-    return `<div class="bc"${B + act('openbook', { i: o.i })}><div class="bw">${img(bookCover(it), 'bci', it.title)}${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ''}</div>` +
+    return `<div class="bc"${B + act('openbook', { i: o.i }) + (o.i != null ? hold('bookmore', { i: o.i }) : '')}><div class="bw">${img(bookCover(it), 'bci', it.title)}${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ''}</div>` +
       `<div class="pt">${esc(it.title || it.name)}</div><div class="ps">${esc(o.sub || it.author || '')}</div></div>`;
   }
   const audioTitle = it => { const v = view('.booksCinemaPage'); try { return v?.audioDisplayTitle?.(it) || it.title || it.name; } catch { return it.title || it.name; } };
@@ -301,7 +303,7 @@
   }
   function audioCard(it, i, o = {}) {
     const p = audioPct(it);
-    return `<div class="ac"${B + go('abook', { i })}><div class="aw">${sqart(bookCover(it), 'aci', audioTitle(it))}${p && p < 100 ? bar(p) : ''}</div>` +
+    return `<div class="ac"${B + go('abook', { i }) + hold('abookmore', { i })}><div class="aw">${sqart(bookCover(it), 'aci', audioTitle(it))}${p && p < 100 ? bar(p) : ''}</div>` +
       `<div class="pt">${esc(audioTitle(it))}</div><div class="ps">${esc(o.sub || audioAuthor(it))}</div></div>`;
   }
   // Manga sites block hotlinking and most hosts aren't in the page's image
@@ -350,7 +352,7 @@
   function mangaCard(m, i) {
     const unread = Number(m.unread_count) || 0;
     const sub = m.current_chapter ? (unread ? `Ch ${m.current_chapter} · ${unread} new` : `Ch ${m.current_chapter}`) : (m.author || '');
-    return `<div class="bc"${B + act('openmanga', { i })}><div class="bw">${img(mangaCover(m), 'bci', m.title)}${unread ? `<span class="badge new">${unread} new</span>` : ''}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
+    return `<div class="bc"${B + act('openmanga', { i }) + hold('mangamore', { i })}><div class="bw">${img(mangaCover(m), 'bci', m.title)}${unread ? `<span class="badge new">${unread} new</span>` : ''}</div><div class="pt">${esc(m.title)}</div><div class="ps">${esc(sub)}</div></div>`;
   }
 
   /* ---------- classic pages ---------- */
@@ -1488,6 +1490,7 @@
       const season = ui('season_' + p.id, '');
       const key = 'witem:' + p.id + ':' + season;
       need(key, () => API.watchItem(p.id, season));
+      need('offline', loadOffline, 15000);
       return gate([key], 'detail', 'this title', () => {
         const v = val(key) || {};
         const t = v.item || {};
@@ -1502,6 +1505,7 @@
           [t.played ? 'ccheck' : 'check', t.played ? 'Watched' : 'Mark watched', 'played', { id: t.id, v: t.played ? 0 : 1 }],
           [t.favorite ? 'heart' : 'plus', t.favorite ? 'In My list' : 'My list', 'fav', { id: t.id, v: t.favorite ? 0 : 1 }],
           ['get', series ? 'Get seasons' : 'Other versions', 'gettitle', { id: p.id }],
+          ...(series ? [] : [[offVideoSaved(t.id) ? 'ccheck' : 'phone', offBusyIds['video:' + t.id] ? 'Saving…' : (offVideoSaved(t.id) ? 'Saved' : 'Download'), 'vsave', { id: t.id }]]),
           ['more', 'More', null, null],
         ];
         h += `<div class="iacts">${ia.map(([i, l, a, pp]) => `<button class="ia"${a ? act(a, pp) : sh('titlemore', { id: p.id })}><span>${ic(i)}</span>${esc(l)}</button>`).join('')}</div>`;
@@ -1539,7 +1543,9 @@
             const list = (v.episodes || []).map(e => {
               const pr = e.played ? 100 : pct(e.progress_pct);
               const meta = [e.runtime_seconds ? fmtDur(e.runtime_seconds) : '', e.played ? 'Watched' : ''].filter(Boolean).join(' · ');
-              return [Number(e.episode) || 0, `<div class="ep"${B + act('playv', { id: e.id })}><div class="epi">${img(e.thumb || e.backdrop || t.backdrop, '', e.title)}${pr ? bar(pr) : ''}</div><div class="ept"><div class="r1">${esc(e.episode != null ? e.episode + '. ' : '')}${esc(e.title)}</div><div class="r2">${esc(meta)}</div>${e.overview ? `<p>${esc(e.overview.slice(0, 160))}</p>` : ''}</div></div>`];
+              const saved = offVideoSaved(e.id), busy = offBusyIds['video:' + e.id];
+              const dlb = `<button class="ib sm epsave${saved ? ' on' : ''}"${act('vsave', { id: e.id })} aria-label="${saved ? 'Saved on this device' : 'Download'}">${busy ? '<span class="spin sm">' + '<i></i>'.repeat(8) + '</span>' : ic(saved ? 'ccheck' : 'get')}</button>`;
+              return [Number(e.episode) || 0, `<div class="ep"${B + act('playv', { id: e.id }) + hold('epmore', { id: e.id })}><div class="epi">${img(e.thumb || e.backdrop || t.backdrop, '', e.title)}${pr ? bar(pr) : ''}</div><div class="ept"><div class="r1">${esc(e.episode != null ? e.episode + '. ' : '')}${esc(e.title)}</div><div class="r2">${esc([meta, saved ? 'On this ' + phoneName() : ''].filter(Boolean).join(' · '))}</div>${e.overview ? `<p>${esc(e.overview.slice(0, 160))}</p>` : ''}</div>${dlb}</div>`];
             }).concat(gaps.map(e => [Number(e.number), missingEp(e, t, p.id, sNum)])).sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
             eps = list;
             if (seasons.length) {
@@ -1648,7 +1654,7 @@
     return map;
   }
   function songRow(s, i, listKey, o = {}) {
-    return row({ img: naviCover(s), imgc: 'sq', t: s.title, s: o.s || [s.artist, s.album].filter(Boolean).join(' · '), act: 'playlist', p: { k: listKey, i },
+    return row({ img: naviCover(s), imgc: 'sq', t: s.title, s: o.s || [s.artist, s.album].filter(Boolean).join(' · '), act: 'playlist', p: { k: listKey, i }, hold: 'trackmore',
       right: `<button class="ib sm"${sh('trackmore', { k: listKey, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button>` });
   }
   // Song lists rendered on screen, so a tap can play the list in order.
@@ -1726,7 +1732,7 @@
         LISTS[key] = a.songs;
         const cover = naviCover(a);
         const total = a.songs.reduce((n, s) => n + (Number(s.duration) || 0), 0);
-        const list = a.songs.map((s, i) => `<div class="trk"${B + act('playlist', { k: key, i })}><span class="tn">${esc(s.track || i + 1)}</span><span class="tt">${esc(s.title)}</span><span class="td">${esc(s.duration ? `${Math.floor(s.duration / 60)}:${String(s.duration % 60).padStart(2, '0')}` : '')}</span><button class="ib sm"${sh('trackmore', { k: key, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button></div>`).join('');
+        const list = a.songs.map((s, i) => `<div class="trk"${B + act('playlist', { k: key, i }) + hold('trackmore', { k: key, i })}><span class="tn">${esc(s.track || i + 1)}</span><span class="tt">${esc(s.title)}</span><span class="td">${esc(s.duration ? `${Math.floor(s.duration / 60)}:${String(s.duration % 60).padStart(2, '0')}` : '')}</span><button class="ib sm"${sh('trackmore', { k: key, i })} aria-label="More">${ic(ios() ? 'more' : 'morev')}</button></div>`).join('');
         return `<div class="alh">${cover ? `<div class="alg" style="background-image:url('${esc(cover)}')"></div>` : ''}${img(cover, 'ali', a.name)}<h1>${esc(a.name)}</h1><div class="ala">${esc(a.artist || '')}</div><div class="alm">${esc([a.year, `${a.songs.length} songs`, fmtDur(total)].filter(Boolean).join(' · '))}</div>` +
           `<div class="albtn">${btn('Play', { k: ios() ? 'gray' : 'fill', ic: 'play', act: 'playlist', p: { k: key, i: 0 } })}${btn('Shuffle', { k: softK(), ic: 'shuffle', act: 'shuffle', p: { k: key } })}</div></div>` +
           `<div class="trks">${list}</div>` +
@@ -2755,6 +2761,64 @@
     S.ui.offbusy = i == null ? '' : String(i);
     render(true);
   }
+  /* ---------- Save for offline from anywhere ---------- */
+  const offBusyIds = {};
+  const offRows = () => ((val('offline') || {}).rows || []);
+  const offSongSaved = s => !!(s && s.id) && offRows().some(r => r.k === 'music' && [r.item.track_id, r.item.id].map(String).some(v => v === String(s.id) || v === 'music:' + s.id));
+  const offVideoSaved = id => !!id && offRows().some(r => r.k === 'video' && String(r.item.jellyfin_id || '') === String(id));
+  // Runs one save with progress in Downloads, a toast at each end, and a
+  // refresh of "Saved on this phone".
+  async function offlineSave(key, kind, title, run) {
+    if (offBusyIds[key]) { toast('Already downloading'); return; }
+    const dl = store('offlineDownloads');
+    const id = 'pm3-offline:' + key;
+    offBusyIds[key] = 1;
+    toast(`Downloading ${title}…`, { ic: 'get' });
+    render(true);
+    const upd = (pc, sub) => dl?.upsert({ id, kind, title, subtitle: sub || `Saving to this ${phoneName()}`, status: 'active', done: pc, total: 100, progress: pc });
+    upd(1);
+    try {
+      await run(upd);
+      dl?.complete(id, { title, subtitle: 'Ready offline' });
+      toast(`${title} is saved on this ${phoneName()}`);
+    } catch (e) {
+      dl?.fail(id, (e && e.message) || "Couldn't save it", { title });
+      toast((e && e.message) || "Couldn't save it", { ic: 'warn', long: 1 });
+    } finally {
+      delete offBusyIds[key];
+      refresh('offline');
+      need('offline', loadOffline, 15000);
+      app()?._refreshOfflineCounts?.();
+      render(true);
+    }
+  }
+  async function offOpenVideo(id) {
+    const r = offRows().find(x => x.k === 'video' && String(x.item.jellyfin_id || '') === String(id));
+    const vw = view('.offlinePage');
+    if (!r || !vw) return;
+    if (!(await vw.playVideoInPlayer(r.item))) toast("This video can't play in the browser");
+  }
+  function saveSongOffline(s) {
+    const O = window.PiMediaOffline;
+    if (!O || !O.saveMusic || !s || !s.id) { toast("Can't save offline here"); return; }
+    const t = trackTarget(s);
+    offlineSave('music:' + s.id, 'music', t.title, upd => O.saveMusic({ ...s, id: s.id, track_id: s.id, title: t.title, artist: t.artist, album: t.album, coverUrl: t.coverUrl },
+      t.streamUrl, pr => upd(Math.max(1, Math.min(99, Math.round(((pr && pr.saved) || 0) / Math.max(1, (pr && pr.total) || 1) * 100))))));
+  }
+  // Movies and episodes: the server makes a phone-playable MP4 copy first.
+  function saveVideoOffline(it) {
+    const O = window.PiMediaOffline;
+    if (!O || !O.saveLibraryVideo || !it || !it.id) { toast("Can't save offline here"); return; }
+    const title = it.type === 'episode' ? [it.series_title, it.code || (it.episode != null ? 'E' + it.episode : ''), it.title].filter(Boolean).join(' · ') : (it.title || 'Video');
+    offlineSave('video:' + it.id, 'video', title, async upd => {
+      upd(1, 'Finding the file');
+      const src = await API.watchOfflineSource(it.id);
+      await O.saveLibraryVideo({
+        root: src.root, rel: src.path, filename: src.filename, size: src.size, title,
+        jellyfin_id: it.id, series_title: it.series_title || '', poster_url: it.poster || '',
+      }, pr => upd(Math.max(1, Math.min(99, Number(pr.progress) || 1)), pr.phase === 'save' ? `Saving to this ${phoneName()}` : 'Making a playable copy on the server'));
+    });
+  }
   const OFF_K = { video: ['film', '#0088ff', 'Videos'], music: ['note', '#ff2d55', 'Songs'], audio: ['lyrics', '#ff8d28', 'Audiobooks'], book: ['book', '#34c759', 'Books'], manga: ['manga', '#6155f5', 'Manga'] };
   R.offline = {
     tab: 'any', large: p => `Saved on this ${phoneName()}`, title: 'Saved',
@@ -3477,12 +3541,49 @@
         row({ icon: t.played ? 'circle' : 'check', t: t.played ? 'Mark as unwatched' : 'Mark as watched', act: 'played', p: { id: t.id, v: t.played ? 0 : 1 } }),
         row({ icon: t.favorite ? 'heart' : 'plus', t: t.favorite ? 'Remove from My list' : 'Add to My list', act: 'fav', p: { id: t.id, v: t.favorite ? 0 : 1 } }),
         row({ icon: 'get', t: 'Find other versions to download', act: 'findtorrent', p: { q: t.series_title || t.title } }),
-        row({ icon: 'phone', t: `Save on this ${phoneName()}`, s: 'Opens the full Watch page to pick episodes', go: 'find' }),
+        t.type === 'series'
+          ? row({ icon: 'phone', t: `Save on this ${phoneName()}`, s: 'Tap the download button on any episode, or press and hold it' })
+          : row({ icon: 'phone', t: offVideoSaved(t.id) ? `Saved on this ${phoneName()}` : `Download to this ${phoneName()}`, act: 'vsave', p: { id: t.id } }),
+      ]),
+    };
+  };
+  SH.bookmore = p => {
+    const it = items(val('books'))[+p.i] || {};
+    return { title: it.title || it.name || 'Book', body: group([
+      row({ icon: 'book', t: 'Open', act: 'openbook', p }),
+      row({ icon: 'get', t: `Save to this ${phoneName()}`, s: 'Read it with no connection', act: 'bookoffline', p }),
+    ]) };
+  };
+  SH.abookmore = p => {
+    const it = items(val('audio'))[+p.i] || {};
+    const saved = !!view('.booksCinemaPage')?.isAudiobookOffline?.(it);
+    return { title: audioTitle(it) || 'Audiobook', body: group([
+      row({ icon: 'play', t: 'Open', go: 'abook', p }),
+      row({ icon: saved ? 'ccheck' : 'get', t: saved ? `Remove from this ${phoneName()}` : `Save to this ${phoneName()}`, s: saved ? '' : 'Listen with no connection', act: 'abookoffline', p }),
+    ]) };
+  };
+  SH.mangamore = p => {
+    const it = items(val('manga'))[+p.i] || {};
+    return { title: it.title || 'Manga', body: group([
+      row({ icon: 'manga', t: 'Open', act: 'openmanga', p }),
+      row({ icon: 'get', t: `Save chapters to this ${phoneName()}`, s: 'Pick how many, from where you are reading', act: 'mangasave', p }),
+    ]) };
+  };
+  SH.epmore = p => {
+    const e = findWatchItem(p.id) || {};
+    const saved = offVideoSaved(p.id);
+    return {
+      title: e.title || 'Episode',
+      body: group([
+        row({ icon: 'play', t: 'Play', act: 'playv', p: { id: p.id } }),
+        row({ icon: saved ? 'ccheck' : 'get', t: saved ? `Play the copy on this ${phoneName()}` : (offBusyIds['video:' + p.id] ? 'Downloading…' : 'Download'), s: saved ? '' : 'Watch it with no connection', act: 'vsave', p: { id: p.id } }),
+        row({ icon: e.played ? 'circle' : 'check', t: e.played ? 'Mark as unwatched' : 'Mark as watched', act: 'played', p: { id: p.id, v: e.played ? 0 : 1 } }),
       ]),
     };
   };
   SH.trackmore = p => {
     const s = (LISTS[p.k] || [])[+p.i] || {};
+    need('offline', loadOffline, 15000);
     return {
       title: s.title || 'Song',
       body: group([
@@ -3491,6 +3592,9 @@
         row({ icon: 'queue', t: 'Add to queue', act: 'enqueue', p: Object.assign({ pos: 'end' }, p) }),
         s.albumId ? row({ icon: 'grid', t: 'Go to album', go: 'album', p: { id: s.albumId, name: s.album || '' } }) : '',
         row({ icon: 'edit', t: 'Add to a playlist', sheet: 'addpl', p }),
+        offSongSaved(s)
+          ? row({ icon: 'check', t: `Saved on this ${phoneName()}`, s: 'Plays with no connection. Tap to remove it', act: 'songunsave', p })
+          : row({ icon: 'get', t: offBusyIds[`music:${s.id}`] ? 'Downloading…' : 'Download', s: `Save to this ${phoneName()} to play offline`, act: 'songsave', p }),
         String(p.k).startsWith('pl:') ? row({ icon: 'trash', t: 'Remove from this playlist', danger: 1, act: 'plrm', p: { pl: String(p.k).slice(3), i: p.i } }) : '',
       ]),
     };
@@ -3647,6 +3751,7 @@
         break;
       }
       case 'abookoffline': {
+        closeSheet();
         const it = items(val('audio'))[+p.i];
         const vw = view('.booksCinemaPage');
         if (!it || !vw || !vw.toggleAudiobookOffline) { toast("Can't save offline here"); break; }
@@ -3655,6 +3760,7 @@
         break;
       }
       case 'bookoffline': {
+        closeSheet();
         const it = items(val('books'))[+p.i];
         const vw = view('.booksCinemaPage');
         if (!it || !vw || !vw.saveBookOffline) { toast("Can't save offline here"); break; }
@@ -3663,6 +3769,20 @@
         break;
       }
       case 'offopen': offlineOpen(p); break;
+      case 'songsave': { closeSheet(); saveSongOffline((LISTS[p.k] || [])[+p.i]); break; }
+      case 'songunsave': {
+        closeSheet();
+        const s = (LISTS[p.k] || [])[+p.i];
+        if (s && window.PiMediaOffline) Promise.resolve(window.PiMediaOffline.removeMusic(s.id)).then(() => { refresh('offline'); need('offline', loadOffline, 15000); toast(`Removed from this ${phoneName()}`); render(true); }).catch(e => toast(e.message || "Couldn't remove it"));
+        break;
+      }
+      case 'vsave': {
+        closeSheet();
+        if (offVideoSaved(p.id)) { offOpenVideo(p.id); break; }
+        const it = findWatchItem(p.id);
+        if (it) saveVideoOffline(it); else toast("Couldn't find that video");
+        break;
+      }
       case 'offmread': {
         const g = (LISTS.off || [])[+p.i];
         const rec = g && g.recs[+p.n];
@@ -3811,7 +3931,7 @@
       case 'signout': closeSheet(); a$?.logout?.(); break;
       case 'classic': navTo({ queue: 'history', settings: 'settings', music_cinema: 'musicimport' }[v] || (['offline', 'files', 'activity'].includes(v) ? v : 'settings')); break;
       case 'settings': navTo(SET_MAP[v] || 'settings'); break;
-      case 'playv': playVideo(p.id); break;
+      case 'playv': closeSheet(); playVideo(p.id); break;
       case 'season': S.ui['season_' + p.id] = p.s; S.ui['mseason_' + p.id] = 0; closeSheet(); render(true); break;
       case 'mseason': S.ui['mseason_' + p.id] = +p.n || 0; closeSheet(); render(true); break;
       case 'getseason': getSeason(p); break;
@@ -3847,8 +3967,17 @@
       case 'booksec': if (p.s === 'audio') navTo('audiofind'); else if (p.s === 'library') navTo('files'); else { S.ui.rs = 'books'; switchTab('read'); } break;
       case 'findmanga': S.ui.mgq = S.ui.mgqRun = p.q || ''; navTo('mfind'); break;
       case 'mpick': mangaPick(p); break;
-      case 'openbook': navTo('book', { i: p.i }); break;
-      case 'openmanga': { const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
+      case 'openbook': closeSheet(); navTo('book', { i: p.i }); break;
+      case 'mangasave': {
+        closeSheet();
+        const it = items(val('manga'))[+p.i];
+        if (!it) break;
+        const mp = mParams(it);
+        navTo('mseries', mp);
+        setTimeout(() => openSheet('msave', mp), 60);
+        break;
+      }
+      case 'openmanga': { closeSheet(); const it = items(val('manga'))[+p.i]; if (it) navTo('mseries', mParams(it)); break; }
       case 'opencont': {
         const it = ((val('dash') || {}).continue_items || []).filter(x => x.kind === 'manga' || x.kind === 'book')[+p.i];
         if (it && it.kind === 'manga') navTo('mseries', mParams(it));
@@ -3915,7 +4044,49 @@
       default: break;
     }
   }
+  // Press and hold on anything with data-hold opens its menu sheet (the
+  // three-dot menu for songs, the episode menu...). The click that follows
+  // the finger lifting is swallowed so the row doesn't also play.
+  let holdT = null, holdAt = null, holdFired = 0;
+  function holdStart(e) {
+    clearTimeout(holdT);
+    holdAt = null;
+    const t = e.touches && e.touches[0];
+    if (!t || e.touches.length !== 1 || S.sheet) return;
+    const path = e.composedPath();
+    const el = path.find(n => n.nodeType === 1 && n.dataset && n.dataset.hold);
+    if (!el) return;
+    // A button inside the row (download, more) keeps its own tap.
+    const inner = path.find(n => n.nodeType === 1 && n !== el && n.dataset && (n.dataset.act || n.dataset.sheet) && el.contains(n));
+    if (inner) return;
+    holdAt = { x: t.clientX, y: t.clientY, el };
+    holdT = setTimeout(() => fireHold(el), 480);
+  }
+  function fireHold(el) {
+    holdT = null;
+    if (!holdAt || holdAt.el !== el) return;
+    holdAt = null;
+    holdFired = Date.now();
+    el.classList.add('held');
+    setTimeout(() => el.classList.remove('held'), 300);
+    try { navigator.vibrate?.(10); } catch { /* not supported */ }
+    openSheet(el.dataset.hold, dec(el.dataset.hp));
+  }
+  function holdMove(e) {
+    const t = e.touches && e.touches[0];
+    if (holdAt && t && (Math.abs(t.clientX - holdAt.x) > 10 || Math.abs(t.clientY - holdAt.y) > 10)) { clearTimeout(holdT); holdAt = null; }
+  }
+  function holdEnd() { clearTimeout(holdT); holdAt = null; }
+  function onContextMenu(e) {
+    const el = e.composedPath().find(n => n.nodeType === 1 && n.dataset && n.dataset.hold);
+    if (!el) return;
+    e.preventDefault();
+    if (Date.now() - holdFired < 900) return;
+    holdAt = { el };
+    fireHold(el);
+  }
   function onClick(e) {
+    if (Date.now() - holdFired < 700) { e.preventDefault(); e.stopPropagation(); return; }
     const el = e.composedPath().find(n => n.nodeType === 1 && n.dataset && (n.dataset.go || n.dataset.sheet || n.dataset.act));
     if (!el) return;
     e.preventDefault();
@@ -4207,6 +4378,11 @@ html[data-theme="light"] #pm3back { color: #111; background: rgba(255,255,255,.7
     shadow.addEventListener('touchend', onTouchEnd, { passive: true });
     shadow.addEventListener('touchmove', onTouchMove, { passive: false });
     shadow.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    shadow.addEventListener('touchstart', holdStart, { passive: true });
+    shadow.addEventListener('touchmove', holdMove, { passive: true });
+    shadow.addEventListener('touchend', holdEnd, { passive: true });
+    shadow.addEventListener('touchcancel', holdEnd, { passive: true });
+    shadow.addEventListener('contextmenu', onContextMenu);
     back$ = document.createElement('button');
     back$.id = 'pm3back';
     back$.type = 'button';
