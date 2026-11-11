@@ -974,3 +974,6 @@ label.sfield { cursor: text; }
 }
 
 .releaseName { display: block; white-space: normal; overflow-wrap: anywhere; }
+
+/* The initial-sized avatar is the button face, as in the iPhone mock. */
+.ios .nav .avb .avt { width: 44px; height: 44px; background: linear-gradient(145deg, #a8a8ae, #77777e); }

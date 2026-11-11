@@ -702,18 +702,24 @@
     const n = d && d.summary ? (Number(d.summary.needs_review) || 0) + (Number(d.summary.alerts) || 0) : 0;
     return n ? String(n) : '';
   }
-  function rootActs(r) {
+  function rootActs(r, p = {}) {
     const a = [];
     if (r === 'home') a.push({ ic: 'bell', go: 'bell', l: 'Notifications' });
+    if (r === 'read') {
+      const shelf = ui('rs', p.seg || 'books');
+      if (shelf === 'manga') a.push({ ic: 'plus', go: 'mfind', l: 'Find manga' });
+      else if (shelf === 'audio') a.push({ ic: 'plus', act: 'findaudio', l: 'Find audiobooks' });
+      else a.push({ ic: 'plus', act: 'findbooks', l: 'Find books' });
+    }
     if (r === 'music') a.push({ ic: 'plus', act: 'musicreq', l: 'Request music' });
     a.push({ ic: 'dl', go: 'dl', l: 'Downloads', badge: downloadsBadge() });
     return a;
   }
   function iosNav(r, p, d, root) {
     const left = root ? '' : `<button class="gbtn glass"${act('back')} aria-label="Back">${ic('back')}</button>`;
-    const acts = d.acts ? d.acts(p) : root ? rootActs(r) : [];
+    const acts = d.acts ? d.acts(p) : root ? rootActs(r, p) : [];
     const grp = acts.length ? `<div class="ggrp glass">${acts.map(a => `<button class="gi${a.txt ? ' txt' : ''}"${tap(a)} aria-label="${esc(a.l || a.txt || a.ic)}">${a.ic ? ic(a.ic) : ''}${a.txt ? `<span>${esc(a.txt)}</span>` : ''}${a.badge ? `<span class="nb">${esc(a.badge)}</span>` : ''}</button>`).join('')}</div>` : '';
-    const av = root ? `<button class="gbtn glass avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
+    const av = root ? `<button class="gbtn avb"${go('account')} aria-label="Account">${avatar()}</button>` : '';
     const title = typeof d.title === 'function' ? d.title(p) : (d.title || '');
     return `<div class="edge"></div><header class="nav${d.large ? ' haslt' : ''}"><div class="nl">${left}</div><div class="nt">${esc(title)}</div><div class="nr">${grp}${av}</div></header>`;
   }
@@ -723,7 +729,7 @@
       return `<header class="asb"><div class="sbar">${ic('search', 'sbi0')}<input class="sinput" data-search type="search" enterkeyhint="search" autocomplete="off" placeholder="Search PiMedia" value="${esc(S.q)}">${S.q ? `<button class="ib"${act('q:')} aria-label="Clear">${ic('x')}</button>` : ''}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     if (root) {
-      const extra = rootActs(r).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
+      const extra = rootActs(r, p).filter(a => a.ic !== 'dl').map(a => `<button class="ib"${tap(a)} aria-label="${esc(a.l)}">${ic(a.ic)}</button>`).join('');
       return `<header class="asb"><div class="sbar"${B + act('tab:search')}>${ic('search', 'sbi0')}<span class="sbp">Search PiMedia</span>${extra}<button class="aav"${go('account')} aria-label="Account">${avatar()}</button></div></header>`;
     }
     const acts = (d.acts ? d.acts(p) : []).map(a => (a.txt && !a.ic
@@ -3059,8 +3065,17 @@
         const secs = (v.sections || []).filter(x => (x.items || []).length);
         if (v.enabled === false) return empty({ ic: 'sparkle', t: 'Discover is disabled', s: 'Music recommendations are disabled on this server.' });
         if (!secs.length) return empty({ ic: 'sparkle', t: 'No picks yet', s: (v.provider && v.provider.message) || 'Play some music and PiMedia learns what you like.' });
-        return secs.map(sec => group(sec.items.slice(0, 12).map(it => row({ img: it.artworkUrl || it.coverUrl || it.imageUrl || '', imgc: 'sq', t: it.title || it.name, s: [it.artist || it.artistName, it.album].filter(Boolean).join(' · '),
-          right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: [it.title || it.name, it.artist || it.artistName].filter(Boolean).join(' ') } }) })), { h: sec.title, cls: 'flushl' })).join('');
+        return secs.map(sec => group(sec.items.slice(0, 12).map(it => {
+          const name = value => typeof value === 'string' ? value.trim() : String(value?.name || '').trim();
+          const artist = name(it.artist) || name(it.artistName);
+          const album = name(it.album);
+          const title = name(it.track) || name(it.title) || name(it.name) || album || artist;
+          if (!title) return '';
+          const song = { ...it, title, artist, artworkUrl: it.artworkUrl || it.coverUrl || it.imageUrl || '' };
+          const query = [...new Set([title, artist].filter(Boolean))].join(' ');
+          return row({ ...songImg(song), t: title, s: [artist, album].filter(value => value && value !== title).join(' · '),
+            right: btn('Get', { sm: 1, k: softK(), act: 'findmusic', p: { q: query } }) });
+        }), { h: sec.title, cls: 'flushl' })).join('');
       });
     },
   };
@@ -4437,6 +4452,7 @@
      ON / OFF
      ===================================================================== */
   const HOST_CSS = `
+html.pm3-on { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.pm3-on, html.pm3-on body { overflow: hidden !important; overscroll-behavior: none; }
 #pm3top { display: none; position: fixed; z-index: 151; left: 0; right: 0; top: 0; height: env(safe-area-inset-top, 0px); pointer-events: none; background: #000; }
 html.pm3-on #pm3top { display: block; }
