@@ -1,3 +1,4 @@
+FROM node:22-trixie-slim AS youtube-runtime
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,11 +17,12 @@ RUN apt-get update \
         ca-certificates \
         curl \
         ffmpeg \
-        nodejs \
         beets \
         python3-requests \
         transmission-cli \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=youtube-runtime /usr/local/bin/node /usr/local/bin/node
 
 COPY backend/requirements.txt backend/constraints.txt /app/backend/
 # yt-dlp stays unpinned on purpose: YouTube breaks old releases within weeks.

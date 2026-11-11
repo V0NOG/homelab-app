@@ -454,6 +454,7 @@
       return player.play(item.id, {
         item: label(item), start,
         external: {
+          subscribed: this.isSubscribed(item.channel_id),
           open: () => window.open(`https://www.youtube.com/watch?v=${item.id}`, '_blank', 'noopener,noreferrer'),
           subscribe: () => this.toggleFollow(current),
           playNext: next ? () => this.play({ ...next, position: 0 }, queue) : null,
