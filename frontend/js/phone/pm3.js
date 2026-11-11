@@ -1206,6 +1206,7 @@
         g.incoming.inert = false;
         if (g.keepPanes) {
           g.pane.inert = true;
+          g.sc.parentElement._pk = pageKey(g.entry);
           updateReadAdd(g.sc, g.np);
         } else g.pane.remove();
       } else if (!g.keepPanes) g.incoming.remove();
