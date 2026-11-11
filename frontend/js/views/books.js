@@ -499,6 +499,7 @@ function booksView() {
     },
 
     isBookOffline(item) {
+      if (item?._kind === 'audiobook') return this.isAudiobookOffline(item);
       const rel = item?.rel || item?.path || '';
       const key = this.bookOfflineKey(item);
       return !!(this.offlineBookMap[rel] || this.offlineBookMap[key]);
@@ -2578,6 +2579,7 @@ function booksView() {
     },
 
     bookFormat(item) {
+      if (item?._kind === 'audiobook') return 'Audiobook';
       return String(item?.extension || item?.ext || item?.format || (item?._src === 'piratebay' ? 'torrent' : 'epub')).replace(/^\./, '').toUpperCase();
     },
 
@@ -3858,7 +3860,10 @@ function booksView() {
     },
 
 	    combinedLibraryItems() {
-      const rows = (this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' }));
+      const rows = [
+        ...(this.recentlyAdded || []).map(item => ({ ...item, _kind: 'book' })),
+        ...(this.audioLibraryItems || []).map(item => ({ ...item, _kind: 'audiobook', title: this.audioDisplayTitle(item), author: this.audioDisplayAuthor(item) })),
+      ];
       const seen = new Set();
       const ready = rows.filter(item => {
         const key = `${item._kind}:${item.rel || item.path || item.id || this.bookCoverKey(item)}`;
@@ -3869,9 +3874,9 @@ function booksView() {
 	      const offlineOnly = (this.offlineBooks || []).filter(item => {
         const rel = item.rel || item.path || '';
         const key = this.bookOfflineKey(item);
-        return !ready.some(row => (rel && (row.rel === rel || row.path === rel)) || (key && this.bookOfflineKey(row) === key));
+        return !ready.some(row => row._kind === 'book' && ((rel && (row.rel === rel || row.path === rel)) || (key && this.bookOfflineKey(row) === key)));
       }).map(item => ({ ...item, _kind: 'book', _offlineOnly: true }));
-      const pending = this.bookPendingLibraryItems().filter(item => !ready.some(row => this.bookTitlesLikelyMatch(row, item)));
+      const pending = this.bookPendingLibraryItems().filter(item => !ready.some(row => row._kind === 'book' && this.bookTitlesLikelyMatch(row, item)));
       return [...pending, ...ready, ...offlineOnly];
 	    },
 
@@ -3893,10 +3898,19 @@ function booksView() {
     },
 
     librarySelectedItem() {
-      const items = this.combinedLibraryItems();
+      const items = this.filteredLibraryItems();
       if (!items.length) return null;
       const selectedKey = this.selectedBook ? this.bookLibraryItemKey(this.selectedBook) : '';
       return items.find(item => this.bookLibraryItemKey(item) === selectedKey) || items[0];
+    },
+
+    async refreshMixedLibrary() {
+      if (this.libraryRefreshing) return;
+      this.libraryRefreshing = true;
+      try {
+        await Promise.allSettled([this._loadRecentlyAdded(), this._loadAudioRecentlyAdded(), this._loadOfflineBooks(), this._loadOfflineAudiobooks()]);
+        this.syncLibrarySelectionToFilter();
+      } finally { this.libraryRefreshing = false; }
     },
 
     ensureLibrarySelection() {
@@ -4435,6 +4449,7 @@ function booksView() {
     },
 
     async saveBookDetailOffline(item = this.selectedBookOrFallback()) {
+      if (item?._kind === 'audiobook') return this.toggleAudiobookOffline(item);
       const local = this.bookDetailLocalItem(item);
       if (!local?.rel) {
         Alpine.store('app').toast('Finish Download to library first, then save the local copy on this device.', 'info', 6000);

@@ -61,3 +61,35 @@ test('shared review handles an ebook without routing it to Movies or discarding 
   assert.equal(request.keep_files[0], 'The Book.epub');
   assert.equal('delivery_target' in request, false);
 });
+test('mixed Library keeps ebook/audio identities separate and filters the inspector', () => {
+  const { books } = views();
+  books.recentlyAdded = [{ id: 'same', title: 'White Nights', rel: 'White Nights.epub' }];
+  books.audioLibraryItems = [{ id: 'same', title: 'White Nights', author: 'Fyodor Dostoevsky', rel: 'White Nights', tracks: [{ rel: 'White Nights/book.m4b' }] }];
+  books.bookPendingLibraryItems = () => [];
+  const all = books.combinedLibraryItems();
+  assert.equal(all.length, 2);
+  assert.notEqual(books.bookLibraryItemKey(all[0]), books.bookLibraryItemKey(all[1]));
+  books.libraryFilter = 'audiobooks';
+  assert.equal(books.filteredLibraryItems().length, 1);
+  assert.equal(books.librarySelectedItem()._kind, 'audiobook');
+  assert.equal(books.bookFormat(books.librarySelectedItem()), 'Audiobook');
+  books.libraryQuery = 'not on the shelf';
+  assert.equal(books.librarySelectedItem(), null);
+});
+test('a matching audiobook does not hide an ebook download in progress', () => {
+  const { books } = views();
+  books.audioLibraryItems = [{ title: 'White Nights', id: 'audio' }];
+  books.bookPendingLibraryItems = () => [{ title: 'White Nights', id: 'pending', _kind: 'book', _pending: true }];
+  assert.equal(books.combinedLibraryItems().length, 2);
+});
+test('Library offline action uses audiobook storage for an audiobook', async () => {
+  const { books } = views();
+  const audio = { id: 'audio', _kind: 'audiobook' };
+  let saved;
+  books.toggleAudiobookOffline = async item => { saved = item; };
+  books.saveBookOffline = () => { throw new Error('ebook storage must not receive audio'); };
+  await books.saveBookDetailOffline(audio);
+  assert.equal(saved, audio);
+  books.isAudiobookOffline = () => true;
+  assert.equal(books.isBookOffline(audio), true);
+});
